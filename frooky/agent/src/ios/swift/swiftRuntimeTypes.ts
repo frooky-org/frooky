@@ -10,7 +10,7 @@ import {
 import { moduleRegistry } from "../../gum/moduleRegistry";
 import type { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
 import { compileNamePattern } from "../../shared/namePattern";
-import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
+import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes.generated";
 
 export type TypeEntry = {
   kind: SwiftTypeKind;

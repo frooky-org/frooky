@@ -6,7 +6,7 @@ import { knownDeclaration } from "../native/knownFunctions";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { isWaiting } from "../shared/hook/hookManager";
 import { untilHooked, writeSockaddrFamily } from "../shared/testSupport";
-import { KNOWN_FUNCTIONS } from "./androidKnownFunctions";
+import { KNOWN_FUNCTIONS } from "./androidKnownFunctions.generated";
 
 const libc = Process.getModuleByName("libc.so");
 const libcFunction = <R extends NativeFunctionReturnType, A extends NativeFunctionArgumentType[] | []>(name: string, ret: R, args: A) =>

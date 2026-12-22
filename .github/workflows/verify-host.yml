@@ -79,9 +79,9 @@ jobs:
         run: python3 scripts/format_and_lint.py schema
 
       # rules of AGENTS.md that no other tool checks
-      - name: Check em dashes and JSDoc comments
+      - name: Check em dashes, JSDoc comments and the age of the SDK tables
         if: ${{ !cancelled() }}
-        run: python3 scripts/format_and_lint.py em-dashes jsdoc
+        run: python3 scripts/format_and_lint.py em-dashes jsdoc sdk-tables
 
       # the standalone agents of `npm run build:watch:android` and `build:watch:ios`, without watching, with the example
       # hook files embedded

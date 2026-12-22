@@ -2,7 +2,7 @@ import ObjC from "frida-objc-bridge";
 import { knownDeclaration } from "../native/knownFunctions";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS } from "../shared/defaultValues";
 import { addressHashCode } from "../shared/utils";
-import { KNOWN_FUNCTIONS } from "./iosKnownFunctions";
+import { KNOWN_FUNCTIONS } from "./iosKnownFunctions.generated";
 import { IosNativeDecoderResolver, isIosPointerType } from "./iosNativeDecoderResolver";
 
 const decode = (type: string, value: NativePointer) =>

@@ -3,7 +3,7 @@ import type { HookKindDefinition } from "../shared/hook/hookKind";
 import { defineHookKind, describeLookupName } from "../shared/hook/hookKind";
 import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook } from "../shared/inputParsing/inputObjcHookCollection";
 import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook, swiftTypeOf } from "../shared/inputParsing/inputSwiftHookCollection";
-import { KNOWN_FUNCTIONS } from "./iosKnownFunctions";
+import { KNOWN_FUNCTIONS } from "./iosKnownFunctions.generated";
 import { IosNativeDecoderResolver, isIosPointerType } from "./iosNativeDecoderResolver";
 import { IosStackTrace } from "./iosStackTrace";
 import { ObjcHookManager } from "./objc/hook/objcHookManager";

@@ -2,7 +2,7 @@ import { nativeHookKind } from "../native/nativeHookKind";
 import type { HookKindDefinition } from "../shared/hook/hookKind";
 import { defineHookKind } from "../shared/hook/hookKind";
 import { isJavaHookCollection, normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
-import { KNOWN_FUNCTIONS } from "./androidKnownFunctions";
+import { KNOWN_FUNCTIONS } from "./androidKnownFunctions.generated";
 import { AndroidNativeDecoderResolver } from "./androidNativeDecoderResolver";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { filterBlockedMethods } from "./hook/javaBlockedMethods";

@@ -54,7 +54,7 @@ def test_enum_of_type_leaves_out_names_that_a_type_of_the_app_or_of_swiftui_can_
     assert enum_of_type("NSTextAlignment") == "NSTextAlignment"
     assert enum_of_type("Data.WritingOptions?") == "NSDataWritingOptions"
     assert [enum_of_type(name) for name in ("TextAlignment", "SwiftUI.TextAlignment", "NSString *", "[LAPolicy]", "NSInteger")] == [None] * 5
-    swift_types = re.findall(r'"([^"]+)"', (REPOSITORY / "frooky/agent/src/ios/swift/frozenSwiftTypes.ts").read_text().split("= {")[1])
+    swift_types = re.findall(r'"([^"]+)"', (REPOSITORY / "frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts").read_text().split("= {")[1])
     assert [name for name in swift_types if enum_of_type(name)] == []
 
 

@@ -8,14 +8,7 @@
     "typeAware": true,
     "reportUnusedDisableDirectives": "error"
   },
-  "ignorePatterns": [
-    "dist/",
-    "src/build/",
-    "src/android/androidKnownFunctions.ts",
-    "src/ios/iosKnownFunctions.ts",
-    "src/ios/swift/frozenSwiftTypes.ts",
-    "src/ios/swift/importedCTypes.ts"
-  ],
+  "ignorePatterns": ["dist/", "src/build/", "**/*.generated.ts"],
   "rules": {
     "import/no-cycle": "error",
     // no-cycle only leaves out the imports that are marked as types.

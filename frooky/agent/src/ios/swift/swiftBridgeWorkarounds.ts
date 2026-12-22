@@ -26,7 +26,7 @@ import { isSwiftBridgeObject, typeBridgesToObjc } from "./decoders/swiftBridging
 import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./decoders/swiftMemoryReaders";
 import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
-import { IMPORTED_C_TYPES } from "./importedCTypes";
+import { IMPORTED_C_TYPES } from "./importedCTypes.generated";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
 import { isInout, returnsVoid, unwrapOptionalTypeDeclaration, withoutInout } from "./swiftMethodDeclaration";
 import { mangledNameAt } from "./swiftMethodSymbols";

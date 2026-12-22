@@ -65,14 +65,14 @@ The iOS agent checks `Swift.available` only when a hook file has Swift hooks (`e
 [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) works around bugs of the `frida-swift-bridge` preview until upstream fixes them; see [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short) for these, the open bugs, and possible upstream enhancements:
 
 - **`Optional<T>` interceptor values:** unwraps `MetadataKind.Optional` values (`"none"` / `{ some: value }` and non-POD `SwiftValueObject`s of `Swift.Optional<T>`) that `Swift.Interceptor` leaves wrapped.
-- **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.ts`](../../frooky/agent/src/ios/swift/importedCTypes.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
+- **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/swift/importedCTypes.generated.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
 - **`Swift.Character` values:** unwraps the `{ _str: string }` field object the bridge returns for a `Character` into its string.
 - **Dispatch thunks:** names the dispatch thunk of a class method as its method while the bridge attaches, as the bridge can't parse the signature of a thunk (`attachToDispatchThunk()`). Some methods of Apple's frameworks have no other symbol on a device.
 - **Dropped calls:** wraps the listener that the bridge attaches, as the bridge reads all arguments before a hook can look at the caller (`attachWithoutDroppedCalls()`, see [Filters](#filters)).
 
 frooky's own code adds what the bridge doesn't do by design:
 
-- **`@frozen` SDK types:** seeds `Swift.markFrozen()` from the generated [`frozenSwiftTypes.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.ts) table so generic and `@inlinable`-only `@frozen` structs in Apple's library-evolution frameworks are lowered directly in registers rather than treated as resilient (`seedFrozenSdkTypes()` in `swiftRuntimeTypes.ts`).
+- **`@frozen` SDK types:** seeds `Swift.markFrozen()` from the generated [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts) table so generic and `@inlinable`-only `@frozen` structs in Apple's library-evolution frameworks are lowered directly in registers rather than treated as resilient (`seedFrozenSdkTypes()` in `swiftRuntimeTypes.ts`).
 - **Non-POD `String`-field struct snapshots:** reconstructs a temporary `ValueInstance` for structs such as `Foundation.URLQueryItem` when `Swift.Interceptor` returns a plain field object instead of a `SwiftValueObject` facade, allowing `_bridgeToObjectiveC()` bridging (`swiftBridging.ts`).
 - **Thrown errors:** describes the error, in `x21` or, for an `async` method, in `x20`, as the `NSError` it bridges to, as the bridge passes an Objective-C object as a bare pointer (`hook/swiftHook.ts`).
 - **`async` results without a jailbreak:** hooks the function where the caller continues, whose address is in the call's `AsyncContext` (`ResumeParent`), as the bridge would redirect that address to machine code it creates at runtime, which iOS forbids. If `gum-graft` didn't prepare that function, the call is recorded without its result (`attachAsyncWithoutNewCode()`).
@@ -189,7 +189,7 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 | Bridged Apple structs (`URL`, `URLRequest`, ...) | the Objective-C object returned by `value.$call("_bridgeToObjectiveC")` (checked via `instanceMethods()` so non-bridged structs aren't boxed into `_SwiftValue`), released |
 | Structs, tuples, enums, `Optional`s              | structs as field objects, labeled tuples as objects and unlabeled tuples as arrays, enums as case name or `{case: payload}`, `Optional`s as `null` or the unwrapped value  |
 | Existentials (`any P`) and generic values (`T`)  | projected by `frida-swift-bridge` to the dynamic value or class reference                                                                                                  |
-| Objective-C classes and typed constants (`__C.`) | Objective-C objects [by their class](./objc.md#objects), C integers/floats by their underlying C type (`importedCTypes.ts`)                                                |
+| Objective-C classes and typed constants (`__C.`) | Objective-C objects [by their class](./objc.md#objects), C integers/floats by their underlying C type (`importedCTypes.generated.ts`)                                      |
 | Swift class instances, closures                  | the instance or code address as `0x...` (`null` for `nil`)                                                                                                                 |
 
 **Sources:**
@@ -197,7 +197,7 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 - [`swiftDecoders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts) (`decodeSwiftValue()`)
 - [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) (`plainReaderOf()`, `SwiftData`, `SwiftArray`)
 - [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts) (`bridgedObject()`, `bridgedSnapshotFields()`)
-- [`frozenSwiftTypes.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.ts), [`importedCTypes.ts`](../../frooky/agent/src/ios/swift/importedCTypes.ts) (generated, see the `update-swift-abi` skill)
+- [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/swift/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)
 
 ## Capture
 

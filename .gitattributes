@@ -1,0 +1,5 @@
+# Generated files, which GitHub collapses in diffs and leaves out of the language statistics.
+*.generated.ts linguist-generated
+frooky/ios-enums.json linguist-generated
+frooky/frooky-config.schema.json linguist-generated
+docs/schema/frooky-config.schema.json linguist-generated

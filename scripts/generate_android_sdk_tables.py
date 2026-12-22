@@ -3,7 +3,7 @@
 
 Usage: uv run scripts/generate_android_sdk_tables.py [--ndk <path>] [--check]
 
-Writes frooky/agent/src/android/androidKnownFunctions.ts: the C functions of scripts/native_functions/ with the types
+Writes frooky/agent/src/android/androidKnownFunctions.generated.ts: the C functions of scripts/native_functions/ with the types
 of the NDK's headers, which native hooks without `params` and `returns` are decoded with. The default NDK is
 $ANDROID_NDK_HOME, else the newest one in $ANDROID_HOME/ndk or $ANDROID_SDK_ROOT/ndk.
 
@@ -22,7 +22,7 @@ from pathlib import Path
 from sdk_tables_lib._native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
 
 SCRIPT = Path(__file__).name
-OUTPUT = REPOSITORY / "frooky" / "agent" / "src" / "android" / "androidKnownFunctions.ts"
+OUTPUT = REPOSITORY / "frooky" / "agent" / "src" / "android" / "androidKnownFunctions.generated.ts"
 # The headers only declare the variants of fortified apps, e.g. __open_2(), for a fortified build.
 FORTIFY = ["-D_FORTIFY_SOURCE=2", "-O1"]
 

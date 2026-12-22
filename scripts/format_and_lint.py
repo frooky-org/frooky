@@ -17,6 +17,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
+from sdk_tables_lib._specifications import hash_of_table, specifications_hash
+
 REPOSITORY = Path(__file__).resolve().parents[1]
 AGENT_DIR = REPOSITORY / "frooky" / "agent"
 EM_DASH = "\u2014"
@@ -29,6 +31,10 @@ JSDOC_FILES = (
     "frooky/agent/src/shared/decoders/decodable.ts",
     "frooky/agent/src/shared/inputParsing/input*.ts",
 )
+KNOWN_FUNCTIONS_TABLES = {
+    "frooky/agent/src/android/androidKnownFunctions.generated.ts": "generate_android_sdk_tables.py",
+    "frooky/agent/src/ios/iosKnownFunctions.generated.ts": "generate_ios_sdk_tables.py",
+}
 OUTPUT_TAIL = 60
 
 Outcome = tuple[bool, str]
@@ -83,6 +89,12 @@ def misplaced_jsdoc(root: Path, names: list[str]) -> list[str]:
     return [f"{name}:{number}: JSDoc comment" for name in elsewhere for number, line in enumerate((root / name).read_text(encoding="utf-8").splitlines(), 1) if JSDOC.match(line)]
 
 
+def stale_known_functions(root: Path = REPOSITORY, expected: str | None = None) -> Outcome:
+    expected = expected or specifications_hash()
+    stale = [f"{table} is older than scripts/native_functions/: run `uv run scripts/{script}`" for table, script in KNOWN_FUNCTIONS_TABLES.items() if hash_of_table(root / table) != expected]
+    return not stale, "\n".join(stale)
+
+
 def rule(find: Callable[[Path, list[str]], list[str]], *patterns: str, fix: str) -> Callable[[], Outcome]:
     def run() -> Outcome:
         problems = find(REPOSITORY, repository_files(*patterns))
@@ -101,6 +113,7 @@ CHECKS = (
     Check("markdownlint", "Markdown lint", command("npm", "run", "--silent", "lint:md", cwd=AGENT_DIR)),
     Check("docs", "links and tables of contents of the Markdown files", command(sys.executable, ".agents/skills/write-docs/check_docs.py")),
     Check("schema", "the generated JSON schemas match the hook-file types", command("npm", "run", "--silent", "build:jsonSchema", "--", "--check", cwd=AGENT_DIR)),
+    Check("sdk-tables", "the tables of known C functions are generated from the current scripts/native_functions/", stale_known_functions),
     Check("em-dashes", "no em dash in any file", rule(em_dashes, fix="Use a colon, a comma, parentheses, a semicolon or a hyphen instead.")),
     Check("jsdoc", "JSDoc comments only in the hook-file input types", rule(misplaced_jsdoc, "frooky/agent/*.ts", fix="Use // comments: JSDoc is for the hook-file input types, which become the JSON schema.")),
 )

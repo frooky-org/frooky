@@ -8,7 +8,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
 import format_and_lint
-from format_and_lint import Check, command, em_dashes, main, misplaced_jsdoc
+from format_and_lint import KNOWN_FUNCTIONS_TABLES, Check, command, em_dashes, main, misplaced_jsdoc, stale_known_functions
+from sdk_tables_lib._specifications import SPECIFICATIONS, specifications_hash
 
 EM_DASH = "\u2014"
 
@@ -40,6 +41,30 @@ def test_em_dashes_names_file_and_line(tmp_path):
 def test_em_dashes_skips_binary_files(tmp_path):
     (tmp_path / "image.png").write_bytes(b"\x89PNG\xff\xfe")
     assert em_dashes(tmp_path, ["image.png"]) == []
+
+
+def test_specifications_hash_changes_with_a_function_but_not_with_a_comment(tmp_path):
+    for file in SPECIFICATIONS:
+        (tmp_path / file).write_text("libraries:\n  libc:\n    functions:\n      open: {}\n", encoding="utf-8")
+    first = specifications_hash(tmp_path)
+    (tmp_path / SPECIFICATIONS[0]).write_text("# A comment.\nlibraries:\n\n  libc:\n    functions:\n      open: {}  \n", encoding="utf-8")
+    assert specifications_hash(tmp_path) == first
+    (tmp_path / SPECIFICATIONS[0]).write_text("libraries:\n  libc:\n    functions:\n      open: {}\n      close: {}\n", encoding="utf-8")
+    assert specifications_hash(tmp_path) != first
+
+
+def test_stale_known_functions_names_the_table_and_its_generator(tmp_path):
+    android, ios = KNOWN_FUNCTIONS_TABLES
+    for table, table_hash in ((android, "aaaa"), (ios, "bbbb")):
+        (tmp_path / table).parent.mkdir(parents=True)
+        (tmp_path / table).write_text(f"// SDK: some\n// Functions: sha256 {table_hash}\n\nexport const KNOWN_FUNCTIONS = [];\n", encoding="utf-8")
+    assert stale_known_functions(tmp_path, "aaaa") == (False, f"{ios} is older than scripts/native_functions/: run `uv run scripts/generate_ios_sdk_tables.py`")
+    (tmp_path / ios).unlink()
+    assert stale_known_functions(tmp_path, "aaaa")[0] is False
+
+
+def test_known_functions_tables_of_the_repository_are_not_stale():
+    assert stale_known_functions() == (True, "")
 
 
 def test_misplaced_jsdoc_allows_only_the_input_types(tmp_path):
