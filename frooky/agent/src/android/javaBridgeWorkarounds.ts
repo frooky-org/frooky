@@ -347,6 +347,7 @@ function setMethodImplementation(method: Java.Method, implementation: Java.Metho
 //     jump bytes instead of the original instructions; `revert()` unconditionally restores `overwrittenPrologue`.
 //   Upstream PR: Reference-count `ArtQuickCodeInterceptor` instances in a module-level `Map<string, { interceptor, count }>`
 //     keyed by `quickCodeAddress` inside `lib/android.js`, calling `activate()` on `0 -> 1` and `deactivate()` on `1 -> 0`.
+//     Proposed in https://github.com/frida/frida-java-bridge/pull/428.
 export function installJavaHook(method: Java.Method, implementation: Java.MethodImplementation): void {
   if (method.implementation !== null) revertJavaHook(method);
 
@@ -540,6 +541,7 @@ Env.prototype.getArrayTypeName = function (type: NativePointer): string {
 //     the thread's `ManagedStack` keeps pointing to frames that are gone. x86_64 polls without a signal.
 //   Workaround: create the functions of that call with `exceptions: "propagate"`. Its result is cached by the bridge.
 //   Upstream PR: Pass `nativeFunctionOptions` to the `ensurePluginLoaded` `NativeFunction` in `tryGetEnvJvmti()`.
+//     Proposed in https://github.com/frida/frida-java-bridge/pull/427.
 export function loadJvmti(api: { jvmti?: unknown } | null = getApi() as { jvmti?: unknown } | null): void {
   const scope = globalThis as unknown as { NativeFunction: NativeFunctionConstructor };
   const original = scope.NativeFunction;
