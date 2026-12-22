@@ -3,7 +3,7 @@
 
 Usage: uv run scripts/generate_ios_sdk_tables.py [--sdk <path>] [--check]
 
-Writes four tables from the iOS SDK (default: the iOS Simulator SDK of the selected Xcode via
+Writes five tables from the iOS SDK (default: the iOS Simulator SDK of the selected Xcode via
 `xcode-select -p` or `DEVELOPER_DIR`, unless --sdk names another):
 
 - frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts: `@frozen` structs and enums from `.swiftinterface` files of
@@ -15,6 +15,8 @@ Writes four tables from the iOS SDK (default: the iOS Simulator SDK of the selec
   `enum` in a hook file by them. Prints which of them an existing hook file would notice.
 - frooky/agent/src/ios/iosKnownFunctions.generated.ts: the C functions of scripts/native_functions/ with the types of
   the SDK's headers, which native hooks without `params` and `returns` are decoded with.
+- frooky/agent/src/native/decoders/nativeDarwinConstants.generated.ts: the constants of system calls and the errno names
+  of scripts/native_functions/system_constants.yaml, with the values of arm64 and, from a Simulator SDK, x86_64.
 
 The Android counterpart is generate_android_sdk_tables.py. Run with the newest Xcode: the tables of the newest SDK serve every iOS version (see the update-swift-abi skill).
 With --check, exits with 1 if a table differs from what it would write, without writing it.
@@ -32,11 +34,15 @@ from pathlib import Path
 
 from sdk_tables_lib._c_enums import enum_constants, option_sets
 from sdk_tables_lib._native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
+from sdk_tables_lib._system_constants import generate_system_constants
 
 SCRIPT = Path(__file__).name
 IOS_DIR = REPOSITORY / "frooky" / "agent" / "src" / "ios"
 SWIFT_DIR = IOS_DIR / "swift"
 KNOWN_FUNCTIONS_OUTPUT = IOS_DIR / "iosKnownFunctions.generated.ts"
+SYSTEM_CONSTANTS_OUTPUT = REPOSITORY / "frooky" / "agent" / "src" / "native" / "decoders" / "nativeDarwinConstants.generated.ts"
+# The architectures of an SDK, by the name Frida has for them. Only the Simulator runs on x86_64.
+ARCHITECTURES = {"arm64": "arm64", "x64": "x86_64"}
 FROZEN_SWIFT_TYPES_OUTPUT = SWIFT_DIR / "frozenSwiftTypes.generated.ts"
 IMPORTED_C_TYPES_OUTPUT = IOS_DIR / "importedCTypes.generated.ts"
 ENUMS_OUTPUT = REPOSITORY / "frooky" / "ios-enums.json"
@@ -351,12 +357,16 @@ def sdk_name(sdk: Path) -> str:
     return f"{settings['CanonicalName'].rstrip('0123456789.')} {settings['Version']}"
 
 
-def toolchain(sdk: Path) -> Toolchain:
+def is_simulator(sdk: Path) -> bool:
+    return "simulator" in sdk_name(sdk).lower()
+
+
+def toolchain(sdk: Path, architecture: str = "arm64") -> Toolchain:
     result = subprocess.run(["xcrun", "--find", "clang"], capture_output=True, text=True, check=False)
     if result.returncode != 0:
         sys.exit(f"xcrun found no clang (a Mac with Xcode is needed): {result.stderr.strip()}")
-    simulator = "-simulator" if "simulator" in sdk_name(sdk).lower() else ""
-    return Toolchain(result.stdout.strip(), ["-target", f"arm64-apple-ios{sdk_version(sdk)}{simulator}", "-isysroot", str(sdk), "-fblocks"], sdk_name(sdk))
+    simulator = "-simulator" if is_simulator(sdk) else ""
+    return Toolchain(result.stdout.strip(), ["-target", f"{architecture}-apple-ios{sdk_version(sdk)}{simulator}", "-isysroot", str(sdk), "-fblocks"], sdk_name(sdk))
 
 
 def main() -> None:
@@ -375,6 +385,8 @@ def main() -> None:
     write_or_check(IMPORTED_C_TYPES_OUTPUT, generate_imported_c_types(sdk), args.check, SCRIPT)
     write_or_check(ENUMS_OUTPUT, generate_enums(sdk), args.check, SCRIPT)
     write_or_check(KNOWN_FUNCTIONS_OUTPUT, generate_known_functions("ios", toolchain(sdk), SCRIPT, "../native/knownFunctions"), args.check, SCRIPT)
+    toolchains = {name: toolchain(sdk, architecture) for name, architecture in ARCHITECTURES.items() if name == "arm64" or is_simulator(sdk)}
+    write_or_check(SYSTEM_CONSTANTS_OUTPUT, generate_system_constants("ios", toolchains, SCRIPT, "DARWIN_CONSTANTS"), args.check, SCRIPT)
 
 
 if __name__ == "__main__":

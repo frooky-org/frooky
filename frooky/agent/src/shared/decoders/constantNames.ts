@@ -1,7 +1,15 @@
+import type { NativeBitmaskPresetName, NativeConstantsPresetName } from "../frookySettings";
+
 export type ConstantSet = {
   constants: Record<string, number>;
   enumMask?: number;
   enumConstants?: Record<string, number>;
+};
+
+// What an operating system defines for one architecture: the constants of its system calls and the names of errno.
+export type SystemConstants = {
+  presets: Record<NativeBitmaskPresetName | NativeConstantsPresetName, ConstantSet>;
+  errnoNames: Record<number, string>;
 };
 
 // 64 bits as unsigned 32-bit halves so the hot path avoids UInt64 allocations.

@@ -259,7 +259,7 @@ def generate_known_functions(platform: str, toolchain: Toolchain, script: str, t
     if problems:
         sys.exit(f"scripts/native_functions doesn't fit {toolchain.sdk}:\n" + "\n".join(problems))
     print(f"{count} known functions from {toolchain.sdk}")
-    header = HEADER.format(script=script, sdk=toolchain.sdk, hash_line=HASH_LINE.format(hash=specifications_hash()), types_import=types_import)
+    header = HEADER.format(script=script, sdk=toolchain.sdk, hash_line=HASH_LINE.format(hash=specifications_hash(platform)), types_import=types_import)
     return header + "".join(sets) + "\nexport const KNOWN_FUNCTIONS: KnownLibrary[] = [\n" + "\n".join(libraries) + "\n];\n"
 
 

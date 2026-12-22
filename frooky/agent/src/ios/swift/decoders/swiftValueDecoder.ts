@@ -59,22 +59,22 @@ function decodeHashTable(table: SwiftHashTable, settings: DecoderSettings): unkn
 }
 
 // Returns undefined if the value isn't one of its type, which is then decoded by its kind.
-type KnownTypeDecoder = (value: unknown, settings: DecoderSettings) => unknown;
+export type SwiftTypeDecoder = (value: unknown, settings: DecoderSettings) => unknown;
 
-const decodeDate: KnownTypeDecoder = (value) => {
+const decodeDate: SwiftTypeDecoder = (value) => {
   const seconds = extractSingleNumberField(value, "_time");
   return seconds === undefined ? undefined : formatDateSeconds(seconds);
 };
 
-const decodeCGFloat: KnownTypeDecoder = (value) => extractSingleNumberField(value, "native");
+const decodeCGFloat: SwiftTypeDecoder = (value) => extractSingleNumberField(value, "native");
 
-const decodeCharacter: KnownTypeDecoder = (value, { maxLength }) => {
+const decodeCharacter: SwiftTypeDecoder = (value, { maxLength }) => {
   const character = unwrapSwiftCharacter(value);
   return character === undefined ? undefined : truncateUtf8String(character, maxLength);
 };
 
-// A type whose fields don't show its value gets a decoder of its own here.
-const KNOWN_TYPE_DECODERS = new Map<string, KnownTypeDecoder>([
+// A type whose fields don't show its value gets a decoder of its own here, under its name with the module.
+const typeDecoders = new Map<string, SwiftTypeDecoder>([
   ["Foundation.Date", decodeDate],
   ["CoreGraphics.CGFloat", decodeCGFloat],
   ["CoreFoundation.CGFloat", decodeCGFloat],
@@ -82,10 +82,14 @@ const KNOWN_TYPE_DECODERS = new Map<string, KnownTypeDecoder>([
   ["Swift.Character", decodeCharacter],
 ]);
 
+export function registerSwiftTypeDecoder(typeName: string, decoder: SwiftTypeDecoder): void {
+  typeDecoders.set(typeName, decoder);
+}
+
 function decodeKnownType(value: unknown, effectiveType: string, baseType: string, settings: DecoderSettings): unknown {
-  const decoded = KNOWN_TYPE_DECODERS.get(effectiveType)?.(value, settings);
+  const decoded = typeDecoders.get(effectiveType)?.(value, settings);
   if (decoded !== undefined || baseType === effectiveType) return decoded;
-  return KNOWN_TYPE_DECODERS.get(baseType)?.(value, settings);
+  return typeDecoders.get(baseType)?.(value, settings);
 }
 
 function decodeBridgeObject(object: SwiftObject, type: string, settings: DecoderSettings): unknown {

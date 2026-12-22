@@ -4,6 +4,7 @@ import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { addressHashCode } from "../../../shared/utils";
 import { ObjcDecoderResolver } from "./objcDecoderResolver";
+import { registerObjcClassDecoder } from "./objcObjectDecoder";
 
 const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
   ObjcDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } });
@@ -190,6 +191,20 @@ describe("ObjcDecoderResolver", () => {
       const string = nsString("abc");
       expect(decode("id", string)).toEqual({ type: "NSString", value: "abc" });
       for (const cls of [ObjC.classes.NSString, string.$class]) expect(decode("id", cls)).toEqual({ type: "Class", value: cls.$className });
+    });
+  });
+
+  // NSIndexSet is used by no other test, as a registration lasts for the whole run.
+  describe("registered decoders", () => {
+    it("decodes a class and its subclasses with a decoder registered for it, under the name of the class", () => {
+      const indexes = ObjC.classes.NSMutableIndexSet.indexSetWithIndex_(7);
+      const decoder = decoderFor("id");
+      expect(decoder.decode(indexes.handle).value).toEqual({ type: "NSMutableIndexSet", value: String(indexes) });
+
+      registerObjcClassDecoder("NSIndexSet", (object) => ({ count: Number(new ObjC.Object(object).count()) }));
+
+      expect(decoder.decode(indexes.handle).value).toEqual({ type: "NSIndexSet", value: { count: 1 } });
+      expect(decode("NSIndexSet *", indexes)).toEqual({ count: 1 });
     });
   });
 

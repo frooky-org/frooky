@@ -1,7 +1,7 @@
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { isTaggedPointer, objectIdentity } from "./objcClassInfo";
-import { ObjcObjectDecoder } from "./objcObjectDecoder";
+import { isTaggedPointer } from "./objcClassInfo";
+import { objectIdentity, ObjcObjectDecoder } from "./objcObjectDecoder";
 
 export class ObjcHashCodeDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcHashCodeDecoder";

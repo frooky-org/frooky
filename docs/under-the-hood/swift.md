@@ -197,7 +197,7 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 
 **Sources:**
 
-- [`swiftValueDecoder.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValueDecoder.ts) (`decodeSwiftValue()`, `KNOWN_TYPE_DECODERS` for types whose fields don't show their value: `Date`, `CGFloat`, `Character`)
+- [`swiftValueDecoder.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValueDecoder.ts) (`decodeSwiftValue()`, `typeDecoders` for types whose fields don't show their value: `Date`, `CGFloat`, `Character`)
 - [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) (`plainReaderOf()`, `SwiftData`, `SwiftArray`)
 - [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts) (`bridgedObject()`, `bridgedSnapshotFields()`)
 - [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)

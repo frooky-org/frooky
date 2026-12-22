@@ -461,20 +461,23 @@ Apps ship the third-party libraries under any file name, so their functions are 
 
 A few decoders read values whose meaning differs between Linux (Android) and Darwin (iOS). They pick their table or system call by `Process.platform`:
 
-| Decoder          | Android (`linux`)                                                           | iOS (`darwin`)                                                                  |
-| ---------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `errno`          | names from the Linux UAPI headers                                           | names from the XNU headers; 1 to 34 are the same except 11 (`EAGAIN`/`EDEADLK`) |
-| `fd`             | the path from `readlink("/proc/self/fd/<fd>")`; sockets as `socket:[inode]` | the path from `fcntl(fd, F_GETPATH)`; sockets have none                         |
-| socket addresses | `sa_family` is a u16 at offset 0; abstract `AF_UNIX` names                  | `sa_len` and `sa_family` are u8 at offsets 0 and 1                              |
-| constant presets | per architecture (arm64, x86_64), from the Linux headers and Bionic         | the same on every architecture, from the XNU and libSystem headers              |
+| Decoder          | Android (`linux`)                                                           | iOS (`darwin`)                                                                             |
+| ---------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `errno`          | names from the headers of the NDK                                           | names from the headers of the iOS SDK; 1 to 34 are the same except 11 (`EAGAIN`/`EDEADLK`) |
+| `fd`             | the path from `readlink("/proc/self/fd/<fd>")`; sockets as `socket:[inode]` | the path from `fcntl(fd, F_GETPATH)`; sockets have none                                    |
+| socket addresses | `sa_family` is a u16 at offset 0; abstract `AF_UNIX` names                  | `sa_len` and `sa_family` are u8 at offsets 0 and 1                                         |
+| constant presets | per architecture (arm64, x86_64), from the headers of the NDK               | per architecture, from the headers of the iOS SDK                                          |
 
 A preset on another platform or architecture logs a warning and decodes the value as a number.
+
+The names of `errno` and the constants of the presets are generated, like the known functions: [`system_constants.yaml`](../../scripts/native_functions/system_constants.yaml) lists the constants, and the clang of the NDK and of the iOS SDK gives their values for each architecture, as some differ, e.g. `O_DIRECTORY` between arm64 and x86_64 on Android.
 
 **Sources:**
 
 - [`nativeErrno.ts`](../../frooky/agent/src/native/decoders/nativeErrno.ts)
 - [`nativeFdDecoder.ts`](../../frooky/agent/src/native/decoders/nativeFdDecoder.ts)
 - [`nativeConstantPresets.ts`](../../frooky/agent/src/native/decoders/nativeConstantPresets.ts)
+- [`nativeLinuxConstants.generated.ts`](../../frooky/agent/src/native/decoders/nativeLinuxConstants.generated.ts), [`nativeDarwinConstants.generated.ts`](../../frooky/agent/src/native/decoders/nativeDarwinConstants.generated.ts)
 
 ## Capture
 

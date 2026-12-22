@@ -1,4 +1,5 @@
 import Java from "frida-java-bridge";
+import { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { logTypeName } from "../../../shared/logTypeName";
@@ -10,7 +11,13 @@ import { JavaMapDecoder } from "./javaMapDecoder";
 import { registerTestClass } from "./registerTestClass";
 import { JavaGetterDecoder } from "./javaGetterDecoder";
 import { JavaHashCodeDecoder } from "./javaHashCodeDecoder";
-import { GETTER_DECODED_CLASSES, JavaReferenceTypeDecoder, resolveDecoderClass } from "./javaReferenceTypeDecoder";
+import {
+  GETTER_DECODED_CLASSES,
+  JavaReferenceTypeDecoder,
+  registerJavaClassDecoder,
+  registerJavaInterfaceDecoder,
+  resolveDecoderClass,
+} from "./javaReferenceTypeDecoder";
 import { JavaStringDecoder } from "./javaStringDecoder";
 
 describe("JavaReferenceTypeDecoder", () => {
@@ -236,6 +243,49 @@ describe("JavaReferenceTypeDecoder", () => {
       const result = decoder.decode(null as unknown as Java.Wrapper);
 
       expect(result).toEqual({ type: "java.lang.Object", value: null });
+    });
+  });
+
+  // The registered classes and interfaces are used by no other test, as a registration lasts for the whole run.
+  describe("registered decoders", () => {
+    class PermitsDecoder extends Decoder<Java.Wrapper> {
+      readonly decoderName = "PermitsDecoder";
+
+      decode(value: Java.Wrapper): DecodedValue {
+        return {
+          type: this.type,
+          name: this.name,
+          value: { permits: Java.cast(value, Java.use("java.util.concurrent.Semaphore")).availablePermits() },
+        };
+      }
+    }
+
+    class LockedDecoder extends Decoder<Java.Wrapper> {
+      readonly decoderName = "LockedDecoder";
+
+      decode(): DecodedValue {
+        return { type: this.type, name: this.name, value: "a lock" };
+      }
+    }
+
+    it("decodes a class with a decoder registered for it, also in a decoder that has decoded the class before", () => {
+      const semaphore = Java.use("java.util.concurrent.Semaphore").$new(3);
+      const decoder = new JavaReferenceTypeDecoder({ type: "java.util.concurrent.Semaphore", settings: DEFAULT_DECODER_SETTINGS });
+      expect(decoder.decode(semaphore).value).toMatch(/Permits = 3/);
+
+      registerJavaClassDecoder("java.util.concurrent.Semaphore", PermitsDecoder);
+
+      expect(decoder.decode(semaphore)).toEqual({ type: "java.util.concurrent.Semaphore", value: { permits: 3 } });
+    });
+
+    it("decodes the classes of an interface with a decoder registered for it", () => {
+      const lock = Java.use("java.util.concurrent.locks.ReentrantLock").$new();
+      const decoder = new JavaReferenceTypeDecoder({ type: "java.lang.Object", settings: DEFAULT_DECODER_SETTINGS });
+      expect((decoder.decode(lock).value as DecodedValue).value).toMatch(/Unlocked/);
+
+      registerJavaInterfaceDecoder("java.util.concurrent.locks.Lock", LockedDecoder);
+
+      expect(decoder.decode(lock).value).toEqual({ type: "java.util.concurrent.locks.ReentrantLock", value: "a lock" });
     });
   });
 

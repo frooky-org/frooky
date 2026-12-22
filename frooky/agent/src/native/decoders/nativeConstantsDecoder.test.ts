@@ -177,6 +177,10 @@ describe("NativeBitmaskDecoder", () => {
       expect(presetConstants("socketDomain", "darwin", "arm64")!.constants.AF_INET6).toBe(30);
     });
 
+    it("has the open flags of Darwin on both architectures", () => {
+      expect(flags("openFlags", "darwin", "x64", 0x100000)).toEqual(["O_RDONLY", "O_DIRECTORY"]);
+    });
+
     it("has no values for other architectures and other platforms", () => {
       expect(presetConstants("openFlags", "linux", "mips")).toBeUndefined();
       expect(presetConstants("openFlags", "windows", "x64")).toBeUndefined();

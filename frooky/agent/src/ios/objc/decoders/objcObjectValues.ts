@@ -1,6 +1,6 @@
 import { truncateString } from "../../../shared/utils";
 import { objcMessages } from "../objcMessages";
-import { classInfo, className } from "./objcClassInfo";
+import { className, isKindOfClass } from "./objcClassInfo";
 
 const NS_UTF8_STRING_ENCODING = 4;
 
@@ -43,9 +43,8 @@ export function numberValue(number: NativePointer, isBoolean: boolean): boolean 
 }
 
 export function objectBytes(object: NativePointer, limit: number): [bytes: Uint8Array, truncated: boolean] {
-  const family = classInfo(object)?.family;
-  if (family === "data") return nsDataBytes(object, limit);
-  const text = family === "string" ? object : objcMessages.description(object);
+  if (isKindOfClass(object, "NSData")) return nsDataBytes(object, limit);
+  const text = isKindOfClass(object, "NSString") ? object : objcMessages.description(object);
   if (text.isNull()) return [new Uint8Array(0), false];
   // A UTF-16 code unit encodes to at least one UTF-8 byte, so `limit` code units bound the byte count.
   const cut = Number(objcMessages.length(text)) > limit;

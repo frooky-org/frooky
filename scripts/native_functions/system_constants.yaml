@@ -1,0 +1,87 @@
+# The constants of system calls and the names of `errno`, per platform: what the decoders `openFlags`, `mmapProt`,
+# `mmapFlags`, `dlopenFlags`, `socketDomain`, `socketType` and `fd` show, and `errno: true` of a return value
+# (docs/decoders-native.md#constant-presets).
+#
+# The values come from the headers of the NDK and the iOS SDK, for every architecture frooky supports, as some differ
+# between them (`O_DIRECTORY` on arm64 and x86_64). scripts/generate_android_sdk_tables.py and
+# scripts/generate_ios_sdk_tables.py read them. This file only has what headers don't say: which constants, and in which
+# order they are shown.
+#
+# A preset has:
+#   headers:        the headers that define its constants
+#   constants:      the constants, for a bitmask in the order they are shown
+#   enumMask:       a bitmask only: the bits that hold one value of `enumConstants`, not single flags. A constant or a number
+#   enumConstants:  the values of these bits
+#   android, ios:   `constants`, `enumMask` and `enumConstants` of one platform only, in place of the common ones
+#
+# `errno` has the names of the error numbers. Of two names with the same number, the first one is shown.
+
+presets:
+  openFlags:
+    headers: [fcntl.h]
+    enumMask: O_ACCMODE
+    enumConstants: [O_RDONLY, O_WRONLY, O_RDWR]
+    android:
+      # O_SYNC includes O_DSYNC, and O_TMPFILE includes O_DIRECTORY.
+      constants:
+        [O_CREAT, O_EXCL, O_NOCTTY, O_TRUNC, O_APPEND, O_NONBLOCK, O_DSYNC, O_ASYNC, O_DIRECT, O_LARGEFILE, O_DIRECTORY, O_NOFOLLOW, O_NOATIME, O_CLOEXEC, O_SYNC, O_PATH, O_TMPFILE]
+    ios:
+      # O_SEARCH includes O_DIRECTORY.
+      constants:
+        [O_NONBLOCK, O_APPEND, O_SHLOCK, O_EXLOCK, O_ASYNC, O_SYNC, O_NOFOLLOW, O_CREAT, O_TRUNC, O_EXCL, O_EVTONLY, O_NOCTTY, O_DIRECTORY, O_SYMLINK, O_DSYNC, O_CLOEXEC, O_NOFOLLOW_ANY, O_EXEC, O_SEARCH]
+
+  mmapProt:
+    headers: [sys/mman.h]
+    constants: [PROT_NONE, PROT_READ, PROT_WRITE, PROT_EXEC]
+
+  mmapFlags:
+    headers: [sys/mman.h]
+    enumMask: 0x3
+    android:
+      enumConstants: [MAP_SHARED, MAP_PRIVATE, MAP_SHARED_VALIDATE]
+      constants: [MAP_FIXED, MAP_ANONYMOUS, MAP_GROWSDOWN, MAP_DENYWRITE, MAP_EXECUTABLE, MAP_LOCKED, MAP_NORESERVE, MAP_POPULATE, MAP_NONBLOCK, MAP_STACK, MAP_HUGETLB, MAP_FIXED_NOREPLACE]
+    ios:
+      enumConstants: [MAP_SHARED, MAP_PRIVATE]
+      constants: [MAP_FIXED, MAP_RENAME, MAP_NORESERVE, MAP_NOEXTEND, MAP_HASSEMAPHORE, MAP_NOCACHE, MAP_JIT, MAP_ANONYMOUS, MAP_RESILIENT_CODESIGN, MAP_RESILIENT_MEDIA]
+
+  dlopenFlags:
+    headers: [dlfcn.h]
+    android:
+      constants: [RTLD_LAZY, RTLD_NOW, RTLD_NOLOAD, RTLD_GLOBAL, RTLD_NODELETE, RTLD_LOCAL]
+    ios:
+      constants: [RTLD_LAZY, RTLD_NOW, RTLD_LOCAL, RTLD_GLOBAL, RTLD_NOLOAD, RTLD_NODELETE, RTLD_FIRST]
+
+  socketDomain:
+    headers: [sys/socket.h]
+    android:
+      constants: [AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6, AF_NETLINK, AF_PACKET, AF_BLUETOOTH, AF_VSOCK]
+    ios:
+      constants: [AF_UNSPEC, AF_UNIX, AF_INET, AF_ROUTE, AF_LINK, AF_INET6, AF_SYSTEM, AF_VSOCK]
+
+  socketType:
+    headers: [sys/socket.h]
+    enumMask: 0xf
+    android:
+      enumConstants: [SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_RDM, SOCK_SEQPACKET, SOCK_PACKET]
+      constants: [SOCK_NONBLOCK, SOCK_CLOEXEC]
+    ios:
+      # Darwin has no flags above the socket type.
+      enumConstants: [SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_RDM, SOCK_SEQPACKET]
+      constants: []
+
+errno:
+  headers: [errno.h]
+  android:
+    names:
+      - [EPERM, ENOENT, ESRCH, EINTR, EIO, ENXIO, E2BIG, ENOEXEC, EBADF, ECHILD, EAGAIN, ENOMEM, EACCES, EFAULT, ENOTBLK, EBUSY, EEXIST, EXDEV, ENODEV, ENOTDIR, EISDIR, EINVAL, ENFILE, EMFILE]
+      - [ENOTTY, ETXTBSY, EFBIG, ENOSPC, ESPIPE, EROFS, EMLINK, EPIPE, EDOM, ERANGE, EDEADLK, ENAMETOOLONG, ENOLCK, ENOSYS, ENOTEMPTY, ELOOP, ENODATA, ETIME, EOVERFLOW, EILSEQ]
+      - [ENOTSOCK, EDESTADDRREQ, EMSGSIZE, EPROTOTYPE, ENOPROTOOPT, EPROTONOSUPPORT, ESOCKTNOSUPPORT, EOPNOTSUPP, EPFNOSUPPORT, EAFNOSUPPORT, EADDRINUSE, EADDRNOTAVAIL]
+      - [ENETDOWN, ENETUNREACH, ENETRESET, ECONNABORTED, ECONNRESET, ENOBUFS, EISCONN, ENOTCONN, ESHUTDOWN, ETOOMANYREFS, ETIMEDOUT, ECONNREFUSED, EHOSTDOWN, EHOSTUNREACH]
+      - [EALREADY, EINPROGRESS, EDQUOT, ECANCELED]
+  ios:
+    names:
+      - [EPERM, ENOENT, ESRCH, EINTR, EIO, ENXIO, E2BIG, ENOEXEC, EBADF, ECHILD, EDEADLK, ENOMEM, EACCES, EFAULT, ENOTBLK, EBUSY, EEXIST, EXDEV, ENODEV, ENOTDIR, EISDIR, EINVAL, ENFILE, EMFILE]
+      - [ENOTTY, ETXTBSY, EFBIG, ENOSPC, ESPIPE, EROFS, EMLINK, EPIPE, EDOM, ERANGE, EAGAIN, EINPROGRESS, EALREADY]
+      - [ENOTSOCK, EDESTADDRREQ, EMSGSIZE, EPROTOTYPE, ENOPROTOOPT, EPROTONOSUPPORT, ESOCKTNOSUPPORT, ENOTSUP, EPFNOSUPPORT, EAFNOSUPPORT, EADDRINUSE, EADDRNOTAVAIL]
+      - [ENETDOWN, ENETUNREACH, ENETRESET, ECONNABORTED, ECONNRESET, ENOBUFS, EISCONN, ENOTCONN, ESHUTDOWN, ETOOMANYREFS, ETIMEDOUT, ECONNREFUSED, ELOOP, ENAMETOOLONG]
+      - [EHOSTDOWN, EHOSTUNREACH, ENOTEMPTY, EDQUOT, ESTALE, ENOLCK, ENOSYS]

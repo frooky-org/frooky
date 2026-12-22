@@ -1,7 +1,7 @@
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { formatBytes } from "../../../shared/bytes";
-import { classInfo } from "./objcClassInfo";
+import { isKindOfClass } from "./objcClassInfo";
 import { description, nsDataBytes } from "./objcObjectValues";
 
 export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
@@ -11,7 +11,7 @@ export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
 
   decode(value: NativePointer): DecodedValue {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
-    if (classInfo(value)?.family === "data") {
+    if (isKindOfClass(value, "NSData")) {
       const [bytes, truncated] = nsDataBytes(value, this.settings.maxLength);
       return { type: this.type, name: this.name, value: formatBytes(bytes, "string", truncated) };
     }

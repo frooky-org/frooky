@@ -1,6 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import type { SwiftObject } from "frida-swift-bridge";
 import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
+import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import {
   cgFloatType,
   decode,
@@ -11,6 +12,7 @@ import {
   tupleMetadata,
   withAppValue,
 } from "./swiftDecoderTestSupport";
+import { decodeSwiftValue, registerSwiftTypeDecoder } from "./swiftValueDecoder";
 
 // Each test writes a real Swift value into memory, or gets one from MastgTest of the target app, and decodes
 
@@ -125,6 +127,22 @@ describe("SwiftValueDecoder", () => {
         decodeAppValue("Foundation.Data", "binaryData", { byteFormat: "string" }),
         decodeAppValue("Foundation.URL", "url"),
       ]).toEqual(["frooky", "fro...", "0x00ff41", "0x66726f6f6b79", "..A", "https://mas.owasp.org/MASTG/"]);
+    });
+  });
+
+  describe("registered decoders", () => {
+    it("decodes a type with a decoder registered for it, and by its fields a value that the decoder doesn't take", () => {
+      // The fields as the bridge gives them, of a type that no module has.
+      const decodeFields = (fields: object) => decodeSwiftValue(fields, "FrookyTest.Celsius", DEFAULT_DECODER_SETTINGS);
+      expect(decodeFields({ degrees: 21.5 })).toEqual({ degrees: 21.5 });
+
+      registerSwiftTypeDecoder("FrookyTest.Celsius", (value) => {
+        const { degrees } = value as { degrees?: number };
+        return degrees === undefined ? undefined : `${degrees} °C`;
+      });
+
+      expect(decodeFields({ degrees: 21.5 })).toBe("21.5 °C");
+      expect(decodeFields({ kelvin: 294.65 })).toEqual({ kelvin: 294.65 });
     });
   });
 

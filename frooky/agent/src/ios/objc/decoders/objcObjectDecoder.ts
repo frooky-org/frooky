@@ -2,14 +2,14 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
 import type { DecoderSettings } from "../../../shared/frookySettings";
-import { addEntry } from "../../../shared/utils";
+import { addEntry, addressHashCode } from "../../../shared/utils";
 import { formatBytes } from "../../../shared/bytes";
 import { objcMessages } from "../objcMessages";
-import type { ClassInfo, ObjectFamily } from "./objcClassInfo";
+import type { ClassInfo } from "./objcClassInfo";
 import { classInfo, className } from "./objcClassInfo";
 import { description, nsDataBytes, nsStringValue, numberValue } from "./objcObjectValues";
 
-type ObjectValueDecoder = (object: NativePointer, settings: DecoderSettings, info: ClassInfo) => unknown;
+export type ObjcClassDecoder = (object: NativePointer, settings: DecoderSettings, info: ClassInfo) => unknown;
 
 function decodeData(data: NativePointer, settings: DecoderSettings): string {
   const [bytes, truncated] = nsDataBytes(data, settings.maxLength);
@@ -70,24 +70,55 @@ function decodeDictionary(dictionary: NativePointer, settings: DecoderSettings):
   return entries;
 }
 
-// A class gets a decoder of its own with a family in FAMILY_BY_CLASS (objcClassInfo.ts) and its decoder here.
-const VALUE_DECODERS: Record<ObjectFamily, ObjectValueDecoder> = {
-  string: (string, { maxLength }) => nsStringValue(string, maxLength),
-  data: decodeData,
-  number: (number, _settings, info) => numberValue(number, info.className === "__NSCFBoolean"),
-  decimal: (decimal) => nsStringValue(objcMessages.stringValue(decimal)),
-  array: decodeArray,
-  set: decodeSet,
-  dictionary: decodeDictionary,
-  url: decodeUrl,
-  null: () => null,
-  other: (object, { maxLength }) => description(object, maxLength),
-};
+const decodeDescription: ObjcClassDecoder = (object, { maxLength }) => description(object, maxLength);
+
+// A class with rules of its own gets its decoder here. It also decodes the subclasses of the class, which are shown under
+// its name, and the decoder of the nearest superclass wins.
+const classDecoders = new Map<string, ObjcClassDecoder>([
+  ["NSString", (string, { maxLength }) => nsStringValue(string, maxLength)],
+  ["NSData", decodeData],
+  ["NSNumber", (number, _settings, info) => numberValue(number, info.className === "__NSCFBoolean")],
+  // A subclass of NSNumber, but its decimal string keeps the digits a double can't hold.
+  ["NSDecimalNumber", (decimal) => nsStringValue(objcMessages.stringValue(decimal))],
+  ["NSArray", decodeArray],
+  ["NSOrderedSet", decodeArray],
+  ["NSSet", decodeSet],
+  ["NSDictionary", decodeDictionary],
+  ["NSURL", decodeUrl],
+  ["NSNull", () => null],
+]);
+
+type ResolvedClass = { type: string; decode: ObjcClassDecoder };
+const resolvedClasses = new Map<ClassInfo, ResolvedClass>();
+
+export function registerObjcClassDecoder(className: string, decoder: ObjcClassDecoder): void {
+  classDecoders.set(className, decoder);
+  resolvedClasses.clear();
+}
+
+function resolveClass(info: ClassInfo): ResolvedClass {
+  let resolved = resolvedClasses.get(info);
+  if (resolved === undefined) {
+    const decodedClass = info.ancestors.find((name) => classDecoders.has(name));
+    resolved =
+      decodedClass === undefined
+        ? { type: info.publicName, decode: decodeDescription }
+        : { type: decodedClass, decode: classDecoders.get(decodedClass)! };
+    resolvedClasses.set(info, resolved);
+  }
+  return resolved;
+}
 
 export function decodeObject(object: NativePointer, settings: DecoderSettings): DecodedValue {
   const info = classInfo(object);
   if (info === undefined) return { type: "Class", value: className(object) };
-  return { type: info.publicName, value: VALUE_DECODERS[info.family](object, settings, info) };
+  const { type, decode } = resolveClass(info);
+  return { type, value: decode(object, settings, info) };
+}
+
+export function objectIdentity(object: NativePointer): Pick<DecodedValue, "value" | "hashCode"> {
+  const info = classInfo(object);
+  return { value: info === undefined ? className(object) : resolveClass(info).type, hashCode: addressHashCode(object) };
 }
 
 function decodeObjectOrNull(object: NativePointer, settings: DecoderSettings): DecodedValue {

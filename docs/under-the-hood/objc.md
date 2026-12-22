@@ -308,7 +308,7 @@ Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-desc
 
 **Source:**
 
-- [`objcObjectDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjectDecoder.ts) (`decodeObject()`, `VALUE_DECODERS`: one function per family)
+- [`objcObjectDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjectDecoder.ts) (`decodeObject()`, `classDecoders`: one function per class, which also decodes its subclasses)
 - [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`classInfo()`)
 
 ## Capture

@@ -122,13 +122,36 @@ function getInterfaceDecoderRegistry(): InterfaceDecoderRegistry {
   ]);
 }
 
+// Counts the registrations, as every decoder of a reference type keeps the decoders it has resolved.
+let registryGeneration = 0;
+
+function forgetResolvedDecoders(): void {
+  resolvedDecoderCache.clear();
+  registryGeneration++;
+}
+
+// Also decodes the subclasses of the class.
+export function registerJavaClassDecoder(className: string, decoderClass: DecoderConstructor): void {
+  getClassDecoderRegistry()[className] = decoderClass;
+  forgetResolvedDecoders();
+}
+
+// Comes before the interfaces registered so far, so it wins over an unrelated one that a class also implements.
+export function registerJavaInterfaceDecoder(interfaceName: string, decoderClass: DecoderConstructor): void {
+  const registry = getInterfaceDecoderRegistry();
+  const existing = registry.findIndex(([name]) => name === interfaceName);
+  if (existing !== -1) registry.splice(existing, 1);
+  registry.unshift([interfaceName, decoderClass]);
+  forgetResolvedDecoders();
+}
+
+const resolvedDecoderCache = new Map<string, DecoderConstructor>();
+
 export interface DecoderResolution {
   decoderClass: DecoderConstructor;
   reason: string;
   ambiguousWith?: string[];
 }
-
-const resolvedDecoderCache = new Map<string, DecoderConstructor>();
 
 const interfaceClassCache = new Map<string, Java.Wrapper | null>();
 function getInterfaceClass(name: string): Java.Wrapper | null {
@@ -196,6 +219,7 @@ export class JavaReferenceTypeDecoder extends Decoder<Java.Wrapper> {
     "Picks the decoder for an object by its runtime class: a class decoder of the class or a superclass, the decoder of its most specific interface, otherwise its `toString()`.";
 
   private readonly decoders = new Map<string, Decoder<Java.Wrapper>>();
+  private generation = registryGeneration;
   private readonly runtimeClassName = new RuntimeClassName();
 
   decode(value: Java.Wrapper): DecodedValue {
@@ -211,6 +235,10 @@ export class JavaReferenceTypeDecoder extends Decoder<Java.Wrapper> {
     const runtimeClass = handle
       ? this.runtimeClassName.of(handle)
       : (value.$className ?? String(Java.cast(value, useJavaClass("java.lang.Object")).getClass().getName()));
+    if (this.generation !== registryGeneration) {
+      this.decoders.clear();
+      this.generation = registryGeneration;
+    }
     const decoder = this.decoders.get(runtimeClass) ?? this.createDecoder(value, runtimeClass);
     const decoded = decoder.decode(handle && runtimeClass.startsWith("[") ? wrapReference(handle, runtimeClass) : value);
     return {

@@ -55,4 +55,16 @@ describe("errnoName()", () => {
     expect(errnoName(61, "darwin")).toBe("ECONNREFUSED");
     expect(errnoName(9999, "linux")).toBeNull();
   });
+
+  it("has the same names on arm64 and x86_64", () => {
+    for (const platform of ["linux", "darwin"]) {
+      expect(errnoName(13, platform, "arm64")).toBe("EACCES");
+      expect(errnoName(13, platform, "x64")).toBe("EACCES");
+    }
+  });
+
+  it("has no names for other architectures and other platforms", () => {
+    expect(errnoName(2, "linux", "mips")).toBeNull();
+    expect(errnoName(2, "windows", "x64")).toBeNull();
+  });
 });
