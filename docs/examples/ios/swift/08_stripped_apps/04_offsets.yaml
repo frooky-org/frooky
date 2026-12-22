@@ -16,10 +16,10 @@ hookCollections:
   - module: MASTestApp
     hooks:
       # static MastgLicense.isValid(_ code: Int) -> Bool
-      - offset: 0x1bf8
+      - offset: 0x1c30
         params:
           - [long, code]
         returns: bool
 
 # Expected events:
-#   offset 0x1bf8: argsIn [{type: long, name: code, value: "9701"}], returnValue {type: bool, value: true}
+#   offset 0x1c30: argsIn [{type: long, name: code, value: "9701"}], returnValue {type: bool, value: true}
