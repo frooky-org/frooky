@@ -3,7 +3,7 @@ import type { LaterHooks, Resolution, Waiting } from "../shared/hook/hookManager
 import { isWaiting } from "../shared/hook/hookManager";
 import { waitUntil } from "../shared/testSupport";
 import { sleepMilliseconds } from "../shared/utils";
-import { loadAnotherModule, unloadedFramework, within } from "./moduleLoadTestSupport";
+import { loadAnotherModule, MODULE_LOAD_TIMEOUT_MS, unloadedFramework, within } from "./moduleLoadTestSupport";
 import type { TypeLookup } from "./typeLookup";
 import { lookUpTypes } from "./typeLookup";
 
@@ -71,86 +71,106 @@ describe("lookUpTypes()", () => {
     expect(resolutions).toEqual([["0:NSURL"], ["1:NSURL"]]);
   });
 
-  it("waits for a type until a module load brings it, after the Objective-C runtime registered its classes", async () => {
-    const framework = unloadedFramework();
-    const lookup = lookupOf(new Map(), {
-      find: () => (framework.objcClass in ObjC.classes ? new Map([[framework.objcClass, framework.objcClass]]) : new Map()),
-    });
+  it(
+    "waits for a type until a module load brings it, after the Objective-C runtime registered its classes",
+    async () => {
+      const framework = unloadedFramework();
+      const lookup = lookupOf(new Map(), {
+        find: () => (framework.objcClass in ObjC.classes ? new Map([[framework.objcClass, framework.objcClass]]) : new Map()),
+      });
 
-    const [first, second] = await Promise.all(lookUpTypes(lookup).map(waitingOf));
-    framework.load();
+      const [first, second] = await Promise.all(lookUpTypes(lookup).map(waitingOf));
+      framework.load();
 
-    expect(await within(first.waiting, 5000, `Waiting for ${framework.objcClass}`)).toEqual([`0:${framework.objcClass}`]);
-    expect(await within(second.waiting, 5000, `Waiting for ${framework.objcClass}`)).toEqual([`1:${framework.objcClass}`]);
-  });
+      expect(await within(first.waiting, MODULE_LOAD_TIMEOUT_MS / 2, `Waiting for ${framework.objcClass}`)).toEqual([`0:${framework.objcClass}`]);
+      expect(await within(second.waiting, MODULE_LOAD_TIMEOUT_MS / 2, `Waiting for ${framework.objcClass}`)).toEqual([`1:${framework.objcClass}`]);
+    },
+    MODULE_LOAD_TIMEOUT_MS,
+  );
 
-  it("hooks the types a pattern matches in modules that load later, and passes them to LaterHooks", async () => {
-    const types = new Map([["MyApp.FirstViewModel", "FirstViewModel"]]);
-    const lookup = lookupOf(types, { isPattern: true });
-    const later = collectingLaterHooks();
+  it(
+    "hooks the types a pattern matches in modules that load later, and passes them to LaterHooks",
+    async () => {
+      const types = new Map([["MyApp.FirstViewModel", "FirstViewModel"]]);
+      const lookup = lookupOf(types, { isPattern: true });
+      const later = collectingLaterHooks();
 
-    const resolutions = lookUpTypes({ ...lookup, laterHooks: later });
-    types.set("MyApp.SecondViewModel", "SecondViewModel");
-    loadAnotherModule();
-    await until(() => later.added.length === 2);
+      const resolutions = lookUpTypes({ ...lookup, laterHooks: later });
+      types.set("MyApp.SecondViewModel", "SecondViewModel");
+      loadAnotherModule();
+      await until(() => later.added.length === 2);
 
-    expect(resolutions).toEqual([["0:FirstViewModel"], ["1:FirstViewModel"]]);
-    expect(later.added).toEqual([
-      [0, ["0:SecondViewModel"]],
-      [1, ["1:SecondViewModel"]],
-    ]);
-    expect(lookup.installed).toEqual([["0:SecondViewModel"], ["1:SecondViewModel"]]);
-    later.remove();
-  });
+      expect(resolutions).toEqual([["0:FirstViewModel"], ["1:FirstViewModel"]]);
+      expect(later.added).toEqual([
+        [0, ["0:SecondViewModel"]],
+        [1, ["1:SecondViewModel"]],
+      ]);
+      expect(lookup.installed).toEqual([["0:SecondViewModel"], ["1:SecondViewModel"]]);
+      later.remove();
+    },
+    MODULE_LOAD_TIMEOUT_MS,
+  );
 
-  it("runs afterModuleLoad after the lookups of a module load that found types, not after one that found none", async () => {
-    const types = new Map([["MyApp.FirstViewModel", "FirstViewModel"]]);
-    const later = collectingLaterHooks();
-    let afterLoads = 0;
-    const lookup = lookupOf(types, { isPattern: true, afterModuleLoad: () => afterLoads++ });
+  it(
+    "runs afterModuleLoad after the lookups of a module load that found types, not after one that found none",
+    async () => {
+      const types = new Map([["MyApp.FirstViewModel", "FirstViewModel"]]);
+      const later = collectingLaterHooks();
+      let afterLoads = 0;
+      const lookup = lookupOf(types, { isPattern: true, afterModuleLoad: () => afterLoads++ });
 
-    void lookUpTypes({ ...lookup, laterHooks: later });
-    loadAnotherModule();
-    await until(() => lookup.finds === 2);
-    const afterLoadWithoutTypes = afterLoads;
-    types.set("MyApp.SecondViewModel", "SecondViewModel");
-    loadAnotherModule();
-    await until(() => later.added.length === 2);
+      void lookUpTypes({ ...lookup, laterHooks: later });
+      loadAnotherModule();
+      await until(() => lookup.finds === 2);
+      const afterLoadWithoutTypes = afterLoads;
+      types.set("MyApp.SecondViewModel", "SecondViewModel");
+      loadAnotherModule();
+      await until(() => later.added.length === 2);
 
-    expect([afterLoadWithoutTypes, afterLoads]).toEqual([0, 1]);
-    later.remove();
-  });
+      expect([afterLoadWithoutTypes, afterLoads]).toEqual([0, 1]);
+      later.remove();
+    },
+    MODULE_LOAD_TIMEOUT_MS,
+  );
 
-  it("stops looking once every declaration of a pattern is removed", async () => {
-    const types = new Map<string, string>();
-    const lookup = lookupOf(types, { isPattern: true });
-    const later = collectingLaterHooks();
+  it(
+    "stops looking once every declaration of a pattern is removed",
+    async () => {
+      const types = new Map<string, string>();
+      const lookup = lookupOf(types, { isPattern: true });
+      const later = collectingLaterHooks();
 
-    const resolutions = lookUpTypes({ ...lookup, laterHooks: later });
-    const { waiting } = await waitingOf(resolutions[0]);
-    later.remove();
-    const findsBeforeLoad = lookup.finds;
-    types.set("MyApp.LateViewModel", "LateViewModel");
-    loadAnotherModule();
-    // the time the lookup after the load would come
-    await sleepMilliseconds(300);
+      const resolutions = lookUpTypes({ ...lookup, laterHooks: later });
+      const { waiting } = await waitingOf(resolutions[0]);
+      later.remove();
+      const findsBeforeLoad = lookup.finds;
+      types.set("MyApp.LateViewModel", "LateViewModel");
+      loadAnotherModule();
+      // the time the lookup after the load would come
+      await sleepMilliseconds(300);
 
-    expect(lookup.finds).toBe(findsBeforeLoad);
-    expect(await Promise.race([waiting.then(() => "settled"), sleepMilliseconds(100).then(() => "pending")])).toBe("pending");
-  });
+      expect(lookup.finds).toBe(findsBeforeLoad);
+      expect(await Promise.race([waiting.then(() => "settled"), sleepMilliseconds(100).then(() => "pending")])).toBe("pending");
+    },
+    MODULE_LOAD_TIMEOUT_MS,
+  );
 
-  it("stops looking right away when every declaration was already removed before subscribing", async () => {
-    const types = new Map<string, string>();
-    const lookup = lookupOf(types);
-    const later = collectingLaterHooks();
-    later.remove();
+  it(
+    "stops looking right away when every declaration was already removed before subscribing",
+    async () => {
+      const types = new Map<string, string>();
+      const lookup = lookupOf(types);
+      const later = collectingLaterHooks();
+      later.remove();
 
-    void lookUpTypes({ ...lookup, laterHooks: later });
-    const findsBeforeLoad = lookup.finds;
-    types.set("MyApp.NeverSeen", "NeverSeen");
-    loadAnotherModule();
-    await sleepMilliseconds(300);
+      void lookUpTypes({ ...lookup, laterHooks: later });
+      const findsBeforeLoad = lookup.finds;
+      types.set("MyApp.NeverSeen", "NeverSeen");
+      loadAnotherModule();
+      await sleepMilliseconds(300);
 
-    expect(lookup.finds).toBe(findsBeforeLoad);
-  });
+      expect(lookup.finds).toBe(findsBeforeLoad);
+    },
+    MODULE_LOAD_TIMEOUT_MS,
+  );
 });

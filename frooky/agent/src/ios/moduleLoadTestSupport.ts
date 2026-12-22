@@ -3,6 +3,9 @@ import type { SwiftTypeKind } from "../shared/hook/hookDeclaration";
 import { compileNamePattern } from "../shared/namePattern";
 import { loadedObjcClassNames } from "./objc/objcClasses";
 
+// Loading a framework takes seconds in a freshly booted Simulator, e.g. on a CI runner.
+export const MODULE_LOAD_TIMEOUT_MS = 30_000;
+
 // Frameworks rarely loaded by default; each loads once per process, so each call picks the next unloaded one.
 
 const FRAMEWORKS = [
