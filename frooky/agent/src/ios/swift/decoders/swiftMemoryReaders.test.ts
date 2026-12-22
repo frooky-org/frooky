@@ -5,7 +5,7 @@ import { bytesToString } from "../../../shared/bytes";
 import { instanceFromJSNoJit } from "./swiftBridging";
 import type { SwiftHashTable } from "./swiftMemoryReaders";
 import { plainReaderOf, SwiftArray, SwiftData } from "./swiftMemoryReaders";
-import { optionalMetadata, swiftMetadata, tupleMetadata, withAppValue } from "./swiftTestValues";
+import { optionalMetadata, swiftMetadata, tupleMetadata, withAppValue } from "./swiftDecoderTestSupport";
 
 const arrayMetadata = (element: string | Metadata, type = "Swift.Array") =>
   metadataFor(type, [typeof element === "string" ? swiftMetadata(element) : element])!;

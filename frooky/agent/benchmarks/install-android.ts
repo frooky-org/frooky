@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
-import { JavaClassResolver } from "../src/android/hook/javaClassResolver";
-import { enumerateLoadedClassNames } from "../src/android/javaBridgeWorkarounds";
+import { JavaClassResolver } from "../src/android/java/hook/javaClassResolver";
+import { enumerateLoadedClassNames } from "../src/android/java/javaBridgeWorkarounds";
 import { androidPlatform } from "../src/android/platform";
 import { compileClassPattern } from "../src/shared/namePattern";
 import type { FindTypes, InstallCase, StepCase } from "./installHarness";

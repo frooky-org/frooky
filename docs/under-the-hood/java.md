@@ -33,9 +33,9 @@ A Java value is an object, so frooky decodes it by its runtime class where the d
 
 **Sources:**
 
-- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts)
-- [`javaBlockedMethods.ts`](../../frooky/agent/src/android/hook/javaBlockedMethods.ts)
-- [`javaClassResolver.ts`](../../frooky/agent/src/android/hook/javaClassResolver.ts), [`javaMethodResolver.ts`](../../frooky/agent/src/android/hook/javaMethodResolver.ts)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts)
+- [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts)
+- [`javaClassResolver.ts`](../../frooky/agent/src/android/java/hook/javaClassResolver.ts), [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts)
 
 ## Life of a Hook
 
@@ -71,12 +71,14 @@ With `classLoader`, the class is only looked up in instances of that class loade
 
 A **wildcard pattern**, e.g. `org.owasp.*.HttpClient`, can match several classes. At `targetReady`, `matchPatterns()` matches it against the loaded classes and the class names in the dex files of every class loader, on a timer rather than the app's main thread, as it reads every class name of the app. The patterns of all declarations that wait for `targetReady` are matched in one pass, which lists the class loaders and class names once. It first looks for the fixed parts of a pattern in a name, which rules out most of the tens of thousands of names at little cost. After that, it matches the dex files of each new class loader while it is created, for the rest of the session, and with `classLoader` each class an instance of that class loader loads. The hooks of later matches are added to the same declaration, and a class that several class loaders return is hooked once. A pattern without a match by `targetReady` is `waiting` until its first match.
 
+frooky doesn't use the bridge's `Java.enumerateMethods()` for this. It only lists the classes that are loaded already, so the first calls of a class that the app uses later would be missed, and it can't search the dex files of one new class loader. Its patterns also differ from those of a hook file: its `*` matches across dots.
+
 As soon as the class is found, frooky resolves the [method](#resolve-the-method) in it, in the same callback: for a class loader that is created later, on the app's thread, before the app uses its classes.
 
 **Sources:**
 
-- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`resolveHooks()`)
-- [`javaClassResolver.ts`](../../frooky/agent/src/android/hook/javaClassResolver.ts) (`find()`, `matchPatterns()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`resolveHooks()`)
+- [`javaClassResolver.ts`](../../frooky/agent/src/android/java/hook/javaClassResolver.ts) (`find()`, `matchPatterns()`)
 
 ### Resolve the Method
 
@@ -92,7 +94,7 @@ A method that doesn't exist, or a declaration whose `params` fit no overload, is
 
 **Source:**
 
-- [`javaMethodResolver.ts`](../../frooky/agent/src/android/hook/javaMethodResolver.ts) (`resolveMethodHooks()`, `resolveOverloads()`, `inheritingClass()`)
+- [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts) (`resolveMethodHooks()`, `resolveOverloads()`, `inheritingClass()`)
 
 ### Install the Hook
 
@@ -111,7 +113,7 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
 
 **Sources:**
 
-- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`registerHooks()`, `hookedOverload()`, `prepareFactory()`, `holdBack()`, `observe()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`registerHooks()`, `hookedOverload()`, `prepareFactory()`, `holdBack()`, `observe()`)
 
 ### Workarounds for frida-java-bridge and ART
 
@@ -134,7 +136,7 @@ Some hooks break the app with a plain frida-java-bridge hook that only calls the
 
 **Source:**
 
-- [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/javaBridgeWorkarounds.ts)
+- [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts)
 
 ### Timing
 
@@ -160,8 +162,8 @@ Before frooky detaches, `prepareDetach()` reverts every overload, also those `Ja
 
 **Sources:**
 
-- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`unregisterHooks()`, `revertUnused()`, `prepareDetach()`)
-- [`retiredReplacements.ts`](../../frooky/agent/src/android/hook/retiredReplacements.ts)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`unregisterHooks()`, `revertUnused()`, `prepareDetach()`)
+- [`retiredReplacements.ts`](../../frooky/agent/src/android/java/hook/retiredReplacements.ts)
 
 ## Filters
 
@@ -180,8 +182,8 @@ The walk needs the Java VM, so the filter can't be checked on a thread that isn'
 **Sources:**
 
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts) (Java `callerFilter`)
-- [`javaCallerFilter.ts`](../../frooky/agent/src/android/javaCallerFilter.ts) (`hasMatchingCaller()`, `forgetMethods()`)
-- [`jni.ts`](../../frooky/agent/src/android/jni.ts) (`stackMethods()`)
+- [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts) (`hasMatchingCaller()`, `forgetMethods()`)
+- [`jni.ts`](../../frooky/agent/src/android/java/jni.ts) (`stackMethods()`)
 - [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
 - [`inputJavaNames.ts`](../../frooky/agent/src/shared/inputParsing/inputJavaNames.ts) (`toJavaCallerFilter()`)
 
@@ -212,8 +214,8 @@ The method is matched by the exact class name and, for `forName`, by the paramet
 
 **Sources:**
 
-- [`javaBlockedMethods.ts`](../../frooky/agent/src/android/hook/javaBlockedMethods.ts) (`BLOCKED_METHODS`, `findBlockedMethod()`)
-- [`javaMethodResolver.ts`](../../frooky/agent/src/android/hook/javaMethodResolver.ts) (blocked overloads of a hook on every overload)
+- [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts) (`BLOCKED_METHODS`, `findBlockedMethod()`)
+- [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts) (blocked overloads of a hook on every overload)
 
 ## Decoders
 
@@ -221,33 +223,33 @@ The method is matched by the exact class name and, for `forName`, by the paramet
 flowchart LR
     value(["parameter or<br/>return value"]) --> type{"declared<br/>type"}
     type -->|"e.g. int, String,<br/>byte[], int[]"| declared["declared decoder,<br/>fixed per hook"]
-    type -->|"Java object, e.g.<br/>java.lang.Object"| ref["ReferenceTypeDecoder"]
+    type -->|"Java object, e.g.<br/>java.lang.Object"| ref["JavaReferenceTypeDecoder"]
     ref -->|"per value:<br/>runtime class"| runtime["runtime decoder: class,<br/>interface or toString()"]
 ```
 
 `JavaDecoderResolver` picks each decoder when the hook is installed, from the value's declared type and its merged decoder settings. By default, without `decoder:`, the declared type decides, i.e. the type of the overload's parameter or return value. A **declared decoder** is fixed from then on. A **runtime decoder** is picked for each value while the hook runs, by the class of the object the app actually passes.
 
-| Declared type                             |        Decoder         | Output                                                                                            |
-| ----------------------------------------- | :--------------------: | ------------------------------------------------------------------------------------------------- |
-| A primitive, `void` or `java.lang.String` |   `PrimitiveDecoder`   | The JSON value; a `long` is a decimal string to keep its 64-bit precision                         |
-| A `byte[]` (`[B`)                         |   `ByteArrayDecoder`   | Printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes                               |
-| Any other array, e.g. `[I` (`int[]`)      |     `ArrayDecoder`     | The elements, up to `maxItems`                                                                    |
-| Any other class, e.g. `java.lang.Object`  | `ReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, see below                                   |
-| An interface, e.g. `java.util.Map`        | `ReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, e.g. `MapDecoder` for a `java.util.HashMap` |
+| Declared type                             |          Decoder           | Output                                                                                                |
+| ----------------------------------------- | :------------------------: | ----------------------------------------------------------------------------------------------------- |
+| A primitive, `void` or `java.lang.String` |   `JavaPrimitiveDecoder`   | The JSON value; a `long` is a decimal string to keep its 64-bit precision                             |
+| A `byte[]` (`[B`)                         |   `JavaByteArrayDecoder`   | Printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes                                   |
+| Any other array, e.g. `[I` (`int[]`)      |     `JavaArrayDecoder`     | The elements, up to `maxItems`                                                                        |
+| Any other class, e.g. `java.lang.Object`  | `JavaReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, see below                                       |
+| An interface, e.g. `java.util.Map`        | `JavaReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, e.g. `JavaMapDecoder` for a `java.util.HashMap` |
 
-`ReferenceTypeDecoder` picks the decoder based on the runtime class when it decodes a value that isn't `null`, e.g. `java.util.HashMap` for a parameter declared as `java.util.Map`. The choice is cached by the class name. `RuntimeClassName` ([`jni.ts`](../../frooky/agent/src/android/jni.ts)) only looks the name up if the object's class isn't that of the hook's last value. Like the text of a `java.lang.String` and the identity hash code of an event, it calls JNI directly, as the Java bridge takes 3 to 10 times as long. On a cache miss, it gets the class with `getClass()` and takes the first of:
+`JavaReferenceTypeDecoder` picks the decoder based on the runtime class when it decodes a value that isn't `null`, e.g. `java.util.HashMap` for a parameter declared as `java.util.Map`. The choice is cached by the class name. `RuntimeClassName` ([`jni.ts`](../../frooky/agent/src/android/java/jni.ts)) only looks the name up if the object's class isn't that of the hook's last value. Like the text of a `java.lang.String` and the identity hash code of an event, it calls JNI directly, as the Java bridge takes 3 to 10 times as long. On a cache miss, it gets the class with `getClass()` and takes the first of:
 
-1. The class decoder of the runtime class or of its nearest superclass with one, e.g. `IntentDecoder` for `android.content.Intent`, or `X509CertificateDecoder` and not `CertificateDecoder` for an X.509 certificate.
-2. The decoder of the most specific interface the class implements, e.g. `MapDecoder` for `java.util.HashMap`. If it implements several unrelated interfaces with a decoder, the order of the registry decides and frooky logs a warning.
-3. `toString()`, with `StringDecoder`.
+1. The class decoder of the runtime class or of its nearest superclass with one, e.g. `JavaIntentDecoder` for `android.content.Intent`, or `JavaX509CertificateDecoder` and not `JavaCertificateDecoder` for an X.509 certificate.
+2. The decoder of the most specific interface the class implements, e.g. `JavaMapDecoder` for `java.util.HashMap`. If it implements several unrelated interfaces with a decoder, the order of the registry decides and frooky logs a warning.
+3. `toString()`, with `JavaStringDecoder`.
 
 Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter, on the app's thread. These run without frooky's hooks (see [Capture an Event](./README.md#capture-an-event)). See [Decoders for Java Hooks](../decoders-java.md) for the class and interface decoders.
 
 **Sources:**
 
-- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/decoders/javaDecoderResolver.ts)
-- [`ReferenceTypeDecoder.ts`](../../frooky/agent/src/android/decoders/builtin/ReferenceTypeDecoder.ts)
-- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`prepareHook()`)
+- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/java/decoders/javaDecoderResolver.ts)
+- [`javaReferenceTypeDecoder.ts`](../../frooky/agent/src/android/java/decoders/javaReferenceTypeDecoder.ts)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`prepareHook()`)
 
 ## Capture
 
@@ -261,7 +263,7 @@ Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter,
 
 **Source:**
 
-- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`dispatch()`, `enterHook()`, `leaveHook()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`dispatch()`, `enterHook()`, `leaveHook()`)
 
 ## Stack Traces
 
@@ -289,20 +291,20 @@ See [Java vs. Native Stack Traces](../filters-and-stack-traces.md#stack-traces) 
 
 Besides the [shared caches](./README.md#caching):
 
-| What                                                        | Cached per                           | Where                                |
-| ----------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
-| Class lookup                                                | class, for all hooks that name it    | `JavaHookManager`                    |
-| Class loaders already searched                              | class loader                         | `JavaClassResolver`                  |
-| The hooks of an overload, its observers and barriers        | overload (`ArtMethod` handle)        | `JavaHookManager` (`HookedOverload`) |
-| `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `JavaHookManager.prepareFactory()`   |
-| Runtime decoder of a Java object                            | runtime class                        | `ReferenceTypeDecoder`               |
-| Name of the class of a decoder's last object                | decoder, with a JNI reference to it  | `RuntimeClassName`                   |
-| `java.lang.Class` of each interface in the decoder registry | interface                            | `ReferenceTypeDecoder`               |
-| Decoders of elements, keys and values                       | runtime class, within one collection | `IterableDecoder`, `MapDecoder`      |
-| Getters a `GetterDecoder` calls                             | class and getter prefixes            | `decodeGetterValues()`               |
-| Class wrappers and boxed primitive types of `Bundle` values | class                                | `BundleDecoder`                      |
-| Methods of `Throwable`, `Log` and `StackTraceElement`       | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`        |
-| Frames whose text has no file or no line                    | text of the frame, up to 10,000      | `formatJavaFrames()`                 |
-| Names of methods, and whether a `callerFilter` matches them | `ArtMethod`, about 10,000            | `hasMatchingCaller()`                |
+| What                                                        | Cached per                           | Where                                   |
+| ----------------------------------------------------------- | ------------------------------------ | --------------------------------------- |
+| Class lookup                                                | class, for all hooks that name it    | `JavaHookManager`                       |
+| Class loaders already searched                              | class loader                         | `JavaClassResolver`                     |
+| The hooks of an overload, its observers and barriers        | overload (`ArtMethod` handle)        | `JavaHookManager` (`HookedOverload`)    |
+| `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `JavaHookManager.prepareFactory()`      |
+| Runtime decoder of a Java object                            | runtime class                        | `JavaReferenceTypeDecoder`              |
+| Name of the class of a decoder's last object                | decoder, with a JNI reference to it  | `RuntimeClassName`                      |
+| `java.lang.Class` of each interface in the decoder registry | interface                            | `JavaReferenceTypeDecoder`              |
+| Decoders of elements, keys and values                       | runtime class, within one collection | `JavaIterableDecoder`, `JavaMapDecoder` |
+| Getters a `JavaGetterDecoder` calls                         | class and getter prefixes            | `decodeGetterValues()`                  |
+| Class wrappers and boxed primitive types of `Bundle` values | class                                | `JavaBundleDecoder`                     |
+| Methods of `Throwable`, `Log` and `StackTraceElement`       | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`           |
+| Frames whose text has no file or no line                    | text of the frame, up to 10,000      | `formatJavaFrames()`                    |
+| Names of methods, and whether a `callerFilter` matches them | `ArtMethod`, about 10,000            | `hasMatchingCaller()`                   |
 
 **Source:** the files in the `Where` column

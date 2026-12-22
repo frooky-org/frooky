@@ -43,7 +43,7 @@ The types of a method's arguments come from its **type encoding**, e.g. `v32@0:8
 
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts)
 - [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts)
-- [`iosHookKinds.ts`](../../frooky/agent/src/ios/iosHookKinds.ts), [`inputObjcHookCollection.ts`](../../frooky/agent/src/shared/inputParsing/inputObjcHookCollection.ts)
+- [`objcHookKind.ts`](../../frooky/agent/src/ios/objc/objcHookKind.ts), [`inputObjcHookCollection.ts`](../../frooky/agent/src/shared/inputParsing/inputObjcHookCollection.ts)
 
 ## Life of a Hook
 
@@ -308,7 +308,8 @@ Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-desc
 
 **Source:**
 
-- [`objcObjectDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjectDecoder.ts) (`decodeObject()`, `classInfo()`)
+- [`objcObjectDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjectDecoder.ts) (`decodeObject()`, `VALUE_DECODERS`: one function per family)
+- [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`classInfo()`)
 
 ## Capture
 

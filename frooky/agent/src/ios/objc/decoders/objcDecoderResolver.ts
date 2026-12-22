@@ -6,17 +6,15 @@ import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecoderResolver } from "../../../shared/decoders/decoderResolver";
 import type { ObjcDecoderName } from "../../../shared/frookySettings";
 import { objcValueKind } from "../objcTypes";
-import {
-  ObjcBase64Decoder,
-  ObjcClassDecoder,
-  ObjcDescriptionDecoder,
-  ObjcHashCodeDecoder,
-  ObjcHexDecoder,
-  ObjcObjectDecoder,
-  ObjcObjectPointerDecoder,
-  ObjcSelectorDecoder,
-  ObjcUnsupportedDecoder,
-} from "./objcObjectDecoder";
+import { ObjcBase64Decoder } from "./objcBase64Decoder";
+import { ObjcClassDecoder } from "./objcClassDecoder";
+import { ObjcDescriptionDecoder } from "./objcDescriptionDecoder";
+import { ObjcHashCodeDecoder } from "./objcHashCodeDecoder";
+import { ObjcHexDecoder } from "./objcHexDecoder";
+import { ObjcObjectDecoder } from "./objcObjectDecoder";
+import { ObjcObjectPointerDecoder } from "./objcObjectPointerDecoder";
+import { ObjcSelectorDecoder } from "./objcSelectorDecoder";
+import { ObjcUnsupportedDecoder } from "./objcUnsupportedDecoder";
 
 type ObjcDecoderConstructor = new (decodable: Decodable) => Decoder<NativePointer>;
 

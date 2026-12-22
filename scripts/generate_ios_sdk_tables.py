@@ -8,7 +8,7 @@ Writes four tables from the iOS SDK (default: the iOS Simulator SDK of the selec
 
 - frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts: `@frozen` structs and enums from `.swiftinterface` files of
   modules built for library evolution (passed in registers; other library structs/enums are passed by address).
-- frooky/agent/src/ios/swift/importedCTypes.generated.ts: C enums, option sets and typed constants (`NS_ENUM`, `NS_OPTIONS`,
+- frooky/agent/src/ios/importedCTypes.generated.ts: C enums, option sets and typed constants (`NS_ENUM`, `NS_OPTIONS`,
   `CF_ENUM`, `CF_OPTIONS`, `NS_TYPED_ENUM`, `NS_STRING_ENUM` and their extensible/CF forms) from C headers, by
   underlying C type.
 - frooky/ios-enums.json: the names and values of these enums and option sets. It stays on the host, which replaces
@@ -38,7 +38,7 @@ IOS_DIR = REPOSITORY / "frooky" / "agent" / "src" / "ios"
 SWIFT_DIR = IOS_DIR / "swift"
 KNOWN_FUNCTIONS_OUTPUT = IOS_DIR / "iosKnownFunctions.generated.ts"
 FROZEN_SWIFT_TYPES_OUTPUT = SWIFT_DIR / "frozenSwiftTypes.generated.ts"
-IMPORTED_C_TYPES_OUTPUT = SWIFT_DIR / "importedCTypes.generated.ts"
+IMPORTED_C_TYPES_OUTPUT = IOS_DIR / "importedCTypes.generated.ts"
 ENUMS_OUTPUT = REPOSITORY / "frooky" / "ios-enums.json"
 
 FROZEN_SWIFT_TYPES_HEADER = """\

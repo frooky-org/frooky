@@ -2,7 +2,7 @@ import Swift from "frida-swift-bridge";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
 import { untilHooked } from "../../../shared/testSupport";
-import { decodeSwiftValue } from "../decoders/swiftDecoders";
+import { decodeSwiftValue } from "../decoders/swiftValueDecoder";
 import { attachToPlainFunction } from "../swiftBridgeWorkarounds";
 import {
   TARGET_APP,

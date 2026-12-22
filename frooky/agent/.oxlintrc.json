@@ -44,7 +44,20 @@
     },
     {
       // The resolver creates the decoders, and a decoder of nested values asks the resolver for theirs.
-      "files": ["src/android/decoders/**"],
+      "files": ["src/android/java/decoders/**"],
+      "rules": {
+        "import/no-cycle": "off"
+      }
+    },
+    {
+      // The workarounds of the bridge are in one file. It has the mask for the bridge's parser, which the parsers of
+      // Swift names call, and it uses the names they parse.
+      "files": [
+        "src/ios/swift/swiftBridgeWorkarounds.ts",
+        "src/ios/swift/swiftTypeNames.ts",
+        "src/ios/swift/swiftMethodDeclaration.ts",
+        "src/ios/swift/swiftMethodSymbols.ts"
+      ],
       "rules": {
         "import/no-cycle": "off"
       }
@@ -75,6 +88,20 @@
       "files": ["src/ios/**"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/android/**"], "message": "The iOS agent is built without src/android." }] }]
+      }
+    },
+    {
+      "files": ["src/ios/objc/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["**/android/**"], "message": "The iOS agent is built without src/android." },
+              { "group": ["**/swift/**"], "message": "Swift hooks build on the Objective-C code, not the other way around." }
+            ]
+          }
+        ]
       }
     }
   ]

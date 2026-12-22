@@ -1,5 +1,5 @@
 import ObjC from "frida-objc-bridge";
-import { unloadedFramework } from "../testModules";
+import { unloadedFramework } from "../moduleLoadTestSupport";
 import { loadedObjcClassNames, objcClassNamesInModules } from "./objcClasses";
 
 const RUNTIME_CLASS_NAME = "FrookyObjcClassesTestRuntime";

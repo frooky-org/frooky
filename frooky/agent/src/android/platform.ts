@@ -1,8 +1,8 @@
 import Java from "frida-java-bridge";
 import type { PlatformSpec } from "../shared/entryPoint";
 import { AndroidStackTrace } from "./androidStackTrace";
-import { awaitGcInstrumentation } from "./javaBridgeWorkarounds";
-import { androidHookKinds } from "./javaHookKind";
+import { awaitGcInstrumentation } from "./java/javaBridgeWorkarounds";
+import { androidHookKinds } from "./androidHookKinds";
 import { TargetReady } from "./targetReady";
 
 const ANDROID_NOT_AVAILABLE = "[!] The agent is not run on an Android device. Make sure to run this version of the frooky agent on Android.";

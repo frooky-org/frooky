@@ -4,7 +4,7 @@ import type { Decodable } from "../shared/decoders/decodable";
 import type { DecodedValue } from "../shared/decoders/decodedValue";
 import type { DecoderResolver } from "../shared/decoders/decoderResolver";
 import { ObjcDecoderResolver } from "./objc/decoders/objcDecoderResolver";
-import { isTaggedPointer } from "./objc/decoders/objcObjectDecoder";
+import { isTaggedPointer } from "./objc/decoders/objcClassInfo";
 
 const CORE_FOUNDATION_TYPE = /^(?:const )?((?:CF|Sec)\w+Ref)(?: ?(\*))?$/;
 const OBJC_POINTER_TYPES = new Set(["id", "Class", "SEL", "IMP"]);

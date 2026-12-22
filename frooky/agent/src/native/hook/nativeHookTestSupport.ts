@@ -112,7 +112,7 @@ export function removableLaterHooks(
 }
 
 // System libraries of iOS that the target app doesn't load by itself, each with a function it exports; the iOS tests
-// load frameworks only (ios/testModules.ts) and leave these to the native hook tests. A library loads once per process, so each test
+// load frameworks only (ios/moduleLoadTestSupport.ts) and leave these to the native hook tests. A library loads once per process, so each test
 // takes the next one of which no module is loaded yet; iOS versions lack some of them.
 const IOS_LIBRARIES = [
   { path: "/usr/lib/libncurses.5.4.dylib", symbol: "curses_version" },

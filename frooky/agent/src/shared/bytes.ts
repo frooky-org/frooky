@@ -258,3 +258,36 @@ export function decodeBase64Value(encoded: string, maxLength: number, inputTrunc
   const shown = bytes.subarray(0, Math.min(bytes.length, maxLength));
   return formatBytes(shown, "auto", truncated);
 }
+
+export function utf8EncodeLimited(text: string, limit: number): [bytes: Uint8Array, truncated: boolean] {
+  const out: number[] = [];
+  let truncated = false;
+  for (let i = 0; i < text.length;) {
+    const cp = text.codePointAt(i)!;
+    i += cp > 0xffff ? 2 : 1;
+    const needed = cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+    if (out.length + needed > limit) {
+      truncated = true;
+      break;
+    }
+    if (needed === 1) {
+      out.push(cp);
+    } else if (needed === 2) {
+      out.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+    } else if (needed === 3) {
+      out.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    } else {
+      out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    }
+  }
+  return [new Uint8Array(out), truncated];
+}
+
+// oxlint-disable-next-line no-control-regex
+const NON_ASCII = /[^\x00-\x7f]/;
+
+export function truncateUtf8String(text: string, maxLength: number): string {
+  if (text.length <= maxLength && !NON_ASCII.test(text)) return text;
+  const [bytes, truncated] = utf8EncodeLimited(text, maxLength);
+  return truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : text;
+}

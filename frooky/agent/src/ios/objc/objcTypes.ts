@@ -1,7 +1,7 @@
 import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
 import { planArgSlots } from "../../gum/nativeFloatArgs";
 import { parseNativeFridaType } from "../../native/decoders/nativeFridaType";
-import { importedCKindOf } from "../swift/swiftBridgeWorkarounds";
+import { importedCKindOf } from "../importedCTypes";
 
 export type ObjcValueKind =
   | { kind: "object" | "objectPointer" | "class" | "selector" | "block" | "unsupported" }

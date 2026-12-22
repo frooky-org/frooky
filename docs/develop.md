@@ -72,7 +72,7 @@ The agent tests run with [frida-test](https://www.npmjs.com/package/frida-test) 
 cd frooky/agent
 npm ci                                                     # once, and after package-lock.json changes
 npm run test:android -- -U                                 # all, on the USB device or emulator; -D <serial> for one of several
-npm run frida-test:android -- -U ./src/shared ./src/android/decoders   # only these files
+npm run frida-test:android -- -U ./src/shared ./src/android/java/decoders   # only these files
 npm run frida-test:android -- -U -g "toHex\(\)" ./src/shared            # only tests whose describe/it titles match
 uv run scripts/devices.py test-agent -a                    # all devices, from the repository root
 ```

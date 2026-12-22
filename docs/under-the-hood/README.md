@@ -17,6 +17,7 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
 
 - [Overview](#overview)
   - [Hook Kinds per Platform](#hook-kinds-per-platform)
+  - [Source Layout](#source-layout)
 - [App Startup per Platform](#app-startup-per-platform)
   - [Android: `targetReady`](#android-targetready)
   - [iOS: No `targetReady`](#ios-no-targetready)
@@ -125,8 +126,31 @@ Every hook manager extends `HookManager`, which resolves the decoders, the `slic
 **Sources:**
 
 - [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts) (`HookKindDefinition`)
-- [`javaHookKind.ts`](../../frooky/agent/src/android/javaHookKind.ts), [`iosHookKinds.ts`](../../frooky/agent/src/ios/iosHookKinds.ts), [`nativeHookKind.ts`](../../frooky/agent/src/native/nativeHookKind.ts)
+- [`javaHookKind.ts`](../../frooky/agent/src/android/java/javaHookKind.ts), [`objcHookKind.ts`](../../frooky/agent/src/ios/objc/objcHookKind.ts), [`swiftHookKind.ts`](../../frooky/agent/src/ios/swift/swiftHookKind.ts), [`nativeHookKind.ts`](../../frooky/agent/src/native/nativeHookKind.ts)
+- [`androidHookKinds.ts`](../../frooky/agent/src/android/androidHookKinds.ts), [`iosHookKinds.ts`](../../frooky/agent/src/ios/iosHookKinds.ts) (the kinds of a platform)
 - [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts)
+
+### Source Layout
+
+The agent is built once per platform from four layers. A layer imports only from the layers below it, the two platforms never import each other, and oxlint rejects an import that breaks this:
+
+| Folder                     | In the agent of | Holds                                                                        |
+| -------------------------- | --------------- | ---------------------------------------------------------------------------- |
+| `src/android/`, `src/ios/` | one platform    | the platform's entry point, stack trace and readiness, and its hook kinds    |
+| `src/native/`              | both            | the native hook kind                                                         |
+| `src/gum/`                 | both            | what several hook kinds need of Frida Gum, e.g. listeners and caller filters |
+| `src/shared/`              | both            | hook-file types, settings, `HookManager`, `Decoder`, filters and events      |
+
+Every hook kind has the same parts, so code is in the same place in each: `android/java/`, `native/`, `ios/objc/` and `ios/swift/`. In `ios/`, Swift code imports Objective-C code, as Swift values bridge to Objective-C objects, but not the other way around.
+
+| Part                                      | File or folder                              |
+| ----------------------------------------- | ------------------------------------------- |
+| The kind's `HookKindDefinition`           | `<kind>HookKind.ts`                         |
+| Hook manager, hook, event and `set`       | `hook/`                                     |
+| Decoder resolver and one file per decoder | `decoders/`, flat                           |
+| Lookups and types of the language         | next to them, e.g. `jni.ts`, `objcTypes.ts` |
+
+Adding a decoder changes no hook manager and no shared code: it is a class or function of its own and an entry in a table of the kind (`javaReferenceTypeDecoder.ts`, `nativeDecoderResolver.ts`, `objcObjectDecoder.ts`, `swiftValueDecoder.ts`).
 
 ## App Startup per Platform
 
@@ -249,7 +273,7 @@ Validation runs on the Python host before connecting to the device (and before s
 - [`hook_file_hints.py`](../../frooky/runner/hook_file_hints.py) (what the error of a rejected hook file says to write instead)
 - [`inputParsing/`](../../frooky/agent/src/shared/inputParsing/)
 - [`hookDeclaration.ts`](../../frooky/agent/src/shared/hook/hookDeclaration.ts)
-- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts), [`javaBlockedMethods.ts`](../../frooky/agent/src/android/hook/javaBlockedMethods.ts), [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts)
+- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts), [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts), [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts)
 
 ### Hook Initialization
 
@@ -314,7 +338,7 @@ Two hook files, or two declarations of one, can hook the same method or function
 | Hook kind   | One per method or function                                                         | Source                                                                                                                                             |
 | ----------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Native      | Interceptor listener per function: the JS listener or a `NativeFilteredListener`   | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts)                                                                          |
-| Java        | replacement per overload (`HookedOverload`), whose dispatcher runs every hook      | [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts)                                                                     |
+| Java        | replacement per overload (`HookedOverload`), whose dispatcher runs every hook      | [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts)                                                                |
 | Objective-C | Interceptor listener per implementation, or one swizzled implementation per method | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) |
 | Swift       | Interceptor listener per method                                                    | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts)                                                                          |
 
@@ -591,7 +615,7 @@ The iOS agent's `loadUserScript` does the same for `frida-objc-bridge` (always) 
 - [`config.py`](../../frooky/runner/config.py) (`compile_user_script()`, `AGENT_BRIDGES`, `uses_agent_bridge()`, `load_user_scripts()`)
 - [`userScript.ts`](../../frooky/agent/src/shared/userScript.ts) (`runUserScript()`)
 - [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts), [`android/platform.ts`](../../frooky/agent/src/android/platform.ts), [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (`loadUserScript`)
-- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (install-time warning for already-hooked methods)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (install-time warning for already-hooked methods)
 
 ## JavaScript Runtimes
 
@@ -616,7 +640,7 @@ In a few places, frooky compiles C code in the app's process with Frida's `CModu
 **Sources:**
 
 - [`cModule.ts`](../../frooky/agent/src/gum/cModule.ts) (`compileCModule()`, `cModuleUnavailableReason()`)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts), [`selfTermination.ts`](../../frooky/agent/src/gum/selfTermination.ts), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/javaBridgeWorkarounds.ts)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts), [`selfTermination.ts`](../../frooky/agent/src/gum/selfTermination.ts), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts)
 
 ## Detaching
 
@@ -625,7 +649,7 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 **Sources:**
 
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`prepareDetach()`)
-- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`prepareDetach()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`prepareDetach()`)
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`prepareDetach()`), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`restoreAll()`)
 
 ## Performance

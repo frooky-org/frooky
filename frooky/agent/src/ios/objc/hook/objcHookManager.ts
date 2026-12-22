@@ -26,7 +26,7 @@ import { compileNamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
-import { ObjcUnsupportedDecoder } from "../decoders/objcObjectDecoder";
+import { ObjcUnsupportedDecoder } from "../decoders/objcUnsupportedDecoder";
 import { loadedObjcClassNames, objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";

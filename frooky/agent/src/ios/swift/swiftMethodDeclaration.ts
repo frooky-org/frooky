@@ -1,4 +1,6 @@
+import { parseSwiftSignature } from "frida-swift-bridge/abi";
 import { compileNamePattern } from "../../shared/namePattern";
+import { parsedByBridge } from "./swiftBridgeWorkarounds";
 
 export type SwiftMethodSignature = {
   methodName: string;
@@ -31,17 +33,6 @@ export function withoutInout(typeName: string): string {
   return typeName.replace(INOUT, "");
 }
 
-export function unwrapOptionalTypeDeclaration(typeName: string): string | undefined {
-  const trimmed = typeName.trim();
-  if (trimmed.endsWith("?")) return trimmed.slice(0, -1).trim();
-  for (const prefix of ["Swift.Optional<", "Optional<"]) {
-    if (trimmed.startsWith(prefix) && trimmed.endsWith(">")) {
-      return trimmed.slice(prefix.length, -1).trim();
-    }
-  }
-  return undefined;
-}
-
 export function returnsVoid(signature: SwiftMethodSignature): boolean {
   return ["()", "void", "Swift.Void", "Swift.()"].includes(signature.retTypeName);
 }
@@ -66,73 +57,19 @@ export function matchesSwiftMethodName(demangledSymbol: string, declaration: str
   return methodName !== undefined && matchesSwiftMethodDeclaration({ methodName, argLabels: [] }, declaration.replace(/\(.*\)\s*$/, ""));
 }
 
-// Skips '>' in '->' so closure arrows do not close angle-bracket groups.
-export function closingBracket(text: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    const c = text[i];
-    if (c === ">" && text[i - 1] === "-") continue;
-    if (c === "(" || c === "[" || c === "<") depth++;
-    else if ((c === ")" || c === "]" || c === ">") && --depth === 0) return i;
-  }
-  return -1;
-}
-
-export function splitTopLevel(text: string): string[] {
-  const parts: string[] = [];
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === "(" || c === "[" || c === "<") {
-      const close = closingBracket(text, i);
-      if (close === -1) break;
-      i = close;
-    } else if (c === "," && text[i + 1] === " ") {
-      parts.push(text.slice(start, i));
-      start = i + 2;
-    }
-  }
-  return [...parts, text.slice(start)].filter((part) => part !== "");
-}
-
-const AFTER_ARGUMENTS = /^( async)?( throws(?:\([^)]*\))?)? -> (.+)$/;
-
-// Ownership modifiers do not affect argument register placement.
-const OWNERSHIP = /^(?:__shared|__owned|borrowing|consuming|sending|isolated) /;
-
+// Ownership modifiers do not affect argument register placement, so only `inout` stays in the type of an argument.
 export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodSignature | undefined {
-  const symbol = withoutStatic(demangledSymbol.trim());
-  let genericStart = -1;
-  for (let i = 0; i < symbol.length; i++) {
-    const c = symbol[i];
-    if (c !== "(" && c !== "[" && c !== "<") continue;
-    const close = closingBracket(symbol, i);
-    if (close === -1) return undefined;
-    const after = c === "(" ? AFTER_ARGUMENTS.exec(symbol.slice(close + 1)) : null;
-    if (!after) {
-      genericStart = c === "<" ? i : -1;
-      // Skip non-argument bracket groups such as `(extension in Foundation):` or generic type args.
-      i = close;
-      continue;
-    }
-    const nameEnd = genericStart !== -1 && symbol.slice(genericStart, i).endsWith(">") ? genericStart : i;
-    const methodName = /([A-Za-z_]\w*)$/.exec(symbol.slice(0, nameEnd))?.[1];
-    if (!methodName) return undefined;
-    const args = splitTopLevel(symbol.slice(i + 1, close)).map((arg) => {
-      const labeled = /^([A-Za-z_]\w*): (.+)$/.exec(arg);
-      return { label: labeled && labeled[1] !== "_" ? labeled[1] : "", type: (labeled ? labeled[2] : arg).replace(OWNERSHIP, "") };
-    });
-    return {
-      methodName,
-      argLabels: args.map((arg) => arg.label),
-      argTypeNames: args.map((arg) => arg.type),
-      retTypeName: after[3],
-      ...(after[1] && { isAsync: true }),
-      ...(after[2] && { throws: true }),
-      ...(after[2]?.endsWith(")") && { throwsTypedError: true }),
-    };
-  }
-  return undefined;
+  const parsed = parsedByBridge(demangledSymbol, parseSwiftSignature);
+  if (parsed?.kind !== "function" || parsed.accessor) return undefined;
+  return {
+    methodName: parsed.name,
+    argLabels: parsed.argLabels.map((label) => label ?? ""),
+    argTypeNames: parsed.params.map(({ convention, type }) => (convention === "inout" ? `inout ${type.text}` : type.text)),
+    retTypeName: parsed.returnTypeName ?? "()",
+    ...(parsed.async && { isAsync: true }),
+    ...(parsed.throws && { throws: true }),
+    ...(parsed.thrownType && { throwsTypedError: true }),
+  };
 }
 
 export function withoutStatic(demangledSymbol: string): string {

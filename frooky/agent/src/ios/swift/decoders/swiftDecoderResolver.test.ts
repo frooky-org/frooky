@@ -1,24 +1,10 @@
 import ObjC from "frida-objc-bridge";
 import { resolveType } from "frida-swift-bridge/abi";
 import { addressHashCode } from "../../../shared/utils";
-import { truncateUtf8String } from "./swiftDecoders";
-import { decode, decoderFor, optionalMetadata, tupleMetadata } from "./swiftTestValues";
+import { supportsCustomDecoderType } from "./swiftDecoderResolver";
+import { decode, decoderFor, optionalMetadata, tupleMetadata } from "./swiftDecoderTestSupport";
 
-describe("truncateUtf8String", () => {
-  it("keeps strings within maxLength bytes intact", () => {
-    expect(truncateUtf8String("abc", 100)).toBe("abc");
-    expect(truncateUtf8String("Welcome OWASP", 100)).toBe("Welcome OWASP");
-    expect(truncateUtf8String("", 100)).toBe("");
-  });
-
-  it("truncates strings exceeding maxLength UTF-8 bytes without splitting multi-byte characters", () => {
-    expect(truncateUtf8String("Welcome OWASP MASCon", 7)).toBe("Welcome...");
-    // "ü" takes 2 UTF-8 bytes at offsets 7 and 8.
-    expect(truncateUtf8String("Welcomeü to MASCon", 8)).toBe("Welcome...");
-  });
-});
-
-// The values are real Swift values, handed to the decoder as a hook gets them (swiftTestValues.ts).
+// The values are real Swift values, handed to the decoder as a hook gets them (swiftDecoderTestSupport.ts).
 describe("SwiftDecoderResolver", () => {
   it("decodes a String and a Character, also declared without their module", () => {
     expect(decoderFor("String").decoderName).toBe("SwiftStringDecoder");
@@ -105,5 +91,35 @@ describe("SwiftDecoderResolver", () => {
       "SwiftBitmaskDecoder",
     ]);
     expect(() => decoderFor("Swift.String", { decoder: "getters" as any })).toThrow();
+  });
+
+  describe("supportsCustomDecoderType()", () => {
+    it("allows hex on text, Data and numbers, base64 on text and Data, constants and bitmask on integers and option sets, and all on generics and Any", () => {
+      expect([
+        supportsCustomDecoderType("Foundation.Data?", "hex"),
+        supportsCustomDecoderType("Swift.Optional<Swift.Double>", "hex"),
+        supportsCustomDecoderType("__C.UIFontWeight", "hex"),
+        supportsCustomDecoderType("Foundation.Data", "base64"),
+        supportsCustomDecoderType("__C.CLAuthorizationStatus", "constant"),
+        supportsCustomDecoderType("UInt8?", "bitmask"),
+        supportsCustomDecoderType("Foundation.JSONEncoder.OutputFormatting", "bitmask"),
+        supportsCustomDecoderType("Foundation.JSONEncoder.OutputFormatting?", "constant"),
+        supportsCustomDecoderType("A", "hex"),
+        supportsCustomDecoderType("Swift.Optional<A>", "base64"),
+        supportsCustomDecoderType("A.Element", "constant"),
+        supportsCustomDecoderType("Any", "bitmask"),
+      ]).toEqual(Array(12).fill(true));
+    });
+
+    it("rejects the other types, and the resolver throws for them", () => {
+      expect([
+        supportsCustomDecoderType("Swift.Bool", "hex"),
+        supportsCustomDecoderType("Swift.Int", "base64"),
+        supportsCustomDecoderType("Swift.Double", "constant"),
+        supportsCustomDecoderType("Swift.String", "bitmask"),
+        supportsCustomDecoderType("Swift.Range<Swift.Int>", "bitmask"),
+      ]).toEqual([false, false, false, false, false]);
+      expect(() => decoderFor("Swift.Bool", { decoder: "hex" })).toThrow("decoder 'hex' doesn't decode a value of type 'Swift.Bool'");
+    });
   });
 });

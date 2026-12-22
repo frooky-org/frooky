@@ -38,7 +38,7 @@ frooky multiplexes every hook on the same method address through one listener (`
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts)
-- [`iosHookKinds.ts`](../../frooky/agent/src/ios/iosHookKinds.ts), [`inputSwiftHookCollection.ts`](../../frooky/agent/src/shared/inputParsing/inputSwiftHookCollection.ts)
+- [`swiftHookKind.ts`](../../frooky/agent/src/ios/swift/swiftHookKind.ts), [`inputSwiftHookCollection.ts`](../../frooky/agent/src/shared/inputParsing/inputSwiftHookCollection.ts)
 - [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)
 - [Swift Calling Convention](../swift-abi.md)
 
@@ -65,7 +65,7 @@ The iOS agent checks `Swift.available` only when a hook file has Swift hooks (`e
 [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) works around bugs of the `frida-swift-bridge` preview until upstream fixes them; see [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short) for these, the open bugs, and possible upstream enhancements:
 
 - **`Optional<T>` interceptor values:** unwraps `MetadataKind.Optional` values (`"none"` / `{ some: value }` and non-POD `SwiftValueObject`s of `Swift.Optional<T>`) that `Swift.Interceptor` leaves wrapped.
-- **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/swift/importedCTypes.generated.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
+- **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/importedCTypes.generated.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
 - **`Swift.Character` values:** unwraps the `{ _str: string }` field object the bridge returns for a `Character` into its string.
 - **Dispatch thunks:** names the dispatch thunk of a class method as its method while the bridge attaches, as the bridge can't parse the signature of a thunk (`attachToDispatchThunk()`). Some methods of Apple's frameworks have no other symbol on a device.
 - **Dropped calls:** wraps the listener that the bridge attaches, as the bridge reads all arguments before a hook can look at the caller (`attachWithoutDroppedCalls()`, see [Filters](#filters)).
@@ -118,7 +118,9 @@ For each type found, `candidateMethods()` lists the methods a declaration can ma
 
 The symbols of a module come from its symbol table (`enumerateSymbols()`), skipping undefined (`0x0`) entries, then its exported functions (`enumerateExports()`) not already listed: a framework's public methods are exported even when its symbol table doesn't list them, e.g. Apple's frameworks in the dyld shared cache, while an app binary keeps its internal methods in `LC_SYMTAB`. For classes, an initializer hook attaches to both `init` and `__allocating_init` when both exist (release callers invoke `init` directly after allocating, while unoptimized and vtable callers invoke `__allocating_init`, which may inline `init`), suppressing the inner `init` call when `__allocating_init` delegates to it so each construction is recorded once with the returned instance's `hashCode`. Before anything else, symbols are filtered by the subwords of the names of the type and its outer types (or standard-library `S` substitutions), so that word-substituted mangled names still match: Foundation alone has over 100,000 symbols, and only those left are demangled. Searching all these names takes several milliseconds, so the symbols found for a word are kept for the next types (`candidateSymbols()`): a pattern such as `Foundation.URL*` searches once for `URL` and then finds the methods of `URL.Template.Value` among the results.
 
-Each candidate's demangled symbol is parsed (`parseSwiftMethodSignature()`) into the method's name, argument labels, argument types, return type, and whether it is `async` or `throws`; ownership modifiers such as `__shared`, `borrowing`, `consuming`, `sending` and `isolated` are dropped, `inout` stays. Then it must match the declaration (`matchesSwiftMethodDeclaration()`): `login` matches every overload, `login(user:password:)` only the one with these labels, `_` being an unlabeled argument, and a `*` matches any characters. A symbol frooky can't parse is skipped with a warning if its name matches.
+Each candidate's demangled symbol is parsed by the bridge's parser (`parseSwiftSignature()`, behind `parseSwiftMethodSignature()`) into the method's name, argument labels, argument types, return type, and whether it is `async` or `throws`; ownership modifiers such as `__shared`, `borrowing`, `consuming`, `sending` and `isolated` are dropped, `inout` stays. Then it must match the declaration (`matchesSwiftMethodDeclaration()`): `login` matches every overload, `login(user:password:)` only the one with these labels, `_` being an unlabeled argument, and a `*` matches any characters. A symbol frooky can't parse is skipped with a warning if its name matches.
+
+Type names are parsed by the bridge too (`parseTypeExpr()`, behind `parseSwiftType()`), each once: the declared type of a param is compared with the one of the symbol as parsed types (`matchesSwiftType()`), and the decoders ask the same parsed type for the type inside an Optional, the elements of a tuple and the name of a collection without its sugar. frooky adds what a symbol doesn't say: a type without its module, the names of Apple's documentation for imported C types, and `TimeInterval`.
 
 Without `params`, the parameters are built from the signature: the argument types (without `inout`), the argument labels as names, `inout` arguments as `direction: inout` and the rest as `in`, each with the decoder settings of the declaration. With `params`, there must be one per argument (without `self`), else the method is skipped with a warning.
 
@@ -129,6 +131,7 @@ If no method matches, frooky warns, and the declaration is `not found`. If the t
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`candidateMethods()`, `resolveMethods()`, `strippedReason()`)
 - [`swiftMethodSymbols.ts`](../../frooky/agent/src/ios/swift/swiftMethodSymbols.ts) (`findMethodBySymbol()`, `findTypeMethods()`, `hasSwiftSymbols()`, `clearSymbolCaches()`)
 - [`swiftMethodDeclaration.ts`](../../frooky/agent/src/ios/swift/swiftMethodDeclaration.ts) (`parseSwiftMethodSignature()`, `matchesSwiftMethodDeclaration()`)
+- [`swiftTypeNames.ts`](../../frooky/agent/src/ios/swift/swiftTypeNames.ts) (`parseSwiftType()`, `matchesSwiftType()`)
 
 ### Install the Hook
 
@@ -170,7 +173,7 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 **Sources:**
 
 - [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts)
-- [`swiftDecoders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts)
+- one file per decoder in [`decoders/`](../../frooky/agent/src/ios/swift/decoders/), e.g. [`swiftHexDecoder.ts`](../../frooky/agent/src/ios/swift/decoders/swiftHexDecoder.ts)
 
 ### Values and Bridging
 
@@ -194,10 +197,10 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 
 **Sources:**
 
-- [`swiftDecoders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts) (`decodeSwiftValue()`)
+- [`swiftValueDecoder.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValueDecoder.ts) (`decodeSwiftValue()`, `KNOWN_TYPE_DECODERS` for types whose fields don't show their value: `Date`, `CGFloat`, `Character`)
 - [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) (`plainReaderOf()`, `SwiftData`, `SwiftArray`)
 - [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts) (`bridgedObject()`, `bridgedSnapshotFields()`)
-- [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/swift/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)
+- [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)
 
 ## Capture
 
@@ -229,13 +232,13 @@ A Swift hook captures native frames only, with `nativeStackTrace: true`; `javaSt
 
 Besides the [shared caches](./README.md#caching):
 
-| What                                                              | Cached per                                                          | Where                                   |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------- |
-| Type index: every type of the loaded modules by each of its names | module, read once: at a resolution pass or a module load            | `swiftRuntimeTypes.ts`                  |
-| Symbols and exports of a module, type methods, mangled names      | module (symbols of up to 8 modules); cleared after each lookup pass | `swiftMethodSymbols.ts`                 |
-| Demangled symbols                                                 | symbol, for the session                                             | `frida-swift-bridge` (`Swift.demangle`) |
-| Struct field types and enum case payload types                    | type name                                                           | `swiftDecoders.ts` (`memberTypesOf()`)  |
-| Decoders and caller filters                                       | hook, when it is installed                                          | `SwiftHookManager.install()`            |
-| Whether a type declares `_bridgeToObjectiveC()`                   | type name                                                           | `swiftBridging.ts`                      |
+| What                                                              | Cached per                                                          | Where                                    |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------- |
+| Type index: every type of the loaded modules by each of its names | module, read once: at a resolution pass or a module load            | `swiftRuntimeTypes.ts`                   |
+| Symbols and exports of a module, type methods, mangled names      | module (symbols of up to 8 modules); cleared after each lookup pass | `swiftMethodSymbols.ts`                  |
+| Demangled symbols                                                 | symbol, for the session                                             | `frida-swift-bridge` (`Swift.demangle`)  |
+| Struct field types and enum case payload types                    | type name                                                           | `swiftValueTypes.ts` (`memberTypesOf()`) |
+| Decoders and caller filters                                       | hook, when it is installed                                          | `SwiftHookManager.install()`             |
+| Whether a type declares `_bridgeToObjectiveC()`                   | type name                                                           | `swiftBridging.ts`                       |
 
 **Source:** the files in the `Where` column

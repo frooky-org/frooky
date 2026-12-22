@@ -51,8 +51,8 @@ This spawns `value_passing_java.frooky.target.app` (`FRIDA_TEST_APP=<package>` o
 frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`. `uv run pytest tests/agent/unit` and `scripts/devices.py test-agent` pick the device themselves and check that the target app is installed. To run on every device in parallel (running `./src/shared` on one of them only, unless `--full` is passed), use `uv run scripts/devices.py test-agent -a` (`-j 1` for sequential). While iterating, run only the affected tests, and the whole suite once when the change is finished ("Testing Guide" in `AGENTS.md`): pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
 
 ```bash
-npm run frida-test:android -- -U ./src/android/decoders/android/os
-npm run frida-test:android -- -U -g "BundleDecoder" ./src/android
+npm run frida-test:android -- -U ./src/android/java/decoders
+npm run frida-test:android -- -U -g "JavaBundleDecoder" ./src/android
 ```
 
 Set `FRIDA_TEST_REPORTER=failures` (or pass `--reporter failures`) when you only need the result: frida-test then prints the failed tests and the summary, not one line per test. `devices.py test-agent` on several devices at once and `pytest tests/agent/unit` set it themselves.

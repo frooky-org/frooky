@@ -4,7 +4,7 @@ import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { isWaiting } from "../../../shared/hook/hookManager";
 import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
 import { logger } from "../../../shared/logger";
-import { unloadedSwiftFramework, within } from "../../testModules";
+import { unloadedSwiftFramework, within } from "../../moduleLoadTestSupport";
 import { typeNameSuffixes } from "../swiftRuntimeTypes";
 import type { SwiftHook } from "./swiftHook";
 import { describeSwiftHook } from "./swiftHook";

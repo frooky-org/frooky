@@ -1,4 +1,4 @@
-import { matchesSwiftType } from "./swiftTypeNames";
+import { matchesSwiftType, unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
 
 describe("swiftTypeNames", () => {
   describe("matchesSwiftType()", () => {
@@ -65,10 +65,45 @@ describe("swiftTypeNames", () => {
       expect(matchesSwiftType("inout Int", "Swift.Int")).toBe(true);
     });
 
+    it("looks for the generic arguments of a nested type among those of the whole name", () => {
+      expect(matchesSwiftType("Inner<String>", "MyApp.Box<Swift.Int>.Inner<Swift.String>")).toBe(true);
+      expect(matchesSwiftType("Box<Int>.Inner", "MyApp.Box<Swift.Int>.Inner<Swift.String>")).toBe(true);
+      expect(matchesSwiftType("Box<Int>.Inner<String>", "MyApp.Box<Swift.Int>.Inner<Swift.String>")).toBe(true);
+      expect(matchesSwiftType("Box<Bool>.Inner", "MyApp.Box<Swift.Int>.Inner<Swift.String>")).toBe(false);
+    });
+
+    it("matches a private type by its name with the discriminator, and a type of an extension without the extension", () => {
+      const token = "MyApp.(Token in _52A34860FC1D9F87FB0A99C608112EB3)";
+      expect(matchesSwiftType(token, token)).toBe(true);
+      expect(matchesSwiftType("(Token in _52A34860FC1D9F87FB0A99C608112EB3)", token)).toBe(true);
+      expect(matchesSwiftType(`[${token}]`, `Swift.Array<${token}>`)).toBe(true);
+      expect(matchesSwiftType("Token", token)).toBe(false);
+      expect(matchesSwiftType("String.Encoding", "(extension in Foundation):Swift.String.Encoding")).toBe(true);
+      expect(matchesSwiftType("String.Comparator", "(extension in Foundation):Swift.String.Encoding")).toBe(false);
+    });
+
+    it("ignores `sending` and `nonisolated(nonsending)` in the type of a closure", () => {
+      expect(matchesSwiftType("() async -> Int", "nonisolated(nonsending) () async -> Swift.Int")).toBe(true);
+      expect(matchesSwiftType("() -> Int", "() -> sending Swift.Int")).toBe(true);
+      expect(matchesSwiftType("() -> String", "() -> sending Swift.Int")).toBe(false);
+    });
+
     it("matches every type to a generic parameter of the symbol", () => {
       expect(matchesSwiftType("[MyApp.DemoResult]", "A")).toBe(true);
       expect(matchesSwiftType("Int", "A.Element")).toBe(true);
       expect(matchesSwiftType("Int", "Self")).toBe(true);
+    });
+  });
+
+  describe("unwrapOptionalTypeDeclaration()", () => {
+    it("returns the type in an Optional, written as ? or Optional<>, with its name as it is written", () => {
+      const types = ["Int?", "Swift.Optional<Foundation.URL>", "Optional<[Int]>", "(extension in Foundation):Swift.String.Encoding?"];
+      expect(types.map(unwrapOptionalTypeDeclaration)).toEqual(["Int", "Foundation.URL", "[Int]", "(extension in Foundation):Swift.String.Encoding"]);
+    });
+
+    it("returns undefined for a type that isn't an Optional, also for a closure that returns one", () => {
+      expect(unwrapOptionalTypeDeclaration("Swift.Int")).toBeUndefined();
+      expect(unwrapOptionalTypeDeclaration("(Swift.Int) -> Swift.Int?")).toBeUndefined();
     });
   });
 });

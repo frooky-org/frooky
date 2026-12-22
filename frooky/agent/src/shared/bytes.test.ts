@@ -1,4 +1,15 @@
-import { base64ToBytes, bytesToString, decodeBase64Value, formatBytes, toAscii, toHex, trimIncompleteUtf8Tail, tryUtf8Text } from "./bytes";
+import {
+  base64ToBytes,
+  bytesToString,
+  decodeBase64Value,
+  formatBytes,
+  toAscii,
+  toHex,
+  trimIncompleteUtf8Tail,
+  truncateUtf8String,
+  tryUtf8Text,
+  utf8EncodeLimited,
+} from "./bytes";
 
 describe("toHex()", () => {
   it("converts bytes to a lowercase hex string prefixed with 0x", () => {
@@ -238,5 +249,31 @@ describe("decodeBase64Value()", () => {
   it("decodes only the full blocks of a truncated input and appends an ellipsis", () => {
     expect(decodeBase64Value("SGVsbG8gV29y", 100, true)).toBe("Hello Wor...");
     expect(decodeBase64Value("SGVsbG8gV2", 100, true)).toBe("Hello ...");
+  });
+});
+
+describe("utf8EncodeLimited() and truncateUtf8String()", () => {
+  it("encodes 1- to 4-byte characters and stops before a character that doesn't fit", () => {
+    const [all, allTruncated] = utf8EncodeLimited("a€😀", 100);
+    const [cut, cutTruncated] = utf8EncodeLimited("a€😀", 7);
+
+    expect([Array.from(all), allTruncated]).toEqual([[0x61, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80], false]);
+    expect([Array.from(cut), cutTruncated]).toEqual([[0x61, 0xe2, 0x82, 0xac], true]);
+  });
+
+  it("truncates a string without splitting a character of 4 bytes", () => {
+    expect([truncateUtf8String("a😀b", 4), truncateUtf8String("a😀b", 5), truncateUtf8String("a😀b", 6)]).toEqual(["a...", "a😀...", "a😀b"]);
+  });
+
+  it("keeps strings within maxLength bytes intact", () => {
+    expect(truncateUtf8String("abc", 100)).toBe("abc");
+    expect(truncateUtf8String("Welcome OWASP", 100)).toBe("Welcome OWASP");
+    expect(truncateUtf8String("", 100)).toBe("");
+  });
+
+  it("truncates strings exceeding maxLength UTF-8 bytes without splitting multi-byte characters", () => {
+    expect(truncateUtf8String("Welcome OWASP MASCon", 7)).toBe("Welcome...");
+    // "ü" takes 2 UTF-8 bytes at offsets 7 and 8.
+    expect(truncateUtf8String("Welcomeü to MASCon", 8)).toBe("Welcome...");
   });
 });

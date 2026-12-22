@@ -2,20 +2,29 @@ import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecoderResolver } from "../../../shared/decoders/decoderResolver";
 import type { SwiftDecoderName } from "../../../shared/frookySettings";
-import type { SwiftHookValue } from "./swiftDecoders";
-import {
-  qualifySwiftType,
-  stripOptionalLayers,
-  supportsCustomDecoderType,
-  SwiftBase64Decoder,
-  SwiftBitmaskDecoder,
-  SwiftConstantsDecoder,
-  SwiftDataStringDecoder,
-  SwiftHashCodeDecoder,
-  SwiftHexDecoder,
-  SwiftStringDecoder,
-  SwiftValueDecoder,
-} from "./swiftDecoders";
+import { SwiftBase64Decoder } from "./swiftBase64Decoder";
+import { SwiftBitmaskDecoder, SwiftConstantsDecoder } from "./swiftConstantsDecoder";
+import { SwiftHashCodeDecoder } from "./swiftHashCodeDecoder";
+import { SwiftHexDecoder } from "./swiftHexDecoder";
+import { floatSizeOf, integerInfoOf, rawValueTypeOf } from "./swiftNumbers";
+import { SwiftDataStringDecoder, SwiftStringDecoder } from "./swiftStringDecoder";
+import type { SwiftHookValue } from "./swiftValueDecoder";
+import { SwiftValueDecoder } from "./swiftValueDecoder";
+import { isDynamicSwiftType, qualifySwiftType, stripOptionalLayers } from "./swiftValueTypes";
+
+export function supportsCustomDecoderType(typeName: string, decoder: "hex" | "base64" | "constant" | "bitmask"): boolean {
+  if (isDynamicSwiftType(typeName)) return true;
+  const base = stripOptionalLayers(typeName);
+  if (decoder === "constant" || decoder === "bitmask") return integerInfoOf(base) !== undefined || rawValueTypeOf(base) !== undefined;
+  if (decoder === "base64") return base === "Swift.String" || base === "Swift.Character" || base === "Foundation.Data";
+  return (
+    base === "Swift.String" ||
+    base === "Swift.Character" ||
+    base === "Foundation.Data" ||
+    integerInfoOf(base) !== undefined ||
+    floatSizeOf(base) !== undefined
+  );
+}
 
 function assertSupportedType(type: string, decoder: "hex" | "base64" | "constant" | "bitmask"): void {
   if (!supportsCustomDecoderType(type, decoder)) {

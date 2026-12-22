@@ -1,14 +1,8 @@
 import { asSwiftObject } from "frida-swift-bridge/abi";
 import { instanceFromJSNoJit } from "./decoders/swiftBridging";
-import { optionalMetadata, swiftMetadata } from "./decoders/swiftTestValues";
+import { optionalMetadata, swiftMetadata } from "./decoders/swiftDecoderTestSupport";
 import { itWithCModule, untilHooked } from "../../shared/testSupport";
-import {
-  attachWithoutDroppedCalls,
-  decodeImportedCMemory,
-  importedCKindOf,
-  unwrapInterceptorValue,
-  unwrapSwiftCharacter,
-} from "./swiftBridgeWorkarounds";
+import { attachWithoutDroppedCalls, decodeImportedCMemory, unwrapInterceptorValue, unwrapSwiftCharacter } from "./swiftBridgeWorkarounds";
 import { seedFrozenSdkTypes } from "./swiftRuntimeTypes";
 
 describe("swiftBridgeWorkarounds", () => {
@@ -32,12 +26,8 @@ describe("swiftBridgeWorkarounds", () => {
     });
   });
 
-  describe("importedCKindOf() / decodeImportedCMemory()", () => {
-    it("identifies SDK C enums, option sets, and typed constants and decodes their underlying C values", () => {
-      expect(importedCKindOf("__C.NSDataWritingOptions")).toBe("uint64");
-      expect(importedCKindOf("__C.CLAuthorizationStatus")).toBe("int32");
-      expect(importedCKindOf("__C.NSURLResourceKey")).toBe("object");
-
+  describe("decodeImportedCMemory()", () => {
+    it("reads a value as the C type of its imported C type", () => {
       const i32 = Memory.alloc(4).writeS32(-25300);
       const u64 = Memory.alloc(8).writeU64(uint64("18446744073709551615"));
       expect(decodeImportedCMemory("int32", i32)).toBe(-25300);

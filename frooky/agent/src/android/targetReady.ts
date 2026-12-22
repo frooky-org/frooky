@@ -3,7 +3,7 @@ import type { HoldBackContext } from "../shared/hook/agentContext";
 import { setTimeoutOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
 import type { Readiness } from "../shared/platform";
-import type { JavaHookManager } from "./hook/javaHookManager";
+import type { JavaHookManager } from "./java/hook/javaHookManager";
 
 // Bionic sem_t is 16 bytes.
 const SEM_SIZE = 16;

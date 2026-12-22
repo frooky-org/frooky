@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { testCertificate } from "../src/android/decoders/java/security/cert/testCertificate";
+import { testCertificate } from "../src/android/java/decoders/testCertificate";
 import { androidPlatform } from "../src/android/platform";
 import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
 import type { BenchmarkCase, PrepareCalls, RunOnThread, StressCase } from "./harness";

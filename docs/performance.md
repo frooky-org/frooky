@@ -69,15 +69,15 @@ frooky: simple hook            █                       +3.9        5.0   █  
 
                                iPhone            added (µs) total (µs)   iOS Simulator     added (µs) total (µs)
 Not hooked                     ▏                                   1.0   ▏                                   1.0
-frooky: simple hook            █                       +4.0        5.0   █                       +5.1        6.1
-+ int argument                 ░▏                      +1.6        6.6   ░▏                      +1.8        7.9
-+ struct sockaddr * argument   ░█                      +4.8       11.4   ░█                      +6.6       14.5
-+ int return value             ░░█                     +3.2       14.6   ░░█                     +2.8       17.3
-+ inout buffer of 16 bytes     ░░░██                  +10.1       24.7   ░░░███                 +12.7       30.0
-+ nativeStackTrace             ░░░░░█                  +6.2       30.9   ░░░░░░██                +8.9       38.9
-+ argFilter on the int         ░░░░░░▏                 +2.3       33.2   ░░░░░░░░▏               +1.8       40.7
-+ callerFilter                 ░░░░░░                    ~0       33.2   ░░░░░░░░▏               +1.4       42.1
-+ set on the int               ░░░░░░██                +7.9       41.1   ░░░░░░░░██              +7.7       49.8
+frooky: simple hook            █                       +4.2        5.2   █                       +5.3        6.3
++ int argument                 ░▏                      +1.7        6.9   ░▏                      +1.7        8.0
++ struct sockaddr * argument   ░█                      +5.4       12.3   ░█                      +6.8       14.8
++ int return value             ░░█                     +2.6       14.9   ░░█                     +4.2       19.0
++ inout buffer of 16 bytes     ░░░██                  +10.6       25.5   ░░░██                  +11.5       30.5
++ nativeStackTrace             ░░░░░█                  +6.2       31.7   ░░░░░██                +10.2       40.7
++ argFilter on the int         ░░░░░░▏                 +1.7       33.4   ░░░░░░░▏                +1.4       42.1
++ callerFilter                 ░░░░░░▏                 +0.6       34.0   ░░░░░░░▏                +1.0       43.1
++ set on the int               ░░░░░░██                +7.3       41.3   ░░░░░░░██               +8.9       52.0
 ```
 
 <sub>The added times are medians of 9 runs.</sub>
@@ -105,19 +105,19 @@ frooky: simple hook          ██                      +25.1       26.3   █�
 The Objective-C method takes an `int`, an `NSURLRequest` and a buffer of 16 bytes, and returns an `int`. frooky reads the `NSURLRequest` through its `-description`:
 
 ```text
-Objective-C hook, █ ≈ 3.0 µs
+Objective-C hook, █ ≈ 3.1 µs
 
                              iPhone             added (µs) total (µs)   iOS Simulator      added (µs) total (µs)
 Not hooked                   ▏                                    1.1   ▏                                    1.1
-frooky: simple hook          ███                      +7.6        8.7   ██                       +6.1        7.2
-+ int argument               ░░░▏                     +1.3       10.0   ░░█                      +3.8       11.0
-+ NSURLRequest argument      ░░░██                    +6.0       16.0   ░░░███                   +8.4       19.4
-+ int return value           ░░░░░█                   +2.3       18.3   ░░░░░░█                  +3.2       22.6
-+ inout buffer of 16 bytes   ░░░░░░███                +9.1       27.4   ░░░░░░░████             +11.7       34.3
-+ nativeStackTrace           ░░░░░░░░░████           +11.3       38.7   ░░░░░░░░░░░███           +9.2       43.5
-+ argFilter on the int       ░░░░░░░░░░░░░▏           +1.5       40.2   ░░░░░░░░░░░░░░█          +2.3       45.8
-+ callerFilter               ░░░░░░░░░░░░░▏           +0.7       40.9   ░░░░░░░░░░░░░░░▏         +0.4       46.2
-+ set on the int             ░░░░░░░░░░░░░██          +5.7       46.6   ░░░░░░░░░░░░░░░███       +7.9       54.1
+frooky: simple hook          ███                      +8.0        9.1   ██                       +6.2        7.3
++ int argument               ░░░▏                     +1.0       10.1   ░░█                      +4.2       11.5
++ NSURLRequest argument      ░░░██                    +5.9       16.0   ░░░███                   +8.1       19.6
++ int return value           ░░░░░█                   +2.6       18.6   ░░░░░░█                  +3.4       23.0
++ inout buffer of 16 bytes   ░░░░░░███                +9.1       27.7   ░░░░░░░████             +11.9       34.9
++ nativeStackTrace           ░░░░░░░░░████           +11.0       38.7   ░░░░░░░░░░░███           +9.6       44.5
++ argFilter on the int       ░░░░░░░░░░░░░█           +1.8       40.5   ░░░░░░░░░░░░░░█          +2.1       46.6
++ callerFilter               ░░░░░░░░░░░░░░▏          +0.9       41.4   ░░░░░░░░░░░░░░░▏         +1.2       47.8
++ set on the int             ░░░░░░░░░░░░░░██         +4.8       46.2   ░░░░░░░░░░░░░░░███       +8.5       56.3
 ```
 
 <sub>The added times are medians of 9 runs.</sub>
@@ -125,17 +125,17 @@ frooky: simple hook          ███                      +7.6        8.7   �
 The Swift method takes a `Bool`, a `String` and a `Double`, and returns a `Double`:
 
 ```text
-Swift hook (preview), █ ≈ 2.1 µs
+Swift hook (preview), █ ≈ 2.0 µs
 
                               iPhone            added (µs) total (µs)   iOS Simulator     added (µs) total (µs)
 Not hooked                    ▏                                   1.0   ▏                                   1.0
-frooky: simple hook           ████                    +9.1       10.1   ██████                 +11.9       12.9
-+ Bool and Double arguments   ░░░░██                  +3.2       13.3   ░░░░░░█                 +3.0       15.9
-+ String argument             ░░░░░░███               +5.4       18.7   ░░░░░░░███              +6.6       22.5
-+ Double return value         ░░░░░░░░░▏              +0.9       19.6   ░░░░░░░░░░▏             +0.8       23.3
-+ nativeStackTrace            ░░░░░░░░░███            +6.3       25.9   ░░░░░░░░░░████          +9.0       32.3
-+ argFilter on the Bool       ░░░░░░░░░░░░█           +1.3       27.2   ░░░░░░░░░░░░░░█         +2.2       34.5
-+ callerFilter                ░░░░░░░░░░░░░▏          +0.6       27.8   ░░░░░░░░░░░░░░░█        +1.1       35.6
+frooky: simple hook           █████                   +9.3       10.3   ██████                 +12.5       13.5
++ Bool and Double arguments   ░░░░░██                 +3.5       13.8   ░░░░░░█                 +2.6       16.1
++ String argument             ░░░░░░░██               +4.7       18.5   ░░░░░░░██               +5.1       21.2
++ Double return value         ░░░░░░░░░█              +1.3       19.8   ░░░░░░░░░█              +1.4       22.6
++ nativeStackTrace            ░░░░░░░░░░███           +6.3       26.1   ░░░░░░░░░░█████         +9.3       31.9
++ argFilter on the Bool       ░░░░░░░░░░░░░█          +1.2       27.3   ░░░░░░░░░░░░░░░█        +1.7       33.6
++ callerFilter                ░░░░░░░░░░░░░░▏         +0.7       28.0   ░░░░░░░░░░░░░░░░▏       +0.4       34.0
 ```
 
 <sub>The added times are medians of 9 runs.</sub>
@@ -169,9 +169,9 @@ What counts is the time per call times the number of calls. Press `s` while froo
 | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | **Hook what the app calls rarely:** one method instead of a pattern  | Functions that the app calls all the time, e.g. `malloc` or `HashMap.put()`, without a filter                                       | A function of 1 µs takes 4.5-6.8 times as long with a simple native hook                                                    |
 | **Hook the native function** if it shows the same as the Java method | Java hooks for frequent calls                                                                                                       | 13-21 µs for a native hook that decodes two arguments and the return value, 70-110 µs for such a Java hook                  |
-| **Use a `callerFilter`** in native, Objective-C and Swift hooks      | An `argFilter` that does the same, and stack traces: with them, the `callerFilter` runs in JavaScript                               | 0.18-2.3 µs for a call that a `callerFilter` drops, 3.7-8.3 µs for an `argFilter`                                           |
+| **Use a `callerFilter`** in native, Objective-C and Swift hooks      | An `argFilter` that does the same, and stack traces: with them, the `callerFilter` runs in JavaScript                               | 0.18-2.5 µs for a call that a `callerFilter` drops, 3.9-8.6 µs for an `argFilter`                                           |
 | **Use an `argFilter`** in Java hooks                                 | A `callerFilter` to save time, as it reads the Java stack in every call                                                             | 24-44 µs for a Java call that an `argFilter` drops, 39-68 µs for a `callerFilter`                                           |
 | **Declare only the parameters you need** in native hooks             | Parameters and return values that you don't look at                                                                                 | 1.6-7 µs more for each parameter or return value                                                                            |
 | **Use `inout` only for a buffer that the function changes**          | `inout` for a buffer that it only reads                                                                                             | 7.8-15 µs for a buffer of 16 bytes, as frooky decodes it twice                                                              |
 | **Record stack traces only where you need them**, with a filter      | Stack traces for all hooks of a file, above all native ones on [Android's main thread](./under-the-hood/performance.md#stack-trace) | 6.2-23 µs more with `nativeStackTrace`, 20-24 µs more with `javaStackTrace` in Java hooks, and again when the event is sent |
-| **Lower `maxLength` and `maxItems`** for large values                | Large objects if you only need one value of them                                                                                    | 0.79-1.3 ms for a Java list with 100 texts, 2.8-6.8 µs for a short text                                                     |
+| **Lower `maxLength` and `maxItems`** for large values                | Large objects if you only need one value of them                                                                                    | 0.79-1.3 ms for a Java list with 100 texts, 2.9-6.8 µs for a short text                                                     |

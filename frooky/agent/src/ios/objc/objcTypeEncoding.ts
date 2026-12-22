@@ -1,4 +1,6 @@
-// Parses Objective-C method type encodings because Frida's argumentTypes collapse all objects to pointer.
+// Parses the type encoding of an Objective-C method. The parser of frida-objc-bridge is private, and what it gives
+// (`argumentTypes`, `returnType`) has only the types for a call: no class, pointee, struct or field names, no offsets,
+// and a guess for a union or a bit field, which frooky must tell apart to leave such a method alone.
 // https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtTypeEncodings.html
 
 const TYPE_QUALIFIERS = new Set(["r", "n", "N", "o", "O", "R", "V", "A"]);

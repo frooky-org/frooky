@@ -3,9 +3,9 @@ import type { AgentContext, HoldBackContext } from "../shared/hook/agentContext"
 import { logger } from "../shared/logger";
 import type { PlatformStackTrace } from "../shared/platformStackTrace";
 import { settledState, signal } from "../shared/testSupport";
-import type { JavaHookManager } from "./hook/javaHookManager";
+import type { JavaHookManager } from "./java/hook/javaHookManager";
 import { Gate, holdBackUntil, TargetReady } from "./targetReady";
-import { createTestHookManager } from "./hook/testHookManager";
+import { createTestHookManager } from "./java/hook/testHookManager";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 

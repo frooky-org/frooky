@@ -3,7 +3,7 @@ import type { LaterHooks, Resolution, Waiting } from "../shared/hook/hookManager
 import { isWaiting } from "../shared/hook/hookManager";
 import { waitUntil } from "../shared/testSupport";
 import { sleepMilliseconds } from "../shared/utils";
-import { loadAnotherModule, unloadedFramework, within } from "./testModules";
+import { loadAnotherModule, unloadedFramework, within } from "./moduleLoadTestSupport";
 import type { TypeLookup } from "./typeLookup";
 import { lookUpTypes } from "./typeLookup";
 

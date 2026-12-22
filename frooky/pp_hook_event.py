@@ -33,7 +33,7 @@ _Span = tuple[str, str]
 
 # Integer types whose values the agent sends as decimal strings because a JS number can't hold
 # 64 bits exactly: the native aliases of int64/uint64/long/ulong/size_t/ssize_t in
-# nativeFridaType.ts, plus Java's long (PrimitiveDecoder.ts). Printed without quotes.
+# nativeFridaType.ts, plus Java's long (javaPrimitiveDecoder.ts). Printed without quotes.
 _INTEGER_STRING_TYPES = {
     "int64", "int64_t", "long long", "signed long long", "long long int", "llong",
     "uint64", "uint64_t", "unsigned long long", "unsigned long long int", "ullong", "ino_t",

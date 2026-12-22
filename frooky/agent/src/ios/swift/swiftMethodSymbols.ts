@@ -1,7 +1,7 @@
 import Swift, { isSwiftSymbol } from "frida-swift-bridge";
 import { moduleRegistry } from "../../gum/moduleRegistry";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
-import { closingBracket, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
+import { withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
 
 export type SwiftMethodDetails = {
   name: string;
@@ -104,6 +104,18 @@ function definedSymbols(symbols: NamedAddress[], matches: (symbolName: string) =
 
 export function hasSwiftSymbols(module: Module): boolean {
   return moduleSymbols(module).symbols.some(({ name, address }) => isSwiftSymbol(name) && !address.isNull());
+}
+
+// Skips '>' in '->' so closure arrows do not close angle-bracket groups.
+function closingBracket(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (c === ">" && text[i - 1] === "-") continue;
+    if (c === "(" || c === "[" || c === "<") depth++;
+    else if ((c === ")" || c === "]" || c === ">") && --depth === 0) return i;
+  }
+  return -1;
 }
 
 function memberTailOf(demangledWithoutStatic: string, typeName: string): string | undefined {

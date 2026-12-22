@@ -26,9 +26,11 @@ import { isSwiftBridgeObject, typeBridgesToObjc } from "./decoders/swiftBridging
 import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./decoders/swiftMemoryReaders";
 import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
-import { IMPORTED_C_TYPES } from "./importedCTypes.generated";
+import type { ImportedCKind } from "../importedCTypes";
+import { importedCKindOf } from "../importedCTypes";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
-import { isInout, returnsVoid, unwrapOptionalTypeDeclaration, withoutInout } from "./swiftMethodDeclaration";
+import { isInout, returnsVoid, withoutInout } from "./swiftMethodDeclaration";
+import { unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
 import { mangledNameAt } from "./swiftMethodSymbols";
 
 // Numbered workarounds for bugs of frida-swift-bridge 4.0.0-preview.1; remove each section once fixed upstream.
@@ -40,6 +42,7 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 //   - Issue 5: `attach()` and `attachAsync()` decode the arguments of every call, also of one the hook doesn't record
 //   - Issue 6: `attach()` looks up how each value is passed again in every call
 //   - Issue 7: `attachAsync()` creates machine code to see a call complete, which iOS forbids without a jailbreak
+//   - Issue 8: `parseTypeExpr()` and `parseSwiftSignature()` reject private types and misread `sending` closures
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -116,23 +119,6 @@ export function unwrapInterceptorValue(raw: unknown, declaredType: string): unkn
 //   Upstream PR: Add a `Swift.registerCType(name, scalarKind)` API (or built-in Darwin SDK C-type table) consulted by
 //     `resolveObjCType()` / `planType()` in `runtime/symbolication.ts` and `runtime/interceptor.ts` so `__C.*` scalars
 //     and bridged object pointers lower directly through `ArgumentAllocator` without aborting `attach()`.
-export type ImportedCKind = "int8" | "uint8" | "int16" | "uint16" | "int32" | "uint32" | "int64" | "uint64" | "float" | "double" | "object";
-
-let importedCTypesByName: Map<string, ImportedCKind> | undefined;
-
-export function importedCKindOf(typeName: string): ImportedCKind | undefined {
-  if (!typeName.startsWith("__C.")) return undefined;
-  if (!importedCTypesByName) {
-    importedCTypesByName = new Map();
-    for (const [kind, names] of Object.entries(IMPORTED_C_TYPES)) {
-      for (const name of names.split(" ")) {
-        if (name) importedCTypesByName.set(name, kind as ImportedCKind);
-      }
-    }
-  }
-  return importedCTypesByName.get(typeName.slice(4));
-}
-
 export function decodeImportedCMemory(kind: ImportedCKind, handle: NativePointer): unknown {
   switch (kind) {
     case "int8":
@@ -748,4 +734,39 @@ export function attachAsyncWithoutNewCode(
     },
     () => attach(arm),
   );
+}
+
+// Issue 8 (frida-swift-bridge `runtime/type-expr.ts`: `parseTypeExpr()`, `parseSwiftSignature()`):
+//   Symptom: both return `null` for a name with a private type, `MyApp.(Token in _52A3...).check(Swift.String) -> Swift.Bool`,
+//     or with an extension inside a type, `((extension in Foundation):Swift.String.Comparator)`. For a closure that is
+//     `nonisolated(nonsending)` or returns `sending T`, `parseSwiftSignature()` returns more params than the method has.
+//   Root cause: the tokenizer knows no `(Name in _<discriminator>)` and no `(extension in Module):` inside a type, and
+//     takes `nonisolated`, `nonsending` and `sending` for the names of types.
+//   Workaround: `parsedByBridge()` removes the modifiers, and gives the parser a private name and an extension as
+//     one identifier each, which it puts back in what the parser returns.
+//   Upstream PR: Read a private name as one component of a nominal type, and skip these modifiers and extensions.
+const UNPARSED_MODIFIERS = /\bnonisolated\(nonsending\) |\bsending |@\w+(?:\.\w+)+ /g;
+const EXTENSION_CONTEXT = /\(extension in (\w+)\):/g;
+const MASKED_EXTENSION_CONTEXT = /extension\$in\$(\w+)\$\./g;
+const PRIVATE_NAME = /\((?:(\w+) )?in (_[0-9A-F]+)\)/g;
+const MASKED_PRIVATE_NAME = /(\w*)\$in\$(_[0-9A-F]+)/g;
+
+function unmasked<T>(parsed: T): T {
+  if (typeof parsed === "string") {
+    const withExtensions = parsed.replace(MASKED_EXTENSION_CONTEXT, "(extension in $1):");
+    return withExtensions.replace(MASKED_PRIVATE_NAME, (_, name, discriminator) => `(${name && `${name} `}in ${discriminator})`) as T;
+  }
+  if (Array.isArray(parsed)) return parsed.map(unmasked) as T;
+  if (parsed === null || typeof parsed !== "object") return parsed;
+  return Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, unmasked(value)])) as T;
+}
+
+export function parsedByBridge<T>(text: string, parse: (parseable: string) => T): T {
+  const parseable = text
+    .replace(UNPARSED_MODIFIERS, "")
+    .replace(EXTENSION_CONTEXT, "extension$$in$$$1$$.")
+    .replace(PRIVATE_NAME, (_, name, discriminator) => `${name ?? ""}$in$${discriminator}`)
+    .trim();
+  const parsed = parse(parseable);
+  return parseable.includes("$in$") ? unmasked(parsed) : parsed;
 }

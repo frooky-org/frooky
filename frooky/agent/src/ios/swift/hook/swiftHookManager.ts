@@ -20,7 +20,7 @@ import { addressHashCode, fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { isSwiftBridgeObject } from "../decoders/swiftBridging";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
-import type { SwiftHookValue } from "../decoders/swiftDecoders";
+import type { SwiftHookValue } from "../decoders/swiftValueDecoder";
 import { unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
 import type { SwiftGenericShape } from "../swiftGenerics";
 import {

@@ -6,7 +6,7 @@ import type { DecodedValue } from "../shared/decoders/decodedValue";
 import type { DecoderResolver } from "../shared/decoders/decoderResolver";
 import { toJavaTypeName } from "../shared/inputParsing/inputJavaNames";
 import { formatHashCode } from "../shared/utils";
-import { identityHashCode, isExceptionPending, RuntimeClassName } from "./jni";
+import { identityHashCode, isExceptionPending, RuntimeClassName } from "./java/jni";
 
 // A JNI reference to an object differs from call to call, so the object is identified as in the events of Java hooks.
 class JniHashCodeDecoder extends Decoder<NativePointer> {

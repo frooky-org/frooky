@@ -3,8 +3,11 @@ import type { PlatformSpec } from "../shared/entryPoint";
 import { ImmediateReadiness } from "../shared/platform";
 import type { UserScriptBridge } from "../shared/userScript";
 import { unrecordableHooks } from "./appImports";
-import { IOS_NOT_AVAILABLE, iosHookKinds } from "./iosHookKinds";
+import { iosHookKinds } from "./iosHookKinds";
 import { IosStackTrace } from "./iosStackTrace";
+
+const IOS_NOT_AVAILABLE =
+  "[!] The agent is not run on an iOS device: the Objective-C runtime is not available. Make sure to run this version of the frooky agent on iOS.";
 
 export const iosPlatform: PlatformSpec = {
   platform: "ios",

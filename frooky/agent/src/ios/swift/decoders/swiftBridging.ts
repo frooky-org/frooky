@@ -22,6 +22,11 @@ export function isSwiftBridgeObject(value: unknown): value is SwiftObject {
 }
 
 // These can become objects too, but C structs then show less (an NSValue) than by their fields.
+// The fields of a struct or enum that the bridge hands over as an object, any other value as it is.
+export function valueFieldsOf(value: unknown): unknown {
+  return isSwiftBridgeObject(value) && value.$kind === "value" ? value.$fields : value;
+}
+
 const DECODED_AS_SWIFT = /^(__C|CoreFoundation|CoreGraphics|Swift)\./;
 const bridgingByType = new Map<string, boolean>();
 

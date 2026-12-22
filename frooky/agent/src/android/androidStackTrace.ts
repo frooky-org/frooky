@@ -5,8 +5,8 @@ import type { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../s
 import { compileCallerFilter } from "../shared/hook/callerFilter";
 import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
 import { FilterMismatchError } from "../shared/utils";
-import { hasMatchingCaller } from "./javaCallerFilter";
-import { captureThrowable, stackMethods, stackTraceText } from "./jni";
+import { hasMatchingCaller } from "./java/javaCallerFilter";
+import { captureThrowable, stackMethods, stackTraceText } from "./java/jni";
 
 // The stack as `Throwable.printStackTrace()` writes it, one `<class>.<method>(<file>:<line>)` per frame, innermost first.
 // Reading it as one text takes one call into Java, its elements take several calls for each frame.

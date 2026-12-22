@@ -121,8 +121,50 @@ describe("swiftMethodDeclaration", () => {
       expect(parseSwiftMethodSignature("MyApp.Api.count() -> Swift.Int")).not.toHaveProperty("throws");
     });
 
-    it("returns undefined for a symbol without an argument list", () => {
+    it("parses a method of a private type, and keeps the names of private types and of types of an extension", () => {
+      const token = "MyApp.(Token in _52A34860FC1D9F87FB0A99C608112EB3)";
+      expect(parseSwiftMethodSignature(`${token}.check(_: Swift.String, by: ${token}) -> Swift.Optional<${token}>`)).toEqual({
+        methodName: "check",
+        argLabels: ["", "by"],
+        argTypeNames: ["Swift.String", token],
+        retTypeName: `Swift.Optional<${token}>`,
+      });
+      expect(
+        parseSwiftMethodSignature("Foundation.extendedAttributeData(for: (extension in Foundation):Swift.String.Encoding) -> Swift.Int")
+          ?.argTypeNames,
+      ).toEqual(["(extension in Foundation):Swift.String.Encoding"]);
+    });
+
+    it("takes a closure that is `nonisolated(nonsending)` or returns a `sending` value as one argument", () => {
+      expect(
+        parseSwiftMethodSignature("MyApp.Api.run(body: nonisolated(nonsending) () async -> (), make: () -> sending Swift.Int) -> ()")?.argTypeNames,
+      ).toEqual(["() async -> ()", "() -> Swift.Int"]);
+    });
+
+    it("parses an init of a private extension and a closure of a global actor", () => {
+      expect(parseSwiftMethodSignature("MyApp.Formatter.(in _0BFC6A6FE4D2E272D2D7E9F68C71AA98).init(name: Swift.String) -> MyApp.Formatter")).toEqual(
+        {
+          methodName: "init",
+          argLabels: ["name"],
+          argTypeNames: ["Swift.String"],
+          retTypeName: "MyApp.Formatter",
+        },
+      );
+      expect(parseSwiftMethodSignature("MyApp.Api.run(body: @Swift.MainActor @Sendable () throws -> Swift.Int) -> ()")?.argTypeNames).toEqual([
+        "@Sendable () throws -> Swift.Int",
+      ]);
+    });
+
+    it("names an operator by its symbol", () => {
+      expect(parseSwiftMethodSignature("MyApp.Version.< infix(MyApp.Version, MyApp.Version) -> Swift.Bool")).toMatchObject({
+        methodName: "<",
+        argTypeNames: ["MyApp.Version", "MyApp.Version"],
+      });
+    });
+
+    it("returns undefined for a symbol without an argument list, and for an accessor of a subscript", () => {
       expect(parseSwiftMethodSignature("MyApp.Foo.name.getter : Swift.String")).toBeUndefined();
+      expect(parseSwiftMethodSignature("MyApp.Foo.subscript.getter : (Swift.Int) -> Swift.String")).toBeUndefined();
     });
   });
 

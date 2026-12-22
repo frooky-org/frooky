@@ -5,7 +5,7 @@ import type { Metadata, ValueInstance } from "frida-swift-bridge/abi";
 import { metadataFor } from "frida-swift-bridge/abi";
 import { iosPlatform } from "../src/ios/platform";
 import { instanceFromJSNoJit } from "../src/ios/swift/decoders/swiftBridging";
-import { decoderFor, withSwiftValue } from "../src/ios/swift/decoders/swiftTestValues";
+import { decoderFor, withSwiftValue } from "../src/ios/swift/decoders/swiftDecoderTestSupport";
 import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
 import type { BenchmarkCase, PrepareCalls, StressCase } from "./harness";
 import { callFromDeepStack, createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";

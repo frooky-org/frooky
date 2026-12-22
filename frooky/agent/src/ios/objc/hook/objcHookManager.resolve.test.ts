@@ -11,7 +11,7 @@ import { sleepMilliseconds } from "../../../shared/utils";
 import type { ObjcHook } from "./objcHook";
 import type { ObjcHookOptions } from "./objcHookManager";
 import { loadedClassesMatching, ObjcHookManager } from "./objcHookManager";
-import { unloadedFramework, within } from "../../testModules";
+import { unloadedFramework, within } from "../../moduleLoadTestSupport";
 import {
   CLASS_NAME,
   SWIZZLE,
