@@ -41,13 +41,13 @@ For the device tests you also need:
 
 ## Tested Environments
 
-| Platform                                                               | Version                           | Frida mode                                            |
-| ---------------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
-| Android emulator (`google_apis`, arm64 and x86_64)                     | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
-| Android emulator on GitHub Actions (`google_apis`, x86_64)             | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
-| iOS Simulator on GitHub Actions (Avrea `avrea-macos-26-8-vcpu`, arm64) | iOS 26.5, Xcode 26.6              | Local (no Gadget)                                     |
-| iOS Simulator (iPhone 18) on a Mac                                     | iOS 27.2 and 27.3                 | Local (no Gadget), and Gadget (from the devcontainer) |
-| iPhone SE (2nd generation), not jailbroken                             | iOS 27.2 and 27.3                 | Frida Gadget, grafted with `gum-graft`                |
+| Platform                                                   | Version                           | Frida mode                                            |
+| ---------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
+| Android emulator (`google_apis`, arm64 and x86_64)         | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
+| Android emulator on GitHub Actions (`google_apis`, x86_64) | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
+| iOS Simulator on GitHub Actions (`macos-26`, arm64)        | iOS 26.5, Xcode 26.6              | Local (no Gadget)                                     |
+| iOS Simulator (iPhone 18) on a Mac                         | iOS 27.2 and 27.3                 | Local (no Gadget), and Gadget (from the devcontainer) |
+| iPhone SE (2nd generation), not jailbroken                 | iOS 27.2 and 27.3                 | Frida Gadget, grafted with `gum-graft`                |
 
 ## Tests
 
@@ -222,7 +222,7 @@ uv run scripts/benchmark.py tables --measure results
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `verify-host.yml`                         | Every push: wheel, host unit tests, the static checks, generated schemas, standalone agent with all examples |
 | `test-android.yml`                        | Agent and integration tests on emulators with Android 15 and 16                                              |
-| `test-agent-ios.yml`, `test-host-ios.yml` | Agent and integration tests in an iOS Simulator on an Avrea macOS runner                                     |
+| `test-agent-ios.yml`, `test-host-ios.yml` | Agent and integration tests in an iOS Simulator on a macOS runner                                            |
 | `build-target-apps-*.yml`                 | The target apps, cached until their sources or the upstream base app change                                  |
 
 - **The device workflows run only when a file their tests use changes,** as listed in their `paths:`. Add a file there when a test starts to depend on it.

@@ -55,7 +55,7 @@ jobs:
 
   test-host-ios:
     name: Test host iOS (Simulator)
-    runs-on: avrea-macos-26-8-vcpu
+    runs-on: macos-26
     # pinned, so an image update doesn't change the build or the tests: the macOS of the runner label, the Xcode of the
     # build and of the tests, whose simulator runtimes must match, and the simulator's iOS version (boot-simulator.sh)
     env:
@@ -72,7 +72,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # the apps of build-target-apps-ios.yml, cached on macOS in Avrea's cache
+      # the apps of build-target-apps-ios.yml, cached on macOS
       - name: Restore iOS target apps
         uses: actions/cache/restore@v6.1.0
         with:
