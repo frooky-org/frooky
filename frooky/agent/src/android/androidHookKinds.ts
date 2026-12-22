@@ -11,7 +11,7 @@ export function androidHookKinds(): HookKindDefinition[] {
   return [
     javaHookKind(),
     nativeHookKind(AndroidStackTrace, "android", {
-      knownLibraries: KNOWN_FUNCTIONS,
+      knownFunctions: KNOWN_FUNCTIONS,
       knownStructs: KNOWN_STRUCTS[Process.arch],
       decoderResolver: AndroidNativeDecoderResolver,
       buildJavaReference: javaReference,

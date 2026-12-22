@@ -325,12 +325,12 @@ describe("NativeHookManager", () => {
     });
 
     describe("of a known function", () => {
-      const knownLibraries: KnownLibrary[] = [{ modules: [LIBC], functions: { atoi: { params: [["const char *", "text"]], returns: "int" } } }];
+      const knownFunctions: KnownLibrary[] = [{ modules: [LIBC], functions: { atoi: { params: [["const char *", "text"]], returns: "int" } } }];
 
       async function callAtoi(overrides: Partial<NativeSymbolHookDeclaration>): Promise<NativeHookEvent> {
         const events: NativeHookEvent[] = [];
         const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
-        const manager = new NativeHookManager(stackTrace, agent, { knownLibraries });
+        const manager = new NativeHookManager(stackTrace, agent, { knownFunctions });
         const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", overrides)]));
         const atoi = new NativeFunction(hooks![0].address, "int", ["pointer"]);
         const text = Memory.allocUtf8String("42");

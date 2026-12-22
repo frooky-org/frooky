@@ -13,7 +13,7 @@ export function iosHookKinds(): HookKindDefinition[] {
     objcHookKind(),
     swiftHookKind(),
     nativeHookKind(IosStackTrace, "ios", {
-      knownLibraries: KNOWN_FUNCTIONS,
+      knownFunctions: KNOWN_FUNCTIONS,
       knownStructs: KNOWN_STRUCTS[Process.arch],
       decoderResolver: IosNativeDecoderResolver,
       isPlatformType: isIosPointerType,

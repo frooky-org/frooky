@@ -18,7 +18,7 @@ async function eventOf(symbol: string, call: () => void, isOurs: (event: NativeH
   const events: NativeHookEvent[] = [];
   const agent = { addEventToLog: (event: NativeHookEvent) => isOurs(event) && events.push(event) } as unknown as AgentContext;
   const manager = new NativeHookManager({ build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) }, agent, {
-    knownLibraries: KNOWN_FUNCTIONS,
+    knownFunctions: KNOWN_FUNCTIONS,
     knownStructs: KNOWN_STRUCTS[Process.arch],
   });
   const declaration = { module, symbol, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };

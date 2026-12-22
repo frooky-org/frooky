@@ -108,7 +108,7 @@ const NATIVE_FILTERING: NativeFiltering<InstalledNativeHook> = {
 };
 
 export type NativeHookManagerOptions = NativeTypeContext & {
-  knownLibraries?: readonly KnownLibrary[];
+  knownFunctions?: readonly KnownLibrary[];
   decoderResolver?: DecoderResolver<NativePointer>;
   // Only on Android, for `set` on a `jstring` or `jbyteArray`.
   buildJavaReference?: JavaReferenceBuilder;
@@ -131,12 +131,12 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     (address) => this.moduleWatcher.beforePatch(address),
   );
 
-  private readonly knownLibraries: readonly KnownLibrary[];
+  private readonly knownFunctions: readonly KnownLibrary[];
   private readonly buildJavaReference?: JavaReferenceBuilder;
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext, options: NativeHookManagerOptions = {}) {
     super(resolveNamedTypes(options.decoderResolver ?? NativeDecoderResolver, options), platformStackTrace, frookyAgent);
-    this.knownLibraries = options.knownLibraries ?? [];
+    this.knownFunctions = options.knownFunctions ?? [];
     this.buildJavaReference = options.buildJavaReference;
   }
 
@@ -413,7 +413,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   // `params` and `returns` as the hook declares them, and what it leaves out as the function is known.
   private declarationOf(hook: NativeHook, target: string): KnownDeclaration {
     if ((hook.params !== undefined && hook.returns !== undefined) || hook.symbolName === undefined) return hook;
-    const known = knownDeclaration(this.knownLibraries, hook.moduleName, hook.symbolName, hook.decoderSettings);
+    const known = knownDeclaration(this.knownFunctions, hook.moduleName, hook.symbolName, hook.decoderSettings);
     if (!known) return hook;
     const declaration: KnownDeclaration = { params: hook.params ?? known.params, returns: hook.returns ?? known.returns };
     logger.debug(`${target} is decoded as the known function ${describeKnownFunction(hook.symbolName, declaration)}`);
