@@ -1,0 +1,53 @@
+metadata:
+  name: "Decoders (Native): Structs as C Text"
+  description: |
+    A struct of `types` can be written as in C, e.g. copied from a header or from the output of a decompiler.
+    frooky reads its fields from the text. Type names that it doesn't know, here `u32`, are other entries of `types`.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/receiveStruct.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/10_structs_from_c.yaml
+# See:    docs/decoders-native.md#structs-as-c-text
+# Docs:   https://en.cppreference.com/w/c/language/struct
+
+types:
+  u32: unsigned int
+
+  struct point: "struct point { int x; int y; };"
+
+  struct report: |
+    struct report {
+        uint8_t version;
+        const uint8_t *payload;      /* only its first byte: C doesn't say how long it is */
+        u32 payload_len;
+        char label[12];
+        struct point origin;
+        const struct point *points;  // only the first one, for the same reason
+        uint16_t point_count;
+        u32 permissions;
+        const struct report *previous;
+    };
+
+hookCollections:
+  - module: libreceiveStruct.so
+    hooks:
+      # int send_report(const struct report *report)
+      - symbol: send_report
+        params:
+          - ["const struct report *", report]
+
+      # int read_point(struct point *out): fills the struct of the caller
+      - symbol: read_point
+        params:
+          - [struct point *, out, { direction: out }]
+
+# Expected events:
+#   send_report: argsIn [{type: "const struct report *", name: report, value: {version: 2, payload: 222, payload_len: 4,
+#                label: "temperature", origin: {x: 7, y: -8}, points: {x: 1, y: -2}, point_count: 2, permissions: 5,
+#                previous: {version: 1, payload: null, payload_len: 0, label: "boot", origin: {x: 0, y: 0}, points: null,
+#                point_count: 0, permissions: 2, previous: null}}}]
+#   read_point:  argsOut [{type: "struct point *", name: out, value: {x: 3, y: -4}}]
+#   For the bytes of `payload` and every element of `points`, write the struct with `fields` and a `slice`
+#   (08_structs.yaml).

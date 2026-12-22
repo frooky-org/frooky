@@ -139,7 +139,24 @@ structs:
       headers: [sys/mount.h]
       fields: [f_bsize, f_iosize, f_blocks, f_bfree, f_bavail, f_files, f_ffree, f_owner, f_type, f_flags, f_fstypename, f_mntonname, f_mntfromname]
 
+  # Only the handler and the flags: the other fields are a union and a signal set.
+  struct sigaction:
+    headers: [signal.h]
+    fields: [sa_handler, sa_flags]
+
   # Android only
+  # The array that RegisterNatives() of JNI gets: which native function implements which Java method.
+  JNINativeMethod:
+    android:
+      headers: [jni.h]
+      fields: [name, signature, fnPtr]
+
+  # What android_dlopen_ext() gets, e.g. for a library that is loaded from a file descriptor.
+  android_dlextinfo:
+    android:
+      headers: [android/dlext.h]
+      fields: [flags, reserved_addr, reserved_size, relro_fd, library_fd, library_fd_offset]
+
   struct sysinfo:
     android:
       headers: [sys/sysinfo.h]

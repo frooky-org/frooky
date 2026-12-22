@@ -9,6 +9,7 @@ How frooky decodes the parameters and return values of C and C++ functions. [Dec
 - [Pointers and Arrays](#pointers-and-arrays)
 - [Structs](#structs)
   - [Structs With Unknown Fields](#structs-with-unknown-fields)
+  - [Structs as C Text](#structs-as-c-text)
   - [Known Structs](#known-structs)
 - [UTF-16 Strings](#utf-16-strings)
 - [File Descriptors](#file-descriptors)
@@ -189,6 +190,32 @@ types:
 
 A field without an `offset` follows the one before it. `size` is only needed for an array of structs.
 
+### Structs as C Text
+
+A struct can also be written as in C, so you can copy it from a header or from a decompiler such as Ghidra or IDA:
+
+```yaml
+types:
+  u32: unsigned int
+  struct point: "struct point { int x; int y; };"
+  struct report: |
+    struct report {
+        uint8_t version;
+        const uint8_t *payload;
+        u32 payload_len;
+        char label[12];
+        struct point origin;
+    };
+```
+
+- The text needs the `{ ... }` with the fields. What is before and after it is ignored, also a `typedef` and comments: the name of the struct is the key in `types`.
+- A type name that frooky doesn't know, such as `u32` or `undefined4`, needs its own entry in `types`.
+- A function pointer is shown as an address.
+- C text has no `slice` and no `decoder`: a buffer such as `payload` is decoded like a [pointer](#pointers-and-arrays) without them. Write the struct with `fields` to add them.
+- Not supported: a union, a bit-field, a struct or union declared inside the struct, an array length that is a macro, and packed structs. frooky logs which of them it found, and shows a pointer to the struct as an address.
+
+See [`10_structs_from_c.yaml`](./examples/android/native/03_decoders/10_structs_from_c.yaml).
+
 ### Known Structs
 
 frooky knows these structs of the C library, with their layout on each platform and architecture, so they need no entry in `types`:
@@ -199,11 +226,13 @@ frooky knows these structs of the C library, with their layout on each platform 
 | `struct stat`, `struct statfs`, `struct statvfs`, `struct flock`                                                | Their fields, the times of `struct stat` as `struct timespec`                                                                         |
 | `struct dirent`, `struct utsname`, `struct passwd` (without `pw_passwd`), `struct group`, `Dl_info`             | Their fields, with the names as text                                                                                                  |
 | `struct rlimit`, `struct rusage`                                                                                | Their fields                                                                                                                          |
+| `struct sigaction`                                                                                              | `sa_handler` as an address, and `sa_flags`                                                                                            |
 | `struct iovec`, `struct msghdr`                                                                                 | Their fields, with the bytes of the buffers and the address of the peer                                                               |
 | `struct pollfd`                                                                                                 | Its fields, `fd` as a [file descriptor](#file-descriptors)                                                                            |
 | `struct addrinfo`, `struct hostent`, `struct servent`, `struct ifaddrs`, `struct linger`                        | Their fields, with family and socket type [by name](#constant-presets)                                                                |
 | `struct sockaddr`, `struct sockaddr_in`, `struct sockaddr_in6`, `struct sockaddr_un`, `struct sockaddr_storage` | The address, see [Socket Addresses](#socket-addresses)                                                                                |
-| Android: `struct sysinfo`, `struct dl_phdr_info`                                                                | Their fields                                                                                                                          |
+| Android: `struct sysinfo`, `struct dl_phdr_info`, `android_dlextinfo`                                           | Their fields                                                                                                                          |
+| Android: `JNINativeMethod`                                                                                      | The name and signature of a Java method and the address of its native function, as `RegisterNatives` gets them                        |
 | iOS: `struct mach_header_64`, `struct kinfo_proc`                                                               | Their fields. Of `struct kinfo_proc` only `kp_proc.p_flag`, `kp_proc.p_stat`, `kp_proc.p_pid`, `kp_proc.p_comm` and `kp_eproc.e_ppid` |
 
 A struct only has the fields that are public and the same on every version of the platform, so some are left out.

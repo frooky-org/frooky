@@ -68,7 +68,9 @@ def field_type(c_type: str, structs: dict[str, dict[str, Any]], typedefs: dict[s
     if "[" in c_type:
         raise ValueError(f"an array without a length or of arrays ('{c_type}')")
     if "*" in c_type:
-        return c_type
+        pointee = " ".join(re.sub(r"\bconst\b", " ", c_type.split("*")[0]).split())
+        # A pointer to a typedef of a function type, e.g. `__signalfn_t *`
+        return "void *" if typedefs and "(" in typedefs.get(pointee, "") else c_type
     name = " ".join(re.sub(r"\bconst\b", " ", c_type).split())
     if name.startswith("enum "):
         return "int"

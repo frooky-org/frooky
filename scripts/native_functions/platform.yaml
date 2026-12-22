@@ -182,6 +182,7 @@ libraries:
       fork: { params: [], returns: { errno: true } }
       kill: { params: [pid, [signal, { decoder: { constant: signals } }]], returns: { errno: true } }
       raise: { params: [[signal, { decoder: { constant: signals } }]], returns: {} }
+      sigaction: { params: [[signal, { decoder: { constant: signals } }], act, [oldact, { direction: out }]], returns: { errno: true } }
       getpid: { params: [], returns: {} }
       getppid: { params: [], returns: {} }
       getuid: { params: [], returns: {} }

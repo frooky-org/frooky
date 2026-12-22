@@ -17,7 +17,7 @@
     },
     "types": {
       "$ref": "#/definitions/InputTypeDefinitions",
-      "description": "Native hooks: what type names that frooky doesn't know stand for. A C type is like a `typedef` in C, e.g. `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`: events show the name, and the value is read as the type it stands for, also in pointers such as `GLfloat *`. A struct has its `fields`, e.g. `{ \"struct point\": { fields: [[int, x], [int, y]] } }`, and a pointer to it is decoded as an object of them."
+      "description": "Native hooks: what type names that frooky doesn't know stand for. A C type is like a `typedef` in C, e.g. `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`: events show the name, and the value is read as the type it stands for, also in pointers such as `GLfloat *`. A struct has its `fields`, e.g. `{ \"struct point\": { fields: [[int, x], [int, y]] } }`, or is written as in C, e.g. `{ \"struct point\": \"struct point { int x; int y; };\" }`, and a pointer to it is decoded as an object of its fields."
     },
     "hookCollections": {
       "type": "array",
@@ -303,15 +303,18 @@
       "description": "The opposite of a condition."
     },
     "InputTypeDefinitions": {
-      "$ref": "#/definitions/Record_NativeTypeName_NativeValueType_InputStructType",
-      "description": "The `types` of a hook file: what a type name stands for, a C type or a struct."
+      "$ref": "#/definitions/Record_NativeTypeName_NativeValueType_InputCStruct_InputStructType",
+      "description": "The `types` of a hook file: what a type name stands for, a C type or a struct, with its `fields` or as C text."
     },
-    "Record_NativeTypeName_NativeValueType_InputStructType": {
+    "Record_NativeTypeName_NativeValueType_InputCStruct_InputStructType": {
       "type": "object",
       "additionalProperties": {
         "anyOf": [
           {
             "$ref": "#/definitions/NativeValueType"
+          },
+          {
+            "$ref": "#/definitions/InputCStruct"
           },
           {
             "$ref": "#/definitions/InputStructType"
@@ -327,6 +330,11 @@
       "type": "string",
       "description": "A C type, e.g. `int`, `const char *` or `char *const []`.",
       "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]]*[A-Za-z0-9_*&>\\]])?$"
+    },
+    "InputCStruct": {
+      "type": "string",
+      "description": "A C struct as written in C, e.g. `struct point { int x; int y; };` copied from a header or a decompiler. Each field is a type and a name; a union, a bit-field or a struct declared inside it is not supported. For a `slice` or a `decoder` of a field, write the struct with `fields`.",
+      "pattern": "^[^{}]*\\{[\\s\\S]*\\}[^{}]*$"
     },
     "InputStructType": {
       "type": "object",

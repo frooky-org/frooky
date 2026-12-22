@@ -5,6 +5,7 @@ import type { TargetPlatform } from "../shared/platform";
 import type { PlatformStackTrace } from "../shared/platformStackTrace";
 import type { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
 import { logger } from "../shared/logger";
+import { withParsedCStructs } from "./cStructText";
 import { NativeDecoderResolver } from "./decoders/nativeDecoderResolver";
 import { resolveNamedTypes } from "./decoders/nativeTypeResolver";
 import { finalizeNativeHook, skipBlockedFunction } from "./hook/nativeHookChecks";
@@ -47,7 +48,8 @@ export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetP
       callerFilter: true,
       installEarly: isAndroid,
     },
-    normalizeCollection: ({ module, hooks }, settings, types) => {
+    normalizeCollection: ({ module, hooks }, settings, hookFileTypes) => {
+      const types = withParsedCStructs(hookFileTypes);
       const declarations = hooks
         .map((hook) => normalizeNativeHook(hook, module, settings))
         .filter((hook) => !skipBlockedFunction(hook, platform))

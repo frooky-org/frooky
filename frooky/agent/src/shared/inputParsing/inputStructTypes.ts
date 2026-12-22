@@ -79,11 +79,23 @@ export interface InputStructType {
 }
 
 /**
- * The `types` of a hook file: what a type name stands for, a C type or a struct.
+ * A C struct as written in C, e.g. `struct point { int x; int y; };` copied from a header or a decompiler. Each field
+ * is a type and a name; a union, a bit-field or a struct declared inside it is not supported. For a `slice` or a
+ * `decoder` of a field, write the struct with `fields`.
+ *
+ * @pattern ^[^{}]*\{[\s\S]*\}[^{}]*$
+ * @public
+ */
+export type InputCStruct = string;
+
+/**
+ * The `types` of a hook file: what a type name stands for, a C type or a struct, with its `fields` or as C text.
  *
  * @public
  */
-export type InputTypeDefinitions = Record<NativeTypeName, NativeValueType | InputStructType>;
+// Both are strings in TypeScript, and two patterns in the JSON schema.
+// oxlint-disable-next-line typescript/no-duplicate-type-constituents
+export type InputTypeDefinitions = Record<NativeTypeName, NativeValueType | InputCStruct | InputStructType>;
 
 export function isStructType(definition: NativeValueType | InputStructType | undefined): definition is InputStructType {
   return typeof definition === "object" && definition !== null;

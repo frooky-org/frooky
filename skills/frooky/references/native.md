@@ -65,6 +65,7 @@ frooky knows the parameters and return values of common C functions: the C libra
 - **The last parameters can be left out.** A struct passed by value can't be decoded: leave it and the parameters after it out.
 - **A pointer to a basic type is decoded as what it points to** (`"char *"` as text, `"int *"` as the `int`). Any other pointer, e.g. `"SSL *"`, is its address.
 - **A pointer to a struct is decoded as its fields**, if `types` lists them in the order of the C declaration, each like a parameter. A field takes `decoder` and `slice`, whose names are other fields. Copy the fields from the header, never guess. Structs of the C library such as `struct stat`, `struct timeval`, `struct addrinfo` and `struct sockaddr` need no entry, see [Known Structs](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md#known-structs). Unions and bit-fields aren't supported: give the field after them an `offset`.
+- **A struct can be C text instead**, copied from a header or a decompiler: `struct point: "struct point { int x; int y; };"`. Use it when no field needs a `slice` or a `decoder`, and give unknown type names such as `undefined4` their own entry in `types`.
 
   ```yaml
   types:

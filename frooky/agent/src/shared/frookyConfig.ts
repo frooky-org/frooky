@@ -31,7 +31,8 @@ export interface InputFrookyConfig {
    * Native hooks: what type names that frooky doesn't know stand for. A C type is like a `typedef` in C, e.g.
    * `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`: events show the name, and the value is read as the
    * type it stands for, also in pointers such as `GLfloat *`. A struct has its `fields`, e.g.
-   * `{ "struct point": { fields: [[int, x], [int, y]] } }`, and a pointer to it is decoded as an object of them.
+   * `{ "struct point": { fields: [[int, x], [int, y]] } }`, or is written as in C, e.g.
+   * `{ "struct point": "struct point { int x; int y; };" }`, and a pointer to it is decoded as an object of its fields.
    */
   types?: InputTypeDefinitions;
 

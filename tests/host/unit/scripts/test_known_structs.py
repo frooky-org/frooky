@@ -140,6 +140,12 @@ def test_structs_of_leaves_out_the_structs_of_the_other_platform():
     assert "#include <sys/sysinfo.h>" not in probe_source(structs_of(specification, "ios"), "ios")
 
 
+def test_field_type_shows_a_pointer_to_a_function_type_as_an_address():
+    typedefs = {"__signalfn_t": "void (int)", "FILE": "struct __sFILE"}
+    assert field_type("__signalfn_t *", SPECIFICATION["structs"], typedefs) == "void *"
+    assert field_type("FILE *", SPECIFICATION["structs"], typedefs) == "FILE *"
+
+
 def test_field_type_resolves_the_typedef_of_the_elements_of_an_array():
     assert field_type("__kernel_ulong_t[3]", SPECIFICATION["structs"], {"__kernel_ulong_t": "unsigned long"}) == "unsigned long[3]"
     with pytest.raises(ValueError):
