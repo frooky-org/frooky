@@ -66,5 +66,8 @@
   "C_Cpp.errorSquiggles": "disabled",
   "cSpell.words": ["Backtracer", "frooky", "ifaces", "inout", "JNIEXPORT", "jobject", "Ljava", "llong", "schar", "ssize", "uchar", "ullong"],
   "ruff.importStrategy": "fromEnvironment",
-  "prettier.prettierPath": "./frooky/agent/node_modules/prettier"
+  "prettier.prettierPath": "./frooky/agent/node_modules/prettier",
+  "oxc.configPath": "frooky/agent/.oxlintrc.json",
+  "oxc.tsConfigPath": "frooky/agent/tsconfig.json",
+  "oxc.path.tsgolint": "frooky/agent/node_modules/.bin/tsgolint"
 }
