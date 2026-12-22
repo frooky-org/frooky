@@ -65,11 +65,11 @@ export type InputDecoder<TDecoder extends DecoderName = DecoderName, TConstants 
   TDecoder | InputConstantDecoder<TConstants> | InputBitmaskDecoder<TConstants>;
 
 /**
- * How a return value is decoded. Every field is optional; missing limits are inherited.
+ * What the settings of a parameter and of a return value have in common.
  *
  * @public
  */
-export interface InputReturnSettings<
+export interface InputValueSettings<
   TDecoder extends DecoderName = DecoderName,
   TConstants = JavaConstants | EnumConstants,
 > extends Partial<DecodingLimits> {
@@ -91,6 +91,24 @@ export interface InputReturnSettings<
 }
 
 /**
+ * How a return value is decoded. Every field is optional; missing limits are inherited.
+ *
+ * @public
+ */
+export interface InputReturnSettings<
+  TDecoder extends DecoderName = DecoderName,
+  TConstants = JavaConstants | EnumConstants,
+> extends InputValueSettings<TDecoder, TConstants> {
+  /**
+   * Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`,
+   * `{ startsWith: /data/ }`, `{ contains: token }` or `{ matches: "^TLSv1" }`, or the opposite with
+   * `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object if one of its fields does. A call
+   * that ends with an exception has no return value and isn't recorded.
+   */
+  returnFilter?: ArgFilter;
+}
+
+/**
  * The return value of a Java, Objective-C or Swift method: its settings, or the long form with them in `settings`. frooky
  * finds the type itself.
  *
@@ -107,7 +125,7 @@ export type InputMethodReturn<TDecoder extends DecoderName = DecoderName, TConst
 export interface InputParamSettings<
   TDecoder extends DecoderName = DecoderName,
   TConstants = JavaConstants | EnumConstants,
-> extends InputReturnSettings<TDecoder, TConstants> {
+> extends InputValueSettings<TDecoder, TConstants> {
   /** When the parameter is decoded. Default: `"in"`. */
   direction?: Direction;
 
@@ -159,7 +177,7 @@ function normalizeDecoder(decoder: InputDecoder): Pick<DecoderSettings, "decoder
 }
 
 export function normalizeValueSettings(
-  { decoder, ...settings }: Omit<InputParamSettings, "direction">,
+  { decoder, ...settings }: Omit<InputParamSettings, "direction"> | InputReturnSettings,
   decoderSettings: BaseDecoderSettings,
 ): DecoderSettings {
   return { ...decoderSettings, ...settings, ...(decoder !== undefined && normalizeDecoder(decoder)) };

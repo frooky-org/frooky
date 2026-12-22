@@ -153,7 +153,7 @@ not found          -       -         -          -  libc.so!nope                 
 | State         | `hooked`, `waiting` for its class or module, or `not found`, see [Hook Initialization](./under-the-hood/README.md#hook-initialization) |
 | Overloads     | Hooked overloads, Java hooks only                                                                                                      |
 | Events        | Recorded events                                                                                                                        |
-| Filtered      | Calls that a `callerFilter` or `argFilter` dropped. They cost time too                                                                 |
+| Filtered      | Calls that a `callerFilter`, `argFilter` or `returnFilter` dropped. They cost time too                                                 |
 | Decoding time | Time spent on decoding the recorded events. Only accurate over many events                                                             |
 | Target        | The hooked method or function, or the declaration that waits or wasn't found                                                           |
 

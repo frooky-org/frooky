@@ -7,6 +7,7 @@ import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable, Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { SwiftHookDeclaration, SwiftParamDeclaration } from "../../../shared/hook/hookDeclaration";
@@ -117,6 +118,7 @@ type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCal
   inArgDecoders: ParamDecoder<SwiftHookValue>[];
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
   retTypeDecoder?: Decoder<SwiftHookValue>;
+  matchesReturnFilter?: ArgMatcher;
   callerFilter?: NativeCallerFilter;
   specialize?: (context: InvocationContext) => SpecializedSwiftCall | undefined;
   allocatingHook?: InstalledSwiftHook;
@@ -387,7 +389,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       argLabels: signature.argLabels,
       signature,
       params,
-      ...(!returnsVoid(signature) && {
+      // A method without a return value keeps its `returnFilter`, so that installing the hook fails with the reason.
+      ...((!returnsVoid(signature) || declaration.returns?.returnFilter) && {
         returns: { type: signature.retTypeName, declaringClass: typeName, settings: declaration.returns ?? decoderSettings },
       }),
       ...(signature.throws && { throws: true }),
@@ -460,6 +463,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     warnSetNotSupported(target, "Swift", hook.params, hook.returns);
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
+    const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, returnsVoid(hook.signature));
     const genericShape = resolveSwiftGenericShape(hook.swiftType, hook.methodSymbol, hook.signature.argTypeNames, hook.signature.retTypeName);
     const { callerFilter } = hook.hookSettings;
     const installedHook = this.createCallbacks({
@@ -468,6 +472,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
+      matchesReturnFilter,
       callerFilter: callerFilter ? new NativeCallerFilter(callerFilter, target) : undefined,
       ...(genericShape && {
         specialize: createGenericSpecializer(hook, genericShape, argDecoders.in, argDecoders.out, retTypeDecoder),
@@ -589,7 +594,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             if (!warnedAboutResult) {
               warnedAboutResult = true;
               logger.warn(
-                `Calls of ${target} are recorded without their result if code awaits them that wasn't prepared with gum-graft, e.g. a library of iOS`,
+                `Calls of ${target} are ${installedHook.matchesReturnFilter ? "dropped by its returnFilter" : "recorded without their result"} if code awaits them that wasn't prepared with gum-graft, e.g. a library of iOS`,
               );
             }
             hookManager.leave(installedHook, { ...call, outArgDecoders: [] }, undefined, false);
@@ -620,15 +625,20 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     hasReturnValue: boolean,
     exception?: string,
   ): void {
-    const { hook, target } = installedHook;
+    const { hook, target, matchesReturnFilter } = installedHook;
     const { outArgDecoders, retTypeDecoder } = call;
+    // The method threw, or its result can't be observed.
+    if (matchesReturnFilter && !hasReturnValue) {
+      countFilteredCall(hook);
+      return;
+    }
     const decodeStart = Date.now();
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder && hasReturnValue) {
       try {
-        decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, this.returnValueTarget(call.logTarget));
+        decodedRetValue = this.decodeReturnValue(retTypeDecoder, returnValue, call.logTarget, matchesReturnFilter);
       } catch (e) {
-        logger.error(`Decoder error during return value decoding of ${target}: ${e}`);
+        this.reportHookError(hook, e, `Decoder error during return value decoding of ${target}`);
         return;
       }
     }

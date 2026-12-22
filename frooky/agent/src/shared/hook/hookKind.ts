@@ -1,8 +1,8 @@
 import type { AgentContext } from "./agentContext";
-import type { Param } from "../decoders/decodable";
+import type { Param, RetType } from "../decoders/decodable";
 import { DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import type { InputFrookyConfig } from "../frookyConfig";
-import type { FrookySettings, HookSettings } from "../frookySettings";
+import type { ArgFilter, DecoderSettings, FrookySettings, HookSettings } from "../frookySettings";
 import { isJavaHookCollection } from "../inputParsing/inputJavaHookCollection";
 import { isNativeHookCollection } from "../inputParsing/inputNativeHookCollection";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
@@ -108,15 +108,24 @@ export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, config
   });
 }
 
-export function dropInvalidArgFilters<T>(hooks: T[], kindName: string, configLabel: string, kind?: HookKind): T[] {
+// Only a native hook declares the type of its return value. The others have the settings alone.
+function returnFilterOf({ returns }: { returns?: RetType | DecoderSettings }): ArgFilter | undefined {
+  return returns && ("settings" in returns ? returns.settings : returns).returnFilter;
+}
+
+export function dropInvalidValueFilters<T>(hooks: T[], kindName: string, configLabel: string, kind?: HookKind): T[] {
   return hooks.filter((hook) => {
-    for (const { settings } of (hook as { params?: Param[] }).params ?? []) {
-      const { argFilter } = settings;
-      const reason = argFilter && compileError(() => compileArgFilter(argFilter));
+    const declaration = hook as { params?: Param[]; returns?: RetType | DecoderSettings };
+    const filters: [string, ArgFilter | undefined][] = [
+      ...(declaration.params ?? []).map(({ settings }): [string, ArgFilter | undefined] => ["argFilter", settings.argFilter]),
+      ["returnFilter", returnFilterOf(declaration)],
+    ];
+    for (const [name, valueFilter] of filters) {
+      const reason = valueFilter && compileError(() => compileArgFilter(valueFilter));
       if (reason === undefined) continue;
-      const filter = JSON.stringify(argFilter);
-      logger.warn(`Skipping a ${kindName} hook of ${configLabel} with the invalid argFilter ${filter}: ${reason}`);
-      if (kind) reportSkippedHook({ kind, target: declaredTargetFields(kind, hook), reason: `invalid argFilter ${filter}: ${reason}` });
+      const filter = JSON.stringify(valueFilter);
+      logger.warn(`Skipping a ${kindName} hook of ${configLabel} with the invalid ${name} ${filter}: ${reason}`);
+      if (kind) reportSkippedHook({ kind, target: declaredTargetFields(kind, hook), reason: `invalid ${name} ${filter}: ${reason}` });
       return false;
     }
     return true;
@@ -139,7 +148,7 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
   }
   const hooks = resetUnsupportedSettings(rawHooks, hookKind.supportedSettings);
   const { name, kind } = hookKind;
-  const valid = dropInvalidArgFilters(dropInvalidCallerFilters(hooks, name, configLabel, kind), name, configLabel, kind);
+  const valid = dropInvalidValueFilters(dropInvalidCallerFilters(hooks, name, configLabel, kind), name, configLabel, kind);
   const normalized = hookKind.finalizeHook ? valid.map(hookKind.finalizeHook) : valid;
   if (logger.isEnabled("debug")) logger.debug(`Normalized ${hookKind.name} hooks: ${stringifyForLog(normalized)}`);
   return normalized;

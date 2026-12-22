@@ -1,0 +1,30 @@
+metadata:
+  name: "Decoder Settings (Native): returnFilter"
+  description: |
+    `returnFilter` only records a call if the decoded return value matches, with the conditions of an `argFilter`.
+    A native hook declares the type of the return value with it.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/04_decoder_settings/04_return_filter.yaml
+# See:    docs/filters-and-stack-traces.md#return-filters
+
+hookCollections:
+  - module: libreceiveString.so
+    hooks:
+      # int delete_cache(const char *path) calls unlink(2) on a file that doesn't exist, so it returns -1
+      # Docs: https://www.man7.org/linux/man-pages/man2/unlink.2.html
+      - symbol: delete_cache
+        params:
+          - ["const char *", path]
+        returns: [int, { errno: true, returnFilter: { equals: -1 } }]
+
+      # read_status() returns the first character of /proc/self/status, so it doesn't fail
+      - symbol: read_status
+        returns: [int, { errno: true, returnFilter: { equals: -1 } }]
+
+# Expected events:
+#   delete_cache: returnValue {type: int, value: -1, errno: {number: 2, name: "ENOENT", message: "No such file or directory"}}
+#   read_status:  none, it returns 78

@@ -1,0 +1,33 @@
+metadata:
+  name: "Decoder Settings (iOS, Swift, preview): returnFilter"
+  description: |
+    `returnFilter` only records a call if the decoded return value matches, with the conditions of an `argFilter`.
+    A call that throws has no return value, so it isn't recorded.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/05_return_filter.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/05_return_filter.yaml      (iOS Simulator on this Mac)
+# See:    docs/filters-and-stack-traces.md#return-filters
+
+# Only the app's own calls: Apple's frameworks call these APIs too.
+settings:
+  callerFilter: { startsWith: MASTestApp }
+
+hookCollections:
+  - swiftStruct: Foundation.Data
+    hooks:
+      # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
+      - method: init(contentsOf:options:)
+        returns: { decoder: string, returnFilter: { startsWith: frooky } }
+      # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
+      # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
+      - method: base64EncodedString(options:)
+        returns: { returnFilter: { not: { startsWith: Zn } } }
+
+# Expected events:
+#   init(contentsOf:options:): only returnValue {type: Foundation.Data, value: "frooky file"}, as frooky-missing.txt throws
+#   base64EncodedString:       none, both calls return "ZnJvb2t5"

@@ -4,6 +4,7 @@ import type { Direction, Param, RetType } from "../decoders/decodable";
 import type { DecodedValue } from "../decoders/decodedValue";
 import type { DecoderResolver } from "../decoders/decoderResolver";
 import { decodeWithItemBudget } from "../decoders/recursiveDecoder";
+import type { DecoderSettings } from "../frookySettings";
 import type { CrashHookLookup } from "../crashReporter";
 import type { DecoderArgRole, DecoderArgValues } from "../decoders/decoderArgs";
 import { decoderArgsOf, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
@@ -178,6 +179,13 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     return this.decoderResolver.resolveDecoder(returns);
   }
 
+  // Throws for a function without a return value, of which the filter would never record a call.
+  protected compileReturnFilter(settings: DecoderSettings | undefined, returnsVoid: boolean): ArgMatcher | undefined {
+    if (!settings?.returnFilter) return undefined;
+    if (returnsVoid) throw Error("it has a 'returnFilter', but returns no value");
+    return compileArgFilter(settings.returnFilter, settings.decoderOptions?.constants);
+  }
+
   // Host colors debug logs by `[call N]` since other calls interleave between onEnter and onLeave.
   protected callLogTarget(target: string): string {
     return logger.isEnabled("debug") ? `[call ${++this.callCount}] ${target}` : target;
@@ -192,6 +200,13 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     if (logger.isEnabled("debug")) {
       logger.debug(`Decoded ${what} (${logTypeName(decoder.declaredType)}, ${decoder.decoderName}): ${previewValue(decodedValue.value)}`);
     }
+    return decodedValue;
+  }
+
+  // Throws FilterMismatchError if the value fails the returnFilter.
+  protected decodeReturnValue(decoder: Decoder<TValue>, value: TValue, logTarget: string, matchesReturnFilter?: ArgMatcher): DecodedValue {
+    const decodedValue = this.decodeValue(decoder, value, this.returnValueTarget(logTarget));
+    if (matchesReturnFilter && !matchesReturnFilter(decodedValue.value)) throw FilterMismatchError.INSTANCE;
     return decodedValue;
   }
 

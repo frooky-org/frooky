@@ -7,6 +7,7 @@ Filters decide which calls frooky records, and stack traces show where a call co
 - [Which Filter Do I Need?](#which-filter-do-i-need)
 - [Conditions](#conditions)
 - [Argument Filters](#argument-filters)
+- [Return Filters](#return-filters)
 - [Caller Filters](#caller-filters)
   - [Java Hooks](#java-hooks)
   - [Native, Objective-C and Swift Hooks](#native-objective-c-and-swift-hooks)
@@ -21,6 +22,7 @@ Filters decide which calls frooky records, and stack traces show where a call co
 | You want                                           | Use                                                                     |
 | -------------------------------------------------- | ----------------------------------------------------------------------- |
 | Only calls with certain values, e.g. one path      | [`argFilter`](#argument-filters) on the parameter                       |
+| Only calls with certain results, e.g. failed ones  | [`returnFilter`](#return-filters) on `returns`                          |
 | Only calls from the app's own code, or from an SDK | [`callerFilter`](#caller-filters) in the `settings`                     |
 | To see where a call comes from                     | [`javaStackTrace`, `nativeStackTrace`](#stack-traces) in the `settings` |
 
@@ -30,16 +32,16 @@ On Java hooks, prefer an `argFilter`: a `callerFilter` reads the Java stack in e
 
 ## Conditions
 
-Both filters have one condition:
+Each filter has one condition. A `returnFilter` takes the same ones as an `argFilter`:
 
-| Condition                  | Matches                                                                                                | `argFilter` | `callerFilter` |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ | :---------: | :------------: |
-| `{ equals: 7 }`            | The whole value or name. In an `argFilter` also a number or a boolean                                  |     ✅      |       ✅       |
-| `{ startsWith: com.app. }` | Text that starts with this                                                                             |     ✅      |       ✅       |
-| `{ contains: "token=" }`   | Text that contains this                                                                                |     ✅      |       ✅       |
-| `{ matches: "^(3\|5)$" }`  | A JavaScript regular expression, anywhere in the text unless it uses `^` and `$`                       |     ✅      |       ✅       |
-| `{ min: 10, max: 34 }`     | A number in this range, both included. Either can be left out                                          |     ✅      |       ❌       |
-| `{ not: <condition> }`     | Everything that the condition doesn't match, e.g. `{ not: { min: 10, max: 34 } }` below 10 or above 34 |     ✅      |       ✅       |
+| Condition                  | Matches                                                                                                | `argFilter`, `returnFilter` | `callerFilter` |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ | :-------------------------: | :------------: |
+| `{ equals: 7 }`            | The whole value or name. In an `argFilter` or a `returnFilter` also a number or a boolean              |             ✅              |       ✅       |
+| `{ startsWith: com.app. }` | Text that starts with this                                                                             |             ✅              |       ✅       |
+| `{ contains: "token=" }`   | Text that contains this                                                                                |             ✅              |       ✅       |
+| `{ matches: "^(3\|5)$" }`  | A JavaScript regular expression, anywhere in the text unless it uses `^` and `$`                       |             ✅              |       ✅       |
+| `{ min: 10, max: 34 }`     | A number in this range, both included. Either can be left out                                          |             ✅              |       ❌       |
+| `{ not: <condition> }`     | Everything that the condition doesn't match, e.g. `{ not: { min: 10, max: 34 } }` below 10 or above 34 |             ✅              |       ✅       |
 
 Text is compared case-sensitively. For several names, use `matches`. frooky skips a hook with an invalid regular expression, e.g. `(?i)text`, as JavaScript has no inline flags, or with a `min` greater than `max`, and logs a warning.
 
@@ -70,6 +72,27 @@ params:
 A parameter with `direction: inout` is compared by its value on entry, one with `direction: out` on return.
 
 Examples: [Java](./examples/android/java/04_decoder_settings/03_arg_filter.yaml), [native](./examples/android/native/04_decoder_settings/02_arg_filter.yaml), [Objective-C](./examples/ios/objc/04_decoder_settings/03_arg_filter.yaml), [Swift](./examples/ios/swift/04_decoder_settings/03_arg_filter.yaml)
+
+## Return Filters
+
+`returnFilter` is a setting of the return value. It compares the decoded value [in the same way as an `argFilter`](#argument-filters):
+
+```yaml
+module: libc.so
+hooks:
+  # only the files that can't be opened, and why
+  - symbol: open
+    returns: [int, { errno: true, returnFilter: { equals: -1 } }]
+```
+
+A native hook declares the type of the return value with it. The other hooks only have settings, e.g. `returns: { returnFilter: { equals: false } }`.
+
+- **A call that throws isn't recorded**, as it has no return value.
+- **A method or function that returns nothing** can't have a `returnFilter`: frooky doesn't install the hook, and logs a warning.
+- **It makes the output smaller, but hardly saves time.** The return value is only known after the call, when the arguments and the stack trace are already recorded. Add an `argFilter` or a `callerFilter` if one of them can drop the call too.
+- **With [`set`](./set-values.md#where-set-applies)**, it compares the value that the method or function returned, not the one the app gets.
+
+Examples: [Java](./examples/android/java/04_decoder_settings/06_return_filter.yaml), [native](./examples/android/native/04_decoder_settings/04_return_filter.yaml), [Objective-C](./examples/ios/objc/04_decoder_settings/05_return_filter.yaml), [Swift](./examples/ios/swift/04_decoder_settings/05_return_filter.yaml)
 
 ## Caller Filters
 

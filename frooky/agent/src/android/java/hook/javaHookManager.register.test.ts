@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import type { FrookyAgent } from "../../../FrookyAgent";
-import { DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
+import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import type { HookSettings } from "../../../shared/frookySettings";
@@ -95,6 +95,64 @@ describe("JavaHookManager", () => {
         expect(filteredCallCount(hook)).toBe(2);
       } finally {
         manager.unregisterHooks([hook]);
+        await manager.prepareDetach();
+      }
+    });
+
+    it("drops and counts the calls whose return value doesn't match the returnFilter, and records the others", async () => {
+      const { manager, declare, reverse, addEventToLog } = setup();
+      const [hooks] = await resultsOf(
+        await manager.resolveHooks([{ ...declare(0), returns: { ...DEFAULT_DECODER_SETTINGS, returnFilter: { equals: -536870912 } } }]),
+      );
+      const [hook] = hooks as JavaHook[];
+      manager.registerHooks([hook]);
+      try {
+        expect(reverse(1)).toBe(-2147483648);
+        expect(addEventToLog).not.toHaveBeenCalled();
+        expect(filteredCallCount(hook)).toBe(1);
+
+        expect(reverse(7)).toBe(-536870912);
+        expect(addEventToLog).toHaveBeenCalledTimes(1);
+        expect(filteredCallCount(hook)).toBe(1);
+      } finally {
+        manager.unregisterHooks([hook]);
+        await manager.prepareDetach();
+      }
+    });
+
+    it("drops a call that throws if the hook has a returnFilter", async () => {
+      const { manager, addEventToLog } = setup();
+      const declaration = {
+        ...javaHook("java.lang.Integer", "decode"),
+        returns: { ...DEFAULT_DECODER_SETTINGS, returnFilter: { not: { equals: 1 } } },
+      };
+      const [hooks] = (await resultsOf(await manager.resolveHooks([declaration]))) as JavaHook[][];
+      manager.registerHooks(hooks);
+      try {
+        expect(() => Java.use("java.lang.Integer").decode("frooky-no-number")).toThrow("NumberFormatException");
+        expect(addEventToLog).not.toHaveBeenCalled();
+        expect(filteredCallCount(hooks[0])).toBe(1);
+      } finally {
+        manager.unregisterHooks(hooks);
+        await manager.prepareDetach();
+      }
+    });
+
+    it("skips a hook with a returnFilter on a method that returns nothing", async () => {
+      const { manager } = setup();
+      const declaration = {
+        ...javaHook("java.util.Vector", "removeAllElements"),
+        returns: { ...DEFAULT_DECODER_SETTINGS, returnFilter: { equals: 1 } },
+      };
+      const [hooks] = (await resultsOf(await manager.resolveHooks([declaration]))) as JavaHook[][];
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        expect(manager.registerHooks(hooks)).toBe(0);
+        expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+          "Failed to hook java.util.Vector.removeAllElements: Error: it has a 'returnFilter', but returns no value",
+        ]);
+      } finally {
+        warnSpy.mockRestore();
         await manager.prepareDetach();
       }
     });

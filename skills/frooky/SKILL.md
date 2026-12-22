@@ -96,7 +96,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 ### 3. All Relevant Events, No Noise
 
-1. **Choose the filter by what you want.** Use `argFilter` for certain values, `callerFilter` for the app's own code or one SDK, and a stack trace only to see where a call comes from.
+1. **Choose the filter by what you want.** Use `argFilter` for certain values, `returnFilter` for certain results, e.g. failed calls, `callerFilter` for the app's own code or one SDK, and a stack trace only to see where a call comes from.
 2. **A `callerFilter` means something different per hook kind (table above).** The Java one finds the app's code anywhere on the stack. The others only see the direct caller, so a call that goes through a framework has that framework as its caller.
 3. **End a package in a filter with a dot.** `startsWith: com.myapp` also matches `com.myapp2`.
 4. **Filter as narrowly as the question, not narrower.** A dropped call leaves no trace, so run once without the filter and compare the counts.
@@ -111,7 +111,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 ### 4. Performance
 
 1. **Cost is the time per call times the number of calls.** Even the simplest hook makes a short function about 5x slower, so hook one method instead of a pattern, and never hook `malloc` or `HashMap.put` without a filter.
-2. **A filter also saves time, except a `callerFilter` on a Java hook.**
+2. **A filter also saves time, except a `returnFilter`, and a `callerFilter` on a Java hook.**
    - On native, Objective-C and Swift hooks, a `callerFilter` drops a call before anything is decoded, so it makes a frequent hook cheap.
    - On Java hooks, a `callerFilter` reads the Java stack on every call, so it cuts noise but not time. To make a frequent Java hook faster, add an `argFilter` if the question allows one, or hook a method that is called less often.
 3. **Stack traces are costly: a hook with one is up to 2x slower.** Set them on the hook, not the file, and add a filter if the method is called often.

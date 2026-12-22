@@ -29,7 +29,7 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
   - [Keeping Hooks Current](#keeping-hooks-current)
 - [Filters](#filters)
   - [Caller Filters](#caller-filters)
-  - [Argument Filters](#argument-filters)
+  - [Argument and Return Filters](#argument-and-return-filters)
 - [Decoders](#decoders)
   - [Names of Apple's Enums](#names-of-apples-enums)
 - [Stack Traces](#stack-traces)
@@ -114,7 +114,7 @@ The RPC exports of both agents are the same: `loadUserScript` (see [User Scripts
 
 A hook collection of a kind the platform doesn't have, e.g. an `objcClass` collection on Android, is skipped with a warning (`Skipping the Objective-C hook collections of ...`). A `metadata.platform` that differs from the device is only a warning: the hook file is still loaded.
 
-Every hook manager extends `HookManager`, which resolves the decoders, the `slice` sources and the `argFilter`s of a hook, and decodes its values. Each hook manager adds how it finds what a declaration names and how it installs the hooks:
+Every hook manager extends `HookManager`, which resolves the decoders, the `slice` sources, the `argFilter`s and the `returnFilter` of a hook, and decodes its values. Each hook manager adds how it finds what a declaration names and how it installs the hooks:
 
 | Hook manager        | Finds                                                                                                    | Installs with                                                             |
 | ------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -408,12 +408,12 @@ The native, Objective-C and Swift filters share `NativeCallerFilter`, which turn
 - [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts) (which listener a native, Objective-C or Swift function gets)
 - [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
 
-### Argument Filters
+### Argument and Return Filters
 
-An `argFilter` drops a call by the decoded value of one of its parameters. It works the same for every hook kind:
+An `argFilter` drops a call by the decoded value of one of its parameters, a `returnFilter` by the decoded return value. Both work the same for every hook kind:
 
-- **Compiled once per hook**, when the hook is installed: `compileArgFilter()` turns the filter into a function that takes the decoded value. A filter that doesn't compile, e.g. an invalid regular expression, was already dropped with its hook when the hook file was normalized (`dropInvalidArgFilters()`).
-- **Checked after decoding**: `HookManager.decodeArgs()` decodes the parameter, then checks it against its filter. On a mismatch it throws `FilterMismatchError`, which the hook managers count as filtered, not as an error. The parameters with a filter are decoded before all others, wherever they are in the declaration (`decodeFilteredArgs()`). So an `in` or `inout` parameter's filter runs on enter, and an `out` parameter's filter on leave, after the method ran.
+- **Compiled once per hook**, when the hook is installed: `compileArgFilter()` turns the filter into a function that takes the decoded value. A filter that doesn't compile, e.g. an invalid regular expression, was already dropped with its hook when the hook file was normalized (`dropInvalidValueFilters()`). `HookManager.compileReturnFilter()` rejects a `returnFilter` of a method or function without a return value.
+- **Checked after decoding**: `HookManager.decodeArgs()` decodes the parameter, then checks it against its filter. On a mismatch it throws `FilterMismatchError`, which the hook managers count as filtered, not as an error. The parameters with a filter are decoded before all others, wherever they are in the declaration (`decodeFilteredArgs()`). So an `in` or `inout` parameter's filter runs on enter, and an `out` parameter's filter on leave, after the method ran. `HookManager.decodeReturnValue()` does the same for the return value, before the `out` parameters. A Java or Swift call that threw has no value to compare, so a `returnFilter` drops it.
 - **What is compared:** a value decoded by its runtime type, e.g. `{ type: "java.lang.String", value: "..." }` or an Objective-C object declared as `id`, is unwrapped to its inner value first. Of a list its elements are compared, of an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, its fields; one match is enough. `not` inverts the result for the whole value.
 - **64-bit integers** are decoded as decimal text. `equals` compares them as text, so they stay exact; `min` and `max` compare them as numbers, which is exact too as both are within ±2^53.
 
@@ -422,7 +422,7 @@ As the filter needs the decoded value, an `argFilter` doesn't save the cost of d
 **Sources:**
 
 - [`argFilter.ts`](../../frooky/agent/src/shared/hook/argFilter.ts) (`compileArgFilter()`)
-- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts) (`dropInvalidArgFilters()`)
+- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts) (`dropInvalidValueFilters()`)
 - [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`decodeArgs()`)
 
 ## Decoders
@@ -506,7 +506,7 @@ A recorded call goes through the same steps for every hook kind. Only the hooks 
 1. **Re-entry guard:** `enterHookCode()` marks the thread as running hook code. A hooked function or method that frooky's own code calls on this thread, e.g. `toString()` while decoding a Java object, `-description` while decoding an Objective-C object, or `readlink` in `decoder: fd`, runs without its hooks, which would otherwise recurse until the stack overflows. All hook kinds share the guard.
 2. **On enter:** the `callerFilter`, the `in` and `inout` arguments, decoded and checked against their `argFilter`, and the stack trace if the hook needs one, after checking for an [unsafe context](#stack-traces). The order differs a little by kind, see each page's "Capture" section.
 3. **The original runs:** a native function, an Objective-C method or a Swift method returns to the Interceptor; a Java dispatcher or a swizzled Objective-C implementation calls the original method once for all hooks.
-4. **On leave:** the return value is decoded first, as an `out` argument with `slice: { length: $ret }` needs it, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`. A hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
+4. **On leave:** the return value is decoded first, as an `out` argument with `slice: { length: $ret }` needs it, and checked against the `returnFilter`, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`. A hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
 5. **Event:** `addEventToLog()` creates the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values, the stack trace and the time, pushes it to the event cache, or to the [call group](#several-hooks-on-one-method-or-function) of a function with several hooks, and counts it and its decoding time on the hook for the [hook statistics](../cli.md#hook-statistics).
 
 A failing decoder drops the call with an error log, but never the app's call: the original function or method still runs and returns its value. An exception the Java method throws, or the error a Swift method throws, is recorded in the event's `exception` field.
@@ -514,7 +514,7 @@ A failing decoder drops the call with an error log, but never the app's call: th
 **Sources:**
 
 - [`hookCodeGuard.ts`](../../frooky/agent/src/shared/hook/hookCodeGuard.ts)
-- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`decodeArgs()`, `argFilter`)
+- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`decodeArgs()`, `decodeReturnValue()`)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`addEventToLog()`)
 
 ### Sending Event Batches to the Host

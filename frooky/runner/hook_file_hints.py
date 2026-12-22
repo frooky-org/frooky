@@ -12,9 +12,11 @@ _VALUE_SETTINGS = {
     "direction": "a parameter",
     "slice": "a parameter",
     "argFilter": "a parameter",
+    "returnFilter": "a return value",
     "set": "a parameter or a return value",
     "errno": "the return value of a native hook",
 }
+_OTHER_FILTER = {"argFilter": "returnFilter", "returnFilter": "argFilter"}
 
 
 def resolve_ref(schema: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
@@ -55,6 +57,8 @@ def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:
             if hint := _params_without_brackets(config, err):
                 return [hint]
             hints.append(f"'{key}' belongs in 'settings', i.e. {{ settings: {{ {key}: ... }} }}")
+        elif (other := _OTHER_FILTER.get(key)) in allowed:
+            hints.append(f"'{key}' is a setting of {_VALUE_SETTINGS[key]}, use '{other}' here")
         elif key in _VALUE_SETTINGS:
             hints.append(f"'{key}' is a setting of {_VALUE_SETTINGS[key]}, not possible here")
         elif key in hook_settings:
@@ -102,7 +106,7 @@ _CONDITIONS = ("equals", "min", "max", "startsWith", "contains", "matches", "not
 def _filter_hints(err) -> list[str]:
     key = err.absolute_path[-1] if err.absolute_path else None
     value = err.instance
-    if key not in ("argFilter", "callerFilter", "not"):
+    if key not in ("argFilter", "returnFilter", "callerFilter", "not"):
         return []
     if err.validator == "type" and not isinstance(value, dict):
         if isinstance(value, list) and value and all(type(item) in (str, int) for item in value):
@@ -112,7 +116,7 @@ def _filter_hints(err) -> list[str]:
         return [f"'{key}' needs a condition, e.g. {key}: {{ equals: {_yaml(value)} }}, or {others} instead of 'equals'"]
     if err.validator == "additionalProperties" and len(conditions := [name for name in _CONDITIONS if name in value]) > 1:
         names = " and ".join(f"'{name}'" for name in conditions)
-        return [f"'{key}' takes one condition, not {names}. Only 'min' and 'max' of an 'argFilter' can be combined"]
+        return [f"'{key}' takes one condition, not {names}. Only 'min' and 'max' of an 'argFilter' or a 'returnFilter' can be combined"]
     return []
 
 

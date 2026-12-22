@@ -14,6 +14,7 @@ import type { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcHookManager } from "./objcHookManager";
 import {
   CLASS_NAME,
+  SWIZZLE,
   stackTrace,
   nsString,
   TestClass,
@@ -56,6 +57,44 @@ describe("ObjcHookManager", () => {
       expect(build).not.toHaveBeenCalled();
     } finally {
       manager.unregisterHooks([hook]);
+    }
+  });
+
+  for (const [name, options] of [["the Interceptor", undefined] as const, ["a swizzle", SWIZZLE] as const]) {
+    it(`drops and counts the calls whose return value doesn't match the returnFilter, with ${name}`, async () => {
+      const events: ObjcHookEvent[] = [];
+      const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
+      const manager = new ObjcHookManager(stackTrace, agent, options);
+      const returns = { ...DEFAULT_DECODER_SETTINGS, returnFilter: { equals: 5 } };
+      const [hook] = (await resultsOf(await manager.resolveHooks([objcHook("-add:to:", { returns })]))).flat() as ObjcHook[];
+      expect(manager.registerHooks([hook])).toBe(1);
+      try {
+        await untilHooked(
+          () => instance.add_to_(1, 1),
+          () => filteredCallCount(hook) > 0,
+        );
+        expect(events).toHaveLength(0);
+        instance.add_to_(2, 3);
+        expect(events.map((event) => event.returnValue?.value)).toEqual([5]);
+      } finally {
+        manager.unregisterHooks([hook]);
+      }
+    });
+  }
+
+  it("skips a hook with a returnFilter on a method that returns nothing", async () => {
+    const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+    const returns = { ...DEFAULT_DECODER_SETTINGS, returnFilter: { equals: 1 } };
+    const declaration = { ...objcHook("-removeAllObjects", { returns }), objcClass: "NSMutableArray" };
+    const hooks = (await resultsOf(await manager.resolveHooks([declaration]))).flat() as ObjcHook[];
+    const warnSpy = spyOn(logger, "warn");
+    try {
+      expect(manager.registerHooks(hooks)).toBe(0);
+      expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+        "Failed to hook -[NSMutableArray removeAllObjects]: Error: it has a 'returnFilter', but returns no value",
+      ]);
+    } finally {
+      warnSpy.mockRestore();
     }
   });
 

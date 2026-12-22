@@ -51,6 +51,10 @@ const TestClass: ObjC.Object =
         `- ${name}:`,
         { retType: "int", argTypes: ["int"], implementation: (value: number) => value },
       ]),
+      ...["echoIntFiltered", "echoIntFilteredSwizzled"].map((name) => [
+        `- ${name}:`,
+        { retType: "int", argTypes: ["int"], implementation: (value: number) => value },
+      ]),
       ...["store", "storeSwizzled"].map((name) => [
         `- ${name}:`,
         { retType: "void", argTypes: ["int"], implementation: (value: number) => void (stored = value) },
@@ -262,6 +266,16 @@ describe("ObjcHookManager with 'set'", () => {
       );
       expect(stored).toBe(7);
       expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 42, value: 7 }]);
+    });
+
+    it(`only replaces the return value of a call that the returnFilter records, with ${name}`, async () => {
+      const { events, result } = await withHooks(
+        objcHook(`-echoIntFiltered${suffix}:`, returns({ returnFilter: { equals: 42 }, set: 99 })),
+        () => [7, 42].map((value) => Number(instance[`echoIntFiltered${suffix}_`](value))),
+        options,
+      );
+      expect(result).toEqual([7, 99]);
+      for (const event of events) expect(event.returnValue).toEqual({ type: "int", originalValue: 42, value: 99 });
     });
 
     it(`shows every hook of a method the values of the caller and of the method, with ${name}`, async () => {

@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { closeCallGroup, openCallGroup } from "../../../shared/event/callGroup";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
@@ -47,6 +48,7 @@ type InstalledJavaHook = {
   inArgDecoders: ParamDecoder<Java.Wrapper>[];
   outArgDecoders: ParamDecoder<Java.Wrapper>[];
   retTypeDecoder?: Decoder<Java.Wrapper>;
+  matchesReturnFilter?: ArgMatcher;
   needsStackTrace: boolean;
   filtersArgs: boolean;
   // Arguments that `set` replaces, by their index in `inArgDecoders`.
@@ -279,6 +281,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private prepareHook(hook: JavaHook, target: string): InstalledJavaHook {
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
+    const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, hook.returns?.type === "void");
     if (hook.inheritedBy) this.prepareFactory(hook.inheritedBy);
     const outOnlySets = (hook.params ?? []).filter((param) => param.direction === "out" && param.settings.set !== undefined);
     for (const param of outOnlySets) {
@@ -296,6 +299,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
+      matchesReturnFilter,
       paramSets,
       ...(hook.returns?.settings.set !== undefined && { returnSet: { set: hook.returns.settings.set } }),
       reportedSetErrors: new Set<string>(),
@@ -466,9 +470,13 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     overload?: HookedOverload,
     exception?: string,
   ): { value: any } | undefined {
-    const { hook, target, outArgDecoders, retTypeDecoder } = call.installedHook;
+    const { hook, target, outArgDecoders, retTypeDecoder, matchesReturnFilter } = call.installedHook;
     const { decodedArgs, logTarget } = call;
     if (exception !== undefined) {
+      if (matchesReturnFilter) {
+        countFilteredCall(hook);
+        return undefined;
+      }
       const hashCode = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
       const event = new JavaHookEvent(hook, hashCode, decodedArgs, undefined, call.stackTrace, exception);
       this.frookyAgent.addEventToLog(event, hook, call.decodeMs);
@@ -479,9 +487,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder) {
       try {
-        decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, this.returnValueTarget(logTarget));
+        decodedRetValue = this.decodeReturnValue(retTypeDecoder, returnValue, logTarget, matchesReturnFilter);
       } catch (e) {
-        logger.error(`Decoder error during return value decoding of ${target}: ${e}`);
+        this.reportHookError(hook, e, `Decoder error during return value decoding of ${target}`);
         return undefined;
       }
     }

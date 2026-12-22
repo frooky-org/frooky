@@ -241,7 +241,7 @@ If the CModule can't be compiled, as on an iPhone without a jailbreak, every met
 
 ### Argument Filters
 
-`argFilter` works as for every hook kind, see [Argument Filters](./README.md#argument-filters). An object declared as `id` is decoded with its class (`{ type: "NSString", value: "abc" }`), which the filter unwraps to the value. There are no blocked Objective-C methods.
+`argFilter` and `returnFilter` work as for every hook kind, see [Argument and Return Filters](./README.md#argument-and-return-filters). An object declared as `id` is decoded with its class (`{ type: "NSString", value: "abc" }`), which the filter unwraps to the value. There are no blocked Objective-C methods.
 
 ## Decoders
 
@@ -317,7 +317,7 @@ A recorded call of an Objective-C hook goes through the [common steps](./README.
 
 1. **On enter:** the `callerFilter` first, then the re-entry guard. The arguments are read from the call's registers and stack: the integer and pointer arguments and those on the stack from Frida's `args`, after `self` and `_cmd`, the `float` and `double` arguments in FP registers from the CPU context (`collectArgs()`), the same way as for native hooks. Then the `in` arguments are decoded and checked against their `argFilter`, then the stack trace is built if the hook needs one, so an `argFilter` saves the stack walk.
 2. **The original runs** and returns to the Interceptor.
-3. **On leave:** a `float` or `double` return value is read from the FP register, any other from Frida's return value. The return value is decoded first, then the `out` arguments, e.g. an `NSError **`, whose pointer was kept from enter.
+3. **On leave:** a `float` or `double` return value is read from the FP register, any other from Frida's return value. The return value is decoded first and checked against the `returnFilter`, then the `out` arguments, e.g. an `NSError **`, whose pointer was kept from enter.
 4. **Event:** `ObjcHookEvent` with `objcClass`, `method` (the selector) and `methodType` (`instance` or `class`), and for an instance method a hash of `self`'s address as `hashCode`, which tells calls on the same object apart.
 
 A method returning `void` without `out` parameters records its event on enter and has no leave callback. A swizzled method goes through the same decoding in `enterSwizzled()` and `leaveSwizzled()`, with the arguments the `NativeCallback` received.

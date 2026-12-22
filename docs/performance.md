@@ -29,7 +29,7 @@ flowchart TB
     end
     subgraph after [After the call]
         direction LR
-        result["decode the<br/>return value"] --> out["decode the<br/>out arguments"] --> setResult["set the<br/>return value"] --> queue["queue<br/>the event"]
+        result["decode the<br/>return value"] --> ret["returnFilter"] --> out["decode the<br/>out arguments"] --> setResult["set the<br/>return value"] --> queue["queue<br/>the event"]
     end
     before --> original(["original function"]) --> after
     after -.->|frooky's own thread| send["send the event"]
@@ -37,6 +37,7 @@ flowchart TB
 
 - **Only what the hook declares** takes time: without a filter, a stack trace, `out` arguments or `set`, these steps don't exist.
 - **An `argFilter`** compares the decoded value. frooky decodes only the argument with the filter before it, and the others only if the filter matches.
+- **A `returnFilter`** is checked after the call, so it only saves decoding the `out` arguments and the event.
 - **Java hooks** record the stack trace before they decode the arguments, and check the `argFilter` before the `callerFilter`.
 
 The charts show how long a hooked call takes, and how much each feature adds. All rows of a chart hook the same function or method and call it with the same values. Only the hook changes: each row has everything of the rows above it, and one more feature. Each run measures all rows one after the other, and "added" compares a row with the one above it in the same run.

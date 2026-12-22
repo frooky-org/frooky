@@ -16,6 +16,7 @@ export const DEFAULT_DECODER_SETTINGS: DecoderSettings = {
   slice: undefined,
   decoderOptions: undefined,
   argFilter: undefined,
+  returnFilter: undefined,
   set: undefined,
 };
 

@@ -2,7 +2,7 @@ import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import type { SwiftHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
-import type { CallerFilter } from "../../../shared/frookySettings";
+import type { ArgFilter, CallerFilter } from "../../../shared/frookySettings";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import { logger } from "../../../shared/logger";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
@@ -181,6 +181,63 @@ describe("SwiftHookManager", () => {
       RECORD_TEST_TIMEOUT_MS,
     );
   });
+  describe("return filters", () => {
+    const returning = (returnFilter: ArgFilter) => ({ returns: { ...DEFAULT_DECODER_SETTINGS, returnFilter } });
+
+    async function countsOf(declaration: SwiftHookDeclaration, call: (address: NativePointer) => void) {
+      const events: SwiftHookEvent[] = [];
+      const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as AgentContext;
+      const manager = new SwiftHookManager(stackTrace, agent);
+      const [hook] = (await resultsOf(await manager.resolveHooks([declaration]))).flat() as SwiftHook[];
+      expect(manager.registerHooks([hook])).toBe(1);
+      try {
+        await untilHooked(
+          () => call(hook.address),
+          () => events.length + filteredCallCount(hook) > 0,
+        );
+      } finally {
+        manager.unregisterHooks([hook]);
+      }
+      return { recorded: valuesOf(events), filtered: filteredCallCount(hook) };
+    }
+
+    it("records only the calls whose return value matches", async () => {
+      const declaration = swiftHook("struct", "MastgTest", "passInt16(_:)", returning({ equals: 7 }));
+
+      const { recorded, filtered } = await countsOf(declaration, (address) => {
+        const passInt16 = new NativeFunction(address, "int16", ["int16"]);
+        passInt16(6);
+        passInt16(7);
+      });
+
+      expect(recorded).toEqual([[[7], 7]]);
+      expect(filtered).toBe(1);
+    });
+
+    it("drops a call that throws", async () => {
+      const call = await appCaller("enum", CATALOG, "callThrowingThrows");
+
+      const { recorded, filtered } = await countsOf(swiftHook("enum", CATALOG, "passThrowing", returning({ not: { equals: "x" } })), call);
+
+      expect([recorded, filtered]).toEqual([[], 1]);
+    });
+
+    it("skips a hook on a method that returns nothing", async () => {
+      const manager = new SwiftHookManager(stackTrace, {} as AgentContext);
+      const declaration = swiftHook("enum", CATALOG, "passInoutIncrement", returning({ equals: 1 }));
+      const [hooks] = (await resultsOf(await manager.resolveHooks([declaration]))) as SwiftHook[][];
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        expect(manager.registerHooks(hooks)).toBe(0);
+        expect(warnSpy.mock.calls.map(([message]) => String(message))).toEqual([
+          `Failed to hook ${CATALOG}.passInoutIncrement(_:) (${CATALOG}.passInoutIncrement(inout Swift.Int) -> ()): Error: it has a 'returnFilter', but returns no value`,
+        ]);
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+  });
+
   describe("caller filters", () => {
     async function filteredEventsOfCaller(type: string, method: string, callerName: string): Promise<{ events: SwiftHookEvent[]; debug: string[] }> {
       const [caller] = (await resolve(swiftHook("enum", type, callerName))).hooks!;

@@ -349,7 +349,7 @@ A call that the `NativeFilteredListener` passes on reaches JavaScript through a 
 | read no `float` or `double` values, or run on arm64 | they are in the FP registers, which the CModule passes on and `cpuContextAt()` reads on arm64; on x86_64 JS reads Frida's |
 | read at most 16 integer/pointer arguments           | the CModule passes up to 16 arguments on                                                                                  |
 
-Java stack traces (`javaStackTrace`), `argFilter`, `out` params, `errno` and the [checks for unsafe calls](#unsafe-calls) work on both listeners. For the stack checks, the CModule passes an address on the calling thread's stack.
+Java stack traces (`javaStackTrace`), `argFilter`, `returnFilter`, `out` params, `errno` and the [checks for unsafe calls](#unsafe-calls) work on both listeners. For the stack checks, the CModule passes an address on the calling thread's stack.
 
 When hooks are added or removed, frooky checks the rules again and swaps the listener if needed, e.g. to the JS listener while a second hook file adds a hook with `nativeStackTrace: true` to the same function, and back once it's removed. With `-vv`, frooky logs which listener a function got and why:
 
@@ -501,7 +501,7 @@ A recorded call of a native hook goes through the [common steps](./README.md#cap
 
 - **On enter:** the `callerFilter` first, then the `in` and `inout` arguments are decoded and checked against their `argFilter`, then the stack trace is built if the hook needs one. Decoding comes before the stack trace, so an `argFilter` saves the stack walk.
 - **Arguments:** `planArgSlots()` plans where each argument is when the hook is installed, by the calling convention: integers and pointers in the first 8 integer registers (6 on x86_64), `float` and `double` in the first 8 FP registers, and the rest on the stack. There, an argument takes 8 bytes, except on iOS, which packs the arguments by their size. That's why frooky must know the type of every parameter. iOS also passes the [optional arguments](../hook-files.md#optional-arguments) of a C function (`...`) on the stack, each in 8 bytes, even if registers are free. The plan doesn't cover them, as a declaration doesn't tell them from the others. Integer registers and the stack are read with Frida's `args`, the FP registers from the call's CPU context. For `out` arguments, the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
-- **On leave:** the return value, then the `out` and `inout` arguments; `errno` is read right after the call, before frooky's code (e.g. the `readlink` of `decoder: fd`) can change it. A hook without `returns` or `out` parameters records its event on enter and has no leave callback.
+- **On leave:** the return value, checked against the `returnFilter`, then the `out` and `inout` arguments; `errno` is read right after the call, before frooky's code (e.g. the `readlink` of `decoder: fd`) can change it. A hook without `returns` or `out` parameters records its event on enter and has no leave callback.
 
 **Sources:**
 

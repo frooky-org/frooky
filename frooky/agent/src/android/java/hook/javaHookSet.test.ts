@@ -140,6 +140,20 @@ describe("JavaHookManager with 'set'", () => {
     }
   });
 
+  it("only replaces the return value of a call that the returnFilter records", async () => {
+    const { manager, events, hook } = setup();
+    const hooks = await hook("echoInt", [["int", "value"]], { ...DEFAULT_DECODER_SETTINGS, returnFilter: { equals: 7 }, set: 5 });
+    try {
+      expect(instance().echoInt(1)).toBe(1);
+      expect(events).toHaveLength(0);
+      expect(instance().echoInt(7)).toBe(5);
+      expect(events.map((event) => event.returnValue)).toEqual([{ type: "int", originalValue: 7, value: 5 }]);
+    } finally {
+      manager.unregisterHooks(hooks);
+      await manager.prepareDetach();
+    }
+  });
+
   it("records the call and warns once when the type can't take the value", async () => {
     const { manager, events, hook } = setup();
     const warnSpy = spyOn(logger, "warn");

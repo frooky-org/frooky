@@ -81,6 +81,7 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 | ------------------ | :-----: | ------------------------------------------------------------------------ | :--------------------: | :-------: | :----------: |
 | `callerFilter`     |    -    | Only record the calls of matching callers                                |           ✅           |    ❌     |      ❌      |
 | `argFilter`        |    -    | Only record the calls whose argument matches                             |           ❌           |    ✅     |      ❌      |
+| `returnFilter`     |    -    | Only record the calls whose return value matches                         |           ❌           |    ❌     |      ✅      |
 | `javaStackTrace`   | `false` | Record the Java stack of the call. Android only                          |           ✅           |    ❌     |      ❌      |
 | `nativeStackTrace` | `false` | Record the native stack of the call. Not on Java hooks                   |           ✅           |    ❌     |      ❌      |
 | `maxStackFrames`   |   `5`   | Frames to record per stack                                               |           ✅           |    ❌     |      ❌      |
@@ -131,19 +132,20 @@ frooky picks a decoder by the type of a value. `decoder` on a parameter or a ret
 | You want                                           | Use                                    |
 | -------------------------------------------------- | -------------------------------------- |
 | Only calls with certain values, e.g. one path      | `argFilter` on the parameter           |
+| Only calls with certain results, e.g. failed ones  | `returnFilter` on `returns`            |
 | Only calls from the app's own code, or from an SDK | `callerFilter` in the `settings`       |
 | To see where a call comes from                     | `javaStackTrace` or `nativeStackTrace` |
 
-With several filters, a call is only recorded if all of them match. A dropped call still runs in the app, but has no event. Both filters take one condition:
+With several filters, a call is only recorded if all of them match. A dropped call still runs in the app, but has no event. Each filter takes one condition, and a `returnFilter` the same ones as an `argFilter`:
 
-| Condition                  | Matches                                                                          | `argFilter` | `callerFilter` |
-| -------------------------- | -------------------------------------------------------------------------------- | :---------: | :------------: |
-| `{ equals: 7 }`            | The whole value or name. In an `argFilter` also a number or a boolean            |     ✅      |       ✅       |
-| `{ startsWith: com.app. }` | Text that starts with this                                                       |     ✅      |       ✅       |
-| `{ contains: "token=" }`   | Text that contains this                                                          |     ✅      |       ✅       |
-| `{ matches: "^(3\|5)$" }`  | A JavaScript regular expression, anywhere in the text unless it uses `^` and `$` |     ✅      |       ✅       |
-| `{ min: 10, max: 34 }`     | A number in this range, both included. Either can be left out                    |     ✅      |       ❌       |
-| `{ not: <condition> }`     | Everything that the condition doesn't match                                      |     ✅      |       ✅       |
+| Condition                  | Matches                                                                                   | `argFilter`, `returnFilter` | `callerFilter` |
+| -------------------------- | ----------------------------------------------------------------------------------------- | :-------------------------: | :------------: |
+| `{ equals: 7 }`            | The whole value or name. In an `argFilter` or a `returnFilter` also a number or a boolean |             ✅              |       ✅       |
+| `{ startsWith: com.app. }` | Text that starts with this                                                                |             ✅              |       ✅       |
+| `{ contains: "token=" }`   | Text that contains this                                                                   |             ✅              |       ✅       |
+| `{ matches: "^(3\|5)$" }`  | A JavaScript regular expression, anywhere in the text unless it uses `^` and `$`          |             ✅              |       ✅       |
+| `{ min: 10, max: 34 }`     | A number in this range, both included. Either can be left out                             |             ✅              |       ❌       |
+| `{ not: <condition> }`     | Everything that the condition doesn't match                                               |             ✅              |       ✅       |
 
 Text is compared case-sensitively. For several names, use `matches`. Inline flags such as `(?i)` are invalid.
 
@@ -160,6 +162,19 @@ Text is compared case-sensitively. For several names, use `matches`. Inline flag
 - A list matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: openFlags`.
 - `null` matches no condition, so it is only recorded with `not`.
 - Write a whole number beyond 2^53 in quotes.
+
+**`returnFilter`** compares the decoded return value in the same way:
+
+```yaml
+- module: libc.so
+  hooks:
+    - symbol: open
+      returns: [int, { errno: true, returnFilter: { equals: -1 } }]
+```
+
+- A call that throws has no return value, so it isn't recorded. Leave the filter out if exceptions matter.
+- It is checked after the call, so it cuts noise but hardly saves time.
+- `set` on `returns` only applies to the calls it matches, `set` on a parameter to all.
 
 **`callerFilter`** depends on the kind of hook:
 

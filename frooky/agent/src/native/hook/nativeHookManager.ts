@@ -20,6 +20,7 @@ import {
 import { detectUnsafeContext } from "../../gum/unsafeContext";
 import type { Decoder } from "../../shared/decoders/baseDecoder";
 import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../../shared/decoders/decodedValue";
+import type { ArgMatcher } from "../../shared/hook/argFilter";
 import { guardHookCode } from "../../shared/hook/hookCodeGuard";
 import type { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
 import type { LaterHooks, ParamDecoder, Resolution, Waiting } from "../../shared/hook/hookManager";
@@ -78,6 +79,7 @@ type NativeCallPlan = {
   hashCode: string;
   argDecoders: { in: ParamDecoder<NativePointer>[]; out: ParamDecoder<NativePointer>[] };
   retTypeDecoder?: Decoder<NativePointer>;
+  matchesReturnFilter?: ArgMatcher;
   voidReturnValue?: DecodedReturnValue;
   readErrno?: ReturnType<typeof errnoReader>;
   argSlots: NativeArgSlot[];
@@ -434,6 +436,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       hashCode: addressHashCode(hook.address),
       argDecoders,
       retTypeDecoder,
+      matchesReturnFilter: this.compileReturnFilter(returns?.settings, returnsVoid),
       voidReturnValue: returnsVoid ? { type: "void", value: null } : undefined,
       readErrno: returns?.errno ? errnoReader(cTypeOf(returns)) : undefined,
       argSlots,
@@ -525,14 +528,14 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   }
 
   private leave(plan: NativeCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: NativeHookCall, errno: number): void {
-    const { argDecoders, retTypeDecoder, floatRetSlot, readErrno } = plan;
+    const { argDecoders, retTypeDecoder, matchesReturnFilter, floatRetSlot, readErrno } = plan;
     const decodeStart = Date.now();
     // Decode return value first because `out` params with `length: $ret` depend on it.
     let decodedRetValue = plan.voidReturnValue;
     if (retTypeDecoder) {
       const floatRetBits =
         floatRetSlot && context.context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context.context, floatRetSlot) : null;
-      decodedRetValue = this.decodeValue(retTypeDecoder, floatRetBits ?? returnValue, this.returnValueTarget(call.logTarget));
+      decodedRetValue = this.decodeReturnValue(retTypeDecoder, floatRetBits ?? returnValue, call.logTarget, matchesReturnFilter);
       if (readErrno) decodedRetValue = { ...decodedRetValue, errno: readErrno(returnValue, errno) };
     }
 

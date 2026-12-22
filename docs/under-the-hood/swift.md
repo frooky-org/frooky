@@ -157,7 +157,7 @@ iOS has no `targetReady` point (see [iOS](./README.md#ios-no-targetready)):
 
 A Swift hook's `callerFilter` matches the module of the **direct caller** by the call's return address, with the same `NativeCallerFilter` and address ranges as a native hook (see [Native Hooks: Caller Filters](./native.md#caller-filters)). Because Swift hooks attach through `Swift.Interceptor` rather than raw `Interceptor`, `FunctionListeners` runs in JavaScript mode. The bridge reads the arguments of a call before it calls the hook, which takes most of a call's time, so frooky wraps the listener: if the filters of all hooks on the method drop a call (`dropsCall()`), the bridge doesn't see it. If any hook wants the call, each hook checks its own filter again at the start of `enter`, before the re-entry guard, stack walk and decoder pass.
 
-`argFilter` works as for every hook kind, see [Argument Filters](./README.md#argument-filters). There are no blocked Swift methods.
+`argFilter` and `returnFilter` work as for every hook kind, see [Argument and Return Filters](./README.md#argument-and-return-filters). There are no blocked Swift methods.
 
 ## Decoders
 
@@ -208,7 +208,7 @@ A recorded call of a Swift hook goes through the [common steps](./README.md#capt
 
 1. **On enter:** the `callerFilter` first (see [Filters](#filters)), then the re-entry guard (`enterHookCode()`). `self` of a class's instance method is read from `x20` for the event's `hashCode` (a hash of its address). Then the `in` and `inout` arguments passed by `Swift.Interceptor` are decoded and checked against their `argFilter`, and then the stack trace is built if the hook needs one. An `inout` argument arrives as a borrowed `SwiftValueObject` pointing at the caller's storage, so keeping it on the call state lets `leave` read the mutated value after the callee runs.
 2. **The original runs** and returns (or, for an `async` method, continues in its caller, which `Swift.Interceptor.attachAsync` or, without a jailbreak, `attachAsyncWithoutNewCode()` observes, correlated by the `AsyncContext` pointer in `x22`).
-3. **On leave:** if the method threw (`error !== undefined`), the thrown error (in `x21`, or in `x20` for an `async` method) is formatted via Objective-C (`NSError` description) or `SwiftError` into the event's `exception` field, with no `returnValue`. Otherwise the return value is decoded first, then any `out` and `inout` arguments from their live storage.
+3. **On leave:** if the method threw (`error !== undefined`), the thrown error (in `x21`, or in `x20` for an `async` method) is formatted via Objective-C (`NSError` description) or `SwiftError` into the event's `exception` field, with no `returnValue`. Otherwise the return value is decoded first and checked against the `returnFilter`, then any `out` and `inout` arguments from their live storage.
 4. **Event:** `SwiftHookEvent` with `swiftType` (specialized with runtime type arguments on generic types), `swiftKind`, `method` (with its argument labels), `methodType` (`static` or `instance`), and the binary's mangled `symbol`, if known, to declare the hook by.
 
 A synchronous method without a return value, without `throws` and without `out` or `inout` arguments records its event on enter and has no leave callback.

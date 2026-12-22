@@ -100,6 +100,7 @@ export interface DecoderSettings extends BaseDecoderSettings {
   decoderOptions?: DecoderOptions;
   slice?: Slice;
   argFilter?: ArgFilter;
+  returnFilter?: ArgFilter;
   // `null` is a value that `set` can write, so only `undefined` means that the value isn't changed.
   set?: SetValue;
 }
@@ -337,7 +338,7 @@ export interface MatchesCondition {
 }
 
 /**
- * One condition on the decoded value of an argument.
+ * One condition on the decoded value of an argument or a return value.
  *
  * @public
  */
@@ -354,7 +355,7 @@ export interface NotCondition<TCondition> {
 }
 
 /**
- * Which values of an argument are recorded: one condition, or `not` with one condition.
+ * Which values of an argument or a return value are recorded: one condition, or `not` with one condition.
  *
  * @public
  */

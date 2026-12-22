@@ -558,6 +558,9 @@ class TestForms:
             ({"symbol": "f", "params": [["int", "fd", {"callerFilter": None}]]}, r"params\[0\]\[2\]: 'callerFilter' is a setting of a hook, a hook collection or the file"),
             (["f", {"decoder": "hex"}], "'decoder' is a setting of a parameter or a return value"),
             ({"symbol": "f", "returns": ["int", {"direction": "out"}]}, "'direction' is a setting of a parameter"),
+            ({"symbol": "f", "returns": ["int", {"argFilter": {"equals": 1}}]}, "'argFilter' is a setting of a parameter, use 'returnFilter' here"),
+            ({"symbol": "f", "params": [["int", {"returnFilter": {"equals": 1}}]]}, "'returnFilter' is a setting of a return value, use 'argFilter' here"),
+            ({"symbol": "f", "settings": {"returnFilter": {"equals": 1}}}, "'returnFilter' is a setting of a return value, not possible here"),
         ],
     )
     def test_says_where_a_misplaced_setting_belongs(self, hook, message):
@@ -586,13 +589,17 @@ class TestForms:
             ("a b", "argFilter: 'argFilter' needs a condition, e.g. argFilter: { equals: \"a b\" }, or 'startsWith', 'contains' or 'matches' instead of 'equals'"),
             (["a.b", 8], r"argFilter: 'argFilter' takes one condition. For one of several values: argFilter: { matches: '^(a\.b|8)$' }"),
             ({"not": 7}, "argFilter.not: 'not' needs a condition, e.g. not: { equals: 7 }, or 'min' and 'max' instead of 'equals'"),
-            ({"startsWith": "a", "contains": "b"}, "argFilter: 'argFilter' takes one condition, not 'startsWith' and 'contains'. Only 'min' and 'max' of an 'argFilter' can be combined"),
+            ({"startsWith": "a", "contains": "b"}, "argFilter: 'argFilter' takes one condition, not 'startsWith' and 'contains'. Only 'min' and 'max' of an 'argFilter' or a 'returnFilter' can be combined"),
         ],
     )
     def test_shows_the_condition_of_a_filter(self, value, message):
         with pytest.raises(ValueError) as error:
             self.validate(self.NATIVE, {"symbol": "f", "params": [["int", "x", {"argFilter": value}]]})
         assert str(error.value) == f"hookCollections[0].hooks[0].params[0][2].{message}"
+
+    def test_shows_the_condition_of_a_return_filter(self):
+        with pytest.raises(ValueError, match=r"returns\[1\].returnFilter: 'returnFilter' needs a condition, e.g. returnFilter: \{ equals: -1 \}"):
+            self.validate(self.NATIVE, {"symbol": "f", "returns": ["int", {"returnFilter": -1}]})
 
     def test_shows_the_condition_of_a_caller_filter_at_every_level(self):
         levels: list[dict[str, Any]] = [{"hookCollections": []}, {"hookCollections": [{**self.NATIVE, "hooks": ["f"]}]}]

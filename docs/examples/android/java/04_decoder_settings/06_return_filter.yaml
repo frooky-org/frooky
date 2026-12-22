@@ -1,0 +1,29 @@
+metadata:
+  name: "Decoder Settings (Android): returnFilter"
+  description: |
+    `returnFilter` only records a call if the decoded return value matches, with the conditions of an `argFilter`.
+    A call that throws has no return value, so it isn't recorded.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/04_decoder_settings/06_return_filter.yaml
+# See:    docs/filters-and-stack-traces.md#return-filters
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      # only the calls that return true
+      - method: isRooted
+        returns: { returnFilter: { equals: true } }
+      - method: receiveInt
+        returns: { returnFilter: { max: 0 } }
+      # parsePort("not-a-port") throws, so only parsePort("8080") is recorded
+      - method: parsePort
+        returns: { returnFilter: { min: 1, max: 65535 } }
+
+# Expected events:
+#   isRooted:   returnValue {type: boolean, value: true}
+#   receiveInt: none, it returns 2147483647
+#   parsePort:  only returnValue {type: int, value: 8080}

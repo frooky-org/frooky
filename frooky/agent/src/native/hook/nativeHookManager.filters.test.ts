@@ -85,6 +85,53 @@ describe("NativeHookManager", () => {
       }
     });
 
+    it("records only the calls whose return value matches the returnFilter, next to other hooks of the function", async () => {
+      const events: NativeHookEvent[] = [];
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
+      const manager = new NativeHookManager(stackTrace, agent);
+      const params = normalizeInputParams([["int", "n"]], DEFAULT_DECODER_SETTINGS);
+      const returns = normalizeInputReturn(["int", { returnFilter: { min: 40 } }], DEFAULT_DECODER_SETTINGS);
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params })]));
+      const filtered: NativeHook = { ...hooks![0], returns, symbolName: "add_one", address: cm.add_one };
+      const probe: NativeHook = { ...hooks![0], symbolName: "add_one_probe", address: cm.add_one };
+
+      manager.registerHooks([filtered, probe]);
+      try {
+        const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
+        await untilHooked(
+          () => addOne(1),
+          () => events.length > 0,
+        );
+        events.length = 0;
+        const dropped = filteredCallCount(filtered);
+        addOne(7);
+        addOne(41);
+        expect(events.map((event) => [event.symbol, event.argsIn?.[0].value, event.returnValue?.value])).toEqual([
+          ["add_one_probe", 7, undefined],
+          ["add_one_probe", 41, undefined],
+          ["add_one", 41, 42],
+        ]);
+        expect(filteredCallCount(filtered)).toBe(dropped + 1);
+      } finally {
+        manager.unregisterHooks([filtered, probe]);
+      }
+    });
+
+    it("skips a hook with a returnFilter on a function that returns nothing", async () => {
+      const manager = new NativeHookManager(stackTrace, {} as AgentContext);
+      const returns = normalizeInputReturn(["void", { returnFilter: { equals: 0 } }], DEFAULT_DECODER_SETTINGS);
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params: [], returns })]));
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        expect(manager.registerHooks([{ ...hooks![0], symbolName: "write_val", address: cm.write_val }])).toBe(0);
+        expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+          `Failed to hook ${LIBC}!write_val: Error: it has a 'returnFilter', but returns no value`,
+        ]);
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
     it("checks the callerFilter in native code and decodes the calls from matching modules", async () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;

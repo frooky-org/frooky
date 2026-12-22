@@ -12,6 +12,7 @@ import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable, Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
@@ -83,6 +84,7 @@ type ObjcCallPlan = {
   inRegisterDecoders: ParamDecoder<NativePointer>[];
   outRegisterDecoders: ParamDecoder<NativePointer>[];
   retTypeDecoder?: Decoder<NativePointer>;
+  matchesReturnFilter?: ArgMatcher;
   argPlaces: ArgPlace[];
   argSlots: NativeArgSlot[];
   structArgs: { place: StructPlace; index: number }[];
@@ -117,7 +119,7 @@ type ObjcHookCall = {
   stackTrace: HookStackTrace;
   decodeMs: number;
   // Only of a hook that sets the return value: what the method returned, and what the caller gets instead.
-  returnValue?: NativePointer;
+  result?: { returnValue?: DecodedValue };
   setReturnValue?: ObjcSetValue;
 };
 
@@ -375,7 +377,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       structCallTypes: signature.structCallTypes,
       // The Interceptor path knows Apple's arm64 registers only.
       structLayouts: Process.arch === "arm64" ? signature.structLayouts : undefined,
-      ...(signature.returnType !== "void" && {
+      // A method without a return value keeps its `returnFilter`, so that installing the hook fails with the reason.
+      ...((signature.returnType !== "void" || declaration.returns?.returnFilter) && {
         returns: { type: signature.returnType, declaringClass: objcClassName, settings: declaration.returns ?? decoderSettings },
       }),
       hookSettings: declaration.hookSettings,
@@ -521,6 +524,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const inArgDecoders = withStructs(argDecoders.in);
     const outArgDecoders = withStructs(argDecoders.out);
     const retTypeDecoder = hook.returns && (structDecoder(hook.returns, returnLayout) ?? this.resolveRetTypeDecoder(hook.returns));
+    const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, hook.encodedReturnType === "void");
     // Registers follow the type encoding. Those of the arguments after a value of unknown layout, e.g. a union, aren't known.
     const argPlaces = planArgPlaces(hook.encodedArgTypes, hook.structLayouts?.args);
     const inKnownRegisters = (argDecoder: ParamDecoder<NativePointer>) =>
@@ -535,6 +539,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       inRegisterDecoders: inArgDecoders.map(inKnownRegisters),
       outRegisterDecoders: outArgDecoders.map(inKnownRegisters),
       retTypeDecoder,
+      matchesReturnFilter,
       argPlaces,
       // A struct's slot is only a placeholder: readStructArg() replaces its value.
       argSlots: argPlaces.map((place): NativeArgSlot => (place.kind === "struct" ? { kind: "int", argIndex: 0 } : place)),
@@ -624,7 +629,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       decodeMs,
     };
     if (plan.recordsOnLeave) return call;
-    this.record(plan, call, NULL);
+    this.record(plan, call, undefined);
     return undefined;
   }
 
@@ -640,20 +645,20 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   private leave(plan: ObjcCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: ObjcHookCall): void {
     const { floatRetSlot, returnLayout } = plan;
-    // A copy, because returnValue.replace() in changeResult() changes what returnValue reads.
-    let value: NativePointer = floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue.add(0);
+    let value: NativePointer = floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue;
     if (returnLayout) value = call.returnedStruct ?? readReturnedStruct(returnLayout, context.context, returnValue);
-    if (plan.changes.returnSet) call.returnValue = value;
-    else this.record(plan, call, value);
+    const decodedRetValue = this.decodeReturnOf(plan, call, value);
+    if (plan.changes.returnSet) call.result = { returnValue: decodedRetValue };
+    else this.record(plan, call, decodedRetValue);
   }
 
   private changeResult(plan: ObjcCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: ObjcHookCall): void {
-    if (call.returnValue === undefined) return;
+    if (!call.result) return;
     const { floatRetSlot } = plan;
     const bits = objcSetBits(plan.changes.returnSet!(), floatRetSlot?.byteLength ?? 8);
     if (floatRetSlot) writeFloatRegister(context.context, 0, floatRetSlot.byteLength, bits);
     else returnValue.replace(bits);
-    this.record(plan, call, call.returnValue, bits);
+    this.record(plan, call, call.result.returnValue, bits);
   }
 
   private enterSwizzled(
@@ -669,7 +674,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const decodeMs = Date.now() - decodeStart;
     const call: ObjcHookCall = { logTarget, self, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), decodeMs };
     if (plan.recordsOnLeave) return call;
-    this.record(plan, call, NULL);
+    this.record(plan, call, undefined);
     return undefined;
   }
 
@@ -687,9 +692,16 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private leaveSwizzled(plan: ObjcCallPlan, returnValue: NativePointer, call: ObjcHookCall): void {
+    let decodedRetValue: DecodedValue | undefined;
+    try {
+      decodedRetValue = this.decodeReturnOf(plan, call, returnValue);
+    } catch (e) {
+      this.reportHookError(plan.hook, e, `Error during 'onLeave' of ${plan.target}`);
+      return;
+    }
     call.setReturnValue = plan.changes.returnSet?.();
     const setReturnBits = call.setReturnValue ? objcSetBits(call.setReturnValue, plan.floatRetSlot?.byteLength ?? 8) : undefined;
-    this.record(plan, call, returnValue, setReturnBits);
+    this.record(plan, call, decodedRetValue, setReturnBits);
   }
 
   private swizzledReturnOf({ swizzleTypes }: ObjcCallPlan, call: ObjcHookCall): NativePointer | number | undefined {
@@ -698,27 +710,31 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     return objcSwizzleValue(call.setReturnValue, returnType);
   }
 
+  private decodeReturnOf(
+    { retTypeDecoder, matchesReturnFilter }: ObjcCallPlan,
+    call: ObjcHookCall,
+    returnValue: NativePointer,
+  ): DecodedValue | undefined {
+    if (!retTypeDecoder) return undefined;
+    const decodeStart = Date.now();
+    const decodedRetValue = this.decodeReturnValue(retTypeDecoder, returnValue, call.logTarget, matchesReturnFilter);
+    call.decodeMs += Date.now() - decodeStart;
+    return decodedRetValue;
+  }
+
   private record(
     { hook, target, retTypeDecoder }: ObjcCallPlan,
     call: ObjcHookCall,
-    returnValue: NativePointer,
+    returnValue: DecodedValue | undefined,
     setReturnBits?: NativePointer,
   ): void {
     const { outArgDecoders } = call;
     const decodeStart = Date.now();
-    // Decode return value first so `out` parameters with `length: $ret` can read it.
-    let decodedRetValue: DecodedValue | undefined;
-    if (retTypeDecoder) {
-      try {
-        const what = this.returnValueTarget(call.logTarget);
-        decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, what);
-        if (setReturnBits !== undefined) {
-          decodedRetValue = this.withDecodedSetValue(decodedRetValue, () => this.decodeValue(retTypeDecoder, setReturnBits, what), what);
-        }
-      } catch (e) {
-        logger.error(`Decoder error during return value decoding of ${target}: ${e}`);
-        return;
-      }
+    // Before the `out` parameters, as one with `length: $ret` reads it.
+    let decodedRetValue = returnValue;
+    if (retTypeDecoder && decodedRetValue && setReturnBits !== undefined) {
+      const what = this.returnValueTarget(call.logTarget);
+      decodedRetValue = this.withDecodedSetValue(decodedRetValue, () => this.decodeValue(retTypeDecoder, setReturnBits, what), what);
     }
     const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
     if (outArgDecoders.length > 0) {

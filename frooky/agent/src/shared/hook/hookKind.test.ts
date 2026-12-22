@@ -7,7 +7,7 @@ import type { SupportedHookSettings } from "./hookKind";
 import {
   COLLECTION_KINDS,
   describeLookupName,
-  dropInvalidArgFilters,
+  dropInvalidValueFilters,
   dropInvalidCallerFilters,
   normalizeKindHooks,
   resetUnsupportedSettings,
@@ -88,11 +88,28 @@ describe("the hooks of a kind", () => {
       { method: "e", params: [...params(), ...params({ matches: "(?i)text" })] },
     ];
 
-    expect(dropInvalidArgFilters([...valid, ...invalid], "native", "hooks.yaml")).toEqual(valid);
+    expect(dropInvalidValueFilters([...valid, ...invalid], "native", "hooks.yaml")).toEqual(valid);
     const messages = warnSpy.mock.calls.map(([message]) => message as string);
     expect(messages).toHaveLength(2);
     expect(messages[0]).toBe('Skipping a native hook of hooks.yaml with the invalid argFilter {"min":2,"max":1}: min 2 is greater than max 1');
     expect(messages[1]).toContain('with the invalid argFilter {"matches":"(?i)text"}: ');
+  });
+
+  it("drops the hooks with an invalid returnFilter, with and without a declared return type", () => {
+    const settings = (returnFilter: ArgFilter) => ({ ...DEFAULT_DECODER_SETTINGS, returnFilter });
+    const valid = [
+      { symbol: "a", returns: { type: "int", settings: settings({ equals: -1 }) } },
+      { method: "b", returns: settings({ not: { equals: 0 } }) },
+    ];
+    const invalid = [
+      { symbol: "c", returns: { type: "int", settings: settings({ min: 2, max: 1 }) } },
+      { method: "d", returns: settings({ min: 2, max: 1 }) },
+    ];
+
+    expect(dropInvalidValueFilters([...valid, ...invalid], "native", "hooks.yaml")).toEqual(valid);
+    expect(warnSpy.mock.calls.map(([message]) => message)).toEqual(
+      Array(2).fill('Skipping a native hook of hooks.yaml with the invalid returnFilter {"min":2,"max":1}: min 2 is greater than max 1'),
+    );
   });
 
   it("filters matching collections, merges settings, resets unsupported ones and runs finalizeHook in normalizeKindHooks()", () => {

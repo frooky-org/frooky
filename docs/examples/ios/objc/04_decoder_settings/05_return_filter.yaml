@@ -1,0 +1,27 @@
+metadata:
+  name: "Decoder Settings (iOS, Objective-C): returnFilter"
+  description: |
+    `returnFilter` only records a call if the decoded return value matches, with the conditions of an `argFilter`.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/05_return_filter.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/05_return_filter.yaml      (iOS Simulator on this Mac)
+# See:    docs/filters-and-stack-traces.md#return-filters
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - method: "-receiveInt:"
+        returns: { returnFilter: { min: 1001 } }
+      - method: "-receiveDouble:"
+        returns: { returnFilter: { max: 0 } }
+      - method: "+makeToken:"
+        returns: { returnFilter: { matches: "^t+$" } }
+
+# Expected events:
+#   -receiveInt:    returnValue {type: long long, value: "2147483647"}
+#   -receiveDouble: none, it returns 3.141592653589793
+#   +makeToken:     returnValue {type: id, value: {type: NSString, value: "tttttttt"}}

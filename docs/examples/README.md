@@ -19,7 +19,7 @@ Each folder shows one topic, and each file one feature, with the events it produ
 | `01_basic_hooking`                |  ✅  |        ✅        |     ✅      |      ✅      |  ✅   | Hooks by name, symbol, offset or pattern, overloads, constructors, inherited and nested types             |
 | `02_parameters_and_return_values` |  ✅  |        ✅        |     ✅      |      ✅      |  ✅   | Named and output parameters (`direction`), return values, exceptions, `async` methods                     |
 | `03_decoders`                     |  ✅  |        ✅        |     ✅      |      ❌      |  ✅   | What frooky decodes on its own, and custom decoders (`decoder`), `errno`, `types`                         |
-| `04_decoder_settings`             |  ✅  |        ✅        |     ✅      |      ✅      |  ✅   | `maxItems`, `maxLength`, `maxDepth`, `argFilter`, `slice`, `byteFormat`                                   |
+| `04_decoder_settings`             |  ✅  |        ✅        |     ✅      |      ✅      |  ✅   | `maxItems`, `maxLength`, `maxDepth`, `argFilter`, `returnFilter`, `slice`, `byteFormat`                   |
 | `05_hook_settings`                |  ✅  |        ✅        |     ✅      |      ✅      |  ✅   | Stack traces, `callerFilter`, low-level functions such as `open`                                          |
 | `06_settings_precedence`          |  ✅  |        ✅        |     ✅      |      ❌      |  ✅   | Settings of a file, hook collection, hook, parameter and return value                                     |
 | `07_multiple_hooks`               |  ✅  |        ✅        |     ✅      |      ❌      |  ✅   | Several hooks on one method or function                                                                   |

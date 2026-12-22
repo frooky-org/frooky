@@ -165,6 +165,18 @@ describeWithCModule("NativeHookManager with 'set'", () => {
     }
   });
 
+  it("only replaces the return value of a call that the returnFilter records", async () => {
+    const { events, hookAt, cleanup } = await setup();
+    hookAt("echo_int", [["int", "v"]], ["int", { returnFilter: { equals: 42 }, set: 99 }]);
+    try {
+      const echo = new NativeFunction(cm.echo_int, "int", ["int"]);
+      expect([echo(42), echo(7)]).toEqual([99, 7]);
+      expect(events.map((event) => event.returnValue)).toEqual([{ type: "int", originalValue: 42, value: 99 }]);
+    } finally {
+      cleanup();
+    }
+  });
+
   it("records the call if it can't decode the new return value", async () => {
     const { events, hookAt, cleanup } = await setup(FailingNativeHookManager);
     hookAt("echo_int", [["int", "v"]], ["int", { set: 99 }] as unknown as InputReturn);

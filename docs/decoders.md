@@ -45,6 +45,7 @@ This page covers the settings and the decoders that all hooks share. The other p
 | Show all buffers as text or as hex                         | [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded)                                       | File, collection, hook  |
 | Show more or less of large values                          | [`maxItems`, `maxLength`, `maxDepth`](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) | Everywhere              |
 | Only record calls with certain values                      | [`argFilter`](./filters-and-stack-traces.md#argument-filters)                                         | Parameter               |
+| Only record calls with certain results                     | [`returnFilter`](./filters-and-stack-traces.md#return-filters)                                        | Return value            |
 | Know why a native call failed                              | [`errno`](./decoders-native.md#errno)                                                                 | Native return value     |
 
 ```yaml

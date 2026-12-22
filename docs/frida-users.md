@@ -52,6 +52,7 @@ frooky -U -f com.example.app hooks.yaml -l my.js  # both together
 | `Thread.backtrace(this.context, Backtracer.ACCURATE)`       | `nativeStackTrace: true`, see [Stack Traces](./filters-and-stack-traces.md#stack-traces)                                         |
 | `Log.getStackTraceString(Exception.$new())`                 | `javaStackTrace: true`                                                                                                           |
 | An `if` on the arguments or on the caller before `send()`   | [`argFilter`](./filters-and-stack-traces.md#argument-filters) and [`callerFilter`](./filters-and-stack-traces.md#caller-filters) |
+| An `if` on `retval` in `onLeave` before `send()`            | [`returnFilter`](./filters-and-stack-traces.md#return-filters) on `returns`                                                      |
 | `args[0] = ...` or `retval.replace(...)` with a fixed value | [`set`](./set-values.md) on the parameter or on `returns`                                                                        |
 
 ## What frooky Does for You
