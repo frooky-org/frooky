@@ -1,6 +1,6 @@
 import type { AgentContext } from "../shared/hook/agentContext";
 import { NativeHookManager } from "../native/hook/nativeHookManager";
-import { resolveNamedTypes } from "../native/nativeTypes";
+import { resolveNamedTypes } from "../native/decoders/nativeTypeResolver";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import type { InputFrookyConfig } from "../shared/frookyConfig";
 import type { FrookySettings } from "../shared/frookySettings";

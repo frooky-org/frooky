@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
 import format_and_lint
 from format_and_lint import SDK_TABLES, Check, command, em_dashes, main, misplaced_jsdoc, stale_sdk_tables
-from sdk_tables_lib._specifications import FUNCTIONS_DIR, PLATFORMS, SPECIFICATIONS, SYSTEM_CONSTANTS, platform_lines, specifications_hash
+from sdk_tables_lib._specifications import FUNCTIONS_DIR, PLATFORMS, SPECIFICATIONS, STRUCTS, SYSTEM_CONSTANTS, platform_lines, specifications_hash
 
 EM_DASH = "\u2014"
 
@@ -69,7 +69,7 @@ libraries:
 
 
 def write_lists(directory: Path, text: str = LISTS) -> None:
-    for file in (*SPECIFICATIONS, *SYSTEM_CONSTANTS):
+    for file in (*SPECIFICATIONS, *SYSTEM_CONSTANTS, *STRUCTS):
         (directory / file).write_text(text, encoding="utf-8")
 
 
@@ -116,7 +116,7 @@ def named_constants(node: Any) -> set[str]:
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
-@pytest.mark.parametrize("file", [*SPECIFICATIONS, *SYSTEM_CONSTANTS])
+@pytest.mark.parametrize("file", [*SPECIFICATIONS, *SYSTEM_CONSTANTS, *STRUCTS])
 def test_platform_lines_are_what_a_yaml_parser_reads_for_the_platform(file, platform):
     text = (FUNCTIONS_DIR / file).read_text(encoding="utf-8")
     expected = yaml.safe_load(text)

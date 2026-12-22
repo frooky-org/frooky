@@ -64,6 +64,24 @@ frooky knows the parameters and return values of common C functions: the C libra
 - **Write `params` and `returns` as C types**, and quote pointer types: `"const char *"`, `int`, `size_t`. Without them, only the call is recorded.
 - **The last parameters can be left out.** A struct passed by value can't be decoded: leave it and the parameters after it out.
 - **A pointer to a basic type is decoded as what it points to** (`"char *"` as text, `"int *"` as the `int`). Any other pointer, e.g. `"SSL *"`, is its address.
+- **A pointer to a struct is decoded as its fields**, if `types` lists them in the order of the C declaration, each like a parameter. A field takes `decoder` and `slice`, whose names are other fields. Copy the fields from the header, never guess. Structs of the C library such as `struct stat`, `struct timeval`, `struct addrinfo` and `struct sockaddr` need no entry, see [Known Structs](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md#known-structs). Unions and bit-fields aren't supported: give the field after them an `offset`.
+
+  ```yaml
+  types:
+    struct buffer:
+      fields:
+        - ["const uint8_t *", data, { slice: { length: len } }]
+        - [uint32_t, len]
+        - ["char[16]", label]
+
+  hookCollections:
+    - module: libapp.so
+      hooks:
+        - symbol: send_buffer
+          params:
+            - ["const struct buffer *", buffer]
+  ```
+
 - **A type name frooky doesn't know**, e.g. `GLfloat`, `mode_t` or an enum, needs an entry in `types` at the top of the file. Otherwise frooky skips the hook with a warning. Look the name up in the headers, never guess: a wrong type can make the parameters after it wrong.
 
   ```yaml

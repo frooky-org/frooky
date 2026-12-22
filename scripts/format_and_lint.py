@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
-from sdk_tables_lib._specifications import SPECIFICATIONS, SYSTEM_CONSTANTS, hash_of_table, specifications_hash
+from sdk_tables_lib._specifications import SPECIFICATIONS, STRUCTS, SYSTEM_CONSTANTS, hash_of_table, specifications_hash
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 AGENT_DIR = REPOSITORY / "frooky" / "agent"
@@ -37,6 +37,8 @@ SDK_TABLES = {
     "frooky/agent/src/ios/iosKnownFunctions.generated.ts": ("ios", SPECIFICATIONS),
     "frooky/agent/src/native/decoders/nativeLinuxConstants.generated.ts": ("android", SYSTEM_CONSTANTS),
     "frooky/agent/src/native/decoders/nativeDarwinConstants.generated.ts": ("ios", SYSTEM_CONSTANTS),
+    "frooky/agent/src/android/androidKnownStructs.generated.ts": ("android", STRUCTS),
+    "frooky/agent/src/ios/iosKnownStructs.generated.ts": ("ios", STRUCTS),
 }
 OUTPUT_TAIL = 60
 
@@ -120,7 +122,7 @@ CHECKS = (
     Check("markdownlint", "Markdown lint", command("npm", "run", "--silent", "lint:md", cwd=AGENT_DIR)),
     Check("docs", "links and tables of contents of the Markdown files", command(sys.executable, ".agents/skills/write-docs/check_docs.py")),
     Check("schema", "the generated JSON schemas match the hook-file types", command("npm", "run", "--silent", "build:jsonSchema", "--", "--check", cwd=AGENT_DIR)),
-    Check("sdk-tables", "the tables of known C functions and system constants are generated from the current scripts/native_functions/", stale_sdk_tables),
+    Check("sdk-tables", "the tables of known C functions, structs and system constants are generated from the current scripts/native_functions/", stale_sdk_tables),
     Check("em-dashes", "no em dash in any file", rule(em_dashes, fix="Use a colon, a comma, parentheses, a semicolon or a hyphen instead.")),
     Check("jsdoc", "JSDoc comments only in the hook-file input types", rule(misplaced_jsdoc, "frooky/agent/*.ts", fix="Use // comments: JSDoc is for the hook-file input types, which become the JSON schema.")),
 )

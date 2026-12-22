@@ -3,7 +3,7 @@
 
 Usage: uv run scripts/generate_ios_sdk_tables.py [--sdk <path>] [--check]
 
-Writes five tables from the iOS SDK (default: the iOS Simulator SDK of the selected Xcode via
+Writes six tables from the iOS SDK (default: the iOS Simulator SDK of the selected Xcode via
 `xcode-select -p` or `DEVELOPER_DIR`, unless --sdk names another):
 
 - frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts: `@frozen` structs and enums from `.swiftinterface` files of
@@ -17,6 +17,8 @@ Writes five tables from the iOS SDK (default: the iOS Simulator SDK of the selec
   the SDK's headers, which native hooks without `params` and `returns` are decoded with.
 - frooky/agent/src/native/decoders/nativeDarwinConstants.generated.ts: the constants of system calls and the errno names
   of scripts/native_functions/system_constants.yaml, with the values of arm64 and, from a Simulator SDK, x86_64.
+- frooky/agent/src/ios/iosKnownStructs.generated.ts: the structs of scripts/native_functions/structs.yaml with their
+  fields, which a pointer to one of them is decoded with, with the layout of the same architectures.
 
 The Android counterpart is generate_android_sdk_tables.py. Run with the newest Xcode: the tables of the newest SDK serve every iOS version (see the update-swift-abi skill).
 With --check, exits with 1 if a table differs from what it would write, without writing it.
@@ -33,6 +35,7 @@ from collections import Counter
 from pathlib import Path
 
 from sdk_tables_lib._c_enums import enum_constants, option_sets
+from sdk_tables_lib._known_structs import generate_known_structs
 from sdk_tables_lib._native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
 from sdk_tables_lib._system_constants import generate_system_constants
 
@@ -40,6 +43,7 @@ SCRIPT = Path(__file__).name
 IOS_DIR = REPOSITORY / "frooky" / "agent" / "src" / "ios"
 SWIFT_DIR = IOS_DIR / "swift"
 KNOWN_FUNCTIONS_OUTPUT = IOS_DIR / "iosKnownFunctions.generated.ts"
+KNOWN_STRUCTS_OUTPUT = IOS_DIR / "iosKnownStructs.generated.ts"
 SYSTEM_CONSTANTS_OUTPUT = REPOSITORY / "frooky" / "agent" / "src" / "native" / "decoders" / "nativeDarwinConstants.generated.ts"
 # The architectures of an SDK, by the name Frida has for them. Only the Simulator runs on x86_64.
 ARCHITECTURES = {"arm64": "arm64", "x64": "x86_64"}
@@ -387,6 +391,7 @@ def main() -> None:
     write_or_check(KNOWN_FUNCTIONS_OUTPUT, generate_known_functions("ios", toolchain(sdk), SCRIPT, "../native/knownFunctions"), args.check, SCRIPT)
     toolchains = {name: toolchain(sdk, architecture) for name, architecture in ARCHITECTURES.items() if name == "arm64" or is_simulator(sdk)}
     write_or_check(SYSTEM_CONSTANTS_OUTPUT, generate_system_constants("ios", toolchains, SCRIPT, "DARWIN_CONSTANTS"), args.check, SCRIPT)
+    write_or_check(KNOWN_STRUCTS_OUTPUT, generate_known_structs("ios", toolchains, SCRIPT), args.check, SCRIPT)
 
 
 if __name__ == "__main__":

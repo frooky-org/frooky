@@ -3,17 +3,35 @@ import { defineHookKind, describeLookupName } from "../shared/hook/hookKind";
 import { describeNativeTarget, isNativeHookCollection, normalizeNativeHook } from "../shared/inputParsing/inputNativeHookCollection";
 import type { TargetPlatform } from "../shared/platform";
 import type { PlatformStackTrace } from "../shared/platformStackTrace";
+import type { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
+import { logger } from "../shared/logger";
+import { NativeDecoderResolver } from "./decoders/nativeDecoderResolver";
+import { resolveNamedTypes } from "./decoders/nativeTypeResolver";
 import { finalizeNativeHook, skipBlockedFunction } from "./hook/nativeHookChecks";
 import type { NativeHookManagerOptions } from "./hook/nativeHookManager";
 import { NativeHookManager } from "./hook/nativeHookManager";
-import type { PlatformCType } from "./nativeTypes";
+import { structPointer } from "./nativeStructs";
 import { applyTypeDefinitions, skipHooksWithUnknownTypes } from "./nativeTypes";
 
-export type NativeHookKindOptions = NativeHookManagerOptions & {
-  // Types passed by value that only this platform has, e.g. `CFStringRef`.
-  isPlatformType?: (type: string) => boolean;
-  platformCType?: PlatformCType;
-};
+export type NativeHookKindOptions = NativeHookManagerOptions;
+
+// A struct that frooky can't lay out would fail in every call.
+function skipHooksWithInvalidStructs(hooks: NativeHookDeclaration[], module: string, options: NativeHookKindOptions = {}): NativeHookDeclaration[] {
+  const resolver = resolveNamedTypes(options.decoderResolver ?? NativeDecoderResolver, options);
+  return hooks.filter((hook) => {
+    try {
+      for (const decodable of [...(hook.params ?? []), ...(hook.returns ? [hook.returns] : [])]) {
+        if (structPointer(decodable.type, decodable.types, options)) resolver.resolveDecoder(decodable);
+      }
+      return true;
+    } catch (e) {
+      logger.warn(
+        `Skipping ${hook.symbol ?? hook.offset} of ${module}: ${e instanceof Error ? e.message : e}. Correct the struct in 'types' of the hook file.`,
+      );
+      return false;
+    }
+  });
+}
 
 export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetPlatform, options?: NativeHookKindOptions): HookKindDefinition {
   const isAndroid = platform === "android";
@@ -34,7 +52,7 @@ export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetP
         .map((hook) => normalizeNativeHook(hook, module, settings))
         .filter((hook) => !skipBlockedFunction(hook, platform))
         .map((hook) => applyTypeDefinitions(hook, types, options?.platformCType));
-      return skipHooksWithUnknownTypes(declarations, module, options?.isPlatformType);
+      return skipHooksWithInvalidStructs(skipHooksWithUnknownTypes(declarations, module, options?.isPlatformType), module, options);
     },
     finalizeHook: (hook) => finalizeNativeHook(hook, platform),
     createManager: (frookyAgent) => new NativeHookManager(stackTrace, frookyAgent, options),

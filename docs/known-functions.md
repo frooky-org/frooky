@@ -80,8 +80,10 @@ Module: `Security`
 
 ## Not Decoded
 
-Some values are shown as addresses: structs, e.g. `buf` of `stat`, and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./hook-files.md#optional-arguments), such as `mode` of `open`, aren't recorded.
+Some values are shown as addresses: structs that aren't [known](./decoders-native.md#known-structs), and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./hook-files.md#optional-arguments), such as `mode` of `open`, aren't recorded.
 
 On iOS, Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders-objc.md).
+
+Structs of the C library are decoded as their fields, e.g. `buf` of `stat` after the call and the list that `getaddrinfo` returns in `res`, see [Known Structs](./decoders-native.md#known-structs).
 
 With `-vv`, frooky logs which hooks it decodes as a known function. How the list is made is described in [Under the Hood](./under-the-hood/native.md#known-functions).

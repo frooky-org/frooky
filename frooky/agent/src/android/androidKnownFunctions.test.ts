@@ -7,6 +7,7 @@ import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/
 import { isWaiting } from "../shared/hook/hookManager";
 import { untilHooked, writeSockaddrFamily } from "../shared/testSupport";
 import { KNOWN_FUNCTIONS } from "./androidKnownFunctions.generated";
+import { KNOWN_STRUCTS } from "./androidKnownStructs.generated";
 
 const libc = Process.getModuleByName("libc.so");
 const libcFunction = <R extends NativeFunctionReturnType, A extends NativeFunctionArgumentType[] | []>(name: string, ret: R, args: A) =>
@@ -18,6 +19,7 @@ async function eventOf(symbol: string, call: () => void, isOurs: (event: NativeH
   const agent = { addEventToLog: (event: NativeHookEvent) => isOurs(event) && events.push(event) } as unknown as AgentContext;
   const manager = new NativeHookManager({ build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) }, agent, {
     knownLibraries: KNOWN_FUNCTIONS,
+    knownStructs: KNOWN_STRUCTS[Process.arch],
   });
   const declaration = { module, symbol, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
   const [resolution] = await manager.resolveHooks([declaration]);
@@ -64,6 +66,20 @@ describe("KNOWN_FUNCTIONS of Android", () => {
     );
     expect(event.argsIn?.[1]).toEqual({ type: "int", name: "flags", value: ["O_RDONLY", "O_CLOEXEC"] });
     expect(event.returnValue).toMatchObject({ value: { fd: -1, path: null }, errno: { name: "ENOENT" } });
+  });
+
+  it("decodes the struct stat() wrote, after the call", async () => {
+    const stat = libcFunction("stat", "int", ["pointer", "pointer"]);
+    const event = await eventOf(
+      "stat",
+      () => stat(Memory.allocUtf8String("/system"), Memory.alloc(256)),
+      ({ argsIn }) => argsIn?.[0].value === "/system",
+    );
+    expect(event.argsIn).toHaveLength(1);
+    expect(event.argsOut).toMatchObject([{ type: "struct stat *", name: "buf", value: { st_uid: 0 } }]);
+    const written = event.argsOut![0].value as { st_mode: number; st_mtim: { tv_sec: string } };
+    expect(written.st_mode & 0o170000).toBe(0o040000);
+    expect(Number(written.st_mtim.tv_sec)).toBeGreaterThan(0);
   });
 
   it("decodes what read() wrote to the buffer", async () => {

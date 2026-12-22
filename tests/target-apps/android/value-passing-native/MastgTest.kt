@@ -88,6 +88,7 @@ class MastgTest(private val context: Context) {
             System.loadLibrary("receiveFundamentalValue")
             System.loadLibrary("receiveFundamentalReference")
             System.loadLibrary("receiveString")
+            System.loadLibrary("receiveStruct")
             System.loadLibrary("loadTime")
         }
     }
@@ -95,6 +96,7 @@ class MastgTest(private val context: Context) {
     external fun receiveFundamentalValueJNI(): String
     external fun receiveFundamentalReferenceJNI(): String
     external fun receiveStringsJNI(): String
+    external fun receiveStructsJNI(): String
 
     fun mastgTest(): String {
         Log.i(TEST_LOG_TAG, "mastgTest started")
@@ -102,6 +104,7 @@ class MastgTest(private val context: Context) {
         r.add(Status.PASS, "${receiveFundamentalValueJNI()}")
         r.add(Status.PASS, "${receiveFundamentalReferenceJNI()}")
         r.add(Status.PASS, "${receiveStringsJNI()}")
+        r.add(Status.PASS, "${receiveStructsJNI()}")
 
         Log.i(TEST_LOG_TAG, "mastgTest finished")
         return r.toJson()

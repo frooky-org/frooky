@@ -103,11 +103,34 @@ def test_resolve_enums_replaces_an_enum_by_its_constants_in_every_form() -> None
     assert swift[4][1]["decoder"]["constant"][CACHE_POLICY] == 1
 
 
+STRUCTS: dict[str, Any] = {
+    "types": {
+        "struct request": {"fields": [["NSInteger", "policy", {"decoder": {"constant": {"enum": "LAPolicy"}}}], {"type": "NSUInteger", "name": "options", "settings": {"decoder": {"bitmask": {"enum": "NSDataWritingOptions"}}}}, ["int", "plain"]]},
+        "Id": "int",
+    },
+    **config_of({"module": "libapp.so"}, {"symbol": "f", "params": [["struct request *", "request"]]}),
+}
+
+
+def test_resolve_enums_replaces_an_enum_in_the_fields_of_a_struct() -> None:
+    fields = resolve_enums(copy.deepcopy(STRUCTS))["types"]["struct request"]["fields"]
+    assert fields[0][2]["decoder"]["constant"][BIOMETRICS] == 1
+    assert fields[1]["settings"]["decoder"]["bitmask"]["NSDataWritingAtomic"] == 1
+    assert fields[2] == ["int", "plain"]
+
+
+def test_an_unknown_enum_in_a_field_of_a_struct_is_rejected() -> None:
+    config = copy.deepcopy(STRUCTS)
+    config["types"]["struct request"]["fields"][0][2]["decoder"]["constant"]["enum"] = "LAPolicies"
+    with pytest.raises(ValueError, match=re.escape("types.struct request.policy: frooky doesn't know the enum 'LAPolicies'")):
+        resolve_enums(config)
+
+
 def test_resolve_enums_keeps_java_hooks() -> None:
     assert resolve_enums(copy.deepcopy(JAVA)) == JAVA
 
 
-@pytest.mark.parametrize("config", [NATIVE, OBJC, SWIFT, JAVA])
+@pytest.mark.parametrize("config", [NATIVE, OBJC, SWIFT, JAVA, STRUCTS])
 def test_the_hook_files_of_these_tests_are_valid(config: dict[str, Any]) -> None:
     validate_hook_config(config)
 
@@ -129,7 +152,7 @@ def test_a_hook_file_with_an_unknown_enum_is_rejected(tmp_path: Path, param: str
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
 def test_the_build_of_a_standalone_agent_replaces_enums_like_the_host() -> None:
-    configs = [NATIVE, {**NATIVE, "types": {"LAPolicy": "int"}}, OBJC, SWIFT, JAVA, *(parse_hook_config(path) for path in IOS_EXAMPLES)]
+    configs = [NATIVE, {**NATIVE, "types": {"LAPolicy": "int"}}, STRUCTS, OBJC, SWIFT, JAVA, *(parse_hook_config(path) for path in IOS_EXAMPLES)]
     script = f"""
         import {{ resolveEnums }} from {json.dumps((REPOSITORY / "frooky" / "agent" / "sdkEnums.js").as_uri())};
         let input = "";

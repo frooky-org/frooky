@@ -92,6 +92,10 @@ def _with_default_decoder(param: Any, own_types: dict[str, str]) -> Any:
 def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
     """Changes a valid hook file in place, and raises a ValueError for an enum that frooky doesn't know."""
     types = config.get("types", {})
+    for name, definition in types.items():
+        for field in definition["fields"] if isinstance(definition, dict) else []:
+            c_type, field_name = (field["type"], field["name"]) if isinstance(field, dict) else field[:2]
+            _resolve_decoder(_settings_of(field), c_type, f"types.{name}.{field_name}")
     for i, collection in enumerate(config["hookCollections"]):
         own_types = types if "module" in collection else {}
         if "javaClass" in collection:

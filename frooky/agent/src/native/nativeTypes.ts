@@ -1,17 +1,17 @@
 import type { Decodable } from "../shared/decoders/decodable";
-import type { DecoderResolver } from "../shared/decoders/decoderResolver";
 import type { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
 import { paramNameHint } from "../shared/inputParsing/inputDecodableTypes";
+import type { InputTypeDefinitions } from "../shared/inputParsing/inputStructTypes";
+import { isStructType, structFieldParts } from "../shared/inputParsing/inputStructTypes";
 import { logger } from "../shared/logger";
 import { cTypeOf, parseNativeFridaType } from "./decoders/nativeFridaType";
-import { NativeNamedTypeDecoder } from "./decoders/nativeNamedTypeDecoder";
 import { isUtf16PointerType } from "./decoders/nativeUtf16Decoder";
 
-// The `types` of a hook file: names and the C types they stand for.
-export type TypeDefinitions = Readonly<Record<string, string>>;
+// The `types` of a hook file: names and the C types or structs they stand for.
+export type TypeDefinitions = Readonly<InputTypeDefinitions>;
 
 // Splits `const GLfloat *` into the name `GLfloat` and the declarator `*`.
-function typeParts(type: string): { name: string; declarator: string } {
+export function typeParts(type: string): { name: string; declarator: string } {
   const unqualified = type
     .replace(/\b(const|volatile)\b/g, " ")
     .replace(/\s+/g, " ")
@@ -26,8 +26,23 @@ export type PlatformCType = (name: string) => string | undefined;
 function definedCType(type: string, definitions: TypeDefinitions, platformCType?: PlatformCType): string | undefined {
   const { name, declarator } = typeParts(type);
   const definition = Object.hasOwn(definitions, name) ? definitions[name] : platformCType?.(name);
-  if (definition === undefined || isUtf16PointerType(type)) return undefined;
+  if (typeof definition !== "string" || isUtf16PointerType(type)) return undefined;
   return `${definition}${declarator}`;
+}
+
+// The definitions that a struct uses, itself included: those of its fields, and of theirs.
+function definitionsOfStruct(type: string, definitions: TypeDefinitions): InputTypeDefinitions | undefined {
+  const used: InputTypeDefinitions = {};
+  const pending = [typeParts(type).name];
+  if (!isStructType(Object.hasOwn(definitions, pending[0]) ? definitions[pending[0]] : undefined)) return undefined;
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    if (Object.hasOwn(used, name) || !Object.hasOwn(definitions, name)) continue;
+    const definition = definitions[name];
+    used[name] = definition;
+    const types = isStructType(definition) ? definition.fields.map((field) => structFieldParts(field).type) : [definition];
+    pending.push(...types.map((fieldType) => typeParts(fieldType).name));
+  }
+  return used;
 }
 
 export function applyTypeDefinitions(
@@ -36,6 +51,8 @@ export function applyTypeDefinitions(
   platformCType?: PlatformCType,
 ): NativeHookDeclaration {
   const define = <T extends Decodable>(decodable: T): T => {
+    const types = definitionsOfStruct(decodable.type, definitions);
+    if (types !== undefined) return { ...decodable, types };
     const cType = definedCType(decodable.type, definitions, platformCType);
     return cType === undefined ? decodable : { ...decodable, cType };
   };
@@ -84,13 +101,4 @@ export function skipHooksWithUnknownTypes(
     );
   }
   return kept;
-}
-
-export function resolveNamedTypes(resolver: DecoderResolver<NativePointer>): DecoderResolver<NativePointer> {
-  return {
-    resolveDecoder: (decodable) =>
-      decodable.cType === undefined
-        ? resolver.resolveDecoder(decodable)
-        : new NativeNamedTypeDecoder(decodable, resolver.resolveDecoder({ ...decodable, type: decodable.cType })),
-  };
 }

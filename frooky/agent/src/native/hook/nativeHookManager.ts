@@ -39,7 +39,8 @@ import { cTypeOf } from "../decoders/nativeFridaType";
 import type { KnownDeclaration, KnownLibrary } from "../knownFunctions";
 import { describeKnownFunction, knownDeclaration } from "../knownFunctions";
 import { NativeModuleWatcher } from "../nativeModuleWatcher";
-import { resolveNamedTypes } from "../nativeTypes";
+import { resolveNamedTypes } from "../decoders/nativeTypeResolver";
+import type { NativeTypeContext } from "../nativeStructs";
 import type { ModuleExports } from "./nativeAddressResolver";
 import { loadedModuleFunctions, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
 import type { NativeHook } from "./nativeHook";
@@ -106,7 +107,7 @@ const NATIVE_FILTERING: NativeFiltering<InstalledNativeHook> = {
   describe: (installedHook) => installedHook.target,
 };
 
-export type NativeHookManagerOptions = {
+export type NativeHookManagerOptions = NativeTypeContext & {
   knownLibraries?: readonly KnownLibrary[];
   decoderResolver?: DecoderResolver<NativePointer>;
   // Only on Android, for `set` on a `jstring` or `jbyteArray`.
@@ -134,7 +135,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   private readonly buildJavaReference?: JavaReferenceBuilder;
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext, options: NativeHookManagerOptions = {}) {
-    super(resolveNamedTypes(options.decoderResolver ?? NativeDecoderResolver), platformStackTrace, frookyAgent);
+    super(resolveNamedTypes(options.decoderResolver ?? NativeDecoderResolver, options), platformStackTrace, frookyAgent);
     this.knownLibraries = options.knownLibraries ?? [];
     this.buildJavaReference = options.buildJavaReference;
   }

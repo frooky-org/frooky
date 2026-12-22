@@ -29,7 +29,7 @@ metadata:                         # Optional. Describes the file, changes nothin
   platform: Android               # Android or iOS
 settings:                         # Optional. Defaults for every hook in the file
   javaStackTrace: true
-types:                            # Optional. Native hooks: what unknown C type names stand for
+types:                            # Optional. Native hooks: what C type names stand for, and the fields of structs
   MyHandle: "void *"
 hookCollections:                  # Required. What to hook
   - javaClass: javax.crypto.Cipher
@@ -37,13 +37,13 @@ hookCollections:                  # Required. What to hook
       - doFinal
 ```
 
-| Key               | Description                                                                                                                                  |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                      |
-| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                   |
-| `settings`        | Defaults for all hooks, see [Settings Precedence](#settings-precedence).                                                                     |
-| `types`           | Your own names for C types, see [Own Type Names](./decoders-native.md#own-type-names).                                                       |
-| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks. |
+| Key               | Description                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                           |
+| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                        |
+| `settings`        | Defaults for all hooks, see [Settings Precedence](#settings-precedence).                                                                          |
+| `types`           | Your own names for C types, see [Own Type Names](./decoders-native.md#own-type-names), and the fields of [structs](./decoders-native.md#structs). |
+| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks.      |
 
 The key of a hook collection tells its kind:
 

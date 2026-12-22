@@ -1,10 +1,10 @@
 import type { FrookyMetadata as InputFrookyMetadata } from "./frookyMetadata";
-import type { NativeTypeName, NativeValueType } from "./inputParsing/inputDecodableTypes";
 import type { InputJavaHookCollection } from "./inputParsing/inputJavaHookCollection";
 import type { InputNativeHookCollection } from "./inputParsing/inputNativeHookCollection";
 import type { InputObjcHookCollection } from "./inputParsing/inputObjcHookCollection";
 import type { InputSwiftHookCollection } from "./inputParsing/inputSwiftHookCollection";
 import type { InputSettings } from "./inputParsing/inputSettings";
+import type { InputTypeDefinitions } from "./inputParsing/inputStructTypes";
 
 /**
  * Root of a frooky hook file.
@@ -28,11 +28,12 @@ export interface InputFrookyConfig {
   settings?: InputSettings;
 
   /**
-   * Native hooks: what type names that frooky doesn't know stand for, like a `typedef` in C, e.g.
-   * `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`. Events show the name, and the value is read as the
-   * type it stands for, also in pointers such as `GLfloat *`.
+   * Native hooks: what type names that frooky doesn't know stand for. A C type is like a `typedef` in C, e.g.
+   * `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`: events show the name, and the value is read as the
+   * type it stands for, also in pointers such as `GLfloat *`. A struct has its `fields`, e.g.
+   * `{ "struct point": { fields: [[int, x], [int, y]] } }`, and a pointer to it is decoded as an object of them.
    */
-  types?: Record<NativeTypeName, NativeValueType>;
+  types?: InputTypeDefinitions;
 
   /**
    * Hook collections to install: Java (Android), native (Android and iOS), Objective-C and Swift (iOS, preview).

@@ -7,6 +7,7 @@ import { isJavaHookCollection } from "../inputParsing/inputJavaHookCollection";
 import { isNativeHookCollection } from "../inputParsing/inputNativeHookCollection";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
 import type { InputSettings } from "../inputParsing/inputSettings";
+import type { InputTypeDefinitions } from "../inputParsing/inputStructTypes";
 import { mergeSettings } from "../inputParsing/inputSettings";
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
@@ -42,7 +43,7 @@ export type HookKindDefinition<
 > = HookKindMeta<TDeclaration> & {
   isCollection: (collection: object) => collection is TCollection;
   supportedSettings: SupportedHookSettings;
-  normalizeCollection: (collection: TCollection, settings: FrookySettings, types: Readonly<Record<string, string>>) => TDeclaration[];
+  normalizeCollection: (collection: TCollection, settings: FrookySettings, types: Readonly<InputTypeDefinitions>) => TDeclaration[];
   finalizeHook?: (declaration: TDeclaration) => TDeclaration;
   createManager: (agent: AgentContext) => TManager;
 };

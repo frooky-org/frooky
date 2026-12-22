@@ -16,8 +16,8 @@
       "description": "Default settings for all hooks in this file. Can be overridden per hook collection or hook."
     },
     "types": {
-      "$ref": "#/definitions/Record_NativeTypeName_NativeValueType",
-      "description": "Native hooks: what type names that frooky doesn't know stand for, like a `typedef` in C, e.g. `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`. Events show the name, and the value is read as the type it stands for, also in pointers such as `GLfloat *`."
+      "$ref": "#/definitions/InputTypeDefinitions",
+      "description": "Native hooks: what type names that frooky doesn't know stand for. A C type is like a `typedef` in C, e.g. `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`: events show the name, and the value is read as the type it stands for, also in pointers such as `GLfloat *`. A struct has its `fields`, e.g. `{ \"struct point\": { fields: [[int, x], [int, y]] } }`, and a pointer to it is decoded as an object of them."
     },
     "hookCollections": {
       "type": "array",
@@ -302,10 +302,21 @@
       "additionalProperties": false,
       "description": "The opposite of a condition."
     },
-    "Record_NativeTypeName_NativeValueType": {
+    "InputTypeDefinitions": {
+      "$ref": "#/definitions/Record_NativeTypeName_NativeValueType_InputStructType",
+      "description": "The `types` of a hook file: what a type name stands for, a C type or a struct."
+    },
+    "Record_NativeTypeName_NativeValueType_InputStructType": {
       "type": "object",
       "additionalProperties": {
-        "$ref": "#/definitions/NativeValueType"
+        "anyOf": [
+          {
+            "$ref": "#/definitions/NativeValueType"
+          },
+          {
+            "$ref": "#/definitions/InputStructType"
+          }
+        ]
       },
       "propertyNames": {
         "description": "The name of a C type without a pointer, e.g. `GLfloat` or `enum log_level`.",
@@ -316,6 +327,288 @@
       "type": "string",
       "description": "A C type, e.g. `int`, `const char *` or `char *const []`.",
       "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]]*[A-Za-z0-9_*&>\\]])?$"
+    },
+    "InputStructType": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/InputStructField"
+          },
+          "description": "The fields, in the order of the declaration in C.",
+          "minItems": 1
+        },
+        "size": {
+          "type": "integer",
+          "description": "Size of the struct in bytes. Without it, the struct ends after its last field, as a C compiler lays it out. Needed for an array of structs of which only some fields are known.",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "additionalProperties": false,
+      "description": "A C struct: its fields in the order of its declaration. A parameter, a return value or a field with a pointer to it is decoded as an object of its fields."
+    },
+    "InputStructField": {
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/NativeValueType"
+            },
+            {
+              "$ref": "#/definitions/ValueName"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "items": [
+            {
+              "$ref": "#/definitions/NativeValueType"
+            },
+            {
+              "$ref": "#/definitions/ValueName"
+            },
+            {
+              "$ref": "#/definitions/InputStructFieldSettings"
+            }
+          ],
+          "maxItems": 3
+        },
+        {
+          "$ref": "#/definitions/InputStructFieldObject"
+        }
+      ],
+      "description": "A field of a struct: its type and name, and settings if it needs them, e.g. `[int, fd]`, `[\"uint8_t *\", key, { slice: { length: key_len } }]` or `{ type: int, name: fd }`."
+    },
+    "ValueName": {
+      "type": "string",
+      "description": "The name of a parameter or return value, shown in events and used by the `slice` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
+      "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+    },
+    "InputStructFieldSettings": {
+      "type": "object",
+      "properties": {
+        "maxDepth": {
+          "type": "integer",
+          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+          "minimum": 1
+        },
+        "maxItems": {
+          "type": "integer",
+          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "decoder": {
+          "$ref": "#/definitions/InputDecoder_WithoutBareConstants_NativeDecoderName_EnumConstants",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`."
+        },
+        "slice": {
+          "$ref": "#/definitions/Slice",
+          "description": "The part of an array or a buffer that holds the data, e.g. `{ length: key_len }`. A name is that of another field of the same struct."
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Where the field starts, in bytes from the start of the struct. Without it, the field follows the one before, as a C compiler places it. Needed for a struct of which only some fields are known.",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "description": "How a field of a struct is decoded, and where it is. Every field is optional; missing limits are those of the value the struct belongs to."
+    },
+    "InputDecoder_WithoutBareConstants_NativeDecoderName_EnumConstants": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/WithoutBareConstants_NativeDecoderName"
+        },
+        {
+          "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        }
+      ],
+      "description": "A decoder: its name, or `constant` or `bitmask` with its constants."
+    },
+    "WithoutBareConstants_NativeDecoderName": {
+      "$ref": "#/definitions/Exclude_NativeDecoderName_constant_bitmask",
+      "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
+    },
+    "Exclude_NativeDecoderName_constant_bitmask": {
+      "type": "string",
+      "enum": [
+        "string",
+        "base64",
+        "hex",
+        "hashCode",
+        "utf16",
+        "fd",
+        "sockaddr",
+        "nullTerminatedArray",
+        "openFlags",
+        "mmapProt",
+        "mmapFlags",
+        "dlopenFlags",
+        "socketType",
+        "socketDomain"
+      ],
+      "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`) as its class and id. See docs/decoders.md."
+    },
+    "NativeBitmaskPresetName": {
+      "type": "string",
+      "enum": [
+        "openFlags",
+        "mmapProt",
+        "mmapFlags",
+        "dlopenFlags",
+        "socketType"
+      ],
+      "description": "Decoders of native hooks that decode an integer bitmask with built-in constants, like `decoder: bitmask`."
+    },
+    "NativeConstantsPresetName": {
+      "type": "string",
+      "const": "socketDomain",
+      "description": "Decoders of native hooks that decode an integer with built-in constants, like `decoder: constant`."
+    },
+    "InputConstantDecoder_EnumConstants": {
+      "type": "object",
+      "properties": {
+        "constant": {
+          "$ref": "#/definitions/EnumConstants",
+          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+        }
+      },
+      "required": [
+        "constant"
+      ],
+      "additionalProperties": false,
+      "description": "The decoder `constant` with its constants."
+    },
+    "EnumConstants": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ConstantValues"
+        },
+        {
+          "$ref": "#/definitions/SdkEnum"
+        }
+      ],
+      "description": "The constants of `constant` and `bitmask` in the other hooks: their names and values, or on iOS an enum of Apple's."
+    },
+    "ConstantValues": {
+      "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+      "minProperties": 1,
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "Record_string_number": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "SdkEnum": {
+      "type": "object",
+      "properties": {
+        "enum": {
+          "type": "string",
+          "description": "The name in C, e.g. `LAPolicy` or `NSDataWritingOptions`, or in Swift, e.g. `URLRequest.CachePolicy`.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+        }
+      },
+      "required": [
+        "enum"
+      ],
+      "additionalProperties": false,
+      "description": "iOS: a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
+    },
+    "InputBitmaskDecoder_EnumConstants": {
+      "type": "object",
+      "properties": {
+        "bitmask": {
+          "$ref": "#/definitions/EnumConstants",
+          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+        }
+      },
+      "required": [
+        "bitmask"
+      ],
+      "additionalProperties": false,
+      "description": "The decoder `bitmask` with its constants."
+    },
+    "Slice": {
+      "type": "object",
+      "properties": {
+        "length": {
+          "$ref": "#/definitions/DecoderArgValue",
+          "description": "How many elements the data has, e.g. bytes of a buffer or elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. Default: up to the end of a Java array or of a NUL-terminated string, else one element. If the caller of a native function passes a negative length for a text, it is read up to its terminator."
+        },
+        "offset": {
+          "$ref": "#/definitions/DecoderArgValue",
+          "description": "How many elements to skip before the data, e.g. where it starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. Default: `0`."
+        }
+      },
+      "additionalProperties": false,
+      "description": "The part of an array, a buffer or a string that holds the data. Its values come from the call, while `maxLength` and `maxItems` limit the output. At least one of the two is needed.",
+      "minProperties": 1
+    },
+    "DecoderArgValue": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/DecoderArgName"
+        },
+        {
+          "$ref": "#/definitions/DecoderArgCount"
+        }
+      ],
+      "description": "The value of `length` or `offset` of a `slice`: the name of another parameter, `$ret` for the return value (only for a parameter with `direction: out`), or a number."
+    },
+    "DecoderArgName": {
+      "type": "string",
+      "description": "The name of another parameter as `length` or `offset` of a `slice`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+      "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+    },
+    "DecoderArgCount": {
+      "type": "integer",
+      "description": "A fixed number of elements as `length` or `offset` of a `slice`: a whole number, not negative.",
+      "minimum": 0
+    },
+    "InputStructFieldObject": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/NativeValueType",
+          "description": "C type of the field, e.g. `int`, `const char *`, `uint8_t[16]` or `struct timeval`."
+        },
+        "name": {
+          "$ref": "#/definitions/ValueName",
+          "description": "Name of the field, the key of its value in events."
+        },
+        "settings": {
+          "$ref": "#/definitions/InputStructFieldSettings",
+          "description": "Settings for this field only."
+        }
+      },
+      "required": [
+        "type",
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "A field of a struct in its long form."
     },
     "InputJavaHookCollection": {
       "type": "object",
@@ -469,11 +762,6 @@
       "description": "A Java type as written in Java, with or without the package of a class, e.g. `int`, `String`, `java.lang.String`, `byte[]`, `String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
       "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
     },
-    "ValueName": {
-      "type": "string",
-      "description": "The name of a parameter or return value, shown in events and used by the `slice` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
-      "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
-    },
     "InputParamSettings_JavaDecoderName_JavaConstants": {
       "type": "object",
       "properties": {
@@ -567,20 +855,6 @@
         }
       ],
       "description": "The constants of `constant` and `bitmask` in Java hooks: their names and values, or the fields of a class."
-    },
-    "ConstantValues": {
-      "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
-      "minProperties": 1,
-      "type": "object",
-      "additionalProperties": {
-        "type": "number"
-      }
-    },
-    "Record_string_number": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "number"
-      }
     },
     "JavaConstantFields": {
       "type": "object",
@@ -683,43 +957,6 @@
         "inout"
       ],
       "description": "When a parameter is decoded: on entry (`\"in\"`), on return (`\"out\"`), or both (`\"inout\"`)."
-    },
-    "Slice": {
-      "type": "object",
-      "properties": {
-        "length": {
-          "$ref": "#/definitions/DecoderArgValue",
-          "description": "How many elements the data has, e.g. bytes of a buffer or elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. Default: up to the end of a Java array or of a NUL-terminated string, else one element. If the caller of a native function passes a negative length for a text, it is read up to its terminator."
-        },
-        "offset": {
-          "$ref": "#/definitions/DecoderArgValue",
-          "description": "How many elements to skip before the data, e.g. where it starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. Default: `0`."
-        }
-      },
-      "additionalProperties": false,
-      "description": "The part of an array, a buffer or a string that holds the data. Its values come from the call, while `maxLength` and `maxItems` limit the output. At least one of the two is needed.",
-      "minProperties": 1
-    },
-    "DecoderArgValue": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/DecoderArgName"
-        },
-        {
-          "$ref": "#/definitions/DecoderArgCount"
-        }
-      ],
-      "description": "The value of `length` or `offset` of a `slice`: the name of another parameter, `$ret` for the return value (only for a parameter with `direction: out`), or a number."
-    },
-    "DecoderArgName": {
-      "type": "string",
-      "description": "The name of another parameter as `length` or `offset` of a `slice`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-      "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-    },
-    "DecoderArgCount": {
-      "type": "integer",
-      "description": "A fixed number of elements as `length` or `offset` of a `slice`: a whole number, not negative.",
-      "minimum": 0
     },
     "ArgFilter": {
       "anyOf": [
@@ -1078,114 +1315,6 @@
       },
       "additionalProperties": false,
       "description": "How a parameter is decoded. Every field is optional; missing limits are inherited."
-    },
-    "InputDecoder_WithoutBareConstants_NativeDecoderName_EnumConstants": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/WithoutBareConstants_NativeDecoderName"
-        },
-        {
-          "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
-        },
-        {
-          "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
-        }
-      ],
-      "description": "A decoder: its name, or `constant` or `bitmask` with its constants."
-    },
-    "WithoutBareConstants_NativeDecoderName": {
-      "$ref": "#/definitions/Exclude_NativeDecoderName_constant_bitmask",
-      "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
-    },
-    "Exclude_NativeDecoderName_constant_bitmask": {
-      "type": "string",
-      "enum": [
-        "string",
-        "base64",
-        "hex",
-        "hashCode",
-        "utf16",
-        "fd",
-        "sockaddr",
-        "nullTerminatedArray",
-        "openFlags",
-        "mmapProt",
-        "mmapFlags",
-        "dlopenFlags",
-        "socketType",
-        "socketDomain"
-      ],
-      "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`) as its class and id. See docs/decoders.md."
-    },
-    "NativeBitmaskPresetName": {
-      "type": "string",
-      "enum": [
-        "openFlags",
-        "mmapProt",
-        "mmapFlags",
-        "dlopenFlags",
-        "socketType"
-      ],
-      "description": "Decoders of native hooks that decode an integer bitmask with built-in constants, like `decoder: bitmask`."
-    },
-    "NativeConstantsPresetName": {
-      "type": "string",
-      "const": "socketDomain",
-      "description": "Decoders of native hooks that decode an integer with built-in constants, like `decoder: constant`."
-    },
-    "InputConstantDecoder_EnumConstants": {
-      "type": "object",
-      "properties": {
-        "constant": {
-          "$ref": "#/definitions/EnumConstants",
-          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
-        }
-      },
-      "required": [
-        "constant"
-      ],
-      "additionalProperties": false,
-      "description": "The decoder `constant` with its constants."
-    },
-    "EnumConstants": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/ConstantValues"
-        },
-        {
-          "$ref": "#/definitions/SdkEnum"
-        }
-      ],
-      "description": "The constants of `constant` and `bitmask` in the other hooks: their names and values, or on iOS an enum of Apple's."
-    },
-    "SdkEnum": {
-      "type": "object",
-      "properties": {
-        "enum": {
-          "type": "string",
-          "description": "The name in C, e.g. `LAPolicy` or `NSDataWritingOptions`, or in Swift, e.g. `URLRequest.CachePolicy`.",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
-        }
-      },
-      "required": [
-        "enum"
-      ],
-      "additionalProperties": false,
-      "description": "iOS: a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
-    },
-    "InputBitmaskDecoder_EnumConstants": {
-      "type": "object",
-      "properties": {
-        "bitmask": {
-          "$ref": "#/definitions/EnumConstants",
-          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
-        }
-      },
-      "required": [
-        "bitmask"
-      ],
-      "additionalProperties": false,
-      "description": "The decoder `bitmask` with its constants."
     },
     "InputValueObject_NativeValueType_InputParamSettings_WithoutBareConstants_NativeDecoderName_EnumConstants": {
       "type": "object",

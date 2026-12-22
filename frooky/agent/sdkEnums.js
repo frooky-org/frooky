@@ -48,6 +48,9 @@ function withDefaultDecoder(param, ownTypes) {
 }
 
 export function resolveEnums(config) {
+  for (const definition of Object.values(config.types ?? {})) {
+    for (const field of definition.fields ?? []) resolveDecoder(settingsOf(field), typeOf(field));
+  }
   for (const collection of config.hookCollections) {
     if ("javaClass" in collection) continue;
     const ownTypes = ("module" in collection && config.types) || {};

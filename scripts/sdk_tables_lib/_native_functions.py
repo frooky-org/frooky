@@ -70,15 +70,20 @@ def constant_value(node: dict[str, Any]) -> int | None:
     return next((value for inner in node.get("inner", []) if (value := constant_value(inner)) is not None), None)
 
 
+def parse_source(toolchain: Toolchain, source: str, title: str, includes: list[Path] | None = None, defines: list[str] | None = None) -> list[dict[str, Any]]:
+    """The declarations of C source, as clang's AST has them."""
+    command = [toolchain.clang, *toolchain.args, *(f"-I{path}" for path in includes or []), *(f"-D{name}" for name in defines or []), "-w", "-x", "c", "-fsyntax-only", "-Xclang", "-ast-dump=json", "-"]
+    result = subprocess.run(command, input=source, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        sys.exit(f"clang can't parse {title}:\n{result.stderr.strip()}")
+    return json.loads(result.stdout)["inner"]
+
+
 def parse_headers(toolchain: Toolchain, headers: list[str], constants: list[str], includes: list[Path], defines: list[str]) -> Declarations:
     source = "".join(f"#include <{header}>\n" for header in headers)
     source += "".join(f"enum {{ {CONSTANT_PREFIX}{name} = ({name}) }};\n" for name in constants)
-    command = [toolchain.clang, *toolchain.args, *(f"-I{path}" for path in includes), *(f"-D{name}" for name in defines), "-w", "-x", "c", "-fsyntax-only", "-Xclang", "-ast-dump=json", "-"]
-    result = subprocess.run(command, input=source, capture_output=True, text=True, check=False)
-    if result.returncode != 0:
-        sys.exit(f"clang can't parse {', '.join(headers)}:\n{result.stderr.strip()}")
     found = Declarations()
-    for node in json.loads(result.stdout)["inner"]:
+    for node in parse_source(toolchain, source, ", ".join(headers), includes, defines):
         if node["kind"] == "FunctionDecl":
             found.functions.setdefault(node["name"], node)
         elif node["kind"] == "TypedefDecl":

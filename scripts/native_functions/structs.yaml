@@ -1,0 +1,109 @@
+# The structs of the C library that native hooks decode without a definition in `types`: a parameter, a return value or
+# a field with a pointer to one of them is decoded as an object of its fields (docs/decoders-native.md#known-structs).
+#
+# The type, the offset of each field and the size of the struct come from the headers of the NDK and the iOS SDK, for
+# every architecture frooky supports, as they differ (`struct stat` on arm64 and x86_64).
+# scripts/generate_android_sdk_tables.py and scripts/generate_ios_sdk_tables.py read them. This file only has what
+# headers don't say: which structs and fields, in which order they are shown, and the settings of a field. Only add
+# structs of a public, stable API, without bit-fields.
+#
+# A struct has:
+#   headers:        the headers that define it
+#   fields:         the fields that are shown, in this order. A name, or `name: { settings }` with a `decoder` or a
+#                   `slice` whose names are other fields of the struct
+#   decoder:        in place of `fields`: the decoder that reads the struct
+#   android, ios:   `fields` of one platform only
+
+structs:
+  struct timeval:
+    headers: [sys/time.h]
+    fields: [tv_sec, tv_usec]
+
+  struct timespec:
+    headers: [time.h]
+    fields: [tv_sec, tv_nsec]
+
+  struct tm:
+    headers: [time.h]
+    fields: [tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst, tm_gmtoff, tm_zone]
+
+  struct stat:
+    headers: [sys/stat.h]
+    android:
+      fields: [st_dev, st_ino, st_mode, st_nlink, st_uid, st_gid, st_rdev, st_size, st_blksize, st_blocks, st_atim, st_mtim, st_ctim]
+    ios:
+      fields: [st_dev, st_ino, st_mode, st_nlink, st_uid, st_gid, st_rdev, st_size, st_blksize, st_blocks, st_flags, st_atimespec, st_mtimespec, st_ctimespec, st_birthtimespec]
+
+  struct dirent:
+    headers: [dirent.h]
+    android:
+      fields: [d_ino, d_off, d_reclen, d_type, d_name]
+    ios:
+      fields: [d_ino, d_seekoff, d_reclen, d_namlen, d_type, d_name]
+
+  struct utsname:
+    headers: [sys/utsname.h]
+    fields: [sysname, nodename, release, version, machine]
+
+  struct passwd:
+    headers: [pwd.h]
+    fields: [pw_name, pw_uid, pw_gid, pw_dir, pw_shell]
+
+  struct rlimit:
+    headers: [sys/resource.h]
+    fields: [rlim_cur, rlim_max]
+
+  Dl_info:
+    headers: [dlfcn.h]
+    fields: [dli_fname, dli_fbase, dli_sname, dli_saddr]
+
+  struct iovec:
+    headers: [sys/uio.h]
+    fields: [iov_base: { slice: { length: iov_len } }, iov_len]
+
+  struct pollfd:
+    headers: [poll.h]
+    fields: [fd: { decoder: fd }, events, revents]
+
+  struct msghdr:
+    headers: [sys/socket.h]
+    fields:
+      - msg_name: { decoder: sockaddr, slice: { length: msg_namelen } }
+      - msg_namelen
+      - msg_iov: { slice: { length: msg_iovlen } }
+      - msg_iovlen
+      - msg_controllen
+      - msg_flags
+
+  struct addrinfo:
+    headers: [netdb.h]
+    fields:
+      - ai_flags
+      - ai_family: { decoder: socketDomain }
+      - ai_socktype: { decoder: socketType }
+      - ai_protocol
+      - ai_addrlen
+      - ai_canonname
+      - ai_addr: { slice: { length: ai_addrlen } }
+      - ai_next
+
+  struct hostent:
+    headers: [netdb.h]
+    fields: [h_name, h_aliases: { decoder: nullTerminatedArray }, h_addrtype: { decoder: socketDomain }, h_length]
+
+  # The decoder `sockaddr` reads the address by its family.
+  struct sockaddr:
+    headers: [sys/socket.h]
+    decoder: sockaddr
+  struct sockaddr_storage:
+    headers: [sys/socket.h]
+    decoder: sockaddr
+  struct sockaddr_in:
+    headers: [netinet/in.h]
+    decoder: sockaddr
+  struct sockaddr_in6:
+    headers: [netinet/in.h]
+    decoder: sockaddr
+  struct sockaddr_un:
+    headers: [sys/un.h]
+    decoder: sockaddr

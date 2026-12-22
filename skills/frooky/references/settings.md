@@ -12,7 +12,7 @@ metadata: # optional, changes nothing about the hooks
   description: Records which keys the app creates and which ciphers use them.
 settings: # optional, defaults for every hook of the file
   maxStackFrames: 3
-types: # optional, native hooks: what unknown C type names stand for
+types: # optional, native hooks: what unknown C type names stand for, and the fields of structs
   MyHandle: "void *"
 hookCollections: # required
   - javaClass: javax.crypto.Cipher

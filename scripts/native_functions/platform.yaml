@@ -69,9 +69,9 @@ libraries:
       lseek: { params: [[fd, { decoder: fd }], offset, [whence, { decoder: { constant: seekWhence } }]], returns: { errno: true } }
       access: { params: [path, [mode, { decoder: { bitmask: accessMode } }]], returns: { errno: true } }
       faccessat: { params: [dirfd, path, [mode, { decoder: { bitmask: accessMode } }], flags], returns: { errno: true } }
-      stat: { params: [path, buf], returns: { errno: true } }
-      lstat: { params: [path, buf], returns: { errno: true } }
-      fstat: { params: [[fd, { decoder: fd }], buf], returns: { errno: true } }
+      stat: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
+      lstat: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
+      fstat: { params: [[fd, { decoder: fd }], [buf, { direction: out }]], returns: { errno: true } }
       readlink: { params: [path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { errno: true } }
       readlinkat: { params: [dirfd, path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { errno: true } }
       realpath: { params: [path, [resolved, { address: true }]], returns: { errno: true } }
@@ -143,7 +143,7 @@ libraries:
           params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
           returns: { errno: true },
         }
-      getaddrinfo: { params: [node, service, hints, res], returns: {} }
+      getaddrinfo: { params: [node, service, hints, [res, { direction: out }]], returns: {} }
       gethostbyname: { params: [name], returns: {} }
       inet_pton: { params: [[family, { decoder: socketDomain }], src, dst], returns: {} }
       # Processes, memory and environment

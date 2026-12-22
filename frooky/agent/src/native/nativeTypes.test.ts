@@ -6,7 +6,7 @@ import type { InputNativeHook } from "../shared/inputParsing/inputNativeHookColl
 import { logger } from "../shared/logger";
 import { NativeDecoderResolver } from "./decoders/nativeDecoderResolver";
 import { nativeHookKind } from "./nativeHookKind";
-import { resolveNamedTypes } from "./nativeTypes";
+import { resolveNamedTypes } from "./decoders/nativeTypeResolver";
 
 describe("types of a hook file", () => {
   let warnSpy: Mock;
@@ -53,6 +53,49 @@ describe("types of a hook file", () => {
     expect(cTypes("BOOL", { BOOL: "int" })).toEqual([["BOOL", "int", "int"]]);
     expect(cTypes("char16_t *", { char16_t: "uint16_t" })).toEqual([["char16_t *", undefined, undefined]]);
     expect(cTypes("int", { GLfloat: "float" })).toEqual([["int", undefined, undefined]]);
+  });
+
+  it("give a pointer to a struct the definitions that the struct and its fields use, and no others", () => {
+    const point = { fields: [["coordinate_t", "x"] as [string, string]] };
+    const line = { fields: [["struct point", "from"] as [string, string], ["struct line *", "next"] as [string, string]] };
+    const types = { coordinate_t: "int", "struct point": point, "struct line": line, GLfloat: "float" };
+    const [hook] = normalize(
+      [
+        {
+          symbol: "f",
+          params: [
+            ["const struct line *", "line"],
+            ["GLfloat", "width"],
+          ],
+          returns: "struct point *",
+        },
+      ],
+      types,
+    );
+
+    expect(hook.params![0].types).toEqual({ coordinate_t: "int", "struct point": point, "struct line": line });
+    expect(hook.params![0].cType).toBeUndefined();
+    expect(hook.params![1].types).toBeUndefined();
+    expect(hook.returns!.types).toEqual({ coordinate_t: "int", "struct point": point });
+    expect(warnings()).toEqual([]);
+  });
+
+  it("skip a hook with a struct that frooky can't lay out, and name the field", () => {
+    const types = {
+      "struct broken": { fields: [["wide_t", "value"] as [string, string]] },
+      "struct fine": { fields: [["int", "value"] as [string, string]] },
+    };
+    const hooks = normalize(
+      [
+        { symbol: "broken", params: [["struct broken *", "value"]] },
+        { symbol: "fine", params: [["struct fine *", "value"]] },
+      ],
+      types,
+    );
+
+    expect(hooks.map(({ symbol }) => symbol)).toEqual(["fine"]);
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toContain("Skipping broken of libapp.so: frooky doesn't know the type 'wide_t' of the field 'value' of 'struct broken'");
   });
 
   it("decode a value as the type it stands for and show its name", () => {

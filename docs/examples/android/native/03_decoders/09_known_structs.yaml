@@ -1,0 +1,37 @@
+metadata:
+  name: "Decoders (Native): Known Structs"
+  description: |
+    frooky knows common structs of the C library, e.g. `struct timeval`, `struct stat` and `struct addrinfo`, with
+    their layout on each architecture. A pointer to one of them needs no entry in `types`.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/receiveStruct.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/09_known_structs.yaml
+# See:    docs/decoders-native.md#known-structs
+# Docs:   https://www.man7.org/linux/man-pages/man3/stat.3type.html
+#         https://www.man7.org/linux/man-pages/man3/timeval.3type.html
+
+hookCollections:
+  - module: libreceiveStruct.so
+    hooks:
+      # long set_timeout(const struct timeval *timeout)
+      - symbol: set_timeout
+        params:
+          - ["const struct timeval *", timeout]
+
+      # int file_status(const char *path, struct stat *out): calls stat(), which fills `out`
+      - symbol: file_status
+        params:
+          - ["const char *", path]
+          - [struct stat *, out, { direction: out }]
+        returns: int
+
+# Expected events:
+#   set_timeout: argsIn [{type: "const struct timeval *", name: timeout, value: {tv_sec: "30", tv_usec: "500000"}}]
+#   file_status: argsIn [{type: "const char *", name: path, value: "/dev/null"}],
+#                argsOut [{type: "struct stat *", name: out, value: {st_dev: "...", st_ino: "...", st_mode: 8630, st_nlink: 1, st_uid: 0,
+#                st_gid: 0, st_rdev: "259", st_size: "0", st_blksize: 4096, st_blocks: "0", st_atim: {tv_sec: "...", tv_nsec: "..."},
+#                st_mtim: {...}, st_ctim: {...}}}], returnValue {type: int, value: 0}
+#   The numbers of the device, the inode and the times differ. On x86_64, `st_nlink` and `st_blksize` are 64-bit and so text.

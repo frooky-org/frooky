@@ -1,4 +1,5 @@
 import type { DecoderSettings } from "../frookySettings";
+import type { InputTypeDefinitions } from "../inputParsing/inputStructTypes";
 
 /**
  * A typed value that can be decoded.
@@ -14,6 +15,9 @@ export interface Decodable {
 
   /** Native hooks: the C type that `types` of the hook file gives for `type`. */
   cType?: string;
+
+  /** Native hooks: the definitions of `types` that the struct named by `type` and its fields use. Set by frooky. */
+  types?: InputTypeDefinitions;
 
   /** Java class that declares the hooked method. Set by frooky; not needed in hook files. */
   declaringClass?: string;

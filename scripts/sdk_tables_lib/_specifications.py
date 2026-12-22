@@ -12,10 +12,12 @@ from pathlib import Path
 FUNCTIONS_DIR = Path(__file__).resolve().parents[1] / "native_functions"
 SPECIFICATIONS = ("platform.yaml", "third_party.yaml")
 SYSTEM_CONSTANTS = ("system_constants.yaml",)
+STRUCTS = ("structs.yaml",)
 PLATFORMS = ("android", "ios")
 HASH_LINE = "// Functions: sha256 {hash}"
 CONSTANTS_HASH_LINE = "// Constants: sha256 {hash}"
-HASH = re.compile(r"^// (?:Functions|Constants): sha256 (\w+)$", re.MULTILINE)
+STRUCTS_HASH_LINE = "// Structs: sha256 {hash}"
+HASH = re.compile(r"^// (?:Functions|Constants|Structs): sha256 (\w+)$", re.MULTILINE)
 PLATFORM_BLOCK = re.compile(rf"^( *)({'|'.join(PLATFORMS)}):")
 MODULES = re.compile(r"^    modules: *\{(.*)\}")
 ENTRY = re.compile(r"^  (\S[^:]*):")

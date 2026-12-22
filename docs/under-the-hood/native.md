@@ -25,6 +25,7 @@ How frooky hooks functions of native libraries (`module:` collections), on Andro
   - [Danger Zone: Blocked Native Functions](#danger-zone-blocked-native-functions)
 - [Decoders](#decoders)
   - [Known Functions](#known-functions)
+  - [Structs](#structs)
   - [Platform-Dependent Decoders](#platform-dependent-decoders)
 - [Capture](#capture)
 - [Stack Traces](#stack-traces)
@@ -456,6 +457,21 @@ The tables are static parts of the agent, [`androidKnownFunctions.generated.ts`]
 The functions of `platform.yaml` fit every version of Android and iOS, since the signature of a public C function can't change without breaking the apps that are already compiled. New versions only add functions. The third-party libraries don't all promise that: BoringSSL has no stable API, so only functions that OpenSSL has too are in the table.
 
 Apps ship the third-party libraries under any file name, so their functions are known by name in every module. So only functions whose prefix no other library uses are in the table (`SSL_`, `EVP_`, `sqlite3_`), and not, for example, `SHA256` or `RAND_bytes`.
+
+### Structs
+
+A pointer to a struct is decoded by one decoder for every struct, from a list of fields: those of [`types`](../decoders-native.md#structs) in the hook file, or of the table of [known structs](../decoders-native.md#known-structs). A name of the hook file wins.
+
+- **Layout:** for a struct of a hook file, frooky places each field as a C compiler does: aligned to its size, an array to its elements and a struct to its largest field, with the size of the struct rounded up to that. An `offset` or a `size` of the hook file replaces the computed one. The layout is computed once per hook, for the architecture of the process.
+- **Known structs** have the type and offset of each field and the size from the headers, per architecture: [`structs.yaml`](../../scripts/native_functions/structs.yaml) lists the structs and fields, and the clang of the NDK and of the iOS SDK reports `__typeof__`, `offsetof` and `sizeof` of each. `struct stat`, for example, has other offsets on arm64 than on x86_64.
+- **Fields:** a value is read from the memory of the struct and decoded by the decoder of its type, as if it were a parameter. A pointer, an array and a struct by value are decoded by the decoder of a pointer to their type, so a field has every decoder and setting that a parameter has. A `slice` takes its length from a field that is decoded before it.
+- **Limits:** each struct is one level of `maxDepth`, and a struct that points to its own type is decoded until then.
+
+**Sources:**
+
+- [`nativeStructs.ts`](../../frooky/agent/src/native/nativeStructs.ts) (layout)
+- [`nativeStructDecoder.ts`](../../frooky/agent/src/native/decoders/nativeStructDecoder.ts), [`nativeTypeResolver.ts`](../../frooky/agent/src/native/decoders/nativeTypeResolver.ts)
+- [`androidKnownStructs.generated.ts`](../../frooky/agent/src/android/androidKnownStructs.generated.ts), [`iosKnownStructs.generated.ts`](../../frooky/agent/src/ios/iosKnownStructs.generated.ts)
 
 ### Platform-Dependent Decoders
 

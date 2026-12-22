@@ -7,6 +7,9 @@ How frooky decodes the parameters and return values of C and C++ functions. [Dec
 - [How frooky Picks a Decoder](#how-frooky-picks-a-decoder)
 - [Own Type Names](#own-type-names)
 - [Pointers and Arrays](#pointers-and-arrays)
+- [Structs](#structs)
+  - [Structs With Unknown Fields](#structs-with-unknown-fields)
+  - [Known Structs](#known-structs)
 - [UTF-16 Strings](#utf-16-strings)
 - [File Descriptors](#file-descriptors)
 - [Socket Addresses](#socket-addresses)
@@ -26,6 +29,7 @@ A native value has no type at runtime, so frooky uses the type from the hook fil
 | A basic type, e.g. `int`, `size_t`, `bool` or `double`               | Its value. 64-bit integers, also `long` and `size_t`, are decimal text, as JSON numbers can't hold them |
 | A pointer to UTF-16 code units, e.g. `const jchar *` or `char16_t *` | Text, see [UTF-16 Strings](#utf-16-strings)                                                             |
 | A pointer to a basic type, e.g. `int *` or `char **`                 | What it points to, see [Pointers and Arrays](#pointers-and-arrays)                                      |
+| A pointer to a struct of `types` or of the C library                 | An object of its fields, see [Structs](#structs)                                                        |
 | Any other pointer, e.g. `SSL *`, `FILE *` or `jstring`               | Its address in hex                                                                                      |
 | Any other name                                                       | The hook is skipped, see [Own Type Names](#own-type-names)                                              |
 
@@ -33,7 +37,7 @@ A native value has no type at runtime, so frooky uses the type from the hook fil
 - A reference of JNI such as `jobject` has another address in each call. [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) shows the object it refers to, as do the events of Java hooks. On iOS it does so for an `id` and a value of Core Foundation.
 - A plain `char` is a number from 0 to 255 on Android devices (arm64), and from -128 to 127 on iOS and in x86_64 emulators, as in C. `signed char` and `unsigned char` are the same everywhere.
 - These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
-- A struct passed by value can't be decoded. Leave out it and the parameters after it. On x86_64, a function that returns a struct of more than 16 bytes has a hidden first parameter: declare it as a `void *`.
+- A struct passed by value can't be decoded, only a [pointer to it](#structs). Leave out it and the parameters after it. On x86_64, a function that returns a struct of more than 16 bytes has a hidden first parameter: declare it as a `void *`.
 
 ## Own Type Names
 
@@ -57,7 +61,7 @@ hookCollections:
 
 The event shows your name, and the value is decoded as the type it stands for: `{ "type": "GLfloat", "name": "red", "value": 0.5 }`.
 
-- The type on the right is a basic type or a pointer. The name can have several words, e.g. `enum log_level: int`.
+- The type on the right is a basic type, a pointer or a [struct](#structs). The name can have several words, e.g. `enum log_level: int`.
 - It also applies to pointers: `const GLubyte *` is read like `const unsigned char *`.
 - It applies to every native hook of the file.
 - Use it for types whose size or sign depends on the platform, e.g. `mode_t`, `dev_t`, `nlink_t`, `clock_t`, `suseconds_t`, `sa_family_t` and `wchar_t`.
@@ -106,6 +110,111 @@ hooks:
 `argv` is decoded as e.g. `["ls", "-l", "/sdcard"]`. Without `nullTerminatedArray`, it would be only `"ls"`. Elements of a type that frooky doesn't know, e.g. of a `FILE **`, are shown as addresses.
 
 See [`02_pointers_and_arrays.yaml`](./examples/android/native/03_decoders/02_pointers_and_arrays.yaml).
+
+## Structs
+
+`types` also says which fields a struct has. A parameter, a return value or a field that points to it is then decoded as an object of its fields:
+
+```yaml
+types:
+  struct point:
+    fields:
+      - [int, x]
+      - [int, y]
+  struct report:
+    fields:
+      - [uint8_t, version]
+      - ["const uint8_t *", payload, { slice: { length: payload_len } }]
+      - [uint32_t, payload_len]
+      - ["char[12]", label]
+      - [struct point, origin]
+      - ["const struct point *", points, { slice: { length: point_count } }]
+      - [uint16_t, point_count]
+
+hookCollections:
+  - module: libreceiveStruct.so
+    hooks:
+      - symbol: send_report
+        params:
+          - ["const struct report *", report]
+```
+
+```json
+{
+  "type": "const struct report *",
+  "name": "report",
+  "value": {
+    "version": 2,
+    "payload": "0xdeadbeef",
+    "payload_len": 4,
+    "label": "temperature",
+    "origin": { "x": 7, "y": -8 },
+    "points": [{ "x": 1, "y": -2 }, { "x": 3, "y": 4 }],
+    "point_count": 2
+  }
+}
+```
+
+Write the fields in the order of the declaration in C, each as `[type, name]`, like a parameter. frooky places them as a C compiler does, with the padding between them, for the architecture of the app.
+
+| Field                                         | Decoded as                                                                    |
+| --------------------------------------------- | ----------------------------------------------------------------------------- |
+| A basic type or a name of `types`             | Its value                                                                     |
+| A pointer, e.g. `const char *`                | As a parameter of this type, see [Pointers and Arrays](#pointers-and-arrays)  |
+| `char[n]`                                     | The text up to the `\0`, or all `n` bytes                                     |
+| Another array, e.g. `uint8_t[16]` or `int[4]` | The bytes of the buffer, or an array of its elements                          |
+| A struct, or an array of structs              | An object of its fields, or an array of them                                  |
+| A pointer to a struct                         | An object of its fields. With `slice: { length: n }`, an array of `n` structs |
+
+- **Settings of a field:** `decoder`, `slice`, `maxLength`, `maxItems` and `maxDepth`, as for a parameter. A name in `slice` is another field of the same struct. Other limits are those of the parameter.
+- **Parameters:** a `struct report *` with [`direction: out`](./decoders.md#direction-declare-the-time-of-decoding) is decoded after the call, a `struct report **` is followed twice, and with `slice: { length: n }` the parameter is an array of `n` structs.
+- **Nested structs** count for [`maxDepth`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values), so a list linked by a `next` pointer ends there.
+- **A `decoder` on the parameter wins**, e.g. `decoder: hex` with a `slice` shows the bytes of the struct.
+- **Not supported:** unions, bit-fields, packed structs, arrays without a length and arrays of arrays. Give the fields after them an `offset`.
+
+frooky skips a hook with a struct that it can't lay out, e.g. with a field of an unknown type, and logs the field. A field that can't be read or decoded in a call is `null`, and frooky logs why once.
+
+### Structs With Unknown Fields
+
+`offset` says where a field starts, in bytes from the start of the struct, and `size` how large the struct is. With them, a struct only needs the fields you know:
+
+```yaml
+types:
+  struct session:
+    size: 64
+    fields:
+      - ["const char *", user, { offset: 24 }]
+      - [uint32_t, id]
+```
+
+A field without an `offset` follows the one before it. `size` is only needed for an array of structs.
+
+### Known Structs
+
+frooky knows these structs of the C library, with their layout on each platform and architecture, so they need no entry in `types`:
+
+| Struct                                                                                                   | Decoded as                                                              |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `struct timeval`, `struct timespec`, `struct tm`, `struct rlimit`                                        | Their fields                                                            |
+| `struct stat`                                                                                            | Its fields, the times as `struct timespec`                              |
+| `struct dirent`, `struct utsname`, `struct passwd` (without `pw_passwd`), `Dl_info`                      | Their fields, with the names as text                                    |
+| `struct iovec`, `struct msghdr`                                                                          | Their fields, with the bytes of the buffers and the address of the peer |
+| `struct pollfd`                                                                                          | Its fields, `fd` as a [file descriptor](#file-descriptors)              |
+| `struct addrinfo`, `struct hostent`                                                                      | Their fields, with family and socket type [by name](#constant-presets)  |
+| `struct sockaddr`, `struct sockaddr_in`, `struct sockaddr_in6`, `struct sockaddr_un`, `sockaddr_storage` | The address, see [Socket Addresses](#socket-addresses)                  |
+
+```yaml
+module: libreceiveStruct.so
+hooks:
+  - symbol: file_status
+    params:
+      - ["const char *", path]
+      - [struct stat *, out, { direction: out }]
+```
+
+[Known functions](./native-hook-declaration.md#known-functions) use them too, e.g. `stat` shows the `struct stat` it has written. A struct of the same name in `types` wins.
+
+Examples: [`08_structs.yaml`](./examples/android/native/03_decoders/08_structs.yaml), [`09_known_structs.yaml`](./examples/android/native/03_decoders/09_known_structs.yaml).
 
 ## UTF-16 Strings
 
@@ -168,7 +277,7 @@ See [`03_file_descriptors.yaml`](./examples/android/native/03_decoders/03_file_d
 
 ## Socket Addresses
 
-`decoder: sockaddr` decodes a `struct sockaddr *` to its address: `"142.250.74.78:443"`, `"[::1]:443"` or the path of a Unix socket. Another family is shown by its number. A `slice` is optional and can only have a `length`. Known functions such as `connect` use it without a declaration.
+A `struct sockaddr *` is decoded to its address, as is any pointer with `decoder: sockaddr`: `"142.250.74.78:443"`, `"[::1]:443"` or the path of a Unix socket. Another family is shown by its number. A `slice` is optional and can only have a `length`. Known functions such as `connect` use it without a declaration.
 
 ```yaml
 module: libfoo.so

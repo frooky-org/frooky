@@ -210,7 +210,7 @@ This hooks this function of [OpenSSL](https://docs.openssl.org/master/man3/SSL_C
 int SSL_use_certificate_file(SSL *ssl, const char *file, int type);
 ```
 
-How each type is decoded, e.g. `char *` as a string and `int *` as the `int` it points to, is described in [Decoders for Native Hooks](./decoders-native.md). If a library has its own names for basic types, e.g. `GLfloat`, say what they stand for with [`types`](./decoders-native.md#own-type-names). Buffers and output parameters need a [`slice` or a `direction`](./decoders.md#decoder-settings).
+How each type is decoded, e.g. `char *` as a string and `int *` as the `int` it points to, is described in [Decoders for Native Hooks](./decoders-native.md). If a library has its own names for basic types, e.g. `GLfloat`, say what they stand for with [`types`](./decoders-native.md#own-type-names). `types` also has the fields of a [struct](./decoders-native.md#structs), so that a pointer to it is decoded. Buffers and output parameters need a [`slice` or a `direction`](./decoders.md#decoder-settings).
 
 ## Settings
 
