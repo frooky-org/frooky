@@ -15,7 +15,7 @@ from benchmark_lib import startup as benchmark_startup
 from benchmark_lib import stress as stress_startup
 from benchmark_lib import tables as generate_benchmark_tables
 from benchmark_lib._performance_charts import CHARTS, WIDTH, Chart, bars, draw_chart, read_totals
-from benchmark_lib._performance_rows import END_TO_END, INSTALLATION
+from benchmark_lib._performance_rows import END_TO_END
 from benchmark_lib._performance_sentences import Sentence, differences, rounded, sentences, span
 from benchmark_lib.tables import (
     BENCHMARKS,
@@ -125,7 +125,7 @@ def test_an_android_device_needs_its_architecture(tmp_path):
 def test_further_hooks_are_the_difference_of_100_hooks_and_1():
     first = {"totalNs": [9e6], "installNs": [4e6], "longestWaitNs": [2e6]}
     combined = installs_per_hook({"a": {"java: 1 method": first, "java: 100 methods of 100 classes": {"totalNs": [1e9], "installNs": [103e6], "longestWaitNs": [5e6]}}})
-    assert {name: result["ms"] for name, result in combined["a"].items()} == {"java: first hook": 4, "java: further hook": 1, "java: longest wait": 5}
+    assert {name: result["ms"] for name, result in combined["a"].items()} == {"java: first hook": 4, "java: further hook": 1}
 
 
 def test_the_page_has_every_table_and_row():
@@ -158,16 +158,6 @@ def test_a_measured_device_replaces_its_times_in_a_chart():
     totals = read_totals(filled.split("```")[1].splitlines()[1:])
     assert totals["iPhone"] == dict.fromkeys(END_TO_END["Objective-C hook"]) | {"Not hooked": 1.0, "frooky: simple hook": 2.1}
     assert totals["iOS Simulator"]["Not hooked"] == 9 and "medians of 2 runs" in filled
-
-
-def test_the_steps_of_an_installation_add_up():
-    chart = chart_of("Install Swift hooks (preview)")
-    steps = dict(zip(benchmark_install.STEPS, ([time * 1e6] * 2 for time in (2, 40, 100, 0.5, 9)), strict=True))
-    result = {"name": "swift in steps", "stepsNs": steps, "hooks": 1}
-    filled = fill_chart(page_with(chart, {}), chart, {"i": {result["name"]: result}}, DEVICES)
-    totals = read_totals(filled.split("```")[1].splitlines()[1:])["iPhone"]
-    assert totals == {"set up once": 2, "+ find the types": 42, "+ find the methods": 142, "+ plan the decoding": 142.5, "+ install the hooks": 151.5}
-    assert list(totals) == list(INSTALLATION[chart.title]) and "medians of 2 runs" in filled
 
 
 def test_a_row_is_compared_with_the_one_above_it_in_the_same_round():
@@ -213,7 +203,7 @@ def test_the_page_has_every_sentence_with_numbers():
     data, _ = read_results([])
     versions = page_sentences({"hooks": {"x": {}}} | {kind: {} for kind in ("host", "load", "install", "startup", "stress", "stress-startup")}, {"x": Device("x", False, {})}, {"x"})
     assert versions[:2] and "frooky at commit" in versions[1].text
-    for sentence in versions[:2] + sentences(data, set(), set(), set()):
+    for sentence in versions[:2] + sentences(data, set(), set()):
         sentence.numbers = lambda text=sentence.text: ["1"] * text.count("{}")
         assert replace_numbers(text, sentence)
 
@@ -231,7 +221,7 @@ def test_a_sentence_needs_all_devices():
 
     data["stress"]["i"] = {}
     texts = [sentence.text for sentence in page_sentences(data, DEVICES, {"API 35 x86_64", "iPhone"})]
-    assert any("load tests" in text for text in texts)
+    assert any("million calls" in text for text in texts)
 
 
 def test_replace_numbers_changes_only_the_numbers():

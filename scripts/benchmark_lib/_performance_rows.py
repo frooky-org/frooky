@@ -57,20 +57,6 @@ END_TO_END: dict[str, Rows] = {
 }
 
 
-def install_steps(kind: str, places: str, names: str) -> Rows:
-    """Each row names its case, which installs many hooks with wildcards, and the step of it."""
-    steps = {"set up once": "setup", f"+ find the {places}": "types", f"+ find the {names}": "members", "+ plan the decoding": "decoders", "+ install the hooks": "install"}
-    return {label: (f"{kind} in steps", step) for label, step in steps.items()}
-
-
-# The charts of Hook Installation.
-INSTALLATION: dict[str, Rows] = {
-    "Install native hooks": install_steps("native", "libraries", "functions"),
-    "Install Java hooks": install_steps("java", "classes", "methods"),
-    "Install Objective-C hooks": install_steps("objc", "classes", "methods"),
-    "Install Swift hooks (preview)": install_steps("swift", "types", "methods"),
-}
-
 # `{types}` and `{members}` are what frooky searches for a wildcard.
 RESOLVE: dict[str, Rows] = {
     "Exact names": {
@@ -94,22 +80,6 @@ RESOLVE: dict[str, Rows] = {
         "Objective-C: `-*` of `NSURL`, {members} methods": "objc: -* of NSURL",
         "Swift: `*` of `Foundation.URL`, {members} methods": "swift: * of Foundation.URL",
     },
-    "Wildcard in the library, class or type": {
-        "Native: no match, {types} libraries": "native: library pattern without a match",
-        "Native: 1 function in `lib*.so`, {types} libraries": "native: 1 function in lib*.so",
-        "Native: `SSL_*` in `lib*.so`, {types} libraries with {members} functions": "native: SSL_* in lib*.so",
-        "Native: 1 function in `lib*.dylib`, {types} libraries": "native: 1 function in lib*.dylib",
-        "Java: no match, {types} classes": "java: class pattern without a match",
-        "Java: 1 method in `java.security.*`, {types} classes": "java: 1 method in java.security.*",
-        "Java: `*` in `android.security.keystore.*`, {types} classes with {members} methods": "java: * in android.security.keystore.*",
-        "Objective-C: no match, {types} classes": "objc: class pattern without a match",
-        "Objective-C: 1 method in `NSURL*`, {types} classes": "objc: 1 method in NSURL*",
-        "Objective-C: `-init*` in `NSURL*`, {types} classes with {members} methods": "objc: -init* in NSURL*",
-        "Objective-C: 1 method of `NSData` with `includeSubclasses`, {types} classes": "objc: 1 method of NSData and its subclasses",
-        "Swift: no match, {types} types": "swift: type pattern without a match",
-        "Swift: 1 method in `Foundation.URL*`, {types} types": "swift: 1 method in Foundation.URL*",
-        "Swift: `*` in `Foundation.URL*`, {types} types with {members} methods": "swift: * in Foundation.URL*",
-    },
 }
 
 # `benchmark.py tables` calculates these cases from those of RESOLVE.
@@ -122,12 +92,6 @@ INSTALL: Rows = {
     "Objective-C: each further hook": "objc: further hook",
     "Swift (preview): first hook": "swift: first hook",
     "Swift (preview): each further hook": "swift: further hook",
-}
-WAIT: Rows = {
-    "Native hooks": "native: longest wait",
-    "Java hooks": "java: longest wait",
-    "Objective-C hooks": "objc: longest wait",
-    "Swift hooks (preview)": "swift: longest wait",
 }
 
 SIMPLE_HOOKS = {"Native": "native: hook with an int", "Objective-C": "objc: hook with an int", "Swift": "swift: hook with an Int", "Java": "java: hook with a string of 16 characters"}
@@ -162,13 +126,6 @@ DECODING: dict[str, Rows] = {
         "Swift: an `Int`": "swift: hook with an Int",
         "Swift: a `String` of 16 characters": SHORT_TEXTS[3],
     },
-    "Complex object": {
-        "Native: a `struct sockaddr *` with an IPv4 address": "native: hook with an IPv4 address",
-        "Java: an `Intent` without extras": "java: hook with an Intent without extras",
-        "Java: a `KeyGenParameterSpec`, through its getters": "java: hook with a KeyGenParameterSpec",
-        "Objective-C: an `NSURLRequest`, by its `-description`": "objc: hook with an NSURLRequest",
-        "Swift: a struct of 4 `Int`": "swift: hook with a struct of 4 Ints",
-    },
     "Text of 10 / 100 / 1,000 characters": {
         "Native: a `char *`": sizes("native: hook with a string of {} bytes", 10, 100, 1000),
         "Java: a `String`": sizes("java: hook with a string of {} characters", 10, 100, 1000),
@@ -197,13 +154,6 @@ DECODING: dict[str, Rows] = {
             "swift: a [[String]] of 10 elements per level",
             "swift: a [[[String]]] of 10 elements per level",
         ),
-    },
-    "`decoder`": {
-        "Native: `bitmask` of 4 flags": "native: hook with a bitmask of 4 flags",
-        "Native: `hex` of 1,000 bytes": "native: hook with 1000 bytes as hex",
-        "Native: `fd` of a socket": "native: hook with the fd of a socket",
-        "Native: `base64` of 1,000 characters": "native: hook with Base64 of 1000 characters",
-        "Java: `getters` of a `Currency`": "java: hook with the getters of a Currency",
     },
 }
 STACK_TRACES: Rows = {
@@ -251,4 +201,4 @@ def cases_of(*tables: Rows) -> list[str]:
 
 
 # The cases of `benchmark.py hooks` and `benchmark.py install` that the page shows.
-DOCUMENTED = {*cases_of(*END_TO_END.values(), *RESOLVE.values(), *FILTERS.values(), *DECODING.values(), STACK_TRACES), *UNHOOKED, *(str(case) for rows in INSTALLATION.values() for case, _ in rows.values())}
+DOCUMENTED = {*cases_of(*END_TO_END.values(), *RESOLVE.values(), *FILTERS.values(), *DECODING.values(), STACK_TRACES), *UNHOOKED}

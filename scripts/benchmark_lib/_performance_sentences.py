@@ -7,20 +7,15 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from benchmark_lib._performance_rows import DECODING, JAVA_LISTS, SHORT_TEXTS, STACK_TRACES, UNHOOKED
-from benchmark_lib.load import rate
+from benchmark_lib._performance_rows import JAVA_LISTS, SHORT_TEXTS, UNHOOKED
 
 # By device ID, case and measurement.
 Data = dict[str, dict[str, dict[str, Any]]]
 
 HOOKED = {"native": ("function", "10 libraries"), "java": ("method", "100 classes"), "objc": ("method", "100 classes"), "swift": ("method", "100 types")}
-FIRST_METHODS = ("java: 1 method", "objc: 1 method", "swift: 1 method")
-FIVE_FRAMES = tuple(cases[0] for label, cases in STACK_TRACES.items() if "main thread" not in label)
 FAST_KINDS = ("native", "objc", "swift")
-ONE_HOOK = ("1 Java method", "1 Objective-C method", "1 Swift method (preview)")
 MANY_ANDROID_HOOKS = "`javax.crypto.*`, `EVP_*`"
 MANY_IOS_HOOKS = "`-*` of `NSURL`, `CC*`"
-WITHOUT_FROOKY = "Without frooky"
 
 
 @dataclass
@@ -60,13 +55,11 @@ def ms_per_further_hook(install: Data, *kinds: str, key: str = "totalNs") -> lis
     return differences(install, pairs, key, 99e6)
 
 
-def sentences(data: dict[str, Data], android: set[str], ios: set[str], simulators: set[str]) -> list[Sentence]:
-    hooks, load, install, startup, stress, starts, host = (data[kind] for kind in ("hooks", "load", "install", "startup", "stress", "stress-startup", "host"))
+def sentences(data: dict[str, Data], android: set[str], ios: set[str]) -> list[Sentence]:
+    hooks, startup, stress, host = (data[kind] for kind in ("hooks", "startup", "stress", "host"))
 
     def on(devices: Iterable[str], cases: Data) -> Data:
         return {device_id: cases[device_id] for device_id in devices if device_id in cases}
-
-    with_hooks = [(name, WITHOUT_FROOKY) for cases in startup.values() for name in cases if "hooks" in cases[name]]
 
     def times_as_long() -> str:
         """A call of the function with a simple native hook, compared with one without a hook."""
@@ -85,68 +78,7 @@ def sentences(data: dict[str, Data], android: set[str], ios: set[str], simulator
         short = {name: result["eventsPerSecond"][0] for name, result in host["host"].items()}
         return [rounded(short["default"] / 1e6), *(rounded(short[f"`{option}`"]) for option in ("--minimal", "--format json", "--print-events"))]
 
-    def rates(name: str, amount: str) -> list[float]:
-        return [rate(cases[name], amount) for cases in load.values() if "runs" in cases.get(name, {})]
-
     return [
-        Sentence(
-            "| {} µs with a native hook that only records the call. With two arguments and the return value, {} µs in a native hook and {} µs in a Java hook. With all features, {} µs and {} µs",
-            ("hooks",),
-            lambda: [span(medians(hooks, [f"{kind} end to end: {step}"], "stackedNs", 1e3)) for kind, step in (("native", "simple hook"), ("native", "return value"), ("java", "return value"), ("native", "set"), ("java", "set"))],
-        ),
-        Sentence(
-            "| {} ms for one native function, {} s for the first Java, Objective-C or Swift method. Each further one takes {} ms, in Swift {} ms",
-            ("install",),
-            lambda: [
-                span(medians(install, ["native: 1 function"], "totalNs", 1e6)),
-                span(medians(install, FIRST_METHODS, "totalNs", 1e9)),
-                span(ms_per_further_hook(install, "native", "java", "objc")),
-                span(ms_per_further_hook(install, "swift")),
-            ],
-        ),
-        Sentence(
-            "| {} µs with a `callerFilter`, {} µs with an `argFilter`. Java hooks: {} µs with an `argFilter`",
-            ("hooks",),
-            lambda: [span(medians(hooks, [f"{kind}: {name} drops" for kind in kinds], "wallNs", 1e3)) for name, kinds in (("callerFilter", FAST_KINDS), ("argFilter", FAST_KINDS), ("argFilter", ("java",)))],
-        ),
-        Sentence(
-            "| {} µs for a native integer, {} µs for a short text, {} ms for a Java list with 100 texts",
-            ("hooks",),
-            lambda: [
-                span(medians(hooks, [str(DECODING["Simple value"]["Native: an `int`"])], "decodingNs", 1e3)),
-                span(medians(hooks, SHORT_TEXTS, "decodingNs", 1e3)),
-                span(medians(hooks, JAVA_LISTS[-1:], "decodingNs", 1e6)),
-            ],
-        ),
-        Sentence("| {} µs with 5 frames", ("hooks",), lambda: [span(medians(hooks, FIVE_FRAMES, "stackTraceNs", 1e3))]),
-        Sentence(
-            "| {} events per second, or {} MB per second with long texts",
-            ("load",),
-            lambda: [
-                span(rates("native: hook with an int, 1 thread", "events")),
-                span(value / 1e6 for value in rates("native: hook with a string of 1000 bytes, 1 thread", "bytes")),
-            ],
-        ),
-        Sentence(
-            "| {} s after you run `frooky` with one hook, {} s with several hundred",
-            ("startup",),
-            lambda: [span(medians(startup, ONE_HOOK, "attachReadyMs", 1e3)), span(medians(startup, (MANY_ANDROID_HOOKS, MANY_IOS_HOOKS), "attachReadyMs", 1e3))],
-        ),
-        Sentence(
-            "| {} s with one hook, {} s with more than 500",
-            ("startup",),
-            lambda: [span(differences(startup, [(name, WITHOUT_FROOKY)], "firstScreenMs", 1e3)) for name in (ONE_HOOK[0], MANY_ANDROID_HOOKS)],
-        ),
-        Sentence(
-            "| {} MB more in an Android app, {} MB on the iPhone, {} MB in the Simulator",
-            ("startup",),
-            lambda: [span(map(round, differences(on(devices, startup), with_hooks, "memoryMb")), 4) for devices in (android, ios - simulators, simulators)],
-        ),
-        Sentence(
-            "| The app survived {} of {} load tests and {} of {} repeated starts",
-            ("stress", "stress-startup"),
-            lambda: [str(sum(values(stress, "passed"))), str(len(values(stress, "passed"))), str(sum(values(starts, "passed"))), str(sum(values(starts, "starts")))],
-        ),
         Sentence("| A function of 1 µs takes {} times as long with a simple native hook", ("hooks",), lambda: [times_as_long()]),
         Sentence(
             "| {} µs for a native hook that decodes two arguments and the return value, {} µs for such a Java hook",

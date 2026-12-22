@@ -3,8 +3,8 @@ import { JavaClassResolver } from "../src/android/java/hook/javaClassResolver";
 import { enumerateLoadedClassNames } from "../src/android/java/javaBridgeWorkarounds";
 import { androidPlatform } from "../src/android/platform";
 import { compileClassPattern } from "../src/shared/namePattern";
-import type { FindTypes, InstallCase, StepCase } from "./installHarness";
-import { callBefore, createInstallExports, functionCases } from "./installHarness";
+import type { FindTypes, InstallCase } from "./installHarness";
+import { createInstallExports, functionCases } from "./installHarness";
 import { ANDROID_FUNCTIONS, JAVA_CLASSES } from "./installTargets";
 
 const toStringOf = (count: number) => JAVA_CLASSES.slice(0, count).map((javaClass) => ({ javaClass, hooks: ["toString"] }));
@@ -40,34 +40,6 @@ const cases: InstallCase[] = [
   { name: "java: class pattern without a match", hookCollections: [{ javaClass: "com.example.**", hooks: ["*"] }], matchesNothing: true },
 ];
 
-const native: StepCase = {
-  setup: { module: "libz.so", hooks: ["crc32"] },
-  hooks: { module: "lib*.so", hooks: ["SSL_*"] },
-  watchLookup(onLookup) {
-    callBefore(ApiResolver.prototype, "enumerateMatches", onLookup);
-    callBefore(Module.prototype, "enumerateExports", onLookup);
-  },
-};
-
-const java: StepCase = {
-  setup: { javaClass: "java.net.URL", hooks: ["getHost"] },
-  hooks: { javaClass: "android.security.keystore.*", hooks: ["*"] },
-  watchLookup(onLookup, watch) {
-    const resolver = JavaClassResolver.prototype as unknown as { watchNewLoaders: () => void };
-    const { watchNewLoaders } = resolver;
-    let watching = false;
-    // Only once, when the first pattern is looked up.
-    resolver.watchNewLoaders = function () {
-      watching = true;
-      watch.during("setup", () => watchNewLoaders.call(this));
-      watching = false;
-    };
-    callBefore(resolver, "use", () => {
-      if (!watching) onLookup();
-    });
-  },
-};
-
 function findTypes(collection: Record<string, unknown>, matchesNothing: boolean): ReturnType<FindTypes> {
   let classes: ReturnType<FindTypes> = [];
   Java.vm.perform(() => {
@@ -77,4 +49,4 @@ function findTypes(collection: Record<string, unknown>, matchesNothing: boolean)
   return classes;
 }
 
-rpc.exports = createInstallExports(androidPlatform, cases, findTypes, { native, java });
+rpc.exports = createInstallExports(androidPlatform, cases, findTypes);

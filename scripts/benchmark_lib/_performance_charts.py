@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from benchmark_lib._performance_rows import END_TO_END, INSTALLATION, Rows
+from benchmark_lib._performance_rows import END_TO_END, Rows
 
 # Two devices next to each other. They are named like the columns of the tables.
 ANDROID = ("API 35 x86_64", "API 36 ARM64")
@@ -38,7 +38,7 @@ class Chart:
         return [label for label in self.rows if devices is not IOS or label not in NOT_ON_IOS]
 
 
-CHARTS = [*(Chart(title, rows, "ms") for title, rows in INSTALLATION.items()), *(Chart(title, rows, "µs") for title, rows in END_TO_END.items())]
+CHARTS = [Chart(title, rows, "µs") for title, rows in END_TO_END.items()]
 
 
 def bars(added: Iterable[float | None], scale: float) -> list[str]:

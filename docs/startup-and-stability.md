@@ -102,7 +102,7 @@ What a call costs, from the cheapest to the most expensive:
 6. A Java hook checks a `callerFilter`.
 7. A Java hook also records a stack trace.
 
-[Performance](./performance.md) has the measured time per call and the events per second, and [Additional Performance Measurements](./under-the-hood/performance.md) how long the app's threads wait, the startup, memory, and the devices.
+[Performance](./performance.md) has the measured time per call and the events per second, and [Additional Performance Measurements](./under-the-hood/performance.md) the installation of hooks, the startup, memory, and the devices.
 
 If the app gets slow, press `s` to see which hook records or filters the most calls, see [Hook Statistics](./cli.md#hook-statistics). [Tips for Optimal Performance](./performance.md#tips-for-optimal-performance) says what makes this hook faster, and how much each tip saves.
 

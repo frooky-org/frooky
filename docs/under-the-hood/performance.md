@@ -6,25 +6,19 @@ The small text below each table says what the values are: mostly the median of s
 
 <!-- TOC -->
 
-- [Results](#results)
 - [Hook Installation](#hook-installation)
-  - [Steps](#steps)
   - [Resolve](#resolve)
     - [Exact Names](#exact-names)
     - [Wildcards in Names](#wildcards-in-names)
-    - [Wildcards in Classes and Libraries](#wildcards-in-classes-and-libraries)
   - [Install](#install)
-  - [Waiting Threads](#waiting-threads)
 - [Hook Execution](#hook-execution)
   - [Filter](#filter)
     - [Caller Filter](#caller-filter)
     - [Argument Filter](#argument-filter)
   - [Decode](#decode)
     - [Simple Values](#simple-values)
-    - [Complex Objects](#complex-objects)
     - [Large Values](#large-values)
     - [Nested Values](#nested-values)
-    - [Decoder Options](#decoder-options)
   - [Stack Trace](#stack-trace)
 - [Start and Attach](#start-and-attach)
   - [Attach](#attach)
@@ -36,23 +30,6 @@ The small text below each table says what the values are: mostly the median of s
 
 <!-- /TOC -->
 
-## Results
-
-| Question                                                                   | Lowest and highest result of the six devices                                                                                                                                                      |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How long does a [hooked call](../performance.md#hook-execution) take?      | 5-7 µs with a native hook that only records the call. With two arguments and the return value, 13-21 µs in a native hook and 70-110 µs in a Java hook. With all features, 41-83 µs and 130-180 µs |
-| How long does the [installation of a hook](#hook-installation) take?       | 0.49-10 ms for one native function, 0.017-0.38 s for the first Java, Objective-C or Swift method. Each further one takes 0.094-2.8 ms, in Swift 26-39 ms                                          |
-| What does a call cost that a [filter](#filter) drops?                      | 0.18-2.5 µs with a `callerFilter`, 3.9-8.6 µs with an `argFilter`. Java hooks: 24-44 µs with an `argFilter`                                                                                       |
-| How long does it take to [decode](#decode) a value?                        | 0.49-0.75 µs for a native integer, 2.9-6.8 µs for a short text, 0.79-1.3 ms for a Java list with 100 texts                                                                                        |
-| How long does it take to record a [stack trace](#stack-trace)?             | 3.3-30 µs with 5 frames                                                                                                                                                                           |
-| How many [events](../performance.md#event-throughput) can frooky record?   | 55,000-96,000 events per second, or 16-28 MB per second with long texts, none dropped                                                                                                             |
-| How long until the [hooks are ready](#attach)?                             | 0.67-1.1 s after you run `frooky` with one hook, 0.71-1.2 s with several hundred                                                                                                                  |
-| How much later does an app show its [first screen](#start-an-android-app)? | 0.48-0.9 s with one hook, 0.73-1.1 s with more than 500                                                                                                                                           |
-| How much [memory](#memory) does it need?                                   | 28-41 MB more in an Android app, 71-83 MB on the iPhone, 49-116 MB in the Simulator                                                                                                               |
-| Is it [stable](#stability)?                                                | The app survived 98 of 98 load tests and 160 of 160 repeated starts                                                                                                                               |
-
-<sub>The times, the events per second and the memory are medians of several runs.</sub>
-
 ## Hook Installation
 
 This happens once per hook, when frooky starts or when a library loads:
@@ -63,82 +40,6 @@ flowchart LR
 ```
 
 The start of frooky and the connection aren't part of the times, and neither is the time in which a hook [waits](./README.md#hook-initialization) for a library, class or type.
-
-### Steps
-
-How long each step takes for many hooks that are declared with wildcards, in an app that was just started. The charts show four of the six devices, as the other two have similar times:
-
-- **`░` is the time of the steps before, and `█` is what a step adds.** The total is the sum of all added times.
-- **Set up once:** what only the first hook of a kind needs, e.g. to load the bridge to Java.
-- **Plan the decoding:** frooky chooses the [decoders](../decoders.md) of the arguments and the return value, and works out where each call passes them. In Swift hooks, frida-swift-bridge works out the registers while it installs the hook, so that time is in "install the hooks".
-- **Wildcards take the longest.** [Exact names](#exact-names) need less time, above all in native and Java hooks.
-
-Native hooks on all functions `SSL_*` in `lib*.so` on Android, and `CC*` in `lib*.dylib` on iOS:
-
-```text
-Install native hooks, █ ≈ 12.1 ms
-
-                       API 35 x86_64         added (ms) total (ms)   API 36 ARM64          added (ms) total (ms)
-set up once            █                                       6.9   █                                       9.7
-+ find the libraries   ░▏                          +2.5        9.4   ░▏                          +4.1       13.8
-+ find the functions   ░████                      +50.8       60.2   ░████                      +48.5       62.3
-+ plan the decoding    ░░░░░█                      +7.9       68.1   ░░░░░█                     +10.8       73.1
-+ install the hooks    ░░░░░░███████              +82.3      150.4   ░░░░░░███████████████     +181.2      254.3
-
-                       iPhone                added (ms) total (ms)   iOS Simulator         added (ms) total (ms)
-set up once            ▏                                       0.3   █                                      13.2
-+ find the libraries   ▏                           +3.7        4.0   ░▏                          +4.0       17.2
-+ find the functions   ▏                           +5.1        9.1   ░█                          +8.0       25.2
-+ plan the decoding    ▏                           +4.3       13.4   ░░▏                         +5.4       30.6
-+ install the hooks    ▏                           +5.1       18.5   ░░███                      +34.1       64.7
-```
-
-<sub>The added times are medians of 9 runs.</sub>
-
-Java hooks on all methods of the classes `android.security.keystore.*`. For a wildcard, frooky also searches the classes of the app that aren't loaded yet:
-
-```text
-Install Java hooks, █ ≈ 19.3 ms
-
-                      API 35 x86_64         added (ms) total (ms)   API 36 ARM64          added (ms) total (ms)
-set up once           ███                                    64.8   ██████                                112.8
-+ find the classes    ░░░████████               +157.4      222.2   ░░░░░░███████████         +211.5      324.3
-+ find the methods    ░░░░░░░░░░░█               +22.3      244.5   ░░░░░░░░░░░░░░░░░██        +32.7      357.0
-+ plan the decoding   ░░░░░░░░░░░░▏               +4.3      248.8   ░░░░░░░░░░░░░░░░░░░▏        +6.3      363.3
-+ install the hooks   ░░░░░░░░░░░░██             +29.7      278.5   ░░░░░░░░░░░░░░░░░░░██      +42.2      405.5
-```
-
-<sub>The added times are medians of 9 runs.</sub>
-
-Objective-C hooks on the methods `-init*` of the classes `NSURL*`:
-
-```text
-Install Objective-C hooks, █ ≈ 12.2 ms
-
-                      iPhone                added (ms) total (ms)   iOS Simulator         added (ms) total (ms)
-set up once           ▏                                       0.3   █                                      13.2
-+ find the classes    ██████████                +124.8      125.1   ░███████████████          +184.5      197.7
-+ find the methods    ░░░░░░░░░░█                +14.9      140.0   ░░░░░░░░░░░░░░░░██         +20.6      218.3
-+ plan the decoding   ░░░░░░░░░░░█                +7.6      147.6   ░░░░░░░░░░░░░░░░░░█         +9.9      228.2
-+ install the hooks   ░░░░░░░░░░░░█               +6.8      154.4   ░░░░░░░░░░░░░░░░░░░██      +27.8      256.0
-```
-
-<sub>The added times are medians of 9 runs.</sub>
-
-Swift hooks on all methods of the types `Foundation.IntegerFormatStyle*`:
-
-```text
-Install Swift hooks (preview), █ ≈ 22.7 ms
-
-                      iPhone                added (ms) total (ms)   iOS Simulator         added (ms) total (ms)
-set up once           ▏                                       0.3   █                                      13.1
-+ find the types      ██                         +50.7       51.0   ░██                        +56.5       69.6
-+ find the methods    ░░████                     +88.5      139.5   ░░░█████████              +200.8      270.4
-+ plan the decoding   ░░░░░░▏                     +0.6      140.1   ░░░░░░░░░░░░▏               +0.9      271.3
-+ install the hooks   ░░░░░░███████             +156.0      296.1   ░░░░░░░░░░░░█████████     +201.1      472.4
-```
-
-<sub>The added times are medians of 9 runs.</sub>
 
 ### Resolve
 
@@ -179,32 +80,6 @@ How long it takes to resolve a wildcard in one class or library. frooky compares
 
 <sub>The values are medians of 7 runs. `-` means that the case doesn't exist on this platform.</sub>
 
-#### Wildcards in Classes and Libraries
-
-How long it takes to resolve a wildcard for several classes, types or libraries. frooky compares it with the names of all of them, then looks for the method or function in each one that matches:
-
-- **The rows say what it searches:** how many classes, types or libraries match, and how many methods or functions they have together if that name is a wildcard too.
-- **"No match"** is only the first step, and says how many names there are in total.
-
-| Wildcard in the library, class or type                                         | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
-| ------------------------------------------------------------------------------ | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
-| Native: no match, 353-1,438 libraries                                          |                0.9 |                0.8 |               1.1 |               1.2 |         0.7 |                2.0 |
-| Native: 1 function in `lib*.so`, 242-248 libraries                             |                4.9 |                4.6 |               7.2 |               7.4 |           - |                  - |
-| Native: `SSL_*` in `lib*.so`, 242-248 libraries with 82,962-87,571 functions   |               46.0 |               44.9 |              46.2 |              47.0 |           - |                  - |
-| Native: 1 function in `lib*.dylib`, 184-245 libraries                          |                  - |                  - |                 - |                 - |         5.2 |                7.2 |
-| Java: no match, 45,779-48,056 classes                                          |              177.3 |              175.9 |             303.4 |             306.7 |           - |                  - |
-| Java: 1 method in `java.security.*`, 76-77 classes                             |              201.6 |              188.9 |             325.4 |             328.9 |           - |                  - |
-| Java: `*` in `android.security.keystore.*`, 35-36 classes with 259-270 methods |              218.0 |              220.7 |             363.7 |             367.5 |           - |                  - |
-| Objective-C: no match, 99,531-108,931 classes                                  |                  - |                  - |                 - |                 - |        95.3 |              127.6 |
-| Objective-C: 1 method in `NSURL*`, 52 classes                                  |                  - |                  - |                 - |                 - |       100.6 |              132.5 |
-| Objective-C: `-init*` in `NSURL*`, 52 classes with 3,054-3,065 methods         |                  - |                  - |                 - |                 - |       112.3 |              147.9 |
-| Objective-C: 1 method of `NSData` with `includeSubclasses`, 49 classes         |                  - |                  - |                 - |                 - |        95.5 |               15.7 |
-| Swift: no match, 50,997-57,969 types                                           |                  - |                  - |                 - |                 - |        48.4 |               54.0 |
-| Swift: 1 method in `Foundation.URL*`, 30 types                                 |                  - |                  - |                 - |                 - |       245.4 |              606.1 |
-| Swift: `*` in `Foundation.URL*`, 30 types with 160-178 methods                 |                  - |                  - |                 - |                 - |       272.7 |              604.2 |
-
-<sub>The values are medians of 7 runs. `-` means that the case doesn't exist on this platform.</sub>
-
 ### Install
 
 How long it takes to choose the decoders and to install the hook, until the function or method calls it. Together with [Resolve](#resolve), this is the time of the complete installation.
@@ -225,19 +100,6 @@ The time depends mostly on the kind of hook, not on the function or method. The 
 <sub>The values are medians of 7 runs. `-` means that the case doesn't exist on this platform.</sub>
 
 Each further hook is the average of 99 hooks with exact names.
-
-### Waiting Threads
-
-While frooky resolves and installs hooks, a thread that calls a hook can wait once. This is the longest wait in all cases of this chapter:
-
-| Longest wait          | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
-| --------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
-| Native hooks          |                128 |                138 |               195 |               212 |          11 |                 57 |
-| Java hooks            |                 48 |                 35 |                65 |                58 |           - |                  - |
-| Objective-C hooks     |                  - |                  - |                 - |                 - |         100 |                198 |
-| Swift hooks (preview) |                  - |                  - |                 - |                 - |         139 |                262 |
-
-<sub>The values are the longest single wait in all 7 runs, not medians. `-` means that the case doesn't exist on this platform.</sub>
 
 ## Hook Execution
 
@@ -324,20 +186,6 @@ Numbers and short texts. The Java texts on this page are passed as an `Object`: 
 
 <sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
 
-#### Complex Objects
-
-frooky reads several fields of one object, or calls its methods:
-
-| Complex object                                        | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
-| ----------------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
-| Native: a `struct sockaddr *` with an IPv4 address    |                3.3 |                3.2 |               5.6 |               5.7 |         3.2 |                4.3 |
-| Java: an `Intent` without extras                      |               44.3 |               48.2 |              69.0 |              73.2 |           - |                  - |
-| Java: a `KeyGenParameterSpec`, through its getters    |              367.0 |              354.7 |             430.9 |             443.1 |           - |                  - |
-| Objective-C: an `NSURLRequest`, by its `-description` |                  - |                  - |                 - |                 - |         4.6 |                6.1 |
-| Swift: a struct of 4 `Int`                            |                  - |                  - |                 - |                 - |         9.8 |               11.6 |
-
-<sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
-
 #### Large Values
 
 How the time grows with the size, for texts and for lists. The largest values here are as large as the default [limits](../decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values): 1,000 characters and 100 elements.
@@ -371,20 +219,6 @@ Lists in lists. With 10 elements per level, 1 / 2 / 3 levels hold 10 / 100 / 1,0
 | Objective-C: `NSArray`, 10 elements per level, 1 / 2 / 3 levels |                  - |                  - |                  - |                  - | 32 / 324 / 3358 |    43 / 439 / 4408 |
 | Objective-C: `NSArray`, 1 element per level, 1 / 5 / 10 levels  |                  - |                  - |                  - |                  - |  6 /  16 /   30 |     7 /  21 /   39 |
 | Swift: `[String]`, 10 elements per level, 1 / 2 / 3 levels      |                  - |                  - |                  - |                  - | 15 / 188 / 1689 |    19 / 230 / 2306 |
-
-<sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
-
-#### Decoder Options
-
-[Decoders](../decoders.md#built-in-decoders) that a hook file selects with `decoder`:
-
-| `decoder`                            | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
-| ------------------------------------ | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
-| Native: `bitmask` of 4 flags         |                4.1 |                4.0 |               6.7 |               6.9 |         5.0 |               11.0 |
-| Native: `hex` of 1,000 bytes         |                3.2 |                3.2 |               4.2 |               4.2 |         2.8 |                3.7 |
-| Native: `fd` of a socket             |               15.0 |               14.1 |              23.4 |              23.6 |        10.4 |               13.9 |
-| Native: `base64` of 1,000 characters |               84.7 |               84.6 |              96.6 |              97.2 |        70.3 |              101.1 |
-| Java: `getters` of a `Currency`      |               43.8 |               37.9 |              64.4 |              54.8 |           - |                  - |
 
 <sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
 

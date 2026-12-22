@@ -18,7 +18,7 @@ What each benchmark measures, and how `benchmark.py tables` fills the pages, is 
 
 ```bash
 uv run scripts/benchmark.py hooks -a    # time per hooked call for each hook kind and setting (-d <id>, -k <text>)
-uv run scripts/benchmark.py install -a  # time to search and install hooks, for each hook kind and pattern (-d <id>, -k <text>; -k "in steps": each step)
+uv run scripts/benchmark.py install -a  # time to search and install hooks, for each hook kind and pattern (-d <id>, -k <text>)
 uv run scripts/benchmark.py load -a     # events and MB per second in the output file and dropped events under load (-d <id>, -k <text>, --host-only)
 uv run scripts/benchmark.py load --stress -a   # only check that the app survives and no event is lost
 uv run scripts/benchmark.py startup -a  # time until the hooks are ready and until an Android app shows its first screen, and the app's memory (-d <id>, -n <starts>)

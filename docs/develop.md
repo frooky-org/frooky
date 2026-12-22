@@ -160,7 +160,7 @@ All in `scripts/`, run with `uv run scripts/<name>`. `--help` shows all options.
 | `target_apps.py`           | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. Also runs on macOS without `.venv`                                                                                                        | `build -p ios --sdk device --gum-graft`              |
 | `devices.py`               | Lists devices, prepares Android devices (root, SELinux permissive, and the matching `frida-server`, checked against GitHub's SHA-256), installs, deletes and restarts target apps, runs agent and integration tests | `test-integration -d emulator-5554 -k early_hooking` |
 | `benchmark.py hooks`       | Time per hooked call, see [Benchmarks](#benchmarks)                                                                                                                                                                 | `-d emulator-5554 -k callerFilter`                   |
-| `benchmark.py install`     | Time to search and install hooks, also for each step                                                                                                                                                                | `-a`                                                 |
+| `benchmark.py install`     | Time to search and install hooks                                                                                                                                                                                    | `-a`                                                 |
 | `benchmark.py load`        | Events per second and dropped events under load; `--stress` for stability                                                                                                                                           | `--stress -a`                                        |
 | `benchmark.py startup`     | Time to start or attach to an app with frooky, and its memory                                                                                                                                                       | `-d emulator-5554 -n 3`                              |
 | `benchmark.py stress`      | Starts an Android app 20 times with and without `installEarly`                                                                                                                                                      | `-d emulator-5554 -n 5`                              |
@@ -191,12 +191,12 @@ a16-arm64: { adb: 192.0.2.20, serial: emulator-5554 } # an adb server, port 5037
 
 Run a benchmark before and after a change to the code it measures, with nothing else running on the machine or the device. Compare only the times of one device.
 
-| Command                | Measures                                                                                                                                                     | Run it after a change to                           |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| `benchmark.py hooks`   | Median time per hooked call, and of the first call on a new thread, per hook kind and setting                                                                | Code that runs on every hooked call                |
-| `benchmark.py install` | Time until all hooks are installed, and the longest time another thread waits for the JavaScript lock. `-k "in steps"` measures each step of an installation | How hooks are searched or installed                |
-| `benchmark.py startup` | Time until the hooks are ready and until an Android app shows its first screen, and the app's memory                                                         | How the agent loads and starts                     |
-| `benchmark.py load`    | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop                                                           | The event queue, the events' text, the output file |
+| Command                | Measures                                                                                               | Run it after a change to                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `benchmark.py hooks`   | Median time per hooked call, and of the first call on a new thread, per hook kind and setting          | Code that runs on every hooked call                |
+| `benchmark.py install` | Time until all hooks are installed, and the longest time another thread waits for the JavaScript lock. | How hooks are searched or installed                |
+| `benchmark.py startup` | Time until the hooks are ready and until an Android app shows its first screen, and the app's memory   | How the agent loads and starts                     |
+| `benchmark.py load`    | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop     | The event queue, the events' text, the output file |
 
 Each prints Markdown tables, and `-o <file>` writes every measurement as JSON. Show results in the style of the `write-messages` skill.
 
@@ -206,7 +206,7 @@ To update [Performance](./performance.md) and [Additional Performance Measuremen
 uv run scripts/benchmark.py tables --measure results
 ```
 
-- **What it writes:** the numbers in the tables, the charts, the number of runs below them, the numbers in the overview and in the text, the versions, and the systems of the devices. Those that need all devices, e.g. the overview, come last.
+- **What it writes:** the numbers in the tables, the charts, the number of runs below them, the numbers in the text, the versions, and the systems of the devices. A sentence that needs all devices comes last.
 - **What it keeps:** everything else, also the numbers of a device that wasn't measured. A failed case shows `…`.
 - **The page comes first:** to add, rename or remove a row, change the page, then `scripts/benchmark_lib/_performance_rows.py`, and `scripts/benchmark_lib/_performance_sentences.py` for a sentence with numbers. If the two don't fit together, the script says so and leaves the page as it is.
 - **To check by hand:** text that explains or compares numbers, and the devices and machines in the test environment.

@@ -20,7 +20,7 @@ from typing import Any
 from device_lib._device import AGENT_DIR, ROOT
 
 from benchmark_lib._performance_charts import CHARTS, Chart, draw_chart, read_totals
-from benchmark_lib._performance_rows import ANDROID_START, ATTACH, BANDWIDTH, DECODING, END_TO_END, FILTERS, INSTALL, INSTALLATION, IOS_MEMORY, RESOLVE, STABILITY, STACK_TRACES, WAIT, Rows
+from benchmark_lib._performance_rows import ANDROID_START, ATTACH, BANDWIDTH, DECODING, END_TO_END, FILTERS, INSTALL, IOS_MEMORY, RESOLVE, STABILITY, STACK_TRACES, Rows
 from benchmark_lib._performance_sentences import HOOKED, Data, Sentence, ms_per_further_hook, sentences
 from benchmark_lib.hooks import problem_of
 from benchmark_lib.load import rate, stress_failure
@@ -68,7 +68,7 @@ def kind_of(report: dict[str, Any]) -> str:
     if "environment" in report:
         return "hooks"
     keys = {key for result in report["results"] for key in result}
-    for key, kind in (("installNs", "install"), ("stepsNs", "install"), ("runs", "load"), ("callsAfterwards", "stress"), ("attachReadyMs", "startup"), ("starts", "stress-startup"), ("eventsPerSecond", "host")):
+    for key, kind in (("installNs", "install"), ("runs", "load"), ("callsAfterwards", "stress"), ("attachReadyMs", "startup"), ("starts", "stress-startup"), ("eventsPerSecond", "host")):
         if key in keys:
             return kind
     raise PageError(f"unknown results of {report['device']}")
@@ -121,7 +121,7 @@ def device_of(title: str, environment: dict[str, Any]) -> Device:
 
 
 def installs_per_hook(install: Data) -> Data:
-    """The cases of the tables INSTALL and WAIT, which put several cases of `benchmark.py install` together."""
+    """The cases of the table INSTALL, which put several cases of `benchmark.py install` together."""
     combined: Data = defaultdict(dict)
     for device_id, cases in install.items():
         for kind, (hooked, _) in HOOKED.items():
@@ -129,8 +129,6 @@ def installs_per_hook(install: Data) -> Data:
             if further := ms_per_further_hook({device_id: cases}, kind, key="installNs"):
                 combined[device_id][f"{kind}: first hook"] = {"ms": statistics.median(first["installNs"]) / 1e6, "runs": len(first["installNs"])}
                 combined[device_id][f"{kind}: further hook"] = {"ms": further[0], "runs": len(first["installNs"])}
-            if waits := [result["longestWaitNs"] for name, result in cases.items() if name.startswith(f"{kind}:") and "longestWaitNs" in result]:
-                combined[device_id][f"{kind}: longest wait"] = {"ms": max(map(max, waits)) / 1e6, "runs": len(waits[0])}
     return combined
 
 
@@ -200,7 +198,6 @@ def page_tables(data: dict[str, Data]) -> list[Table]:
     return [
         *(Table(title, rows, install, resolve_ms, 1, lambda result: len(result["totalNs"])) for title, rows in RESOLVE.items()),
         Table("Install the hook", INSTALL, per_hook, lambda result: [result["ms"]], 2, lambda result: result["runs"]),
-        Table("Longest wait", WAIT, per_hook, lambda result: [result["ms"]], 0, lambda result: result["runs"]),
         *(Table(title, rows, hooks, series_us, 1, lambda result: len(result["seriesNs"]["1"])) for title, rows in FILTERS.items()),
         *(median_table(title, rows, hooks, "decodingNs", 1e3, DECODING_DECIMALS.get(title, 1)) for title, rows in DECODING.items()),
         median_table("Stack trace with 5 / 16 frames", STACK_TRACES, hooks, "stackTraceNs", 1e3, 1),
@@ -284,14 +281,6 @@ def fill_table(text: str, table: Table, devices: dict[str, Device]) -> str:
     return "\n".join(lines)
 
 
-def time_of_row(result: dict[str, Any], step: str) -> tuple[float, int]:
-    """The time up to a row in the unit of its chart, and in how many runs it was measured."""
-    if not step:
-        return result["stackedNs"][0] / 1e3, len(result["wallNs"])
-    steps = list(result["stepsNs"])
-    return sum(statistics.median(result["stepsNs"][name]) for name in steps[: steps.index(step) + 1]) / 1e6, len(result["stepsNs"][step])
-
-
 def fill_chart(text: str, chart: Chart, data: Data, devices: dict[str, Device]) -> str:
     """Draws a chart again with the times of the measured devices. The others keep those that the chart shows."""
     lines = text.split("\n")
@@ -307,15 +296,14 @@ def fill_chart(text: str, chart: Chart, data: Data, devices: dict[str, Device]) 
                 continue
             totals[column] = {}
             for label in chart.labels_of(group):
-                source = chart.rows[label]
-                case, step = (source, "") if isinstance(source, str) else source
+                case = str(chart.rows[label])
                 result = cases.get(case, {})
                 if problem := problem_of(result) if result else "not measured":
                     print(f"No number for '{case}' on {device_id}: {problem}", file=sys.stderr)
                     totals[column][label] = None
                     continue
-                totals[column][label], count = time_of_row(result, step)
-                runs.add(count)
+                totals[column][label] = result["stackedNs"][0] / 1e3
+                runs.add(len(result["wallNs"]))
     if runs:
         lines[end + 2] = with_runs(lines[end + 2], runs)
     lines[start:end] = draw_chart(chart, totals)
@@ -329,7 +317,6 @@ def expected_columns(kind: str, columns: set[str]) -> set[str]:
 def page_sentences(data: dict[str, Data], devices: dict[str, Device], columns: set[str]) -> list[Sentence]:
     """The sentences whose benchmarks have results of all devices of the page."""
     android = {device_id for device_id, device in devices.items() if device.android}
-    simulators = {device_id for device_id, device in devices.items() if device.column == "iOS Simulator"}
     measured = next((device.environment for device in devices.values() if "date" in device.environment), {})
     versions = [
         Sentence("measured on Android and iOS in {}.", ("hooks",), lambda: [f"{date.fromisoformat(measured['date']):%B %Y}"]),
@@ -341,7 +328,7 @@ def page_sentences(data: dict[str, Data], devices: dict[str, Device], columns: s
             return bool(data[kind])
         return expected_columns(kind, columns) <= {devices[device_id].column for device_id in data[kind]}
 
-    return [sentence for sentence in versions + sentences(data, android, set(devices) - android, simulators) if all(map(is_complete, sentence.needs))]
+    return [sentence for sentence in versions + sentences(data, android, set(devices) - android) if all(map(is_complete, sentence.needs))]
 
 
 def replace_numbers(text: str, sentence: Sentence) -> str:
@@ -386,8 +373,8 @@ def fill_page(text: str, data: dict[str, Data], devices: dict[str, Device]) -> s
         if table.data:
             text = fill_table(text, table, devices)
     for chart in CHARTS:
-        if times := data["install" if chart.title in INSTALLATION else "hooks"]:
-            text = fill_chart(text, chart, times, devices)
+        if data["hooks"]:
+            text = fill_chart(text, chart, data["hooks"], devices)
     for sentence in page_sentences(data, devices, columns):
         text = replace_numbers(text, sentence)
     return replace_environment(text, devices)
