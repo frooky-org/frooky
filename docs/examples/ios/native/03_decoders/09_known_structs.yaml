@@ -1,0 +1,46 @@
+metadata:
+  name: "Decoders (iOS, Native): Known Structs"
+  description: |
+    frooky knows common structs of the C library, e.g. `struct utsname`, `struct timeval` and `struct stat`, with
+    their layout on iOS. A pointer to one of them needs no entry in `types`, and known functions use them too.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/09_known_structs.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/09_known_structs.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-native.md#known-structs
+
+hookCollections:
+  - module: libsystem_*.dylib
+    settings:
+      callerFilter: { startsWith: MASTestApp }
+    hooks:
+      # int uname(struct utsname *name): a known function, so it needs no `params`
+      # Docs: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/uname.3.html
+      - uname
+
+      # int gettimeofday(struct timeval *tp, void *tzp)
+      # Docs: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/gettimeofday.2.html
+      - symbol: gettimeofday
+        params:
+          - [struct timeval *, tp, { direction: out }]
+
+      # int stat(const char *path, struct stat *buf)
+      # Docs: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/stat.2.html
+      - symbol: stat
+        params:
+          - ["const char *", path]
+          - [struct stat *, buf, { direction: out }]
+        returns: int
+
+# Expected events:
+#   uname:        argsOut [{type: "struct utsname *", name: buf, value: {sysname: "Darwin", nodename: "...", release: "...",
+#                 version: "Darwin Kernel Version ...", machine: "..."}}], returnValue {type: int, value: 0, errno: null}
+#   gettimeofday: argsOut [{type: "struct timeval *", name: tp, value: {tv_sec: "...", tv_usec: ...}}]
+#   stat:         argsIn [{type: "const char *", name: path, value: "/dev/null"}],
+#                 argsOut [{type: "struct stat *", name: buf, value: {st_dev: ..., st_ino: "...", st_mode: 8630, st_nlink: 1, st_uid: 0,
+#                 st_gid: 0, st_rdev: ..., st_size: "0", st_blksize: ..., st_blocks: "0", st_flags: 0, st_atimespec: {tv_sec: "...",
+#                 tv_nsec: "..."}, st_mtimespec: {...}, st_ctimespec: {...}, st_birthtimespec: {...}}}], returnValue {type: int, value: 0}
+#   The name of the device, the kernel version, the times and the numbers of the device and the inode differ.

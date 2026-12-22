@@ -114,7 +114,7 @@ enum MastgDirection: String {
     static func named(_ name: String) -> MastgDirection { MastgDirection(rawValue: name) ?? .north }
 }
 
-// Calls of Foundation, LocalAuthentication and CommonCrypto APIs, for the API examples in docs/examples/ios
+// Calls of Foundation, LocalAuthentication, CommonCrypto and C library APIs, for the API examples in docs/examples/ios
 enum MastgSystemApis {
     static func run() -> [String] {
         var results: [String] = []
@@ -148,6 +148,20 @@ enum MastgSystemApis {
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         CC_SHA256(input, CC_LONG(input.count), &digest)
         results.append(digest.prefix(4).map { String(format: "%02x", $0) }.joined())
+
+        // uname, gettimeofday and stat of the C library, which fill structs that frooky knows
+        var system = utsname()
+        uname(&system)
+        var now = timeval()
+        gettimeofday(&now, nil)
+        var status = stat()
+        stat("/dev/null", &status)
+        results.append(String(status.st_mode & S_IFMT == S_IFCHR))
+
+        // mach_timebase_info of libsystem_kernel.dylib, which fills a struct that a hook file has to define
+        var timebase = mach_timebase_info_data_t()
+        mach_timebase_info(&timebase)
+        results.append("\(timebase.numer)/\(timebase.denom)")
 
         return results
     }

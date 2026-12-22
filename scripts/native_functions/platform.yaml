@@ -55,7 +55,8 @@ downloads:
 libraries:
   C library:
     modules: { android: [libc.so], ios: ["libsystem_*.dylib", libSystem.B.dylib] }
-    headers: [fcntl.h, unistd.h, stdio.h, stdlib.h, dirent.h, netdb.h, signal.h, sys/mman.h, sys/socket.h, sys/stat.h, arpa/inet.h]
+    headers:
+      [fcntl.h, unistd.h, stdio.h, stdlib.h, dirent.h, netdb.h, signal.h, sys/mman.h, sys/socket.h, sys/stat.h, arpa/inet.h, time.h, poll.h, pwd.h, grp.h, ifaddrs.h, sys/time.h, sys/uio.h, sys/utsname.h, sys/resource.h, sys/statvfs.h]
     functions:
       # Files
       open: { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd, errno: true } }
@@ -146,6 +147,29 @@ libraries:
       getaddrinfo: { params: [node, service, hints, [res, { direction: out }]], returns: {} }
       gethostbyname: { params: [name], returns: {} }
       inet_pton: { params: [[family, { decoder: socketDomain }], src, dst], returns: {} }
+      sendmsg: { params: [[fd, { decoder: fd }], msg, flags], returns: { errno: true } }
+      recvmsg: { params: [[fd, { decoder: fd }], [msg, { direction: out }], flags], returns: { errno: true } }
+      writev: { params: [[fd, { decoder: fd }], [iov, { slice: { length: iovcnt } }], iovcnt], returns: { errno: true } }
+      readv: { params: [[fd, { decoder: fd }], [iov, { direction: out, slice: { length: iovcnt } }], iovcnt], returns: { errno: true } }
+      poll: { params: [[fds, { direction: inout, slice: { length: nfds } }], nfds, timeout], returns: { errno: true } }
+      getifaddrs: { params: [[ifap, { direction: out }]], returns: { errno: true } }
+      # Directories and file systems (opendir is with the files)
+      readdir: { params: [dirp], returns: {} }
+      statvfs: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
+      # Time
+      gettimeofday: { params: [[tv, { direction: out }], tz], returns: {} }
+      clock_gettime: { params: [clock, [tp, { direction: out }]], returns: { errno: true } }
+      nanosleep: { params: [req, rem], returns: { errno: true } }
+      localtime: { params: [timep], returns: {} }
+      gmtime: { params: [timep], returns: {} }
+      # System and users
+      uname: { params: [[buf, { direction: out }]], returns: { errno: true } }
+      getpwuid: { params: [uid], returns: {} }
+      getpwnam: { params: [name], returns: {} }
+      getgrgid: { params: [gid], returns: {} }
+      getrlimit: { params: [resource, [rlim, { direction: out }]], returns: { errno: true } }
+      setrlimit: { params: [resource, rlim], returns: { errno: true } }
+      getrusage: { params: [who, [usage, { direction: out }]], returns: { errno: true } }
       # Processes, memory and environment
       execve:
         {
@@ -172,8 +196,11 @@ libraries:
       munmap: { params: [addr, length], returns: { errno: true } }
       mprotect: { params: [addr, length, [prot, { decoder: mmapProt }]], returns: { errno: true } }
     android:
-      headers: [sys/prctl.h, sys/ptrace.h, sys/syscall.h, sys/system_properties.h]
+      headers: [sys/prctl.h, sys/ptrace.h, sys/syscall.h, sys/system_properties.h, sys/vfs.h, sys/sysinfo.h]
       functions:
+        statfs: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
+        fstatfs: { params: [[fd, { decoder: fd }], [buf, { direction: out }]], returns: { errno: true } }
+        sysinfo: { params: [[info, { direction: out }]], returns: { errno: true } }
         ptrace: { params: [[request, { decoder: { constant: ptraceLinux } }]], returns: { errno: true } }
         prctl: { params: [[option, { decoder: { constant: prctl } }]], returns: { errno: true } }
         syscall: { params: [number], returns: { errno: true } }
@@ -217,6 +244,10 @@ libraries:
         truncate64: truncate
         ftruncate64: ftruncate
         stat64: stat
+        statfs64: statfs
+        fstatfs64: fstatfs
+        statvfs64: statvfs
+        readdir64: readdir
         lstat64: lstat
         fstat64: fstat
         fopen64: fopen
@@ -224,9 +255,11 @@ libraries:
         mkstemp64: mkstemp
         mmap64: mmap
     ios:
-      headers: [sys/sysctl.h, spawn.h, sys/ptrace.h]
+      headers: [sys/sysctl.h, spawn.h, sys/ptrace.h, sys/mount.h]
       downloads: [xnu]
       functions:
+        statfs: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
+        fstatfs: { params: [[fd, { decoder: fd }], [buf, { direction: out }]], returns: { errno: true } }
         ptrace: { params: [[request, { decoder: { constant: ptraceDarwin } }], pid, [addr, { address: true }], data], returns: { errno: true } }
         sysctl:
           {
@@ -254,6 +287,7 @@ libraries:
     functions:
       dlopen: { params: [filename, [flags, { decoder: dlopenFlags }]], returns: {} }
       dlsym: { params: [handle, symbol], returns: {} }
+      dladdr: { params: [[addr, { address: true }], [info, { direction: out }]], returns: {} }
     android:
       headers: [android/dlext.h]
       functions:

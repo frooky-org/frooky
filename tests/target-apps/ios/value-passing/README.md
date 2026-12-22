@@ -178,11 +178,13 @@ Swift classes derived from `NSObject` with `@objc dynamic` methods: Swift calls 
 
 ## System APIs (`MastgSystemApis`)
 
-| API                                                    | Called with                                              |
-| ------------------------------------------------------ | -------------------------------------------------------- |
-| `-[NSUserDefaults setObject:forKey:]`, `stringForKey:` | `"secret-token"` for the key `"authToken"`               |
-| `-[NSData writeToFile:atomically:]`                    | `"frooky data"` into `<tmp>/frooky.txt`                  |
-| `-[NSString writeToFile:atomically:encoding:error:]`   | `"frooky text"` into the same file, UTF-8 (encoding 4)   |
-| `-[NSURL initWithString:]`                             | `https://mas.owasp.org/?token=abc`                       |
-| `-[LAContext canEvaluatePolicy:error:]`                | Biometrics (policy 1); `NO` with an error in a simulator |
-| `CC_SHA256` (`libcommonCrypto.dylib`)                  | The 6 bytes of `"frooky"`                                |
+| API                                                    | Called with                                                                                            |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `-[NSUserDefaults setObject:forKey:]`, `stringForKey:` | `"secret-token"` for the key `"authToken"`                                                             |
+| `-[NSData writeToFile:atomically:]`                    | `"frooky data"` into `<tmp>/frooky.txt`                                                                |
+| `-[NSString writeToFile:atomically:encoding:error:]`   | `"frooky text"` into the same file, UTF-8 (encoding 4)                                                 |
+| `-[NSURL initWithString:]`                             | `https://mas.owasp.org/?token=abc`                                                                     |
+| `-[LAContext canEvaluatePolicy:error:]`                | Biometrics (policy 1); `NO` with an error in a simulator                                               |
+| `CC_SHA256` (`libcommonCrypto.dylib`)                  | The 6 bytes of `"frooky"`                                                                              |
+| `uname`, `gettimeofday`, `stat` (C library)            | Structs that frooky knows: a `struct utsname`, a `struct timeval` and the `struct stat` of `/dev/null` |
+| `mach_timebase_info` (`libsystem_kernel.dylib`)        | A `struct mach_timebase_info`, which a hook file defines in `types`                                    |

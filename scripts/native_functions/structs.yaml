@@ -12,7 +12,7 @@
 #   fields:         the fields that are shown, in this order. A name, or `name: { settings }` with a `decoder` or a
 #                   `slice` whose names are other fields of the struct
 #   decoder:        in place of `fields`: the decoder that reads the struct
-#   android, ios:   `fields` of one platform only
+#   android, ios:   `headers` and `fields` of one platform only. A struct that only one platform has is only there
 
 structs:
   struct timeval:
@@ -90,6 +90,78 @@ structs:
   struct hostent:
     headers: [netdb.h]
     fields: [h_name, h_aliases: { decoder: nullTerminatedArray }, h_addrtype: { decoder: socketDomain }, h_length]
+
+  struct servent:
+    headers: [netdb.h]
+    fields: [s_name, s_aliases: { decoder: nullTerminatedArray }, s_port, s_proto]
+
+  struct ifaddrs:
+    headers: [ifaddrs.h]
+    fields: [ifa_name, ifa_flags, ifa_addr, ifa_netmask, ifa_next]
+
+  struct linger:
+    headers: [sys/socket.h]
+    fields: [l_onoff, l_linger]
+
+  struct group:
+    headers: [grp.h]
+    fields: [gr_name, gr_gid, gr_mem: { decoder: nullTerminatedArray }]
+
+  struct flock:
+    headers: [fcntl.h]
+    fields: [l_type, l_whence, l_start, l_len, l_pid]
+
+  struct utimbuf:
+    headers: [utime.h]
+    fields: [actime, modtime]
+
+  struct itimerval:
+    headers: [sys/time.h]
+    fields: [it_interval, it_value]
+
+  struct rusage:
+    headers: [sys/resource.h]
+    fields: [ru_utime, ru_stime, ru_maxrss, ru_minflt, ru_majflt, ru_inblock, ru_oublock, ru_nvcsw, ru_nivcsw]
+
+  struct tms:
+    headers: [sys/times.h]
+    fields: [tms_utime, tms_stime, tms_cutime, tms_cstime]
+
+  struct statvfs:
+    headers: [sys/statvfs.h]
+    fields: [f_bsize, f_frsize, f_blocks, f_bfree, f_bavail, f_files, f_ffree, f_favail, f_fsid, f_flag, f_namemax]
+
+  struct statfs:
+    android:
+      headers: [sys/vfs.h]
+      fields: [f_type, f_bsize, f_blocks, f_bfree, f_bavail, f_files, f_ffree, f_namelen, f_frsize, f_flags]
+    ios:
+      headers: [sys/mount.h]
+      fields: [f_bsize, f_iosize, f_blocks, f_bfree, f_bavail, f_files, f_ffree, f_owner, f_type, f_flags, f_fstypename, f_mntonname, f_mntfromname]
+
+  # Android only
+  struct sysinfo:
+    android:
+      headers: [sys/sysinfo.h]
+      fields: [uptime, loads, totalram, freeram, sharedram, bufferram, totalswap, freeswap, procs, mem_unit]
+
+  struct dl_phdr_info:
+    android:
+      headers: [link.h]
+      fields: [dlpi_addr, dlpi_name, dlpi_phnum]
+
+  # iOS only
+  # What sysctl() writes for { CTL_KERN, KERN_PROC, KERN_PROC_PID, pid }: P_TRACED (0x800) in `p_flag` says that a
+  # debugger is attached. Its other fields are private or unions.
+  struct kinfo_proc:
+    ios:
+      headers: [sys/sysctl.h]
+      fields: [kp_proc.p_flag, kp_proc.p_stat, kp_proc.p_pid, kp_proc.p_comm, kp_eproc.e_ppid]
+
+  struct mach_header_64:
+    ios:
+      headers: [mach-o/loader.h]
+      fields: [magic, cputype, cpusubtype, filetype, ncmds, sizeofcmds, flags]
 
   # The decoder `sockaddr` reads the address by its family.
   struct sockaddr:

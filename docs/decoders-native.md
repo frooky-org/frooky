@@ -193,15 +193,20 @@ A field without an `offset` follows the one before it. `size` is only needed for
 
 frooky knows these structs of the C library, with their layout on each platform and architecture, so they need no entry in `types`:
 
-| Struct                                                                                                   | Decoded as                                                              |
-| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `struct timeval`, `struct timespec`, `struct tm`, `struct rlimit`                                        | Their fields                                                            |
-| `struct stat`                                                                                            | Its fields, the times as `struct timespec`                              |
-| `struct dirent`, `struct utsname`, `struct passwd` (without `pw_passwd`), `Dl_info`                      | Their fields, with the names as text                                    |
-| `struct iovec`, `struct msghdr`                                                                          | Their fields, with the bytes of the buffers and the address of the peer |
-| `struct pollfd`                                                                                          | Its fields, `fd` as a [file descriptor](#file-descriptors)              |
-| `struct addrinfo`, `struct hostent`                                                                      | Their fields, with family and socket type [by name](#constant-presets)  |
-| `struct sockaddr`, `struct sockaddr_in`, `struct sockaddr_in6`, `struct sockaddr_un`, `sockaddr_storage` | The address, see [Socket Addresses](#socket-addresses)                  |
+| Struct                                                                                                          | Decoded as                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `struct timeval`, `struct timespec`, `struct tm`, `struct itimerval`, `struct utimbuf`, `struct tms`            | Their fields                                                                                                                          |
+| `struct stat`, `struct statfs`, `struct statvfs`, `struct flock`                                                | Their fields, the times of `struct stat` as `struct timespec`                                                                         |
+| `struct dirent`, `struct utsname`, `struct passwd` (without `pw_passwd`), `struct group`, `Dl_info`             | Their fields, with the names as text                                                                                                  |
+| `struct rlimit`, `struct rusage`                                                                                | Their fields                                                                                                                          |
+| `struct iovec`, `struct msghdr`                                                                                 | Their fields, with the bytes of the buffers and the address of the peer                                                               |
+| `struct pollfd`                                                                                                 | Its fields, `fd` as a [file descriptor](#file-descriptors)                                                                            |
+| `struct addrinfo`, `struct hostent`, `struct servent`, `struct ifaddrs`, `struct linger`                        | Their fields, with family and socket type [by name](#constant-presets)                                                                |
+| `struct sockaddr`, `struct sockaddr_in`, `struct sockaddr_in6`, `struct sockaddr_un`, `struct sockaddr_storage` | The address, see [Socket Addresses](#socket-addresses)                                                                                |
+| Android: `struct sysinfo`, `struct dl_phdr_info`                                                                | Their fields                                                                                                                          |
+| iOS: `struct mach_header_64`, `struct kinfo_proc`                                                               | Their fields. Of `struct kinfo_proc` only `kp_proc.p_flag`, `kp_proc.p_stat`, `kp_proc.p_pid`, `kp_proc.p_comm` and `kp_eproc.e_ppid` |
+
+A struct only has the fields that are public and the same on every version of the platform, so some are left out.
 
 ```yaml
 module: libreceiveStruct.so
@@ -214,7 +219,7 @@ hooks:
 
 [Known functions](./native-hook-declaration.md#known-functions) use them too, e.g. `stat` shows the `struct stat` it has written. A struct of the same name in `types` wins.
 
-Examples: [`08_structs.yaml`](./examples/android/native/03_decoders/08_structs.yaml), [`09_known_structs.yaml`](./examples/android/native/03_decoders/09_known_structs.yaml).
+Examples: Android [`08_structs.yaml`](./examples/android/native/03_decoders/08_structs.yaml) and [`09_known_structs.yaml`](./examples/android/native/03_decoders/09_known_structs.yaml), iOS [`08_structs.yaml`](./examples/ios/native/03_decoders/08_structs.yaml) and [`09_known_structs.yaml`](./examples/ios/native/03_decoders/09_known_structs.yaml).
 
 ## UTF-16 Strings
 

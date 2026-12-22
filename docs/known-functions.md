@@ -22,25 +22,25 @@ The C functions whose arguments and return values frooky decodes without a decla
 
 Module: `libc.so`, `libsystem_*.dylib`
 
-`open`, `openat`, `creat`, `close`, `read`, `pread`, `write`, `pwrite`, `lseek`, `access`, `faccessat`, `stat`, `lstat`, `fstat`, `readlink`, `readlinkat`, `realpath`, `unlink`, `unlinkat`, `remove`, `rename`, `renameat`, `link`, `symlink`, `mkdir`, `rmdir`, `chdir`, `chmod`, `fchmod`, `chown`, `truncate`, `ftruncate`, `dup`, `dup2`, `opendir`, `fopen`, `fdopen`, `freopen`, `fputs`, `popen`, `mkstemp`, `socket`, `connect`, `bind`, `listen`, `accept`, `shutdown`, `send`, `sendto`, `recv`, `recvfrom`, `getsockname`, `getpeername`, `getaddrinfo`, `gethostbyname`, `inet_pton`, `execve`, `execv`, `execvp`, `system`, `fork`, `kill`, `raise`, `getpid`, `getppid`, `getuid`, `getenv`, `setenv`, `unsetenv`, `mmap`, `munmap`, `mprotect`
+`open`, `openat`, `creat`, `close`, `read`, `pread`, `write`, `pwrite`, `lseek`, `access`, `faccessat`, `stat`, `lstat`, `fstat`, `readlink`, `readlinkat`, `realpath`, `unlink`, `unlinkat`, `remove`, `rename`, `renameat`, `link`, `symlink`, `mkdir`, `rmdir`, `chdir`, `chmod`, `fchmod`, `chown`, `truncate`, `ftruncate`, `dup`, `dup2`, `opendir`, `fopen`, `fdopen`, `freopen`, `fputs`, `popen`, `mkstemp`, `socket`, `connect`, `bind`, `listen`, `accept`, `shutdown`, `send`, `sendto`, `recv`, `recvfrom`, `getsockname`, `getpeername`, `getaddrinfo`, `gethostbyname`, `inet_pton`, `sendmsg`, `recvmsg`, `writev`, `readv`, `poll`, `getifaddrs`, `readdir`, `statvfs`, `gettimeofday`, `clock_gettime`, `nanosleep`, `localtime`, `gmtime`, `uname`, `getpwuid`, `getpwnam`, `getgrgid`, `getrlimit`, `setrlimit`, `getrusage`, `execve`, `execv`, `execvp`, `system`, `fork`, `kill`, `raise`, `getpid`, `getppid`, `getuid`, `getenv`, `setenv`, `unsetenv`, `mmap`, `munmap`, `mprotect`
 
 ## C library of Android
 
 Module: `libc.so`
 
-`ptrace`, `prctl`, `syscall`, `memfd_create`, `__system_property_get`, `__system_property_set`, `__system_property_find`, `__open_2`, `__openat_2`, `__read_chk`, `__write_chk`, `__readlink_chk`, `__sendto_chk`, `__recvfrom_chk`, and the `*64` names, e.g. `open64`
+`ptrace`, `prctl`, `syscall`, `memfd_create`, `statfs`, `fstatfs`, `sysinfo`, `__system_property_get`, `__system_property_set`, `__system_property_find`, `__open_2`, `__openat_2`, `__read_chk`, `__write_chk`, `__readlink_chk`, `__sendto_chk`, `__recvfrom_chk`, and the `*64` names, e.g. `open64`
 
 ## C library of iOS
 
 Module: `libsystem_*.dylib`
 
-`ptrace`, `sysctl`, `sysctlbyname`, `posix_spawn`
+`ptrace`, `sysctl`, `sysctlbyname`, `posix_spawn`, `statfs`, `fstatfs`
 
 ## Dynamic linker
 
 Module: `libdl.so`, `libdyld.dylib`
 
-`dlsym`, `dlopen` (iOS), `android_dlopen_ext` (Android)
+`dlsym`, `dladdr`, `dlopen` (iOS), `android_dlopen_ext` (Android)
 
 ## Log (Android)
 
@@ -84,6 +84,6 @@ Some values are shown as addresses: structs that aren't [known](./decoders-nativ
 
 On iOS, Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders-objc.md).
 
-Structs of the C library are decoded as their fields, e.g. `buf` of `stat` after the call and the list that `getaddrinfo` returns in `res`, see [Known Structs](./decoders-native.md#known-structs).
+Structs of the C library are decoded as their fields, e.g. `buf` of `stat` and `uname` after the call, the `struct pollfd` array of `poll` and the list that `getaddrinfo` returns in `res`, see [Known Structs](./decoders-native.md#known-structs).
 
 With `-vv`, frooky logs which hooks it decodes as a known function. How the list is made is described in [Under the Hood](./under-the-hood/native.md#known-functions).

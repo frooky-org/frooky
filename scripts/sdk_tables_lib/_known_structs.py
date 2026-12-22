@@ -36,9 +36,18 @@ def fields_of(struct: dict[str, Any], platform: str) -> list[tuple[str, dict[str
     return [(field, {}) if isinstance(field, str) else next(iter(field.items())) for field in fields]
 
 
+def headers_of(struct: dict[str, Any], platform: str) -> list[str]:
+    return struct.get(platform, {}).get("headers", struct.get("headers", []))
+
+
+def structs_of(specification: dict[str, Any], platform: str) -> dict[str, dict[str, Any]]:
+    """The structs that a platform has: those with headers for it."""
+    return {name: struct for name, struct in specification["structs"].items() if headers_of(struct, platform)}
+
+
 def probe_source(structs: dict[str, dict[str, Any]], platform: str) -> str:
     """C that has the type of each field as a typedef, and its offset and the size of each struct as constants."""
-    headers = dict.fromkeys(header for struct in structs.values() for header in struct["headers"])
+    headers = dict.fromkeys(header for struct in structs.values() for header in headers_of(struct, platform))
     lines = [f"#include <{header}>" for header in headers]
     for i, (name, struct) in enumerate(structs.items()):
         lines.append(f"enum {{ {CONSTANT_PREFIX}size_{i} = (sizeof({name})) }};")
@@ -48,14 +57,14 @@ def probe_source(structs: dict[str, dict[str, Any]], platform: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def field_type(c_type: str, structs: dict[str, dict[str, Any]]) -> str:
+def field_type(c_type: str, structs: dict[str, dict[str, Any]], typedefs: dict[str, str] | None = None) -> str:
     """The type of a field as frooky decodes it. Raises a ValueError for one it can't decode."""
     # A pointer to a function
     if "(" in c_type:
         return "void *"
     c_type = " ".join(QUALIFIERS.sub(" ", c_type).split())
     if (array := ARRAY.match(c_type)) and "[" not in array.group(1):
-        return f"{field_type(array.group(1), structs)}[{array.group(2)}]"
+        return f"{field_type(array.group(1), structs, typedefs)}[{array.group(2)}]"
     if "[" in c_type:
         raise ValueError(f"an array without a length or of arrays ('{c_type}')")
     if "*" in c_type:
@@ -63,19 +72,27 @@ def field_type(c_type: str, structs: dict[str, dict[str, Any]]) -> str:
     name = " ".join(re.sub(r"\bconst\b", " ", c_type).split())
     if name.startswith("enum "):
         return "int"
-    if name in DECODED_TYPES or "fields" in structs.get(name, {}) or any("fields" in structs.get(name, {}).get(platform, {}) for platform in ("android", "ios")):
+    if name in DECODED_TYPES or (name in structs and "decoder" not in structs[name]):
         return name
+    # Clang resolves the typedef of a field, but not the one of the elements of an array.
+    if typedefs and name in typedefs and typedefs[name] != name:
+        return field_type(typedefs[name], structs, typedefs)
     raise ValueError(f"'{c_type}', which is no basic type and no struct of this list")
 
 
 def known_structs(specification: dict[str, Any], platform: str, toolchain: Toolchain) -> dict[str, dict[str, Any]]:
     """The structs of one platform, with the layout of one architecture."""
-    structs: dict[str, dict[str, Any]] = specification["structs"]
+    structs = structs_of(specification, platform)
     types: dict[str, str] = {}
+    typedefs: dict[str, str] = {}
     constants: dict[str, int] = {}
     for node in parse_source(toolchain, probe_source(structs, platform), f"the structs of {STRUCTS[0]}"):
-        if node["kind"] == "TypedefDecl" and node["name"].startswith(FIELD_PREFIX):
-            types[node["name"].removeprefix(FIELD_PREFIX)] = node["type"].get("desugaredQualType", node["type"]["qualType"])
+        if node["kind"] == "TypedefDecl":
+            desugared = node["type"].get("desugaredQualType", node["type"]["qualType"])
+            if node["name"].startswith(FIELD_PREFIX):
+                types[node["name"].removeprefix(FIELD_PREFIX)] = desugared
+            else:
+                typedefs[node["name"]] = desugared
         elif node["kind"] == "EnumDecl":
             for constant in node.get("inner", []):
                 if constant.get("name", "").startswith(CONSTANT_PREFIX) and (value := constant_value(constant)) is not None:
@@ -95,7 +112,7 @@ def known_structs(specification: dict[str, Any], platform: str, toolchain: Toolc
                     raise ValueError(f"unknown settings {sorted(unknown)}")
                 if missing := [value for value in settings.get("slice", {}).values() if isinstance(value, str) and value not in names]:
                     raise ValueError(f"a slice of {missing}, which are no fields of this list")
-                rendered.append([field_type(types[f"{i}_{j}"], structs), field, {**settings, "offset": constants[f"offset_{i}_{j}"]}])
+                rendered.append([field_type(types[f"{i}_{j}"], structs, typedefs), field, {**settings, "offset": constants[f"offset_{i}_{j}"]}])
             except ValueError as error:
                 problems.append(f"{name}.{field}: {error}")
         if not fields:
@@ -139,6 +156,6 @@ def generate_known_structs(platform: str, toolchains: dict[str, Toolchain], scri
     specification = yaml.safe_load((FUNCTIONS_DIR / file).read_text(encoding="utf-8"))
     by_architecture = {architecture: known_structs(specification, platform, toolchain) for architecture, toolchain in toolchains.items()}
     sdk = f"{next(iter(toolchains.values())).sdk} ({', '.join(toolchains)})"
-    print(f"{len(specification['structs'])} structs from {sdk}")
+    print(f"{len(next(iter(by_architecture.values())))} structs from {sdk}")
     header = HEADER.format(script=script, specification=file, sdk=sdk, hash_line=STRUCTS_HASH_LINE.format(hash=specifications_hash(platform, STRUCTS)))
     return header + render_known_structs(by_architecture)

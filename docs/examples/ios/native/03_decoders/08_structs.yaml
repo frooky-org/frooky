@@ -1,0 +1,37 @@
+metadata:
+  name: "Decoders (iOS, Native): Structs"
+  description: |
+    `types` says which fields a struct has, in the order of its declaration in C. A pointer to it is then decoded
+    as an object of its fields, here the struct that `mach_timebase_info` fills.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/08_structs.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/08_structs.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-native.md#structs
+
+types:
+  # struct mach_timebase_info { uint32_t numer; uint32_t denom; };
+  struct mach_timebase_info:
+    fields:
+      - [uint32_t, numer]
+      - [uint32_t, denom]
+
+hookCollections:
+  # kern_return_t mach_timebase_info(mach_timebase_info_t info): fills the struct of the caller
+  # Docs: https://developer.apple.com/documentation/kernel/1462446-mach_timebase_info
+  - module: libsystem_*.dylib
+    settings:
+      callerFilter: { startsWith: MASTestApp }
+    hooks:
+      - symbol: mach_timebase_info
+        params:
+          - [struct mach_timebase_info *, info, { direction: out }]
+        returns: int
+
+# Expected events:
+#   mach_timebase_info: argsOut [{type: "struct mach_timebase_info *", name: info, value: {numer: 125, denom: 3}}],
+#                       returnValue {type: int, value: 0}
+#   `numer` and `denom` are those of the CPU: 125 and 3 on Apple silicon, 1 and 1 on an Intel Mac.

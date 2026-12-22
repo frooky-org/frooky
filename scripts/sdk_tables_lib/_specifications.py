@@ -55,7 +55,7 @@ def platform_lines(text: str, platform: str) -> list[str]:
 
     The lists are read as text, by their indentation, as no YAML parser is in the standard library: without comments and
     empty lines, the `android:` and `ios:` blocks of the other platform, the libraries that have `modules` of the other
-    platform only, and the sets of `constants` that no function of the rest names.
+    platform only, the sets of `constants` that no function of the rest names, and the structs that only the other platform has.
     """
     lines = [line.rstrip() for line in text.splitlines()]
     lines = without_other_platforms([line for line in lines if line and not line.lstrip().startswith("#")], platform)
@@ -76,6 +76,8 @@ def platform_lines(text: str, platform: str) -> list[str]:
         used = "\n".join(sections.get("libraries:", []))
         named = [constant for constant in entries(sections["constants:"]) if re.search(rf"\b(?:constant|bitmask): {re.escape(constant[0].split(':')[0].strip())}\b", used)]
         sections["constants:"] = [line for constant in named for line in constant]
+    if "structs:" in sections:
+        sections["structs:"] = [line for struct in entries(sections["structs:"]) if len(struct) > 1 for line in struct]
     return [line for section, content in sections.items() for line in (section, *content)]
 
 

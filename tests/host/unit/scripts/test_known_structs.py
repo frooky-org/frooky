@@ -10,7 +10,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
 from sdk_tables_lib import _known_structs
-from sdk_tables_lib._known_structs import field_type, fields_of, known_structs, probe_source, render_known_structs
+from sdk_tables_lib._known_structs import field_type, fields_of, headers_of, known_structs, probe_source, render_known_structs, structs_of
 from sdk_tables_lib._native_functions import Toolchain
 from sdk_tables_lib._specifications import FUNCTIONS_DIR, PLATFORMS, STRUCTS
 
@@ -128,5 +128,19 @@ def test_render_known_structs_writes_a_struct_once_if_all_architectures_lay_it_o
 def test_the_list_of_structs_has_fields_or_a_decoder_for_each_platform(platform: str):
     structs = yaml.safe_load((FUNCTIONS_DIR / STRUCTS[0]).read_text(encoding="utf-8"))["structs"]
     for name, struct in structs.items():
-        assert struct["headers"], name
-        assert ("decoder" in struct) != bool(fields_of(struct, platform)), name
+        assert any(headers_of(struct, other) for other in PLATFORMS), name
+        if headers_of(struct, platform):
+            assert ("decoder" in struct) != bool(fields_of(struct, platform)), name
+
+
+def test_structs_of_leaves_out_the_structs_of_the_other_platform():
+    specification = {"structs": SPECIFICATION["structs"] | {"struct sysinfo": {"android": {"headers": ["sys/sysinfo.h"], "fields": ["uptime"]}}}}
+    assert "struct sysinfo" in structs_of(specification, "android")
+    assert "struct sysinfo" not in structs_of(specification, "ios")
+    assert "#include <sys/sysinfo.h>" not in probe_source(structs_of(specification, "ios"), "ios")
+
+
+def test_field_type_resolves_the_typedef_of_the_elements_of_an_array():
+    assert field_type("__kernel_ulong_t[3]", SPECIFICATION["structs"], {"__kernel_ulong_t": "unsigned long"}) == "unsigned long[3]"
+    with pytest.raises(ValueError):
+        field_type("__kernel_ulong_t[3]", SPECIFICATION["structs"], {})

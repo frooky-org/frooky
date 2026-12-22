@@ -125,6 +125,8 @@ def test_platform_lines_are_what_a_yaml_parser_reads_for_the_platform(file, plat
     expected = without_other_platforms(expected, platform)
     if "constants" in expected:
         expected["constants"] = {name: values for name, values in expected["constants"].items() if name in named_constants(expected["libraries"])}
+    if "structs" in expected:
+        expected["structs"] = {name: struct for name, struct in expected["structs"].items() if struct}
     assert yaml.safe_load("\n".join(platform_lines(text, platform))) == expected
 
 

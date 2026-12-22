@@ -82,6 +82,29 @@ describe("KNOWN_FUNCTIONS of Android", () => {
     expect(Number(written.st_mtim.tv_sec)).toBeGreaterThan(0);
   });
 
+  it("decodes the structs uname() and poll() fill, poll() as an array before and after the call", async () => {
+    const uname = libcFunction("uname", "int", ["pointer"]);
+    const name = await eventOf(
+      "uname",
+      () => uname(Memory.alloc(512)),
+      () => true,
+    );
+    expect(name.argsOut).toMatchObject([{ type: "struct utsname *", name: "buf", value: { sysname: "Linux" } }]);
+
+    const fds = Memory.alloc(16);
+    fds.writeS32(-1);
+    fds.add(8).writeS32(-1);
+    const poll = libcFunction("poll", "int", ["pointer", "uint", "int"]);
+    const polled = await eventOf(
+      "poll",
+      () => poll(fds, 2, 0),
+      ({ argsIn }) => argsIn?.[1].value === 2 && argsIn[2].value === 0,
+    );
+    const unused = { fd: { fd: -1, path: null }, events: 0, revents: 0 };
+    expect(polled.argsIn?.[0]).toEqual({ type: "struct pollfd *", name: "fds", value: [unused, unused] });
+    expect(polled.argsOut).toEqual([{ type: "struct pollfd *", name: "fds", value: [unused, unused] }]);
+  });
+
   it("decodes what read() wrote to the buffer", async () => {
     const fds = Memory.alloc(8);
     libcFunction("pipe", "int", ["pointer"])(fds);
