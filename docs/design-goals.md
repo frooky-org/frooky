@@ -20,7 +20,7 @@ What frooky is used for, what it is intended to be, and how it should get there.
 
 ## Use Cases
 
-frooky records what an app does at runtime. The [goals](#goals) follow from what these use cases need.
+frooky records what an app does at runtime. It is made for the public APIs of the platform. Internals of an app or a library can be hooked too: by any symbol that a module exports, or by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol). The [goals](#goals) follow from what these use cases need.
 
 | Use case                         | How frooky is used                                                                                                                                                           |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
