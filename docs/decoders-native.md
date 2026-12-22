@@ -212,7 +212,7 @@ types:
 - A type name that frooky doesn't know, such as `u32` or `undefined4`, needs its own entry in `types`.
 - A function pointer is shown as an address.
 - C text has no `slice` and no `decoder`: a buffer such as `payload` is decoded like a [pointer](#pointers-and-arrays) without them. Write the struct with `fields` to add them.
-- Not supported: a union, a bit-field, a struct or union declared inside the struct, an array length that is a macro, and packed structs. frooky logs which of them it found, and shows a pointer to the struct as an address.
+- Not supported: a union, a bit-field, a struct or union declared inside the struct, an array length that is a macro, lines of the preprocessor such as `#ifdef`, several structs in one text, and packed structs. frooky logs which of them it found, and shows a pointer to the struct as an address.
 
 See [`10_structs_from_c.yaml`](./examples/android/native/03_decoders/10_structs_from_c.yaml).
 

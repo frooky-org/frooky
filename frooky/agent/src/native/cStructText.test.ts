@@ -47,6 +47,16 @@ describe("parseCStruct()", () => {
     ]);
   });
 
+  it("drops the qualifiers of a pointer, and reads the length of an array as C does", () => {
+    expect(parseCStruct("struct s { const char *const name, kind; char *restrict out; int a[16U], b[010]; };").fields).toEqual([
+      ["const char *", "name"],
+      ["const char", "kind"],
+      ["char *", "out"],
+      ["int[16]", "a"],
+      ["int[8]", "b"],
+    ]);
+  });
+
   it("says what it can't read, and what to write instead", () => {
     const error = (text: string) => {
       try {
@@ -65,6 +75,9 @@ describe("parseCStruct()", () => {
     expect(error("struct s { x; };")).toContain("'x' is no field with a type and a name");
     expect(error("struct s { };")).toBe("it has no fields");
     expect(error("struct s;")).toContain("it has no '{ ... }'");
+    expect(error("enum color { RED, GREEN };")).toContain("it is an enum");
+    expect(error("struct s {\n#ifdef DEBUG\n int a;\n#endif\n int b; };")).toContain("a line of the preprocessor");
+    expect(error("struct a { int x; }; struct b { int y; };")).toContain("more than one struct");
   });
 });
 
