@@ -43,6 +43,9 @@ def _log_message_text(message: str, style: str, colored: bool) -> Text:
         return Text(escape_controls(message, keep_lines=True), style=style)
     # Let from_ansi() parse ESC sequences (colors/links) and drop all other control sequences.
     text = Text.from_ansi(_CONTROL_EXCEPT_ESC.sub(lambda m: f"\\x{ord(m.group()):02x}", message), style=style)
+    # from_ansi() keeps the ESC of a sequence it doesn't know, e.g. `ESC c`, which resets the terminal.
+    if "\x1b" in text.plain:
+        text = Text("\\x1b", style=style).join(text.split("\x1b"))
     text.spans = [Span(span.start, span.end, span.style.clear_meta_and_links() if isinstance(span.style, Style) else span.style) for span in text.spans]
     return text
 
@@ -140,7 +143,7 @@ def format_hook_statistics(statistics: list[dict]) -> Table:
     table.add_column("Target")
     table.add_column("File", overflow="fold")
     order = list(_STATISTIC_STATES)
-    # Escape untrusted names from hook files and the target app.
+    # Escape untrusted names from hook files and the target app. Cells are Text, as Rich reads a str as markup, e.g. `[link=...]`.
     statistics = escape_strings(statistics)
     rows = sorted(
         statistics,
@@ -158,7 +161,7 @@ def format_hook_statistics(statistics: list[dict]) -> Table:
             f"{row.get('filtered', 0):,}" if installed else "-",
             _format_milliseconds(row.get("decodeMs", 0)) if installed else "-",
             HangingText(_format_target(row, row["waitsFor"] if waiting else None)),
-            row["config"],
+            Text(row["config"]),
         ]
         table.add_row(*cells, style=file_styles[row["config"]])
     if not rows:

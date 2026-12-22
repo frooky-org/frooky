@@ -725,6 +725,13 @@ class TestRepeatedKeys:
 class TestHookFileLimits:
     VALID = "hookCollections:\n  - javaClass: a.B\n    hooks: [m]\n"
 
+    def test_rejects_json_that_is_nested_too_deeply(self, tmp_path):
+        hook_file = tmp_path / "hooks.json"
+        hook_file.write_text('{"metadata":' + "[" * 100_000 + "]" * 100_000 + "}")
+
+        with pytest.raises(ValueError, match="nested too deeply"):
+            load_hook_config(hook_file)
+
     def test_rejects_an_alias(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         lines = ["metadata:", "  name: n", '  x0: &x0 ["a", "a", "a", "a", "a", "a", "a", "a", "a", "a"]']

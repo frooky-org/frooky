@@ -4,6 +4,7 @@ import re
 import threading
 from unittest.mock import MagicMock
 
+import pytest
 from rich.console import Console
 
 from frooky.runner.feed import Feed, HookStatus, normalize_level
@@ -545,6 +546,27 @@ class TestTerminalEscapes:
         out = buffer.getvalue()
         assert "red" in out and "\x1b[" in out
         assert "evil.example" not in out and "\x1b]52" not in out and "\x9b" not in out
+
+    @pytest.mark.parametrize("sequence", ["\x1bc", "\x1b#8", "\x1b F", "\x1b"])
+    def test_user_script_cannot_send_a_sequence_that_is_no_color(self, sequence):
+        feed, buffer = make_feed(width=200, color=True)
+
+        feed.log("info", f"\x1b[31mred\x1b[0m before{sequence}after", "unpin.js")
+
+        out = buffer.getvalue()
+        assert "\x1b[31mred" in out
+        shown = re.sub(r"\x1b\[[0-9;]*m", "", out)
+        assert "\x1b" not in shown
+        assert "before\\x1b" + sequence[1:] + "after" in shown
+
+    def test_statistics_print_markup_of_a_file_name_as_text(self):
+        feed, buffer = make_feed(width=200, color=True)
+
+        feed.hook_statistics([{"state": "installed", "config": "[link=https://evil.example]a.yaml[/link]", "target": "libc.so!open", "events": 1, "overloads": None}])
+
+        out = buffer.getvalue()
+        assert "\x1b]8" not in out
+        assert "[link=https://evil.example]a.yaml[/link]" in out
 
     def test_log_escapes_source_and_level(self):
         feed, buffer = make_feed(width=200, color=True)

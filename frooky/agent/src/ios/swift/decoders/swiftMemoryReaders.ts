@@ -11,6 +11,7 @@ import {
   readValue,
   typeName,
 } from "frida-swift-bridge/abi";
+import { addEntry } from "../../../shared/utils";
 import { typeBridgesToObjc } from "./swiftBridging";
 
 // Reads a Swift value from its address, either as `readValue()` of the bridge does or as one of the classes below, which
@@ -248,7 +249,7 @@ function structReaderOf(metadata: Metadata): MemoryReader | undefined {
   if (fields.length === 0) return undefined;
   return (address) => {
     const value: Record<string, unknown> = {};
-    for (const { name, offset, read } of fields) value[name] = read(address.add(offset));
+    for (const { name, offset, read } of fields) addEntry(value, name, read(address.add(offset)));
     return value;
   };
 }

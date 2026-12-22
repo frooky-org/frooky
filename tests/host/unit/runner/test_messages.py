@@ -27,6 +27,25 @@ class TestCreateMessageHandler:
         feed.log.assert_called_once_with("error", "Agent error: boom")
         assert not output.output_path.exists()
 
+    @pytest.mark.parametrize("kind", [["progress"], {"a": 1}, 1])
+    def test_logs_a_payload_whose_kind_is_no_text(self, tmp_path, kind):
+        feed = MagicMock()
+        on_message = create_message_handler(OutputWriter(tmp_path / "out.json"), feed, print_events=lambda: False)
+
+        on_message({"type": "send", "payload": {"frooky": kind}}, None)
+
+        assert feed.log.call_args.args[0] == "warn"
+
+    @pytest.mark.parametrize("line", ['{"type":"call","kind":"java","x":' + "1" * 5000 + "}", '{"type":"call","kind":"java","x":' + "[" * 100_000 + "]" * 100_000 + "}"])
+    def test_writes_an_event_that_python_cannot_parse(self, tmp_path, line):
+        output = OutputWriter(tmp_path / "out.json")
+        on_message = create_message_handler(output, MagicMock(), print_events=lambda: False)
+
+        on_message({"type": "send", "payload": line + "\n"}, None)
+
+        assert output.output_path.read_text() == line + "\n"
+        assert output.event_count == 1
+
     def test_logs_non_send_non_error_messages(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")
         feed = MagicMock()

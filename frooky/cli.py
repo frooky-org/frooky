@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import __version__
 from .runner.options import RunnerOptions
+from .sanitize import escape_controls
 
 USAGE = """%(prog)s [options] (-f APP | -N APP | -n NAME | -p PID | -F) HOOK_FILE [HOOK_FILE ...]
        %(prog)s --validate HOOK_FILE [HOOK_FILE ...]"""
@@ -129,7 +130,8 @@ def _validate_output_path(parser: argparse.ArgumentParser, output: Path, input_p
         parser.error(f"The output file {output} is a symbolic link; give the file it links to with -o instead.")
     if output.exists() and not output.is_file():
         parser.error(f"The output file {output} is not a regular file.")
-    if output.resolve() in input_paths:
+    # samefile() also finds a hard link, and another spelling on a case-insensitive file system.
+    if output.resolve() in input_paths or (output.exists() and any(path.exists() and output.samefile(path) for path in input_paths)):
         parser.error(f"The output file {output} is one of the hook files or scripts; give another file with -o.")
 
 
@@ -180,7 +182,8 @@ def _validate_hook_files(hook_paths: list[Path]) -> int:
         try:
             load_hook_config(hook_path)
         except ValueError as err:
-            print(err)
+            # The message quotes keys and values of the hook file, which can hold terminal escape sequences.
+            print(escape_controls(str(err), keep_lines=True))
             invalid += 1
         else:
             print(f"Valid hook file {hook_path.name}")

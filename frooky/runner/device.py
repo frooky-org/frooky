@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 import frida
 
+from ..sanitize import escape_controls
 from . import simulator
 from .options import RunnerOptions
 
@@ -62,7 +63,8 @@ def describe_device(device: frida.Device) -> str:
     parts = [f"{os_info['name']} {os_info.get('version', '')}".rstrip()] if os_info.get("name") else [device.name]
     if params.get("api-level") is not None:
         parts.append(f"API {params['api-level']}")
-    return f"{', '.join(parts)} ({device.id})"
+    # Printed as it is: the device chooses its name and its system parameters.
+    return escape_controls(f"{', '.join(parts)} ({device.id})")
 
 
 def choose_device(devices: list[frida.Device], prompt: Callable[[str], str] = input) -> frida.Device:

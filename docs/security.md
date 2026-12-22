@@ -47,7 +47,10 @@ The host treats everything it receives as untrusted:
 
 frooky truncates the output file (`-o`, default `output.ndjson` or `output.json` in the working directory) before each run. It refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. A shared folder or repository can't make it overwrite e.g. `~/.bashrc` by containing an `output.json` that links there. To write through a link on purpose, give the file it links to.
 
-The file names the device, the app with its version, and each hook file with its path as given and its `metadata`, see [`session-start`](./output.md#session-start). Look at it before you pass the file on. `--minimal` leaves these records out.
+> [!WARNING]
+> The events hold what the app passes to the hooked functions: keys, passwords, tokens and personal data. frooky creates the file with the default permissions, so with the usual `umask` other users of the computer can read it. Store, share and delete it like the data of the app.
+
+The file also names the device, the app with its version, and each hook file with its path as given and its `metadata`, see [`session-start`](./output.md#session-start). Look at it before you pass the file on. `--minimal` leaves these records out.
 
 ## Remote frida-server
 

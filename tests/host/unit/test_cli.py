@@ -432,6 +432,17 @@ class TestValidate:
         path.write_text("hookCollections:\n  - javaClass: java.security.MessageDigest\n    settings: { callerFilters: { startsWith: a. } }\n    hooks: [getInstance]\n", encoding="utf-8")
         return path
 
+    def test_escapes_terminal_sequences_of_the_hook_file(self, monkeypatch, tmp_path, capsys):
+        path = tmp_path / "hooks.yaml"
+        path.write_text('hookCollections:\n  - javaClass: a.B\n    "\\e]0;title\\a": 1\n    "\\e]0;title\\a": 2\n    hooks: [m]\n', encoding="utf-8")
+        monkeypatch.setattr("sys.argv", ["frooky", "--validate", str(path)])
+
+        assert main() == 1
+
+        out = capsys.readouterr().out
+        assert "\x1b" not in out and "\x07" not in out
+        assert "'\\x1b]0;title\\x07' is set twice" in out
+
     def test_valid_files_need_no_target_and_no_agent(self, monkeypatch, tmp_path, valid_file, capsys, stub_runner):
         monkeypatch.setattr("sys.argv", ["frooky", "--validate", str(valid_file)])
         monkeypatch.setattr("frooky.cli.files", lambda _pkg: tmp_path / "no-such-package")
@@ -514,6 +525,17 @@ class TestOutputPathValidation:
 
     def test_rejects_a_hook_file(self, monkeypatch, hooks_file, capsys):
         assert self.run_main(monkeypatch, "-o", str(hooks_file), str(hooks_file)) == 2
+
+        assert "one of the hook files or scripts" in capsys.readouterr().err
+
+    def test_rejects_a_hard_link_to_a_hook_file(self, monkeypatch, tmp_path, hooks_file, capsys):
+        link = tmp_path / "out.json"
+        try:
+            os.link(hooks_file, link)
+        except OSError:
+            pytest.skip("needs hard links")
+
+        assert self.run_main(monkeypatch, "-o", str(link), str(hooks_file)) == 2
 
         assert "one of the hook files or scripts" in capsys.readouterr().err
 

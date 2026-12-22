@@ -56,8 +56,9 @@ def create_message_handler(
 
         payload = message.get("payload")
 
-        if isinstance(payload, dict) and payload.get("frooky") in handlers:
-            handler = handlers[payload["frooky"]]
+        kind = payload.get("frooky") if isinstance(payload, dict) else None
+        if isinstance(kind, str) and kind in handlers:
+            handler = handlers[kind]
             if handler:
                 handler(payload)
             return

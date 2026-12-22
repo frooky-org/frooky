@@ -17,7 +17,8 @@ def is_call(line: str) -> bool:
 def parse_event(line: str) -> dict | None:
     try:
         event = json.loads(line)
-    except json.JSONDecodeError:
+    # Also an integer with more digits than Python converts (ValueError), and nesting deeper than its stack.
+    except (ValueError, RecursionError):
         return None
     return event if isinstance(event, dict) else None
 

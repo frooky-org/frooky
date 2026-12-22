@@ -289,6 +289,12 @@ class TestDescribeDevice:
     def test_android_version_and_api_level(self):
         assert describe_device(make_device("emulator-5554")) == "Android 15, API 35 (emulator-5554)"
 
+    def test_escapes_terminal_sequences_of_the_device(self):
+        device = make_device("emulator-5554")
+        device.query_system_parameters.return_value = {"os": {"name": "Android\x1b]52;c;ZXZpbA==\x07", "version": "15"}}
+
+        assert describe_device(device) == "Android\\x1b]52;c;ZXZpbA==\\x07 15 (emulator-5554)"
+
     def test_without_system_parameters(self):
         device = make_device("emulator-5554")
         device.query_system_parameters.side_effect = frida.ServerNotRunningError("unable to connect")

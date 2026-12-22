@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import stat
 import threading
@@ -9,7 +8,7 @@ from pathlib import Path
 from typing import TextIO
 
 from ..events import describe_event
-from .event_lines import is_call, split_events
+from .event_lines import is_call, parse_event, split_events
 from .json_format import format_array_item
 from .minimal import minimize_ndjson
 
@@ -131,10 +130,7 @@ class OutputWriter:
     def record_events(self, lines: list[str]) -> None:
         self.event_count += sum(map(is_call, lines))
         for line in reversed(lines):
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+            event = parse_event(line)
             description = describe_event(event)
             if description:
                 self.last_event = description

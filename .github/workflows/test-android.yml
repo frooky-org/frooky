@@ -153,11 +153,16 @@ jobs:
 
       - name: Summarize agent test results
         if: always()
-        run: python3 .github/scripts/summarize-test-results.py frida-test frooky/agent/test-results-agent-android.json "Agent tests (Android API ${{ matrix.api-level }})"
+        # an environment variable, not ${{ }} in the script: a manual run sets the API levels
+        env:
+          API_LEVEL: ${{ matrix.api-level }}
+        run: python3 .github/scripts/summarize-test-results.py frida-test frooky/agent/test-results-agent-android.json "Agent tests (Android API $API_LEVEL)"
 
       - name: Summarize integration test results
         if: always()
-        run: python3 .github/scripts/summarize-test-results.py pytest test-results-android.json "Host integration tests (Android API ${{ matrix.api-level }})"
+        env:
+          API_LEVEL: ${{ matrix.api-level }}
+        run: python3 .github/scripts/summarize-test-results.py pytest test-results-android.json "Host integration tests (Android API $API_LEVEL)"
 
       - name: Upload test results
         if: always()

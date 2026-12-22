@@ -205,6 +205,8 @@ def parse_hook_config(hook_path: Path) -> Any:
 def load_hook_config(hook_path: Path) -> dict:
     try:
         return mark_large_integers(resolve_enums(validate_hook_config(parse_hook_config(hook_path))))
+    except RecursionError:
+        raise ValueError(f"Invalid hook file {Path(hook_path).name}: nested too deeply") from None
     except ValueError as err:
         raise ValueError(f"Invalid hook file {Path(hook_path).name}: {err}") from err
 
