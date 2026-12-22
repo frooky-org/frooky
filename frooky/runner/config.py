@@ -110,6 +110,8 @@ _HOOK_FILE_LOADER = _hook_file_loader()
 
 # Well above any realistic hook file (e.g. 13 KB for docs/examples/android/java/api_examples.yaml).
 MAX_HOOK_FILE_CHARS = 4 * 1024 * 1024
+# The parsers only raise RecursionError where the thread's stack is small, so the depth is checked on its own.
+MAX_HOOK_FILE_DEPTH = 100
 
 
 @cache
@@ -202,9 +204,18 @@ def parse_hook_config(hook_path: Path) -> Any:
     return json.loads(text, object_pairs_hook=_unique_json_keys)
 
 
+def _check_depth(config: Any) -> Any:
+    level = [config]
+    for _ in range(MAX_HOOK_FILE_DEPTH):
+        level = [child for value in level if isinstance(value, (dict, list)) for child in (value.values() if isinstance(value, dict) else value)]
+        if not level:
+            return config
+    raise RecursionError
+
+
 def load_hook_config(hook_path: Path) -> dict:
     try:
-        return mark_large_integers(resolve_enums(validate_hook_config(parse_hook_config(hook_path))))
+        return mark_large_integers(resolve_enums(validate_hook_config(_check_depth(parse_hook_config(hook_path)))))
     except RecursionError:
         raise ValueError(f"Invalid hook file {Path(hook_path).name}: nested too deeply") from None
     except ValueError as err:

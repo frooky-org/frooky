@@ -17,7 +17,7 @@ What frooky trusts, what it doesn't, and what you need to look after yourself.
 A hook file only declares what to hook and how to decode values. frooky never runs anything from it as code:
 
 - YAML is read with a safe loader: tags such as `!!python/object` are rejected, and so are aliases (`*name`), which could repeat a value exponentially often in a few bytes. Quote a value that starts with `*`, e.g. `"*Session"`.
-- Every hook file is checked against the [JSON schema](./schema/frooky-config.schema.json) before frooky connects to the device, and is at most 4 MiB. Names of classes, methods, modules and symbols can't contain control characters.
+- Every hook file is checked against the [JSON schema](./schema/frooky-config.schema.json) before frooky connects to the device, and is at most 4 MiB and nested at most 100 levels deep. Names of classes, methods, modules and symbols can't contain control characters.
 - The agent doesn't run anything from a hook file as code either: names and wildcard patterns are matched as text, and its native code for `callerFilter` is the same for every hook file.
 
 A hook file from someone else can still hook and slow down any function of the app it runs in. Read it before you run it against an app with data you care about.

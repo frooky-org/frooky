@@ -732,6 +732,13 @@ class TestHookFileLimits:
         with pytest.raises(ValueError, match="nested too deeply"):
             load_hook_config(hook_file)
 
+    def test_rejects_nesting_that_the_parser_accepts(self, tmp_path):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text("metadata: " + "[" * 200 + "]" * 200 + "\n" + self.VALID)
+
+        with pytest.raises(ValueError, match="nested too deeply"):
+            load_hook_config(hook_file)
+
     def test_rejects_an_alias(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         lines = ["metadata:", "  name: n", '  x0: &x0 ["a", "a", "a", "a", "a", "a", "a", "a", "a", "a"]']
