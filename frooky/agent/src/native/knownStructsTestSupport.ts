@@ -50,7 +50,7 @@ export function describeKnownStructs(title: string, platformResolver: DecoderRes
 
     it("decodes what stat() writes, with the structs in it", () => {
       const buffer = Memory.alloc(512);
-      expect(libc("stat", "int", ["pointer", "pointer"])(Memory.allocUtf8String("/"), buffer)).toBe(0);
+      expect(libc("stat", "int", ["pointer", "pointer"])(Memory.allocUtf8String(Process.getTmpDir()), buffer)).toBe(0);
       const stat = decode("struct stat *", buffer);
 
       expect(stat.st_mode & 0o170000).toBe(0o040000);
