@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from frooky.runner.config import (
+    _hook_config_schema,
     compile_user_script,
     load_hook_config,
     load_hook_configs,
@@ -630,6 +631,26 @@ class TestForms:
         with pytest.raises(ValueError) as error:
             self.validate(collection, hook)
         assert str(error.value) == f"hookCollections[0].hooks[0]: {message}"
+
+    @pytest.mark.parametrize(("decoder", "name"), [("acme/jwt", "acme/jwt"), ({"acme/jwt": {"verify": False}}, "acme/jwt"), ("frooky/hex", "frooky/hex")])
+    def test_says_that_a_decoder_name_with_a_slash_is_reserved(self, decoder, name):
+        message = f"decoder: '{name}' is no decoder of frooky: a name with '/' is reserved for decoders that frooky doesn't include, which this version doesn't support"
+        for collection, hook, path in (
+            (self.NATIVE, {"symbol": "f", "params": [["int", "x", {"decoder": decoder}]]}, "params[0][2]"),
+            (self.NATIVE, {"symbol": "f", "returns": ["int", {"decoder": decoder}]}, "returns[1]"),
+            (self.JAVA, {"method": "f", "returns": {"decoder": decoder}}, "returns"),
+        ):
+            with pytest.raises(ValueError) as error:
+                self.validate(collection, hook)
+            assert str(error.value) == f"hookCollections[0].hooks[0].{path}.{message}"
+
+    def test_has_no_decoder_with_a_reserved_name(self):
+        definitions = _hook_config_schema()["definitions"]
+        named = [definition for name, definition in definitions.items() if "DecoderName" in name and "enum" in definition]
+        with_options = [definition for name, definition in definitions.items() if name.startswith(("InputConstantDecoder_", "InputBitmaskDecoder_"))]
+        names = {name for definition in named for name in definition["enum"]} | {name for definition in with_options for name in definition["properties"]}
+        assert {"hex", "getters", "openFlags", "constant", "bitmask"} <= names
+        assert [name for name in names if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name)] == []
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
     def test_needs_the_constants_of_a_decoder_in_native_hooks(self, decoder):

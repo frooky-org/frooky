@@ -15,6 +15,7 @@ A hook file should be clear by reading it, without the docs: clarity and simplic
 - **Short and long form have the same values in the same order.** The long form names them (`method`, `symbol`, `type`, `name`, `params`, `returns`, `settings`); the short form leaves the keys out, and a last `{…}` is always the settings: `[SSL_write, {…}]`, `[int, fd, {…}]`.
 - **Settings are defaults,** file → collection → hook → parameter, and the closest wins. They have the same names everywhere. A setting in a place where it can't work is rejected with a message that says where it belongs.
 - **A value describes itself:** nothing is inherited into its `decoder`.
+- **A name with a `/` is not a built-in decoder:** `decoder: acme/jwt` is reserved for decoders that frooky doesn't include (`AGENTS.md`, "Rules"). Don't give a decoder, a preset or a key of `decoder: { ... }` a name with another character than letters and digits.
 - **frooky checks whether a file is well-formed, not whether it makes sense.** A common mistake gets a hint with the right form (`frooky/runner/hook_file_hints.py`), not new syntax.
 - **`set` stays slim, and what a hook file names is looked up on the host:** see "Decisions" in `frooky/agent/AGENTS.md`.
 

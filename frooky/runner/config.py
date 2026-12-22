@@ -14,7 +14,7 @@ import yaml
 from jsonschema import Draft7Validator
 
 from .feed import Feed
-from .hook_file_hints import hints_of
+from .hook_file_hints import hints_of, reserved_decoder_hint
 from .messages import create_log_handler, create_user_script_message_handler
 from .sdk_enums import resolve_enums
 from .set_values import mark_large_integers
@@ -154,6 +154,9 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
         (leaf for err in errors for leaf in _leaf_errors(err)),
         key=lambda e: (-len(e.absolute_path), priority.get(e.validator, 5)),
     )
+    reserved = {f"{_format_schema_path(list(err.absolute_path))}: {hint}": None for err in ranked if (hint := reserved_decoder_hint(err))}
+    if reserved:
+        raise ValueError("; ".join(reserved))
     schema = _hook_config_schema()
     hints = {f"{_format_schema_path(list(err.absolute_path))}: {hint}": None for err in ranked for hint in hints_of(schema, config, err)}
     if hints:

@@ -264,6 +264,8 @@ If the decoder can't decode a value:
 
 A hook only accepts the decoders of its kind. frooky rejects a hook file with another one, e.g. `decoder: fd` in a Java hook, and lists the valid names.
 
+The name of a decoder has only letters and digits, e.g. `hex` or `openFlags`. A name with a `/`, e.g. `acme/jwt`, is reserved for decoders that frooky doesn't include: frooky has none of them yet and rejects such a name. The names that start with `frooky/` are reserved for the frooky project.
+
 ### `maxItems`, `maxLength` and `maxDepth`: Limit Large and Nested Values
 
 Hooks run inside the app on every call, so frooky limits how much of a value it decodes:

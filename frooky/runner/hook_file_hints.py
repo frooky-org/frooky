@@ -161,6 +161,17 @@ def _metadata_hints(err) -> list[str]:
     return [f"{names} {'is no field' if len(unknown) == 1 else 'are no fields'} of 'metadata'. Check the spelling, or put own fields into 'custom', i.e. {example}"]
 
 
+def reserved_decoder_hint(err) -> str | None:
+    """The message for a decoder with a `/` in its name, which no decoder of frooky has."""
+    if not err.absolute_path or err.absolute_path[-1] != "decoder":
+        return None
+    names = [err.instance] if isinstance(err.instance, str) else list(err.instance) if isinstance(err.instance, dict) else []
+    reserved = next((name for name in names if isinstance(name, str) and "/" in name), None)
+    if reserved is None:
+        return None
+    return f"'{reserved}' is no decoder of frooky: a name with '/' is reserved for decoders that frooky doesn't include, which this version doesn't support"
+
+
 def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
     """What to write instead, or nothing if the error itself has to say it."""
     if not err.absolute_path:
