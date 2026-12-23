@@ -43,13 +43,25 @@
       }
     },
     {
-      // The workarounds of the bridge are in one file. It has the mask for the bridge's parser, which the parsers of
+      // The workarounds of the Swift bridge are in one file. It has the mask for the bridge's parser, which the parsers of
       // Swift names call, and it uses the names they parse.
       "files": [
         "src/ios/swift/swiftBridgeWorkarounds.ts",
         "src/ios/swift/swiftTypeNames.ts",
         "src/ios/swift/swiftMethodDeclaration.ts",
         "src/ios/swift/swiftMethodSymbols.ts"
+      ],
+      "rules": {
+        "import/no-cycle": "off"
+      }
+    },
+    {
+      // jni.ts gets the ids of fields from the workarounds, which ask the stack traces when a replacement can be freed.
+      "files": [
+        "src/android/java/javaBridgeWorkarounds.ts",
+        "src/android/java/jni.ts",
+        "src/android/java/javaCallerFilter.ts",
+        "src/android/androidStackTrace.ts"
       ],
       "rules": {
         "import/no-cycle": "off"

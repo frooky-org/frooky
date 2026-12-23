@@ -118,7 +118,7 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
 
 ### Workarounds for frida-java-bridge and ART
 
-Some hooks break the app with a plain frida-java-bridge hook that only calls the original method. `javaBridgeWorkarounds.ts` fixes these, one section each, with a repro:
+`javaBridgeWorkarounds.ts` has what only frida-java-bridge can really solve, one section each, with a proposal for a pull request. These are for bugs, most of which break the app also with a plain hook that only calls the original method:
 
 - **Android 16:** A hook on an intrinsic or a precompiled boot image method overflows the stack, e.g. `String.equals()`
   - Fix: `repairAccessFlags()`: the replacement gets only the low access flags plus `kAccCompileDontBother`; the original's flags are restored on unhook
@@ -140,8 +140,15 @@ Some hooks break the app with a plain frida-java-bridge hook that only calls the
   - Fix: `resolveClassMembers()` uses the methods that a hook needs before the first hook of a class loader
 - **All versions:** A thread that is still in a hook crashes after the hook is removed
   - Fix: `RetiredReplacements` keeps what the bridge drops until no call is in it, see [Unhooking](#unhooking)
-- **All versions:** An overload that only a superclass declares isn't found if the class declares another method of this name, e.g. `BufferedInputStream.read(byte[])`
-  - Fix: `dispatchersOfSuperclasses()` looks for it in each superclass
+- **All versions:** A method of `.class` that returns an array, e.g. `getInterfaces()`, throws `ClassNotFoundException` for a class of some class loaders, e.g. of a `PathClassLoader` without a parent
+  - Fix: `classObjectOf()` uses the `java.lang.Class` of the default class factory
+
+These are no bugs, the bridge works as designed, but frooky needs more:
+
+- **Overloads of superclasses:** the bridge looks a method up by its name and stops at the first class that declares one. `dispatchersOfSuperclasses()` also finds an overload that only a superclass declares, e.g. `BufferedInputStream.read(byte[])`.
+- **IDs of fields and methods:** `declaredMembersOf()` and `fieldIdOf()` read them from the bridge's own model of a class, which has no public interface.
+- **Wrappers without a global reference:** `borrowAs()` and `wrapPrimitiveArray()` create a wrapper that is only valid during the call. `Java.cast()` creates a global reference, whose deletion makes the threads of the app wait: 19.1 µs instead of 48.3 µs on an ARM64 emulator (2.5×).
+- **Elements of a primitive array:** `decodePrimitiveArray()` reads all of them with one JNI call: 9.7 µs instead of 240 µs for 50 elements (25×).
 
 **Source:**
 
@@ -240,7 +247,7 @@ flowchart LR
 - **Types of an object** (`typeNames()`): its class and its superclasses, then their interfaces, each before those that it extends, and `java.lang.Object`. The first one with an entry in `types` or in the [registry](./README.md#registries) (`JAVA_REGISTRY`) decides, e.g. `Intent` for a `LabeledIntent`.
 - **The rules for a type without an entry** (`ruleFor()` in `javaDecodingRules.ts`): a primitive by its value, an array by its elements, an object with a `toString()` of its own by this text, and any other by its fields. An enum, a `Map` and an `Iterable` have an entry in the registry, which applies to all their classes.
 - **Name of the class:** `RuntimeClassName` ([`jni.ts`](../../frooky/agent/src/android/java/jni.ts)) only looks it up if the object isn't of the class of the last one. Like the text of a `java.lang.String` and the identity hash code of an event, it calls JNI directly, as the Java bridge takes 3 to 10 times as long.
-- **Fields and methods** (`javaMembers.ts`) are read by the IDs that the bridge has of a class. Android hides private fields of its classes from the reflection of an app, but not from these.
+- **Fields and methods** (`javaMembers.ts`) are read by the IDs that the bridge has of a class (`declaredMembersOf()`). Android hides private fields of its classes from the reflection of an app, but not from these.
 - **References:** JNI references to the values of an object are freed after they are read (`inLocalFrame()`), as a thread can only have a limited number of them.
 
 ### Decoding Without Side Effects

@@ -4,10 +4,9 @@ import { truncateUtf8String, utf8EncodeLimited } from "../../../shared/bytes";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { hasClass } from "../../objc/decoders/objcClassInfo";
 import { entryOfObject, typeOfObject } from "../../objc/decoders/objcObjects";
-import { unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
+import { isSwiftBridgeObject, SwiftArray, SwiftHashTable, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
 import { unwrapOptionalTypeDeclaration } from "../swiftTypeNames";
-import { isSwiftBridgeObject } from "./swiftBridging";
-import { AnyValue, plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./swiftMemoryReaders";
+import { AnyValue, plainReaderOf, SwiftData } from "./swiftMemoryReaders";
 import { nameOfType } from "./swiftMetadata";
 import { cachedByType, isClassType, isObjcClassName } from "./swiftValueTypes";
 

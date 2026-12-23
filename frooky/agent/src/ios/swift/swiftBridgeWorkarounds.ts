@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
-import type { SwiftValue, SwiftValueObject } from "frida-swift-bridge";
+import type { CallResult, SwiftInvocationContext, SwiftObject, SwiftValue, SwiftValueObject } from "frida-swift-bridge";
+import Swift, { isSwiftObject } from "frida-swift-bridge";
 import type { ClassMetadata, TypeExpr } from "frida-swift-bridge/abi";
 import {
   asSwiftObject,
@@ -17,6 +18,7 @@ import {
   getUnlabelledTupleTypeMetadata,
   parseTypeExpr,
   projectErrorExistential,
+  readValue,
   resolveType,
   resolveTypeByMangledName,
   setEnumTag,
@@ -26,8 +28,9 @@ import {
   writeValue,
 } from "frida-swift-bridge/abi";
 import { D_REGISTERS, S_REGISTERS } from "../../shared/gum/nativeFloatArgs";
-import { isSwiftBridgeObject, typeBridgesToObjc } from "./decoders/swiftBridging";
-import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable, valueAt, valueInOptionalAt } from "./decoders/swiftMemoryReaders";
+import { typeBridgesToObjc } from "./decoders/swiftBridging";
+import type { MemoryReader } from "./decoders/swiftMemoryReaders";
+import { plainReaderOf, SwiftData, valueAt, valueInOptionalAt } from "./decoders/swiftMemoryReaders";
 import { classInfo } from "../objc/decoders/objcClassInfo";
 import { ownFieldsOf } from "../objc/decoders/objcFields";
 import { isPreparedByGumGraft } from "../appImports";
@@ -39,21 +42,29 @@ import { isInout, returnsVoid, withoutInout } from "./swiftMethodDeclaration";
 import { unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
 import { mangledNameAt } from "./swiftMethodSymbols";
 
-// Numbered workarounds for bugs of frida-swift-bridge 4.0.0-preview.1; remove each section once fixed upstream.
-// Keep each `Issue N` block self-contained (upstream file/function, root cause, and fix) for upstream PRs:
+// Numbered workarounds for what only frida-swift-bridge (4.0.0-preview.1) can really solve, as the basis of pull requests.
+// Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause, and PR).
+// `Gain` is the time with the public functions of the bridge and with the workaround: medians of 7 rounds in a loop, with
+// QuickJS, on an iPhone and, in brackets, in the iOS Simulator (iOS 27.3).
+// Bugs:
 //   - Issue 1: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
 //   - Issue 2: `resolveObjCType()` fails on metadata-less `__C.*` C enums, option sets, and typed constants
-//   - Issue 3: `PRIMITIVE_READERS` omits `Swift.Character` and `CGFloat`, surfacing `{ _str: string }` and `{ native: number }`
 //   - Issue 4: `parsedSignatureAt()` can't parse the name of a class method's dispatch thunk
-//   - Issue 5: `attach()` and `attachAsync()` decode the arguments of every call, also of one the hook doesn't record
-//   - Issue 6: `attach()` looks up how each value is passed again in every call
-//   - Issue 7: `attachAsync()` creates machine code to see a call complete, which iOS forbids without a jailbreak
 //   - Issue 8: `parseTypeExpr()` and `parseSwiftSignature()` reject private types and misread `sending` closures
 //   - Issue 9: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
 //   - Issue 10: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
 //   - Issue 11: `projectErrorExistential()` gives an address that is freed for an `NSError`
-//   - Issue 12: `$call()` and `writeValue()` create machine code, which iOS forbids without a jailbreak
-//   - Issue 13: `Swift.Interceptor` gives a struct of `String`s without its methods
+// No bugs: the bridge works as designed, but frooky needs more:
+//   - Issue 3: read a `Swift.Character` as a string and a `CGFloat` as a number, not as their fields
+//   - Issue 5: skip a call before its arguments are decoded
+//   - Issue 6: hook functions with simple values in less time per call
+//   - Issue 7: see an `async` call complete on an iPhone without a jailbreak
+//   - Issue 12: call Swift functions and write values on an iPhone without a jailbreak
+//   - Issue 13: get an object with methods for a struct of `String`s
+//   - Issue 14: read only the first elements of a collection
+//   - Issue 15: keep the state of an `async` call until it completes
+//   - Issue 16: check any value for an object of the bridge
+//   - Issue 17: read a weak reference in a field
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -352,13 +363,11 @@ export function attachWithImportedCFallback(
   });
 }
 
-// Issue 3 (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
-//   Symptom: `Swift.Character` arguments, return values, and collection elements arrive from `readValue()`, `$fields`,
-//     and `$container()` as `{ _str: "A" }` field objects instead of JS strings, and a `CGFloat` as `{ native: 1.5 }`.
-//   Root cause: `PRIMITIVE_READERS` registers `"Swift.String": (p) => readString(p)` and the standard library scalar
-//     structs, but omits `"Swift.Character"` (`@frozen public struct Character { var _str: String }`) and
-//     `CGFloat` (`@frozen public struct CGFloat { var native: Double }`), so `readValue()` falls through to
-//     `enumerateInstanceFields()`.
+// Issue 3, no bug (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
+//   Need: a `Swift.Character` as a JS string and a `CGFloat` as a number.
+//   Today: `readValue()`, `$fields` and `$container()` give the fields of every struct that isn't in `PRIMITIVE_READERS`. These
+//     two are structs with one field, so they arrive as `{ _str: "A" }` and `{ native: 1.5 }`.
+//   Workaround: `unwrapSwiftCharacter()` and `unwrapCGFloat()` take the value out of the field.
 //   Upstream PR: Add `"Swift.Character": (p) => readString(p)` and `"CoreGraphics.CGFloat": (p) => p.readDouble()`, which some
 //     iOS versions name `CoreFoundation.CGFloat` (and matching writers/validators) in `abi/instance.ts`.
 export function unwrapSwiftCharacter(raw: unknown): string | undefined {
@@ -411,12 +420,13 @@ function withSymbolAt<T>(address: NativePointer, name: string, run: () => T): T 
   }
 }
 
-// Issue 5 (frida-swift-bridge `runtime/interceptor.ts`: `attach()` and `attachAsync()`):
-//   Symptom: A call that a hook's `callerFilter` drops takes ~40 us, almost as long as one it records.
-//   Root cause: The bridge's own `onEnter` locates the generics and `self` and decodes all arguments
-//     (`materializeArgs()`) before it calls `callbacks.onEnter`, the first place where a hook can see the return address.
+// Issue 5, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attach()` and `attachAsync()`):
+//   Need: skip a call that a hook's `callerFilter` drops before its arguments are decoded.
+//   Today: the bridge's own `onEnter` locates the generics and `self` and decodes all arguments (`materializeArgs()`) before
+//     it calls `callbacks.onEnter`, the first place where a hook can see the return address. It has no option to skip a call.
 //   Workaround: While the bridge attaches, the global `Interceptor` is one whose `attach()` wraps the bridge's listener, so
 //     that a dropped call never reaches it. `Interceptor.attach` itself is read-only.
+//   Gain, for a dropped call of a function with a `String`: 24.8 us -> 0.2 us, 131x (32.0 us -> 0.4 us, 84x).
 //   Upstream PR: Add an option `shouldEnter(this: InvocationContext): boolean` to `attach()` and `attachAsync()`, called
 //     before `materializeArgs()`.
 export function attachWithoutDroppedCalls<T>(dropsCall: (context: InvocationContext) => boolean, attach: () => T): T {
@@ -463,12 +473,17 @@ function withoutDroppedCalls(listener: InterceptorListener, dropsCall: (context:
   };
 }
 
-// Issue 6 (frida-swift-bridge `runtime/interceptor.ts`: `materializeArgs()`, `materializeReturn()`, `exposeSelf()`):
-//   Symptom: The bridge adds ~35 us to each call of a hooked function, also if it only takes and returns an `Int`.
-//   Root cause: Each call goes through the metadata of every type (`valueWitnesses`, `loweredScalars()`, allocator,
-//     scratch memory) and defines `self` and `typeArguments` as new properties of the invocation context.
+// Issue 6, no bug (frida-swift-bridge `runtime/interceptor.ts`: `materializeArgs()`, `materializeReturn()`, `exposeSelf()`):
+//   Need: less time per call for functions that apps call often and that only take and return simple values, e.g. an `Int`.
+//   Today: the bridge reads any value in the same way, in each call: it goes through the metadata of every
+//     type (`valueWitnesses`, `loweredScalars()`, allocator, scratch memory) and defines `self` and `typeArguments` as new
+//     properties of the invocation context.
 //   Workaround: Functions that only take and return values `plainReaderOf()` knows, in registers, get a listener of
 //     frooky's own. The bridge still reads all others.
+//   Gain, for a call of a function that takes and returns
+//     an `Int`: 34.0 us -> 1.6 us, 22x (44.8 us -> 2.4 us, 19x)
+//     a `String`: 49.2 us -> 2.5 us, 20x (62.7 us -> 3.6 us, 17x)
+//     a `Data`: 53.9 us -> 4.1 us, 13x (67.9 us -> 5.7 us, 12x)
 //   Upstream PR: Plan registers and readers of all parameters once in `attach()`, and define `self` and `typeArguments` on
 //     a prototype.
 type Registers = Record<string, NativePointer & number>;
@@ -595,14 +610,17 @@ export function attachToPlainFunction(
   });
 }
 
-// Issue 7 (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`, `getCompletionTrampoline()`):
-//   Symptom: `onComplete` ends the app on an iPhone without a jailbreak (`Process.codeSigningPolicy === "required"`).
-//   Root cause: The bridge replaces the address where the caller continues (`ResumeParent` of the call's async context) by a
-//     trampoline that it writes at runtime with `Memory.patchCode()`.
+// Issue 7, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`, `getCompletionTrampoline()`):
+//   Need: `onComplete` on an iPhone without a jailbreak (`Process.codeSigningPolicy === "required"`).
+//   Today: the bridge replaces the address where the caller continues (`ResumeParent` of the call's async context) by a
+//     trampoline that it writes at runtime with `Memory.patchCode()`. iOS ends an app without a jailbreak that runs new code.
 //   Workaround: Put the address of the caller's continuation back before the function runs, and attach to the continuation,
 //     which gum-graft prepared like every function of the app. Its listener passes the registers to the callback that the
 //     bridge's trampoline would call, so the bridge still decodes the result.
 //   Upstream PR: Attach to `ResumeParent` in `armCompletion()` if code signing is required.
+// `onLeave` gets it instead of the return value if frooky can't see the call complete.
+export const UNOBSERVABLE_RESULT = Symbol("unobservable result");
+
 type AsyncCompletion = (this: { returnAddress: NativePointer }, asyncContext: NativePointer, registers: NativePointer) => unknown;
 
 const RESUME_PARENT_OFFSET = 8;
@@ -792,13 +810,13 @@ export function errorValueAt(address: NativePointer): { type: Metadata; value: N
   return { type, value: isBoxed ? value : address };
 }
 
-// Issue 12 (frida-swift-bridge `runtime/calling-convention.ts`: `makeSwiftNativeFunction()`, behind `$call()`, `init()` and, for
-// a `String` or an array, `writeValue()`; `abi/instance.ts`: `planWrite()`):
-//   Symptom: `value.$call("_bridgeToObjectiveC")` and `writeValue()` of a `String` end the app on an iPhone without a jailbreak
-//     (`Process.codeSigningPolicy === "required"`). `writeValue()` throws `unsupported metadata kind` for a tuple, e.g. in a
-//     `Foundation.UUID`.
-//   Root cause: the bridge writes a trampoline at runtime for each function that it calls, also for one whose arguments and
-//     result a `NativeFunction` can pass. `planWrite()` has no case for `MetadataKind.Tuple`, unlike `readValue()`.
+// Issue 12, no bug (frida-swift-bridge `runtime/calling-convention.ts`: `makeSwiftNativeFunction()`, behind `$call()`, `init()`
+// and, for a `String` or an array, `writeValue()`; `abi/instance.ts`: `planWrite()`):
+//   Need: `value.$call("_bridgeToObjectiveC")` and `writeValue()` of a `String` on an iPhone without a jailbreak
+//     (`Process.codeSigningPolicy === "required"`), and `writeValue()` of a tuple, e.g. in a `Foundation.UUID`.
+//   Today: the bridge writes a trampoline at runtime for each function that it calls, also for one whose arguments and result
+//     a `NativeFunction` can pass. iOS ends an app without a jailbreak that runs new code. `planWrite()` doesn't support
+//     `MetadataKind.Tuple` and says so (`unsupported metadata kind`).
 //   Workaround: `withObjectOf()` and `writeSwiftValue()` call functions of libswiftCore that need no trampoline with a
 //     `NativeFunction`. `writeSwiftValue()` writes the elements of a tuple itself.
 //   Upstream PR: Call a function with a `NativeFunction` if all of its arguments and its result are in x0 to x7, x0 and x1, and
@@ -940,11 +958,12 @@ export function instanceFromJSNoJit(metadata: Metadata, value: SwiftValue): Valu
   return ValueInstance.adopt(metadata, storage);
 }
 
-// Issue 13 (frida-swift-bridge `abi/instance.ts`: `embedsManagedReference()`, `runtime/interceptor.ts`: `decodeBorrowedValue()`):
-//   Symptom: a struct whose fields are only `String`s and primitives, e.g. a `Foundation.URLQueryItem`, arrives as an object of
-//     its fields, which has no `$call()`, unlike other structs that aren't plain data.
-//   Root cause: `decodeBorrowedValue()` only gives a `SwiftValueObject` if the struct holds a reference that `readValue()` can't
-//     copy, and a `String` it can.
+// Issue 13, no bug (frida-swift-bridge `abi/instance.ts`: `embedsManagedReference()`, `runtime/interceptor.ts`:
+// `decodeBorrowedValue()`):
+//   Need: a `SwiftValueObject` for a struct whose fields are only `String`s and primitives, e.g. a `Foundation.URLQueryItem`, to
+//     convert it to its object of Objective-C.
+//   Today: `decodeBorrowedValue()` gives a copy of the fields of every struct that `readValue()` can copy completely, and only
+//     the others as a `SwiftValueObject`.
 //   Workaround: `withReconstructedSwiftStruct()` writes the fields into a new struct.
 //   Upstream PR: Add an option to `Swift.Interceptor` to get a `SwiftValueObject` for every struct.
 function withReconstructedSwiftStruct<T>(typeName: string, fields: Record<string, unknown>, use: (value: SwiftValueObject) => T): T | undefined {
@@ -967,4 +986,184 @@ export function withBridgedObject<T>(value: unknown, type: string, use: (object:
   if (isSwiftBridgeObject(value)) return value.$kind === "value" ? withObjectOf(value, use) : undefined;
   if (value === null || typeof value !== "object") return undefined;
   return withReconstructedSwiftStruct(type, value as Record<string, unknown>, (struct) => withObjectOf(struct, use));
+}
+
+// Issue 14, no bug (frida-swift-bridge `abi/container.ts`: `decodeBridgedContainer()`, behind `$container()`):
+//   Need: the first `maxItems` elements of an array, a set or a dictionary, e.g. of a buffer of a million bytes, without
+//     letting the thread of the app wait for the others.
+//   Today: `$container()` reads all elements before it returns.
+//   Workaround: `SwiftArray` and `SwiftHashTable` read the elements on demand, from the same memory as the bridge does.
+//   Gain, for the first 50 elements of
+//     10 `String`s: 103 us -> 7.7 us, 13x (128 us -> 9.9 us, 13x)
+//     16 bytes: 140 us -> 6.0 us, 23x (187 us -> 8.2 us, 23x)
+//     1,000 bytes: 7.7 ms -> 15.5 us, 500x (10.5 ms -> 21.4 us, 491x)
+//     100,000 bytes: 799 ms -> 16.6 us, 48,000x (1,045 ms -> 21.4 us, 49,000x)
+//   Upstream PR: Add an option for the number of elements to `$container()`, and return how many there are.
+// The other bits of the word of a collection are flags.
+const STORAGE_MASK = ptr("0x0ffffffffffffff8");
+const IS_OBJC_BIT = ptr("0x4000000000000000");
+const ARRAY_COUNT_OFFSET = 0x10;
+const ARRAY_FIRST_ELEMENT_OFFSET = 0x20;
+
+export type ElementLayout = { type: string; alignment: number; stride: number; read: MemoryReader };
+
+// The elements of a `Swift.Array`, read on demand.
+export class SwiftArray {
+  // The `NSArray` behind an array that Objective-C code made.
+  readonly objcArray?: NativePointer;
+  readonly count: number = 0;
+  private readonly storage: NativePointer;
+
+  constructor(
+    address: NativePointer,
+    private readonly element: ElementLayout,
+  ) {
+    const word = address.readPointer();
+    this.storage = word.and(STORAGE_MASK);
+    if (word.and(IS_OBJC_BIT).isNull()) this.count = this.storage.add(ARRAY_COUNT_OFFSET).readS64().toNumber();
+    else this.objcArray = this.storage;
+  }
+
+  get elementType(): string {
+    return this.element.type;
+  }
+
+  elements(maxItems: number): unknown[] {
+    const { alignment, stride, read } = this.element;
+    const first = this.storage.add(Math.ceil(ARRAY_FIRST_ELEMENT_OFFSET / alignment) * alignment);
+    const elements: unknown[] = [];
+    for (let i = 0; i < Math.min(this.count, maxItems); i++) elements.push(read(first.add(i * stride)));
+    return elements;
+  }
+}
+
+const HASH_TABLE_COUNT_OFFSET = 0x10;
+const HASH_TABLE_SCALE_OFFSET = 0x20;
+const HASH_TABLE_KEYS_OFFSET = 0x30;
+const HASH_TABLE_VALUES_OFFSET = 0x38;
+
+// The elements of a `Swift.Set` or the entries of a `Swift.Dictionary`, read on demand, in the order of Swift:
+// https://github.com/swiftlang/swift/blob/main/stdlib/public/core/HashTable.swift
+export class SwiftHashTable {
+  // The `NSSet` or `NSDictionary` behind a collection that Objective-C code made.
+  readonly objcCollection?: NativePointer;
+  readonly count: number = 0;
+  private readonly storage: NativePointer;
+
+  constructor(
+    address: NativePointer,
+    private readonly key: ElementLayout,
+    private readonly value?: ElementLayout,
+  ) {
+    const word = address.readPointer();
+    this.storage = word.and(STORAGE_MASK);
+    if (word.and(IS_OBJC_BIT).isNull()) this.count = this.storage.add(HASH_TABLE_COUNT_OFFSET).readS64().toNumber();
+    else this.objcCollection = this.storage;
+  }
+
+  get keyType(): string {
+    return this.key.type;
+  }
+
+  // Undefined for a set.
+  get valueType(): string | undefined {
+    return this.value?.type;
+  }
+
+  entries(maxItems: number): [key: unknown, value: unknown][] {
+    const { storage, key, value } = this;
+    const limit = Math.min(this.count, maxItems);
+    const entries: [unknown, unknown][] = [];
+    if (limit === 0) return entries;
+    const keys = storage.add(HASH_TABLE_KEYS_OFFSET).readPointer();
+    const values = value && storage.add(HASH_TABLE_VALUES_OFFSET).readPointer();
+    // One bit for each bucket, behind the pointers.
+    const bitmap = storage.add(value ? 0x40 : 0x38);
+    const bucketCount = 2 ** storage.add(HASH_TABLE_SCALE_OFFSET).readS8();
+    for (let first = 0; first < bucketCount && entries.length < limit; first += 32) {
+      const bits = bitmap.add(first / 8).readU32();
+      for (let bit = 0; bit < 32 && entries.length < limit; bit++) {
+        if (((bits >>> bit) & 1) === 0) continue;
+        const bucket = first + bit;
+        entries.push([key.read(keys.add(bucket * key.stride)), value && value.read(values!.add(bucket * value.stride))]);
+      }
+    }
+    return entries;
+  }
+}
+
+// Issue 15, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`):
+//   Need: what `onEnter` has read of a call when it completes, as with `onEnter` and `onLeave` of `attach()`.
+//   Today: `onComplete` gets a new `this`, as it can run on another thread.
+//   Workaround: `attachAsyncWithOneContext()` keeps the state under the async context of the call, which `onEnter` gets as an
+//     argument and `onComplete` finds in x22.
+//   Upstream PR: Pass the `this` of `onEnter` on to `onComplete`.
+export function attachAsyncWithOneContext(
+  address: NativePointer,
+  callbacks: SwiftAttachCallbacks,
+  arm?: (asyncContext: NativePointer, isRecorded: boolean, onUnobservable: () => void) => void,
+): InvocationListener {
+  const pendingByAsyncCtx = new Map<string, Record<string, unknown>>();
+  return Swift.Interceptor.attachAsync(address, {
+    onEnter: callbacks.onEnter
+      ? function (this: SwiftInvocationContext, args: unknown[], asyncCtx: NativePointer) {
+          const source = this as SwiftInvocationContext & { generics?: readonly { handle: NativePointer }[] };
+          const state: Record<string, unknown> = {
+            context: this.context,
+            returnAddress: this.returnAddress,
+            threadId: this.threadId,
+            generics: source.generics,
+          };
+          Object.defineProperty(state, "typeArguments", {
+            configurable: true,
+            get: () => source.typeArguments,
+          });
+          callbacks.onEnter!.call(state as unknown as InvocationContext, args);
+          if (callbacks.onLeave && state.hookCalls !== undefined) {
+            pendingByAsyncCtx.set(asyncCtx.toString(), state);
+          }
+          arm?.(asyncCtx, state.hookCalls !== undefined, () => {
+            pendingByAsyncCtx.delete(asyncCtx.toString());
+            callbacks.onLeave?.call(state as unknown as InvocationContext, UNOBSERVABLE_RESULT);
+          });
+        }
+      : undefined,
+    onComplete: callbacks.onLeave
+      ? function (retval: unknown, error?: unknown) {
+          const asyncCtx = ((this.context as unknown as Record<string, NativePointer>).x22 ?? NULL).toString();
+          const state = pendingByAsyncCtx.get(asyncCtx);
+          if (!state) return;
+          pendingByAsyncCtx.delete(asyncCtx);
+          state.context = this.context;
+          callbacks.onLeave!.call(state as unknown as InvocationContext, retval, error);
+        }
+      : undefined,
+  });
+}
+
+// Issue 16, no bug (frida-swift-bridge `runtime/method.ts`: `isSwiftObject()`):
+//   Need: check a value that a callback of a hook gets, whose type is `unknown`.
+//   Today: the type of the parameter is `CallResult`, as the function is meant for the result of a call.
+//   Workaround: `isSwiftBridgeObject()` casts the value.
+//   Upstream PR: Take `unknown`.
+export function isSwiftBridgeObject(value: unknown): value is SwiftObject {
+  return isSwiftObject(value as CallResult);
+}
+
+// Issue 17, no bug (frida-swift-bridge `abi/instance.ts`: `readField()`):
+//   Need: the object of a weak reference in one field, which isn't the address of its object.
+//   Today: `readField()` reads it, but `/abi` doesn't export it, only `readObject()`, which reads all fields of an object.
+//   Workaround: `weakValueAt()` does the same with functions of the Swift runtime.
+//   Upstream PR: Export `readField()`.
+export function weakValueAt(type: Metadata, address: NativePointer): unknown {
+  const [load, release] = [
+    new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectWeakLoadStrong"), "pointer", ["pointer"]),
+    new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectRelease"), "void", ["pointer"]),
+  ];
+  const object = load(address);
+  try {
+    return readValue(type, Memory.alloc(type.typeLayout.stride).writePointer(object));
+  } finally {
+    release(object);
+  }
 }

@@ -1,13 +1,7 @@
-import type { CallResult, SwiftObject } from "frida-swift-bridge";
-import Swift, { isSwiftObject } from "frida-swift-bridge";
+import Swift from "frida-swift-bridge";
 import type { Metadata } from "frida-swift-bridge/abi";
 import { metadataOf } from "frida-swift-bridge/abi";
 import { isInApp } from "../../appBundle";
-
-// `isSwiftObject()` only accepts a `CallResult`, not the `unknown` values of hook callbacks.
-export function isSwiftBridgeObject(value: unknown): value is SwiftObject {
-  return isSwiftObject(value as CallResult);
-}
 
 // These can become objects too, but C structs then show less (an NSValue) than by their fields, and the text of a
 // Notification has those of the objects in it, which can be ones of the app.

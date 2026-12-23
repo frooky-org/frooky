@@ -1,12 +1,9 @@
 import ObjC from "frida-objc-bridge";
-import { loadedObjcClassNames, objcClassNamesInModules } from "./objcClasses";
-
-const RUNTIME_CLASS_NAME = "FrookyObjcClassesTestRuntime";
-const RuntimeClass: ObjC.Object = ObjC.classes[RUNTIME_CLASS_NAME] ?? ObjC.registerClass({ name: RUNTIME_CLASS_NAME });
+import { loadedObjcClassNames } from "./objcBridgeWorkarounds";
+import { objcClassNamesInModules } from "./objcClasses";
 
 describe("objcClasses", () => {
-  it("lists dyld shared cache classes (including __OBJC_RO names), newly loaded framework classes, and runtime-registered classes", () => {
-    void RuntimeClass;
+  it("lists the classes of a framework that was just loaded", () => {
     // One that the target app hasn't loaded yet.
     const [framework, objcClass] = [
       ["NotificationCenter", "NCWidgetController"],
@@ -14,11 +11,8 @@ describe("objcClasses", () => {
       ["MessageUI", "MFMailComposeViewController"],
     ].find(([name, objcClass]) => Process.findModuleByName(name) === null && !(objcClass in ObjC.classes))!;
     const module = Module.load(`/System/Library/Frameworks/${framework}.framework/${framework}`);
-    const names = loadedObjcClassNames();
 
-    expect(names).toContain("NSString");
-    expect(names).toContain(objcClass);
-    expect(names).toContain(RUNTIME_CLASS_NAME);
+    expect(loadedObjcClassNames()).toContain(objcClass);
     expect(objcClassNamesInModules([module])).toContain(objcClass);
   });
 

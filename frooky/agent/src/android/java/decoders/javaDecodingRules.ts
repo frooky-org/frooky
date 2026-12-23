@@ -4,10 +4,10 @@ import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { sliceBounds } from "../../../shared/decoders/decoderArgs";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { isPrimitiveTypeName, PRIMITIVE_NAMES } from "../../../shared/inputParsing/inputJavaNames";
+import { decodePrimitiveArray, wrapPrimitiveArray } from "../javaBridgeWorkarounds";
 import { arrayLength, JAVA_STRING, RuntimeClassName, visitArray } from "../jni";
 import { hasOwnText } from "./javaAppCode";
-import { decodePrimitiveArray } from "./javaPrimitiveArrays";
-import { BOXED, handleOf, javaIdentityHashCode, numberEntry, objectHandle, toText, wrapPrimitiveArray } from "./javaValues";
+import { BOXED, handleOf, javaIdentityHashCode, numberEntry, objectHandle, toText } from "./javaValues";
 
 export const isArray = (type: string) => type.startsWith("[");
 export const isPrimitive = (type: string) => isPrimitiveTypeName(type) || type === "void";

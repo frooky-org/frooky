@@ -1,7 +1,8 @@
 import Java from "frida-java-bridge";
 import { cached } from "../../../shared/utils";
+import { classObjectOf, declaredMembersOf } from "../javaBridgeWorkarounds";
 import { JAVA_OBJECT } from "../jni";
-import { classObjectOf, useClassObject, useJavaClass } from "./javaValues";
+import { useClassObject, useJavaClass } from "./javaValues";
 
 const superclassesOf = cached((type) => {
   const classes: Java.Wrapper[] = [];
@@ -45,9 +46,8 @@ function isPlatformClass(javaClass: Java.Wrapper): boolean {
   return loader === null || loader.$className === "java.lang.BootClassLoader" || isWebViewLoader(loader);
 }
 
-function declaredMethodNames({ $l: model }: Java.Wrapper): string[] {
-  return (model.list() as string[]).filter((key) => !key.startsWith("<") && (model.find(key) as string).startsWith("m:"));
-}
+const declaredMethodNames = (javaClass: Java.Wrapper): string[] =>
+  declaredMembersOf(javaClass).flatMap(({ name, isMethod }) => (isMethod ? [name] : []));
 
 const methodNames = cached((name) => new Set(superclassesOf(name).flatMap(declaredMethodNames)));
 

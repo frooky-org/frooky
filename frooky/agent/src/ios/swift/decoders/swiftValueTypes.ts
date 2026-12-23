@@ -8,11 +8,10 @@ import {
   fieldTypeIn,
   Metadata,
   MetadataKind,
-  readValue,
   resolveFieldType,
 } from "frida-swift-bridge/abi";
 import { nameOfClass } from "../../objc/decoders/objcClassInfo";
-import { fieldsOfSwiftClass, resolveSwiftType } from "../swiftBridgeWorkarounds";
+import { fieldsOfSwiftClass, resolveSwiftType, weakValueAt } from "../swiftBridgeWorkarounds";
 import { GENERIC_PARAMETER, parseSwiftType, withoutOptionalLayers } from "../swiftTypeNames";
 import { valueAt } from "./swiftMemoryReaders";
 import { metadataNamed, nameOfType } from "./swiftMetadata";
@@ -87,20 +86,6 @@ export interface StoredField {
 }
 
 const UNKNOWN_TYPE = "Any";
-
-// A weak reference isn't the address of its object.
-function weakValueAt(type: Metadata, address: NativePointer): unknown {
-  const [load, release] = [
-    new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectWeakLoadStrong"), "pointer", ["pointer"]),
-    new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectRelease"), "void", ["pointer"]),
-  ];
-  const object = load(address);
-  try {
-    return readValue(type, Memory.alloc(type.typeLayout.stride).writePointer(object));
-  } finally {
-    release(object);
-  }
-}
 
 function structFieldsOf(metadata: Metadata): StoredField[] {
   return [...enumerateInstanceFields(metadata, NULL)].map(({ name, type, address: offset, storage }) => ({

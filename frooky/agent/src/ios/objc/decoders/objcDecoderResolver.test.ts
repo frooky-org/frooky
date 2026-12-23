@@ -8,8 +8,8 @@ import type { InputTypes } from "../../../shared/inputParsing/inputTypes";
 import { readTypes } from "../../../shared/inputParsing/inputTypes";
 import { logger } from "../../../shared/logger";
 import { addressHashCode } from "../../../shared/utils";
-import type { StructLayout } from "../objcTypeEncoding";
-import { layoutFromEncoding } from "../objcTypeEncoding";
+import type { StructLayout } from "../objcBridgeWorkarounds";
+import { layoutFromEncoding } from "../objcBridgeWorkarounds";
 import type { ObjcDecodable } from "./objcDecoderResolver";
 import { ObjcDecoderResolver } from "./objcDecoderResolver";
 

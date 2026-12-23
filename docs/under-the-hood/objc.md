@@ -37,6 +37,8 @@ frooky hooks an implementation in one of two ways:
 
 The Interceptor records more: methods of other classes that share the implementation are recorded too. It can also check a `callerFilter` in native code, see [Which Listener a Method Gets](#which-listener-a-method-gets). frooky logs at debug level which one each implementation got and why (`frooky -vv`), e.g. `+[NSString stringWithUTF8String:]: swizzled, as the Interceptor can't patch its implementation: ...`.
 
+[`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) has what only frida-objc-bridge can really solve, one section each, with a proposal for a pull request: one for a bug (classes that `ObjC.enumerateLoadedClasses()` leaves out), and two that are no bugs, but where frooky needs more (type encodings with names and offsets, and sending messages in less time: an `NSString` takes 1.4 µs instead of 96.9 µs on an iPhone, 70×).
+
 The types of a method's arguments come from its **type encoding**, e.g. `v32@0:8@16q24`, which the runtime keeps for every method. The decoders read the argument registers themselves, by these types, see [Decoders](#decoders).
 
 **Sources:**
@@ -66,7 +68,7 @@ flowchart LR
 `ObjcHookManager.resolveHooks()` groups the declarations by their class, and by `includeSubclasses`, and looks each group up once, no matter how many hooks target it. The lookup goes through `lookUpTypes()`, which looks the class up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios-no-targetready)):
 
 - **A class name**, e.g. `NSUserDefaults`, is looked up in the runtime with `ObjC.classes[name]`. If it isn't registered, the declaration is `waiting` until a module load brings it. A class registered at run time without a module load, e.g. with `objc_allocateClassPair()`, isn't found until the next module load.
-- **A class pattern**, e.g. `MyApp*Controller`, is matched against the names of every registered class (`objc_getClassList()` via `loadedObjcClassNames()`), listed once per resolution pass and shared by all patterns of the hook file; `ObjC.enumerateLoadedClassesSync()` isn't used because `ModuleMap.findPath(class_getName(cls))` misses dyld shared cache classes whose name strings live in `__OBJC_RO`. After that, it keeps matching for the rest of the session: on each module load, against the classes of the newly loaded images (`objc_copyImageNames()` and `objc_copyClassNamesForImage()` in `objcClassNamesInModules()`), or against `loadedObjcClassNames()` when more than two Objective-C images load at once (each `objc_copyClassNamesForImage()` call scans the full runtime class table). The hooks of later matches are added to the same declaration.
+- **A class pattern**, e.g. `MyApp*Controller`, is matched against the names of every registered class (`objc_getClassList()` via `loadedObjcClassNames()`), listed once per resolution pass and shared by all patterns of the hook file; `ObjC.enumerateLoadedClassesSync()` isn't used because it leaves out classes of the dyld shared cache whose names are in no module (`__OBJC_RO`). After that, it keeps matching for the rest of the session: on each module load, against the classes of the newly loaded images (`objc_copyImageNames()` and `objc_copyClassNamesForImage()` in `objcClassNamesInModules()`), or against `loadedObjcClassNames()` when more than two Objective-C images load at once (each `objc_copyClassNamesForImage()` call scans the full runtime class table). The hooks of later matches are added to the same declaration.
 - **`includeSubclasses: true`** adds every loaded subclass of the class, direct or not, including subclasses registered at run time (`loadedSubclasses()`). It keeps looking on module loads like a pattern, so subclasses that load later are hooked too.
 
 A lookup that found its class and has no pattern and no `includeSubclasses` stops: it doesn't listen to module loads any more.
@@ -74,7 +76,8 @@ A lookup that found its class and has no pattern and no `includeSubclasses` stop
 **Sources:**
 
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`resolveHooks()`, `loadedClassesMatching()`)
-- [`objcClasses.ts`](../../frooky/agent/src/ios/objc/objcClasses.ts) (`loadedObjcClassNames()`, `objcClassNamesInModules()`)
+- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (`loadedObjcClassNames()`)
+- [`objcClasses.ts`](../../frooky/agent/src/ios/objc/objcClasses.ts) (`objcClassNamesInModules()`)
 - [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`)
 - [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`onLoadSettled()`)
 - [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (`loadedSubclasses()`)
@@ -100,7 +103,7 @@ A class without the method logs `No class matching '...' implements ...`, and th
 **Sources:**
 
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`resolveMethods()`, `resolveMethod()`, `warnAboutOverridingSubclasses()`, `warnAboutSharedImplementations()`)
-- [`objcTypeEncoding.ts`](../../frooky/agent/src/ios/objc/objcTypeEncoding.ts) (`parseObjcMethodEncoding()`)
+- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (`parseObjcMethodEncoding()`)
 - [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (`subclassesOverriding()`)
 - [`objcMethodImplementations.ts`](../../frooky/agent/src/ios/objc/objcMethodImplementations.ts)
 
@@ -266,7 +269,7 @@ The class of something that is no object can't be asked for: the runtime ends th
 - [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`hasClass()`, `isObject()`)
 - [`objcDecoderResolver.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecoderResolver.ts)
 - [`objcTypes.ts`](../../frooky/agent/src/ios/objc/objcTypes.ts) (`ObjcTypes`, `objcValueKind()`, `argSlotType()`)
-- [`objcTypeEncoding.ts`](../../frooky/agent/src/ios/objc/objcTypeEncoding.ts) (type encodings to type names and struct layouts)
+- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (type encodings to type names and struct layouts)
 
 ### Structs
 
@@ -289,7 +292,7 @@ frooky can't work that out for a union, a bit field, a vector or a C++ class. So
 
 ### Objects
 
-The declared type of an object says little (`id`, or a class cluster's public class while the object has a private one), so each object is decoded by its runtime class. frooky sends the messages for that, e.g. `length` and `UTF8String`, straight through `objc_msgSend()` (`objcMessages.ts`), as every new `ObjC.Object` looks its methods up again. `classInfo()` walks the object's class and its superclasses once per runtime class and finds the first Foundation class it knows; the object's type in the output is that public class, e.g. `NSString` for `__NSCFString`, `NSTaggedPointerString` or `NSPathStore2`:
+The declared type of an object says little (`id`, or a class cluster's public class while the object has a private one), so each object is decoded by its runtime class. frooky sends the messages for that, e.g. `length` and `UTF8String`, straight through `objc_msgSend()` (`objcMessages`), as every new `ObjC.Object` looks its methods up again. `classInfo()` walks the object's class and its superclasses once per runtime class and finds the first Foundation class it knows; the object's type in the output is that public class, e.g. `NSString` for `__NSCFString`, `NSTaggedPointerString` or `NSPathStore2`:
 
 | Family                             | Output                                                                                       |
 | ---------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -353,15 +356,15 @@ An Objective-C hook captures native frames only, with `nativeStackTrace: true`; 
 
 Besides the [shared caches](./README.md#caching):
 
-| What                                                         | Cached per                                                     | Where                                              |
-| ------------------------------------------------------------ | -------------------------------------------------------------- | -------------------------------------------------- |
-| Class lookup                                                 | class name and `includeSubclasses`, for all hooks that name it | `ObjcHookManager.resolveHooks()`                   |
-| Names of the loaded classes, for patterns                    | resolution pass, and number of loaded classes                  | `ObjcHookManager.resolveHooks()`, `objcClasses.ts` |
-| Own methods of a class by implementation                     | class, per resolution pass                                     | `ownMethodsByImplementation()`                     |
-| Index of direct subclasses                                   | number of loaded classes: rebuilt when it changes              | `objcSubclasses.ts`                                |
-| Subclasses of a class                                        | class, until the index is rebuilt                              | `objcSubclasses.ts`                                |
-| Argument slots, decoders and whether to record on leave      | hook, when it is installed                                     | `ObjcHookManager.createCallbacks()`                |
-| Family and public name of an object's class                  | runtime class                                                  | `classInfo()`                                      |
-| Signature, original implementation and callback of a swizzle | method                                                         | `ObjcSwizzler`                                     |
+| What                                                         | Cached per                                                     | Where                                                        |
+| ------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------ |
+| Class lookup                                                 | class name and `includeSubclasses`, for all hooks that name it | `ObjcHookManager.resolveHooks()`                             |
+| Names of the loaded classes, for patterns                    | resolution pass, and number of loaded classes                  | `ObjcHookManager.resolveHooks()`, `objcBridgeWorkarounds.ts` |
+| Own methods of a class by implementation                     | class, per resolution pass                                     | `ownMethodsByImplementation()`                               |
+| Index of direct subclasses                                   | number of loaded classes: rebuilt when it changes              | `objcSubclasses.ts`                                          |
+| Subclasses of a class                                        | class, until the index is rebuilt                              | `objcSubclasses.ts`                                          |
+| Argument slots, decoders and whether to record on leave      | hook, when it is installed                                     | `ObjcHookManager.createCallbacks()`                          |
+| Family and public name of an object's class                  | runtime class                                                  | `classInfo()`                                                |
+| Signature, original implementation and callback of a swizzle | method                                                         | `ObjcSwizzler`                                               |
 
 **Source:** the files in the `Where` column

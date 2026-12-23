@@ -3,6 +3,7 @@ import { BaseDecoderResolver } from "../../../shared/decoders/baseDecoderResolve
 import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecoderContext, Member, TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { toJavaTypeName, withoutPackage } from "../../../shared/inputParsing/inputJavaNames";
+import { borrowAs } from "../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../jni";
 import { runsAppCode, typeNames } from "./javaAppCode";
 import { javaBits } from "./javaBits";
@@ -10,7 +11,7 @@ import { classConstants } from "./javaConstants";
 import { hasFixedType, isArray, isObject, ruleFor } from "./javaDecodingRules";
 import { javaFields, javaMethods } from "./javaMembers";
 import { JAVA_REGISTRY } from "./javaRegistry";
-import { BOXED, borrowAs, handleOf, useClassOf } from "./javaValues";
+import { BOXED, handleOf, useClassOf, useJavaClass } from "./javaValues";
 
 function membersOf(type: string, list: (type: string) => Member<any>[]): Member<any>[] {
   if (!isObject(type)) return [];
@@ -37,7 +38,7 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
       const name = className.of(object);
       if (isArray(name)) return name;
       let javaClass = classes.get(name);
-      if (!javaClass) classes.set(name, (javaClass = useClassOf(borrowAs(object, JAVA_OBJECT), name).class));
+      if (!javaClass) classes.set(name, (javaClass = useClassOf(borrowAs(object, useJavaClass(JAVA_OBJECT)), name).class));
       // Class loaders can have different classes of one name, and ART ends the app if frooky reads a field of the wrong one.
       return isInstanceOf(object, javaClass.$h) ? name : JAVA_OBJECT;
     };

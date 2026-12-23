@@ -1,5 +1,6 @@
 # Frooky local debug artifacts
 output.json
+output.ndjson
 *.jsonl
 
 # Files of scripts/benchmark.py tables --measure results

@@ -22,12 +22,13 @@ import { addEntry } from "../../../shared/utils";
 import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/importedCTypes";
 // The workarounds read values too, see swiftBridgeWorkarounds.ts.
 // oxlint-disable-next-line import/no-cycle
-import { addressReaderOf, errorValueAt } from "../swiftBridgeWorkarounds";
+import type { ElementLayout } from "../swiftBridgeWorkarounds";
+import { addressReaderOf, errorValueAt, SwiftArray, SwiftHashTable } from "../swiftBridgeWorkarounds";
 import { typeBridgesToObjc } from "./swiftBridging";
 import { nameOfType } from "./swiftMetadata";
 
-// Reads a Swift value from its address, either as `readValue()` of the bridge does or as one of the classes below, which
-// keep no reference to the address.
+// Reads a Swift value from its address, either as `readValue()` of the bridge does or as a `SwiftData`, `SwiftArray` or
+// `SwiftHashTable`, which keep no reference to the address.
 export type MemoryReader = (address: NativePointer) => unknown;
 
 // The value in an `Any` or a protocol, with the type that it has there.
@@ -143,99 +144,6 @@ export class SwiftData {
 }
 
 const ARRAY_TYPES = new Set(["Swift.Array", "Swift.ContiguousArray"]);
-// The other bits of the word of a collection are flags.
-const STORAGE_MASK = ptr("0x0ffffffffffffff8");
-const IS_OBJC_BIT = ptr("0x4000000000000000");
-const ARRAY_COUNT_OFFSET = 0x10;
-const ARRAY_FIRST_ELEMENT_OFFSET = 0x20;
-
-type ElementLayout = { type: string; alignment: number; stride: number; read: MemoryReader };
-
-// The elements of a `Swift.Array`, read on demand: `$container()` of the bridge reads all of them, also a million bytes.
-export class SwiftArray {
-  // The `NSArray` behind an array that Objective-C code made.
-  readonly objcArray?: NativePointer;
-  readonly count: number = 0;
-  private readonly storage: NativePointer;
-
-  constructor(
-    address: NativePointer,
-    private readonly element: ElementLayout,
-  ) {
-    const word = address.readPointer();
-    this.storage = word.and(STORAGE_MASK);
-    if (word.and(IS_OBJC_BIT).isNull()) this.count = this.storage.add(ARRAY_COUNT_OFFSET).readS64().toNumber();
-    else this.objcArray = this.storage;
-  }
-
-  get elementType(): string {
-    return this.element.type;
-  }
-
-  elements(maxItems: number): unknown[] {
-    const { alignment, stride, read } = this.element;
-    const first = this.storage.add(Math.ceil(ARRAY_FIRST_ELEMENT_OFFSET / alignment) * alignment);
-    const elements: unknown[] = [];
-    for (let i = 0; i < Math.min(this.count, maxItems); i++) elements.push(read(first.add(i * stride)));
-    return elements;
-  }
-}
-
-const HASH_TABLE_COUNT_OFFSET = 0x10;
-const HASH_TABLE_SCALE_OFFSET = 0x20;
-const HASH_TABLE_KEYS_OFFSET = 0x30;
-const HASH_TABLE_VALUES_OFFSET = 0x38;
-
-// The elements of a `Swift.Set` or the entries of a `Swift.Dictionary`, read on demand, in the order of Swift:
-// https://github.com/swiftlang/swift/blob/main/stdlib/public/core/HashTable.swift
-export class SwiftHashTable {
-  // The `NSSet` or `NSDictionary` behind a collection that Objective-C code made.
-  readonly objcCollection?: NativePointer;
-  readonly count: number = 0;
-  private readonly storage: NativePointer;
-
-  constructor(
-    address: NativePointer,
-    private readonly key: ElementLayout,
-    private readonly value?: ElementLayout,
-  ) {
-    const word = address.readPointer();
-    this.storage = word.and(STORAGE_MASK);
-    if (word.and(IS_OBJC_BIT).isNull()) this.count = this.storage.add(HASH_TABLE_COUNT_OFFSET).readS64().toNumber();
-    else this.objcCollection = this.storage;
-  }
-
-  get keyType(): string {
-    return this.key.type;
-  }
-
-  // Undefined for a set.
-  get valueType(): string | undefined {
-    return this.value?.type;
-  }
-
-  entries(maxItems: number): [key: unknown, value: unknown][] {
-    const { storage, key, value } = this;
-    const limit = Math.min(this.count, maxItems);
-    const entries: [unknown, unknown][] = [];
-    if (limit === 0) return entries;
-    const keys = storage.add(HASH_TABLE_KEYS_OFFSET).readPointer();
-    const values = value && storage.add(HASH_TABLE_VALUES_OFFSET).readPointer();
-    // One bit for each bucket, behind the pointers.
-    const bitmap = storage.add(value ? 0x40 : 0x38);
-    const bucketCount = 2 ** storage.add(HASH_TABLE_SCALE_OFFSET).readS8();
-    for (let first = 0; first < bucketCount && entries.length < limit; first += 32) {
-      const bits = bitmap.add(first / 8).readU32();
-      for (let bit = 0; bit < 32 && entries.length < limit; bit++) {
-        if (((bits >>> bit) & 1) === 0) continue;
-        const bucket = first + bit;
-        entries.push([key.read(keys.add(bucket * key.stride)), value && value.read(values!.add(bucket * value.stride))]);
-      }
-    }
-    return entries;
-  }
-}
-
 export const typeArgument = (metadata: Metadata, index: number) =>
   new Metadata(metadata.genericArguments.add(index * Process.pointerSize).readPointer());
 

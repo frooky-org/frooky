@@ -1,7 +1,21 @@
-import type { StructLayout } from "./objcTypeEncoding";
-import { layoutFromEncoding, objcTypeNameFromEncoding, parseObjcMethodEncoding } from "./objcTypeEncoding";
+import ObjC from "frida-objc-bridge";
+import type { StructLayout } from "./objcBridgeWorkarounds";
+import { layoutFromEncoding, loadedObjcClassNames, objcTypeNameFromEncoding, parseObjcMethodEncoding } from "./objcBridgeWorkarounds";
 
-describe("objcTypeEncoding", () => {
+const RUNTIME_CLASS_NAME = "FrookyObjcBridgeWorkaroundsTestRuntime";
+const RuntimeClass: ObjC.Object = ObjC.classes[RUNTIME_CLASS_NAME] ?? ObjC.registerClass({ name: RUNTIME_CLASS_NAME });
+
+describe("objcBridgeWorkarounds", () => {
+  describe("loadedObjcClassNames()", () => {
+    it("lists classes of the dyld shared cache and those registered at run time", () => {
+      void RuntimeClass;
+      const names = loadedObjcClassNames();
+
+      expect(names).toContain("NSString");
+      expect(names).toContain(RUNTIME_CLASS_NAME);
+    });
+  });
+
   describe("parseObjcMethodEncoding()", () => {
     it("reads the return type and the explicit arguments, without self and _cmd", () => {
       // -[NSUserDefaults setObject:forKey:]

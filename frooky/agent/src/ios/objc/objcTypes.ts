@@ -7,8 +7,8 @@ import { CTypes } from "../../shared/native/nativeTypes";
 import { CORE_FOUNDATION_TYPE, coreFoundation } from "../native/decoders/coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
 import { objcObjects } from "./decoders/objcObjects";
-import type { StructLayout, ValueLayout } from "./objcTypeEncoding";
-import { layoutFromEncoding } from "./objcTypeEncoding";
+import type { StructLayout, ValueLayout } from "./objcBridgeWorkarounds";
+import { layoutFromEncoding } from "./objcBridgeWorkarounds";
 
 export type ObjcValueKind =
   | { kind: "object" | "objectPointer" | "class" | "selector" | "block" | "unsupported" }

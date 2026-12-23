@@ -7,7 +7,7 @@ import type { ObjcHookEvent } from "./hook/objcHookEvent";
 import type { ObjcHookMechanism } from "./hook/objcHookManager";
 import { ObjcHookManager } from "./hook/objcHookManager";
 import { swizzleCallTypes } from "./hook/objcSwizzle";
-import { parseObjcMethodEncoding } from "./objcTypeEncoding";
+import { parseObjcMethodEncoding } from "./objcBridgeWorkarounds";
 import { sleepMilliseconds } from "../../shared/utils";
 
 // A new hook only takes effect once no thread runs a JavaScript callback, so call until it fires.

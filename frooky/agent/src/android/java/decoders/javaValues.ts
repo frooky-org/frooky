@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import { utf8EncodeLimited } from "../../../shared/bytes";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { formatHashCode, truncateString } from "../../../shared/utils";
+import { borrowAs, wrapPrimitiveArray } from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
 import type { JniReturnType } from "../jni";
 import {
@@ -45,9 +46,6 @@ export function useClassOf(instance: Java.Wrapper, className: string): Java.Wrap
   return javaClass;
 }
 
-// The bridge looks for the types in java.lang.Class in the class loader of `javaClass`, which can lack them.
-export const classObjectOf = (javaClass: Java.Wrapper): Java.Wrapper => Java.cast(javaClass.class, useJavaClass("java.lang.Class"));
-
 // For a superclass, which only the class loader of the subclass may know, or know another class by its name.
 export function useClassObject(javaClass: Java.Wrapper): Java.Wrapper {
   const className: string = javaClass.getName();
@@ -59,22 +57,6 @@ export function useClassObject(javaClass: Java.Wrapper): Java.Wrapper {
   }
   if (known && isSameObject(known.class.$h, javaClass.$h)) return known;
   return classFactoryOf(javaClass.getClassLoader()).use(className);
-}
-
-type CastWithOwnership = { cast(object: Java.Wrapper | NativePointer, javaClass: Java.Wrapper, owned: boolean): Java.Wrapper };
-
-// Only valid as long as the reference of `object`. Java.cast() creates a global reference that Frida deletes later on its
-// JS thread, and the app's threads wait for that: ~50 us per call on ARM64 emulators.
-export function borrowAs(object: Java.Wrapper | NativePointer, className: string): Java.Wrapper {
-  return (Java.classFactory as unknown as CastWithOwnership).cast(object, useJavaClass(className), false);
-}
-
-type ArrayType = { fromJni(handle: NativePointer, env: Java.Env, owned: boolean): Java.Wrapper };
-
-// Only valid as long as `reference`, see borrowAs().
-export function wrapPrimitiveArray(reference: NativePointer, type: string): Java.Wrapper {
-  const classFactory = Java.classFactory as unknown as { _getType(typeName: string): ArrayType };
-  return classFactory._getType(type).fromJni(reference, Java.vm.getEnv(), false);
 }
 
 // The JNI reference of a wrapped object, which arrays don't have.
@@ -114,8 +96,8 @@ export const contentValues: Read<"map"> = (value, limit, visit) => visitEntries(
 
 // Of a duplicate, as reading the bytes moves the position.
 export const remainingBytes: Read<"bytes"> = (value, limit) => {
-  const buffer = borrowAs(handleOf(value), "java.nio.ByteBuffer");
-  const remaining: number = borrowAs(handleOf(value), "java.nio.Buffer").remaining();
+  const buffer = borrowAs(handleOf(value), useJavaClass("java.nio.ByteBuffer"));
+  const remaining: number = borrowAs(handleOf(value), useJavaClass("java.nio.Buffer")).remaining();
   const length = Math.min(remaining, limit);
   if (length === 0) return [new Uint8Array(0), remaining > 0];
   const duplicate = Java.cast(buffer.duplicate(), useJavaClass("java.nio.ByteBuffer"));

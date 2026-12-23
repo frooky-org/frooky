@@ -6,7 +6,7 @@ import { cached } from "../../../shared/utils";
 // An object of one language can have fields of the other one, so the two resolvers need each other.
 // oxlint-disable-next-line import/no-cycle, no-restricted-imports
 import { swiftFieldsOf } from "../../swift/decoders/swiftDecoderResolver";
-import type { StructLayout } from "../objcTypeEncoding";
+import type { StructLayout } from "../objcBridgeWorkarounds";
 import { OBJC_HOOK_REGISTRY, ObjcTypes, objcValueKind } from "../objcTypes";
 import { fieldsOfClass } from "./objcFields";
 import type { ObjcMethod } from "./objcMethods";

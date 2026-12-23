@@ -19,10 +19,9 @@ import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platfor
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
 import { addressHashCode, fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
-import { isSwiftBridgeObject } from "../decoders/swiftBridging";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import type { SwiftHookValue } from "../decoders/swiftValues";
-import { unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
+import { isSwiftBridgeObject, UNOBSERVABLE_RESULT, unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
 import type { SwiftGenericShape } from "../swiftGenerics";
 import {
   buildGenericSpecialization,
@@ -55,7 +54,7 @@ import type { TypeEntry } from "../swiftRuntimeTypes";
 import { findSwiftTypes } from "../swiftRuntimeTypes";
 import { matchesSwiftType } from "../swiftTypeNames";
 import type { SwiftHook } from "./swiftHook";
-import { attachSwiftHook, describeSwiftHook, UNOBSERVABLE_RESULT } from "./swiftHook";
+import { attachSwiftHook, describeSwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { warnSetNotSupported } from "../../../shared/hook/setValue";
 

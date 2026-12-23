@@ -1,8 +1,104 @@
-// Parses the type encoding of an Objective-C method. The parser of frida-objc-bridge is private, and what it gives
-// (`argumentTypes`, `returnType`) has only the types for a call: no class, pointee, struct or field names, no offsets,
-// and a guess for a union or a bit field, which frooky must tell apart to leave such a method alone.
-// https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtTypeEncodings.html
+import ObjC from "frida-objc-bridge";
 
+// Numbered workarounds for what only frida-objc-bridge (8.0.6) can really solve, as the basis of pull requests.
+// Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause, and PR).
+// `Gain` is the time with the public functions of the bridge and with the workaround: medians of 7 rounds in a loop, with
+// QuickJS, on an iPhone and, in brackets, in the iOS Simulator (iOS 27.3).
+// Bugs:
+//   - Issue 1: `ObjC.enumerateLoadedClasses()` leaves out classes of the dyld shared cache
+// No bugs: the bridge works as designed, but frooky needs more:
+//   - Issue 2: send a message to an object in less time
+//   - Issue 3: read a type encoding with its names, offsets and unknown types
+
+// Issue 1 (frida-objc-bridge `index.js`: `enumerateLoadedClasses()`, also behind `enumerateLoadedClassesSync()`):
+//   Symptom: many classes of Apple's frameworks are missing, although the app has loaded them.
+//   Root cause: the bridge looks for the module of a class by the address of its name, `modules.findPath(class_getName(cls))`,
+//     and leaves out a class without one. In the dyld shared cache, the names of many classes are in a mapping that all
+//     libraries share (`__OBJC_RO`), outside of every module.
+//   Workaround: `loadedObjcClassNames()` lists the names of all registered classes without their modules, also those that
+//     an app registers at run time, which have no module.
+//   Upstream PR: Take the module from `class_getImageName(cls)`, which `ObjC.api` has already.
+let cachedClassCount = -1;
+let cachedClassNames: string[] = [];
+
+export function loadedObjcClassNames(): readonly string[] {
+  const api = ObjC.api;
+  const count: number = api.objc_getClassList(NULL, 0);
+  if (count === cachedClassCount) return cachedClassNames;
+
+  const buffer = Memory.alloc(count * Process.pointerSize);
+  const actual = api.objc_getClassList(buffer, count) as number;
+  const filled = Math.min(count, actual);
+  const names: string[] = new Array(filled);
+  for (let i = 0; i < filled; i++) {
+    const cls = buffer.add(i * Process.pointerSize).readPointer();
+    names[i] = api.class_getName(cls).readUtf8String()!;
+  }
+  if (actual === count) {
+    cachedClassCount = count;
+    cachedClassNames = names;
+  }
+  return names;
+}
+
+// Issue 2, no bug (frida-objc-bridge `index.js`: `ObjCObject`):
+//   Need: read a value with a few messages, e.g. `length` and `UTF8String`, in every recorded call.
+//   Today: each `ObjC.Object` keeps the methods that it has looked up for itself (`cachedMethods`), so a new one looks them up
+//     again, which takes ~100 us. A hook gets a new object in every call.
+//   Workaround: `objcMessages` sends the messages with one `NativeFunction` of `objc_msgSend()` each.
+//   Gain, for reading
+//     an `NSNumber`: 51.4 us -> 0.6 us, 82x (56.0 us -> 0.8 us, 67x)
+//     an `NSString` of 16 characters: 96.9 us -> 1.4 us, 70x (107.7 us -> 1.8 us, 60x)
+//     an `NSDictionary` of 10 strings: 1,405 us -> 28.5 us, 49x (1,604 us -> 39.5 us, 41x)
+//   Upstream PR: Keep the methods per class, not per object.
+type Message<R> = (receiver: NativePointer, ...args: (NativePointer | number)[]) => R;
+
+function message<R>(selectorName: string, returnType: NativeFunctionReturnType, argTypes: NativeFunctionArgumentType[] = []): Message<R> {
+  let send: ((receiver: NativePointer, selector: NativePointer, ...args: (NativePointer | number)[]) => unknown) | undefined;
+  let selector: NativePointer;
+  return (receiver, ...args) => {
+    if (send === undefined) {
+      selector = ObjC.selector(selectorName);
+      send = new NativeFunction(Module.getGlobalExportByName("objc_msgSend"), returnType, [
+        "pointer",
+        "pointer",
+        ...argTypes,
+      ]) as unknown as typeof send;
+    }
+    return send!(receiver, selector, ...args) as R;
+  };
+}
+
+export const objcMessages = {
+  length: message<UInt64>("length", "size_t"),
+  count: message<UInt64>("count", "size_t"),
+  description: message<NativePointer>("description", "pointer"),
+  utf8String: message<NativePointer>("UTF8String", "pointer"),
+  substringToIndex: message<NativePointer>("substringToIndex:", "pointer", ["size_t"]),
+  dataUsingEncoding: message<NativePointer>("dataUsingEncoding:allowLossyConversion:", "pointer", ["size_t", "bool"]),
+  bytes: message<NativePointer>("bytes", "pointer"),
+  objCType: message<NativePointer>("objCType", "pointer"),
+  boolValue: message<number>("boolValue", "bool"),
+  doubleValue: message<number>("doubleValue", "double"),
+  longLongValue: message<Int64>("longLongValue", "int64"),
+  unsignedLongLongValue: message<UInt64>("unsignedLongLongValue", "uint64"),
+  stringValue: message<NativePointer>("stringValue", "pointer"),
+  absoluteString: message<NativePointer>("absoluteString", "pointer"),
+  objectAtIndex: message<NativePointer>("objectAtIndex:", "pointer", ["size_t"]),
+  objectForKey: message<NativePointer>("objectForKey:", "pointer", ["pointer"]),
+  objectEnumerator: message<NativePointer>("objectEnumerator", "pointer"),
+  keyEnumerator: message<NativePointer>("keyEnumerator", "pointer"),
+  nextObject: message<NativePointer>("nextObject", "pointer"),
+};
+
+// Issue 3, no bug (frida-objc-bridge `index.js`: `parseSignature()`, `parseType()`):
+//   Need: the names of classes, pointees, structs and fields and the offsets of the fields, to decode values, and to know which
+//     types are a union or a bit field, to leave such a method alone.
+//   Today: the parser of the bridge is private, and what it gives (`argumentTypes`, `returnType`) is what a call needs: only the
+//     types of Frida, with a guess for a union or a bit field.
+//   Workaround: a parser of frooky's own.
+//   Upstream PR: Export the parser, and add the names and offsets to what it returns.
+// https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtTypeEncodings.html
 const TYPE_QUALIFIERS = new Set(["r", "n", "N", "o", "O", "R", "V", "A"]);
 
 const CLOSING: Record<string, string> = { "{": "}", "(": ")", "[": "]" };

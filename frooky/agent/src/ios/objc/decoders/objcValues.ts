@@ -1,6 +1,6 @@
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { truncateString } from "../../../shared/utils";
-import { objcMessages } from "../objcMessages";
+import { objcMessages } from "../objcBridgeWorkarounds";
 
 // How the objects of a class are read, for its entry in objcRegistry.ts.
 

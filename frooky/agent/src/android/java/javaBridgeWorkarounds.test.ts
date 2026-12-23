@@ -3,6 +3,7 @@ import type { CallCounts } from "../../shared/hook/retiredCalls";
 import { getApi, getArtMethodSpec } from "frida-java-bridge/lib/android.js";
 import { sleepMilliseconds } from "../../shared/utils";
 import {
+  classObjectOf,
   compileFaultInRange,
   countCalls,
   descriptorToClassName,
@@ -660,6 +661,17 @@ describe("RetiredReplacements", () => {
     await waitUntil(() => released > 0);
     expect(released).toBe(1);
     expect(retired.size).toBe(0);
+  });
+});
+
+describe("classObjectOf()", () => {
+  it("gives arrays also for a class of a class loader without a parent", () => {
+    // A library of Android that apps don't have by default.
+    const loader = Java.use("dalvik.system.PathClassLoader").$new("/system/framework/android.test.base.jar", null);
+    const testSuite = Java.ClassFactory.get(loader).use("junit.framework.TestSuite");
+
+    expect(() => testSuite.class.getInterfaces()).toThrow();
+    expect(Array.from(classObjectOf(testSuite).getInterfaces(), (type: any) => type.getName())).toEqual(["junit.framework.Test"]);
   });
 });
 

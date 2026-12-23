@@ -1,10 +1,10 @@
 import ObjC from "frida-objc-bridge";
-import type { SwiftInvocationContext } from "frida-swift-bridge";
 import Swift, { SwiftError } from "frida-swift-bridge";
 import type { Param } from "../../../shared/decoders/decodable";
 import type { Hook, MethodType } from "../../../shared/hook/hook";
 import type { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import {
+  attachAsyncWithOneContext,
   attachAsyncWithoutNewCode,
   attachToDispatchThunk,
   attachToPlainFunction,
@@ -60,57 +60,6 @@ function describeThrownError(context: InvocationContext, error: unknown, registe
   return error instanceof SwiftError ? String(error.value ?? error.message) : error;
 }
 
-// `onLeave` gets it instead of the return value if frooky can't see the call complete.
-export const UNOBSERVABLE_RESULT = Symbol("unobservable result");
-
-// `attachAsync()` calls `onComplete` with a new `this`, so a call's state is kept under its async context, which
-// `onEnter` gets as an argument and `onComplete` finds in x22.
-function attachAsyncSwiftHook(
-  address: NativePointer,
-  signature: SwiftMethodSignature,
-  callbacks: SwiftAttachCallbacks,
-  arm?: (asyncContext: NativePointer, isRecorded: boolean, onUnobservable: () => void) => void,
-): InvocationListener {
-  const pendingByAsyncCtx = new Map<string, Record<string, unknown>>();
-  return Swift.Interceptor.attachAsync(address, {
-    onEnter: callbacks.onEnter
-      ? function (this: SwiftInvocationContext, args: unknown[], asyncCtx: NativePointer) {
-          const source = this as SwiftInvocationContext & { generics?: readonly { handle: NativePointer }[] };
-          const state: Record<string, unknown> = {
-            context: this.context,
-            returnAddress: this.returnAddress,
-            threadId: this.threadId,
-            generics: source.generics,
-          };
-          Object.defineProperty(state, "typeArguments", {
-            configurable: true,
-            get: () => source.typeArguments,
-          });
-          callbacks.onEnter!.call(state as unknown as InvocationContext, args);
-          if (callbacks.onLeave && state.hookCalls !== undefined) {
-            pendingByAsyncCtx.set(asyncCtx.toString(), state);
-          }
-          arm?.(asyncCtx, state.hookCalls !== undefined, () => {
-            pendingByAsyncCtx.delete(asyncCtx.toString());
-            callbacks.onLeave?.call(state as unknown as InvocationContext, UNOBSERVABLE_RESULT);
-          });
-        }
-      : undefined,
-    onComplete: callbacks.onLeave
-      ? function (retval: unknown, error?: unknown) {
-          const asyncCtx = ((this.context as unknown as Record<string, NativePointer>).x22 ?? NULL).toString();
-          const state = pendingByAsyncCtx.get(asyncCtx);
-          if (!state) return;
-          pendingByAsyncCtx.delete(asyncCtx);
-          state.context = this.context;
-          const context = state as unknown as InvocationContext;
-          const isUntypedError = error !== undefined && !signature.throwsTypedError;
-          callbacks.onLeave!.call(context, retval, isUntypedError ? describeThrownError(context, error, "x20") : error);
-        }
-      : undefined,
-  });
-}
-
 // `dropsCall` is asked before the arguments of a call are decoded; the callbacks don't get the calls it drops.
 export function attachSwiftHook(
   address: NativePointer,
@@ -129,8 +78,17 @@ function attachToFunction(
   isGeneric: boolean,
 ): InvocationListener {
   if (signature.isAsync) {
-    if (Process.codeSigningPolicy === "optional") return attachAsyncSwiftHook(address, signature, callbacks);
-    return attachAsyncWithoutNewCode((arm) => attachAsyncSwiftHook(address, signature, callbacks, arm));
+    const asyncCallbacks: SwiftAttachCallbacks = {
+      onEnter: callbacks.onEnter,
+      onLeave: callbacks.onLeave
+        ? function (retval, error) {
+            const isUntypedError = error !== undefined && !signature.throwsTypedError;
+            callbacks.onLeave!.call(this, retval, isUntypedError ? describeThrownError(this, error, "x20") : error);
+          }
+        : undefined,
+    };
+    if (Process.codeSigningPolicy === "optional") return attachAsyncWithOneContext(address, asyncCallbacks);
+    return attachAsyncWithoutNewCode((arm) => attachAsyncWithOneContext(address, asyncCallbacks, arm));
   }
 
   const syncCallbacks: SwiftAttachCallbacks = {

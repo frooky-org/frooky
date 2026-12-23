@@ -57,7 +57,7 @@ It has a file of its own (`java<Name>Decoder.ts`, `native<Name>Decoder.ts`). An 
 - **Decode values inside the value with the resolver:** `elementDecoder()`, `listDecoder()`, `mapDecoder()` (`elementsDecoder.ts`) or `resolver.decoderOf()`. They respect `types`, `maxItems` and `maxDepth`.
 - **Limits:** `settings.maxLength` for text and bytes (`...` at the end), `settings.maxItems` for elements (`"[truncated at N]"`).
 - **Throw if a value can't be decoded.** frooky then logs one warning and uses the next decoder. Don't catch it to return a text such as "error".
-- **Java:** call methods with `JavaMethod` and read fields with `JavaField` (`jni.ts`), which take 1/3 to 1/10 of the time of the bridge. `borrowAs()` (`javaValues.ts`) gives a wrapper without the global reference that `Java.cast()` creates, whose deletion makes the threads of the app wait. Free the references to many values with `inLocalFrame()`.
+- **Java:** call methods with `JavaMethod` and read fields with `JavaField` (`jni.ts`), which take 1/3 to 1/10 of the time of the bridge. `borrowAs()` (`javaBridgeWorkarounds.ts`) gives a wrapper without the global reference that `Java.cast()` creates, whose deletion makes the threads of the app wait. Free the references to many values with `inLocalFrame()`.
 - **C:** read memory with the functions of `nativeMemory.ts`. An address that can't be read throws, which is fine.
 - **A `slice`** arrives as the second argument of the function. The functions of the entry apply it; a decoder that doesn't take it sets `sliceRoles = []`.
 
@@ -70,7 +70,7 @@ It has a file of its own (`java<Name>Decoder.ts`, `native<Name>Decoder.ts`). An 
 Their tests need an iOS device or the Simulator (`device-testing` skill).
 
 - **A class or a type that the rules don't show well:** an entry in `objcRegistry.ts` (the name of the class, also for its subclasses) or `swiftRegistry.ts` (the name of the type with its module, without generic arguments), in the form of `types`, e.g. `NSDecimalNumber: { decoder: "string" }`. A Swift type that is a class in Objective-C too needs nothing: it is shown by the text of that class.
-- **A kind of value that has to be read in another way,** e.g. a new collection: an entry with the functions that get its data (`list`, `map`, `text`, `bytes` or `number`), which are in `objcValues.ts` or `swiftValues.ts`. Read Objective-C objects with `objcMessages` (`objc/objcMessages.ts`), not with `new ObjC.Object()`, which takes ~100 us.
+- **A kind of value that has to be read in another way,** e.g. a new collection: an entry with the functions that get its data (`list`, `map`, `text`, `bytes` or `number`), which are in `objcValues.ts` or `swiftValues.ts`. Read Objective-C objects with `objcMessages` (`objc/objcBridgeWorkarounds.ts`), not with `new ObjC.Object()`, which takes ~100 us.
 - **A named decoder** (`decoder: hex`) is shared by all languages, see [above](#a-decoder-with-code). Give the entry the function that the decoder needs. Its name is in `SharedDecoderName` (`frookySettings.ts`).
 - **Tests:** `objcDecoderResolver.test.ts`, `swiftDecodingRules.test.ts` and `swiftDecoderResolver.test.ts`. Add the row to `docs/decoders-objc.md` or `docs/decoders-swift.md`.
 

@@ -19,8 +19,11 @@ declare module "frida-java-bridge/lib/android.js" {
   export function makeArtClassVisitor(visit: (klass: NativePointer) => boolean): unknown;
 }
 
-// Numbered workarounds for upstream frida-java-bridge and frida-gum issues on Android ART.
-// Keep each `Issue N` block self-contained (upstream file/function, root cause, and fix) for upstream PRs:
+// Numbered workarounds for what only frida-java-bridge and frida-gum can really solve, as the basis of pull requests.
+// Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause, and PR).
+// `Gain` is the time with the public functions of the bridge and with the workaround: medians of 7 rounds in a loop, with
+// QuickJS, on an ARM64 emulator and, in brackets, an x86_64 one (Android 16).
+// Bugs:
 //   - Issue 1: LinearAlloc UFFD SIGBUS stolen by GumExceptor on Android 15+ MarkCompact GC
 //   - Issue 2: Dangling `method.implementation` (`this._r`) when `ArtMethodMangler.replace()` throws
 //   - Issue 3: Stack overflow / corrupted intrinsic ordinal when hooking intrinsics or precompiled methods on Android 16+
@@ -33,7 +36,12 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 10: Hooks of static methods lost on arm64 when ART marks their class as visibly initialized
 //   - Issue 11: Stack overflow in the first call of a method of a class while a method that the bridge uses for it is hooked
 //   - Issue 12: Crash of a thread that is still in a replacement after it was reverted
-//   - Issue 13: Overloads that only a superclass declares are missing
+//   - Issue 14: `ClassNotFoundException` for an array that a method of `.class` returns, in some class loaders
+// No bugs: the bridge works as designed, but frooky needs more:
+//   - Issue 13: Find the overloads that only a superclass declares
+//   - Issue 15: Get the JNI ids of fields and methods, also of hidden fields
+//   - Issue 16: Wrap an object or an array without a global reference
+//   - Issue 17: Read all elements of a primitive array at once
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -661,11 +669,11 @@ export class RetiredReplacements extends RetiredCalls<RetiredReplacement> {
   }
 }
 
-// Issue 13 (frida-java-bridge `lib/class-factory.js`: `Symbol.for('find')` of `Wrapper`):
-//   Symptom: `BufferedInputStream.read.overload("[B")` throws, although the class inherits `read(byte[])` from
-//     `FilterInputStream`. The same method is found if the class declares no other `read()`.
-//   Root cause: a member is looked up by its name in the model of the class, then in that of the superclass, and so on. The
-//     search ends at the first class that declares the name, with the overloads of this class only.
+// Issue 13, no bug (frida-java-bridge `lib/class-factory.js`: `Symbol.for('find')` of `Wrapper`):
+//   Need: hook a method by the class that a hook file names, also if only a superclass declares this overload, e.g.
+//     `BufferedInputStream.read(byte[])`, which `FilterInputStream` declares.
+//   Today: a member is looked up by its name in the model of the class, then in that of the superclass, and so on. The search
+//     ends at the first class that declares the name, with the overloads of this class only. The others are in `$super`.
 //   Workaround: `dispatchersOfSuperclasses()` gives the methods of the name in each superclass, the nearest first.
 //   Upstream PR: Add the overloads of the superclasses whose parameters differ to the dispatcher.
 export function* dispatchersOfSuperclasses(javaClass: Java.Wrapper, methodName: string): Generator<Java.MethodDispatcher> {
@@ -675,4 +683,89 @@ export function* dispatchersOfSuperclasses(javaClass: Java.Wrapper, methodName: 
       if (dispatcher) yield dispatcher;
     } catch (_) {}
   }
+}
+
+// Issue 14 (frida-java-bridge `lib/class-factory.js`: `Symbol.for('class')` of `Wrapper`):
+//   Symptom: `.class.getInterfaces()`, `getDeclaredMethods()` and `getDeclaredFields()` throw `ClassNotFoundException: Didn't
+//     find class "[Ljava/lang/Class;"` for a class of some class loaders, e.g. of a `PathClassLoader` without a parent.
+//   Root cause: `.class` is a wrapper of `java.lang.Class` from the class factory of the class, so the bridge looks for the types
+//     of its methods in the class loader of that class.
+//   Workaround: `classObjectOf()` casts it to the `java.lang.Class` of the default class factory.
+//   Upstream PR: Always use the `java.lang.Class` of the default class factory.
+export const classObjectOf = (javaClass: Java.Wrapper): Java.Wrapper => Java.cast(javaClass.class, Java.use("java.lang.Class"));
+
+// Issue 15, no bug (frida-java-bridge `lib/class-model.js`: `Model`; `lib/class-factory.js`: `$l` of `Wrapper`, `_p` of `Field`):
+//   Need: the names and JNI ids of the fields and methods that a class declares, to read them with one JNI call each. Android
+//     hides private fields of its classes from reflection and `GetFieldID()`, but not from the bridge.
+//   Today: the public `$ownMembers` has the names, but not which are methods, nor the ids. The model of a class has both, but
+//     is private: `f:i<id>` for a field and `m:i<id>:s<id>` for the overloads of a method, with `s` for static.
+//   Workaround: `declaredMembersOf()` and `fieldIdOf()` read the private properties.
+//   Upstream PR: Add a public way to list the members of a class with their kinds and ids.
+export type DeclaredMember = { name: string; isMethod: boolean; instanceIds: NativePointer[] };
+
+// Without the constructors.
+export function declaredMembersOf({ $l: model }: Java.Wrapper): DeclaredMember[] {
+  const names = (model.list() as string[]).filter((name) => !name.startsWith("<"));
+  return names.map((name) => {
+    const [kind, ...ids] = (model.find(name) as string).split(":");
+    return { name, isMethod: kind === "m", instanceIds: ids.filter((id) => id[0] === "i").map((id) => ptr(id.slice(1))) };
+  });
+}
+
+export const fieldIdOf = (className: string, name: string): NativePointer => Java.use(className)[name]._p[3];
+
+// Issue 16, no bug (frida-java-bridge `lib/class-factory.js`: `ClassFactory.cast()`, `ClassFactory._getType()`):
+//   Need: a wrapper of an object that is only used during a hooked call.
+//   Today: `Java.cast()` creates a global reference, so that the wrapper stays valid. Frida deletes it later on its JS thread,
+//     and the app's threads wait for that: ~30 us per call on ARM64 emulators. `cast()` of a class factory has a parameter
+//     `owned` to leave it out, but it isn't in the public types, and there is no public function for an array.
+//   Workaround: `borrowAs()` and `wrapPrimitiveArray()` use both. Their wrappers are only valid as long as the reference.
+//   Gain, for a wrapper with one call of a method, on a thread of the app: 48.3 us -> 19.1 us, 2.5x (21.8 us -> 9.2 us, 2.4x).
+//     With `Java.cast()` and `$dispose()`: 39.4 us (23.0 us).
+//   Upstream PR: Add an option to `Java.cast()` to borrow the reference, also for the types of arrays.
+type CastWithOwnership = { cast(object: Java.Wrapper | NativePointer, javaClass: Java.Wrapper, owned: boolean): Java.Wrapper };
+
+export function borrowAs(object: Java.Wrapper | NativePointer, javaClass: Java.Wrapper): Java.Wrapper {
+  return (Java.classFactory as unknown as CastWithOwnership).cast(object, javaClass, false);
+}
+
+type ArrayType = { fromJni(handle: NativePointer, env: Java.Env, owned: boolean): Java.Wrapper };
+
+export function wrapPrimitiveArray(reference: NativePointer, type: string): Java.Wrapper {
+  const classFactory = Java.classFactory as unknown as { _getType(typeName: string): ArrayType };
+  return classFactory._getType(type).fromJni(reference, Java.vm.getEnv(), false);
+}
+
+// Issue 17, no bug (frida-java-bridge `lib/types.js`: `PrimitiveArray`):
+//   Need: the elements of a primitive array with one JNI call.
+//   Today: each element that is read from the wrapper takes a JNI call of its own. The function that gives the memory of all of
+//     them, `withElements()`, isn't in the public types.
+//   Workaround: `decodePrimitiveArray()` uses it.
+//   Gain, for an `int[]` of
+//     50 elements: 240 us -> 9.7 us, 25x (163 us -> 6.8 us, 24x)
+//     1,000 elements: 4,836 us -> 59.4 us, 81x (3,254 us -> 44.3 us, 73x)
+//   Upstream PR: Add `withElements()` to the public types.
+type ElementReader = { size: number; read: (elements: NativePointer, count: number) => unknown[] };
+
+const elementReader = (size: number, read: (bytes: ArrayBuffer) => unknown[]): ElementReader => ({
+  size,
+  read: (elements, count) => read(elements.readByteArray(count * size)!),
+});
+
+const ELEMENT_READERS: Record<string, ElementReader> = {
+  boolean: elementReader(1, (bytes) => Array.from(new Uint8Array(bytes), (value) => value !== 0)),
+  byte: elementReader(1, (bytes) => Array.from(new Int8Array(bytes))),
+  char: elementReader(2, (bytes) => Array.from(new Uint16Array(bytes), (code) => String.fromCharCode(code))),
+  short: elementReader(2, (bytes) => Array.from(new Int16Array(bytes))),
+  int: elementReader(4, (bytes) => Array.from(new Int32Array(bytes))),
+  long: { size: 8, read: (elements, count) => Array.from({ length: count }, (_, i) => elements.add(i * 8).readS64()) },
+  float: elementReader(4, (bytes) => Array.from(new Float32Array(bytes))),
+  double: elementReader(8, (bytes) => Array.from(new Float64Array(bytes))),
+};
+
+export function decodePrimitiveArray(array: any, elementType: string, count: number, start = 0): unknown[] {
+  if (count === 0) return [];
+  if (typeof array.withElements !== "function") return Array.from({ length: count }, (_, i) => array[start + i]);
+  const { size, read } = ELEMENT_READERS[elementType];
+  return array.withElements((elements: NativePointer) => read(elements.add(start * size), count));
 }

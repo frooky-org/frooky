@@ -6,31 +6,6 @@ type CopyClassNamesForImage = (image: NativePointer, outCount: NativePointer) =>
 let copyImageNamesFn: CopyImageNames | undefined;
 let copyClassNamesForImageFn: CopyClassNamesForImage | undefined;
 
-let cachedClassCount = -1;
-let cachedClassNames: string[] = [];
-
-// Uses objc_getClassList directly: ObjC.enumerateLoadedClassesSync() resolves owners via ModuleMap.findPath(class_getName(cls)),
-// which drops dyld shared cache classes whose name strings live in the shared __OBJC_RO mapping outside __TEXT.
-export function loadedObjcClassNames(): readonly string[] {
-  const api = ObjC.api;
-  const count: number = api.objc_getClassList(NULL, 0);
-  if (count === cachedClassCount) return cachedClassNames;
-
-  const buffer = Memory.alloc(count * Process.pointerSize);
-  const actual = api.objc_getClassList(buffer, count) as number;
-  const filled = Math.min(count, actual);
-  const names: string[] = new Array(filled);
-  for (let i = 0; i < filled; i++) {
-    const cls = buffer.add(i * Process.pointerSize).readPointer();
-    names[i] = api.class_getName(cls).readUtf8String()!;
-  }
-  if (actual === count) {
-    cachedClassCount = count;
-    cachedClassNames = names;
-  }
-  return names;
-}
-
 // On the iOS Simulator, libobjc prefixes system image paths with the SimRuntime mount root while Frida reports virtual paths.
 function matchesAnyModulePath(imagePath: string, exactPaths: Set<string>, suffixes: string[]): boolean {
   if (exactPaths.has(imagePath)) return true;

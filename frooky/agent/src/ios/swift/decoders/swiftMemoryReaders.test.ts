@@ -3,9 +3,9 @@ import Swift from "frida-swift-bridge";
 import type { Metadata } from "frida-swift-bridge/abi";
 import { getUnlabelledTupleTypeMetadata, metadataFor, metadataOf } from "frida-swift-bridge/abi";
 import { bytesToString } from "../../../shared/bytes";
-import { instanceFromJSNoJit } from "../swiftBridgeWorkarounds";
-import type { SwiftHashTable } from "./swiftMemoryReaders";
-import { plainReaderOf, SwiftArray, SwiftData } from "./swiftMemoryReaders";
+import type { SwiftHashTable } from "../swiftBridgeWorkarounds";
+import { instanceFromJSNoJit, SwiftArray } from "../swiftBridgeWorkarounds";
+import { plainReaderOf, SwiftData } from "./swiftMemoryReaders";
 
 function swiftMetadata(typeName: string): Metadata {
   const type = Swift.type(typeName);

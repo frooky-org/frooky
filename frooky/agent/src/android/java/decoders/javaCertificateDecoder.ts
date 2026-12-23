@@ -1,6 +1,7 @@
 import type { TypedValue } from "../../../shared/decoders/decodedValue";
 import type { DecoderFactory } from "../../../shared/decoders/decoderTypes";
-import { handleOf, useJavaClass, wrapPrimitiveArray } from "./javaValues";
+import { wrapPrimitiveArray } from "../javaBridgeWorkarounds";
+import { handleOf, useJavaClass } from "./javaValues";
 
 const CERTIFICATE = "java.security.cert.Certificate";
 

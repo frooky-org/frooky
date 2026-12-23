@@ -1,7 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { bitsFromNumber } from "../../../shared/gum/nativeFloatArgs";
-import type { ValueLayout } from "../objcTypeEncoding";
-import { fridaTypeOf, layoutFromEncoding, returnEncodingOf, writeStruct } from "../objcTypeEncoding";
+import type { ValueLayout } from "../objcBridgeWorkarounds";
+import { fridaTypeOf, layoutFromEncoding, returnEncodingOf, writeStruct } from "../objcBridgeWorkarounds";
 
 // `encoding` is the one of what it returns, with the class of an object if a property declares it.
 export type ObjcMethod = { name: string; encoding: string; call: (object: NativePointer) => NativePointer };

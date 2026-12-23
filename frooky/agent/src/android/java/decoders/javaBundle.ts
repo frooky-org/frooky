@@ -1,7 +1,8 @@
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { Placeholder } from "../../../shared/decoders/decoderTypes";
+import { borrowAs } from "../javaBridgeWorkarounds";
 import { inLocalFrame, JavaField, JavaMethod, readJavaString, RuntimeClassName, visitElements, visitEntries } from "../jni";
-import { borrowAs, handleOf, useJavaClass } from "./javaValues";
+import { handleOf, useJavaClass } from "./javaValues";
 
 type Entries = NonNullable<TypeEntry<any>["map"]>;
 
@@ -30,7 +31,7 @@ const unpackedEntries: Entries = (value, limit, visit) => {
 const entriesOfCopy: Entries = (value, limit, visit) => {
   const type = new RuntimeClassName().of(handleOf(value));
   const Bundle = useJavaClass(type);
-  const copy = Bundle.$new.overload(type).call(Bundle, borrowAs(handleOf(value), type));
+  const copy = Bundle.$new.overload(type).call(Bundle, borrowAs(handleOf(value), Bundle));
   try {
     copy.setClassLoader?.(null);
     return inLocalFrame(() =>

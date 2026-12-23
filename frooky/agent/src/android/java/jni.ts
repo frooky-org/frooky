@@ -1,4 +1,5 @@
 import Java from "frida-java-bridge";
+import { fieldIdOf } from "./javaBridgeWorkarounds";
 
 export const JAVA_OBJECT = "java.lang.Object";
 export const JAVA_STRING = "java.lang.String";
@@ -271,8 +272,7 @@ export class JavaField<T = NativePointer> {
 
   read(object: NativePointer): T {
     const env: JniEnv = Java.vm.getEnv();
-    // GetFieldID doesn't find private fields that Android hides from apps, but the bridge does.
-    const { id, get } = (this.field ??= { id: Java.use(this.className)[this.name]._p[3], get: env.getField(this.type) });
+    const { id, get } = (this.field ??= { id: fieldIdOf(this.className, this.name), get: env.getField(this.type) });
     return get(env.handle, object, id);
   }
 }

@@ -1,6 +1,6 @@
 import type ObjC from "frida-objc-bridge";
 import { loadedClassesMatching } from "../src/ios/objc/hook/objcHookManager";
-import { loadedObjcClassNames } from "../src/ios/objc/objcClasses";
+import { loadedObjcClassNames } from "../src/ios/objc/objcBridgeWorkarounds";
 import { loadedSubclasses } from "../src/ios/objc/objcSubclasses";
 import { iosPlatform } from "../src/ios/platform";
 import { findTypeMethods } from "../src/ios/swift/swiftMethodSymbols";
