@@ -1116,12 +1116,12 @@ describe("SwiftHookManager", () => {
       ]);
     });
 
-    it("decodes a class instance as its reference", async () => {
+    it("decodes a class instance by its fields", async () => {
       const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passBox"), ["callBox"]);
 
       expect(events[0].argsIn![0].type).toBe(`${TARGET_APP}.MastgBox`);
-      expect(String(events[0].argsIn![0].value)).toMatch(/^0x[0-9a-f]+$/);
-      expect(events[0].returnValue?.value).toBe(events[0].argsIn![0].value);
+      expect(events[0].argsIn![0].value).toEqual({ value: CATALOG_INT_1 });
+      expect(events[0].returnValue?.value).toEqual(events[0].argsIn![0].value);
     });
 
     it("decodes a closure as the address of its function, and the value it returns", async () => {
@@ -1231,8 +1231,8 @@ describe("SwiftHookManager", () => {
       const named = await eventsOfCallers(swiftHook("enum", CATALOG, "passClassExistential"), ["callClassExistential"]);
 
       expect(valuesOf(shape)).toEqual([[[{ side: CATALOG_INT_1 }], { side: CATALOG_INT_1 }]]);
-      expect(String(named[0].argsIn![0].value)).toMatch(/^0x[0-9a-f]+$/);
-      expect(named[0].returnValue?.value).toBe(named[0].argsIn![0].value);
+      expect(Object.keys(named[0].argsIn![0].value as object)).toEqual(["value"]);
+      expect(named[0].returnValue?.value).toEqual(named[0].argsIn![0].value);
     });
 
     it("shows the values of a type as 'types' of the hook file says, also the one in a protocol", async () => {
@@ -1686,7 +1686,7 @@ describe("SwiftHookManager", () => {
         );
 
         expect(initEvent?.argsIn).toEqual([{ type: "Swift.String", name: "apiKey", value: "frooky-api-key" }]);
-        expect(String(initEvent?.returnValue?.value)).toMatch(/^0x[0-9a-f]+$/);
+        expect(initEvent?.returnValue?.value).toEqual({ apiKey: "frooky-api-key" });
         expect(initEvent?.hashCode).toBe(trackEvent?.hashCode);
         expect([trackEvent?.argsIn, trackEvent?.returnValue]).toEqual([
           [

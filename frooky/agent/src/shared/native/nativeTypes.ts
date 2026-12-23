@@ -1,4 +1,5 @@
 import type { Author } from "../decoders/decoderTypes";
+import type { Member } from "../decoders/valueReader";
 import type { InputStructType, InputTypeDefinitions } from "../inputParsing/inputStructTypes";
 import type { FridaFundamentalType } from "./decoders/nativeFridaType";
 import { basicType } from "./decoders/nativeFridaType";
@@ -87,6 +88,8 @@ export class CTypes {
 
   // Of the class of an object at runtime.
   readonly fieldsOfObject: (type: string) => FieldLayout[] = () => [];
+  // Those that another language reads.
+  readonly foreignFieldsOfObject: (type: string) => Member<NativePointer>[] = () => [];
 
   protected findShape(type: string): TypeShape {
     if (this.registry.objects?.isType(this.resolve(type))) return { kind: "object" };

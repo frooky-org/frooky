@@ -62,7 +62,8 @@ An object whose class has no `-description` of its own is shown by its fields, a
 - **The names are those of the instance variables.** The one of a `@property` starts with a `_`. Those of the superclasses are shown too.
 - **Reading a field runs no code.** The objects in the fields are shown like any other, so one of them can have a `-description`.
 - **An object in an object in an object** is only shown by its class and a number that identifies it, e.g. `Session@1dfddb1`, as is one with more than 50 fields or none that frooky can read.
-- **frooky leaves out** unions, bit fields, C++ classes, and the fields of a class written in Swift, of which Objective-C doesn't know the type. [Swift hooks](./decoders-swift.md) can show those.
+- **A class written in Swift** is shown the same way: `{ "type": "MyApp.Session", "value": { "token": "eyJhbGciOiJIUzI1NiJ9", "logins": "1" } }`. The values in its fields are decoded as in a [Swift hook](./decoders-swift.md) (preview), and a type of Swift in [`types`](./decoders.md#types-decode-all-values-of-a-type), e.g. `Swift.Int`, applies to them. A Swift class with a `description` or `debugDescription` is shown by this text, as in a Swift hook.
+- **frooky leaves out** unions, bit fields and C++ classes.
 
 [`decoder: { fields: [...] }`](./decoders.md#fields-choose-the-fields-to-show) shows the fields that you name, also of an object with a `-description`. `decoder: string` shows the `-description` of every object.
 

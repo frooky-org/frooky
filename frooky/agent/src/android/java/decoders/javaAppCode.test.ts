@@ -81,6 +81,7 @@ const SPIES: Record<string, SpySpec> = {
       invoke: ["java.lang.Object", null, "java.lang.Object", "java.lang.reflect.Method", "[Ljava.lang.Object;"],
     },
   },
+  App: { superClass: "android.app.Application", methods: { getPackageName: text("wrong"), onCreate: ["void", undefined] } },
   Request: { implements: "android.webkit.WebResourceRequest", methods: { getMethod: text("GET") } },
   Failure: {
     superClass: "java.lang.Exception",
@@ -99,8 +100,8 @@ describe("decoding an object of the app", () => {
     calls.length = 0;
   });
 
-  for (const name of Object.keys(SPIES)) {
-    it(`calls no method of a class like ${name}`, () => {
+  for (const name of ["Elements", "SecretKey", "Handler", "Request"]) {
+    it(`calls no method of a class without a toString(), like ${name}`, () => {
       const value = spy(name);
       const map = Java.use("java.util.IdentityHashMap").$new();
       map.put(value, value);
@@ -125,13 +126,35 @@ describe("decoding an object of the app", () => {
     });
   }
 
-  it("shows the fields of a class of the app that is a list, a text or a key", () => {
+  it("shows the text of a class with a toString() of its own, also inside another object", () => {
+    const plain = spy("Plain");
+
+    expect(valueOf("java.lang.Object", plain).value).toBe("plain");
+    expect(valueOf("java.util.List", javaList(plain)).value).toEqual([{ type: "frooky.test.Plain", value: "plain" }]);
+    expect(valueOf("java.lang.CharSequence", spy("Text")).value).toBe("text");
+    expect(valueOf("java.util.List", spy("Items")).value).toBe("[item]");
+    expect(calls.filter((call) => /hashCode|getSecret|isValid/.test(call))).toEqual([]);
+  });
+
+  it("shows a context of the app by the one of Android that it wraps", () => {
+    const app = spy("App");
+    const context = Java.cast(Java.use("android.app.ActivityThread").currentApplication(), Java.use("android.content.Context"));
+    app.mBase.value = context;
+
+    expect(valueOf("android.content.Context", app).value.packageName).toBe(context.getPackageName());
+    expect(calls).toEqual([]);
+  });
+
+  it("shows the fields of an object whose toString() fails", () => {
+    // Its entrySet() returns null.
+    expect(Object.keys(valueOf("java.util.Map", spy("Entries")).value)).toContain("keySet");
+  });
+
+  it("shows the fields of a class without one", () => {
     const key = spy("SecretKey");
     key.alias.value = "main";
 
     expect(valueOf("java.security.Key", key).value).toEqual({ alias: "main" });
-    expect(valueOf("java.util.List", spy("Items")).value).toEqual({ modCount: 0 });
-    expect(valueOf("java.lang.CharSequence", spy("Text")).value.mSpanCount).toBe(0);
   });
 
   it("calls no method of a Proxy, also if Android's class loader has it", () => {
@@ -140,15 +163,6 @@ describe("decoding an object of the app", () => {
     calls.length = 0;
 
     expect(Object.keys(valueOf("java.lang.Object", proxy).value)).toEqual(["h"]);
-    expect(calls).toEqual([]);
-  });
-
-  it("doesn't call a list of the app through a view of the platform", () => {
-    const view = Java.use("java.util.Collections").unmodifiableList(spy("Items"));
-    calls.length = 0;
-
-    valueOf("java.util.List", view);
-
     expect(calls).toEqual([]);
   });
 
@@ -171,18 +185,10 @@ describe("runsAppCode()", () => {
 });
 
 describe("hasOwnText()", () => {
-  it("is true for a class with a toString() of its own, unless a field can hold any object", () => {
-    const names = [
-      "java.util.UUID",
-      "java.net.Socket",
-      "java.io.File",
-      "java.lang.Object",
-      "java.util.Random",
-      "android.os.Message",
-      "android.util.Pair",
-    ];
+  it("is true for a class with a toString() of its own, not only that of java.lang.Object", () => {
+    const names = ["java.util.UUID", "java.io.File", "java.lang.Object", "java.util.Random", "android.os.Message"];
 
-    expect(names.filter(hasOwnText)).toEqual(["java.util.UUID", "java.net.Socket", "java.io.File"]);
+    expect(names.filter(hasOwnText)).toEqual(["java.util.UUID", "java.io.File", "android.os.Message"]);
   });
 });
 

@@ -1,7 +1,14 @@
+import ObjC from "frida-objc-bridge";
 import type { Metadata } from "frida-swift-bridge/abi";
-import { asSwiftObject, metadataFor, metadataOf } from "frida-swift-bridge/abi";
+import { asSwiftObject, ClassMetadata, metadataFor, metadataOf } from "frida-swift-bridge/abi";
 import { instanceFromJSNoJit } from "./decoders/swiftBridging";
-import { attachToPlainFunction, attachWithoutDroppedCalls, unwrapInterceptorValue, unwrapSwiftCharacter } from "./swiftBridgeWorkarounds";
+import {
+  attachToPlainFunction,
+  attachWithoutDroppedCalls,
+  fieldsOfSwiftClass,
+  unwrapInterceptorValue,
+  unwrapSwiftCharacter,
+} from "./swiftBridgeWorkarounds";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
 import { AnyValue } from "./decoders/swiftMemoryReaders";
 import { seedFrozenSdkTypes } from "./swiftRuntimeTypes";
@@ -113,6 +120,15 @@ describe("swiftBridgeWorkarounds", () => {
       };
       expect(() => attachWithoutDroppedCalls(() => false, fail)).toThrow("no signature");
       expect(Interceptor).toBe(interceptor);
+    });
+  });
+
+  describe("fieldsOfSwiftClass()", () => {
+    it("gives offsets after the superclass, also if it has grown since the class was built", () => {
+      // On a device, UIResponder is larger than in the SDK that SwiftUI was built with.
+      const { handle, $superClass } = ObjC.classes["SwiftUI.AppSceneDelegate"];
+      const offsets = fieldsOfSwiftClass(new ClassMetadata(handle)).map(({ offset }) => offset);
+      expect(Math.min(...offsets)).toBeGreaterThanOrEqual(ObjC.api.class_getInstanceSize($superClass!.handle).toInt32());
     });
   });
 

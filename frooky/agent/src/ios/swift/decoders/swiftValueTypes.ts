@@ -2,19 +2,17 @@ import ObjC from "frida-objc-bridge";
 import type { TypeExpr } from "frida-swift-bridge/abi";
 import {
   ClassMetadata,
-  enumerateClassFields,
   enumerateFields,
   enumerateInstanceFields,
   existentialRepresentation,
   fieldTypeIn,
   Metadata,
   MetadataKind,
-  readObject,
   readValue,
   resolveFieldType,
 } from "frida-swift-bridge/abi";
 import { nameOfClass } from "../../objc/decoders/objcClassInfo";
-import { resolveSwiftType } from "../swiftBridgeWorkarounds";
+import { fieldsOfSwiftClass, resolveSwiftType } from "../swiftBridgeWorkarounds";
 import { GENERIC_PARAMETER, parseSwiftType, withoutOptionalLayers } from "../swiftTypeNames";
 import { valueAt } from "./swiftMemoryReaders";
 import { metadataNamed, nameOfType } from "./swiftMetadata";
@@ -84,18 +82,34 @@ export interface StoredField {
   type: string;
   // From the address of the struct or the class instance.
   readAt: (address: NativePointer) => unknown;
+  // Whether it can point to an object that is freed, as `unowned(unsafe)`, e.g. in `Unmanaged<T>`.
+  canDangle: boolean;
 }
 
 const UNKNOWN_TYPE = "Any";
+
+// A weak reference isn't the address of its object.
+function weakValueAt(type: Metadata, address: NativePointer): unknown {
+  const [load, release] = [
+    new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectWeakLoadStrong"), "pointer", ["pointer"]),
+    new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectRelease"), "void", ["pointer"]),
+  ];
+  const object = load(address);
+  try {
+    return readValue(type, Memory.alloc(type.typeLayout.stride).writePointer(object));
+  } finally {
+    release(object);
+  }
+}
 
 function structFieldsOf(metadata: Metadata): StoredField[] {
   return [...enumerateInstanceFields(metadata, NULL)].map(({ name, type, address: offset, storage }) => ({
     name,
     type: type ? nameOfType(type) : UNKNOWN_TYPE,
+    canDangle: storage === "unmanaged",
     readAt: (address) => {
       if (!type) return null;
-      // A weak reference isn't the address of its object.
-      return storage === "weak" ? (readValue(metadata, address) as Record<string, unknown>)[name] : valueAt(type, address.add(offset.toInt32()));
+      return (storage === "weak" ? weakValueAt : valueAt)(type, address.add(offset.toInt32()));
     },
   }));
 }
@@ -107,20 +121,24 @@ function classFieldsOf(metadata: Metadata): StoredField[] {
     .flatMap((cls) => {
       const { description } = cls;
       const genericArguments = description.isGeneric ? cls.genericArguments : null;
-      return [...enumerateClassFields(cls)].map(({ field, offset }): StoredField => {
+      return fieldsOfSwiftClass(cls).map(({ field, offset }): StoredField => {
         const { name } = field;
         const type = resolveFieldType(field, description, genericArguments);
         return {
           name,
           type: type ? nameOfType(type) : UNKNOWN_TYPE,
+          canDangle: field.referenceStorage === "unmanaged",
           readAt: (address) => {
             if (!type) return null;
-            return field.referenceStorage === "weak" ? (readObject(address) as Record<string, unknown>)[name] : valueAt(type, address.add(offset));
+            return (field.referenceStorage === "weak" ? weakValueAt : valueAt)(type, address.add(offset));
           },
         };
       });
     });
 }
+
+// Of a class that the Objective-C runtime gives, which can also be one of Objective-C, with superclasses of Swift or without.
+export const storedFieldsOfClass = (objcClass: NativePointer): StoredField[] => classFieldsOf(new Metadata(objcClass));
 
 // Those of a class have the fields of its superclasses first.
 export const storedFieldsOf = cachedByType((typeName): StoredField[] => {

@@ -1,8 +1,6 @@
 import Java from "frida-java-bridge";
-import type { Member } from "../../../shared/decoders/valueReader";
 import { cached } from "../../../shared/utils";
 import { JAVA_OBJECT } from "../jni";
-import { javaFields } from "./javaMembers";
 import { classObjectOf, useClassObject, useJavaClass } from "./javaValues";
 
 const superclassesOf = cached((type) => {
@@ -63,18 +61,11 @@ const hasAppCode = cached((key) => {
   return classes
     .slice(0, platformClass)
     .flatMap(declaredMethodNames)
-    .some((method) => inherited.has(method) || method === "toString");
+    .some((method) => inherited.has(method));
 });
 
-// Whether toString() or a method that `declaredBy` has can run code of the app for an object of this type.
+// Whether a method that `declaredBy` has can run code of the app for an object of this type.
 export const runsAppCode = (type: string, declaredBy: string): boolean => hasAppCode(`${type} ${declaredBy}`);
 
-// A lock is of type Object too, but it is no data.
-const holdsAnyObject = ({ name, type }: Member<any>) =>
-  /^\[*L?(java\.lang\.Object|java\.io\.Serializable|android\.os\.(Parcelable|\w*Bundle));?$/.test(type) && !/lock/i.test(name);
-
-// Whether the class has a toString() of its own, and this runs no code of the app: with a field for any object, e.g.
-// `Message.obj` or `Pair.first`, it can call the toString() of an object of the app.
-export const hasOwnText = cached(
-  (type) => methodNames(type).has("toString") && !runsAppCode(type, JAVA_OBJECT) && !javaFields(type).some(holdsAnyObject),
-);
+// Whether the class or one of its superclasses has a toString() of its own. The one of a Proxy isn't: it calls the handler.
+export const hasOwnText = cached((type) => methodNames(type).has("toString") && !typeNames(type).includes("java.lang.reflect.Proxy"));

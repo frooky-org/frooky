@@ -3,7 +3,8 @@ import { truncateUtf8String, utf8EncodeLimited } from "../../../shared/bytes";
 import { ObjectId } from "../../../shared/decoders/decodedValue";
 import type { Content } from "../../../shared/decoders/valueReader";
 import { addressHashCode } from "../../../shared/utils";
-import { objcObjects, typeOfObject } from "../../objc/decoders/objcObjects";
+import { description } from "../../objc/decoders/objcContents";
+import { hasOwnDescription, objcObjects, typeOfObject } from "../../objc/decoders/objcObjects";
 import { unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
 import { unwrapOptionalTypeDeclaration } from "../swiftTypeNames";
 import { isSwiftBridgeObject, typeBridgesToObjc, withBridgedObject } from "./swiftBridging";
@@ -125,10 +126,16 @@ const CONTENTS: Record<string, Content<unknown>> = {
   },
 };
 
-const INSTANCE: Content<unknown> = {
-  ...REFERENCE,
-  identity: (value) => new ObjectId(classOfInstance(value), addressHashCode(addressOfInstance(value))),
-};
+// Every instance of a class is an object of Objective-C too, whose `-description` gives the text that the class has in Swift.
+function instanceContent(type: string): Content<unknown> {
+  const metadata = metadataOfType(type);
+  return {
+    shows: metadata?.kind === MetadataKind.Class && hasOwnDescription(metadata.handle) ? ["text", "fields"] : "fields",
+    text: (value, limit) => description(addressOfInstance(value), limit),
+    reference: (value) => `${classOfInstance(value)}@${addressHashCode(addressOfInstance(value))}`,
+    identity: (value) => new ObjectId(classOfInstance(value), addressHashCode(addressOfInstance(value))),
+  };
+}
 
 function tupleContent(elements: { label?: string; type: string }[]): Content<unknown> {
   const visitAll = (value: unknown, limit: number, visit: (element: unknown, i: number) => void) => {
@@ -210,7 +217,7 @@ export const contentOf: (type: string) => Content<unknown> | undefined = cachedB
   const elements = tupleElementsOf(type);
   if (elements) return tupleContent(elements);
   if (isFunctionType(type)) return REFERENCE;
-  if (isClassType(type)) return INSTANCE;
+  if (isClassType(type)) return instanceContent(type);
   const known = CONTENTS[type] ?? numberContent(type) ?? collectionContent(type);
   if (known) return known;
 

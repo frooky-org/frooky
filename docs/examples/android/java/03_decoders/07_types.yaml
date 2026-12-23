@@ -2,7 +2,7 @@ metadata:
   name: "Decoders (Android): Decode a Class with types"
   description: |
     `types` says how all values of a class are shown, wherever they are: here the Session that a method gets, and the
-    UserProfile in it. Without it, frooky shows an object of the app by all its fields.
+    UserProfile in it. Without it, frooky shows them by all their fields, as they have no toString().
   version: 1
   author: frooky dev
   platform: Android

@@ -381,7 +381,7 @@ Decodes bytes as UTF-8, or as ASCII with `.` for non-printable bytes if they are
 | Java        | A `byte[]`. Any other object by its `toString()`                                                                                                                                                              |
 | Native      | The bytes that a pointer points to, up to the NUL terminator. With a `length` in a `slice`, NUL bytes don't end the text. `char *`, and `unsigned char *` without a `length`, are decoded this way by default |
 | Objective-C | An `NSData`. An `NSURL` by its absolute string, and any other object by its `-description`                                                                                                                    |
-| Swift       | A `Foundation.Data`, a `String`, a `Character` or a number. A type that is a class in Objective-C too, e.g. `URL`, by its text                                                                                |
+| Swift       | A `Foundation.Data`, a `String`, a `Character` or a number. A type that is a class in Objective-C too, e.g. `URL`, by its text, and an instance of a class by its `description`                               |
 
 ```yaml
 module: libreceiveFundamentalReference.so
@@ -483,9 +483,9 @@ hooks:
 - **A field that is named twice** is shown once, as the first one says: `[[key, { decoder: hex }], "*"]` shows all fields, and `key` as hex.
 - **A field that doesn't exist** is left out with a warning, which lists the fields of the value. So a wrong name tells you the right ones.
 - **Java:** also private and inherited fields. Reading a field runs no code. `fields` can be combined with [`getters`](./decoders-java.md#getters).
-- **Objective-C:** the [instance variables](./decoders-objc.md#fields-of-an-object) of an object, e.g. `_token`, also those of its superclasses.
+- **Objective-C:** the [instance variables](./decoders-objc.md#fields-of-an-object) of an object, e.g. `_token`, also those of its superclasses and those declared in Swift.
 - **Native and Objective-C:** the fields of a [struct](./decoders-native.md#structs) of `types` or of one that frooky knows, and of a struct that an Objective-C method gets by value.
-- **Swift:** the stored fields of a struct or a class, also of an instance that is shown as its address without a decoder.
+- **Swift:** the stored fields of a struct or a class, also those of its superclasses.
 
 Examples: [Java](./examples/android/java/03_decoders/08_fields_and_getters.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml)
 
@@ -493,11 +493,11 @@ Examples: [Java](./examples/android/java/03_decoders/08_fields_and_getters.yaml)
 
 Shows each element of a list, a set or an array, and the entries of a map. frooky does this without a decoder for most values, so `elements` is only for those that it shows in another way:
 
-| Value                                                                                       | Without `elements`                                     |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| A list or a map whose class is one of the app, as reading its elements runs code of the app | [By its fields](./decoders-java.md#objects-of-the-app) |
-| A `char[]` or a `java.nio.file.Path`                                                        | As text                                                |
-| An `unsigned char *` with a `slice`                                                         | As text or hex                                         |
+| Value                                                                                       | Without `elements`                                      |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| A list or a map whose class is one of the app, as reading its elements runs code of the app | [By its `toString()`](./decoders-java.md#other-objects) |
+| A `char[]` or a `java.nio.file.Path`                                                        | As text                                                 |
+| An `unsigned char *` with a `slice`                                                         | As text or hex                                          |
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest

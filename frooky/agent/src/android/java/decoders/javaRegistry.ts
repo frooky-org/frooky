@@ -218,6 +218,14 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
     // A read-only or synchronized view calls the collection that it wraps, which can be one of the app.
     ...all(["java.util.Collections.UnmodifiableCollection", "java.util.Collections.SynchronizedCollection"], { decoder: { field: "c" } }),
     ...all(["java.util.Collections.UnmodifiableMap", "java.util.Collections.SynchronizedMap"], { decoder: { field: "m" } }),
+    // An Activity, a Service or an Application wraps the context of Android, whose getters run no code of the app.
+    "android.content.ContextWrapper": { decoder: { field: "mBase" } },
+    "android.app.ContextImpl": {
+      decoder: {
+        getters: ["getPackageName", "getUserId"],
+        fields: [["mFlags", "flags", { decoder: { bitmask: { class: "android.content.Context", fields: "CONTEXT_*" } } }]],
+      },
+    },
 
     // What an app works with, not data.
     ...all(
@@ -267,10 +275,13 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
     // Their text leaves out or hides what matters.
     ...all(
       [
+        "android.app.Notification",
+        "android.app.job.JobInfo",
         "android.content.pm.PackageInfo",
         "android.net.http.SslCertificate",
         "android.net.http.SslError",
         "android.nfc.NdefRecord",
+        "android.os.Message",
         "android.os.ParcelFileDescriptor",
         "android.telephony.SubscriptionInfo",
         "java.net.HttpCookie",
@@ -282,6 +293,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
         "java.security.cert.CertSelector",
         "java.security.cert.CertStoreParameters",
         "java.security.cert.TrustAnchor",
+        "java.util.concurrent.CompletableFuture",
       ],
       { decoder: "fields" },
     ),

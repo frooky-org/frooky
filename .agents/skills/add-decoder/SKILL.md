@@ -33,16 +33,16 @@ Make the smallest change that gives the output you want. Most classes and struct
 
 ## The two rules
 
-1. **A built-in decoder never changes what the app does or the state of its objects.** It runs no code of the app, unless a hook file chooses it. So read the source of every method that it calls, in the oldest and the newest version of Android that frooky supports: it must only return what the object holds, without I/O, a call of another process, a lazy initialization (`Cipher.getProvider()`), a mark (`Intent.getExtras()`) or a move of a position (`ByteBuffer.get()`, `Cursor.moveToNext()`). Otherwise read the field instead. Test that the object is the same after decoding.
+1. **A built-in decoder never changes what the app does or the state of its objects.** It runs no code of the app except its `toString()` or `description`, unless a hook file chooses it. So read the source of every method that it calls, in the oldest and the newest version of Android that frooky supports: it must only return what the object holds, without I/O, a call of another process, a lazy initialization (`Cipher.getProvider()`), a mark (`Intent.getExtras()`) or a move of a position (`ByteBuffer.get()`, `Cursor.moveToNext()`). Otherwise read the field instead. Test that the object is the same after decoding.
 2. **What is only true for one language is in the code of this language.** The shared code (`src/shared/decoders/`) asks a `ValueReader` and knows no language. If it would need an `if` for a language, add a question to the reader.
 
 ## An entry in the Java registry
 
-- **Look at the output without an entry first.** An object of the platform is shown by its own `toString()`, or by its fields if it has none or can hold any object. Most classes need nothing else.
+- **Look at the output without an entry first.** An object is shown by its own `toString()`, or by its fields if it has none. Most classes need nothing else.
 - **An entry is what a user would write into `types`.** Try it there first, with a real app.
 - **Prefer `fields` to `getters`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source.
 - **Name what matters** and give it a readable name (`["mExtras", "extras"]`), rather than to show all of a class with many members.
-- **`decoder: "fields"`** if its `toString()` leaves out what matters, changes the object or asks another process, `decoder: "string"` if frooky shows its fields but the text says it better, and `decoder: "hashCode"` for an object that an app works with and that holds no data, e.g. a `Context`.
+- **`decoder: "fields"`** if its `toString()` leaves out what matters, changes the object or asks another process, `decoder: "string"` if frooky shows its fields but the text says it better, and `decoder: "hashCode"` for an object that an app works with and that holds no data, e.g. a `Looper`.
 - It also applies to subclasses and implementations. For a class of the app, only `fields` and `hashCode` apply, as they run no code of it (`withoutAppCode()` in `decoderLookup.ts`).
 - A test checks that the class and its members exist on the device (`javaRegistry.test.ts`). Add a case with a real object and its exact output, and add the class to the table in `docs/decoders-java.md`.
 

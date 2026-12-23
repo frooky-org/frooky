@@ -245,7 +245,7 @@ If the CModule can't be compiled, as on an iPhone without a jailbreak, every met
 
 ## Decoders
 
-Objective-C hooks share [the way to a decoder](./README.md#decoders) with all other hooks. `ObjcDecoderResolver` gives the [native reader](./native.md#decoders) the types of the method (`ObjcTypes`), from its type encoding, e.g. `id`, `NSString *`, `q` or `B`, or from `params`:
+Objective-C hooks share [the way to a decoder](./README.md#decoders) with all other hooks. `objcDecoderResolver()` gives the [native reader](./native.md#decoders) the types of the method (`ObjcTypes`), from its type encoding, e.g. `id`, `NSString *`, `q` or `B`, or from `params`:
 
 | Type of the value                                                      | Read as                                                                       |
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -305,11 +305,15 @@ The declared type of an object says little (`id`, or a class cluster's public cl
 
 A value declared as `id` or `instancetype` keeps its class in the output, e.g. `{ type: "NSString", value: "abc" }`; a value declared with a class, e.g. `NSString *`, is just its value. A class object (as opposed to an instance) is output as `{ type: "Class", value: "<name>" }`.
 
-Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-description`, on the app's thread. They run without frooky's hooks (see [Capture an Event](./README.md#capture-an-event)). A `-description` that the app wrote is the app's code. frooky calls it all the same, as by convention it only returns a text, like Java's `toString()`. The one of `NSObject` only has the class and the address, so `hasOwnDescription()` compares the method with it, and such an object is shown by its fields instead: `fieldsOfClass()` lists the instance variables with their type encodings and offsets, and they are read like those of a struct. A field can point to an object that is freed, so `isObject()` checks it first. See [Decoders for Objective-C Hooks](../decoders-objc.md).
+Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-description`, on the app's thread. They run without frooky's hooks (see [Capture an Event](./README.md#capture-an-event)). A `-description` that the app wrote is the app's code. frooky calls it all the same, as by convention it only returns a text, like Java's `toString()`. The one of `NSObject` only has the class and the address, so `hasOwnDescription()` compares the method with it, and such an object is shown by its fields instead: `fieldsOfClass()` lists the instance variables with their type encodings and offsets, and they are read like those of a struct. A field can point to an object that is freed, so `isObject()` checks it first.
+
+A field declared in Swift has no type encoding. Its type is in the metadata of the class, so `swiftFieldsOf()` lists these fields and reads them with the [reader of Swift hooks](./swift.md#decoders), except an object, which is shown as anywhere else in the hook. Swift hooks build on the Objective-C code and not the other way around, so `iosHookKinds()` hands this function to the Objective-C hooks. A class with Swift's own root class instead of `NSObject` always has a `-description`, which only gives the name of the class unless it is a `CustomStringConvertible` or `CustomDebugStringConvertible`, so `hasOwnDescription()` asks the Swift runtime for that.
+
+See [Decoders for Objective-C Hooks](../decoders-objc.md).
 
 **Sources:**
 
-- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/objcFields.ts)
+- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/objcFields.ts), [`swiftFields.ts`](../../frooky/agent/src/ios/swift/decoders/swiftFields.ts)
 - [`objcContents.ts`](../../frooky/agent/src/ios/objc/decoders/objcContents.ts) (`CONTENTS`: one entry per class above, which also applies to its subclasses), [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/objcRegistry.ts)
 - [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`classInfo()`)
 

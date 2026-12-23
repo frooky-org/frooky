@@ -1,7 +1,8 @@
 import type { Decoder } from "../../decoders/baseDecoder";
 import type { Decodable } from "../../decoders/decodable";
 import type { DecoderResolver } from "../../decoders/decoderResolver";
-import type { Registry } from "../../decoders/decoderTypes";
+import { DecoderLookup } from "../../decoders/decoderLookup";
+import type { Registry, ValueLookup } from "../../decoders/decoderTypes";
 import { ValueDecoder } from "../../decoders/valueDecoder";
 import { CTypes, typeParts } from "../nativeTypes";
 import { NATIVE_DECODERS } from "./nativeDecoders";
@@ -18,9 +19,15 @@ const settingsIn =
     return typeof known === "object" && "decoder" in known ? known : registry.objects?.settingsOf?.(type);
   };
 
+const registryOf = (types: CTypes): Registry => ({ settingsOf: settingsIn(types), decoders: NATIVE_DECODERS });
+
 export function nativeDecoder(decodable: Decodable, types: CTypes): Decoder<NativePointer> {
-  return new ValueDecoder(decodable, new NativeReader(types), { settingsOf: settingsIn(types), decoders: NATIVE_DECODERS });
+  return new ValueDecoder(decodable, new NativeReader(types), registryOf(types));
 }
+
+// For values of C or Objective-C in one of another language.
+export const nativeLookup = (decodable: Decodable, types: CTypes): ValueLookup<NativePointer> =>
+  new DecoderLookup(decodable, new NativeReader(types), registryOf(types));
 
 export function nativeDecoderResolver(registry: NativeRegistry): DecoderResolver<NativePointer> {
   return { resolveDecoder: (decodable) => nativeDecoder(decodable, new CTypes(registry, decodable.types)) };

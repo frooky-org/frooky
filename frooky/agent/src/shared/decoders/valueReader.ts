@@ -1,5 +1,5 @@
 import type { DecoderArgValues } from "./decoderArgs";
-import type { DecoderContext, InheritedLimits, OwnSettings, ValueSettings } from "./decoderTypes";
+import type { DecoderContext, InheritedLimits, OwnSettings, ValueLookup, ValueSettings } from "./decoderTypes";
 
 type HasMore = boolean;
 
@@ -36,9 +36,14 @@ export interface Member<T> {
   // A wildcard doesn't select it.
   onlyByFullName?: boolean;
   settings?: OwnSettings;
+  // Of a value in another language, e.g. in a field that a class declares in Swift. `read` then gives a value of this lookup.
+  lookup?: ValueLookup<any>;
   slice?(object: T): DecoderArgValues;
   read(object: T): T | Placeholder | null;
 }
+
+// Of an object that is shown by its fields without a decoder, see `objectLimits()`.
+export const OBJECT_LIMITS = { fields: 50, levels: 2 };
 
 // All that the shared decoders ask a language about its values.
 export interface ValueReader<T> {

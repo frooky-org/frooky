@@ -32,7 +32,7 @@ hookCollections:
         params:
           - [org.owasp.mastestapp.UserProfile, profile, { decoder: getters }]
 
-      # a Map of the app, which frooky otherwise shows by its fields
+      # a Map of the app, which frooky otherwise shows by its toString()
       # class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, String>>
       - method: receiveHeaders
         params:
@@ -44,3 +44,4 @@ hookCollections:
 #   receiveProfile: returnValue.value {name: "alice", admin: true}, and in a second event
 #                   argsIn[0].value   {age: 42, name: "alice", admin: true}
 #   receiveHeaders: argsIn[0].value   {Accept: {type: java.lang.String, value: "application/json"}}
+#                   returnValue.value "{Accept=application/json}"

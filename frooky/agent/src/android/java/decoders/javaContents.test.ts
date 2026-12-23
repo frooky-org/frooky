@@ -180,6 +180,7 @@ describe("rules for objects of Android and Java", () => {
     const text = (value: Java.Wrapper) => valueOf("java.lang.Object", value).value;
 
     expect(text(Java.use("java.io.File").$new("/data/x"))).toBe("/data/x");
+    expect(text(Java.use("android.util.Pair").$new(integer(1), Java.use("java.util.Locale").US.value))).toBe("Pair{1 en_US}");
     expect(text(Java.use("java.net.URL").$new("https://example.org/a"))).toBe("https://example.org/a");
     expect(text(Java.use("java.util.Locale").US.value)).toBe("en_US");
     expect(text(Java.use("java.time.Duration").ofSeconds(int64(90)))).toBe("PT1M30S");
@@ -191,12 +192,10 @@ describe("rules for objects of Android and Java", () => {
     );
   });
 
-  it("show the fields of any other, and of one that can hold an object of the app", () => {
+  it("show the fields of any other", () => {
     const packet = valueOf("java.net.DatagramPacket", Java.use("java.net.DatagramPacket").$new(javaBytes(0x68, 0x69), 2));
-    const pair = valueOf("android.util.Pair", Java.use("android.util.Pair").$new(integer(1), Java.use("java.util.Locale").US.value));
 
     expect(packet).toMatchObject({ buf: "hi", length: 2, address: null });
-    expect(pair).toEqual({ first: typed("java.lang.Integer", 1), second: typed("java.util.Locale", "en_US") });
   });
 
   it("show the class and hash code of an object without fields, or with too many of them", () => {
@@ -215,7 +214,6 @@ describe("rules for objects of the app", () => {
     profileClass ??= registerTestClass({
       name: "frooky.test.Profile",
       fields: { name: "java.lang.String", age: "int", admin: "boolean", friend: "java.lang.Object" },
-      methods: { toString: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "not called" } },
     });
     const instance = profileClass.$new();
     instance.name.value = name;
@@ -225,7 +223,7 @@ describe("rules for objects of the app", () => {
     return instance;
   }
 
-  it("show its fields in the order of their names, also if it has a toString()", () => {
+  it("show its fields in the order of their names", () => {
     expect(JSON.stringify(valueOf("frooky.test.Profile", profile("alice")))).toBe('{"admin":true,"age":42,"friend":null,"name":"alice"}');
   });
 

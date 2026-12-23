@@ -239,10 +239,10 @@ flowchart LR
 
 ### Decoding Without Side Effects
 
-A decoder must not change what the app does: what it reads on its own runs no code of the app and changes no object, see [Decoding Doesn't Change the App](../decoders-java.md#decoding-doesnt-change-the-app). Three parts of the code ensure that:
+A decoder must not change what the app does. What it reads on its own changes no object, and of the app's code it only runs a `toString()`, see [Decoding Doesn't Change the App](../decoders-java.md#decoding-doesnt-change-the-app). Three parts of the code ensure that:
 
 - **`runsAppCode()`** (`javaAppCode.ts`) says whether a method can run code of the app. A class is one of the app if its class loader isn't the one of Android or of the WebView; Kotlin's standard library counts as known. An object of a class of the app that extends one of Android is only read by its methods if the app overrides none of them. A decoder that would run code of the app is left out, unless the hook file names it.
-- **`hasOwnText()`** (`javaAppCode.ts`) says whether the rules may call `toString()`: a class of Android has one of its own, and none of its fields can hold any object, i.e. has the type `Object`, `Bundle`, `Parcelable` or `Serializable`. `Message.toString()` calls the `toString()` of its `obj`, which can be an object of the app.
+- **`hasOwnText()`** (`javaAppCode.ts`) says whether a class has a `toString()` of its own, i.e. not only the one of `java.lang.Object`. A `Proxy` has none: its `toString()` calls the `InvocationHandler` of the app.
 - **The entries of `JAVA_REGISTRY`** name fields where a getter does more than to return a value:
 
 | Object                                        | What is read                                | Why not the obvious way                                                                                                                                          |

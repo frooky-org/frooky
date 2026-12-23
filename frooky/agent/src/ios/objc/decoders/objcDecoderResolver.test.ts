@@ -11,7 +11,7 @@ import { addressHashCode } from "../../../shared/utils";
 import type { StructLayout } from "../objcTypeEncoding";
 import { layoutFromEncoding } from "../objcTypeEncoding";
 import type { ObjcDecodable } from "./objcDecoderResolver";
-import { ObjcDecoderResolver } from "./objcDecoderResolver";
+import { objcDecoderResolver } from "./objcDecoderResolver";
 
 type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?: InputTypes; encoding?: string };
 
@@ -21,7 +21,7 @@ function decoderFor(type: string, { name, types, encoding, ...settings }: TestSe
     ...{ type, name, types: definitions, settingsByType, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) },
     structLayout: encoding ? (layoutFromEncoding(encoding) as StructLayout) : undefined,
   };
-  return ObjcDecoderResolver.resolveDecoder(decodable);
+  return objcDecoderResolver().resolveDecoder(decodable);
 }
 
 const decode = (type: string, value: ObjC.Object | NativePointer, settings?: TestSettings) =>
@@ -50,7 +50,7 @@ const nsDictionary = (entries: Record<string, ObjC.Object>): ObjC.Object => {
   return dictionary;
 };
 
-describe("ObjcDecoderResolver", () => {
+describe("objcDecoderResolver()", () => {
   let warnSpy: Mock;
   beforeEach(() => {
     warnSpy = spyOn(logger, "warn");

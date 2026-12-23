@@ -1,11 +1,12 @@
 import ObjC from "frida-objc-bridge";
 
-// `encoding` is empty for a field that only Swift knows the type of.
+// `encoding` is empty for a field that is declared in Swift, see swiftFields.ts.
 export type ObjcField = { name: string; encoding: string; offset: number };
 
 const textAt = (text: NativePointer): string => (text.isNull() ? "" : text.readUtf8String()!);
 
-function ownFieldsOf(objcClass: NativePointer): ObjcField[] {
+// Without those of its superclasses.
+export function ownFieldsOf(objcClass: NativePointer): ObjcField[] {
   const { class_copyIvarList, free, ivar_getName, ivar_getOffset, ivar_getTypeEncoding } = ObjC.api;
   const count = Memory.alloc(4);
   const list: NativePointer = class_copyIvarList(objcClass, count);

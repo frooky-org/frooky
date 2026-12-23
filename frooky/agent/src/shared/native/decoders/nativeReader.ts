@@ -3,7 +3,7 @@ import type { DecoderArgValues } from "../../decoders/decoderArgs";
 import { countArg } from "../../decoders/decoderArgs";
 import type { InheritedLimits, ValueSettings } from "../../decoders/decoderTypes";
 import type { Content, Member, ValueReader, ViewName } from "../../decoders/valueReader";
-import { Placeholder } from "../../decoders/valueReader";
+import { OBJECT_LIMITS, Placeholder } from "../../decoders/valueReader";
 import { StructLayouts } from "../nativeStructs";
 import type { CTypes, TypeShape } from "../nativeTypes";
 import { typeParts } from "../nativeTypes";
@@ -107,10 +107,11 @@ export class NativeReader implements ValueReader<NativePointer> {
   fields(type: string): Member<NativePointer>[] {
     const shape = this.types.shapeOf(type);
     if (shape.kind === "object") {
-      return this.types.fieldsOfObject(type).map(({ name, type: fieldType, offset }) => {
+      const own = this.types.fieldsOfObject(type).map(({ name, type: fieldType, offset }): Member<NativePointer> => {
         const read = this.valueReader(fieldType);
         return { name, type: fieldType, read: (object) => read(object.add(offset)) };
       });
+      return [...own, ...this.types.foreignFieldsOfObject(type).filter(({ name }) => !own.some((field) => field.name === name))];
     }
     if (shape.kind !== "struct") return [];
     const { fields } = this.layouts.layoutOf(shape.name, shape.definition);
@@ -137,7 +138,7 @@ export class NativeReader implements ValueReader<NativePointer> {
 
   // A struct only has the fields that are declared, so `maxDepth` is enough.
   objectLimits(type: string): { fields: number; levels: number } {
-    return this.types.shapeOf(type).kind === "object" ? { fields: 50, levels: 2 } : { fields: Infinity, levels: Infinity };
+    return this.types.shapeOf(type).kind === "object" ? OBJECT_LIMITS : { fields: Infinity, levels: Infinity };
   }
 
   private valuesOfFields(type: string): NativeView<"list"> {

@@ -1,7 +1,8 @@
-import type { TypeExpr } from "frida-swift-bridge/abi";
+import type { ClassMetadata, TypeExpr } from "frida-swift-bridge/abi";
 import {
   asSwiftObject,
   buildGenericMetadata,
+  enumerateClassFields,
   enumerateFields,
   enumerateTupleElements,
   existentialRepresentation,
@@ -21,6 +22,7 @@ import {
 import { D_REGISTERS, S_REGISTERS } from "../../shared/gum/nativeFloatArgs";
 import { isSwiftBridgeObject, typeBridgesToObjc } from "./decoders/swiftBridging";
 import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable, valueAt, valueInOptionalAt } from "./decoders/swiftMemoryReaders";
+import { ownFieldsOf } from "../objc/decoders/objcFields";
 import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
 import type { ImportedCKind } from "../native/decoders/importedCTypes";
@@ -40,6 +42,7 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 //   - Issue 6: `attach()` looks up how each value is passed again in every call
 //   - Issue 7: `attachAsync()` creates machine code to see a call complete, which iOS forbids without a jailbreak
 //   - Issue 8: `parseTypeExpr()` and `parseSwiftSignature()` reject private types and misread `sending` closures
+//   - Issue 9: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -718,4 +721,17 @@ export function parsedByBridge<T>(text: string, parse: (parseable: string) => T)
     .trim();
   const parsed = parse(parseable);
   return parseable.includes("$in$") ? unmasked(parsed) : parsed;
+}
+
+// Issue 9 (frida-swift-bridge `abi/class-metadata.ts`: `enumerateClassFields()`, also behind `readObject()`):
+//   Symptom: the fields of a Swift class with a superclass of Objective-C are read a few bytes too early, e.g. those of
+//     `SwiftUI.AppSceneDelegate` on a device, which shows wrong values or ends the app.
+//   Root cause: if the superclass is larger than in the SDK that the class was built with, the Objective-C runtime moves
+//     the fields. It updates the offsets of its instance variables, but not the field offset vector of the Swift metadata.
+//   Workaround: `fieldsOfSwiftClass()` takes the offset of the instance variable. Only a class without a superclass of
+//     Objective-C has fields that are none, e.g. `$defaultActor`, and these never move.
+//   Upstream PR: Read the offsets on Darwin with `ivar_getOffset()`.
+export function fieldsOfSwiftClass(cls: ClassMetadata) {
+  const offsets = new Map(ownFieldsOf(cls.handle).map(({ name, offset }) => [name, offset]));
+  return [...enumerateClassFields(cls)].map(({ field, offset }) => ({ field, offset: offsets.get(field.name) ?? offset }));
 }

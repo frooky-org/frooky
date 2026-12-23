@@ -43,7 +43,7 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], gett
       const value = member.read(object);
       if (value instanceof Placeholder) return value.text;
       if (reader.isSame?.(object, value)) return null; // E.g. the `cause` of an exception without one.
-      decode ??= lookup.decoderOf(member.type, own, innerLimits(settings));
+      decode ??= (member.lookup ?? lookup).decoderOf(member.type, own, innerLimits(settings));
       return decode(value, member.slice?.(object));
     };
   };

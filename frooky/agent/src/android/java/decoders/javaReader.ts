@@ -4,6 +4,7 @@ import { ObjectId } from "../../../shared/decoders/decodedValue";
 import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { sliceBounds } from "../../../shared/decoders/decoderArgs";
 import type { Content, Member, ValueReader } from "../../../shared/decoders/valueReader";
+import { OBJECT_LIMITS } from "../../../shared/decoders/valueReader";
 import { isPrimitiveTypeName, PRIMITIVE_NAMES, toJavaTypeName, withoutPackage } from "../../../shared/inputParsing/inputJavaNames";
 import { truncateString } from "../../../shared/utils";
 import type { JniReturnType } from "../jni";
@@ -124,7 +125,7 @@ function viewOf(type: string, owner: string | undefined): Content<any>["shows"] 
   const view = owner && CONTENTS[owner].shows;
   // The name of an enum is a field, so reading it runs no code of the app.
   if (view && (owner === "java.lang.Enum" || !runsAppCode(type, owner))) return view;
-  return hasOwnText(type) ? "text" : "fields";
+  return hasOwnText(type) ? ["text", "fields"] : "fields";
 }
 
 function objectContent(type: string): Content<any> {
@@ -185,6 +186,6 @@ export const javaReader: ValueReader<any> = {
     return Object.fromEntries(Object.entries(constants).map(([name, value]) => [name, valueOf(value)]));
   },
   isSliceable: isArray,
-  objectLimits: () => ({ fields: 50, levels: 2 }),
+  objectLimits: () => OBJECT_LIMITS,
   freeingReferences: inLocalFrame,
 };

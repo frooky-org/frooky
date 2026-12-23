@@ -1,5 +1,6 @@
 import type { SwiftObject } from "frida-swift-bridge";
 import { dynamicTypeOf, MetadataKind, metadataOf } from "frida-swift-bridge/abi";
+import { hasClass } from "../../objc/decoders/objcClassInfo";
 import { typeOfObject } from "../../objc/decoders/objcObjects";
 import { unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
 import { isSwiftBridgeObject } from "./swiftBridging";
@@ -19,6 +20,7 @@ export const classOfInstance = (value: SwiftHookValue): string => nameOfType(dyn
 // Of a class of Swift or, e.g. behind `AnyObject`, of Objective-C.
 export function typeOfInstance(value: SwiftHookValue): string {
   const address = addressOfInstance(value);
+  if (!hasClass(address)) return "Swift.UnsafeRawPointer";
   const type = dynamicTypeOf(address);
   return type.kind === MetadataKind.ObjCClassWrapper ? typeOfObject(address) : nameOfType(type);
 }

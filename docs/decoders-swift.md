@@ -8,6 +8,7 @@ How frooky decodes the parameters and return values of [Swift hooks](./swift-hoo
 <!-- TOC -->
 
 - [What frooky Shows](#what-frooky-shows)
+  - [Instances of a Class](#instances-of-a-class)
 - [Decoders for Swift Values](#decoders-for-swift-values)
 - [Own Types](#own-types)
 
@@ -34,27 +35,41 @@ A value's type is the one from the method's demangled symbol, specialized with t
 | `Foundation.Date`                                                                                                            | ISO 8601, e.g. `"2026-12-06T10:00:00.000Z"`                                                                                                                                                                                                                                      |
 | `Foundation.URL`, `Foundation.UUID` and other Apple types that are a class in Objective-C too                                | By the text of the Objective-C object, e.g. a URL as its absolute string                                                                                                                                                                                                         |
 | Another struct or enum of Apple's frameworks that isn't `@frozen`, e.g. `Calendar.Component` or `CryptoKit.SymmetricKeySize` | As a struct or enum of the app, by the fields and cases its metadata gives at run time, e.g. `"day"` or `{"bitCount": "256"}`. Their fields are private to the framework and may differ between iOS versions; a framework without reflection metadata gives the value's address. |
-| `Any`, a protocol (`any P`) or a generic parameter (`T`)                                                                     | The value by its type at runtime, also inside another value, e.g. in a `[String: Any]`. An instance of a class is its address                                                                                                                                                    |
+| `Any`, a protocol (`any P`) or a generic parameter (`T`)                                                                     | The value by its type at runtime, also inside another value, e.g. in a `[String: Any]`                                                                                                                                                                                           |
 | An option set, enum or typed constant imported from C, e.g. `__C.NSDataWritingOptions` or `__C.NSURLResourceKey`             | An enum or option set of Apple's by its [names](./decoders.md#ios-hooks-apples-enums), any other by its raw value: a 64-bit integer as a decimal string, an object constant as by the Objective-C decoders                                                                       |
-| Any other type                                                                                                               | The address of the value, e.g. of a class instance or a closure's code                                                                                                                                                                                                           |
+| An instance of a class                                                                                                       | Its `description` or `debugDescription` if the class has one, otherwise [its fields](#instances-of-a-class)                                                                                                                                                                      |
+| Any other type                                                                                                               | The address of the value, e.g. of a closure's code                                                                                                                                                                                                                               |
 
 Nested values count against `maxDepth`, and the elements of a tuple against `maxItems`. A value in `Any` has no `type` of its own in the event.
 
 A method whose signature or type layout cannot be lowered by the Swift bridge is skipped with a warning when frooky installs its hook (see [Limitations](./swift-hook-declaration.md#limitations)).
 
+### Instances of a Class
+
+An instance is shown by the text of its `description` or `debugDescription` if its class is a `CustomStringConvertible` or `CustomDebugStringConvertible`. Otherwise by its fields, as in Java and Objective-C:
+
+```json
+{ "type": "MyApp.Session", "name": "session", "value": { "token": "eyJhbGciOiJIUzI1NiJ9", "logins": "1" } }
+```
+
+- **The fields** are the stored properties, also private ones and those of the superclasses. Reading them runs no code.
+- **An object in an object in an object** is only shown by its class and a number that identifies it, e.g. `MyApp.Session@1dfddb1`, as is one with more than 50 fields or none.
+- **An object that a field doesn't keep alive,** i.e. `unowned(unsafe)` or in an `Unmanaged<T>`, is shown by its address if it is gone.
+- **A struct or an enum** is always shown by its fields or its case, also if it has a `description`.
+
 ## Decoders for Swift Values
 
-| Decoder    | Fits                                                                                                                                    |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `string`   | A `Data`, a `String`, a `Character` or a number as text, and a type that is a class in Objective-C too, e.g. `URL`, by its text         |
-| `hex`      | A `Data`, the UTF-8 bytes of a `String` or a `Character`, a number or an `OptionSet` by its bits                                        |
-| `base64`   | A `String`, a `Character` or a `Data` with base64 text                                                                                  |
-| `sha256`   | A `Data` or a `String`                                                                                                                  |
-| `constant` | A Swift integer, an imported C enum or the `rawValue` of a struct, e.g. `{ constant: { open: 1 } }`                                     |
-| `bitmask`  | A Swift integer, an imported C option set or the `rawValue` of an `OptionSet`, e.g. `{ bitmask: { read: 1 } }`                          |
-| `fields`   | A struct or an instance of a class: its stored fields, or those that you name, e.g. `{ fields: [token] }`. Reading a field runs no code |
-| `elements` | A collection. It is shown by its elements without a decoder too                                                                         |
-| `hashCode` | An instance of a class: its class, with the `hashCode` of the events about it                                                           |
+| Decoder    | Fits                                                                                                                                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `string`   | A `Data`, a `String`, a `Character` or a number as text, a type that is a class in Objective-C too, e.g. `URL`, by its text, and an instance of a class by its `description`, or its name if it has none |
+| `hex`      | A `Data`, the UTF-8 bytes of a `String` or a `Character`, a number or an `OptionSet` by its bits                                                                                                         |
+| `base64`   | A `String`, a `Character` or a `Data` with base64 text                                                                                                                                                   |
+| `sha256`   | A `Data` or a `String`                                                                                                                                                                                   |
+| `constant` | A Swift integer, an imported C enum or the `rawValue` of a struct, e.g. `{ constant: { open: 1 } }`                                                                                                      |
+| `bitmask`  | A Swift integer, an imported C option set or the `rawValue` of an `OptionSet`, e.g. `{ bitmask: { read: 1 } }`                                                                                           |
+| `fields`   | A struct or an instance of a class: its stored fields, or those that you name, e.g. `{ fields: [token] }`. Reading a field runs no code                                                                  |
+| `elements` | A collection. It is shown by its elements without a decoder too                                                                                                                                          |
+| `hashCode` | An instance of a class: its class, with the `hashCode` of the events about it                                                                                                                            |
 
 - **Any other combination,** e.g. `string` on a struct or `hashCode` on a `String`, doesn't fit: frooky logs a warning and shows the value as without a decoder.
 - **On a collection,** a decoder for one value applies to its elements: `hex` on an `[Int32]` shows each number as hex.
@@ -74,7 +89,7 @@ See [`03_custom_decoders.yaml`](./examples/ios/swift/03_decoders/03_custom_decod
 ```yaml
 types:
   Foundation.Data: { decoder: hex }
-  MyApp.Session: { decoder: { fields: [token] } }     # a class, which is an address without it
+  MyApp.Session: { decoder: { fields: [token] } }     # only this field
 ```
 
 | Type                        | Applies to                                                                          |

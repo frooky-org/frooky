@@ -1,5 +1,7 @@
 import { MetadataKind } from "frida-swift-bridge/abi";
+import { OBJECT_LIMITS, Placeholder } from "../../../shared/decoders/valueReader";
 import type { Content, Member, ValueReader } from "../../../shared/decoders/valueReader";
+import { isObject } from "../../objc/decoders/objcClassInfo";
 import { importedCKindOf } from "../../native/decoders/importedCTypes";
 import { objcObjects, typeOfObject } from "../../objc/decoders/objcObjects";
 import { matchesSwiftType } from "../swiftTypeNames";
@@ -22,13 +24,22 @@ function fieldIn({ name, readAt }: StoredField, value: unknown): unknown {
   return typeof value === "object" ? (value as Record<string, unknown>)[name] : value;
 }
 
+// The value of a field as its type takes it.
+export function valueOfField(field: StoredField, owner: unknown): unknown {
+  const value = valueOfType(fieldIn(field, owner), field.type);
+  if (!field.canDangle || value === null || value === undefined) return value;
+  const address = addressOfInstance(value);
+  return isObject(address) ? value : new Placeholder(address.toString());
+}
+
 // An Objective-C object in a Swift hook is read as in an Objective-C hook.
 export class SwiftReader implements ValueReader<SwiftHookValue> {
-  // Structs are data, and an instance of a class is shown by its address.
-  readonly objectLimits = () => ({ fields: Infinity, levels: Infinity });
+  constructor(private readonly objcFieldsOf: (type: string) => Member<any>[]) {}
 
-  // Only a decoder and `types` of the hook file need the class of an instance.
-  constructor(private readonly readsClasses: boolean) {}
+  // A struct is data.
+  objectLimits(type: string): { fields: number; levels: number } {
+    return objcObjects.isType(type) || isClassType(baseTypeOf(type)) ? OBJECT_LIMITS : { fields: Infinity, levels: Infinity };
+  }
 
   isNull(value: unknown): boolean {
     if (value instanceof AnyValue) return this.isNull(value.value);
@@ -41,7 +52,7 @@ export class SwiftReader implements ValueReader<SwiftHookValue> {
     if (declared === undefined) return (object) => typeOfObject(object as NativePointer);
     const type = baseTypeOf(declared);
     if (isObjcType(type)) return (object) => typeOfObject(object as NativePointer);
-    if (isClassType(type)) return this.readsClasses ? typeOfInstance : undefined;
+    if (isClassType(type)) return typeOfInstance;
     return contentOf(type) ? undefined : typeOfValue;
   }
 
@@ -80,14 +91,11 @@ export class SwiftReader implements ValueReader<SwiftHookValue> {
   }
 
   fields(type: string): Member<unknown>[] {
+    if (objcObjects.isType(type)) return this.objcFieldsOf(type);
     const name = baseTypeOf(type);
     const isShownByFields = [contentOf(name)?.shows].flat().includes("fields");
-    if (!isShownByFields && !isClassType(name)) return [];
-    return storedFieldsOf(name).map((field) => ({
-      name: field.name,
-      type: field.type,
-      read: (value) => valueOfType(fieldIn(field, value), field.type),
-    }));
+    if (!isShownByFields) return [];
+    return storedFieldsOf(name).map((field) => ({ name: field.name, type: field.type, read: (value) => valueOfField(field, value) }));
   }
 
   isSliceable(): boolean {

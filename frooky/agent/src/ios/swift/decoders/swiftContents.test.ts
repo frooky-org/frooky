@@ -264,11 +264,11 @@ describe("swiftContents", () => {
       ]).toEqual(["blue", "east", { number: "5" }, { ratio: 1.5 }, "red"]);
     });
 
-    it("decodes a class instance as its address, whether the hook gets it as an object or as this address", () => {
+    it("decodes a class instance by its fields, whether the hook gets it as an object or as this address", () => {
       withAppValue("box", (hookValue) => {
         const { $handle: address } = hookValue as SwiftObject;
         const decoder = decoderFor("MASTestApp.MastgBox");
-        expect([hookValue, address].map((value) => decoder.decode(value).value)).toEqual([address.toString(), address.toString()]);
+        expect([hookValue, address].map((value) => decoder.decode(value).value)).toEqual([{ value: "7" }, { value: "7" }]);
       });
     });
 
@@ -352,6 +352,7 @@ describe("swiftContents", () => {
         // `Any` has the class that the value was declared with, here another one than the object has.
         const declared = anyOf(swiftMetadata("Foundation.JSONEncoder"), (address) => address.writePointer((box as SwiftObject).$handle));
         expect(JSON.stringify(decodeOf("[Any]", arrayOf(any, declared)))).toContain("MASTestApp.MastgBox");
+        expect(decoderFor("[Any]").decode(arrayOf(any, declared)).value).toEqual([{ value: "7" }]);
       });
     });
 

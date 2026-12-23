@@ -331,11 +331,24 @@ describe("Android", () => {
     database.close();
   });
 
+  it("shows whose a context is, also through the objects that wrap it", () => {
+    const packageName = application().getPackageName();
+    const context = Java.cast(application(), Java.use("android.content.Context"));
+    const wrapped = Java.use("android.view.ContextThemeWrapper").$new(Java.use("android.content.ContextWrapper").$new(context), 0);
+    const settingsApp = context.createPackageContext("com.android.settings", 3);
+    const decode = (value: Java.Wrapper) => valueOf("android.content.Context", value).value;
+
+    expect(decode(application())).toMatchObject({ packageName, userId: 0 });
+    expect(decode(wrapped)).toEqual(decode(application()));
+    expect(decode(context.createDeviceProtectedStorageContext()).flags).toContain("CONTEXT_DEVICE_PROTECTED_STORAGE");
+    expect(decode(settingsApp)).toMatchObject({ packageName: "com.android.settings" });
+    expect(decode(settingsApp).flags).toContain("CONTEXT_INCLUDE_CODE");
+    expect(decode(settingsApp).flags).toContain("CONTEXT_IGNORE_SECURITY");
+    expect(decode(Java.use("android.content.ContextWrapper").$new(null))).toBeNull();
+  });
+
   it("shows an object that an app works with by its class and hash code", () => {
     const looper = Java.use("android.os.Looper").getMainLooper();
-    const contextClass = Java.cast(application(), Java.use("java.lang.Object")).getClass().getName();
-
-    expect(valueOf("android.content.Context", application())).toMatchObject({ type: contextClass, value: contextClass });
     for (const [type, value] of [
       ["android.os.Looper", looper],
       ["android.os.Handler", Java.use("android.os.Handler").$new(looper)],
