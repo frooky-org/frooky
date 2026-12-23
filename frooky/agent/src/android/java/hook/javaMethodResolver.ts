@@ -8,7 +8,7 @@ import { logger } from "../../../shared/logger";
 import { logTypeName, logTypeNames } from "../../../shared/logTypeName";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { errorMessage } from "../../../shared/utils";
-import { classFactoryOf } from "../javaClassFactories";
+import { dispatchersOfSuperclasses } from "../javaBridgeWorkarounds";
 import { findBlockedMethod, warnBlockedMethod } from "./javaBlockedMethods";
 import type { JavaHook } from "./javaHook";
 
@@ -95,15 +95,11 @@ function findOverloads(dispatcher: Java.MethodDispatcher, paramTypes: string[]):
   }
 }
 
-// frida-java-bridge only lists overloads of the nearest class declaring the name, missing overloads declared only on
-// a superclass (e.g. FilterInputStream.read(byte[]) on BufferedInputStream).
+// Of the nearest superclass that has one with these types.
 function findInheritedOverloads(javaClass: Java.Wrapper, methodName: string, paramTypes: string[]): Java.Method[] {
-  for (let superclass = javaClass.class.getSuperclass(); superclass !== null; superclass = superclass.getSuperclass()) {
-    try {
-      const dispatcher: Java.MethodDispatcher | undefined = classFactoryOf(superclass.getClassLoader()).use(superclass.getName())[methodName];
-      const overloads = dispatcher ? findOverloads(dispatcher, paramTypes) : [];
-      if (overloads.length > 0) return overloads;
-    } catch (_) {}
+  for (const dispatcher of dispatchersOfSuperclasses(javaClass, methodName)) {
+    const overloads = findOverloads(dispatcher, paramTypes);
+    if (overloads.length > 0) return overloads;
   }
   return [];
 }

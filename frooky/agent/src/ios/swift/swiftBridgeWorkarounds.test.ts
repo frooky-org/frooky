@@ -1,11 +1,11 @@
 import ObjC from "frida-objc-bridge";
 import type { Metadata } from "frida-swift-bridge/abi";
 import { asSwiftObject, ClassMetadata, metadataFor, metadataOf } from "frida-swift-bridge/abi";
-import { instanceFromJSNoJit } from "./decoders/swiftBridging";
 import {
   attachToPlainFunction,
   attachWithoutDroppedCalls,
   fieldsOfSwiftClass,
+  instanceFromJSNoJit,
   unwrapInterceptorValue,
   unwrapSwiftCharacter,
 } from "./swiftBridgeWorkarounds";

@@ -3,7 +3,7 @@ import Swift from "frida-swift-bridge";
 import type { Metadata } from "frida-swift-bridge/abi";
 import { getUnlabelledTupleTypeMetadata, metadataFor, metadataOf } from "frida-swift-bridge/abi";
 import { bytesToString } from "../../../shared/bytes";
-import { instanceFromJSNoJit } from "./swiftBridging";
+import { instanceFromJSNoJit } from "../swiftBridgeWorkarounds";
 import type { SwiftHashTable } from "./swiftMemoryReaders";
 import { plainReaderOf, SwiftArray, SwiftData } from "./swiftMemoryReaders";
 

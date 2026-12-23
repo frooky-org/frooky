@@ -1,9 +1,12 @@
+import ObjC from "frida-objc-bridge";
+import type { SwiftValue, SwiftValueObject } from "frida-swift-bridge";
 import type { ClassMetadata, TypeExpr } from "frida-swift-bridge/abi";
 import {
   asSwiftObject,
   buildGenericMetadata,
   enumerateClassFields,
   enumerateFields,
+  enumerateInstanceFields,
   enumerateTupleElements,
   existentialRepresentation,
   fieldTypeIn,
@@ -13,15 +16,19 @@ import {
   metadataOf,
   getUnlabelledTupleTypeMetadata,
   parseTypeExpr,
+  projectErrorExistential,
   resolveType,
   resolveTypeByMangledName,
+  setEnumTag,
   shouldPassIndirectly,
   typeName,
   ValueInstance,
+  writeValue,
 } from "frida-swift-bridge/abi";
 import { D_REGISTERS, S_REGISTERS } from "../../shared/gum/nativeFloatArgs";
 import { isSwiftBridgeObject, typeBridgesToObjc } from "./decoders/swiftBridging";
 import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable, valueAt, valueInOptionalAt } from "./decoders/swiftMemoryReaders";
+import { classInfo } from "../objc/decoders/objcClassInfo";
 import { ownFieldsOf } from "../objc/decoders/objcFields";
 import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
@@ -36,7 +43,7 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 // Keep each `Issue N` block self-contained (upstream file/function, root cause, and fix) for upstream PRs:
 //   - Issue 1: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
 //   - Issue 2: `resolveObjCType()` fails on metadata-less `__C.*` C enums, option sets, and typed constants
-//   - Issue 3: `PRIMITIVE_READERS` omits `Swift.Character`, surfacing `{ _str: string }` field objects
+//   - Issue 3: `PRIMITIVE_READERS` omits `Swift.Character` and `CGFloat`, surfacing `{ _str: string }` and `{ native: number }`
 //   - Issue 4: `parsedSignatureAt()` can't parse the name of a class method's dispatch thunk
 //   - Issue 5: `attach()` and `attachAsync()` decode the arguments of every call, also of one the hook doesn't record
 //   - Issue 6: `attach()` looks up how each value is passed again in every call
@@ -44,6 +51,9 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 //   - Issue 8: `parseTypeExpr()` and `parseSwiftSignature()` reject private types and misread `sending` closures
 //   - Issue 9: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
 //   - Issue 10: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
+//   - Issue 11: `projectErrorExistential()` gives an address that is freed for an `NSError`
+//   - Issue 12: `$call()` and `writeValue()` create machine code, which iOS forbids without a jailbreak
+//   - Issue 13: `Swift.Interceptor` gives a struct of `String`s without its methods
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -344,11 +354,13 @@ export function attachWithImportedCFallback(
 
 // Issue 3 (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
 //   Symptom: `Swift.Character` arguments, return values, and collection elements arrive from `readValue()`, `$fields`,
-//     and `$container()` as `{ _str: "A" }` field objects instead of JS strings.
+//     and `$container()` as `{ _str: "A" }` field objects instead of JS strings, and a `CGFloat` as `{ native: 1.5 }`.
 //   Root cause: `PRIMITIVE_READERS` registers `"Swift.String": (p) => readString(p)` and the standard library scalar
-//     structs, but omits `"Swift.Character"` (`@frozen public struct Character { var _str: String }`), so `readValue()`
-//     falls through to `enumerateInstanceFields()`.
-//   Upstream PR: Add `"Swift.Character": (p) => readString(p)` (and matching writer/validator) in `abi/instance.ts`.
+//     structs, but omits `"Swift.Character"` (`@frozen public struct Character { var _str: String }`) and
+//     `CGFloat` (`@frozen public struct CGFloat { var native: Double }`), so `readValue()` falls through to
+//     `enumerateInstanceFields()`.
+//   Upstream PR: Add `"Swift.Character": (p) => readString(p)` and `"CoreGraphics.CGFloat": (p) => p.readDouble()`, which some
+//     iOS versions name `CoreFoundation.CGFloat` (and matching writers/validators) in `abi/instance.ts`.
 export function unwrapSwiftCharacter(raw: unknown): string | undefined {
   const source = isSwiftBridgeObject(raw) && raw.$kind === "value" ? raw.$fields : raw;
   if (typeof source === "string") return source;
@@ -358,6 +370,8 @@ export function unwrapSwiftCharacter(raw: unknown): string | undefined {
   }
   return undefined;
 }
+
+export const unwrapCGFloat = (value: unknown): number => (typeof value === "number" ? value : (value as { native: number }).native);
 
 // Issue 4 (frida-swift-bridge `runtime/interceptor.ts`: `parsedSignatureAt()`):
 //   Symptom: `Swift.Interceptor.attach()` throws `Error: could not parse signature: dispatch thunk of <method>` on the
@@ -763,4 +777,194 @@ export function addressReaderOf(metadata: Metadata): ((address: NativePointer) =
       ? POINTER_TYPES.has(metadata.description.fullTypeName ?? "")
       : typeName(metadata) === "Builtin.RawPointer");
   return isPointer ? (address) => address.readPointer() : undefined;
+}
+
+// Issue 11 (frida-swift-bridge `abi/existential.ts`: `projectErrorExistential()`):
+//   Symptom: the value of an `any Error` that is an `NSError` is wrong or an access violation, as its address is freed.
+//   Root cause: a Swift error is in a box, but an `NSError` is the object itself. `swift_getErrorValue()` then writes the object
+//     into the memory of its second argument and returns the address of that. The bridge allocates this memory in
+//     `projectErrorExistential()` and keeps no reference, so it is freed with the next garbage collection.
+//   Workaround: `errorValueAt()` takes the address of the error itself, which holds the same object.
+//   Upstream PR: Return the address of the container if the error isn't boxed, or keep `bridgedNSErrorScratch` with the result.
+export function errorValueAt(address: NativePointer): { type: Metadata; value: NativePointer } {
+  const { type, value } = projectErrorExistential(address);
+  const isBoxed = classInfo(address.readPointer())?.className === "__SwiftNativeNSError";
+  return { type, value: isBoxed ? value : address };
+}
+
+// Issue 12 (frida-swift-bridge `runtime/calling-convention.ts`: `makeSwiftNativeFunction()`, behind `$call()`, `init()` and, for
+// a `String` or an array, `writeValue()`; `abi/instance.ts`: `planWrite()`):
+//   Symptom: `value.$call("_bridgeToObjectiveC")` and `writeValue()` of a `String` end the app on an iPhone without a jailbreak
+//     (`Process.codeSigningPolicy === "required"`). `writeValue()` throws `unsupported metadata kind` for a tuple, e.g. in a
+//     `Foundation.UUID`.
+//   Root cause: the bridge writes a trampoline at runtime for each function that it calls, also for one whose arguments and
+//     result a `NativeFunction` can pass. `planWrite()` has no case for `MetadataKind.Tuple`, unlike `readValue()`.
+//   Workaround: `withObjectOf()` and `writeSwiftValue()` call functions of libswiftCore that need no trampoline with a
+//     `NativeFunction`. `writeSwiftValue()` writes the elements of a tuple itself.
+//   Upstream PR: Call a function with a `NativeFunction` if all of its arguments and its result are in x0 to x7, x0 and x1, and
+//     add the tuple to `planWrite()`.
+const BRIDGE_ANYTHING_SYMBOL = "$ss27_bridgeAnythingToObjectiveCyyXlxlF";
+const STRING_CSTRING_INIT_SYMBOL = "$sSS7cStringSSSPys5UInt8VG_tcfC";
+const ALLOCATE_ARRAY_SYMBOL = "$ss27_allocateUninitializedArrayySayxG_BptBwlF";
+
+let bridgeAnythingFn: NativeFunction<NativePointer, [NativePointerValue, NativePointerValue]> | null | undefined;
+let stringInitFn: NativeFunction<[UInt64, NativePointer], [NativePointerValue]> | null | undefined;
+let allocateArrayFn: NativeFunction<[NativePointer, NativePointer], [number | UInt64, NativePointerValue]> | null | undefined;
+
+let objcRelease: NativeFunction<void, [NativePointerValue]> | undefined;
+
+function releaseObject(object: NativePointer): void {
+  objcRelease ??= new NativeFunction(Module.getGlobalExportByName("objc_release"), "void", ["pointer"]);
+  objcRelease(object);
+}
+
+function findSwiftExport(symbol: string): NativePointer | null {
+  return Module.findGlobalExportByName(symbol) ?? Module.findGlobalExportByName(`_${symbol}`);
+}
+
+function getBridgeAnythingFn(): NativeFunction<NativePointer, [NativePointerValue, NativePointerValue]> | null {
+  if (bridgeAnythingFn !== undefined) return bridgeAnythingFn;
+  const sym = findSwiftExport(BRIDGE_ANYTHING_SYMBOL);
+  bridgeAnythingFn = sym ? new NativeFunction(sym, "pointer", ["pointer", "pointer"]) : null;
+  return bridgeAnythingFn;
+}
+
+function getStringInitFn(): NativeFunction<[UInt64, NativePointer], [NativePointerValue]> | null {
+  if (stringInitFn !== undefined) return stringInitFn;
+  const sym = findSwiftExport(STRING_CSTRING_INIT_SYMBOL);
+  stringInitFn = sym ? new NativeFunction(sym, ["uint64", "pointer"], ["pointer"]) : null;
+  return stringInitFn;
+}
+
+function getAllocateArrayFn(): NativeFunction<[NativePointer, NativePointer], [number | UInt64, NativePointerValue]> | null {
+  if (allocateArrayFn !== undefined) return allocateArrayFn;
+  const sym = findSwiftExport(ALLOCATE_ARRAY_SYMBOL);
+  allocateArrayFn = sym ? new NativeFunction(sym, ["pointer", "pointer"], ["size_t", "pointer"]) : null;
+  return allocateArrayFn;
+}
+
+// `_bridgeAnythingToObjectiveC()` returns an object that the caller has to release.
+function withObjectOf<T>(value: SwiftValueObject, use: (object: NativePointer) => T): T | undefined {
+  if (!ObjC.available || !typeBridgesToObjc(value.$type.name)) return undefined;
+  try {
+    const bridgeFn = getBridgeAnythingFn();
+    if (!bridgeFn) return undefined;
+    const object = bridgeFn(value.$handle, metadataOf(value.$type).handle);
+    if (object.isNull()) return undefined;
+    try {
+      return use(object);
+    } finally {
+      releaseObject(object);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+function writeSwiftValue(metadata: Metadata, dest: NativePointer, value: SwiftValue): void {
+  if (metadata.kind === MetadataKind.Tuple) {
+    [...enumerateTupleElements(metadata)].forEach((element, i) => {
+      writeSwiftValue(element.type, dest.add(element.offset), (value as SwiftValue[])[i]);
+    });
+    return;
+  }
+  if (metadata.kind === MetadataKind.Struct) {
+    const name = metadata.description.fullTypeName ?? "";
+    if (name === "Swift.String" && typeof value === "string") {
+      const initStr = getStringInitFn();
+      if (!initStr) throw new Error("Swift.String.init(cString:) not found");
+      const utf8 = Memory.allocUtf8String(value);
+      const [w0, w1] = initStr(utf8);
+      dest.writeU64(w0);
+      dest.add(Process.pointerSize).writePointer(w1);
+      return;
+    }
+    if (name === "Swift.Array" && Array.isArray(value)) {
+      const allocArr = getAllocateArrayFn();
+      if (!allocArr) throw new Error("_allocateUninitializedArray not found");
+      const element = new Metadata(metadata.genericArguments.readPointer());
+      const stride = element.typeLayout.stride;
+      const [storageObj, elementsPtr] = allocArr(value.length, element.handle);
+      for (let i = 0; i < value.length; i++) {
+        writeSwiftValue(element, elementsPtr.add(i * stride), value[i]);
+      }
+      dest.writePointer(storageObj);
+      return;
+    }
+    if (value !== null && typeof value === "object" && !(value instanceof NativePointer) && !(value instanceof Int64) && !(value instanceof UInt64)) {
+      const fields = value as Record<string, SwiftValue>;
+      const descriptors = [...enumerateFields(metadata.description)];
+      const instanceFields = [...enumerateInstanceFields(metadata, dest)];
+      if (descriptors.length > 0 && descriptors.length === instanceFields.length && descriptors.every((f) => f.name in fields)) {
+        for (let i = 0; i < descriptors.length; i++) {
+          const fieldType = fieldTypeIn(metadata, descriptors[i]);
+          if (!fieldType) throw new Error(`Unresolved field type for ${descriptors[i].name}`);
+          writeSwiftValue(fieldType, instanceFields[i].address, fields[descriptors[i].name]);
+        }
+        return;
+      }
+    }
+  }
+  if (metadata.kind === MetadataKind.Enum || metadata.kind === MetadataKind.Optional) {
+    let caseName: string;
+    let payload: SwiftValue | undefined;
+    if (metadata.kind === MetadataKind.Optional && value === null) {
+      caseName = "none";
+    } else if (typeof value === "string") {
+      caseName = value;
+    } else if (value !== null && typeof value === "object") {
+      const entries = Object.entries(value as Record<string, SwiftValue>);
+      if (entries.length !== 1) throw new Error("Invalid enum value");
+      [caseName, payload] = entries[0];
+    } else {
+      throw new Error("Invalid enum value");
+    }
+    const cases = [...enumerateFields(metadata.description)];
+    const tag = cases.findIndex((c) => c.name === caseName);
+    if (tag === -1) throw new Error(`Unknown enum case ${caseName}`);
+    const field = cases[tag];
+    if (field.mangledTypeName !== null) {
+      const payloadType = fieldTypeIn(metadata, field);
+      if (!payloadType) throw new Error(`Unresolved payload type for case ${caseName}`);
+      writeSwiftValue(payloadType, dest, payload as SwiftValue);
+    }
+    setEnumTag(metadata, dest, tag);
+    return;
+  }
+  writeValue(metadata, dest, value);
+}
+
+export function instanceFromJSNoJit(metadata: Metadata, value: SwiftValue): ValueInstance {
+  const storage = Memory.alloc(Math.max(metadata.typeLayout.stride, Process.pointerSize));
+  writeSwiftValue(metadata, storage, value);
+  return ValueInstance.adopt(metadata, storage);
+}
+
+// Issue 13 (frida-swift-bridge `abi/instance.ts`: `embedsManagedReference()`, `runtime/interceptor.ts`: `decodeBorrowedValue()`):
+//   Symptom: a struct whose fields are only `String`s and primitives, e.g. a `Foundation.URLQueryItem`, arrives as an object of
+//     its fields, which has no `$call()`, unlike other structs that aren't plain data.
+//   Root cause: `decodeBorrowedValue()` only gives a `SwiftValueObject` if the struct holds a reference that `readValue()` can't
+//     copy, and a `String` it can.
+//   Workaround: `withReconstructedSwiftStruct()` writes the fields into a new struct.
+//   Upstream PR: Add an option to `Swift.Interceptor` to get a `SwiftValueObject` for every struct.
+function withReconstructedSwiftStruct<T>(typeName: string, fields: Record<string, unknown>, use: (value: SwiftValueObject) => T): T | undefined {
+  try {
+    const metadata = resolveType(typeName);
+    if (!metadata || metadata.kind !== MetadataKind.Struct) return undefined;
+    const instance = instanceFromJSNoJit(metadata, fields as SwiftValue);
+    try {
+      return use(asSwiftObject(instance));
+    } finally {
+      instance.dispose();
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+// The object of Objective-C that a value converts to. Undefined if there is none.
+export function withBridgedObject<T>(value: unknown, type: string, use: (object: NativePointer) => T): T | undefined {
+  if (isSwiftBridgeObject(value)) return value.$kind === "value" ? withObjectOf(value, use) : undefined;
+  if (value === null || typeof value !== "object") return undefined;
+  return withReconstructedSwiftStruct(type, value as Record<string, unknown>, (struct) => withObjectOf(struct, use));
 }

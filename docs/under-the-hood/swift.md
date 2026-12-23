@@ -66,15 +66,17 @@ The iOS agent checks `Swift.available` only when a hook file has Swift hooks (`e
 
 - **`Optional<T>` interceptor values:** unwraps `MetadataKind.Optional` values (`"none"` / `{ some: value }` and non-POD `SwiftValueObject`s of `Swift.Optional<T>`) that `Swift.Interceptor` leaves wrapped.
 - **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/native/decoders/importedCTypes.generated.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
-- **`Swift.Character` values:** unwraps the `{ _str: string }` field object the bridge returns for a `Character` into its string.
+- **`Character` and `CGFloat` values:** unwraps the field objects `{ _str: string }` and `{ native: number }` that the bridge returns for them.
 - **Dispatch thunks:** names the dispatch thunk of a class method as its method while the bridge attaches, as the bridge can't parse the signature of a thunk (`attachToDispatchThunk()`). Some methods of Apple's frameworks have no other symbol on a device.
 - **Offsets of fields:** takes the offsets of the fields of a class from the Objective-C runtime, which moves them if a superclass, e.g. `UIResponder`, has grown since the class was built (`fieldsOfSwiftClass()`).
+- **Pointers, closures and Core Foundation objects:** reads their address, as the bridge gives `null` for them (`addressReaderOf()`).
+- **`NSError`s:** reads the value of an `any Error` from the error itself (`errorValueAt()`).
+- **Objective-C objects of Swift values:** converts a value such as a `URL` to its object without new machine code (`withBridgedObject()`), also a struct such as `Foundation.URLQueryItem`, which the bridge gives as a plain field object.
 - **Dropped calls:** wraps the listener that the bridge attaches, as the bridge reads all arguments before a hook can look at the caller (`attachWithoutDroppedCalls()`, see [Filters](#filters)).
 
 frooky's own code adds what the bridge doesn't do by design:
 
 - **`@frozen` SDK types:** seeds `Swift.markFrozen()` from the generated [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts) table so generic and `@inlinable`-only `@frozen` structs in Apple's library-evolution frameworks are lowered directly in registers rather than treated as resilient (`seedFrozenSdkTypes()` in `swiftRuntimeTypes.ts`).
-- **Non-POD `String`-field struct snapshots:** reconstructs a temporary `ValueInstance` for structs such as `Foundation.URLQueryItem` when `Swift.Interceptor` returns a plain field object instead of a `SwiftValueObject` facade, allowing `_bridgeToObjectiveC()` bridging (`swiftBridging.ts`).
 - **Thrown errors:** describes the error, in `x21` or, for an `async` method, in `x20`, as the `NSError` it bridges to, as the bridge passes an Objective-C object as a bare pointer (`hook/swiftHook.ts`).
 - **`async` results without a jailbreak:** hooks the function where the caller continues, whose address is in the call's `AsyncContext` (`ResumeParent`), as the bridge would redirect that address to machine code it creates at runtime, which iOS forbids. If `gum-graft` didn't prepare that function, the call is recorded without its result (`attachAsyncWithoutNewCode()`).
 - **`async` calls:** keeps a call's state from enter to completion by its `AsyncContext` (`x22`), as `attachAsync` calls `onComplete` with a fresh `this` (`hook/swiftHook.ts`).
@@ -202,7 +204,7 @@ Swift hooks share [the way to a decoder](./README.md#decoders) with all other ho
 **Sources:**
 
 - [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) (`valueAt()`, `AnyValue`, `SwiftData`, `SwiftArray`)
-- [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts) (`withBridgedObject()`)
+- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (`withBridgedObject()`), [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts) (`typeBridgesToObjc()`)
 - [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/native/decoders/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)
 
 ## Capture

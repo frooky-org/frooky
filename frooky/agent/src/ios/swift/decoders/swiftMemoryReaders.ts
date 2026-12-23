@@ -11,7 +11,6 @@ import {
   MetadataKind,
   projectBox,
   projectEnumData,
-  projectErrorExistential,
   projectOpaqueExistential,
   readEnumCase,
   readString,
@@ -21,10 +20,9 @@ import {
 } from "frida-swift-bridge/abi";
 import { addEntry } from "../../../shared/utils";
 import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/importedCTypes";
-import { classInfo } from "../../objc/decoders/objcClassInfo";
 // The workarounds read values too, see swiftBridgeWorkarounds.ts.
 // oxlint-disable-next-line import/no-cycle
-import { addressReaderOf } from "../swiftBridgeWorkarounds";
+import { addressReaderOf, errorValueAt } from "../swiftBridgeWorkarounds";
 import { typeBridgesToObjc } from "./swiftBridging";
 import { nameOfType } from "./swiftMetadata";
 
@@ -69,19 +67,12 @@ function borrowedValueAt(metadata: Metadata, address: NativePointer, parent: Val
     case MetadataKind.Existential: {
       const representation = existentialRepresentation(metadata);
       if (representation === "class") return address.readPointer();
-      const { type, value } = representation === "error" ? errorAt(address) : projectOpaqueExistential(address);
+      const { type, value } = representation === "error" ? errorValueAt(address) : projectOpaqueExistential(address);
       return new AnyValue(nameOfType(type), valueAt(type, value, ValueInstance.borrow(metadata, address, parent)));
     }
     default:
       return readValue(metadata, address);
   }
-}
-
-function errorAt(address: NativePointer): { type: Metadata; value: NativePointer } {
-  const { type, value } = projectErrorExistential(address);
-  // An NSError isn't in a box, and the bridge then gives an address in memory that it has freed.
-  const isBoxed = classInfo(address.readPointer())?.className === "__SwiftNativeNSError";
-  return { type, value: isBoxed ? value : address };
 }
 
 export function valueInOptionalAt(metadata: Metadata, address: NativePointer, parent: ValueInstance | null = null): unknown {

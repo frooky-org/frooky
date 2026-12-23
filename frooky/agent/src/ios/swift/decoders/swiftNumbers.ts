@@ -1,6 +1,7 @@
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import type { ImportedCKind } from "../../native/decoders/importedCTypes";
 import { importedCKindOf } from "../../native/decoders/importedCTypes";
+import { unwrapCGFloat } from "../swiftBridgeWorkarounds";
 
 const INTEGER_SIZES: Record<string, number> = {
   "Swift.Int": 8,
@@ -52,9 +53,6 @@ function bitsOfFloat(value: number, size: number): UInt64 {
   return size === 4 ? uint64(memory.writeFloat(value).readU32()) : memory.writeDouble(value).readU64();
 }
 
-// The bridge gives a CGFloat as the struct that it is.
-const floatOf = (value: unknown): number => (typeof value === "number" ? value : (value as { native: number }).native);
-
 // Undefined for a type that is no number. A 64-bit integer is shown as text, as a number in JSON can't hold all of them.
 export function numberEntry(type: string): TypeEntry<unknown> | undefined {
   const cKind = importedCKindOf(type);
@@ -65,5 +63,10 @@ export function numberEntry(type: string): TypeEntry<unknown> | undefined {
   if (size) return { decoder: "number", number: size === 8 ? asText : (value) => value, text: asText, bits: (value) => bitsOfInteger(value, size) };
   const floatSize = FLOAT_SIZES[type];
   if (!floatSize) return undefined;
-  return { decoder: "number", number: floatOf, text: (value) => asText(floatOf(value)), bits: (value) => bitsOfFloat(floatOf(value), floatSize) };
+  return {
+    decoder: "number",
+    number: unwrapCGFloat,
+    text: (value) => asText(unwrapCGFloat(value)),
+    bits: (value) => bitsOfFloat(unwrapCGFloat(value), floatSize),
+  };
 }

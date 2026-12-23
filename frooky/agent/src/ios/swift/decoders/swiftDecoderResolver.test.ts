@@ -16,7 +16,7 @@ import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/im
 import { ObjcDecoderResolver } from "../../objc/decoders/objcDecoderResolver";
 import { objcObjects, typeOfObject } from "../../objc/decoders/objcObjects";
 import { findTypeMethods } from "../swiftMethodSymbols";
-import { instanceFromJSNoJit } from "./swiftBridging";
+import { instanceFromJSNoJit } from "../swiftBridgeWorkarounds";
 import { SwiftDecoderResolver, swiftFieldsOf } from "./swiftDecoderResolver";
 import { valueAt } from "./swiftMemoryReaders";
 import { baseTypeOf } from "./swiftValueTypes";

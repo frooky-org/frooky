@@ -6,6 +6,11 @@ import { compileCModule } from "../../shared/gum/cModule";
 import { PRIMITIVE_NAMES, toFridaTypeName } from "../../shared/inputParsing/inputJavaNames";
 import { logger } from "../../shared/logger";
 import { logTypeName } from "../../shared/logTypeName";
+import type { CallCounts } from "../../shared/hook/retiredCalls";
+import { RetiredCalls } from "../../shared/hook/retiredCalls";
+import { areStacksRead, currentStackNumber } from "../androidStackTrace";
+import { forgetMethods } from "./javaCallerFilter";
+import { classFactoryOf } from "./javaClassFactories";
 
 declare module "frida-java-bridge/lib/android.js" {
   export function getArtMethodSpec(vm: Java.VM): { size: number; offset: { jniCode: number; quickCode: number; accessFlags: number } };
@@ -26,6 +31,9 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 8: Wrong names of array types in constructors with generic parameters
 //   - Issue 9: Crash after a thread suspension while the JVMTI plugin loads on arm64
 //   - Issue 10: Hooks of static methods lost on arm64 when ART marks their class as visibly initialized
+//   - Issue 11: Stack overflow in the first call of a method of a class while a method that the bridge uses for it is hooked
+//   - Issue 12: Crash of a thread that is still in a replacement after it was reverted
+//   - Issue 13: Overloads that only a superclass declares are missing
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -588,4 +596,83 @@ export function publishInitializedClasses(): void {
   }
   const publish = makeVisiblyInitialized;
   if (publish) Java.vm.perform(() => publish(artClassLinker.address, getArtThreadFromEnv(Java.vm.getEnv()), 1));
+}
+
+// Issue 11 (frida-java-bridge `lib/class-factory.js`: `makeMethodFromSpec()`):
+//   Symptom: a hook on `StringBuilder.append()` or `toString()` calls itself until the stack overflows.
+//   Root cause: The bridge creates the wrapper of a method when it is first used. It asks for its types with
+//     `Method.getGenericReturnType()`, and Android's code for this uses a `StringBuilder`. If a hook of `StringBuilder` is the
+//     first to use e.g. `Class.isInstance()`, creating this wrapper calls the hook again, which creates it again.
+//   Workaround: `resolveClassMembers()` uses the methods that a hook needs once per class factory, before its first hook.
+//   Upstream PR: Read the types with `getReturnType()` and `getParameterTypes()`, or create the wrapper of a method only once
+//     per thread at a time.
+export function resolveClassMembers(factory: Java.ClassFactory): void {
+  const stringClass = factory.use("java.lang.String").class;
+  stringClass.isAssignableFrom(stringClass);
+  stringClass.isInstance(null);
+}
+
+// Issue 12 (frida-java-bridge `lib/class-factory.js`: `methodPrototype.implementation` setter):
+//   Symptom: The app crashes some time after `method.implementation = null` if another thread was in the method, e.g. in
+//     `StringBuilder.append()`, or if the text of a stack trace with the method is read later.
+//   Root cause: The setter sets `this._r = undefined`, the only reference to the replacement with its `NativeCallback` and the
+//     cloned `ArtMethod`. The next garbage collection of JavaScript frees both, while a thread that ART sent to the
+//     replacement earlier can still be in it, wait for the JS lock, or return through it.
+//   Workaround: `RetiredReplacements` keeps each replacement until no call has been in it for a while, which `countCalls()` counts.
+//   Upstream PR: Keep reverted replacements in the class factory, count the calls in flight in the `NativeCallback`, and free
+//     a replacement once there are none.
+export function countCalls(calls: CallCounts, implementation: Java.MethodImplementation): Java.MethodImplementation {
+  return function (this: Java.Wrapper, ...args: any[]) {
+    calls.inFlight++;
+    try {
+      return implementation.apply(this, args);
+    } finally {
+      calls.inFlight--;
+      calls.finished++;
+    }
+  };
+}
+
+type RetiredReplacement = { replacement?: unknown; release?: () => void; lastStack: number };
+
+function releaseSafely({ replacement, release }: RetiredReplacement): void {
+  try {
+    if (replacement) forgetMethods();
+    release?.();
+  } catch (e) {
+    logger.warn(`Failed to release what an unhooked Java method used: ${e}`);
+  }
+}
+
+// Keeps reverted replacements alive until no thread can still be inside them.
+export class RetiredReplacements extends RetiredCalls<RetiredReplacement> {
+  constructor(idleMs?: number) {
+    super(idleMs, ({ lastStack }) => areStacksRead(lastStack), releaseSafely);
+  }
+
+  revert(method: Java.Method, calls: CallCounts): void {
+    const replacement = method.implementation;
+    revertJavaHook(method);
+    this.add(calls, { replacement, lastStack: currentStackNumber() });
+  }
+
+  releaseWhenIdle(calls: CallCounts, release: () => void): void {
+    this.add(calls, { release, lastStack: currentStackNumber() });
+  }
+}
+
+// Issue 13 (frida-java-bridge `lib/class-factory.js`: `Symbol.for('find')` of `Wrapper`):
+//   Symptom: `BufferedInputStream.read.overload("[B")` throws, although the class inherits `read(byte[])` from
+//     `FilterInputStream`. The same method is found if the class declares no other `read()`.
+//   Root cause: a member is looked up by its name in the model of the class, then in that of the superclass, and so on. The
+//     search ends at the first class that declares the name, with the overloads of this class only.
+//   Workaround: `dispatchersOfSuperclasses()` gives the methods of the name in each superclass, the nearest first.
+//   Upstream PR: Add the overloads of the superclasses whose parameters differ to the dispatcher.
+export function* dispatchersOfSuperclasses(javaClass: Java.Wrapper, methodName: string): Generator<Java.MethodDispatcher> {
+  for (let superclass = javaClass.class.getSuperclass(); superclass !== null; superclass = superclass.getSuperclass()) {
+    try {
+      const dispatcher: Java.MethodDispatcher | undefined = classFactoryOf(superclass.getClassLoader()).use(superclass.getName())[methodName];
+      if (dispatcher) yield dispatcher;
+    } catch (_) {}
+  }
 }

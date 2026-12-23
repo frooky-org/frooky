@@ -13,7 +13,7 @@ import {
   readValue,
 } from "frida-swift-bridge/abi";
 import { iosPlatform } from "../src/ios/platform";
-import { instanceFromJSNoJit } from "../src/ios/swift/decoders/swiftBridging";
+import { instanceFromJSNoJit } from "../src/ios/swift/swiftBridgeWorkarounds";
 import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
 import type { BenchmarkCase, PrepareCalls, StressCase } from "./harness";
 import { callFromDeepStack, createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";

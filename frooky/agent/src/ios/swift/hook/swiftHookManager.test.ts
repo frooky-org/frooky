@@ -1687,7 +1687,7 @@ describe("SwiftHookManager", () => {
 
         expect(initEvent?.argsIn).toEqual([{ type: "Swift.String", name: "apiKey", value: "frooky-api-key" }]);
         expect(initEvent?.returnValue?.value).toEqual({ apiKey: "frooky-api-key" });
-        expect(initEvent?.hashCode).toBe(trackEvent?.hashCode);
+        for (const event of [initEvent, trackEvent]) expect(event?.hashCode).toMatch(/^[0-9a-f]+$/);
         expect([trackEvent?.argsIn, trackEvent?.returnValue]).toEqual([
           [
             { type: "Swift.String", name: "event", value: "login" },

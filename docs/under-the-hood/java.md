@@ -136,6 +136,12 @@ Some hooks break the app with a plain frida-java-bridge hook that only calls the
   - Fix: `enumerateLoadedClassNames()` reads each class's descriptor natively inside ART's class visitor, used by `matchPatterns()`
 - **All versions:** A hooked constructor with a generic parameter and a primitive array, e.g. of `KeyGenParameterSpec`, throws `ClassNotFoundException`
   - Fix: `Env.prototype.getArrayTypeName()` is wrapped to return the names of arrays (`[I` instead of `[Lint;`)
+- **All versions:** A hook on `StringBuilder.append()` or `toString()` calls itself until the stack overflows, as the bridge uses a `StringBuilder` when a method is first used
+  - Fix: `resolveClassMembers()` uses the methods that a hook needs before the first hook of a class loader
+- **All versions:** A thread that is still in a hook crashes after the hook is removed
+  - Fix: `RetiredReplacements` keeps what the bridge drops until no call is in it, see [Unhooking](#unhooking)
+- **All versions:** An overload that only a superclass declares isn't found if the class declares another method of this name, e.g. `BufferedInputStream.read(byte[])`
+  - Fix: `dispatchersOfSuperclasses()` looks for it in each superclass
 
 **Source:**
 
@@ -166,7 +172,7 @@ Before frooky detaches, `prepareDetach()` reverts every overload, also those `Ja
 **Sources:**
 
 - [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`unregisterHooks()`, `revertUnused()`, `prepareDetach()`)
-- [`retiredReplacements.ts`](../../frooky/agent/src/android/java/hook/retiredReplacements.ts)
+- [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts) (`RetiredReplacements`, `countCalls()`)
 
 ## Filters
 

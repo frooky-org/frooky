@@ -19,11 +19,18 @@ import { errorMessage, fromSource, plural } from "../../../shared/utils";
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/javaValues";
-import { awaitGcInstrumentation, initializeClass, installJavaHook, repairAccessFlags } from "../javaBridgeWorkarounds";
+import {
+  awaitGcInstrumentation,
+  countCalls,
+  initializeClass,
+  installJavaHook,
+  repairAccessFlags,
+  resolveClassMembers,
+  RetiredReplacements,
+} from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
 import type { JavaHook } from "./javaHook";
 import { hookedClassName } from "./javaHook";
-import { countCalls, RetiredReplacements } from "./retiredReplacements";
 import { resolveMethodHooks } from "./javaMethodResolver";
 import type { MethodObserver } from "./javaClassResolver";
 import { JavaClassResolver } from "./javaClassResolver";
@@ -33,15 +40,6 @@ import { describeSetError, warnValueNotSet } from "../../../shared/hook/setValue
 import type { CallCounts } from "../../../shared/hook/retiredCalls";
 import { DETACH_RELEASE_TIMEOUT_MS } from "../../../shared/hook/retiredCalls";
 import type { SetValue } from "../../../shared/frookySettings";
-
-// frida-java-bridge resolves Class.isAssignableFrom() and Class.isInstance() lazily via Method.getGenericReturnType(),
-// which uses StringBuilder. Pre-resolve them before a ClassFactory's first hook to avoid infinite recursion when
-// StringBuilder is hooked.
-function resolveClassMembers(factory: Java.ClassFactory): void {
-  const stringClass = factory.use("java.lang.String").class;
-  stringClass.isAssignableFrom(stringClass);
-  stringClass.isInstance(null);
-}
 
 type InstalledJavaHook = {
   hook: JavaHook;
