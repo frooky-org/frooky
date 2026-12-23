@@ -67,7 +67,7 @@ const SPIES: Record<string, SpySpec> = {
   },
   Text: { superClass: "android.text.SpannableStringBuilder", methods: { toString: text("text"), length: ["int", 4], hashCode: ["int", 1] } },
   Items: { superClass: "java.util.AbstractList", methods: { get: ["java.lang.Object", () => javaString("item"), "int"], size: ["int", 1] } },
-  Entries: { superClass: "java.util.AbstractMap", methods: { entrySet: ["java.util.Set", null] } },
+  Entries: { superClass: "java.util.AbstractMap", fields: { id: "int" }, methods: { entrySet: ["java.util.Set", null] } },
   Elements: { implements: "java.lang.Iterable", methods: { iterator: ["java.util.Iterator", null] } },
   Moment: { superClass: "java.util.Date", methods: { getTime: ["long", 0], toString: text("never") } },
   SecretKey: {
@@ -147,7 +147,7 @@ describe("decoding an object of the app", () => {
 
   it("shows the fields of an object whose toString() fails", () => {
     // Its entrySet() returns null.
-    expect(Object.keys(valueOf("java.util.Map", spy("Entries")).value)).toContain("keySet");
+    expect(valueOf("java.util.Map", spy("Entries")).value).toEqual({ id: 0 });
   });
 
   it("shows the fields of a class without one", () => {

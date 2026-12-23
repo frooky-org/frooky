@@ -195,7 +195,7 @@ describe("rules for objects of Android and Java", () => {
   it("show the fields of any other", () => {
     const packet = valueOf("java.net.DatagramPacket", Java.use("java.net.DatagramPacket").$new(javaBytes(0x68, 0x69), 2));
 
-    expect(packet).toMatchObject({ buf: "hi", length: 2, address: null });
+    expect(packet).toEqual({ buf: "hi", bufLength: 2, length: 2, offset: 0, port: -1 });
   });
 
   it("show the class and hash code of an object without fields, or with too many of them", () => {
@@ -224,7 +224,7 @@ describe("rules for objects of the app", () => {
   }
 
   it("show its fields in the order of their names", () => {
-    expect(JSON.stringify(valueOf("frooky.test.Profile", profile("alice")))).toBe('{"admin":true,"age":42,"friend":null,"name":"alice"}');
+    expect(JSON.stringify(valueOf("frooky.test.Profile", profile("alice")))).toBe('{"admin":true,"age":42,"name":"alice"}');
   });
 
   it("show the objects in it, but only two levels of them", () => {

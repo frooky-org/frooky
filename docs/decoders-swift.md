@@ -52,7 +52,7 @@ An instance is shown by the text of its `description` or `debugDescription` if i
 { "type": "MyApp.Session", "name": "session", "value": { "token": "eyJhbGciOiJIUzI1NiJ9", "logins": "1" } }
 ```
 
-- **The fields** are the stored properties, also private ones and those of the superclasses. Reading them runs no code.
+- **The fields** are the stored properties, also private ones and those of the superclasses. Reading them runs no code. One that is `nil` is left out, unless you choose the fields with a `decoder`.
 - **An object in an object in an object** is only shown by its class and a number that identifies it, e.g. `MyApp.Session@1dfddb1`, as is one with more than 50 fields or none.
 - **An object that a field doesn't keep alive,** i.e. `unowned(unsafe)` or in an `Unmanaged<T>`, is shown by its address if it is gone.
 - **A struct or an enum** is always shown by its fields or its case, also if it has a `description`.

@@ -5,7 +5,7 @@ import { decodeBitmask, decodeConstant } from "./constantNames";
 import { constantsWithValues, decoderParts } from "./decoderChoice";
 import type { Decode, DecoderContext, DecoderFactory, Registry } from "./decoderTypes";
 import { elementsDecoder } from "./elementsDecoder";
-import { fieldDecoder, membersDecoder } from "./membersDecoder";
+import { allSetFields, fieldDecoder, membersDecoder } from "./membersDecoder";
 
 const string: DecoderFactory = ({ content: { text, bytes }, settings: { maxLength } }) => {
   if (text) return (value, slice) => text(value, maxLength, slice);
@@ -78,7 +78,10 @@ const DECODERS: Record<string, DecoderFactory> = {
   bitmask,
   hashCode,
   elements: (context) => elementsDecoder(context),
-  fields: (context) => membersDecoder(context, context.options ?? { fields: ["*"] }),
+  fields: (context) =>
+    context.options === undefined && context.author === "registry"
+      ? allSetFields(context)
+      : membersDecoder(context, context.options ?? { fields: ["*"] }),
   getters: (context) => membersDecoder(context, context.options ?? { getters: context.lookup.reader.defaultGetters ?? ["*"] }),
   // Only for the registries: a hook file can't name it.
   field: fieldDecoder,

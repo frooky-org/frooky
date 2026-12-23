@@ -479,7 +479,7 @@ hooks:
 | `[mKey, key, { decoder: hex }]` | Both                                                                                                |
 | `"m*"`                          | All fields whose name matches. `*` matches any characters                                           |
 
-- **`decoder: fields`** shows all of them.
+- **`decoder: fields`** shows all of them, also those that are `null`. Without it, an object that is shown by its fields leaves these out.
 - **A field that is named twice** is shown once, as the first one says: `[[key, { decoder: hex }], "*"]` shows all fields, and `key` as hex.
 - **A field that doesn't exist** is left out with a warning, which lists the fields of the value. So a wrong name tells you the right ones.
 - **Java:** also private and inherited fields. Reading a field runs no code. `fields` can be combined with [`getters`](./decoders-java.md#getters).

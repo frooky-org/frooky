@@ -172,7 +172,7 @@ describe("objcDecoderResolver()", () => {
 
     it("are shown by their fields, also by those of the fields", () => {
       expect(decode("FrookyTestSession *", session())).toEqual({
-        ...{ _token: "eyJ", _userId: "42", _isAdmin: true, _user: { _name: "alice", _next: null }, _delegate: null },
+        ...{ _token: "eyJ", _userId: "42", _isAdmin: true, _user: { _name: "alice" } },
         ...{ _any: { type: "NSNumber", value: 7 }, _range: { location: "1", length: "2" }, _point: { x: 3, y: 4 }, _suite: "suite" },
       });
       expect(decode("id", session())).toMatchObject({ type: "FrookyTestSession", value: { _token: "eyJ" } });
@@ -196,7 +196,7 @@ describe("objcDecoderResolver()", () => {
       fieldOf(second, "_next").writePointer(third.handle);
       const hash = addressHashCode(third.handle);
 
-      expect(decode("FrookyTestUser *", first)).toEqual({ _name: null, _next: { _name: null, _next: `FrookyTestUser@${hash}` } });
+      expect(decode("FrookyTestUser *", first)).toEqual({ _next: { _next: `FrookyTestUser@${hash}` } });
       expect(decode("NSObject *", ObjC.classes.NSObject.alloc().init())).toMatch(/^NSObject@[0-9a-f]+$/);
     });
 
@@ -205,7 +205,7 @@ describe("objcDecoderResolver()", () => {
       const noObject = Memory.alloc(16);
       fieldOf(object, "_next").writePointer(noObject);
 
-      expect(decode("FrookyTestUser *", object)).toEqual({ _name: null, _next: noObject.toString() });
+      expect(decode("FrookyTestUser *", object)).toEqual({ _next: noObject.toString() });
     });
 
     it("are shown by the description if a subclass has one", () => {

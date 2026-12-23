@@ -112,7 +112,7 @@ function decoderOf(type: string, { name, author, types, known = {}, ...settings 
 const valueOf = (type: string, value: unknown, settings?: Settings) => decoderOf(type, settings).decode(value).value;
 
 const rex = new Thing("Dog", { name: "Rex", age: 3, owner: null, voice: "woof" });
-const REX = { name: { type: "text", value: "Rex" }, age: 3, owner: null };
+const REX = { name: { type: "text", value: "Rex" }, age: 3 };
 const bit = new Thing("Puppy", { name: "Bit", age: 1, owner: rex, voice: "yip" });
 
 describe("the decoder of a value", () => {
@@ -133,6 +133,22 @@ describe("the decoder of a value", () => {
   });
 
   const warnings = () => messages.filter((message) => message.startsWith("warn: ")).map((message) => message.slice(6));
+
+  describe("of all fields of an object", () => {
+    const nobody = new Thing("Dog", { name: null, age: null, owner: null, voice: "" });
+    const known = { Dog: { decoder: "fields" as const } };
+
+    it("leaves out those without a value, unless the hook file asks for them", () => {
+      expect(valueOf("Dog", rex)).toEqual(REX);
+      expect(valueOf("Dog", rex, { known })).toEqual(REX);
+      expect(valueOf("Dog", rex, { decoder: "fields" })).toEqual({ ...REX, owner: null });
+      expect(valueOf("Dog", rex, { known: { Dog: { decoder: { fields: ["age", "owner"] } } } })).toEqual({ age: 3, owner: null });
+    });
+
+    it("shows its reference if none has a value", () => {
+      expect(valueOf("Dog", nobody)).toBe("a Dog");
+    });
+  });
 
   describe("is the one of", () => {
     const fields = (...names: string[]) => ({ decoder: { fields: names } });

@@ -146,7 +146,7 @@ Level 4 decides by what a value is, from top to bottom:
 | **An object with a `toString()` of its own:** this text | A struct of `types`: its fields                                    | **An object with a `-description` of its own:** this text | **An object with a `description` or `debugDescription`:** this text                        |
 | **Any other object:** its fields                        | Any other pointer: its address                                     | **Any other object:** its fields                          | **Any other object:** its fields                                                           |
 
-**An object is shown in the same way in Java, Objective-C and Swift:** by the text that its class gives, otherwise by its fields. An object with no fields or more than 50, or in two other objects, is shown by its class and a number, e.g. `Session@75da55a`.
+**An object is shown in the same way in Java, Objective-C and Swift:** by the text that its class gives, otherwise by its fields. Fields that are `null` are left out. An object with no fields, only empty ones or more than 50, or in two other objects, is shown by its class and a number, e.g. `Session@75da55a`.
 
 The pages of the languages have the details: [Java](./decoders-java.md), [native](./decoders-native.md), [Objective-C](./decoders-objc.md), [Swift](./decoders-swift.md).
 

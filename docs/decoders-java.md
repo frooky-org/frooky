@@ -87,7 +87,7 @@ Any other object, of Android, of the app or of a library in it, is shown by the 
 | -------------------------------------------- | ----------------------------------------------------------------------- |
 | `java.io.File`                               | `"/data/x"`                                                             |
 | `android.view.KeyEvent`                      | `"KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_A, scanCode=0, ... }"` |
-| `java.net.DatagramPacket`                    | `{ "address": null, "buf": "hi", "length": 2, "port": -1, ... }`        |
+| `java.net.DatagramPacket`                    | `{ "buf": "hi", "length": 2, "port": -1, ... }`                         |
 | A `data class` of Kotlin, which has one      | `"User(name=alice, isAdmin=true)"`                                      |
 | Another class of the app, without a toString | Its fields, see [below](#fields-of-an-object)                           |
 
@@ -113,7 +113,7 @@ class Session(val token: String, val user: UserProfile, private val createdAt: L
 }
 ```
 
-- **All fields**, also private and inherited ones, sorted by name. Static fields are left out.
+- **All fields with a value**, also private and inherited ones, sorted by name. Static fields and those that are `null` are left out: [`decoder: fields`](./decoders.md#fields-choose-the-fields-to-show) shows the `null` ones too.
 - **Two levels:** the fields of an object in an object are shown, the ones of an object in that one aren't.
 - **An object of a class with more than 50 fields**, or without any, is shown as its class and [`hashCode`](./output.md#hashcode), e.g. `"com.example.LoginView@75da55a"`.
 - **In an app minified with R8**, fields have names such as `a`. [Name them](#own-classes) in `types`: `[a, token]`.

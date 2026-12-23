@@ -1,7 +1,7 @@
 import { formatBytes } from "../bytes";
 import type { Decode, DecoderContext } from "./decoderTypes";
 import { listDecoder, mapDecoder, pointeeDecoder } from "./elementsDecoder";
-import { membersDecoder } from "./membersDecoder";
+import { allSetFields, membersDecoder } from "./membersDecoder";
 import type { ViewName } from "./valueReader";
 
 type Rule = (context: DecoderContext<any>) => Decode<any> | undefined;
@@ -28,10 +28,9 @@ const RULES: Record<ViewName, Rule> = {
     const count = reader.fields(type).length;
     // An object with many fields, e.g. a view, is one that the app works with, not data.
     if (count === 0 || count > limits.fields) return undefined;
-    return membersDecoder(
-      { ...context, owner: type, settings: { ...settings, ...(levels !== Infinity && { objectLevelsLeft: levels - 1 }) } },
-      { fields: ["*"] },
-    );
+    const ofType = { ...context, owner: type };
+    if (levels === Infinity) return membersDecoder(ofType, { fields: ["*"] });
+    return allSetFields({ ...ofType, settings: { ...settings, objectLevelsLeft: levels - 1 } });
   },
   reference: ({ content }) => content.reference,
 };

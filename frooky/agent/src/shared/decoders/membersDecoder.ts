@@ -29,8 +29,11 @@ function describeMissing(kind: string, name: string, members: Member<any>[]): st
   return `no ${kind} '${name}'${names.length > 0 ? `, only ${names.join(", ")}` : ""}`;
 }
 
+// Of an object whose fields nobody has chosen: most of the empty ones only say that the class has them.
+export const allSetFields = (context: DecoderContext<any>): Decode<any> => membersDecoder(context, { fields: ["*"] }, true);
+
 // The first choice that names a member wins, so `[[getIV, { settings }], "get*"]` gives one getter other settings.
-export function membersDecoder(context: DecoderContext<any>, { fields = [], getters = [] }: MembersOptions): Decode<any> {
+export function membersDecoder(context: DecoderContext<any>, { fields = [], getters = [] }: MembersOptions, withoutNull = false): Decode<any> {
   const { type, author, owner, settings, lookup } = context;
   const { reader } = lookup;
   const shown = new Map<string, { label: string; read: (object: unknown) => unknown }>();
@@ -82,6 +85,10 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], gett
       }
     }
     if (errors.length === members.length) throw errors[0];
+    if (withoutNull) {
+      const set = Object.entries(values).filter(([, value]) => value !== null);
+      return set.length > 0 ? Object.fromEntries(set) : undefined;
+    }
     return values;
   };
   return (object) => expansionLimit(settings) ?? (reader.freeingReferences ? reader.freeingReferences(() => readAll(object)) : readAll(object));
