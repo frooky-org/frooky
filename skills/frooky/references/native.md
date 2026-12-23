@@ -151,6 +151,6 @@ Everything in the process calls `open`, `read`, `write`, `malloc`, `free` or `me
 2. Leave stack traces and `installEarly` off.
 3. Add an `argFilter`, e.g. `{ startsWith: /data/ }` on a path.
 
-frooky skips hooks on `mmap` (hook `open` or `openat` to see which files the app opens), `pthread_getspecific`, `pthread_setspecific` and, on Android, `dlopen` of `libdl.so` (hook `android_dlopen_ext` with care instead). With `--runtime v8`, also `memset` and `clock_gettime`.
+frooky skips hooks on `mmap` (hook `open` or `openat` to see which files the app opens), `munmap`, `mremap`, `pthread_getspecific`, `pthread_setspecific` and, on Android, `dlopen` of `libdl.so` (hook `android_dlopen_ext` with care instead). With `--runtime v8`, also `memset` and `clock_gettime`.
 
 More: [Native Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/native-hook-declaration.md), [Decoders for Native Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md), [Startup and Stability](https://github.com/frooky-org/frooky/blob/main/docs/startup-and-stability.md), examples for [Android](https://github.com/frooky-org/frooky/tree/main/docs/examples/android/native) and [iOS](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/native).

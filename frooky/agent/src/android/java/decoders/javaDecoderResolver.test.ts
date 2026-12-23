@@ -139,6 +139,12 @@ describe("constant and bitmask on Java values", () => {
     expect(valueOf("java.lang.Integer", integer(2), { decoder: { constant: constants } })).toBe("DECRYPT");
   });
 
+  it("are known to a filter, also for a boxed number whose type has the decoder in the hook file", () => {
+    const types: InputTypes = { "java.lang.Integer": { decoder: { constant: constants } } };
+    expect(valueOf("java.lang.Integer", integer(2), { types })).toBe("DECRYPT");
+    expect(decoderOf("java.lang.Integer", { types }).filterConstants).toEqual(constants);
+  });
+
   it("show the names of the constants of a class, by default of the hooked one", () => {
     const declaringClass = "javax.crypto.Cipher";
 

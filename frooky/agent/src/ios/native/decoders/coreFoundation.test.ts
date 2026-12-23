@@ -61,6 +61,26 @@ describe("values of Core Foundation", () => {
     expect(decode("CFTypeRef *", pointerTo(noObject)).value).toBe(noObject.toString());
   });
 
+  it("decodes a constant of a library behind an out pointer", () => {
+    const constant = (name: string) => Module.getGlobalExportByName(name);
+
+    expect(decode("CFTypeRef *", constant("kCFBooleanTrue")).value).toMatchObject({ value: true });
+    expect(decode("CFStringRef *", constant("kCFRunLoopDefaultMode")).value).toBe("kCFRunLoopDefaultMode");
+  });
+
+  it("shows the address of what isn't an object, also with decoder: hashCode", () => {
+    const warnSpy = spyOn(logger, "warn");
+    try {
+      const noObject = Memory.alloc(64);
+      for (const decoder of [undefined, "hashCode"] as const) {
+        expect(decodeWith("CFStringRef", noObject, decoder).value).toBe(noObject.toString());
+        expect(decodeWith("id", noObject, decoder).value).toBe(noObject.toString());
+      }
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it("decodes any other type like a native hook", () => {
     expect(decode("int", ptr(7)).value).toBe(7);
   });

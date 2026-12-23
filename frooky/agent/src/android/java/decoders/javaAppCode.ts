@@ -3,16 +3,17 @@ import type { Member } from "../../../shared/decoders/valueReader";
 import { cached } from "../../../shared/utils";
 import { JAVA_OBJECT } from "../jni";
 import { javaFields } from "./javaMembers";
-import { useJavaClass } from "./javaValues";
-
-const classOf = (name: string): Java.Wrapper => useJavaClass(name).class;
+import { classObjectOf, useClassObject, useJavaClass } from "./javaValues";
 
 const superclassesOf = cached((type) => {
-  const names: string[] = [];
-  for (let current: Java.Wrapper | null = classOf(type); current !== null && current.getName() !== JAVA_OBJECT; current = current.getSuperclass()) {
-    names.push(current.getName());
+  const classes: Java.Wrapper[] = [];
+  for (let current = useJavaClass(type); current.$className !== JAVA_OBJECT;) {
+    classes.push(current);
+    const superclass = classObjectOf(current).getSuperclass();
+    if (superclass === null) break;
+    current = useClassObject(superclass);
   }
-  return names;
+  return classes;
 });
 
 // The class and its superclasses, then its interfaces, each before those that it extends, and java.lang.Object at the end.
@@ -24,8 +25,10 @@ export const typeNames = cached((type) => {
       add(parent);
     }
   };
-  for (const name of superclassesOf(type)) add(classOf(name));
-  return [...superclassesOf(type), ...interfaces.filter((name, i) => interfaces.lastIndexOf(name) === i), JAVA_OBJECT];
+  const classes = superclassesOf(type);
+  for (const javaClass of classes) add(classObjectOf(javaClass));
+  const names = classes.map(({ $className }) => $className);
+  return [...names, ...interfaces.filter((name, i) => interfaces.lastIndexOf(name) === i), JAVA_OBJECT];
 });
 
 // android.webkit is implemented in an app of its own, WebView, which has its own class loader.
@@ -34,19 +37,19 @@ function isWebViewLoader(loader: Java.Wrapper): boolean {
   return provider !== null && Java.cast(provider, useJavaClass(JAVA_OBJECT)).getClass().getClassLoader().equals(loader);
 }
 
-const isPlatformClass = cached((name) => {
+function isPlatformClass(javaClass: Java.Wrapper): boolean {
   // Kotlin's standard library is part of the app, but its code is known.
-  if (name.startsWith("kotlin.")) return true;
+  if (javaClass.$className.startsWith("kotlin.")) return true;
+  const classObject = classObjectOf(javaClass);
   // A Proxy can have the class loader of Android, but its methods call the app.
-  if (classOf(name).getSuperclass()?.getName() === "java.lang.reflect.Proxy") return false;
-  const loader = classOf(name).getClassLoader();
+  if (classObject.getSuperclass()?.getName() === "java.lang.reflect.Proxy") return false;
+  const loader = classObject.getClassLoader();
   return loader === null || loader.$className === "java.lang.BootClassLoader" || isWebViewLoader(loader);
-});
+}
 
-const declaredMethodNames = cached((name) => {
-  const model = useJavaClass(name).$l;
+function declaredMethodNames({ $l: model }: Java.Wrapper): string[] {
   return (model.list() as string[]).filter((key) => !key.startsWith("<") && (model.find(key) as string).startsWith("m:"));
-});
+}
 
 const methodNames = cached((name) => new Set(superclassesOf(name).flatMap(declaredMethodNames)));
 
@@ -54,9 +57,9 @@ const hasAppCode = cached((key) => {
   const [type, declaredBy] = key.split(" ");
   const classes = superclassesOf(type);
   const platformClass = classes.findIndex(isPlatformClass);
-  if (platformClass < 0 || !typeNames(classes[platformClass]).includes(declaredBy)) return true;
+  if (platformClass < 0 || !typeNames(classes[platformClass].$className).includes(declaredBy)) return true;
   // The app can also override a method that the one of the platform calls, as iterator() of an AbstractList calls get().
-  const inherited = methodNames(classes[platformClass]);
+  const inherited = methodNames(classes[platformClass].$className);
   return classes
     .slice(0, platformClass)
     .flatMap(declaredMethodNames)

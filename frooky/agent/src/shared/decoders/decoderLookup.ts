@@ -69,14 +69,22 @@ export class DecoderLookup<T> implements ValueLookup<T> {
   // What the hook file says about this value and then about its types, then what frooky knows about both.
   sourcesOf(type: string, declared: string | undefined, own: OwnSettings): Source[] {
     const types = this.reader.typeNames(type, declared);
+    const { hookFile, registry } = own;
+    const aboutValue = { hookFile, registry: this.reader.isRedefined?.(type) ? undefined : registry };
     const saidBy = (author: Author, aboutType: (name: string) => ValueSettings | undefined): Source[] =>
-      [{ author, settings: own[author] }, ...types.map((owner) => ({ author, owner, settings: aboutType(owner) }))].filter(
+      [{ author, settings: aboutValue[author] }, ...types.map((owner) => ({ author, owner, settings: aboutType(owner) }))].filter(
         (source): source is Source => source.settings !== undefined,
       );
     return [
       ...saidBy("hookFile", (name) => this.typeInHookFile(name)),
       ...saidBy("registry", (name) => this.registry.settingsOf(name)).map((source) => this.withoutAppCode(source, type)),
     ];
+  }
+
+  // Only of this type, not of one that it extends or stands for.
+  typeInHookFile(type: string): ValueSettings | undefined {
+    const name = this.nameInHookFile(type);
+    return name === undefined ? undefined : this.decodable.settingsByType![name];
   }
 
   describe(type: string): string {
@@ -100,12 +108,12 @@ export class DecoderLookup<T> implements ValueLookup<T> {
     return this.reader.shownType?.(type) ?? type;
   }
 
-  private typeInHookFile(type: string): ValueSettings | undefined {
-    const { settingsByType } = this.decodable;
-    if (!settingsByType) return undefined;
+  // As `types` of the hook file has it, e.g. `NSData` for `NSData *`.
+  private nameInHookFile(type: string): string | undefined {
+    const { settingsByType = {} } = this.decodable;
     const { reader } = this;
     const name = reader.nameInHookFile ? reader.nameInHookFile(type, Object.keys(settingsByType)) : type;
-    return name !== undefined && Object.hasOwn(settingsByType, name) ? settingsByType[name] : undefined;
+    return name !== undefined && Object.hasOwn(settingsByType, name) ? name : undefined;
   }
 
   private decoderOfType(type: string, declared: string | undefined, own: OwnSettings, around: InheritedLimits): Decode<T> {
@@ -144,7 +152,8 @@ export class DecoderLookup<T> implements ValueLookup<T> {
         continue;
       }
       if (owner !== undefined) {
-        this.logChoiceOf(type, name, `${author === "registry" ? "known by frooky" : "'types' of the hook file"}: ${logTypeName(owner)}`);
+        const source = author === "registry" ? `known by frooky: ${logTypeName(owner)}` : `'types' of the hook file: ${this.nameInHookFile(owner)}`;
+        this.logChoiceOf(type, name, source);
       }
       // A decoder that is chosen for this one value says alone what it looks like.
       yield { name, decode, showsType: hasOtherType && (owner !== undefined || declared === undefined) };

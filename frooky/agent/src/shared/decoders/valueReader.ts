@@ -55,6 +55,8 @@ export interface ValueReader<T> {
   classNamedBy?(declared: string): string | undefined;
   // Which of the names in `types` of the hook file means this type, if this isn't only its own name.
   nameInHookFile?(type: string, names: readonly string[]): string | undefined;
+  // Whether the hook file describes this type in another way than frooky, so that what frooky says about one value of it is wrong.
+  isRedefined?(type: string): boolean;
   content(type: string, settings: InheritedLimits & ValueSettings): Content<T>;
   fields(type: string): Member<T>[];
   getters?(type: string): Member<T>[];

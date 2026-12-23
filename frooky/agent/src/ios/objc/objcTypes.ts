@@ -4,7 +4,7 @@ import type { InputStructField, InputTypeDefinitions } from "../../shared/inputP
 import type { NativeRegistry } from "../../shared/native/decoders/nativeRegistry";
 import type { TypeShape } from "../../shared/native/nativeTypes";
 import { CTypes } from "../../shared/native/nativeTypes";
-import { CORE_FOUNDATION_TYPE, coreFoundation, isObject } from "../native/decoders/coreFoundation";
+import { CORE_FOUNDATION_TYPE, coreFoundation } from "../native/decoders/coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
 import { objcObjects } from "./decoders/objcObjects";
 import type { StructLayout, ValueLayout } from "./objcTypeEncoding";
@@ -80,7 +80,6 @@ const OBJC_HOOK_REGISTRY: NativeRegistry = {
     ...objcObjects,
     isType: (type) => objcObjects.isType(type) || isCoreFoundation(type),
     classNamedBy: (declared) => (isCoreFoundation(declared) ? coreFoundation : objcObjects).classNamedBy!(declared),
-    isObject: (value, type) => !isCoreFoundation(type) || isObject(value),
   },
 };
 

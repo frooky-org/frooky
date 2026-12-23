@@ -33,7 +33,11 @@ export class ValueDecoder<T> extends Decoder<T> {
     const ownRoles = chosen === undefined ? undefined : decoderFactory(chosen, registry)?.sliceRoles;
     this.sliceRoles = ownRoles ?? (reader.isSliceable(type) ? DECODER_ARG_ROLES : []);
     this.isTerminatedText = reader.endsAtTerminator?.(type, name) ?? false;
-    this.filterConstants = constantsWithValues(chosen);
+    // The elements of a list are compared one by one.
+    const elementType = hasRuntimeType ? undefined : reader.content(type, settings).elementType;
+    this.filterConstants = constantsWithValues(
+      chosen ?? [type, elementType].map((name) => name && lookup.typeInHookFile(name)?.decoder).find(Boolean),
+    );
     this.show = lookup.decoderOf(type, own, { maxDepth, maxItems, maxLength, byteFormat });
   }
 

@@ -243,10 +243,34 @@ describe("the decoder of a value", () => {
       expect(messages).toEqual(["info: Decoder for Dog: fields ('types' of the hook file: Animal)"]);
     });
 
+    it("is logged with the name that the hook file has for the type", () => {
+      spies.push(spyOn(logger, "isEnabled").mockReturnValue(true));
+      const starred: ValueReader<any> = { ...reader, typeNames: (type) => [`${type} *`], nameInHookFile: (type) => type.replace(" *", "") };
+      const decodable = { type: "Cat", settingsByType: { Cat: { decoder: "hashCode" } }, settings: DEFAULT_BASE_DECODER_SETTINGS } as const;
+      new ValueDecoder<any>(decodable, starred, { settingsOf: () => undefined, decoders: {} }).decode(new Thing("Cat", {}));
+      expect(messages).toEqual(["info: Decoder for Cat: hashCode ('types' of the hook file: Cat)"]);
+    });
+
     it("is only logged for a type that is declared if it isn't the default", () => {
       spies.push(spyOn(logger, "isEnabled").mockReturnValue(true));
       for (const types of [undefined, { int: { decoder: "hex" } }]) decoderOf("int", { types }).decode(3);
       expect(messages).toEqual(["info: Decoder for int: hex ('types' of the hook file: int)"]);
+    });
+  });
+
+  describe("the constants for a filter", () => {
+    const ONE = { decoder: { constant: { ONE: 1 } } };
+
+    it("are those of the decoder of the value or, without one, of its type in the hook file", () => {
+      for (const type of ["int", "Dog"]) {
+        expect(decoderOf(type, ONE).filterConstants).toEqual({ ONE: 1 });
+        expect(decoderOf(type, { types: { [type]: ONE } }).filterConstants).toEqual({ ONE: 1 });
+        expect(decoderOf(type, { decoder: "hex", types: { [type]: ONE } }).filterConstants).toBeUndefined();
+      }
+    });
+
+    it("are also those of the elements", () => {
+      expect(decoderOf("int[]", { types: { int: ONE } }).filterConstants).toEqual({ ONE: 1 });
     });
   });
 

@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { formatHashCode } from "../../../shared/utils";
 import { classFactoryOf } from "../javaClassFactories";
-import { identityHashCode, JAVA_OBJECT } from "../jni";
+import { identityHashCode, isSameObject, JAVA_OBJECT } from "../jni";
 
 const classCache = new Map<string, Java.Wrapper>();
 
@@ -26,6 +26,22 @@ export function useClassOf(instance: Java.Wrapper, className: string): Java.Wrap
     classCache.set(className, javaClass);
   }
   return javaClass;
+}
+
+// The bridge looks for the types in java.lang.Class in the class loader of `javaClass`, which can lack them.
+export const classObjectOf = (javaClass: Java.Wrapper): Java.Wrapper => Java.cast(javaClass.class, useJavaClass("java.lang.Class"));
+
+// For a superclass, which only the class loader of the subclass may know, or know another class by its name.
+export function useClassObject(javaClass: Java.Wrapper): Java.Wrapper {
+  const className: string = javaClass.getName();
+  let known: Java.Wrapper | undefined;
+  try {
+    known = useJavaClass(className);
+  } catch {
+    // Not in the class loader of the app.
+  }
+  if (known && isSameObject(known.class.$h, javaClass.$h)) return known;
+  return classFactoryOf(javaClass.getClassLoader()).use(className);
 }
 
 type CastWithOwnership = { cast(object: Java.Wrapper | NativePointer, javaClass: Java.Wrapper, owned: boolean): Java.Wrapper };

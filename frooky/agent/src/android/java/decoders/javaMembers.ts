@@ -3,7 +3,7 @@ import type { Member } from "../../../shared/decoders/valueReader";
 import { cached } from "../../../shared/utils";
 import type { JniReturnType } from "../jni";
 import { callerOf, inLocalFrame, JAVA_OBJECT, JavaMethod, readJavaString } from "../jni";
-import { useJavaClass } from "./javaValues";
+import { classObjectOf, useClassObject, useJavaClass } from "./javaValues";
 
 const PUBLIC = 0x1;
 
@@ -70,9 +70,8 @@ const getterMember: MemberFactory = (classRef, id) => {
 
 // Android hides private fields of its classes from reflection, but not from the bridge, whose model of a class has
 // `f:i<id>` for a field and `m:i<id>:s<id>` for the overloads of a method, with `s` for static.
-function instanceMembers(className: string, kind: "f" | "m", create: MemberFactory): Member<NativePointer>[] {
-  const javaClass = useJavaClass(className);
-  const model = javaClass.$l;
+function instanceMembers(javaClass: Java.Wrapper, kind: "f" | "m", create: MemberFactory): Member<NativePointer>[] {
+  const { $className: className, $l: model } = javaClass;
   const classObject = javaClass.class;
   try {
     return (model.list() as string[]).flatMap((key) => {
@@ -87,24 +86,23 @@ function instanceMembers(className: string, kind: "f" | "m", create: MemberFacto
   }
 }
 
-const nameOf = (javaClass: Java.Wrapper): string => Java.vm.getEnv().getClassName(javaClass.$h);
-
-function declaringClassesOf(className: string): string[] {
-  const names: string[] = [];
+function declaringClassesOf(className: string): Java.Wrapper[] {
+  const classes = new Map<string, Java.Wrapper>();
   const add = (javaClass: Java.Wrapper) => {
-    const name = nameOf(javaClass);
-    if (names.includes(name) || name === JAVA_OBJECT) return;
-    names.push(name);
-    const parents: (Java.Wrapper | null)[] = javaClass.isInterface() ? javaClass.getInterfaces() : [javaClass.getSuperclass()];
-    for (const parent of parents) if (parent !== null) add(parent);
+    const name = javaClass.$className;
+    if (classes.has(name) || name === JAVA_OBJECT) return;
+    classes.set(name, javaClass);
+    const classObject = classObjectOf(javaClass);
+    const parents: (Java.Wrapper | null)[] = classObject.isInterface() ? classObject.getInterfaces() : [classObject.getSuperclass()];
+    for (const parent of parents) if (parent !== null) add(useClassObject(parent));
   };
-  add(useJavaClass(className).class);
-  return names;
+  add(useJavaClass(className));
+  return [...classes.values()];
 }
 
 function membersOf(className: string, kind: "f" | "m", create: MemberFactory): Member<any>[] {
   const byName = new Map<string, Member<any>>();
-  for (const member of declaringClassesOf(className).flatMap((name) => instanceMembers(name, kind, create))) {
+  for (const member of declaringClassesOf(className).flatMap((javaClass) => instanceMembers(javaClass, kind, create))) {
     if (!byName.has(member.name)) byName.set(member.name, member);
   }
   return [...byName.values()].sort((a, b) => (a.name < b.name ? -1 : 1));

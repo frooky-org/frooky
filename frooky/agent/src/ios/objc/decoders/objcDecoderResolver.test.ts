@@ -66,6 +66,48 @@ describe("ObjcDecoderResolver", () => {
     expect(decoderFor("NSData *").sliceRoles).toEqual([]);
   });
 
+  describe("addresses of something that is no object", () => {
+    const garbage = (): NativePointer => {
+      const memory = Memory.alloc(64);
+      memory.writeByteArray(new Array(64).fill(0x41));
+      return memory;
+    };
+    const pointerTo = (value: NativePointer) => Memory.alloc(Process.pointerSize).writePointer(value);
+    const inMalloc = (): NativePointer => {
+      const malloc = new NativeFunction(Module.getGlobalExportByName("malloc"), "pointer", ["size_t"]);
+      return malloc(64).writeByteArray(new Array(64).fill(0x41));
+    };
+
+    it("are shown as they are, whatever class the hook file declares", () => {
+      const noObjects = [garbage(), pointerTo(garbage()), pointerTo(pointerTo(garbage())), inMalloc(), Process.mainModule.base, ptr(0x1000), ptr(1)];
+
+      for (const address of noObjects) {
+        expect(decode("sqlite3 *", address)).toBe(address.toString());
+        expect(decode("id", address)).toEqual({ type: "void *", value: address.toString() });
+        expect(decode("NSData *", address, { decoder: "hex" })).toBe(address.toString());
+        expect(decode("id", address, { decoder: "hashCode" })).toEqual({ type: "void *", value: address.toString() });
+      }
+    });
+
+    it("are shown as they are behind a pointer, also of a freed object", () => {
+      const freed = ObjC.classes.NSObject.alloc().init().handle;
+      new NativeFunction(Module.getGlobalExportByName("objc_release"), "void", ["pointer"])(freed);
+
+      for (const address of [garbage(), inMalloc(), ptr(0x1000), freed]) {
+        expect(decode("NSError **", pointerTo(address))).toBe(address.toString());
+      }
+      expect(decode("NSError **", pointerTo(NULL))).toBeNull();
+    });
+
+    it("aren't confused with a constant or a class", () => {
+      const reason = Module.getGlobalExportByName("NSInvalidArgumentException");
+
+      expect(decode("id *", reason)).toMatchObject({ value: "NSInvalidArgumentException" });
+      expect(decode("id *", pointerTo(ObjC.classes.NSString.handle))).toEqual({ type: "Class", value: "NSString" });
+      expect(decode("SEL *", pointerTo(ObjC.selector("length")))).toBe("length");
+    });
+  });
+
   describe("objects", () => {
     it("decodes an NSString as its text", () => {
       expect(decode("NSString *", nsString("Welcome OWASP MASCon"))).toBe("Welcome OWASP MASCon");

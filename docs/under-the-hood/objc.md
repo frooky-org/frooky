@@ -259,8 +259,11 @@ Objective-C hooks share [the way to a decoder](./README.md#decoders) with all ot
 
 What frooky knows about C comes from the [registry](./README.md#registries) of native hooks on iOS (`iosNativeRegistry.ts`): the names of Foundation and CoreGraphics, e.g. `BOOL` for `bool` (on arm64, `BOOL` is a C `bool`) and `CGFloat` for `double`, the enums of the SDK, structs and the objects of Core Foundation, e.g. `SecKeyRef`. A name that frooky doesn't know, e.g. an enum of the app, is decoded as its raw value.
 
+The class of something that is no object can't be asked for: the runtime ends the app. So `hasClass()` first reads the class pointer itself and checks that it leads to a root class. Behind a pointer, e.g. an `NSError **`, `isObject()` also checks that the object isn't freed, as the memory may not be initialized.
+
 **Sources:**
 
+- [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`hasClass()`, `isObject()`)
 - [`objcDecoderResolver.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecoderResolver.ts)
 - [`objcTypes.ts`](../../frooky/agent/src/ios/objc/objcTypes.ts) (`ObjcTypes`, `objcValueKind()`, `argSlotType()`)
 - [`objcTypeEncoding.ts`](../../frooky/agent/src/ios/objc/objcTypeEncoding.ts) (type encodings to type names and struct layouts)

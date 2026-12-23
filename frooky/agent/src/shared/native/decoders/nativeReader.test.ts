@@ -521,6 +521,26 @@ struct point *get_points(void) { return points; }
       const own: InputTypes = { "struct sockaddr": { fields: [["int", "first"]] } };
       expect(valueOf("struct sockaddr *", memory, { registry, types: own })).toEqual({ first: 5 });
     });
+
+    it("of the hook file also win where frooky has a decoder and a length in bytes for one value of the type", () => {
+      const info: InputStructType = {
+        fields: [
+          ["struct sockaddr *", "address", { slice: { length: "size" } }],
+          ["int", "size"],
+        ],
+      };
+      const registry = registryWith({ types: { "struct info": info, "struct sockaddr": { decoder: "sockaddr" } } });
+      const types: InputTypes = { "struct sockaddr": { fields: [["int", "first"]] }, Address: "struct sockaddr *" };
+      const memory = pointersAt(intsAt(5, 6, 7, 8), ptr(16));
+      expect(valueOf("struct info *", memory, { registry, types })).toEqual({ address: { first: 5 }, size: 16 });
+
+      const settings = normalizeValueSettings({ decoder: "sockaddr", slice: { length: "size" } }, DEFAULT_BASE_DECODER_SETTINGS);
+      for (const type of ["const struct sockaddr *", "Address"]) {
+        const { returns } = withTypes({ returns: { type, settings, author: "registry" as const } }, registry, readTypes(types));
+        const decoder = nativeDecoderResolver(registry).resolveDecoder(returns);
+        expect(decoder.decode(intsAt(5, 6, 7, 8), { length: 16 }).value).toEqual({ first: 5 });
+      }
+    });
   });
 
   describe("types of the hook file", () => {

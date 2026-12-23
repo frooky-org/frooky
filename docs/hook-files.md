@@ -257,7 +257,7 @@ Without `params`, `returns` applies to every overload.
 2. **File:** the top-level `settings`
 3. **Hook collection:** the `settings` next to `javaClass`, `module`, ...
 4. **Hook:** the `settings` of a `method`, `symbol` or `offset`
-5. **Type of the value:** its entry in [`types`](./decoders.md#types-decode-all-values-of-a-type) or, if there is none, what frooky knows about it, e.g. that keys are shown as hex
+5. **Type of the value:** what frooky knows about it, e.g. that keys are shown as hex, and over that its entry in [`types`](./decoders.md#types-decode-all-values-of-a-type)
 6. **Parameter or return value:** its own settings, e.g. the limits and the `decoder`
 
 ```yaml

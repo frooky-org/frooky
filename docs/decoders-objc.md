@@ -26,6 +26,7 @@ The type of a value is the one declared in `params`, else the one from the metho
 | A struct passed or returned by value, e.g. `CGRect`                                            | Its fields, see [Structs](#structs)                                                                                     |
 
 - `nil` and NULL are `null`.
+- An address that isn't one of an object is shown as it is, e.g. of a `sqlite3 *`, or of an `NSError *` that the caller didn't initialize and the method didn't set.
 - Foundation's names are read as their C types, e.g. `NSInteger` as `long`, `NSUInteger` as `unsigned long`, `CGFloat` as `double` and `BOOL` as `bool`.
 - A parameter declared as an enum of Apple's, e.g. `[LAPolicy, policy]`, is shown by name without a decoder, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
 

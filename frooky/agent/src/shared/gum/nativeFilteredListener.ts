@@ -286,7 +286,7 @@ export function cpuContextAt(cpu: NativePointer): CpuContext | undefined {
   return context as unknown as CpuContext;
 }
 
-// Must run before `munmap` is hooked: CModule compilation maps memory and hangs if that hook is active.
+// Must run before the first hook, as compiling calls functions such as `mprotect`, which can be hooked.
 export function compileFilteredListener(): void {
   try {
     compile();

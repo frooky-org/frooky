@@ -25,6 +25,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 7: Deadlock in `Java.enumerateLoadedClassesSync()` with `DefineClass()` and MarkCompact GC on Android 15+
 //   - Issue 8: Wrong names of array types in constructors with generic parameters
 //   - Issue 9: Crash after a thread suspension while the JVMTI plugin loads on arm64
+//   - Issue 10: Hooks of static methods lost on arm64 when ART marks their class as visibly initialized
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -44,15 +45,25 @@ type ArtMethodMangler = {
   originalMethod?: { accessFlags?: number; quickCode?: NativePointer } | null;
   interceptor?: ArtQuickCodeInterceptor | null;
 };
+type ArtClassLinkerTrampolines = {
+  quickGenericJniTrampoline?: NativePointer;
+  quickToInterpreterBridgeTrampoline?: NativePointer;
+  quickResolutionTrampoline?: NativePointer;
+};
 type ArtHookApi = {
   flavor?: string;
   vm?: NativePointer;
   artRuntime?: NativePointer;
   isUserfaultfdGcActive?: boolean;
   artClassLinker?: ArtClassLinkerTrampolines;
+  artQuickResolutionTrampoline?: NativePointer;
   "art::jni::JniIdManager::DecodeMethodId"?: (jniIdManager: NativePointer, methodId: NativePointer) => NativePointer;
 };
 type KnownMethodPointers = { hookedMethodId: NativePointer; replacementMethodId?: NativePointer };
+
+function manglerOf(method: Java.Method): ArtMethodMangler | undefined {
+  return (method.implementation as { _m?: ArtMethodMangler } | null)?._m;
+}
 
 const UFFD_ART_METHOD_RETRIES = 3;
 const knownMethodPointers = new Map<string, KnownMethodPointers>();
@@ -179,6 +190,40 @@ function withFaultedInMethod<T>(method: Java.Method, size: number, fn: () => T):
   }
 }
 
+// Issue 2 (frida-java-bridge `lib/class-factory.js`: `methodPrototype.implementation` setter;
+// `lib/android.js`: `ArtMethodMangler.revert()`):
+//   Symptom: If `method.implementation = fn` throws inside `mangler.replace()`, `method.implementation` remains non-null
+//     pointing to a half-installed `NativeCallback`, and later setting `method.implementation = null` can throw
+//     `TypeError` if `fetchArtMethod()` failed before setting `mangler.originalMethod`.
+//   Root cause: `set implementation(fn)` assigns `this._r = replacement` before calling `mangler.replace(...)` without
+//     rolling back on error, leaving `this._r` set outside `holder.$f._patchedMethods` and `artController.replacedMethods`;
+//     `ArtMethodMangler.revert()` calls `patchArtMethod(hookedMethodId, this.originalMethod, vm)` -> `Object.keys(null)`.
+//   Upstream PR: In `lib/class-factory.js`, assign `this._r` and `_patchedMethods.add(this)` only after `mangler.replace()`
+//     succeeds (reverting any partial `hookedMethodId`/`interceptor` changes in `catch`), and null-check `this.originalMethod`
+//     in `ArtMethodMangler.revert()`.
+function cleanupFailedImplementation(method: Java.Method, size: number): void {
+  const failedMangler = manglerOf(method);
+  recordMethodPointers(method, failedMangler);
+  if (method.implementation === null) return;
+  if (failedMangler && !failedMangler.originalMethod) failedMangler.originalMethod = {};
+  try {
+    faultInMethodPointers(method, size);
+    method.implementation = null;
+  } catch (_) {}
+}
+
+function setMethodImplementation(method: Java.Method, implementation: Java.MethodImplementation, size: number): void {
+  withFaultedInMethod(method, size, () => {
+    try {
+      method.implementation = implementation;
+    } catch (e) {
+      cleanupFailedImplementation(method, size);
+      throw e;
+    }
+    recordMethodPointers(method, manglerOf(method));
+  });
+}
+
 // Issue 3 (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()`):
 //   Symptom: On Android 16+ (API 36+), hooking an ART intrinsic (e.g. `String.equals`, `Integer.bitCount`) or a
 //     `kAccPreCompiled` boot-image method JIT-compiles a recursive stub that overflows the stack on call.
@@ -296,48 +341,8 @@ export function waitForRunningGc(): boolean {
 }
 
 type SharedQuickCodeEntry = { interceptor: ArtQuickCodeInterceptor; refCount: number };
-type ArtClassLinkerTrampolines = { quickGenericJniTrampoline?: NativePointer; quickToInterpreterBridgeTrampoline?: NativePointer };
-
 const sharedQuickCodeInterceptors = new Map<string, SharedQuickCodeEntry>();
 const sharedQuickCodeKeys = new WeakMap<ArtMethodMangler, string>();
-
-function manglerOf(method: Java.Method): ArtMethodMangler | undefined {
-  return (method.implementation as { _m?: ArtMethodMangler } | null)?._m;
-}
-
-// Issue 2 (frida-java-bridge `lib/class-factory.js`: `methodPrototype.implementation` setter;
-// `lib/android.js`: `ArtMethodMangler.revert()`):
-//   Symptom: If `method.implementation = fn` throws inside `mangler.replace()`, `method.implementation` remains non-null
-//     pointing to a half-installed `NativeCallback`, and later setting `method.implementation = null` can throw
-//     `TypeError` if `fetchArtMethod()` failed before setting `mangler.originalMethod`.
-//   Root cause: `set implementation(fn)` assigns `this._r = replacement` before calling `mangler.replace(...)` without
-//     rolling back on error, leaving `this._r` set outside `holder.$f._patchedMethods` and `artController.replacedMethods`;
-//     `ArtMethodMangler.revert()` calls `patchArtMethod(hookedMethodId, this.originalMethod, vm)` -> `Object.keys(null)`.
-//   Upstream PR: In `lib/class-factory.js`, assign `this._r` and `_patchedMethods.add(this)` only after `mangler.replace()`
-//     succeeds (reverting any partial `hookedMethodId`/`interceptor` changes in `catch`), and null-check `this.originalMethod`
-//     in `ArtMethodMangler.revert()`.
-function cleanupFailedImplementation(method: Java.Method, size: number): void {
-  const failedMangler = manglerOf(method);
-  recordMethodPointers(method, failedMangler);
-  if (method.implementation === null) return;
-  if (failedMangler && !failedMangler.originalMethod) failedMangler.originalMethod = {};
-  try {
-    faultInMethodPointers(method, size);
-    method.implementation = null;
-  } catch (_) {}
-}
-
-function setMethodImplementation(method: Java.Method, implementation: Java.MethodImplementation, size: number): void {
-  withFaultedInMethod(method, size, () => {
-    try {
-      method.implementation = implementation;
-    } catch (e) {
-      cleanupFailedImplementation(method, size);
-      throw e;
-    }
-    recordMethodPointers(method, manglerOf(method));
-  });
-}
 
 // Issue 6 (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()` / `revert()`, frida/frida-java-bridge#426):
 //   Symptom: Hooking two methods that share the same AOT `quickCode` entrypoint (e.g. deduplicated `art_jni_trampoline`
@@ -365,10 +370,13 @@ export function installJavaHook(method: Java.Method, implementation: Java.Method
   }
 
   const quickCodeSlot = artMethod.add(quickCodeOffset);
-  const { realQuickCode, flags } = withFaultedInMethod(method, spec.size, () => ({
-    realQuickCode: quickCodeSlot.readPointer(),
-    flags: artMethod.add(spec.offset.accessFlags).readU32() >>> 0,
-  }));
+  const readQuickCode = () => withFaultedInMethod(method, spec.size, () => quickCodeSlot.readPointer());
+  let realQuickCode = readQuickCode();
+  if ([api.artQuickResolutionTrampoline, api.artClassLinker?.quickResolutionTrampoline].some((stub) => stub?.equals(realQuickCode))) {
+    publishInitializedClasses();
+    realQuickCode = readQuickCode();
+  }
+  const flags = withFaultedInMethod(method, spec.size, () => artMethod.add(spec.offset.accessFlags).readU32() >>> 0);
   const key = realQuickCode.toString();
   const existing = sharedQuickCodeInterceptors.get(key);
 
@@ -557,3 +565,27 @@ export function loadJvmti(api: { jvmti?: unknown } | null = getApi() as { jvmti?
 
 // Before any Java.use(), also one of a user script.
 if (Java.available) loadJvmti();
+
+const MAKE_VISIBLY_INITIALIZED_SYMBOL = "_ZN3art11ClassLinker40MakeInitializedClassesVisiblyInitializedEPNS_6ThreadEb";
+
+let makeVisiblyInitialized: NativeFunction<void, [NativePointer, NativePointer, number]> | null | undefined;
+
+// Issue 10 (frida-java-bridge `lib/android.js`: `instrumentArtFixupStaticTrampolines()`):
+//   Symptom: On arm64, a hook on a static method never fires, or no longer after a while, if it was installed soon after
+//     its class was initialized (seen on Android 15).
+//   Root cause: ART publishes an initialized class to all threads later, for many classes at once. Until then, a static
+//     method has the resolution trampoline as `quickCode`, which `MarkVisiblyInitialized()` then overwrites, and the hook
+//     with it. The bridge repairs that from the middle of this function, but finds the place by a pattern of machine code
+//     that not every build of ART has. x86_64 publishes a class right away.
+//   Upstream PR: In `ArtMethodMangler.replace()`, if `quickCode` is the resolution trampoline, call
+//     `ClassLinker::MakeInitializedClassesVisiblyInitialized(self, true)` first and read `quickCode` again.
+export function publishInitializedClasses(): void {
+  const { artClassLinker } = getApi() as { artClassLinker: { address: NativePointer } };
+  if (makeVisiblyInitialized === undefined) {
+    const symbol = Process.findModuleByName("libart.so")?.findExportByName(MAKE_VISIBLY_INITIALIZED_SYMBOL);
+    makeVisiblyInitialized = symbol ? new NativeFunction(symbol, "void", ["pointer", "pointer", "uint8"]) : null;
+    if (!symbol) logger.debug("ClassLinker::MakeInitializedClassesVisiblyInitialized() of libart.so not found: hooks of static methods can get lost");
+  }
+  const publish = makeVisiblyInitialized;
+  if (publish) Java.vm.perform(() => publish(artClassLinker.address, getArtThreadFromEnv(Java.vm.getEnv()), 1));
+}

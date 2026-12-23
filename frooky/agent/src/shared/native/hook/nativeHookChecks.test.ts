@@ -211,11 +211,11 @@ describe("native hook normalization and checks", () => {
         ]);
       });
 
-      it("skips mmap by both of its names, whatever its settings are, and says what to hook", () => {
-        expect(hooksOf("libc.so", ["mmap", "mmap64", "munmap"]).map((hook) => hook.symbol)).toEqual(["munmap"]);
+      it("skips what the allocator of Frida calls, whatever the settings are, and says what to hook", () => {
+        expect(hooksOf("libc.so", ["mmap", "mmap64", "munmap", "mremap", "mprotect"]).map((hook) => hook.symbol)).toEqual(["mprotect"]);
         expect(hooksOf("libc.so", ["mmap"], { callerFilter: { equals: "libapp.so" } })).toEqual([]);
         expect(warnings()[0]).toBe(
-          "Skipping hook for native function 'mmap' from module 'libc.so': Frida's Interceptor calls it itself while it holds a lock, so the hook can hang the app. Hook 'open' or 'openat' to see which files the app opens.",
+          "Skipping hook for native function 'mmap' from module 'libc.so': Frida's memory allocator calls it itself while it holds its lock, so the hook can hang the app. Hook 'open' or 'openat' to see which files the app opens.",
         );
       });
 
@@ -327,8 +327,8 @@ describe("native hook checks on iOS", () => {
     expect(warnings()).toEqual([]);
   });
 
-  it("skips mmap as a precaution", () => {
-    expect(hooksOf("libsystem_kernel.dylib", ["mmap", "munmap"])).toEqual(["munmap"]);
+  it("skips mmap and munmap as a precaution", () => {
+    expect(hooksOf("libsystem_kernel.dylib", ["mmap", "munmap", "mprotect"])).toEqual(["mprotect"]);
     expect(warnings()[0]).toContain("on iOS the hook is skipped as a precaution");
   });
 

@@ -30,11 +30,13 @@ type BlockedFunction = {
   instead?: string;
 };
 
+const ALLOCATOR_REASON = "Frida's memory allocator calls it itself while it holds its lock, so the hook can hang the app";
+
 const ANDROID: readonly TargetPlatform[] = ["android"];
 // iOS entries are blocked as a precaution without direct measurement.
 const ANDROID_AND_IOS: readonly TargetPlatform[] = ["android", "ios"];
 
-// Functions where hooking crashes or hangs the app (measured on Android 15 x86_64 under QuickJS and V8).
+// Functions where hooking crashes or hangs the app (measured on Android under QuickJS and V8).
 const BLOCKED_FUNCTIONS: BlockedFunction[] = [
   {
     module: "libc.so",
@@ -53,9 +55,12 @@ const BLOCKED_FUNCTIONS: BlockedFunction[] = [
     module: "libc.so",
     symbol,
     platforms: ANDROID_AND_IOS,
-    reason: "Frida's Interceptor calls it itself while it holds a lock, so the hook can hang the app",
+    reason: ALLOCATOR_REASON,
     instead: "Hook 'open' or 'openat' to see which files the app opens",
   })),
+  { module: "libc.so", symbol: "munmap", platforms: ANDROID_AND_IOS, reason: ALLOCATOR_REASON },
+  // iOS doesn't have it.
+  { module: "libc.so", symbol: "mremap", platforms: ANDROID, reason: ALLOCATOR_REASON },
   // Android linker namespaces; iOS dlopen in libdyld.dylib has no namespace check.
   {
     module: "libdl.so",

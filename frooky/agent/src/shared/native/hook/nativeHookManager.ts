@@ -333,7 +333,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
   protected installHooks(hooks: NativeHook[], source?: string): number {
     let countSuccessfulHooks = 0;
-    // Compile before installing any hook because a hook on `munmap` would hang CModule compilation.
+    // Compiling calls functions such as `mprotect`, so do it before one of them is hooked.
     if (hooks.length > 0) compileFilteredListener();
 
     for (const hook of hooks) {

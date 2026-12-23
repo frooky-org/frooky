@@ -73,14 +73,14 @@ class TestValuePassingNative:
         assert any(trace.get("skipped") == "before-ready" for trace in traces)
         assert any(trace.get("javaStackTrace") for trace in traces)
 
-    def test_caller_filter_next_to_a_hook_on_munmap_when_spawning(self, run_frooky_spawn, find_matched_events):
-        """A hook with a `callerFilter` is installed after a hook on `munmap`: the code of the native filter is compiled
-        before, as compiling it maps memory."""
+    def test_caller_filter_next_to_a_hook_on_mprotect_when_spawning(self, run_frooky_spawn, find_matched_events):
+        """A hook with a `callerFilter` is installed after a hook on `mprotect`: the code of the native filter is compiled
+        before, as compiling it calls this function."""
         hook_file = textwrap.dedent("""\
             hookCollections:
               - module: libc.so
                 hooks:
-                  - symbol: munmap
+                  - symbol: mprotect
               - module: libc.so
                 settings:
                   callerFilter: { equals: libreceiveString.so }
@@ -92,4 +92,4 @@ class TestValuePassingNative:
 
         run_frooky_spawn(hook_file, TARGET_APP)
 
-        assert len(find_matched_events({"module": "libc.so", "symbol": "munmap"})) > 0
+        assert len(find_matched_events({"module": "libc.so", "symbol": "mprotect"})) > 0

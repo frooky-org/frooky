@@ -124,6 +124,8 @@ Some hooks break the app with a plain frida-java-bridge hook that only calls the
   - Fix: `repairAccessFlags()`: the replacement gets only the low access flags plus `kAccCompileDontBother`; the original's flags are restored on unhook
 - **Android 12 and 13:** Hooks on a class that isn't initialized yet miss calls
   - Fix: `initializeClass()`: `Class.forName(name, true, loader)` before the class's first hook, which runs its static initializer on frooky's thread, earlier than the app would
+- **ARM64, seen on Android 15:** A hook on a static method misses calls if its class was initialized just before, as ART finishes that later and then sets the entry point of the method again
+  - Fix: `publishInitializedClasses()`: before such a hook, ART's own function finishes it for all initialized classes, which runs no code of the app
 - **Android 12 (any version possible):** A hook installed while a copying GC runs crashes the app on its first call
   - Fix: `awaitGcInstrumentation()`: before the first hook, hook and unhook a method nothing calls, which attaches the bridge's GC listeners, then wait until no GC runs
 - **frida-java-bridge 7.1.0+:** Two methods with the same AOT code (e.g. a shared JNI trampoline), reverted out of order, corrupt it

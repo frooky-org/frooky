@@ -130,13 +130,14 @@ Some hooks always break the app. frooky skips them, or leaves out their stack tr
 
 **Native functions:**
 
-| Function                                     |  Platforms   | Blocked       | Why                                                                                                                        |
-| -------------------------------------------- | :----------: | ------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `pthread_getspecific`, `pthread_setspecific` | Android, iOS | Hook          | Frida uses them itself, so the app hangs                                                                                   |
-| `mmap`, `mmap64`                             | Android, iOS | Hook          | Frida calls it itself while it holds a lock, so the app can hang. Hook `open` or `openat` to see which files the app opens |
-| `dlopen` (`libdl.so`)                        |   Android    | Hook          | The hook changes the caller's address, so the linker picks the wrong namespace and loads fail                              |
-| `memset`, `clock_gettime`                    | Android, iOS | Hook, with V8 | V8 calls them while it runs a hook, so the app crashes (`SIGTRAP`)                                                         |
-| `sigprocmask`                                |   Android    | Stack traces  | ART calls it where a stack walk crashes the app (`SIGSEGV`)                                                                |
+| Function                                     |  Platforms   | Blocked       | Why                                                                                                                                             |
+| -------------------------------------------- | :----------: | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pthread_getspecific`, `pthread_setspecific` | Android, iOS | Hook          | Frida uses them itself, so the app hangs                                                                                                        |
+| `mmap`, `mmap64`                             | Android, iOS | Hook          | Frida's memory allocator calls it itself while it holds its lock, so the app can hang. Hook `open` or `openat` to see which files the app opens |
+| `munmap`, `mremap`                           | Android, iOS | Hook          | As for `mmap`                                                                                                                                   |
+| `dlopen` (`libdl.so`)                        |   Android    | Hook          | The hook changes the caller's address, so the linker picks the wrong namespace and loads fail                                                   |
+| `memset`, `clock_gettime`                    | Android, iOS | Hook, with V8 | V8 calls them while it runs a hook, so the app crashes (`SIGTRAP`)                                                                              |
+| `sigprocmask`                                |   Android    | Stack traces  | ART calls it where a stack walk crashes the app (`SIGSEGV`)                                                                                     |
 
 Except for `dlopen`, these are the functions of the C library. They were measured on Android and are blocked on iOS as a precaution. frooky doesn't detect them in a hook by `offset`.
 

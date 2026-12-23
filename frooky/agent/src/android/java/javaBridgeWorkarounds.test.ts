@@ -9,6 +9,7 @@ import {
   enumerateLoadedClassNames,
   installJavaHook,
   loadJvmti,
+  publishInitializedClasses,
   repairAccessFlags,
   resolveArtMethod,
   revertJavaHook,
@@ -465,6 +466,29 @@ describe("installJavaHook() / revertJavaHook()", () => {
       if (bootMethod.implementation !== null) revertJavaHook(bootMethod);
     }
   }, 15_000);
+});
+
+describe("hooks of static methods", () => {
+  it("stay when ART publishes that the class is initialized", () => {
+    const loader = Java.use("dalvik.system.PathClassLoader").$new("/system/framework/android.test.base.jar", null);
+    const Assert = Java.ClassFactory.get(loader).use("junit.framework.Assert");
+    const format: Java.Method = Assert.format.overload("java.lang.String", "java.lang.Object", "java.lang.Object");
+    let calls = 0;
+    installJavaHook(format, function (...args: unknown[]) {
+      calls++;
+      return format.call(this, ...args);
+    });
+    try {
+      publishInitializedClasses();
+
+      expect(Assert.format("message", null, null)).toBe("message expected:<null> but was:<null>");
+      // assertEquals() calls format().
+      expect(() => Assert.assertEquals("message", "a", "b")).toThrow("message");
+      expect(calls).toBe(2);
+    } finally {
+      revertJavaHook(format);
+    }
+  });
 });
 
 describe("descriptorToClassName()", () => {

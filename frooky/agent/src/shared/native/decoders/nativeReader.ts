@@ -76,6 +76,14 @@ export class NativeReader implements ValueReader<NativePointer> {
     return declarator === "*" && this.types.shapeOf(name).kind === "unknown" ? name : type;
   }
 
+  // E.g. `struct sockaddr *` with fields. The decoder that frooky has for it needs a `slice` that counts bytes, not structs.
+  isRedefined(type: string): boolean {
+    const { definitions, registry } = this.types;
+    const { name, declarator } = typeParts(this.types.resolve(type));
+    const known = registry.types[name];
+    return declarator === "*" && Object.hasOwn(definitions, name) && typeof known === "object" && "decoder" in known;
+  }
+
   content(type: string, settings: InheritedLimits & ValueSettings): Content<NativePointer> {
     const shape = this.types.shapeOf(type);
     switch (shape.kind) {
