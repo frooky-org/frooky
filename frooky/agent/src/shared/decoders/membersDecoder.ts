@@ -5,6 +5,7 @@ import type { Decode, DecoderContext, DecoderFactory, ValueSettings } from "./de
 import { innerLimits } from "./elementsDecoder";
 import { expansionLimit } from "./recursiveDecoder";
 import type { Member } from "./valueReader";
+import { Placeholder } from "./valueReader";
 
 // `token`, `[token, name]`, `[token, { settings }]` or `[token, name, { settings }]`, like a parameter.
 export type MemberChoice = string | readonly [name: string, ...rest: (string | ValueSettings)[]];
@@ -40,6 +41,7 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], gett
     let decode: Decode<any> | undefined;
     return (object: unknown) => {
       const value = member.read(object);
+      if (value instanceof Placeholder) return value.text;
       if (reader.isSame?.(object, value)) return null; // E.g. the `cause` of an exception without one.
       decode ??= lookup.decoderOf(member.type, own, innerLimits(settings));
       return decode(value, member.slice?.(object));

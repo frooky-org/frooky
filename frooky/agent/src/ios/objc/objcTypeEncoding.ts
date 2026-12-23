@@ -106,7 +106,7 @@ function readType(encoding: string, pos: number): [type: string, next: number] {
 export function objcTypeNameFromEncoding(encoding: string): string {
   const c = encoding[0];
   if (c === "@" && encoding[1] === "?") return "block";
-  if (c === "@" && encoding[1] === '"') return `${encoding.slice(2, -1)} *`;
+  if (c === "@" && encoding[1] === '"') return encoding[2] === "<" ? `id${encoding.slice(2, -1)}` : `${encoding.slice(2, -1)} *`;
   if (c === "^") {
     const pointee = objcTypeNameFromEncoding(encoding.slice(1));
     return pointee in POINTEE_NAMES ? `${pointee} *` : pointee.endsWith("*") ? `${pointee}*` : "void *";

@@ -1,0 +1,31 @@
+import ObjC from "frida-objc-bridge";
+
+// `encoding` is empty for a field that only Swift knows the type of.
+export type ObjcField = { name: string; encoding: string; offset: number };
+
+const textAt = (text: NativePointer): string => (text.isNull() ? "" : text.readUtf8String()!);
+
+function ownFieldsOf(objcClass: NativePointer): ObjcField[] {
+  const { class_copyIvarList, free, ivar_getName, ivar_getOffset, ivar_getTypeEncoding } = ObjC.api;
+  const count = Memory.alloc(4);
+  const list: NativePointer = class_copyIvarList(objcClass, count);
+  if (list.isNull()) return [];
+  try {
+    return Array.from({ length: count.readU32() }, (_, i) => {
+      const field = list.add(i * Process.pointerSize).readPointer();
+      return { name: textAt(ivar_getName(field)), encoding: textAt(ivar_getTypeEncoding(field)), offset: ivar_getOffset(field).toInt32() };
+    });
+  } finally {
+    free(list);
+  }
+}
+
+// Those of the class, then those of its superclasses. A root class, e.g. NSObject, only has the pointer to the class.
+export function fieldsOfClass(objcClass: NativePointer): ObjcField[] {
+  const fields: ObjcField[] = [];
+  const superclassOf = (current: NativePointer): NativePointer => ObjC.api.class_getSuperclass(current);
+  for (let current = objcClass; !superclassOf(current).isNull(); current = superclassOf(current)) {
+    for (const field of ownFieldsOf(current)) if (!fields.some(({ name }) => name === field.name)) fields.push(field);
+  }
+  return fields;
+}

@@ -185,6 +185,6 @@ export const javaReader: ValueReader<any> = {
     return Object.fromEntries(Object.entries(constants).map(([name, value]) => [name, valueOf(value)]));
   },
   isSliceable: isArray,
-  objectLimits: { fields: 50, levels: 2 },
+  objectLimits: () => ({ fields: 50, levels: 2 }),
   freeingReferences: inLocalFrame,
 };

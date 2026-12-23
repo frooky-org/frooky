@@ -6,6 +6,7 @@ How frooky shows the parameters and return values of [Objective-C methods](./obj
 
 - [What frooky Shows](#what-frooky-shows)
 - [Objects](#objects)
+  - [Fields of an Object](#fields-of-an-object)
 - [Decoders for Objects](#decoders-for-objects)
 - [Own Classes](#own-classes)
 - [Structs](#structs)
@@ -34,20 +35,36 @@ The type of a value is the one declared in `params`, else the one from the metho
 
 The declared type of an object says little (`id`, or `NSArray *` for any array), so frooky decodes an object by its class:
 
-| Class                              | Shown as                                                                                                                               |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `NSString`                         | The string, up to `maxLength` characters                                                                                               |
-| `NSData`                           | Printable UTF-8 text, else hex ([`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)), up to `maxLength` bytes |
-| `NSNumber`                         | A number, or `true`/`false` for a boolean; an integer beyond 2^53 as a decimal string                                                  |
-| `NSDecimalNumber`                  | Its decimal string, with every digit, e.g. `"3.141592653589793238462643383"`                                                           |
-| `NSArray`, `NSOrderedSet`, `NSSet` | A list of its elements, up to `maxItems` and `maxDepth` deep                                                                           |
-| `NSDictionary`                     | An object of its values, with the text of each key. The keys are names, which nothing in the hook file changes                         |
-| `NSURL`                            | Its absolute string, up to `maxLength` characters                                                                                      |
-| `NSNull`                           | `null`                                                                                                                                 |
-| Any other class                    | Its `-description`, up to `maxLength` characters                                                                                       |
+| Class                                            | Shown as                                                                                                                               |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `NSString`                                       | The string, up to `maxLength` characters                                                                                               |
+| `NSData`                                         | Printable UTF-8 text, else hex ([`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)), up to `maxLength` bytes |
+| `NSNumber`                                       | A number, or `true`/`false` for a boolean; an integer beyond 2^53 as a decimal string                                                  |
+| `NSDecimalNumber`                                | Its decimal string, with every digit, e.g. `"3.141592653589793238462643383"`                                                           |
+| `NSArray`, `NSOrderedSet`, `NSSet`               | A list of its elements, up to `maxItems` and `maxDepth` deep                                                                           |
+| `NSDictionary`                                   | An object of its values, with the text of each key. The keys are names, which nothing in the hook file changes                         |
+| `NSURL`                                          | Its absolute string, up to `maxLength` characters                                                                                      |
+| `NSNull`                                         | `null`                                                                                                                                 |
+| Any other class with a `-description` of its own | This text, up to `maxLength` characters                                                                                                |
+| Any other class                                  | Its [fields](#fields-of-an-object)                                                                                                     |
 
 - A subclass is decoded like its public class, e.g. `__NSCFString` like `NSString`, and `type` names the public class.
 - A value declared as `id` or `instancetype` keeps its class: `{ "type": "NSString", "value": "abc" }` inside the value, as for a Java `Object`.
+
+### Fields of an Object
+
+An object whose class has no `-description` of its own is shown by its fields, as in Java:
+
+```json
+{ "type": "Session *", "name": "session", "value": { "_token": "eyJhbGciOiJIUzI1NiJ9", "_userId": "42", "_user": { "_name": "alice" } } }
+```
+
+- **The names are those of the instance variables.** The one of a `@property` starts with a `_`. Those of the superclasses are shown too.
+- **Reading a field runs no code.** The objects in the fields are shown like any other, so one of them can have a `-description`.
+- **An object in an object in an object** is only shown by its class and a number that identifies it, e.g. `Session@1dfddb1`, as is one with more than 50 fields or none that frooky can read.
+- **frooky leaves out** unions, bit fields, C++ classes, and the fields of a class written in Swift, of which Objective-C doesn't know the type. [Swift hooks](./decoders-swift.md) can show those.
+
+[`decoder: { fields: [...] }`](./decoders.md#fields-choose-the-fields-to-show) shows the fields that you name, also of an object with a `-description`. `decoder: string` shows the `-description` of every object.
 
 ## Decoders for Objects
 
@@ -58,6 +75,7 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 | `base64`              | An `NSString` or an `NSData`, and any other object by its `-description`                           |
 | `sha256`              | An `NSData` or an `NSString`                                                                       |
 | `constant`, `bitmask` | An `NSNumber`                                                                                      |
+| `fields`              | Any object with [fields](#fields-of-an-object) that frooky can read                                |
 | `elements`            | A collection. It is shown by its elements without a decoder too                                    |
 | `hashCode`            | Any object with an address of its own: its class, with the `hashCode` of the events about it       |
 

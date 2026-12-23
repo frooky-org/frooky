@@ -6,8 +6,11 @@ import type { TypeShape } from "../../shared/native/nativeTypes";
 import { CTypes } from "../../shared/native/nativeTypes";
 import { CORE_FOUNDATION_TYPE, coreFoundation } from "../native/decoders/coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
-import { objcObjects } from "./decoders/objcObjects";
+import { cached } from "../../shared/utils";
+import type { FieldLayout } from "../../shared/native/nativeStructs";
+import { fieldsOfType, objcObjects } from "./decoders/objcObjects";
 import type { StructLayout, ValueLayout } from "./objcTypeEncoding";
+import { layoutFromEncoding } from "./objcTypeEncoding";
 
 export type ObjcValueKind =
   | { kind: "object" | "objectPointer" | "class" | "selector" | "block" | "unsupported" }
@@ -111,6 +114,22 @@ export class ObjcTypes extends CTypes {
         return shape.kind === "struct" ? shape : (this.encodedStructs.get(type) ?? shape);
       }
     }
+  }
+
+  // Without a union, a bit field, a C++ class and what only Swift knows the type of.
+  override readonly fieldsOfObject = cached((type) =>
+    fieldsOfType(type).flatMap(({ name, encoding, offset }): FieldLayout[] => {
+      const fieldType = this.typeOfField(encoding);
+      return fieldType === undefined ? [] : [{ name, type: fieldType, offset, settings: {} }];
+    }),
+  );
+
+  private typeOfField(encoding: string): string | undefined {
+    const [, coreFoundationName] = /^\^\{__((?:CF|Sec)\w+)=.*\}$/.exec(encoding) ?? [];
+    if (coreFoundationName !== undefined) return `${coreFoundationName}Ref`;
+    // In a struct, the encoding can have qualifiers.
+    const layout = layoutFromEncoding(`{field=${encoding}}`);
+    return layout?.kind === "struct" ? this.typeOf(layout.fields[0].layout) : undefined;
   }
 
   private addStruct(type: string, { size, fields }: StructLayout): void {

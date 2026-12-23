@@ -359,7 +359,7 @@ These decoders can be selected with `decoder`, on a parameter, a return value (s
 | [`sha256`](#sha256-show-a-checksum-of-bytes)                          |  ✅  |     ✅     |     ✅     |       ✅        | A checksum in place of the bytes                                     |
 | [`constant`](#constant-and-bitmask-decode-named-constants)            |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the name of its constant                               |
 | [`bitmask`](#constant-and-bitmask-decode-named-constants)             |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set          |
-| [`fields`](#fields-choose-the-fields-to-show)                         |  ✅  | ✅ structs | ✅ structs |       ✅        | The fields of an object or a struct that you name                    |
+| [`fields`](#fields-choose-the-fields-to-show)                         |  ✅  | ✅ structs |     ✅     |       ✅        | The fields of an object or a struct that you name                    |
 | [`elements`](#elements-show-each-element)                             |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                            |
 | [`hashCode`](#hashcode-follow-an-object)                              |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it   |
 | [`getters`](./decoders-java.md#getters)                               |  ✅  |     ❌     |     ❌     |       ❌        | What methods of an object return, e.g. `getName()` and `isAdmin()`   |
@@ -457,7 +457,7 @@ This decodes `bytes` as `"8d038d384e5cd7101da9bba52fa14464634bbe28f52f2b018ea03d
 
 ### `fields`: Choose the Fields to Show
 
-Shows the fields of a Java object, a C struct or a Swift value that you name, in this order. It fits a value with many fields, or one that frooky shows in another way:
+Shows the fields of a Java or Objective-C object, a C struct or a Swift value that you name, in this order. It fits a value with many fields, or one that frooky shows in another way:
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -483,6 +483,7 @@ hooks:
 - **A field that is named twice** is shown once, as the first one says: `[[key, { decoder: hex }], "*"]` shows all fields, and `key` as hex.
 - **A field that doesn't exist** is left out with a warning, which lists the fields of the value. So a wrong name tells you the right ones.
 - **Java:** also private and inherited fields. Reading a field runs no code. `fields` can be combined with [`getters`](./decoders-java.md#getters).
+- **Objective-C:** the [instance variables](./decoders-objc.md#fields-of-an-object) of an object, e.g. `_token`, also those of its superclasses.
 - **Native and Objective-C:** the fields of a [struct](./decoders-native.md#structs) of `types` or of one that frooky knows, and of a struct that an Objective-C method gets by value.
 - **Swift:** the stored fields of a struct or a class, also of an instance that is shown as its address without a decoder.
 

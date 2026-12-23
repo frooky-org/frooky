@@ -108,6 +108,120 @@ describe("ObjcDecoderResolver", () => {
     });
   });
 
+  describe("objects without a description of their own", () => {
+    const call = (name: string, returnType: NativeFunctionReturnType, argTypes: NativeFunctionArgumentType[]) =>
+      new NativeFunction(Module.getGlobalExportByName(name), returnType, argTypes) as (...args: any[]) => any;
+
+    // As the compiler makes it from an @interface with these fields.
+    function classWithFields(name: string, superclass: ObjC.Object, fields: Record<string, string>): ObjC.Object {
+      const known = ObjC.classes[name];
+      if (known) return known;
+      const cls = call("objc_allocateClassPair", "pointer", ["pointer", "pointer", "size_t"])(superclass.handle, Memory.allocUtf8String(name), 0);
+      const addField = call("class_addIvar", "bool", ["pointer", "pointer", "size_t", "uint8", "pointer"]);
+      const sizeOf = Memory.alloc(16);
+      for (const [field, encoding] of Object.entries(fields)) {
+        call("NSGetSizeAndAlignment", "pointer", ["pointer", "pointer", "pointer"])(Memory.allocUtf8String(encoding || "q"), sizeOf, NULL);
+        addField(cls, Memory.allocUtf8String(field), sizeOf.readU64().toNumber(), 3, Memory.allocUtf8String(encoding));
+      }
+      call("objc_registerClassPair", "void", ["pointer"])(cls);
+      return new ObjC.Object(cls);
+    }
+
+    const offsetOf = (cls: ObjC.Object, field: string): number => {
+      const ivar = call("class_getInstanceVariable", "pointer", ["pointer", "pointer"])(cls.handle, Memory.allocUtf8String(field));
+      return ObjC.api.ivar_getOffset(ivar).toInt32();
+    };
+    const fieldOf = (object: ObjC.Object, field: string) => object.handle.add(offsetOf(object.$class, field));
+
+    const User = () => classWithFields("FrookyTestUser", ObjC.classes.NSObject, { _name: '@"NSString"', _next: '@"FrookyTestUser"' });
+    const Session = () =>
+      classWithFields("FrookyTestSession", ObjC.classes.NSObject, {
+        _token: '@"NSString"',
+        _userId: "q",
+        _isAdmin: "B",
+        _user: '@"FrookyTestUser"',
+        _delegate: '@"<NSCopying>"',
+        _any: "@",
+        _range: '{_NSRange="location"Q"length"Q}',
+        _point: '{Point3="x"i"y"i}',
+        _suite: "^{__CFString=}",
+        _swift: "",
+        _union: "(Value=iq)",
+      });
+
+    const keepAlive: ObjC.Object[] = [];
+    const retained = (object: ObjC.Object): ObjC.Object => {
+      keepAlive.push(object.retain());
+      return object;
+    };
+
+    function session(): ObjC.Object {
+      const object = Session().alloc().init();
+      const user = User().alloc().init();
+      fieldOf(user, "_name").writePointer(retained(nsString("alice")).handle);
+      fieldOf(object, "_token").writePointer(retained(nsString("eyJ")).handle);
+      fieldOf(object, "_userId").writeS64(42);
+      fieldOf(object, "_isAdmin").writeU8(1);
+      fieldOf(object, "_user").writePointer(user.handle);
+      fieldOf(object, "_any").writePointer(retained(nsNumber(7)).handle);
+      fieldOf(object, "_range").writeU64(1).add(8).writeU64(2);
+      fieldOf(object, "_point").writeS32(3).add(4).writeS32(4);
+      fieldOf(object, "_suite").writePointer(retained(nsString("suite")).handle);
+      return object;
+    }
+
+    it("are shown by their fields, also by those of the fields", () => {
+      expect(decode("FrookyTestSession *", session())).toEqual({
+        ...{ _token: "eyJ", _userId: "42", _isAdmin: true, _user: { _name: "alice", _next: null }, _delegate: null },
+        ...{ _any: { type: "NSNumber", value: 7 }, _range: { location: "1", length: "2" }, _point: { x: 3, y: 4 }, _suite: "suite" },
+      });
+      expect(decode("id", session())).toMatchObject({ type: "FrookyTestSession", value: { _token: "eyJ" } });
+    });
+
+    it("are shown by the fields that the hook file names, and by their description with decoder: string", () => {
+      const fields = { fields: [["_token", "token", { decoder: "hex" }], "_userId"] } as DecoderChoice;
+      const object = session();
+
+      expect(decode("FrookyTestSession *", object, { decoder: fields })).toEqual({ token: "0x65794a", _userId: "42" });
+      expect(decode("id", object, { types: { FrookyTestSession: { decoder: { fields: ["_userId"] } } } })).toMatchObject({
+        value: { _userId: "42" },
+      });
+      expect(decode("id", object, { decoder: "string" })).toMatch(/^<FrookyTestSession: 0x[0-9a-f]+>$/);
+      expect(decode("NSArray *", nsArray(object))).toMatchObject([{ type: "FrookyTestSession", value: { _userId: "42" } }]);
+    });
+
+    it("are shown by their class and hash code after two levels, or without fields", () => {
+      const [first, second, third] = [1, 2, 3].map(() => User().alloc().init());
+      fieldOf(first, "_next").writePointer(second.handle);
+      fieldOf(second, "_next").writePointer(third.handle);
+      const hash = addressHashCode(third.handle);
+
+      expect(decode("FrookyTestUser *", first)).toEqual({ _name: null, _next: { _name: null, _next: `FrookyTestUser@${hash}` } });
+      expect(decode("NSObject *", ObjC.classes.NSObject.alloc().init())).toMatch(/^NSObject@[0-9a-f]+$/);
+    });
+
+    it("show the address of a field whose object is no longer one", () => {
+      const object = User().alloc().init();
+      const noObject = Memory.alloc(16);
+      fieldOf(object, "_next").writePointer(noObject);
+
+      expect(decode("FrookyTestUser *", object)).toEqual({ _name: null, _next: noObject.toString() });
+    });
+
+    it("are shown by the description if a subclass has one", () => {
+      const name = "FrookyTestDescribedUser";
+      const Described =
+        ObjC.classes[name] ??
+        ObjC.registerClass({
+          name,
+          super: User(),
+          methods: { "- description": { retType: "object", argTypes: [], implementation: () => nsString("a user") as any } },
+        });
+
+      expect(decode("FrookyTestUser *", Described.alloc().init())).toBe("a user");
+    });
+  });
+
   describe("objects", () => {
     it("decodes an NSString as its text", () => {
       expect(decode("NSString *", nsString("Welcome OWASP MASCon"))).toBe("Welcome OWASP MASCon");
@@ -199,9 +313,8 @@ describe("ObjcDecoderResolver", () => {
     });
 
     it("decodes another object as its description", () => {
-      const object = ObjC.classes.NSObject.new();
-      expect(decode("NSObject *", object)).toBe(String(object));
-      object.release();
+      const notification = ObjC.classes.NSNotification.notificationWithName_object_(nsString("loggedIn"), NULL);
+      expect(decode("NSNotification *", notification)).toBe(notification.description().toString());
     });
 
     it("decodes nil as null", () => {

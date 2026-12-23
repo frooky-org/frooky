@@ -25,7 +25,7 @@ function fieldIn({ name, readAt }: StoredField, value: unknown): unknown {
 // An Objective-C object in a Swift hook is read as in an Objective-C hook.
 export class SwiftReader implements ValueReader<SwiftHookValue> {
   // Structs are data, and an instance of a class is shown by its address.
-  readonly objectLimits = { fields: Infinity, levels: Infinity };
+  readonly objectLimits = () => ({ fields: Infinity, levels: Infinity });
 
   // Only a decoder and `types` of the hook file need the class of an instance.
   constructor(private readonly readsClasses: boolean) {}

@@ -37,7 +37,7 @@ export interface Member<T> {
   onlyByFullName?: boolean;
   settings?: OwnSettings;
   slice?(object: T): DecoderArgValues;
-  read(object: T): T | null;
+  read(object: T): T | Placeholder | null;
 }
 
 // All that the shared decoders ask a language about its values.
@@ -66,6 +66,7 @@ export interface ValueReader<T> {
   namedConstants?(context: DecoderContext<T>, asBits: boolean): Record<string, number> | undefined;
   isSliceable(type: string): boolean;
   endsAtTerminator?(type: string, decoder: string | undefined): boolean;
-  objectLimits: { fields: number; levels: number };
+  // An object with more fields, or in more objects than `levels`, isn't shown by its fields without a decoder.
+  objectLimits(type: string): { fields: number; levels: number };
   freeingReferences?<R>(read: () => R): R;
 }

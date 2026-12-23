@@ -33,8 +33,6 @@ const isUnknown = (shape: TypeShape): boolean => shape.kind === "unknown" || (sh
 
 // A number is the bits of its register, and a struct or an array its address.
 export class NativeReader implements ValueReader<NativePointer> {
-  // A struct only has the fields that are declared, so `maxDepth` is enough.
-  readonly objectLimits = { fields: Infinity, levels: Infinity };
   private readonly layouts: StructLayouts;
   private readonly objects?: NativeObjects;
 
@@ -108,6 +106,12 @@ export class NativeReader implements ValueReader<NativePointer> {
 
   fields(type: string): Member<NativePointer>[] {
     const shape = this.types.shapeOf(type);
+    if (shape.kind === "object") {
+      return this.types.fieldsOfObject(type).map(({ name, type: fieldType, offset }) => {
+        const read = this.valueReader(fieldType);
+        return { name, type: fieldType, read: (object) => read(object.add(offset)) };
+      });
+    }
     if (shape.kind !== "struct") return [];
     const { fields } = this.layouts.layoutOf(shape.name, shape.definition);
     const countIn = (struct: NativePointer, name: string) => {
@@ -129,6 +133,11 @@ export class NativeReader implements ValueReader<NativePointer> {
         read: (struct) => read(struct.add(offset)),
       };
     });
+  }
+
+  // A struct only has the fields that are declared, so `maxDepth` is enough.
+  objectLimits(type: string): { fields: number; levels: number } {
+    return this.types.shapeOf(type).kind === "object" ? { fields: 50, levels: 2 } : { fields: Infinity, levels: Infinity };
   }
 
   private valuesOfFields(type: string): NativeView<"list"> {
@@ -206,13 +215,10 @@ export class NativeReader implements ValueReader<NativePointer> {
         visit(pointer, element);
       }
     };
-    const isObject = shape.kind === "object";
-    const pointee: Content<NativePointer>["pointee"] = (pointer, slice) => {
-      const value = readElement(partOf(pointer, slice).start);
-      return isObject && !value.isNull() && this.objects?.isObject?.(value, element) === false ? new Placeholder(addressText(value)) : value;
-    };
+    const readPointee = this.valueReader(element);
+    const pointee: Content<NativePointer>["pointee"] = (pointer, slice) => readPointee(partOf(pointer, slice).start);
     // Nobody wants to see the bytes of a pointer, so a decoder for bytes or text is used for what the pointers point to.
-    const isPointer = isObject || shape.kind === "pointer";
+    const isPointer = shape.kind === "object" || shape.kind === "pointer";
     return {
       shows: this.viewOfMemory(element, hasLength),
       reference: addressText,
@@ -228,6 +234,16 @@ export class NativeReader implements ValueReader<NativePointer> {
     if (kind === "pointer" || kind === "object") return (address) => address.readPointer();
     const size = this.layouts.sizeOf(type) ?? 4;
     return (address) => readBits(address, size);
+  }
+
+  // As memoryReader(), for memory that may not be initialized or that points to a freed object, of which only the address is shown.
+  private valueReader(type: string): (address: NativePointer) => NativePointer | Placeholder {
+    const read = this.memoryReader(type);
+    if (this.types.shapeOf(type).kind !== "object") return read;
+    return (address) => {
+      const value = read(address);
+      return !value.isNull() && this.objects?.isObject?.(value, type) === false ? new Placeholder(addressText(value)) : value;
+    };
   }
 
   // The number in a field of a struct, or the one that the field points to.

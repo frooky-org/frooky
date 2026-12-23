@@ -2,7 +2,7 @@ import ObjC from "frida-objc-bridge";
 
 // Cached per runtime class because Foundation class clusters expose private subclasses (e.g. __NSCFString).
 // `ancestors` are the class and its superclasses, the nearest first.
-export type ClassInfo = { className: string; publicName: string; ancestors: readonly string[] };
+export type ClassInfo = { handle: NativePointer; className: string; publicName: string; ancestors: readonly string[] };
 const infoByAddress = new Map<string, ClassInfo>();
 const infoByName = new Map<string, ClassInfo>();
 
@@ -56,7 +56,7 @@ export function classInfo(handle: NativePointer): ClassInfo | undefined {
     const ancestors: string[] = [];
     for (let cls: ObjC.Object | null = object.$class; cls !== null; cls = cls.$superClass) ancestors.push(cls.$className);
     const className = object.$className;
-    info = { className, publicName: ancestors.find((name) => !isPrivateClassName(name)) ?? className, ancestors };
+    info = { handle: object.$class.handle, className, publicName: ancestors.find((name) => !isPrivateClassName(name)) ?? className, ancestors };
     infoByAddress.set(key, info);
     infoByName.set(className, info);
   }

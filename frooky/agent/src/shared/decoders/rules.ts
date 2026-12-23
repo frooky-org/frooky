@@ -21,12 +21,17 @@ const RULES: Record<ViewName, Rule> = {
   fields: (context) => {
     const { type, content, settings } = context;
     const { reader } = context.lookup;
-    const levels = settings.objectLevelsLeft ?? reader.objectLimits.levels;
+    const limits = reader.objectLimits(type);
+    // A struct in an object isn't a level of its own.
+    const levels = limits.levels === Infinity ? Infinity : (settings.objectLevelsLeft ?? limits.levels);
     if (levels <= 0 && content.reference) return undefined;
     const count = reader.fields(type).length;
     // An object with many fields, e.g. a view, is one that the app works with, not data.
-    if (count === 0 || count > reader.objectLimits.fields) return undefined;
-    return membersDecoder({ ...context, owner: type, settings: { ...settings, objectLevelsLeft: levels - 1 } }, { fields: ["*"] });
+    if (count === 0 || count > limits.fields) return undefined;
+    return membersDecoder(
+      { ...context, owner: type, settings: { ...settings, ...(levels !== Infinity && { objectLevelsLeft: levels - 1 }) } },
+      { fields: ["*"] },
+    );
   },
   reference: ({ content }) => content.reference,
 };

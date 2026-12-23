@@ -94,7 +94,7 @@ const reader: ValueReader<any> = {
   defaultGetters: ["*"],
   runsAppCode: (type, declaredBy) => type === "Puppy" && declaredBy !== "Dog",
   isSliceable: (type) => type === "int[]",
-  objectLimits: { fields: 3, levels: 2 },
+  objectLimits: () => ({ fields: 3, levels: 2 }),
 };
 
 const shout: DecoderFactory = ({ content: { text }, settings: { maxLength } }) => text && ((value) => `${text(value, maxLength)!.toUpperCase()}!`);

@@ -3,7 +3,7 @@ import type { InputStructType, InputTypeDefinitions } from "../inputParsing/inpu
 import type { FridaFundamentalType } from "./decoders/nativeFridaType";
 import { basicType } from "./decoders/nativeFridaType";
 import type { NativeRegistry } from "./decoders/nativeRegistry";
-import type { KnownStruct } from "./nativeStructs";
+import type { FieldLayout, KnownStruct } from "./nativeStructs";
 
 export type TypeShape =
   | { kind: "value"; type: FridaFundamentalType }
@@ -84,6 +84,9 @@ export class CTypes {
     for (const types of [definitions, registry.types]) if (Object.hasOwn(types, name)) return types[name];
     return registry.enumType?.(name);
   }
+
+  // Of the class of an object at runtime.
+  readonly fieldsOfObject: (type: string) => FieldLayout[] = () => [];
 
   protected findShape(type: string): TypeShape {
     if (this.registry.objects?.isType(this.resolve(type))) return { kind: "object" };

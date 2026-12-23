@@ -300,15 +300,16 @@ The declared type of an object says little (`id`, or a class cluster's public cl
 | `NSDictionary`                     | an object of the entries, the keys by their `-description`, up to `maxItems` and `maxDepth`  |
 | `NSURL`                            | its `absoluteString`                                                                         |
 | `NSNull`                           | `null`                                                                                       |
-| anything else                      | its `-description`, at most `maxLength` characters                                           |
+| with a `-description` of its own   | this text, at most `maxLength` characters                                                    |
+| anything else                      | its fields, or its class and hash code                                                       |
 
 A value declared as `id` or `instancetype` keeps its class in the output, e.g. `{ type: "NSString", value: "abc" }`; a value declared with a class, e.g. `NSString *`, is just its value. A class object (as opposed to an instance) is output as `{ type: "Class", value: "<name>" }`.
 
-Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-description`, on the app's thread. They run without frooky's hooks (see [Capture an Event](./README.md#capture-an-event)). `-description` of the app's own classes is the app's code and can do anything. See [Decoders for Objective-C Hooks](../decoders-objc.md).
+Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-description`, on the app's thread. They run without frooky's hooks (see [Capture an Event](./README.md#capture-an-event)). A `-description` that the app wrote is the app's code. frooky calls it all the same, as by convention it only returns a text, like Java's `toString()`. The one of `NSObject` only has the class and the address, so `hasOwnDescription()` compares the method with it, and such an object is shown by its fields instead: `fieldsOfClass()` lists the instance variables with their type encodings and offsets, and they are read like those of a struct. A field can point to an object that is freed, so `isObject()` checks it first. See [Decoders for Objective-C Hooks](../decoders-objc.md).
 
 **Sources:**
 
-- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjects.ts) (the types of an object, and how it is read)
+- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/objcFields.ts)
 - [`objcContents.ts`](../../frooky/agent/src/ios/objc/decoders/objcContents.ts) (`CONTENTS`: one entry per class above, which also applies to its subclasses), [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/objcRegistry.ts)
 - [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`classInfo()`)
 
