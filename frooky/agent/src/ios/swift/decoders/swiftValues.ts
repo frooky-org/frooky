@@ -1,12 +1,15 @@
 import type { SwiftObject } from "frida-swift-bridge";
 import { dynamicTypeOf, MetadataKind, metadataOf } from "frida-swift-bridge/abi";
+import { truncateUtf8String, utf8EncodeLimited } from "../../../shared/bytes";
+import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { hasClass } from "../../objc/decoders/objcClassInfo";
-import { typeOfObject } from "../../objc/decoders/objcObjects";
-import { unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
+import { entryOfObject, typeOfObject } from "../../objc/decoders/objcObjects";
+import { unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
+import { unwrapOptionalTypeDeclaration } from "../swiftTypeNames";
 import { isSwiftBridgeObject } from "./swiftBridging";
 import { AnyValue, plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./swiftMemoryReaders";
 import { nameOfType } from "./swiftMetadata";
-import { isClassType, isObjcClassName } from "./swiftValueTypes";
+import { cachedByType, isClassType, isObjcClassName } from "./swiftValueTypes";
 
 // A value of Swift as a hook gets it: a number or a text of JavaScript, a class of swiftMemoryReaders.ts, the fields of a
 // struct, or an object of the bridge. An Objective-C object is a pointer.
@@ -61,3 +64,70 @@ export function openedValue(value: SwiftHookValue): SwiftHookValue {
   const read = plainReaderOf(metadataOf(value.$type));
   return read ? read(value.$handle) : value;
 }
+
+// How the values of a type are read, for its entry in swiftRegistry.ts.
+
+type Read<TName extends "list" | "map" | "text" | "bytes"> = NonNullable<TypeEntry<unknown>[TName]>;
+
+const textEntry = (textOf: (value: unknown) => string): TypeEntry<unknown> => ({
+  decoder: "string",
+  text: (value, limit) => truncateUtf8String(textOf(value), limit),
+  bytes: (value, limit) => utf8EncodeLimited(textOf(value), limit),
+});
+
+export const string = textEntry((value) => value as string);
+export const character = textEntry((value) => unwrapSwiftCharacter(value)!);
+export const dataBytes: Read<"bytes"> = (value, limit) => (value as SwiftData).bytes(limit);
+
+// Seconds between 1970 and 2001, where a Date starts.
+const REFERENCE_DATE = 978_307_200;
+
+export const isoTime: Read<"text"> = (value) => {
+  const seconds = typeof value === "number" ? value : (value as { _time: number })._time;
+  const date = new Date((seconds + REFERENCE_DATE) * 1000);
+  return Number.isNaN(date.getTime()) ? String(seconds) : date.toISOString();
+};
+
+const itself = (value: unknown) => value;
+
+// Of an element of a collection, whose readers only leave its Optional in it.
+const elementReader = cachedByType((type) =>
+  unwrapOptionalTypeDeclaration(type) === undefined ? itself : (value: unknown) => unwrapInterceptorValue(value, type),
+);
+
+export const elementsOfArray: Read<"list"> = (value, limit, visit) => {
+  const array = value as SwiftArray;
+  if (array.objcArray) return entryOfObject(array.objcArray).list!(array.objcArray, limit, visit);
+  const { elementType } = array;
+  const read = elementReader(elementType);
+  for (const element of array.elements(limit)) visit(read(element), elementType);
+  return array.count > limit;
+};
+
+export const elementsOfSet: Read<"list"> = (value, limit, visit) => {
+  const set = value as SwiftHashTable;
+  if (set.objcCollection) return entryOfObject(set.objcCollection).list!(set.objcCollection, limit, visit);
+  const { keyType } = set;
+  const read = elementReader(keyType);
+  for (const [element] of set.entries(limit)) visit(read(element), keyType);
+  return set.count > limit;
+};
+
+export const entriesOfDictionary: Read<"map"> = (value, limit, visit) => {
+  const dictionary = value as SwiftHashTable;
+  const { objcCollection, keyType, valueType } = dictionary;
+  if (objcCollection) return entryOfObject(objcCollection).map!(objcCollection, limit, visit);
+  const [readKey, read] = [keyType, valueType!].map(elementReader);
+  for (const [key, element] of dictionary.entries(limit)) visit(readKey(key), read(element), valueType, keyType);
+  return dictionary.count > limit;
+};
+
+// The address of a class instance or a raw pointer, or of the code of a closure.
+export function addressText(value: unknown): string {
+  if (value instanceof NativePointer) return value.toString();
+  if (isSwiftBridgeObject(value)) return value.$handle.toString();
+  const { function: code } = value as { function?: NativePointer };
+  return String(code ?? value);
+}
+
+export const REFERENCE: TypeEntry<unknown> = { decoder: "reference", reference: addressText };

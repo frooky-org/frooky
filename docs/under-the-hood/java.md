@@ -222,7 +222,7 @@ The method is matched by the exact class name and, for `forName`, by the paramet
 
 ## Decoders
 
-Java hooks share [the way to a decoder](./README.md#decoders) with all other hooks. This section is about what `javaReader` adds:
+Java hooks share [the way to a decoder](./README.md#decoders) with all other hooks. This section is about what `JavaDecoderResolver` adds:
 
 ```mermaid
 flowchart LR
@@ -232,7 +232,7 @@ flowchart LR
 ```
 
 - **Types of an object** (`typeNames()`): its class and its superclasses, then their interfaces, each before those that it extends, and `java.lang.Object`. The first one with an entry in `types` or in the [registry](./README.md#registries) (`JAVA_REGISTRY`) decides, e.g. `Intent` for a `LabeledIntent`.
-- **The rules for an object without an entry** (`viewOf()`), in this order: an enum by its name, a `Map` by its entries and an `Iterable` by its elements (`CONTENTS` in `javaContents.ts`), an object with a `toString()` of its own by this text, and any other by its fields.
+- **The rules for a type without an entry** (`ruleFor()` in `javaDecodingRules.ts`): a primitive by its value, an array by its elements, an object with a `toString()` of its own by this text, and any other by its fields. An enum, a `Map` and an `Iterable` have an entry in the registry, which applies to all their classes.
 - **Name of the class:** `RuntimeClassName` ([`jni.ts`](../../frooky/agent/src/android/java/jni.ts)) only looks it up if the object isn't of the class of the last one. Like the text of a `java.lang.String` and the identity hash code of an event, it calls JNI directly, as the Java bridge takes 3 to 10 times as long.
 - **Fields and methods** (`javaMembers.ts`) are read by the IDs that the bridge has of a class. Android hides private fields of its classes from the reflection of an app, but not from these.
 - **References:** JNI references to the values of an object are freed after they are read (`inLocalFrame()`), as a thread can only have a limited number of them.
@@ -260,8 +260,8 @@ These methods run without frooky's hooks (see [Capture an Event](./README.md#cap
 
 **Sources:**
 
-- [`javaReader.ts`](../../frooky/agent/src/android/java/decoders/javaReader.ts), [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/javaMembers.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/javaAppCode.ts)
-- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/javaRegistry.ts), [`javaContents.ts`](../../frooky/agent/src/android/java/decoders/javaContents.ts)
+- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/java/decoders/javaDecoderResolver.ts), [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/javaMembers.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/javaAppCode.ts)
+- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/javaRegistry.ts), [`javaDecodingRules.ts`](../../frooky/agent/src/android/java/decoders/javaDecodingRules.ts), [`javaValues.ts`](../../frooky/agent/src/android/java/decoders/javaValues.ts) (the functions of the entries)
 - [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`prepareHook()`)
 
 ## Capture
@@ -310,7 +310,7 @@ Besides the [shared caches](./README.md#caching):
 | Class loaders already searched                              | class loader                         | `JavaClassResolver`                  |
 | The hooks of an overload, its observers and barriers        | overload (`ArtMethod` handle)        | `JavaHookManager` (`HookedOverload`) |
 | `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `JavaHookManager.prepareFactory()`   |
-| Decoder of a Java object                                    | class, per parameter or return value | `DecoderLookup.decoderOf()`          |
+| Decoder of a Java object                                    | class, per parameter or return value | `BaseDecoderResolver.decoderOf()`    |
 | Name of the class of a decoder's last object                | decoder, with a JNI reference to it  | `RuntimeClassName`                   |
 | Superclasses, interfaces, fields and methods of a class     | class                                | `javaAppCode.ts`, `javaMembers.ts`   |
 | Whether the methods of a class can run code of the app      | class                                | `runsAppCode()`, `hasOwnText()`      |

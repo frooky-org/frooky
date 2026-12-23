@@ -2,8 +2,7 @@ import type { AgentContext } from "./agentContext";
 import type { Decoder } from "../decoders/baseDecoder";
 import type { Decodable, Direction, Param, RetType } from "../decoders/decodable";
 import type { DecodedValue } from "../decoders/decodedValue";
-import type { DecoderResolver } from "../decoders/decoderResolver";
-import { decodeWithItemBudget } from "../decoders/recursiveDecoder";
+import { decodeWithItemBudget } from "../decoders/expansionLimit";
 import type { DecoderSettings } from "../frookySettings";
 import type { CrashHookLookup } from "../crashReporter";
 import type { DecoderArgRole, DecoderArgValues } from "../decoders/decoderArgs";
@@ -64,10 +63,11 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   private callCount = 0;
 
   constructor(
-    private readonly decoderResolver: DecoderResolver<TValue>,
     protected readonly stackTrace: PlatformStackTrace,
     protected readonly frookyAgent: AgentContext,
   ) {}
+
+  protected abstract resolveDecoder(decodable: Decodable): Decoder<TValue>;
 
   // Returns one Resolution per declaration (index-aligned). Immediate results are uninstalled and registered by the
   // caller; deferred lookups may install synchronously on the loading/app thread before settling, and report matches
@@ -102,7 +102,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   protected resolveParamDecoders(params: Param[], returns?: RetType): ParamDecoder<TValue>[] {
     return params.map((param: Param, paramIndex: number) => {
       const { direction, ...paramDecodable } = param;
-      const decoder = this.decoderResolver.resolveDecoder(paramDecodable);
+      const decoder = this.resolveDecoder(paramDecodable);
       const paramDecoder: ParamDecoder<TValue> = {
         decoder,
         argIndex: paramIndex,
@@ -168,11 +168,11 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
 
   // Without the decoders that the value and `types` name, which can show the number as text.
   private countDecoder({ type, types, settings }: Decodable): Decoder<TValue> {
-    return this.decoderResolver.resolveDecoder({ type, types, settings: { ...settings, decoder: undefined } });
+    return this.resolveDecoder({ type, types, settings: { ...settings, decoder: undefined } });
   }
 
   protected resolveRetTypeDecoder(returns: RetType): Decoder<TValue> {
-    return this.decoderResolver.resolveDecoder(returns);
+    return this.resolveDecoder(returns);
   }
 
   // Throws for a function without a return value, of which the filter would never record a call.

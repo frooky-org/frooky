@@ -1,9 +1,9 @@
-import type { Content } from "../../../shared/decoders/valueReader";
-import { Placeholder } from "../../../shared/decoders/valueReader";
+import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
+import { Placeholder } from "../../../shared/decoders/decoderTypes";
 import { inLocalFrame, JavaField, JavaMethod, readJavaString, RuntimeClassName, visitElements, visitEntries } from "../jni";
 import { borrowAs, handleOf, useJavaClass } from "./javaValues";
 
-type Entries = NonNullable<Content<any>["map"]>;
+type Entries = NonNullable<TypeEntry<any>["map"]>;
 
 const NOT_UNPACKED = new Placeholder("[not unpacked yet]");
 const LAZY_VALUE = "android.os.Parcel$LazyValue";

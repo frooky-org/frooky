@@ -23,7 +23,8 @@ Make the smallest change that gives the output you want. Most classes and struct
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A class of an app or a library                                | Nothing in frooky: `types` in the hook file (`docs/decoders-java.md`, "Own Classes")                                                                 |
 | A class of Android or Java that frooky doesn't show well      | An entry in `javaRegistry.ts`, in the form of `types`, see [below](#an-entry-in-the-java-registry)                                                   |
-| A kind of Java value, e.g. everything that is a `Map`         | An entry in `CONTENTS` (`javaContents.ts`): the view that shows it (list, map, text or bytes) and the function that reads it                         |
+| A kind of Java value, e.g. everything that is a `Map`         | Its entry in `javaRegistry.ts`, with the function that gets the data (`javaValues.ts`): `{ decoder: "elements", map: mapEntries }`                   |
+| Every type without an entry, e.g. an array or a struct        | The rules of its language: `<language>DecodingRules.ts`                                                                                              |
 | A name of a basic C type                                      | An entry in `types` of `androidNativeRegistry.ts`, `iosNativeRegistry.ts` or both. Only if it has the same size and sign on every architecture there |
 | A struct of the C library                                     | An entry in `scripts/native_functions/structs.yaml`, then the two `generate_*_sdk_tables.py` scripts ("Rules" in `AGENTS.md`)                        |
 | Flags or constants of a system call                           | An entry in `scripts/native_functions/system_constants.yaml`, then the same scripts, and its name in `NATIVE_DECODERS` (`nativeDecoders.ts`)         |
@@ -34,7 +35,7 @@ Make the smallest change that gives the output you want. Most classes and struct
 ## The two rules
 
 1. **A built-in decoder never changes what the app does or the state of its objects.** It runs no code of the app except its `toString()` or `description`, unless a hook file chooses it. So read the source of every method that it calls, in the oldest and the newest version of Android that frooky supports: it must only return what the object holds, without I/O, a call of another process, a lazy initialization (`Cipher.getProvider()`), a mark (`Intent.getExtras()`) or a move of a position (`ByteBuffer.get()`, `Cursor.moveToNext()`). Otherwise read the field instead. Test that the object is the same after decoding.
-2. **What is only true for one language is in the code of this language.** The shared code (`src/shared/decoders/`) asks a `ValueReader` and knows no language. If it would need an `if` for a language, add a question to the reader.
+2. **What is only true for one language is in the code of this language.** The shared code (`src/shared/decoders/`) knows no language: each language extends `BaseDecoderResolver`. If the shared code would need an `if` for a language, add a method that the language overrides.
 
 ## An entry in the Java registry
 
@@ -43,22 +44,22 @@ Make the smallest change that gives the output you want. Most classes and struct
 - **Prefer `fields` to `call`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source. A `call` follows the rule in `frooky/agent/AGENTS.md`: only methods without side effects, checked in the source and named one by one.
 - **Name what matters** and give it a readable name (`["mExtras", "extras"]`), rather than to show all of a class with many members.
 - **`decoder: "fields"`** if its `toString()` leaves out what matters, changes the object or asks another process, `decoder: "string"` if frooky shows its fields but the text says it better, and `decoder: "hashCode"` for an object that an app works with and that holds no data, e.g. a `Looper`.
-- It also applies to subclasses and implementations. For a class of the app, only `fields` and `hashCode` apply, as they run no code of it (`withoutAppCode()` in `decoderLookup.ts`).
+- It also applies to subclasses and implementations. For a class of the app, only `fields` and `hashCode` apply, as they run no code of it (`withoutAppCode()` in `baseDecoderResolver.ts`).
 - A test checks that the class and its members exist on the device (`javaRegistry.test.ts`). Add a case with a real object and its exact output, and add the class to the table in `docs/decoders-java.md`.
 
 ## A decoder with code
 
-A `DecoderFactory` gets a `DecoderContext` (type, options, settings, the views of the value, the lookup) and returns the function that decodes a value, or `undefined` for a type that it doesn't fit. It runs once per type, the returned function on every call: look up classes, methods and constants in the factory or at module level.
+A `DecoderFactory` gets a `DecoderContext` (type, options, settings, the entry of the type, the resolver) and returns the function that decodes a value, or `undefined` for a type that it doesn't fit. It runs once per type, the returned function on every call: look up classes, methods and constants in the factory or at module level.
 
 It has a file of its own (`java<Name>Decoder.ts`, `native<Name>Decoder.ts`). An entry of `javaRegistry.ts` names it with its function, `decoder: { cursor }`. One that a hook file can name is in `decoders` of `javaRegistry.ts`, and for C in `NATIVE_DECODERS`.
 
-- **Use a view, not the type:** `content.bytes`, `content.text`, `content.number`. Then the decoder also works for the values of the other language, and frooky applies it to the elements of a list on its own.
-- **Decode values inside the value with the lookup:** `elementDecoder()`, `listDecoder()`, `mapDecoder()` (`elementsDecoder.ts`) or `lookup.decoderOf()`. They respect `types`, `maxItems` and `maxDepth`.
+- **Use the functions of the entry, not the type:** `entry.bytes`, `entry.text`, `entry.number`. Then the decoder also works for the values of the other language, and frooky applies it to the elements of a list on its own.
+- **Decode values inside the value with the resolver:** `elementDecoder()`, `listDecoder()`, `mapDecoder()` (`elementsDecoder.ts`) or `resolver.decoderOf()`. They respect `types`, `maxItems` and `maxDepth`.
 - **Limits:** `settings.maxLength` for text and bytes (`...` at the end), `settings.maxItems` for elements (`"[truncated at N]"`).
 - **Throw if a value can't be decoded.** frooky then logs one warning and uses the next decoder. Don't catch it to return a text such as "error".
 - **Java:** call methods with `JavaMethod` and read fields with `JavaField` (`jni.ts`), which take 1/3 to 1/10 of the time of the bridge. `borrowAs()` (`javaValues.ts`) gives a wrapper without the global reference that `Java.cast()` creates, whose deletion makes the threads of the app wait. Free the references to many values with `inLocalFrame()`.
 - **C:** read memory with the functions of `nativeMemory.ts`. An address that can't be read throws, which is fine.
-- **A `slice`** arrives as the second argument of the function. The views apply it; a decoder that doesn't take it sets `sliceRoles = []`.
+- **A `slice`** arrives as the second argument of the function. The functions of the entry apply it; a decoder that doesn't take it sets `sliceRoles = []`.
 
 `javaCursorDecoder.ts` and `nativeFdDecoder.ts` are examples.
 
@@ -69,9 +70,9 @@ It has a file of its own (`java<Name>Decoder.ts`, `native<Name>Decoder.ts`). An 
 Their tests need an iOS device or the Simulator (`device-testing` skill).
 
 - **A class or a type that the rules don't show well:** an entry in `objcRegistry.ts` (the name of the class, also for its subclasses) or `swiftRegistry.ts` (the name of the type with its module, without generic arguments), in the form of `types`, e.g. `NSDecimalNumber: { decoder: "string" }`. A Swift type that is a class in Objective-C too needs nothing: it is shown by the text of that class.
-- **A kind of value that has to be read in another way,** e.g. a new collection: an entry in `CONTENTS` of `objcContents.ts` or `swiftContents.ts`, with the views that it has (list, map, text, bytes or number). Read Objective-C objects with `objcMessages` (`objc/objcMessages.ts`), not with `new ObjC.Object()`, which takes ~100 us.
-- **A named decoder** (`decoder: hex`) is shared by all languages, see [above](#a-decoder-with-code). Give the value the view that the decoder needs. Its name is in `SharedDecoderName` (`frookySettings.ts`).
-- **Tests:** `objcDecoderResolver.test.ts`, `swiftContents.test.ts` and `swiftDecoderResolver.test.ts`. Add the row to `docs/decoders-objc.md` or `docs/decoders-swift.md`.
+- **A kind of value that has to be read in another way,** e.g. a new collection: an entry with the functions that get its data (`list`, `map`, `text`, `bytes` or `number`), which are in `objcValues.ts` or `swiftValues.ts`. Read Objective-C objects with `objcMessages` (`objc/objcMessages.ts`), not with `new ObjC.Object()`, which takes ~100 us.
+- **A named decoder** (`decoder: hex`) is shared by all languages, see [above](#a-decoder-with-code). Give the entry the function that the decoder needs. Its name is in `SharedDecoderName` (`frookySettings.ts`).
+- **Tests:** `objcDecoderResolver.test.ts`, `swiftDecodingRules.test.ts` and `swiftDecoderResolver.test.ts`. Add the row to `docs/decoders-objc.md` or `docs/decoders-swift.md`.
 
 ## Finish
 

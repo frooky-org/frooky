@@ -1,18 +1,19 @@
 import Java from "frida-java-bridge";
+import { MAX_DEPTH_MARKER } from "../../../shared/decoders/expansionLimit";
 import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
-import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderChoice, DecoderSettings } from "../../../shared/frookySettings";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 
 const decoderOf = (type: string, settings: Partial<DecoderSettings> = {}) =>
-  JavaDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } });
+  new JavaDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } }).resolveDecoder();
 
 const valueOf = (type: string, value: unknown, settings?: Partial<DecoderSettings>, slice?: DecoderArgValues): any =>
-  decoderOf(type, settings).decode(value as Java.Wrapper, slice).value;
+  decoderOf(type, settings).decode(value, slice).value;
 
 const javaBytes = (...bytes: number[]) => Java.array("byte", bytes) as unknown as Java.Wrapper;
 const javaString = (text: string): Java.Wrapper => Java.use("java.lang.String").$new(text);
+const array = (type: string, values: any[]) => Java.array(type, values);
 const typed = (type: string, value: unknown) => ({ type, value });
 const typedString = (value: string) => ({ type: "java.lang.String", value });
 
@@ -22,7 +23,78 @@ function javaList(...elements: unknown[]): Java.Wrapper {
   return list;
 }
 
-const array = (type: string, values: any[]) => Java.array(type, values);
+// Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
+function registerTestClass(spec: Java.ClassSpec): Java.Wrapper {
+  const { loader } = Java.classFactory;
+  Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+  const testClass = Java.registerClass(spec);
+  (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+  return testClass;
+}
+
+const integer = (value: number) => (Java.use("java.lang.Integer") as any).valueOf(value);
+
+describe("rules for objects of Android and Java", () => {
+  it("show the text of a class with a toString() of its own", () => {
+    const text = (value: Java.Wrapper) => valueOf("java.lang.Object", value).value;
+
+    expect(text(Java.use("java.io.File").$new("/data/x"))).toBe("/data/x");
+    expect(text(Java.use("android.util.Pair").$new(integer(1), Java.use("java.util.Locale").US.value))).toBe("Pair{1 en_US}");
+    expect(text(Java.use("java.net.URL").$new("https://example.org/a"))).toBe("https://example.org/a");
+    expect(text(Java.use("java.util.Locale").US.value)).toBe("en_US");
+    expect(text(Java.use("java.time.Duration").ofSeconds(int64(90)))).toBe("PT1M30S");
+    expect(text(Java.use("java.net.Socket").$new())).toBe("Socket[unconnected]");
+    expect(text(Java.use("java.net.InetSocketAddress").createUnresolved("example.org", 443))).toContain("example.org");
+    expect(text(Java.use("android.view.KeyEvent").$new(0, 29))).toContain("keyCode=KEYCODE_A");
+    expect(text(Java.use("android.content.ComponentName").$new("com.example", "com.example.Main"))).toBe(
+      "ComponentInfo{com.example/com.example.Main}",
+    );
+  });
+
+  it("show the fields of any other", () => {
+    const packet = valueOf("java.net.DatagramPacket", Java.use("java.net.DatagramPacket").$new(javaBytes(0x68, 0x69), 2));
+
+    expect(packet).toEqual({ buf: "hi", bufLength: 2, length: 2, offset: 0, port: -1 });
+  });
+
+  it("show the class and hash code of an object without fields, or with too many of them", () => {
+    const activityThread = Java.use("android.app.ActivityThread").currentActivityThread();
+    const object = Java.use("java.lang.Object").$new();
+    const hashCode = (Java.use("java.lang.System").identityHashCode(object) >>> 0).toString(16);
+
+    expect(valueOf("java.lang.Object", object)).toBe(`java.lang.Object@${hashCode}`);
+    expect(valueOf("android.app.ActivityThread", activityThread)).toMatch(/^android\.app\.ActivityThread@[0-9a-f]+$/);
+  });
+});
+
+describe("rules for objects of the app", () => {
+  let profileClass: Java.Wrapper | undefined;
+  function profile(name: string | null, friend: Java.Wrapper | null = null): Java.Wrapper {
+    profileClass ??= registerTestClass({
+      name: "frooky.test.Profile",
+      fields: { name: "java.lang.String", age: "int", admin: "boolean", friend: "java.lang.Object" },
+    });
+    const instance = profileClass.$new();
+    instance.name.value = name;
+    instance.age.value = 42;
+    instance.admin.value = true;
+    instance.friend.value = friend;
+    return instance;
+  }
+
+  it("show its fields in the order of their names", () => {
+    expect(JSON.stringify(valueOf("frooky.test.Profile", profile("alice")))).toBe('{"admin":true,"age":42,"name":"alice"}');
+  });
+
+  it("show the objects in it, but only two levels of them", () => {
+    const chain = profile("a", profile("b", profile("c")));
+
+    const decoded = valueOf("java.lang.Object", chain).value;
+
+    expect(decoded.friend.value.name).toBe("b");
+    expect(decoded.friend.value.friend.value).toMatch(/^frooky\.test\.Profile@[0-9a-f]+$/);
+  });
+});
 
 describe("Java primitives and strings", () => {
   it("shows a primitive as a JSON value, and a long as text to keep its 64 bits", () => {
@@ -127,46 +199,5 @@ describe("Java arrays", () => {
     for (const type of ["int", "java.lang.String", "java.util.List", "java.nio.ByteBuffer"]) expect([type, rolesOf(type)]).toEqual([type, []]);
     expect(rolesOf("[B", "hex")).toEqual(["length", "offset"]);
     expect(rolesOf("[B", "hashCode")).toEqual([]);
-  });
-});
-
-describe("the runtime class of a Java value", () => {
-  it("decides for each call how a value is shown", () => {
-    const decoder = decoderOf("java.lang.Object");
-    const valueNow = (value: unknown) => decoder.decode(value as Java.Wrapper).value;
-
-    expect(valueNow(javaString("text"))).toEqual(typedString("text"));
-    expect(valueNow(javaList("a"))).toEqual(typed("java.util.ArrayList", [typedString("a")]));
-    expect(valueNow(javaBytes(0x68, 0x69))).toEqual(typed("[B", "hi"));
-    expect(valueNow(null)).toBeNull();
-  });
-
-  it("is also used for arrays in a list and in a map", () => {
-    const strings = Java.use("java.lang.reflect.Array").newInstance.overload("java.lang.Class", "int");
-    const objects = strings.call(Java.use("java.lang.reflect.Array"), Java.use("java.lang.String").class, 1);
-    Java.use("java.lang.reflect.Array").set(objects, 0, javaString("a"));
-    const map = Java.use("java.util.HashMap").$new();
-    map.put("names", objects);
-    map.put("ids", Java.cast((array("int", [1, 2]) as any).$h, Java.use("java.lang.Object")));
-
-    expect(valueOf("java.util.HashMap", map)).toEqual({ names: typed("[Ljava.lang.String;", ["a"]), ids: typed("[I", [1, 2]) });
-    expect(valueOf("java.util.ArrayList", javaList(objects))).toEqual([typed("[Ljava.lang.String;", ["a"])]);
-  });
-
-  it("isn't mistaken for the class of the same name of another class loader", () => {
-    const packageName: string = Java.use("android.app.ActivityThread").currentPackageName();
-    const loader = Java.use("java.lang.ClassLoader").getSystemClassLoader();
-    const objects = [1, 2].map((value) => {
-      const factory = new (Java.ClassFactory as any)();
-      factory.loader = Java.use("dalvik.system.PathClassLoader").$new("", loader);
-      factory.cacheDir = `/data/data/${packageName}/cache`;
-      const object = factory.registerClass({ name: "frooky.test.SameName", fields: { value: "int" } }).$new();
-      object.value.value = value;
-      return object;
-    });
-    const decoder = decoderOf("java.lang.Object");
-
-    expect(decoder.decode(objects[0]).value).toEqual(typed("frooky.test.SameName", { value: 1 }));
-    expect(decoder.decode(objects[1]).value).toMatch(/^frooky\.test\.SameName@/);
   });
 });

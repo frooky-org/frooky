@@ -1,5 +1,5 @@
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
-import { nativeDecoderResolver } from "./decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "./decoders/nativeDecoderResolver";
 import type { KnownLibrary } from "./knownFunctions";
 import { describeKnownFunction, knownDeclaration } from "./knownFunctions";
 import { EMPTY_NATIVE_REGISTRY } from "./decoders/nativeRegistry";
@@ -75,9 +75,9 @@ describe("knownDeclaration", () => {
   });
 
   it("gives declarations every value of which has a decoder", () => {
-    const resolver = nativeDecoderResolver(EMPTY_NATIVE_REGISTRY);
     for (const { params, returns } of [known("libc.so", "read")!, known("libapp.so", "SSL_write")!]) {
-      for (const decodable of [...params!, returns!]) expect(() => resolver.resolveDecoder(decodable)).not.toThrow();
+      for (const decodable of [...params!, returns!])
+        expect(() => new NativeDecoderResolver(decodable, EMPTY_NATIVE_REGISTRY).resolveDecoder()).not.toThrow();
     }
   });
 });

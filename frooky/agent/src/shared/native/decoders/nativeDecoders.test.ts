@@ -12,7 +12,7 @@ import type { DecodedValue } from "../../decoders/decodedValue";
 import type { Decoder } from "../../decoders/baseDecoder";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../defaultValues";
 import { withTypes, usableTypes } from "../hookFileTypes";
-import { nativeDecoderResolver } from "./nativeDecoderResolver";
+import { NativeDecoderResolver } from "./nativeDecoderResolver";
 import type { SystemConstants } from "../../decoders/constantNames";
 
 const onAndroid = CURRENT_PLATFORM === "android";
@@ -41,7 +41,7 @@ type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?:
 function decoderOf(type: string, { name, types, registry = EMPTY_NATIVE_REGISTRY, ...settings }: TestSettings = {}): Decoder<NativePointer> {
   const declared = { type, name, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) };
   const { returns } = withTypes({ returns: declared }, registry, usableTypes(readTypes(types), registry));
-  return nativeDecoderResolver(registry).resolveDecoder(returns);
+  return new NativeDecoderResolver(returns, registry).resolveDecoder();
 }
 
 function decode(type: string, value: NativePointer, settings?: TestSettings): DecodedValue {

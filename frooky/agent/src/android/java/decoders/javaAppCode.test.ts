@@ -5,8 +5,8 @@ import { hasOwnText, runsAppCode, typeNames } from "./javaAppCode";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {
-  const decoder = JavaDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } });
-  return decoder.decode(value as Java.Wrapper).value;
+  const decoder = new JavaDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } }).resolveDecoder();
+  return decoder.decode(value).value;
 }
 
 const javaString = (text: string): Java.Wrapper => Java.use("java.lang.String").$new(text);

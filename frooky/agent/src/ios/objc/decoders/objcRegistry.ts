@@ -1,11 +1,36 @@
-import type { ValueSettings } from "../../../shared/decoders/decoderTypes";
+import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
+import {
+  absoluteString,
+  bitsOfNumber,
+  booleanOf,
+  dataBytes,
+  elementsByIndex,
+  elementsOfSet,
+  entries,
+  numberOf,
+  stringText,
+  utf8Bytes,
+} from "./objcValues";
 
-// The classes of Apple's frameworks for which the rules aren't good enough: a collection is shown by its elements, bytes,
-// text and numbers by their value, and any other object by its `-description` or its fields. An entry has the settings of `types` in a hook
-// file. It also applies to the subclasses, and the closest one wins.
-export const OBJC_REGISTRY: { types: Readonly<Record<string, ValueSettings>> } = {
+// The classes of Apple's frameworks that frooky knows. An object without an entry is shown by the rules in
+// objcDecodingRules.ts: by a `-description` of its own, or by its fields. An entry has the settings of `types` in a hook file,
+// and the functions that get the data for the decoder. It also applies to the subclasses, which are shown under its name, and
+// the closest one wins.
+export const OBJC_REGISTRY: { types: Readonly<Record<string, TypeEntry<NativePointer>>> } = {
   types: {
-    // A subclass of NSNumber, but its text keeps the digits that a double can't hold.
+    NSString: { decoder: "string", text: stringText, bytes: utf8Bytes },
+    // The decoder `string` shows its bytes, not its `-description`.
+    NSData: { decoder: "bytes", bytes: dataBytes, text: undefined },
+    NSNumber: { decoder: "number", number: numberOf, bits: bitsOfNumber },
+    // The class of YES and NO.
+    __NSCFBoolean: { decoder: "number", number: booleanOf },
+    // Its text keeps the digits that a double can't hold.
     NSDecimalNumber: { decoder: "string" },
+    NSURL: { decoder: "string", text: absoluteString },
+    NSNull: { decoder: "reference", reference: () => null },
+    NSArray: { decoder: "elements", list: elementsByIndex },
+    NSOrderedSet: { decoder: "elements", list: elementsByIndex },
+    NSSet: { decoder: "elements", list: elementsOfSet },
+    NSDictionary: { decoder: "elements", map: entries },
   },
 };

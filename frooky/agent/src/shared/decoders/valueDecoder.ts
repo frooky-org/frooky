@@ -1,15 +1,13 @@
 import type { ConstantValues } from "../frookySettings";
 import { Decoder } from "./baseDecoder";
-import type { Decodable } from "./decodable";
+import type { BaseDecoderResolver } from "./baseDecoderResolver";
 import type { DecodedValue } from "./decodedValue";
 import { ObjectId } from "./decodedValue";
 import type { DecoderArgRole, DecoderArgValues } from "./decoderArgs";
 import { DECODER_ARG_ROLES } from "./decoderArgs";
 import { constantsWithValues, decoderName } from "./decoderChoice";
-import { DecoderLookup } from "./decoderLookup";
 import { decoderFactory } from "./decoders";
-import type { Decode, OwnSettings, Registry } from "./decoderTypes";
-import type { ValueReader } from "./valueReader";
+import type { Decode, OwnSettings } from "./decoderTypes";
 
 // The decoder of a parameter or a return value.
 export class ValueDecoder<T> extends Decoder<T> {
@@ -19,26 +17,26 @@ export class ValueDecoder<T> extends Decoder<T> {
   override readonly filterConstants: ConstantValues | undefined;
   private readonly show: Decode<T>;
 
-  constructor(decodable: Decodable, reader: ValueReader<T>, registry: Registry) {
+  constructor(resolver: BaseDecoderResolver<T>) {
+    const { decodable } = resolver;
     super(decodable);
     const { type, author = "hookFile", settings } = decodable;
     const { ownLimits, decoder, slice, maxDepth, maxItems, maxLength, byteFormat } = settings;
     const own: OwnSettings = { [author]: { ...ownLimits, ...(decoder && { decoder }), ...(slice && { slice }) } };
-    const lookup = new DecoderLookup(decodable, reader, registry);
-    const hasRuntimeType = reader.runtimeType?.(type) !== undefined;
-    const chosen = hasRuntimeType ? decoder : lookup.sourcesOf(type, type, own).find((source) => source.settings.decoder)?.settings.decoder;
+    const hasRuntimeType = resolver.runtimeType(type) !== undefined;
+    const chosen = hasRuntimeType ? decoder : resolver.sourcesOf(type, type, own).find((source) => source.settings.decoder)?.settings.decoder;
     const name = decoderName(chosen);
 
     this.decoderName = name ?? (hasRuntimeType ? "by runtime type" : "by type");
-    const ownRoles = chosen === undefined ? undefined : decoderFactory(chosen, registry)?.sliceRoles;
-    this.sliceRoles = ownRoles ?? (reader.isSliceable(type) ? DECODER_ARG_ROLES : []);
-    this.isTerminatedText = reader.endsAtTerminator?.(type, name) ?? false;
+    const ownRoles = chosen === undefined ? undefined : decoderFactory(chosen, resolver.decoders)?.sliceRoles;
+    this.sliceRoles = ownRoles ?? (resolver.isSliceable(type) ? DECODER_ARG_ROLES : []);
+    this.isTerminatedText = resolver.endsAtTerminator(type, name);
     // The elements of a list are compared one by one.
-    const elementType = hasRuntimeType ? undefined : reader.content(type, settings).elementType;
+    const elementType = hasRuntimeType ? undefined : resolver.ruleFor(type, settings).elementType;
     this.filterConstants = constantsWithValues(
-      chosen ?? [type, elementType].map((name) => name && lookup.typeInHookFile(name)?.decoder).find(Boolean),
+      chosen ?? [type, elementType].map((name) => name && resolver.typeInHookFile(name)?.decoder).find(Boolean),
     );
-    this.show = lookup.decoderOf(type, own, { maxDepth, maxItems, maxLength, byteFormat });
+    this.show = resolver.decoderOf(type, own, { maxDepth, maxItems, maxLength, byteFormat });
   }
 
   decode(value: T, slice?: DecoderArgValues): DecodedValue {

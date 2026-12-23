@@ -3,11 +3,12 @@ import type { DecoderChoice } from "../frookySettings";
 import type { InputParamSettings } from "../inputParsing/inputSettings";
 import { normalizeValueSettings } from "../inputParsing/inputSettings";
 import { logger } from "../logger";
+import { BaseDecoderResolver } from "./baseDecoderResolver";
+import type { Decodable } from "./decodable";
 import { ObjectId } from "./decodedValue";
 import { sliceBounds } from "./decoderArgs";
-import type { Author, DecoderFactory, SettingsByType } from "./decoderTypes";
-import { ValueDecoder } from "./valueDecoder";
-import type { Content, Member, ValueReader } from "./valueReader";
+import { mapDecoder } from "./elementsDecoder";
+import type { Author, DecoderFactory, Member, SettingsByType, TypeEntry } from "./decoderTypes";
 
 // A small language: numbers, texts, lists and maps of any values, `int[]`, options, and objects of classes that extend each
 // other.
@@ -36,12 +37,17 @@ function typeOf(value: unknown): string {
   return Array.isArray(value) ? "list" : typeof value === "number" ? "int" : "text";
 }
 
-function contentOf(type: string): Content<any> {
-  if (type === "int") return { shows: "number", number: (value) => value, bits: (value) => uint64(value) };
-  if (type === "text") return { shows: "text", text: (value, limit) => value.slice(0, limit), reference: () => "a text" };
+const option: DecoderFactory = (context) => {
+  const entries = mapDecoder(context)!;
+  return (value) => context.entry.text!(value, Infinity) ?? entries(value);
+};
+
+function ruleFor(type: string): TypeEntry<any> {
+  if (type === "int") return { decoder: "number", number: (value) => value, bits: (value) => uint64(value) };
+  if (type === "text") return { decoder: "string", text: (value, limit) => value.slice(0, limit), reference: () => "a text" };
   if (type === "list" || type === "int[]") {
     return {
-      shows: "list",
+      decoder: "elements",
       elementType: type === "int[]" ? "int" : undefined,
       list: (value, limit, visit, slice) => {
         const { start, end } = sliceBounds(slice, value.length);
@@ -52,7 +58,7 @@ function contentOf(type: string): Content<any> {
   }
   if (type === "map") {
     return {
-      shows: "map",
+      decoder: "elements",
       map: (value, _limit, visit) => {
         for (const [key, element] of value) visit(key, element, undefined, key instanceof Option ? "option" : undefined);
         return false;
@@ -61,51 +67,80 @@ function contentOf(type: string): Content<any> {
   }
   if (type === "option") {
     return {
-      shows: ["text", "map"],
+      decoder: { option },
       text: ({ name, number }) => (number === undefined ? name : undefined),
       map: ({ name, number }, _limit, visit) => (number === undefined ? undefined : (visit(name, number, "int"), false)),
     };
   }
-  return { shows: "fields", reference: (value) => `a ${value.className}`, identity: (value) => new ObjectId(value.className, "0x1") };
+  return { decoder: "fields", reference: (value) => `a ${value.className}`, identity: (value) => new ObjectId(value.className, "0x1") };
 }
 
 const fieldsOf = (type: string): string[] => ({ Dog: ["name", "age", "owner"], Puppy: ["name", "age", "owner"], Broken: ["broken"] })[type] ?? [];
 
-const reader: ValueReader<any> = {
-  isNull: (value) => value === null || value === undefined,
-  runtimeType: (declared) => (declared !== undefined && PRIMITIVES.includes(declared) ? undefined : typeOf),
-  typeNames: (type) => {
+const shout: DecoderFactory = ({ entry: { text }, settings: { maxLength } }) => text && ((value) => `${text(value, maxLength)!.toUpperCase()}!`);
+const failing: DecoderFactory = () => () => {
+  throw new Error("it always fails");
+};
+
+class TestDecoderResolver extends BaseDecoderResolver<any> {
+  override readonly decoders = { shout, failing };
+
+  constructor(
+    decodable: Decodable,
+    private readonly known: SettingsByType = {},
+  ) {
+    super(decodable);
+  }
+
+  protected copyWith(decodable: Decodable): TestDecoderResolver {
+    return new TestDecoderResolver(decodable, this.known);
+  }
+  isNull(value: any): boolean {
+    return value === null || value === undefined;
+  }
+  runtimeType(declared: string | undefined): ((value: any) => string) | undefined {
+    return declared !== undefined && PRIMITIVES.includes(declared) ? undefined : typeOf;
+  }
+  typeNames(type: string): string[] {
     const names = [type];
     for (let name = SUPERCLASSES[type]; name; name = SUPERCLASSES[name]) names.push(name);
     return names;
-  },
-  content: contentOf,
-  fields: (type) =>
-    fieldsOf(type).map((name): Member<any> => ({
+  }
+  settingsOf(type: string): TypeEntry<any> | undefined {
+    return this.known[type];
+  }
+  ruleFor(type: string): TypeEntry<any> {
+    return ruleFor(type);
+  }
+  fields(type: string): Member<any>[] {
+    return fieldsOf(type).map((name) => ({
       name,
       type: name === "age" ? "int" : "any",
       read: ({ fields }) => {
         if (name === "broken") throw new Error("it can't be read");
         return fields[name];
       },
-    })),
-  methods: (type) =>
-    ["Animal", "Puppy"].includes(type) ? [{ name: "speak", type: "text", label: "voice", read: ({ fields }) => fields.voice }] : [],
-  runsAppCode: (type, declaredBy) => type === "Puppy" && declaredBy !== "Dog",
-  isSliceable: (type) => type === "int[]",
-  objectLimits: () => ({ fields: 3, levels: 2 }),
-};
-
-const shout: DecoderFactory = ({ content: { text }, settings: { maxLength } }) => text && ((value) => `${text(value, maxLength)!.toUpperCase()}!`);
-const failing: DecoderFactory = () => () => {
-  throw new Error("it always fails");
-};
+    }));
+  }
+  override methods(type: string): Member<any>[] {
+    return ["Animal", "Puppy"].includes(type) ? [{ name: "speak", type: "text", label: "voice", read: ({ fields }) => fields.voice }] : [];
+  }
+  override runsAppCode(type: string, declaredBy: string): boolean {
+    return type === "Puppy" && declaredBy !== "Dog";
+  }
+  override isSliceable(type: string): boolean {
+    return type === "int[]";
+  }
+  override objectLimits(): { fields: number; levels: number } {
+    return { fields: 3, levels: 2 };
+  }
+}
 
 type Settings = InputParamSettings<DecoderChoice> & { name?: string; author?: Author; types?: SettingsByType; known?: SettingsByType };
 
 function decoderOf(type: string, { name, author, types, known = {}, ...settings }: Settings = {}) {
   const decodable = { type, name, author, settingsByType: types, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) };
-  return new ValueDecoder<any>(decodable, reader, { settingsOf: (type) => known[type], decoders: { shout, failing } });
+  return new TestDecoderResolver(decodable, known).resolveDecoder();
 }
 
 const valueOf = (type: string, value: unknown, settings?: Settings) => decoderOf(type, settings).decode(value).value;
@@ -260,9 +295,16 @@ describe("the decoder of a value", () => {
 
     it("is logged with the name that the hook file has for the type", () => {
       spies.push(spyOn(logger, "isEnabled").mockReturnValue(true));
-      const starred: ValueReader<any> = { ...reader, typeNames: (type) => [`${type} *`], nameInHookFile: (type) => type.replace(" *", "") };
+      class StarredDecoderResolver extends TestDecoderResolver {
+        override typeNames(type: string): string[] {
+          return [`${type} *`];
+        }
+        override nameInHookFile(type: string): string {
+          return type.replace(" *", "");
+        }
+      }
       const decodable = { type: "Cat", settingsByType: { Cat: { decoder: "hashCode" } }, settings: DEFAULT_BASE_DECODER_SETTINGS } as const;
-      new ValueDecoder<any>(decodable, starred, { settingsOf: () => undefined, decoders: {} }).decode(new Thing("Cat", {}));
+      new StarredDecoderResolver(decodable).resolveDecoder().decode(new Thing("Cat", {}));
       expect(messages).toEqual(["info: Decoder for Cat: hashCode ('types' of the hook file: Cat)"]);
     });
 
@@ -338,8 +380,8 @@ describe("the decoder of a value", () => {
     });
   });
 
-  describe("of a type with several views", () => {
-    it("is the first view that a value has", () => {
+  describe("of a type with its own decoder", () => {
+    it("shows each value in the way that it needs", () => {
       expect(valueOf("option", new Option("none"))).toBe("none");
       expect(valueOf("option", new Option("some", 10))).toEqual({ some: 10 });
     });

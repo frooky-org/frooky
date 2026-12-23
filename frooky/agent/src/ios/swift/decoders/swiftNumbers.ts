@@ -1,4 +1,4 @@
-import type { Content } from "../../../shared/decoders/valueReader";
+import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import type { ImportedCKind } from "../../native/decoders/importedCTypes";
 import { importedCKindOf } from "../../native/decoders/importedCTypes";
 
@@ -56,14 +56,14 @@ function bitsOfFloat(value: number, size: number): UInt64 {
 const floatOf = (value: unknown): number => (typeof value === "number" ? value : (value as { native: number }).native);
 
 // Undefined for a type that is no number. A 64-bit integer is shown as text, as a number in JSON can't hold all of them.
-export function numberContent(type: string): Content<unknown> | undefined {
+export function numberEntry(type: string): TypeEntry<unknown> | undefined {
   const cKind = importedCKindOf(type);
-  if (cKind) return cKind === "object" ? undefined : numberContent(C_TYPES[cKind]);
-  if (type === "Swift.Bool") return { shows: "number", number: (value) => value, text: asText, bits: (value) => uint64(Number(value)) };
-  if (type === "Swift.Int128" || type === "Swift.UInt128") return { shows: "number", number: asText, text: asText };
+  if (cKind) return cKind === "object" ? undefined : numberEntry(C_TYPES[cKind]);
+  if (type === "Swift.Bool") return { decoder: "number", number: (value) => value, text: asText, bits: (value) => uint64(Number(value)) };
+  if (type === "Swift.Int128" || type === "Swift.UInt128") return { decoder: "number", number: asText, text: asText };
   const size = INTEGER_SIZES[type];
-  if (size) return { shows: "number", number: size === 8 ? asText : (value) => value, text: asText, bits: (value) => bitsOfInteger(value, size) };
+  if (size) return { decoder: "number", number: size === 8 ? asText : (value) => value, text: asText, bits: (value) => bitsOfInteger(value, size) };
   const floatSize = FLOAT_SIZES[type];
   if (!floatSize) return undefined;
-  return { shows: "number", number: floatOf, text: (value) => asText(floatOf(value)), bits: (value) => bitsOfFloat(floatOf(value), floatSize) };
+  return { decoder: "number", number: floatOf, text: (value) => asText(floatOf(value)), bits: (value) => bitsOfFloat(floatOf(value), floatSize) };
 }

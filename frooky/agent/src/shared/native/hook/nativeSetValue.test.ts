@@ -457,7 +457,7 @@ describe("nativeSetValue()", () => {
     const created: SetValue[] = [];
     const objects: NativeObjects = {
       isType: (type) => type === "jstring",
-      contentOf: () => ({ shows: "reference" }),
+      ruleFor: () => ({ decoder: "reference" }),
       create: (_type, set) => () => ptr(created.push(set)),
     };
     const text = valueOf("jstring", "text", objects);

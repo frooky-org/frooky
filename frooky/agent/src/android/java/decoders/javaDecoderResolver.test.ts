@@ -1,4 +1,6 @@
 import Java from "frida-java-bridge";
+import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { normalizeValueSettings } from "../../../shared/inputParsing/inputSettings";
@@ -10,21 +12,23 @@ import { JavaDecoderResolver } from "./javaDecoderResolver";
 type TestSettings = Partial<DecoderSettings> & { name?: string; types?: InputTypes; declaringClass?: string };
 
 function decoderOf(type: string, { name, types, declaringClass, ...settings }: TestSettings = {}) {
-  return JavaDecoderResolver.resolveDecoder({
+  return new JavaDecoderResolver({
     type,
     name,
     declaringClass,
     settingsByType: types && readTypes(types).settings,
     settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS),
-  });
+  }).resolveDecoder();
 }
 
-const decode = (type: string, value: unknown, settings?: TestSettings) => decoderOf(type, settings).decode(value as Java.Wrapper);
-const valueOf = (type: string, value: unknown, settings?: TestSettings): any => decode(type, value, settings).value;
+const decode = (type: string, value: unknown, settings?: TestSettings, slice?: DecoderArgValues) => decoderOf(type, settings).decode(value, slice);
+const valueOf = (type: string, value: unknown, settings?: TestSettings, slice?: DecoderArgValues): any => decode(type, value, settings, slice).value;
 
 const javaBytes = (...bytes: number[]) => Java.array("byte", bytes) as unknown as Java.Wrapper;
 const javaString = (text: string): Java.Wrapper => Java.use("java.lang.String").$new(text);
 const typed = (type: string, value: unknown) => ({ type, value });
+const typedString = (value: string) => ({ type: "java.lang.String", value });
+const array = (type: string, values: any[]) => Java.array(type, values);
 
 function javaList(...elements: unknown[]): Java.Wrapper {
   const list = Java.use("java.util.ArrayList").$new();
@@ -47,6 +51,47 @@ function recordedWarnings(): () => string[] {
   });
   return () => warnSpy.mock.calls.map(([message]) => String(message));
 }
+
+describe("the runtime class of a Java value", () => {
+  it("decides for each call how a value is shown", () => {
+    const decoder = decoderOf("java.lang.Object");
+    const valueNow = (value: unknown) => decoder.decode(value).value;
+
+    expect(valueNow(javaString("text"))).toEqual(typedString("text"));
+    expect(valueNow(javaList("a"))).toEqual(typed("java.util.ArrayList", [typedString("a")]));
+    expect(valueNow(javaBytes(0x68, 0x69))).toEqual(typed("[B", "hi"));
+    expect(valueNow(null)).toBeNull();
+  });
+
+  it("is also used for arrays in a list and in a map", () => {
+    const strings = Java.use("java.lang.reflect.Array").newInstance.overload("java.lang.Class", "int");
+    const objects = strings.call(Java.use("java.lang.reflect.Array"), Java.use("java.lang.String").class, 1);
+    Java.use("java.lang.reflect.Array").set(objects, 0, javaString("a"));
+    const map = Java.use("java.util.HashMap").$new();
+    map.put("names", objects);
+    map.put("ids", Java.cast((array("int", [1, 2]) as any).$h, Java.use("java.lang.Object")));
+
+    expect(valueOf("java.util.HashMap", map)).toEqual({ names: typed("[Ljava.lang.String;", ["a"]), ids: typed("[I", [1, 2]) });
+    expect(valueOf("java.util.ArrayList", javaList(objects))).toEqual([typed("[Ljava.lang.String;", ["a"])]);
+  });
+
+  it("isn't mistaken for the class of the same name of another class loader", () => {
+    const packageName: string = Java.use("android.app.ActivityThread").currentPackageName();
+    const loader = Java.use("java.lang.ClassLoader").getSystemClassLoader();
+    const objects = [1, 2].map((value) => {
+      const factory = new (Java.ClassFactory as any)();
+      factory.loader = Java.use("dalvik.system.PathClassLoader").$new("", loader);
+      factory.cacheDir = `/data/data/${packageName}/cache`;
+      const object = factory.registerClass({ name: "frooky.test.SameName", fields: { value: "int" } }).$new();
+      object.value.value = value;
+      return object;
+    });
+    const decoder = decoderOf("java.lang.Object");
+
+    expect(decoder.decode(objects[0]).value).toEqual(typed("frooky.test.SameName", { value: 1 }));
+    expect(decoder.decode(objects[1]).value).toMatch(/^frooky\.test\.SameName@/);
+  });
+});
 
 describe("the named decoders on Java values", () => {
   const warnings = recordedWarnings();
@@ -186,7 +231,7 @@ describe("a decoder that doesn't fit a Java value", () => {
 
   it("passes a value that it can't read on to the next one, with a warning for the first of them", () => {
     const decoder = decoderOf("java.lang.String", { decoder: "base64", name: "token" });
-    const valueNow = (value: string) => decoder.decode(value as unknown as Java.Wrapper).value;
+    const valueNow = (value: string) => decoder.decode(value).value;
 
     expect(valueNow("not base64!")).toBe("not base64!");
     expect(valueNow("neither!")).toBe("neither!");

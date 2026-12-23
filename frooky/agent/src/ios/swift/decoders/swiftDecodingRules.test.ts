@@ -14,7 +14,7 @@ import {
   resolveTypeByMangledName,
   ValueInstance,
 } from "frida-swift-bridge/abi";
-import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
+import { MAX_DEPTH_MARKER } from "../../../shared/decoders/expansionLimit";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/importedCTypes";
@@ -50,7 +50,7 @@ function hookValueAt(metadata: Metadata, address: NativePointer): unknown {
 }
 
 const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
-  SwiftDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } });
+  new SwiftDecoderResolver({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } }).resolveDecoder();
 
 // Decodes a value that JavaScript writes. `metadata` is its type where `type` isn't the full name of one, e.g. for `Int?`.
 function decode(type: string, value: SwiftValue, settings: Partial<DecoderSettings> = {}, metadata: string | Metadata = type): unknown {
@@ -121,7 +121,7 @@ const anyOf = (type: Metadata, write: (address: NativePointer) => void) => (addr
 const decodeAppValue = (type: string, name: keyof typeof APP_VALUES, settings?: Partial<DecoderSettings>): unknown =>
   withAppValue(name, (hookValue) => decoderFor(type, settings).decode(hookValue).value);
 
-describe("swiftContents", () => {
+describe("ruleFor()", () => {
   describe("standard library values", () => {
     it("decodes integers, 64-bit ones as decimal strings, a Bool, a Double and a Float", () => {
       expect([
@@ -337,7 +337,7 @@ describe("swiftContents", () => {
     it("applies types of the hook file to the class of an object behind AnyObject and Any", () => {
       const settingsByType = { NSString: { decoder: "hex" }, MastgBox: { decoder: "hashCode" } };
       const decodeOf = (type: string, value: unknown) =>
-        SwiftDecoderResolver.resolveDecoder({ type, settings: DEFAULT_DECODER_SETTINGS, settingsByType }).decode(value).value;
+        new SwiftDecoderResolver({ type, settings: DEFAULT_DECODER_SETTINGS, settingsByType }).resolveDecoder().decode(value).value;
       const anyObject = resolveTypeByMangledName({ address: Memory.allocUtf8String("yXl"), length: 3 })!;
       const any = resolveTypeByMangledName({ address: Memory.allocUtf8String("yp"), length: 2 })!;
       const nsString = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("hi"));

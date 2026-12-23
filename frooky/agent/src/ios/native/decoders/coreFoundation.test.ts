@@ -1,16 +1,14 @@
 import ObjC from "frida-objc-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderChoice } from "../../../shared/frookySettings";
-import { nativeDecoderResolver } from "../../../shared/native/decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "../../../shared/native/decoders/nativeDecoderResolver";
 import { logger } from "../../../shared/logger";
 import { addressHashCode } from "../../../shared/utils";
 import { coreFoundation } from "./coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "./iosNativeRegistry";
 
 const decodeWith = (type: string, value: NativePointer, decoder?: DecoderChoice) =>
-  nativeDecoderResolver(IOS_NATIVE_REGISTRY)
-    .resolveDecoder({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder } })
-    .decode(value);
+  new NativeDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder } }, IOS_NATIVE_REGISTRY).resolveDecoder().decode(value);
 const decode = (type: string, value: NativePointer) => decodeWith(type, value);
 
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
@@ -43,9 +41,12 @@ describe("values of Core Foundation", () => {
 
   it("applies an entry of the hook file for a type also to what a pointer to it points to", () => {
     const settingsByType = { CFStringRef: { decoder: "hex" } };
-    const decoder = nativeDecoderResolver(IOS_NATIVE_REGISTRY).resolveDecoder({
-      ...{ type: "CFStringRef *", settingsByType, settings: DEFAULT_BASE_DECODER_SETTINGS },
-    });
+    const decoder = new NativeDecoderResolver(
+      {
+        ...{ type: "CFStringRef *", settingsByType, settings: DEFAULT_BASE_DECODER_SETTINGS },
+      },
+      IOS_NATIVE_REGISTRY,
+    ).resolveDecoder();
     expect(decoder.decode(pointerTo(nsString("hi").handle)).value).toBe("0x6869");
     expect(decodeWith("CFStringRef *", pointerTo(nsString("hi").handle), "hex").value).toBe("0x6869");
   });

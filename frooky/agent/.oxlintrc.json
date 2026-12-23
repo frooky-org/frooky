@@ -80,7 +80,7 @@
             "patterns": [
               {
                 "group": ["**/android/**", "**/ios/**", "**/native/**"],
-                "message": "The shared decoders know no language: ask the ValueReader of the language, or add an entry to its registry."
+                "message": "The shared decoders know no language: add a method to BaseDecoderResolver that the language overrides, or an entry to its registry."
               }
             ]
           }

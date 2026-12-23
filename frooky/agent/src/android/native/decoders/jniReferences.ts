@@ -9,10 +9,10 @@ import { identityHashCode, isExceptionPending, RuntimeClassName } from "../../ja
 const address = (value: NativePointer): string => value.toString();
 
 // A reference differs from call to call, so its object is identified as in the events of Java hooks.
-function contentOf(): ReturnType<NativeObjects["contentOf"]> {
+function ruleFor(): ReturnType<NativeObjects["ruleFor"]> {
   const className = new RuntimeClassName();
   return {
-    shows: "reference",
+    decoder: "reference",
     reference: address,
     identity: (value) =>
       isExceptionPending() ? address(value) : new ObjectId(toJavaTypeName(className.of(value)), formatHashCode(identityHashCode(value))),
@@ -31,5 +31,5 @@ const create: NativeObjects["create"] = (type, set) => {
 };
 
 export function jniReferences(types: readonly string[]): NativeObjects {
-  return { isType: (type) => types.includes(type), contentOf, create };
+  return { isType: (type) => types.includes(type), ruleFor, create };
 }

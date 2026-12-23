@@ -4,9 +4,9 @@ import { handleOf, useJavaClass, wrapPrimitiveArray } from "./javaValues";
 
 const CERTIFICATE = "java.security.cert.Certificate";
 
-export const certificate: DecoderFactory = ({ type, lookup, settings }) => {
+export const certificate: DecoderFactory = ({ type, resolver, settings }) => {
   if (type !== "[B") return undefined;
-  const decode = lookup.decoderOf(CERTIFICATE, {}, settings);
+  const decode = resolver.decoderOf(CERTIFICATE, {}, settings);
   return (bytes) => {
     const factory = useJavaClass("java.security.cert.CertificateFactory").getInstance("X.509");
     const stream = useJavaClass("java.io.ByteArrayInputStream").$new(bytes instanceof NativePointer ? wrapPrimitiveArray(bytes, "[B") : bytes);

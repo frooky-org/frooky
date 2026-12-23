@@ -40,7 +40,7 @@ describe("CTypes", () => {
     registryWith({
       types: { CFIndex: "long", "struct tm": { fields: [["int", "tm_sec"]] }, "struct sockaddr": { decoder: "sockaddr" } },
       enumType: (name) => (name === "LAPolicy" ? "int64" : undefined),
-      objects: { isType: (type) => /^CF\w+Ref$/.test(type), contentOf: () => ({ shows: "reference" }) },
+      objects: { isType: (type) => /^CF\w+Ref$/.test(type), ruleFor: () => ({ decoder: "reference" }) },
     }),
     { GLenum: "unsigned int", Handle: "Id", Id: "void *", A: "B", B: "A", mat2: "float[2][2]", "struct point": { fields: [["int", "x"]] } },
   );

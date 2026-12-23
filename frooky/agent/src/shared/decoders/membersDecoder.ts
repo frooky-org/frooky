@@ -1,11 +1,10 @@
 import { logger } from "../logger";
 import { compileNamePattern } from "../namePattern";
 import type { TypedValue } from "./decodedValue";
-import type { Decode, DecoderContext, DecoderFactory, ValueSettings } from "./decoderTypes";
+import type { Decode, DecoderContext, DecoderFactory, Member, ValueSettings } from "./decoderTypes";
+import { Placeholder } from "./decoderTypes";
 import { innerLimits } from "./elementsDecoder";
-import { expansionLimit } from "./recursiveDecoder";
-import type { Member } from "./valueReader";
-import { Placeholder } from "./valueReader";
+import { expansionLimit } from "./expansionLimit";
 
 // `token`, `[token, name]`, `[token, { settings }]` or `[token, name, { settings }]`, like a parameter.
 export type MemberChoice = string | readonly [name: string, ...rest: (string | ValueSettings)[]];
@@ -34,24 +33,20 @@ function describeMissing(kind: string, name: string, members: Member<any>[]): st
   return `no ${what}${names.length > 0 ? `, only ${names.join(", ")}` : ""}`;
 }
 
-// Of an object whose fields nobody has chosen: most of the empty ones only say that the class has them.
-export const allSetFields = (context: DecoderContext<any>): Decode<any> => membersDecoder(context, { fields: ["*"] }, true);
-
 // The first choice that names a member wins, so `[[getIV, { settings }], "get*"]` gives one method other settings.
 export function membersDecoder(context: DecoderContext<any>, { fields = [], call = [] }: MembersOptions, withoutNull = false): Decode<any> {
-  const { type, author, owner, settings, lookup } = context;
-  const { reader } = lookup;
+  const { type, author, owner, settings, resolver } = context;
   const shown = new Map<string, { label: string; read: (object: unknown) => unknown }>();
   const missing: string[] = [];
 
-  const readerOf = (member: Member<any>, chosen: ValueSettings | undefined) => {
+  const readOf = (member: Member<any>, chosen: ValueSettings | undefined) => {
     const own = chosen ? { ...member.settings, [author]: { ...member.settings?.[author], ...chosen } } : (member.settings ?? {});
     let decode: Decode<any> | undefined;
     return (object: unknown) => {
       const value = member.read(object);
       if (value instanceof Placeholder) return value.text;
-      if (reader.isSame?.(object, value)) return null; // E.g. the `cause` of an exception without one.
-      decode ??= (member.lookup ?? lookup).decoderOf(member.type, own, innerLimits(settings));
+      if (resolver.isSame(object, value)) return null; // E.g. the `cause` of an exception without one.
+      decode ??= (member.resolver ?? resolver).decoderOf(member.type, own, innerLimits(settings));
       return decode(value, member.slice?.(object));
     };
   };
@@ -75,20 +70,20 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
         const key = `${kind} ${member.name}`;
         // The hook file finds a value under the name that it has written.
         const shownAs = label ?? (author === "registry" ? member.label : undefined) ?? member.name;
-        if (!shown.has(key)) shown.set(key, { label: shownAs, read: readerOf(member, chosen) });
+        if (!shown.has(key)) shown.set(key, { label: shownAs, read: readOf(member, chosen) });
       }
     }
   };
-  add("field", fields, (name) => reader.fields(name));
+  add("field", fields, (name) => resolver.fields(name));
   add(
     "method",
     call,
-    (name) => reader.methods?.(name) ?? [],
-    (name, method) => reader.methodNamed?.(name, method),
+    (name) => resolver.methods(name),
+    (name, method) => resolver.methodNamed(name, method),
   );
   if (shown.size === 0) throw new Error(`it has ${missing.join(" and ")}`);
   // Not every version of the platform has all members of a type that frooky knows.
-  if (missing.length > 0 && author === "hookFile") lookup.warnOnce(`${lookup.describe(type)} has ${missing.join(" and ")}`);
+  if (missing.length > 0 && author === "hookFile") resolver.warnOnce(`${resolver.describe(type)} has ${missing.join(" and ")}`);
 
   // A field and a method can have the same name, of which the first one is shown.
   const members = [...shown.values()].filter(({ label }, i, all) => all.findIndex((other) => other.label === label) === i);
@@ -99,7 +94,7 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
       try {
         values[label] = read(object);
       } catch (e) {
-        logger.debug(`'${label}' of ${lookup.describe(type)} can't be read: ${e}`);
+        logger.debug(`'${label}' of ${resolver.describe(type)} can't be read: ${e}`);
         errors.push(e);
         values[label] = null;
       }
@@ -111,15 +106,32 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
     }
     return values;
   };
-  return (object) => expansionLimit(settings) ?? (reader.freeingReferences ? reader.freeingReferences(() => readAll(object)) : readAll(object));
+  return (object) => expansionLimit(settings) ?? resolver.freeingReferences(() => readAll(object));
 }
 
+export const fieldsDecoder: DecoderFactory = (context) => {
+  const { type, author, options, settings, resolver, entry } = context;
+  const all = { fields: ["*"] };
+  if (author === "hookFile" || options !== undefined) return membersDecoder(context, options ?? all);
+  // Most of the empty fields only say that the class has them.
+  if (author === "registry") return membersDecoder(context, all, true);
+
+  const limits = resolver.objectLimits(type);
+  // A struct in an object isn't a level of its own.
+  const levels = limits.levels === Infinity ? Infinity : (settings.objectLevelsLeft ?? limits.levels);
+  if (levels <= 0 && entry.reference) return undefined;
+  const count = resolver.fields(type).length;
+  // An object with many fields, e.g. a view, is one that the app works with, not data.
+  if (count === 0 || count > limits.fields) return undefined;
+  if (levels === Infinity) return membersDecoder(context, all);
+  return membersDecoder({ ...context, settings: { ...settings, objectLevelsLeft: levels - 1 } }, all, true);
+};
+
 // Shows the value of one field in place of the object, e.g. the list that a read-only view of it wraps.
-export const fieldDecoder: DecoderFactory = ({ options, owner, settings, lookup }) => {
-  const { reader } = lookup;
-  const field = reader.fields(owner).find(({ name }) => name === options);
+export const fieldDecoder: DecoderFactory = ({ options, owner, settings, resolver }) => {
+  const field = resolver.fields(owner).find(({ name }) => name === options);
   if (!field) return undefined;
-  const decode = lookup.decoderOf(undefined, {}, settings);
+  const decode = resolver.decoderOf(undefined, {}, settings);
   const read = (object: unknown) => (decode(field.read(object)) as TypedValue).value;
-  return (object) => (reader.freeingReferences ? reader.freeingReferences(() => read(object)) : read(object));
+  return (object) => resolver.freeingReferences(() => read(object));
 };

@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import type { Member } from "../../../shared/decoders/valueReader";
+import type { Member } from "../../../shared/decoders/decoderTypes";
 import { cached } from "../../../shared/utils";
 import type { JniReturnType } from "../jni";
 import { callerOf, inLocalFrame, JAVA_OBJECT, JavaMethod, readJavaString } from "../jni";

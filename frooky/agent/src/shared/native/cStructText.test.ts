@@ -2,7 +2,7 @@ import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import type { InputTypes } from "../inputParsing/inputTypes";
 import { readTypes } from "../inputParsing/inputTypes";
 import { parseCStruct } from "./cStructText";
-import { nativeDecoderResolver } from "./decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "./decoders/nativeDecoderResolver";
 import { EMPTY_NATIVE_REGISTRY } from "./decoders/nativeRegistry";
 import { usableTypes, withTypes } from "./hookFileTypes";
 
@@ -99,7 +99,7 @@ describe("a struct of 'types' as C text", () => {
       usableTypes(readTypes(types), EMPTY_NATIVE_REGISTRY),
     );
 
-    expect(nativeDecoderResolver(EMPTY_NATIVE_REGISTRY).resolveDecoder(returns).decode(line).value).toEqual({
+    expect(new NativeDecoderResolver(returns, EMPTY_NATIVE_REGISTRY).resolveDecoder().decode(line).value).toEqual({
       from: { x: 1, y: -2 },
       to: { x: 3, y: 4 },
     });

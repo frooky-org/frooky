@@ -5,7 +5,7 @@ import { sleepMilliseconds } from "../../utils";
 import type { NativeRegistry } from "./nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "./nativeRegistry";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../defaultValues";
-import { nativeDecoderResolver } from "./nativeDecoderResolver";
+import { NativeDecoderResolver } from "./nativeDecoderResolver";
 import type { SystemConstants } from "../../decoders/constantNames";
 
 const itWithCModule = cModuleUnavailableReason() === undefined ? it : it.skip;
@@ -51,7 +51,10 @@ const socket = libcFunction("socket", "int", ["int", "int", "int"]);
 const bind = libcFunction("bind", "int", ["int", "pointer", "uint"]);
 const connect = libcFunction("connect", "int", ["int", "pointer", "uint"]);
 const pipe = libcFunction("pipe", "int", ["pointer"]);
-const fdDecoder = nativeDecoderResolver(REGISTRY).resolveDecoder({ type: "int", settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder: "fd" } });
+const fdDecoder = new NativeDecoderResolver(
+  { type: "int", settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder: "fd" } },
+  REGISTRY,
+).resolveDecoder();
 const decodeFd = (fd: number) => fdDecoder.decode(ptr(fd));
 
 // SOL_SOCKET and SO_TYPE

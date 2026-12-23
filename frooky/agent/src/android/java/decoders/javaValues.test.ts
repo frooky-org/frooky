@@ -38,7 +38,7 @@ describe("the references to Java objects", () => {
 
   for (const [type, create] of values) {
     it(`are no global ones for a ${type}, as Frida deletes those later and lets the app wait`, () => {
-      const decoder = JavaDecoderResolver.resolveDecoder({ type, settings: DEFAULT_BASE_DECODER_SETTINGS });
+      const decoder = new JavaDecoderResolver({ type, settings: DEFAULT_BASE_DECODER_SETTINGS }).resolveDecoder();
       const value = create();
       const first = decoder.decode(value);
 
@@ -69,7 +69,7 @@ describe("an object whose superclass only another class loader has", () => {
   });
 
   const valueOf = (settings = {}): any =>
-    JavaDecoderResolver.resolveDecoder({ type: "java.lang.Object", settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } }).decode(object)
+    new JavaDecoderResolver({ type: "java.lang.Object", settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } }).resolveDecoder().decode(object)
       .value;
 
   it("is shown by what frooky knows about its other superclasses", () => {

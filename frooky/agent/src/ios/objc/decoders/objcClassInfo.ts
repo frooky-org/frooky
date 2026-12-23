@@ -1,4 +1,7 @@
 import ObjC from "frida-objc-bridge";
+import { ObjectId } from "../../../shared/decoders/decodedValue";
+import { addressHashCode } from "../../../shared/utils";
+import { OBJC_REGISTRY } from "./objcRegistry";
 
 // Cached per runtime class because Foundation class clusters expose private subclasses (e.g. __NSCFString).
 // `ancestors` are the class and its superclasses, the nearest first.
@@ -22,12 +25,17 @@ function classOf(object: NativePointer): NativePointer {
 }
 
 // Whether the address, which a hook file or a method only declares to be an object, is one. A `sqlite3 *` isn't, and to use its
-// first bytes as a class would crash the app. The class of every metaclass is that of the root class, which is its own class.
+// first bytes as a class would crash the app. The class of every metaclass is that of the root class, e.g. of NSObject. Only
+// this one is its own class, and its superclass is the root class.
 export function hasClass(object: NativePointer): boolean {
   const ownClass: NativePointer = isTaggedPointer(object) ? ObjC.api.object_getClass(object) : classOf(object);
   if (infoByAddress.has(ownClass.toString())) return true;
-  const rootMetaclass = classOf(classOf(ownClass));
-  return !rootMetaclass.isNull() && rootMetaclass.equals(classOf(rootMetaclass));
+  const metaclass = classOf(ownClass);
+  const rootMetaclass = classOf(metaclass);
+  const rootClass = classOf(rootMetaclass.add(Process.pointerSize));
+  const isRoot = [rootMetaclass, rootClass].every((cls) => classOf(cls).equals(rootMetaclass)) && !rootClass.equals(rootMetaclass);
+  // `ownClass` is an instance of the root class, not a class, if its class is no metaclass.
+  return isRoot && !rootMetaclass.isNull() && !metaclass.equals(rootClass);
 }
 
 let mallocSize: NativeFunction<number | UInt64, [NativePointer]> | undefined;
@@ -75,4 +83,27 @@ export const nameOfClass = (cls: NativePointer): string => ObjC.api.class_getNam
 // A tagged pointer holds the value itself, e.g. of a short NSString or a small NSNumber: it is no address of an object.
 export function isTaggedPointer(pointer: NativePointer): boolean {
   return !pointer.shr(63).isNull();
+}
+
+// The type of an object at runtime, e.g. `@"__NSCFString"`, as in a type encoding of Objective-C, so that it isn't mistaken
+// for a type of C. A class can be passed as an object too.
+export const OBJECT_OF_CLASS = /^@"(.+)"$/;
+
+// Of the type that typeOfObject() gives.
+export function infoOf(type: string): ClassInfo | undefined {
+  const [, className] = OBJECT_OF_CLASS.exec(type) ?? [];
+  return className === undefined ? undefined : classInfoByName(className);
+}
+
+const isKnown = (className: string): boolean => Object.hasOwn(OBJC_REGISTRY.types, className);
+
+// The name that an event has for a class, e.g. NSString for a private subclass of it.
+export const shownName = ({ ancestors, publicName }: ClassInfo): string =>
+  ancestors.find((name) => !name.startsWith("_") && isKnown(name)) ?? publicName;
+
+export function identity(object: NativePointer): ObjectId {
+  if (isTaggedPointer(object)) throw new Error("its value is in the pointer itself, so it has no address");
+  if (!hasClass(object)) throw new Error("it is no object");
+  const info = classInfo(object);
+  return new ObjectId(info ? shownName(info) : nameOfClass(object), addressHashCode(object));
 }

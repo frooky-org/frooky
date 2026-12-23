@@ -1,10 +1,9 @@
 import type { Author } from "../decoders/decoderTypes";
-import type { Member } from "../decoders/valueReader";
 import type { InputStructType, InputTypeDefinitions } from "../inputParsing/inputStructTypes";
 import type { FridaFundamentalType } from "./decoders/nativeFridaType";
 import { basicType } from "./decoders/nativeFridaType";
 import type { NativeRegistry } from "./decoders/nativeRegistry";
-import type { FieldLayout, KnownStruct } from "./nativeStructs";
+import type { KnownStruct } from "./nativeStructs";
 
 export type TypeShape =
   | { kind: "value"; type: FridaFundamentalType }
@@ -84,17 +83,6 @@ export class CTypes {
     const { definitions, registry } = this;
     for (const types of [definitions, registry.types]) if (Object.hasOwn(types, name)) return types[name];
     return registry.enumType?.(name);
-  }
-
-  // Of the class of an object at runtime.
-  readonly fieldsOfObject: (type: string) => FieldLayout[] = () => [];
-  // Those that another language reads.
-  readonly foreignFieldsOfObject: (type: string) => Member<NativePointer>[] = () => [];
-
-  // Without arguments. The first ones are those that a wildcard can choose from.
-  readonly methodsOfObject: (type: string) => Member<NativePointer>[] = () => [];
-  methodOfObject(_type: string, _name: string): Member<NativePointer> | undefined {
-    return undefined;
   }
 
   protected findShape(type: string): TypeShape {

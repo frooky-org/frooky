@@ -162,7 +162,7 @@ describe("types of a hook file", () => {
   });
 
   it("aren't needed for an object of the platform", () => {
-    const registry = registryWith({ objects: { isType: (type) => type.startsWith("CF"), contentOf: () => ({ shows: "reference" }) } });
+    const registry = registryWith({ objects: { isType: (type) => type.startsWith("CF"), ruleFor: () => ({ decoder: "reference" }) } });
     expect(normalize([{ symbol: "f", params: ["CFStringRef"] }], undefined, registry)).toHaveLength(1);
     expect(warnings()).toEqual([]);
   });

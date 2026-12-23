@@ -3,11 +3,11 @@ import type { DecoderChoice } from "../frookySettings";
 import type { ConstantSet } from "./constantNames";
 import { decodeBitmask, decodeConstant } from "./constantNames";
 import { constantsWithValues, decoderParts } from "./decoderChoice";
-import type { Decode, DecoderContext, DecoderFactory, Registry } from "./decoderTypes";
+import type { Decode, DecoderContext, DecoderFactory } from "./decoderTypes";
 import { elementsDecoder } from "./elementsDecoder";
-import { allSetFields, fieldDecoder, membersDecoder } from "./membersDecoder";
+import { fieldDecoder, fieldsDecoder, membersDecoder } from "./membersDecoder";
 
-const string: DecoderFactory = ({ content: { text, bytes }, settings: { maxLength } }) => {
+const string: DecoderFactory = ({ entry: { text, bytes }, settings: { maxLength } }) => {
   if (text) return (value, slice) => text(value, maxLength, slice);
   if (!bytes) return undefined;
   return (value, slice) => {
@@ -16,7 +16,7 @@ const string: DecoderFactory = ({ content: { text, bytes }, settings: { maxLengt
   };
 };
 
-const hex: DecoderFactory = ({ content: { bytes, bits }, settings: { maxLength } }) => {
+const hex: DecoderFactory = ({ entry: { bytes, bits }, settings: { maxLength } }) => {
   if (!bytes) return bits && ((value) => `0x${bits(value).toString(16)}`);
   return (value, slice) => {
     const [data, hasMore] = bytes(value, maxLength, slice);
@@ -24,9 +24,9 @@ const hex: DecoderFactory = ({ content: { bytes, bits }, settings: { maxLength }
   };
 };
 
-const base64: DecoderFactory = ({ content: { shows, text, bytes }, settings: { maxLength } }) => {
+const base64: DecoderFactory = ({ entry: { decoder, text, bytes }, settings: { maxLength } }) => {
   const limit = base64ReadLimit(maxLength);
-  if (text && (shows === "text" || !bytes)) {
+  if (text && (decoder === "string" || !bytes)) {
     return (value, slice) => {
       const encoded = text(value, limit, slice) ?? "";
       return decodeBase64Value(encoded.slice(0, limit), maxLength, encoded.length > limit);
@@ -39,7 +39,7 @@ const base64: DecoderFactory = ({ content: { shows, text, bytes }, settings: { m
   };
 };
 
-const sha256: DecoderFactory = ({ content: { bytes } }) =>
+const sha256: DecoderFactory = ({ entry: { bytes } }) =>
   bytes &&
   ((value, slice) => {
     const [data] = bytes(value, Infinity, slice);
@@ -47,27 +47,35 @@ const sha256: DecoderFactory = ({ content: { bytes } }) =>
   });
 
 function constantsOf(context: DecoderContext<any>, asBits: boolean, example: string): Record<string, number> {
-  const constants = constantsWithValues({ constant: context.options }) ?? context.lookup.reader.namedConstants?.(context, asBits);
+  const constants = constantsWithValues({ constant: context.options }) ?? context.resolver.namedConstants(context, asBits);
   if (!constants) throw new Error(`it needs its constants, e.g. '${example}'`);
   return constants;
 }
 
 const constant: DecoderFactory = (context) => {
-  const { number } = context.content;
+  const { number } = context.entry;
   if (!number) return undefined;
   const constants = constantsOf(context, false, "decoder: { constant: { AF_INET: 2 } }");
   return (value) => decodeConstant(number(value) as number | string | boolean, constants);
 };
 
-export function bitmaskDecoder({ content: { bits } }: DecoderContext<any>, constants: ConstantSet): Decode<any> | undefined {
+export function bitmaskDecoder({ entry: { bits } }: DecoderContext<any>, constants: ConstantSet): Decode<any> | undefined {
   return bits && ((value) => decodeBitmask(bits(value), constants));
 }
 
 const bitmask: DecoderFactory = (context) =>
-  context.content.bits && bitmaskDecoder(context, { constants: constantsOf(context, true, "decoder: { bitmask: { O_CREAT: 0x40 } }") });
+  context.entry.bits && bitmaskDecoder(context, { constants: constantsOf(context, true, "decoder: { bitmask: { O_CREAT: 0x40 } }") });
 
-const hashCode: DecoderFactory = ({ content }) => content.identity;
+const hashCode: DecoderFactory = ({ entry }) => entry.identity;
 hashCode.sliceRoles = [];
+
+// As text or as hex, as `byteFormat` says.
+export const bytesDecoder: DecoderFactory = ({ entry: { bytes }, settings: { maxLength, byteFormat } }) =>
+  bytes &&
+  ((value, slice) => {
+    const [data, hasMore] = bytes(value, maxLength, slice);
+    return formatBytes(data, byteFormat, hasMore);
+  });
 
 const DECODERS: Record<string, DecoderFactory> = {
   string,
@@ -78,18 +86,19 @@ const DECODERS: Record<string, DecoderFactory> = {
   bitmask,
   hashCode,
   elements: (context) => elementsDecoder(context),
-  fields: (context) =>
-    context.options === undefined && context.author === "registry"
-      ? allSetFields(context)
-      : membersDecoder(context, context.options ?? { fields: ["*"] }),
+  fields: fieldsDecoder,
   call: (context) => membersDecoder(context, context.options),
-  // Only for the registries: a hook file can't name it.
+  // Only for the registries and the rules: a hook file can't name them.
   field: fieldDecoder,
+  bytes: bytesDecoder,
+  number: ({ entry }) => entry.number,
+  // The address of a pointer, or the class and the hash code of an object.
+  reference: ({ entry }) => entry.reference,
 };
 
 // A registry can also give the code of a decoder, as `{ cursor }`: its name with its function. Undefined for a decoder that only
 // hooks of another language have, as `types` of a hook file applies to all of them.
-export function decoderFactory(decoder: DecoderChoice, { decoders }: Pick<Registry, "decoders">): DecoderFactory | undefined {
+export function decoderFactory(decoder: DecoderChoice, decoders: Readonly<Record<string, DecoderFactory>>): DecoderFactory | undefined {
   const { name, options } = decoderParts(decoder);
   if (typeof options === "function") return options as DecoderFactory;
   return [DECODERS, decoders].find((known) => Object.hasOwn(known, name))?.[name];

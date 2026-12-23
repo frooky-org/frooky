@@ -6,14 +6,7 @@ import type { TypeShape } from "../../shared/native/nativeTypes";
 import { CTypes } from "../../shared/native/nativeTypes";
 import { CORE_FOUNDATION_TYPE, coreFoundation } from "../native/decoders/coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
-import { cached } from "../../shared/utils";
-import type { FieldLayout } from "../../shared/native/nativeStructs";
-import type { Member } from "../../shared/decoders/valueReader";
-import type { ObjcField } from "./decoders/objcFields";
-import { fieldsOfClass } from "./decoders/objcFields";
-import type { ObjcMethod } from "./decoders/objcMethods";
-import { methodOfClass, propertiesOfClass } from "./decoders/objcMethods";
-import { classOfType, objcObjects } from "./decoders/objcObjects";
+import { objcObjects } from "./decoders/objcObjects";
 import type { StructLayout, ValueLayout } from "./objcTypeEncoding";
 import { layoutFromEncoding } from "./objcTypeEncoding";
 
@@ -80,14 +73,9 @@ export function argSlotType(type: string, cTypes?: CTypes): string {
   return valueKind.kind === "c" && valueKind.floatType ? valueKind.floatType : "void *";
 }
 
-const ivarsOf = (type: string): ObjcField[] => {
-  const objcClass = classOfType(type);
-  return objcClass ? fieldsOfClass(objcClass) : [];
-};
-
 const isCoreFoundation = (type: string): boolean => CORE_FOUNDATION_TYPE.test(type);
 
-const OBJC_HOOK_REGISTRY: NativeRegistry = {
+export const OBJC_HOOK_REGISTRY: NativeRegistry = {
   ...IOS_NATIVE_REGISTRY,
   objects: {
     ...objcObjects,
@@ -103,11 +91,7 @@ export class ObjcTypes extends CTypes {
   private readonly encodedStructs = new Map<string, TypeShape>();
   private namelessStructs = 0;
 
-  constructor(
-    definitions?: InputTypeDefinitions,
-    byValue?: { type: string; layout: StructLayout },
-    private readonly swiftFieldsOf: (objcClass: NativePointer) => Member<NativePointer>[] = () => [],
-  ) {
+  constructor(definitions?: InputTypeDefinitions, byValue?: { type: string; layout: StructLayout }) {
     super(OBJC_HOOK_REGISTRY, definitions);
     this.cTypes = new CTypes(IOS_NATIVE_REGISTRY, definitions);
     if (byValue) this.addStruct(byValue.type, byValue.layout);
@@ -130,36 +114,8 @@ export class ObjcTypes extends CTypes {
     }
   }
 
-  // Without a union, a bit field, a C++ class and what only Swift knows the type of, see foreignFieldsOfObject().
-  override readonly fieldsOfObject = cached((type) =>
-    ivarsOf(type).flatMap(({ name, encoding, offset }): FieldLayout[] => {
-      const fieldType = this.typeOfField(encoding);
-      return fieldType === undefined ? [] : [{ name, type: fieldType, offset, settings: {} }];
-    }),
-  );
-
-  override readonly foreignFieldsOfObject = cached((type) => {
-    const objcClass = classOfType(type);
-    return objcClass ? this.swiftFieldsOf(objcClass) : [];
-  });
-
-  override readonly methodsOfObject = cached((type) => {
-    const objcClass = classOfType(type);
-    return objcClass ? propertiesOfClass(objcClass).flatMap((method) => this.memberOf(method) ?? []) : [];
-  });
-
-  override methodOfObject(type: string, name: string): Member<NativePointer> | undefined {
-    const objcClass = classOfType(type);
-    const method = objcClass && methodOfClass(objcClass, name);
-    return method && this.memberOf(method);
-  }
-
-  private memberOf({ name, encoding, call }: ObjcMethod): Member<NativePointer> | undefined {
-    const type = this.typeOfField(encoding);
-    return type === undefined ? undefined : { name, type, read: call };
-  }
-
-  private typeOfField(encoding: string): string | undefined {
+  // Undefined for a union, a bit field, a C++ class and what only Swift knows the type of.
+  typeOfField(encoding: string): string | undefined {
     const [, coreFoundationName] = /^\^\{__((?:CF|Sec)\w+)=.*\}$/.exec(encoding) ?? [];
     if (coreFoundationName !== undefined) return `${coreFoundationName}Ref`;
     // In a struct, the encoding can have qualifiers.

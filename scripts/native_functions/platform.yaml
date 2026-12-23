@@ -407,7 +407,7 @@ libraries:
         }
       CCRandomGenerateBytes: { params: [[bytes, { direction: out, slice: { length: count } }], count], returns: *ccStatus }
 
-  # Core Foundation values are decoded by IosNativeDecoderResolver.
+  # Core Foundation values are decoded by coreFoundation.ts.
   Security framework:
     modules: { ios: [Security] }
     headers: [Security/Security.h]

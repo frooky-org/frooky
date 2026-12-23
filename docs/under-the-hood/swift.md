@@ -162,19 +162,19 @@ A Swift hook's `callerFilter` matches the module of the **direct caller** by the
 
 ## Decoders
 
-Swift hooks share [the way to a decoder](./README.md#decoders) with all other hooks. This section is about what `SwiftReader` adds:
+Swift hooks share [the way to a decoder](./README.md#decoders) with all other hooks. This section is about what `SwiftDecoderResolver` adds:
 
 - **The type of a value** is the one in the symbol. A value in `Any`, a protocol or a generic parameter says its type at runtime (`typeOfValue()`). A type of the standard library can be declared without its module, e.g. `Int64` for `Swift.Int64` (`qualifySwiftType()`).
 - **The class of an instance** is read for every value (`typeOfInstance()`), as an instance can be of a subclass of the declared class. `hasClass()` first checks that it is an object.
 - **An instance is an object of Objective-C too,** so its text comes from `-description`, which gives its `description` or `debugDescription` in Swift, if `hasOwnDescription()` finds one (see [Objects](./objc.md#objects)). Otherwise it is shown by its stored fields.
 - **A field that doesn't keep its object alive** (`unowned(unsafe)`, `Unmanaged<T>`) is only followed if `isObject()` finds that the object still exists.
-- **`contentOf()`** says once per type how its values are read: a number, a text, bytes, a list, a map, its fields, or only its address. `metadataOfType()` gives the metadata of the type, which has the fields of a struct or a class and the cases of an enum.
-- **An Objective-C object** is read as in an [Objective-C hook](./objc.md#objects). `swiftFields.ts` connects the two: an object can have fields of both languages, and each reads its own.
+- **`ruleFor()`** says once per type how a value without an entry in `swiftRegistry.ts` is shown: a number, a struct or a class by its fields, an enum by its case, or only its address. `metadataOfType()` gives the metadata of the type, which has the fields of a struct or a class and the cases of an enum.
+- **An Objective-C object** is read as in an [Objective-C hook](./objc.md#objects). An object can have fields of both languages, and each reads its own (`swiftFieldsOf()`).
 
 **Sources:**
 
-- [`swiftReader.ts`](../../frooky/agent/src/ios/swift/decoders/swiftReader.ts), [`swiftFields.ts`](../../frooky/agent/src/ios/swift/decoders/swiftFields.ts), [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts)
-- [`swiftContents.ts`](../../frooky/agent/src/ios/swift/decoders/swiftContents.ts) (`contentOf()`), [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts)
+- [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts)
+- [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValues.ts) (the functions of its entries), [`swiftDecodingRules.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecodingRules.ts) (`ruleFor()`)
 - [`swiftValueTypes.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValueTypes.ts) (`metadataOfType()`, `storedFieldsOf()`), [`swiftMetadata.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMetadata.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValues.ts)
 
 ### Values and Bridging

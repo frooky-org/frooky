@@ -5,7 +5,7 @@ import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../shared/gum/ho
 import { NativeCallerFilter } from "../../../shared/gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
-import type { Param } from "../../../shared/decoders/decodable";
+import type { Decodable, Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
@@ -177,7 +177,7 @@ function createGenericSpecializer(
       if (!mentionsGenericSwiftParam(param.type)) return paramDecoder;
       const { direction: _direction, ...decodable } = param;
       const type = substituteGenericSwiftParams(param.type, typeMap);
-      return { ...paramDecoder, decoder: SwiftDecoderResolver.resolveDecoder({ ...decodable, type }) };
+      return { ...paramDecoder, decoder: new SwiftDecoderResolver({ ...decodable, type }).resolveDecoder() };
     });
 
   return (context: InvocationContext) => {
@@ -194,7 +194,7 @@ function createGenericSpecializer(
         outArgDecoders: specializeParamDecoders(outArgDecoders, built.typeMap),
         retTypeDecoder:
           hook.returns && mentionsGenericSwiftParam(hook.returns.type)
-            ? SwiftDecoderResolver.resolveDecoder({ ...hook.returns, type: substituteGenericSwiftParams(hook.returns.type, built.typeMap) })
+            ? new SwiftDecoderResolver({ ...hook.returns, type: substituteGenericSwiftParams(hook.returns.type, built.typeMap) }).resolveDecoder()
             : retTypeDecoder,
       };
       cache.set(cacheKey, specialized);
@@ -233,7 +233,11 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   );
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext) {
-    super(SwiftDecoderResolver, platformStackTrace, frookyAgent);
+    super(platformStackTrace, frookyAgent);
+  }
+
+  protected resolveDecoder(decodable: Decodable): Decoder<SwiftHookValue> {
+    return new SwiftDecoderResolver(decodable).resolveDecoder();
   }
 
   async resolveHooks(

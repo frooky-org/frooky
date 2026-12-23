@@ -1,22 +1,41 @@
-import type { DecoderFactory, ValueSettings } from "../../../shared/decoders/decoderTypes";
+import type { DecoderFactory, TypeEntry } from "../../../shared/decoders/decoderTypes";
+import { bundleEntries } from "./javaBundle";
 import { byteBuffer } from "./javaByteBufferDecoder";
 import { certificate } from "./javaCertificateDecoder";
 import { cursor } from "./javaCursorDecoder";
+import { BOXED, contentValues, elements, enumName, isoTime, mapEntries, numberEntry, remainingBytes, stringEntry, unsignedBytes } from "./javaValues";
 
-const all = (classes: string[], settings: ValueSettings): Record<string, ValueSettings> =>
+const all = (classes: string[], settings: TypeEntry<any>): Record<string, TypeEntry<any>> =>
   Object.fromEntries(classes.map((name) => [name, settings]));
 
-const isoDate: DecoderFactory = ({ content: { number } }) => number && ((value) => new Date(Number(number(value))).toISOString());
+const isoDate: DecoderFactory = ({ entry: { number } }) => number && ((value) => new Date(Number(number(value))).toISOString());
 
 const GETTERS = { call: ["get*", "is*"] };
 
-// The classes and interfaces of Android, Java and Kotlin for which the rules aren't good enough: a list or a map is shown by
-// its elements, an object with a toString() of its own by this text, any other by its fields. An entry has the settings of
-// `types` in a hook file. It also applies to the classes that extend or implement it, and the closest one wins. A getter must
-// only return what the object holds, without I/O, a call of another process or a change of the object: read its source, or
-// name the field instead.
-export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; decoders: Readonly<Record<string, DecoderFactory>> } = {
+// Reading the elements of these changes them.
+const WITHOUT_ELEMENTS: TypeEntry<any> = { decoder: "fields", list: undefined };
+
+// The classes and interfaces of Android, Java and Kotlin that frooky knows. An object without an entry is shown by the rules in
+// javaDecodingRules.ts: by a toString() of its own, or by its fields. An entry has the settings of `types` in a hook file, and
+// the functions that get the data for the decoder. It also applies to the classes that extend or implement it, and the closest
+// one wins. A getter must only return what the object holds, without I/O, a call of another process or a change of the object:
+// read its source, or name the field instead.
+export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>>; decoders: Readonly<Record<string, DecoderFactory>> } = {
   types: {
+    "java.lang.String": stringEntry,
+    ...Object.fromEntries(Object.entries(BOXED).map(([name, { primitive, unbox }]) => [name, numberEntry(primitive, unbox)])),
+    "java.lang.Enum": { decoder: "string", text: enumName },
+    "java.math.BigInteger": { bytes: unsignedBytes },
+    "java.util.Date": { decoder: "string", text: isoTime },
+    "java.util.Map": { decoder: "elements", map: mapEntries },
+    "java.lang.Iterable": { decoder: "elements", list: elements },
+    "android.content.ContentValues": { decoder: "elements", map: contentValues },
+    "android.os.BaseBundle": { decoder: "elements", map: bundleEntries },
+    ...all(
+      ["android.database.CursorJoiner", "android.text.TextUtils.StringSplitter", "java.nio.file.DirectoryStream", "java.util.ServiceLoader"],
+      WITHOUT_ELEMENTS,
+    ),
+
     // Bytes of keys, IVs and salts can look like text.
     "java.security.Key": { decoder: { call: ["getAlgorithm", "getFormat", "getEncoded"] }, byteFormat: "hex" },
     "java.security.spec.KeySpec": { decoder: GETTERS, byteFormat: "hex" },
@@ -208,7 +227,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
 
     // These need code of their own.
     "android.database.sqlite.SQLiteCursor": { decoder: { cursor } },
-    "java.nio.ByteBuffer": { decoder: { byteBuffer } },
+    "java.nio.ByteBuffer": { decoder: { byteBuffer }, bytes: remainingBytes },
 
     "org.json.JSONObject": { decoder: { field: "nameValuePairs" } },
     "org.json.JSONArray": { decoder: { field: "values" } },

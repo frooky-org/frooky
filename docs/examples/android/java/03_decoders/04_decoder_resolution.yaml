@@ -26,14 +26,20 @@ hookCollections:
       # Docs: https://developer.android.com/reference/android/content/pm/LabeledIntent
       - receiveParcelable
 
-      # 4. a rule: a TreeMap, here declared as Object, is a Map
+      # 3. also by an interface: a TreeMap, here declared as Object, is a Map
       - receiveAny
+
+      # 4. a rule: a Session of the app has no toString(), so it is shown by its fields
+      - receiveSession
 
 # Expected values:
 #   receiveProfile:    returnValue.value {getAge: 42, getName: "alice", isAdmin: true}, argsIn[0].value {name: "alice"}
 #   receiveParcelable: argsIn[0].value   {type: android.content.pm.LabeledIntent, value: {action: "android.intent.action.SEND", data: null, ...}}
 #   receiveAny:        argsIn[0].value   {type: java.util.TreeMap, value: {a: {type: java.lang.String, value: "1"}, b: {type: java.lang.String, value: "2"}}}
+#   receiveSession:    argsIn[0].value   {createdAt: "0", token: "eyJhbGciOiJIUzI1NiJ9", user: {name: "alice"}}
 # Expected log:
 #   Decoder for org.owasp.mastestapp.UserProfile: fields ('types' of the hook file: org.owasp.mastestapp.UserProfile)
 #   Decoder for android.content.pm.LabeledIntent: fields (known by frooky: android.content.Intent)
-#   Decoder for java.util.TreeMap: map (default)
+#   Decoder for java.util.TreeMap: elements (known by frooky: java.util.Map)
+#   Decoder for java.lang.String: string (known by frooky: java.lang.String)
+#   Decoder for org.owasp.mastestapp.Session: fields (default)

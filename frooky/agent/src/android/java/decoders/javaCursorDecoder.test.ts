@@ -4,8 +4,8 @@ import type { DecoderSettings } from "../../../shared/frookySettings";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {
-  const decoder = JavaDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } });
-  return decoder.decode(value as Java.Wrapper).value;
+  const decoder = new JavaDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } }).resolveDecoder();
+  return decoder.decode(value).value;
 }
 
 const javaBytes = (...bytes: number[]) => Java.array("byte", bytes) as unknown as Java.Wrapper;

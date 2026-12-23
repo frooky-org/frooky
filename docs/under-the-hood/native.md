@@ -413,7 +413,7 @@ Native hooks share [the way to a decoder](./README.md#decoders) with all other h
 
 `CTypes` says what a type means. `namesOf()` follows a name to what it stands for, step by step, e.g. from `GLenum *` to `unsigned int *`, and `shapeOf()` says what is at the end:
 
-| Shape     | E.g.                                                 | `NativeReader` reads                                                                |
+| Shape     | E.g.                                                 | `nativeDecodingRules.ts` shows                                                      |
 | --------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `value`   | `int`, `size_t`, `jint`                              | The number, from the bits of the register or from memory                            |
 | `pointer` | `char *`, `int *`, `struct stat *`                   | What it points to: text, bytes, the elements of a `slice`, or one value of its type |
@@ -431,7 +431,7 @@ Native hooks share [the way to a decoder](./README.md#decoders) with all other h
 **Sources:**
 
 - [`nativeTypes.ts`](../../frooky/agent/src/shared/native/nativeTypes.ts) (`CTypes`), [`nativeFridaType.ts`](../../frooky/agent/src/shared/native/decoders/nativeFridaType.ts) (the basic types)
-- [`nativeReader.ts`](../../frooky/agent/src/shared/native/decoders/nativeReader.ts), [`nativeMemory.ts`](../../frooky/agent/src/shared/native/decoders/nativeMemory.ts), [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts)
+- [`nativeDecoderResolver.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoderResolver.ts), [`nativeDecodingRules.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecodingRules.ts), [`nativeMemory.ts`](../../frooky/agent/src/shared/native/decoders/nativeMemory.ts), [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts)
 - [`nativeRegistry.ts`](../../frooky/agent/src/shared/native/decoders/nativeRegistry.ts) (what a registry has), [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/androidNativeRegistry.ts), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/iosNativeRegistry.ts)
 - [`hookFileTypes.ts`](../../frooky/agent/src/shared/native/hookFileTypes.ts) (`types` of a hook file), [`cStructText.ts`](../../frooky/agent/src/shared/native/cStructText.ts)
 

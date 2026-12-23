@@ -5,10 +5,11 @@ import type { DecoderContext, DecoderFactory } from "../../decoders/decoderTypes
 import { listDecoder } from "../../decoders/elementsDecoder";
 import type { NativeBitmaskPresetName } from "../../frookySettings";
 import { decodeFd } from "./nativeFdDecoder";
-import type { NativeContent, NativeReader } from "./nativeReader";
+import type { NativeDecoderResolver } from "./nativeDecoderResolver";
+import type { NativeTypeEntry } from "./nativeDecodingRules";
 import { sockaddr } from "./nativeSockaddrDecoder";
 
-const systemConstants = ({ lookup }: DecoderContext<NativePointer>) => (lookup.reader as NativeReader).types.registry.constants;
+const systemConstants = ({ resolver }: DecoderContext<NativePointer>) => (resolver as NativeDecoderResolver).types.registry.constants;
 
 function presets(context: DecoderContext<NativePointer>): SystemConstants["presets"] {
   const constants = systemConstants(context);
@@ -22,24 +23,24 @@ const flags =
     bitmaskDecoder(context, presets(context)[name]);
 
 const socketDomain: DecoderFactory = (context) => {
-  const { number } = context.content;
+  const { number } = context.entry;
   const { constants } = presets(context).socketDomain;
   return number && ((value) => decodeConstant(number(value) as number, constants));
 };
 
 const fd: DecoderFactory = (context) => {
-  const { number } = context.content;
+  const { number } = context.entry;
   const constants = systemConstants(context);
   // 64-bit integers, e.g. a `uintptr_t`, are text.
   return number && ((value) => decodeFd(Number(number(value)), constants));
 };
 
-const utf16: DecoderFactory = ({ content, settings: { maxLength } }) => {
-  const { utf16: text } = content as NativeContent;
+const utf16: DecoderFactory = ({ entry, settings: { maxLength } }) => {
+  const { utf16: text } = entry as NativeTypeEntry;
   return text && ((value, slice) => text(value, maxLength, slice));
 };
 
-const nullTerminatedArray: DecoderFactory = (context) => listDecoder(context, {}, (context.content as NativeContent).listUpToNull);
+const nullTerminatedArray: DecoderFactory = (context) => listDecoder(context, {}, (context.entry as NativeTypeEntry).listUpToNull);
 nullTerminatedArray.sliceRoles = ["offset"];
 
 export const NATIVE_DECODERS: Readonly<Record<string, DecoderFactory>> = {

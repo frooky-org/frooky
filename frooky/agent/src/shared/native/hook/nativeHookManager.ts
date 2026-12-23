@@ -19,6 +19,7 @@ import {
 } from "../../gum/nativeFloatArgs";
 import { detectUnsafeContext } from "../../gum/unsafeContext";
 import type { Decoder } from "../../decoders/baseDecoder";
+import type { Decodable } from "../../decoders/decodable";
 import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../../decoders/decodedValue";
 import type { ArgMatcher } from "../../hook/argFilter";
 import { guardHookCode } from "../../hook/hookCodeGuard";
@@ -33,7 +34,7 @@ import { EMPTY_STACK_TRACE, needsStackTrace } from "../../platformStackTrace";
 import { addressHashCode, fromSource, plural } from "../../utils";
 import type { NamePattern } from "../../namePattern";
 import { compileNamePattern } from "../../namePattern";
-import { nativeDecoderResolver } from "../decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
 import { errnoReader } from "../decoders/nativeErrno";
 import type { NativeRegistry } from "../decoders/nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "../decoders/nativeRegistry";
@@ -130,7 +131,11 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     frookyAgent: AgentContext,
     private readonly registry: NativeRegistry = EMPTY_NATIVE_REGISTRY,
   ) {
-    super(nativeDecoderResolver(registry), platformStackTrace, frookyAgent);
+    super(platformStackTrace, frookyAgent);
+  }
+
+  protected resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
+    return new NativeDecoderResolver(decodable, this.registry).resolveDecoder();
   }
 
   // Defers installation until targetReady for startup stability unless `installEarly: true` is set.

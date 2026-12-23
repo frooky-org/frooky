@@ -1,6 +1,6 @@
 # Swift Calling Convention (iOS, Preview)
 
-Developer notes on what frooky needs to hook Swift functions: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them. frooky hooks Swift methods with the v4 preview of [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) (`Swift.Interceptor.attach` / `attachAsync`, wrapped by `attachSwiftHook()` in [`swiftHook.ts`](../frooky/agent/src/ios/swift/hook/swiftHook.ts)) and reads the resulting values in [`swiftContents.ts`](../frooky/agent/src/ios/swift/decoders/swiftContents.ts).
+Developer notes on what frooky needs to hook Swift functions: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them. frooky hooks Swift methods with the v4 preview of [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) (`Swift.Interceptor.attach` / `attachAsync`, wrapped by `attachSwiftHook()` in [`swiftHook.ts`](../frooky/agent/src/ios/swift/hook/swiftHook.ts)) and reads the resulting values in [`swiftValues.ts`](../frooky/agent/src/ios/swift/decoders/swiftValues.ts).
 
 > [!IMPORTANT]
 > frooky hooks and decodes Swift by rules, not by a list of known functions or types. For a method it finds, it reads the parameter and return types from the method's demangled symbol, the layout of each type from the Swift runtime's metadata in the running app, and applies the rules of the calling convention to that layout. This works for types frooky has never seen: the app's own, and those of any Apple framework, e.g. `Calendar.range(of:in:for:)`, which no part of frooky names.
@@ -69,7 +69,7 @@ To record a call of a Swift method, frooky does four tasks, one after the other.
 
 - **Bridge:** reads each value into JavaScript: a number or string, an object of a struct's fields, or a `SwiftObject` that refers to the value in memory.
 - **frooky:**
-  - Swift decoders ([`swiftContents.ts`](../frooky/agent/src/ios/swift/decoders/swiftContents.ts)) turn that into the event's JSON, e.g. a `Data` into UTF-8 text or hex, or a `URL` into its string.
+  - Swift decoders ([`swiftRegistry.ts`](../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts), [`swiftDecodingRules.ts`](../frooky/agent/src/ios/swift/decoders/swiftDecodingRules.ts)) turn that into the event's JSON, e.g. a `Data` into UTF-8 text or hex, or a `URL` into its string.
   - The workarounds of Issues 1 and 3 ([Bugs Worked Around in frooky](#bugs-worked-around-in-frooky)): unwrapping `Optional`s and `Character`s, which the bridge leaves wrapped.
 
 The rest of this page is about the ABI layer: the rules of the calling convention, the measurements that checked them, and where the bridge falls short. How frooky locates methods and decodes values is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
@@ -92,7 +92,7 @@ The registers of a value follow from its type's layout and the parameters before
 
 ## ABI Matrix
 
-What frooky's Swift hooks read where: one row per kind of value. A row holds for every type of its kind, of the app or of a framework; the types in parentheses are examples. Measured: in the [type catalog](#measured-type-catalog) or [Apple's APIs](#measured-apples-apis) below. frooky: done, skipped (the hook is skipped with a warning), or open. At present every row is done; what isn't supported is in [Open Questions](#open-questions). Tests: agent tests in `swiftHookManager.test.ts`, `swiftContents.test.ts` and `swiftDecoderResolver.test.ts`, integration tests in `tests/host/integration/ios/`, which check that the examples resolve and record one event of `passString`. Update both tables with each step.
+What frooky's Swift hooks read where: one row per kind of value. A row holds for every type of its kind, of the app or of a framework; the types in parentheses are examples. Measured: in the [type catalog](#measured-type-catalog) or [Apple's APIs](#measured-apples-apis) below. frooky: done, skipped (the hook is skipped with a warning), or open. At present every row is done; what isn't supported is in [Open Questions](#open-questions). Tests: agent tests in `swiftHookManager.test.ts`, `swiftDecodingRules.test.ts` and `swiftDecoderResolver.test.ts`, integration tests in `tests/host/integration/ios/`, which check that the examples resolve and record one event of `passString`. Update both tables with each step.
 
 | Value                                                                               | Where (arm64)                                                                                                                                                                 | frooky                                                                                        |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -332,7 +332,7 @@ The probe finds out where a function's values really are, without frooky's rules
 - measuring a new platform or toolchain, e.g. a device's arm64e frameworks or a new iOS version
 - finding the cause when an agent test of a Swift hook fails and it isn't clear whether the bridge reads the wrong register or frooky decodes the right one wrongly
 
-It isn't needed to hook anything: frooky never reads its reports, and a function or type that isn't in them is hooked by the same rules. Neither is it a test: frooky's agent tests check its hooks (`swiftHookManager.test.ts`, `swiftContents.test.ts`), also on a device (`npm run test:ios -- -U`).
+It isn't needed to hook anything: frooky never reads its reports, and a function or type that isn't in them is hooked by the same rules. Neither is it a test: frooky's agent tests check its hooks (`swiftHookManager.test.ts`, `swiftDecodingRules.test.ts`), also on a device (`npm run test:ios -- -U`).
 
 It is a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It has two parts:
 

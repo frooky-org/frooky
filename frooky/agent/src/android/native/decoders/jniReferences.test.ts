@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import type { SetValue } from "../../../shared/frookySettings";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { nativeDecoderResolver } from "../../../shared/native/decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "../../../shared/native/decoders/nativeDecoderResolver";
 import { logger } from "../../../shared/logger";
 import { formatHashCode } from "../../../shared/utils";
 import type { JniEnv } from "../../java/jni";
@@ -9,7 +9,10 @@ import { readByteArray, readJavaString } from "../../java/jni";
 import { ANDROID_NATIVE_REGISTRY } from "./androidNativeRegistry";
 
 const decoderFor = (type: string, decoder?: "hashCode") =>
-  nativeDecoderResolver(ANDROID_NATIVE_REGISTRY).resolveDecoder({ type, name: "thiz", settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder } });
+  new NativeDecoderResolver(
+    { type, name: "thiz", settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder } },
+    ANDROID_NATIVE_REGISTRY,
+  ).resolveDecoder();
 
 const identityHash = (value: Java.Wrapper): string => formatHashCode(Java.use("java.lang.System").identityHashCode(value));
 

@@ -1070,7 +1070,7 @@ describe("SwiftHookManager", () => {
           for (const caller of callers) {
             const [call, ours, bridged] = [await appCaller("enum", CATALOG, caller), [] as unknown[], [] as unknown[]];
             const decoded = (value: unknown, type: string) =>
-              SwiftDecoderResolver.resolveDecoder({ type, settings: DEFAULT_DECODER_SETTINGS }).decode(value).value;
+              new SwiftDecoderResolver({ type, settings: DEFAULT_DECODER_SETTINGS }).resolveDecoder().decode(value).value;
             const callbacksFor = (values: unknown[]) => ({
               onEnter: (args: unknown[]) => void values.push(args.map((arg, i) => decoded(arg, signature.argTypeNames[i]))),
               onLeave: (returnValue: unknown) => void values.push(decoded(returnValue, signature.retTypeName)),

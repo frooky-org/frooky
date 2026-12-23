@@ -10,7 +10,7 @@ import { collectArgs, planFloatRetTypeSlot, readFloatArgBits, writeArgSlot, writ
 import { NativeCallerFilter, onlyMatchingCallers } from "../../../shared/gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
-import type { Param } from "../../../shared/decoders/decodable";
+import type { Decodable, Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
@@ -27,8 +27,7 @@ import type { NamePattern } from "../../../shared/namePattern";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
 import { lookUpTypes } from "../../typeLookup";
-import type { SwiftFieldsOf } from "../decoders/objcDecoderResolver";
-import { objcDecoderResolver } from "../decoders/objcDecoderResolver";
+import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
 import { ObjcUnsupportedDecoder } from "../decoders/objcUnsupportedDecoder";
 import { loadedObjcClassNames, objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
@@ -55,7 +54,6 @@ export type ObjcHookMechanism = "auto" | "swizzle";
 export type ObjcHookOptions = {
   mechanism?: ObjcHookMechanism;
   codeSigningPolicy?: CodeSigningPolicy;
-  swiftFieldsOf?: SwiftFieldsOf;
   // Custom attach functions fall back to JS callerFilter checks because NativeFilteredListener attaches directly.
   attach?: (address: NativePointer, callbacks: InvocationListenerCallbacks) => InvocationListener;
 };
@@ -177,11 +175,15 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   private readonly unpatchableModules = new Set<string>();
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext, options: ObjcHookOptions = {}) {
-    super(objcDecoderResolver(options.swiftFieldsOf), platformStackTrace, frookyAgent);
+    super(platformStackTrace, frookyAgent);
     this.mechanism = options.mechanism ?? "auto";
     this.codeSigningPolicy = options.codeSigningPolicy ?? Process.codeSigningPolicy;
     const attach = options.attach ?? ((address, callbacks) => Interceptor.attach(address, callbacks));
     this.listeners = new FunctionListeners((address, callbacks) => attach(address, callbacks), options.attach ? undefined : OBJC_NATIVE_FILTERING);
+  }
+
+  protected resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
+    return new ObjcDecoderResolver(decodable).resolveDecoder();
   }
 
   async resolveHooks(

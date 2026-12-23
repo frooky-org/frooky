@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
+import { MAX_DEPTH_MARKER } from "../../../shared/decoders/expansionLimit";
 import type { DecoderChoice } from "../../../shared/frookySettings";
 import type { InputParamSettings } from "../../../shared/inputParsing/inputSettings";
 import { normalizeValueSettings } from "../../../shared/inputParsing/inputSettings";
@@ -11,7 +11,7 @@ import { addressHashCode } from "../../../shared/utils";
 import type { StructLayout } from "../objcTypeEncoding";
 import { layoutFromEncoding } from "../objcTypeEncoding";
 import type { ObjcDecodable } from "./objcDecoderResolver";
-import { objcDecoderResolver } from "./objcDecoderResolver";
+import { ObjcDecoderResolver } from "./objcDecoderResolver";
 
 type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?: InputTypes; encoding?: string };
 
@@ -21,7 +21,7 @@ function decoderFor(type: string, { name, types, encoding, ...settings }: TestSe
     ...{ type, name, types: definitions, settingsByType, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) },
     structLayout: encoding ? (layoutFromEncoding(encoding) as StructLayout) : undefined,
   };
-  return objcDecoderResolver().resolveDecoder(decodable);
+  return new ObjcDecoderResolver(decodable).resolveDecoder();
 }
 
 const decode = (type: string, value: ObjC.Object | NativePointer, settings?: TestSettings) =>
@@ -50,7 +50,7 @@ const nsDictionary = (entries: Record<string, ObjC.Object>): ObjC.Object => {
   return dictionary;
 };
 
-describe("objcDecoderResolver()", () => {
+describe("ObjcDecoderResolver", () => {
   let warnSpy: Mock;
   beforeEach(() => {
     warnSpy = spyOn(logger, "warn");
@@ -72,7 +72,12 @@ describe("objcDecoderResolver()", () => {
       memory.writeByteArray(new Array(64).fill(0x41));
       return memory;
     };
-    const pointerTo = (value: NativePointer) => Memory.alloc(Process.pointerSize).writePointer(value);
+    // Frida frees memory of its own once JavaScript no longer has its address, also if other memory has it.
+    const kept: NativePointer[] = [];
+    const pointerTo = (value: NativePointer) => {
+      kept.push(value);
+      return Memory.alloc(Process.pointerSize).writePointer(value);
+    };
     const inMalloc = (): NativePointer => {
       const malloc = new NativeFunction(Module.getGlobalExportByName("malloc"), "pointer", ["size_t"]);
       return malloc(64).writeByteArray(new Array(64).fill(0x41));
@@ -86,6 +91,16 @@ describe("objcDecoderResolver()", () => {
         expect(decode("id", address)).toEqual({ type: "void *", value: address.toString() });
         expect(decode("NSData *", address, { decoder: "hex" })).toBe(address.toString());
         expect(decode("id", address, { decoder: "hashCode" })).toEqual({ type: "void *", value: address.toString() });
+      }
+    });
+
+    it("are shown as they are, also if they lead to an object or to themselves", () => {
+      const emptyList = Memory.alloc(2 * Process.pointerSize);
+      emptyList.writePointer(emptyList).add(Process.pointerSize).writePointer(emptyList);
+      const object = ObjC.classes.NSObject.alloc().init().handle;
+
+      for (const address of [pointerTo(object), pointerTo(pointerTo(object)), emptyList, pointerTo(emptyList)]) {
+        expect(decode("id", address)).toEqual({ type: "void *", value: address.toString() });
       }
     });
 

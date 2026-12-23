@@ -1,19 +1,20 @@
 import type { SystemConstants } from "../../decoders/constantNames";
-import type { ValueSettings } from "../../decoders/decoderTypes";
-import type { Content, ValueReader } from "../../decoders/valueReader";
+import type { TypeEntry } from "../../decoders/decoderTypes";
 import type { SetValue } from "../../frookySettings";
 import type { KnownLibrary } from "../knownFunctions";
 import type { KnownStruct } from "../nativeStructs";
 
 // Objects of another language that C functions get and return, e.g. a `jstring` or a `CFStringRef`.
-export interface NativeObjects extends Pick<ValueReader<NativePointer>, "shownType" | "classNamedBy"> {
+export interface NativeObjects {
   // Whether a type of C, without qualifiers, or one that runtimeType() gives, is one of an object.
   isType(type: string): boolean;
-  contentOf(type: string): Content<NativePointer>;
+  ruleFor(type: string): TypeEntry<NativePointer>;
   // Of objects that are shown by their class: the class of one, its names in `types`, and what frooky knows about it.
   runtimeType?(declared: string | undefined): ((object: NativePointer) => string) | undefined;
   typeNames?(type: string): string[] | undefined;
-  settingsOf?(className: string): ValueSettings | undefined;
+  shownType?(type: string): string | undefined;
+  classNamedBy?(declared: string): string | undefined;
+  settingsOf?(className: string): TypeEntry<NativePointer> | undefined;
   // Whether an address in memory that may not be initialized is one of an object.
   isObject?(address: NativePointer, type: string): boolean;
   // What `set` writes in a call. Throws SetNotSupported for a value that the type can't have.

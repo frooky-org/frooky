@@ -23,7 +23,7 @@ import { SwiftDecoderResolver } from "../src/ios/swift/decoders/swiftDecoderReso
 import { DEFAULT_DECODER_SETTINGS } from "../src/shared/defaultValues";
 
 const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
-  SwiftDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } });
+  new SwiftDecoderResolver({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } }).resolveDecoder();
 
 function swiftMetadata(typeName: string): Metadata {
   const type = Swift.type(typeName);

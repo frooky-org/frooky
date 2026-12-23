@@ -5,10 +5,9 @@ import { hasTypes } from "../../shared/inputParsing/inputTypes";
 import { usableTypes } from "../../shared/native/hookFileTypes";
 import { IosStackTrace } from "../iosStackTrace";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
-import type { SwiftFieldsOf } from "./decoders/objcDecoderResolver";
 import { ObjcHookManager } from "./hook/objcHookManager";
 
-export function objcHookKind(swiftFieldsOf: SwiftFieldsOf): HookKindDefinition {
+export function objcHookKind(): HookKindDefinition {
   return defineHookKind({
     kind: "objc",
     name: "Objective-C",
@@ -27,7 +26,7 @@ export function objcHookKind(swiftFieldsOf: SwiftFieldsOf): HookKindDefinition {
         .map((hook) => normalizeObjcHook(collection.objcClass, hook, settings, collection.includeSubclasses))
         .map((hook) => (hasTypes(types) ? { ...hook, types } : hook));
     },
-    createManager: (frookyAgent) => new ObjcHookManager(IosStackTrace, frookyAgent, { swiftFieldsOf }),
+    createManager: (frookyAgent) => new ObjcHookManager(IosStackTrace, frookyAgent),
     describeTarget: (hook) => describeObjcTarget(hook.objcClass, hook.method),
     lookupKey: (hook) => hook.objcClass,
     describeLookup: (hook) => `Objective-C class ${describeLookupName(hook.objcClass)}`,

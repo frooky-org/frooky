@@ -1,6 +1,6 @@
 import type { DecoderArgRole, DecoderArgValues } from "../../decoders/decoderArgs";
 import { DECODER_ARG_ROLES } from "../../decoders/decoderArgs";
-import { MAX_DEPTH_MARKER } from "../../decoders/recursiveDecoder";
+import { MAX_DEPTH_MARKER } from "../../decoders/expansionLimit";
 import type { InputStructType } from "../../inputParsing/inputStructTypes";
 import type { InputTypes } from "../../inputParsing/inputTypes";
 import { readTypes } from "../../inputParsing/inputTypes";
@@ -16,7 +16,7 @@ import type { DecodedValue } from "../../decoders/decodedValue";
 import type { Decoder } from "../../decoders/baseDecoder";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../defaultValues";
 import { withTypes, usableTypes } from "../hookFileTypes";
-import { nativeDecoderResolver } from "./nativeDecoderResolver";
+import { NativeDecoderResolver } from "./nativeDecoderResolver";
 
 const canCompileCModule = cModuleUnavailableReason() === undefined;
 const itWithCModule = canCompileCModule ? it : it.skip;
@@ -37,7 +37,7 @@ type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?:
 function decoderOf(type: string, { name, types, registry = EMPTY_NATIVE_REGISTRY, ...settings }: TestSettings = {}): Decoder<NativePointer> {
   const declared = { type, name, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) };
   const { returns } = withTypes({ returns: declared }, registry, usableTypes(readTypes(types), registry));
-  return nativeDecoderResolver(registry).resolveDecoder(returns);
+  return new NativeDecoderResolver(returns, registry).resolveDecoder();
 }
 
 function decode(type: string, value: NativePointer, settings?: TestSettings): DecodedValue {
@@ -155,7 +155,7 @@ describe("values of C", () => {
       expect([decoder.decode(ptr(0x10)).value, decoder.decode(ptr(0x10)).value]).toEqual(["0x10", "0x10"]);
       expect(valueOf("char *", ptr(0x10))).toBe("0x10");
       expect(warnings()).toHaveLength(2);
-      expect(warnings()[0]).toContain("Decoder 'pointee' failed on int * 'count': Error: access violation");
+      expect(warnings()[0]).toContain("Decoder 'elements' failed on int * 'count': Error: access violation");
     });
   });
 
@@ -537,7 +537,7 @@ struct point *get_points(void) { return points; }
       const settings = normalizeValueSettings({ decoder: "sockaddr", slice: { length: "size" } }, DEFAULT_BASE_DECODER_SETTINGS);
       for (const type of ["const struct sockaddr *", "Address"]) {
         const { returns } = withTypes({ returns: { type, settings, author: "registry" as const } }, registry, readTypes(types));
-        const decoder = nativeDecoderResolver(registry).resolveDecoder(returns);
+        const decoder = new NativeDecoderResolver(returns, registry).resolveDecoder();
         expect(decoder.decode(intsAt(5, 6, 7, 8), { length: 16 }).value).toEqual({ first: 5 });
       }
     });

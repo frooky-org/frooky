@@ -1,12 +1,12 @@
 import Java from "frida-java-bridge";
-import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
+import { MAX_DEPTH_MARKER } from "../../../shared/decoders/expansionLimit";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {
-  const decoder = JavaDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } });
-  return decoder.decode(value as Java.Wrapper).value;
+  const decoder = new JavaDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } }).resolveDecoder();
+  return decoder.decode(value).value;
 }
 
 const javaBytes = (...bytes: number[]) => Java.array("byte", bytes) as unknown as Java.Wrapper;

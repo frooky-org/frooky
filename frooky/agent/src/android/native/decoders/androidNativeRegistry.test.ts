@@ -2,7 +2,7 @@ import { decodeBitmask } from "../../../shared/decoders/constantNames";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
-import { nativeDecoderResolver } from "../../../shared/native/decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "../../../shared/native/decoders/nativeDecoderResolver";
 import { knownDeclaration } from "../../../shared/native/knownFunctions";
 import { StructLayouts } from "../../../shared/native/nativeStructs";
 import { CTypes } from "../../../shared/native/nativeTypes";
@@ -18,7 +18,7 @@ import { sleepMilliseconds } from "../../../shared/utils";
 const registry = ANDROID_NATIVE_REGISTRY;
 
 function valueOf(type: string, value: NativePointer, settings: Partial<DecoderSettings> = {}): any {
-  const decoder = nativeDecoderResolver(registry).resolveDecoder({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } });
+  const decoder = new NativeDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } }, registry).resolveDecoder();
   return decoder.decode(value).value;
 }
 
@@ -65,12 +65,12 @@ describe("ANDROID_NATIVE_REGISTRY", () => {
   });
 
   it("has functions whose values all have a decoder", () => {
-    const resolver = nativeDecoderResolver(registry);
     for (const { modules, functions } of registry.functions) {
       for (const symbol of Object.keys(functions)) {
         const moduleName = modules?.[0].replace("*", "") ?? "libapp.so";
         const { params, returns } = knownDeclaration(registry.functions, moduleName, symbol, DEFAULT_BASE_DECODER_SETTINGS)!;
-        for (const value of returns ? [...params!, returns] : params!) expect(() => resolver.resolveDecoder(value)).not.toThrow();
+        for (const value of returns ? [...params!, returns] : params!)
+          expect(() => new NativeDecoderResolver(value, registry).resolveDecoder()).not.toThrow();
       }
     }
   });

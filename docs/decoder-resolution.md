@@ -58,7 +58,7 @@ What the event shows if the hook file says nothing, names a `decoder` at the val
 | **Native:** `flags` of `open`                     | **3** `["O_WRONLY", "O_CREAT", "O_TRUNC", "O_CLOEXEC"]`                             | **1** `hex`: `"0x80241"`                                                                | **2** `int: { decoder: hex }`: `"0x80241"`, as for every `int`                  |
 | **Native:** `struct stat *`                       | **4** `{ "st_dev": "18", "st_ino": "10", ... }`, with the fields from level 3       | **1** `hex`: the bytes of the struct                                                    | **2** `{ fields: [st_mode, st_size] }`: only what you name                      |
 | **Native:** `enum log_level`, declared by the app | No event: frooky doesn't know the type and skips the hook                           | No event                                                                                | **2** `enum log_level: [int, { decoder: { constant: { WARN: 5 } } }]`: `"WARN"` |
-| **Objective-C:** `NSData *`                       | **4** `"frooky"`                                                                    | **1** `hex`: `"0x66726f6f6b79"`                                                         | **2** `NSData: { decoder: hex }`: the same, for every `NSData`                  |
+| **Objective-C:** `NSData *`                       | **3** `"frooky"`                                                                    | **1** `hex`: `"0x66726f6f6b79"`                                                         | **2** `NSData: { decoder: hex }`: the same, for every `NSData`                  |
 | **Swift:** `Foundation.Date`                      | **3** `"2001-01-01T00:00:00.000Z"`                                                  | **3** `hex` doesn't fit: a warning, and `"2001-01-01T00:00:00.000Z"`                    | **3** `{ decoder: hex }`: the same                                              |
 | **Swift:** an instance of the class `JSONEncoder` | **4** its fields, `{ "options": { "outputFormatting": { "rawValue": "0" }, ... } }` | **1** `hashCode`: `"Foundation.JSONEncoder"` with its `hashCode`                        | **2** `Foundation.JSONEncoder: { decoder: hashCode }`: the same everywhere      |
 
@@ -135,20 +135,30 @@ An object can have several types. frooky looks for each of them in `types`, then
 
 ## The Rules of Each Language
 
-Level 4 decides by what a value is, from top to bottom:
+**frooky knows the common types by name, so level 3 shows them.** An entry also applies to every class that extends or implements the type: `HashMap` and `TreeMap` are shown as a `Map`.
+
+| Shown as                         | Java                                                                                    | Objective-C                               | Swift                                 |
+| -------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------- |
+| Its value                        | `String`, `Integer` and the like, `Date`, every enum                                    | `NSString`, `NSNumber`, `NSURL`, `NSData` | `String`, `Character`, `Data`, `Date` |
+| Its elements                     | `Map`, `Iterable` (every list and set), `Bundle`                                        | `NSArray`, `NSSet`, `NSDictionary`        | `Array`, `Set`, `Dictionary`          |
+| What matters most, not all of it | `Intent`, `Cipher`, `X509Certificate` and [many more](./decoders-java.md#known-classes) |                                           |                                       |
+
+**Level 4 has rules for all other types.** They decide by what a value is, from top to bottom:
 
 | Java                                                    | Native                                                             | Objective-C                                               | Swift                                                                                      |
 | ------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| A number, a text or bytes: its value                    | A number: its value                                                | A C value: as in native hooks                             | A number, a text or bytes: its value                                                       |
-| A list, an array or a map: its elements                 | A `char *` or UTF-16: its text                                     | `NSString`, `NSNumber`, `NSURL`, `NSData`: its value      | An array, a set or a dictionary: its elements                                              |
-| An enum: the name of its constant                       | A buffer with a `slice`: its bytes, other pointers: their elements | `NSArray`, `NSSet`, `NSDictionary`: its elements          | An enum: the name of its case, with its payload                                            |
-|                                                         | A pointer to a known type: what it points to                       | A struct by value: its fields                             | A struct or a tuple: its fields, or its text if it is an Objective-C class too, e.g. `URL` |
+| A primitive, e.g. `int`: its value                      | A number: its value                                                | A C value: as in native hooks                             | A number, e.g. `Int`: its value                                                            |
+| A `byte[]` or `char[]`: text or bytes                   | A `char *` or UTF-16: its text                                     | A struct by value: its fields                             | An enum: the name of its case, with its payload                                            |
+| Any other array: its elements                           | A buffer with a `slice`: its bytes, other pointers: their elements |                                                           | A struct or a tuple: its fields, or its text if it is an Objective-C class too, e.g. `URL` |
+|                                                         | A pointer to a known type: what it points to                       |                                                           |                                                                                            |
 | **An object with a `toString()` of its own:** this text | A struct of `types`: its fields                                    | **An object with a `-description` of its own:** this text | **An object with a `description` or `debugDescription`:** this text                        |
 | **Any other object:** its fields                        | Any other pointer: its address                                     | **Any other object:** its fields                          | **Any other object:** its fields                                                           |
 
 **An object is shown in the same way in Java, Objective-C and Swift:** by the text that its class gives, otherwise by its fields. Fields that are `null` are left out. An object with no fields, only empty ones or more than 50, or in two other objects, is shown by its class and a number, e.g. `Session@75da55a`.
 
 The pages of the languages have the details: [Java](./decoders-java.md), [native](./decoders-native.md), [Objective-C](./decoders-objc.md), [Swift](./decoders-swift.md).
+
+**A `Map` or a list that the app has written itself** is shown by the rules, as going through its elements would call the methods of the app. `decoder: elements` in the hook file shows them.
 
 Levels 3 and 4 don't change the flow or the state of the app, see [Decoding Doesn't Change the App](./decoders.md#decoding-doesnt-change-the-app). The only code of the app that they run is the `toString()` or `description` of an object, which by convention only returns a text. Other methods only run if you name them with `call` in levels 1 and 2.
 
@@ -159,7 +169,8 @@ With `-v`, frooky logs which decoder a type gets, and from which level:
 ```text
 Decoder for org.owasp.mastestapp.UserProfile: fields ('types' of the hook file: org.owasp.mastestapp.UserProfile)
 Decoder for android.content.pm.LabeledIntent: fields (known by frooky: android.content.Intent)
-Decoder for java.util.TreeMap: map (default)
+Decoder for java.util.TreeMap: elements (known by frooky: java.util.Map)
+Decoder for org.owasp.mastestapp.Session: fields (default)
 ```
 
 | In the log                                                         | Level |

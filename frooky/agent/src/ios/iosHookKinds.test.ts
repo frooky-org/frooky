@@ -3,7 +3,7 @@ import type { AgentContext } from "../shared/hook/agentContext";
 import type { NativeHook } from "../shared/native/hook/nativeHook";
 import type { NativeHookEvent } from "../shared/native/hook/nativeHookEvent";
 import { NativeHookManager } from "../shared/native/hook/nativeHookManager";
-import { nativeDecoderResolver } from "../shared/native/decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "../shared/native/decoders/nativeDecoderResolver";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import type { InputFrookyConfig } from "../shared/frookyConfig";
 import type { FrookySettings } from "../shared/frookySettings";
@@ -159,15 +159,14 @@ describe("native hooks of iOS", () => {
       params: [["SecAccessControlCreateFlags", "flags", accessControl], "SecTrustResultType", "OSStatus"],
       returns: ["CFComparisonResult", { decoder: { constant: { kCFCompareLessThan: -1 } } }],
     });
-    const resolver = nativeDecoderResolver(IOS_NATIVE_REGISTRY);
 
     expect(params!.map(({ cType }) => cType)).toEqual(["uint64", "uint32", "int32_t"]);
-    expect(resolver.resolveDecoder(params![0]).decode(ptr(0x40000002))).toEqual({
+    expect(new NativeDecoderResolver(params![0], IOS_NATIVE_REGISTRY).resolveDecoder().decode(ptr(0x40000002))).toEqual({
       type: "SecAccessControlCreateFlags",
       name: "flags",
       value: ["kSecAccessControlBiometryAny", "kSecAccessControlPrivateKeyUsage"],
     });
-    expect(resolver.resolveDecoder(returns!).decode(ptr(-1)).value).toBe("kCFCompareLessThan");
+    expect(new NativeDecoderResolver(returns!, IOS_NATIVE_REGISTRY).resolveDecoder().decode(ptr(-1)).value).toBe("kCFCompareLessThan");
   });
 
   it("still don't know the size of any other name", () => {

@@ -1,6 +1,6 @@
 import type { BaseDecoderSettings, DecoderChoice, Slice } from "../frookySettings";
 import type { DecoderArgRole, DecoderArgValues } from "./decoderArgs";
-import type { Content, ValueReader } from "./valueReader";
+import type { BaseDecoderResolver } from "./baseDecoderResolver";
 
 export interface ValueSettings extends Partial<BaseDecoderSettings> {
   decoder?: DecoderChoice;
@@ -9,19 +9,11 @@ export interface ValueSettings extends Partial<BaseDecoderSettings> {
 
 export type SettingsByType = Readonly<Record<string, ValueSettings>>;
 
-// Who says how a value is shown. The hook file always wins over what frooky knows.
-export type Author = "hookFile" | "registry";
+// Who says how a value is shown. The hook file always wins, then the registry, then the rules of the language.
+export type Author = "hookFile" | "registry" | "rules";
 
 // What is said about this one value, e.g. a parameter, a field or an element of a list, and not about its type.
 export type OwnSettings = Readonly<Partial<Record<Author, ValueSettings>>>;
-
-// What frooky knows about the types of a language, e.g. javaRegistry.ts.
-export interface Registry {
-  // Of exactly this type, not of one that it extends or stands for.
-  settingsOf(type: string): ValueSettings | undefined;
-  // Those that a hook file can name, next to the decoders that all languages have.
-  decoders: Readonly<Record<string, DecoderFactory>>;
-}
 
 export interface InheritedLimits extends BaseDecoderSettings {
   objectLevelsLeft?: number;
@@ -36,8 +28,9 @@ export interface DecoderContext<T> {
   owner: string;
   options?: any;
   settings: InheritedLimits & ValueSettings;
-  content: Content<T>;
-  lookup: ValueLookup<T>;
+  // What frooky knows about the type, from the registry and the rules.
+  entry: TypeEntry<T>;
+  resolver: BaseDecoderResolver<T>;
 }
 
 // Returns undefined for a type that the decoder doesn't fit.
@@ -46,12 +39,42 @@ export interface DecoderFactory {
   sliceRoles?: readonly DecoderArgRole[];
 }
 
-export interface ValueLookup<T> {
-  readonly reader: ValueReader<T>;
-  readonly declaringClass?: string;
-  // Without a type, a value is decoded by its own at runtime, which is then shown too.
-  decoderOf(type: string | undefined, own: OwnSettings, around: InheritedLimits): Decode<T>;
-  withoutHookFile(): ValueLookup<T>;
-  describe(type: string): string;
-  warnOnce(message: string, error?: unknown): void;
+type HasMore = boolean;
+
+// Shown in place of an element or a pointee that can't be read, e.g. `[not unpacked yet]`.
+export class Placeholder {
+  constructor(readonly text: string) {}
+}
+
+// What frooky knows about a type: an entry of a registry, or what a rule of the language gives for a type without one. It says
+// which decoder shows a value, and how to get the data for it. A function that returns undefined has nothing for this value,
+// e.g. the text of a Swift enum with a payload.
+export interface TypeEntry<T> extends ValueSettings {
+  // Of all elements or of the pointee, if only the declaration says it.
+  elementType?: string;
+  list?: (value: T, limit: number, visit: (element: T | Placeholder, type?: string) => void, slice?: DecoderArgValues) => HasMore;
+  map?: (value: T, limit: number, visit: (key: T | string, element: T | Placeholder, type?: string, keyType?: string) => void) => HasMore | undefined;
+  text?: (value: T, limit: number, slice?: DecoderArgValues) => string | null | undefined;
+  bytes?: (value: T, limit: number, slice?: DecoderArgValues) => [bytes: Uint8Array, hasMore: HasMore];
+  number?: (value: T) => unknown;
+  pointee?: (pointer: T, slice?: DecoderArgValues) => T | Placeholder;
+  // An object by its class and hash code, or a pointer by its address. Other values have none, e.g. a Swift struct.
+  reference?: (value: T) => unknown;
+  bits?: (value: T) => UInt64;
+  // An `ObjectId`, or what is shown for a value without one.
+  identity?: (value: T) => unknown;
+}
+
+export interface Member<T> {
+  name: string;
+  type: string;
+  // What a registry shows it as, e.g. `name` for getName().
+  label?: string;
+  // A wildcard doesn't select it.
+  onlyByFullName?: boolean;
+  settings?: OwnSettings;
+  // Of a value in another language, e.g. in a field that a class declares in Swift. `read` then gives a value of this resolver.
+  resolver?: BaseDecoderResolver<any>;
+  slice?(object: T): DecoderArgValues;
+  read(object: T): T | Placeholder | null;
 }

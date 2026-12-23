@@ -1,24 +1,23 @@
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import { addEntry } from "../utils";
 import { TypedValue } from "./decodedValue";
-import type { Decode, DecoderContext, InheritedLimits, OwnSettings } from "./decoderTypes";
-import { expansionLimit, MAX_DEPTH_MARKER } from "./recursiveDecoder";
-import type { Content } from "./valueReader";
-import { Placeholder } from "./valueReader";
+import type { Decode, DecoderContext, InheritedLimits, OwnSettings, TypeEntry } from "./decoderTypes";
+import { Placeholder } from "./decoderTypes";
+import { expansionLimit, MAX_DEPTH_MARKER } from "./expansionLimit";
 
 export function innerLimits({ maxDepth, maxItems, maxLength, byteFormat, objectLevelsLeft }: InheritedLimits): InheritedLimits {
   return { maxDepth: maxDepth - 1, maxItems, maxLength, byteFormat, objectLevelsLeft };
 }
 
 export function elementDecoder(
-  { lookup, settings }: DecoderContext<any>,
+  { resolver, settings }: DecoderContext<any>,
   elementSettings: OwnSettings = {},
 ): (element: any, type?: string) => unknown {
   const decoders = new Map<string | undefined, Decode<any>>();
   return (element, type) => {
     if (element instanceof Placeholder) return element.text;
     let decode = decoders.get(type);
-    if (!decode) decoders.set(type, (decode = lookup.decoderOf(type, elementSettings, innerLimits(settings))));
+    if (!decode) decoders.set(type, (decode = resolver.decoderOf(type, elementSettings, innerLimits(settings))));
     return decode(element);
   };
 }
@@ -26,7 +25,7 @@ export function elementDecoder(
 export function listDecoder(
   context: DecoderContext<any>,
   elementSettings?: OwnSettings,
-  list: Content<any>["list"] = context.content.list,
+  list: TypeEntry<any>["list"] = context.entry.list,
 ): Decode<any> | undefined {
   if (!list) return undefined;
   const { settings } = context;
@@ -44,21 +43,21 @@ export function listDecoder(
 export function mapDecoder(
   context: DecoderContext<any>,
   elementSettings?: OwnSettings,
-  map: Content<any>["map"] = context.content.map,
+  map: TypeEntry<any>["map"] = context.entry.map,
 ): Decode<any> | undefined {
   if (!map) return undefined;
-  const { settings, lookup } = context;
+  const { settings, resolver } = context;
   const decodeElement = elementDecoder(context, elementSettings);
   const keySettings = { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: settings.maxDepth, objectLevelsLeft: 0 };
-  const decodeKey = elementDecoder({ ...context, settings: keySettings, lookup: lookup.withoutHookFile() });
+  const decodeKey = elementDecoder({ ...context, settings: keySettings, resolver: resolver.withoutHookFile() });
   // A key is shown like any other value if this is a text, otherwise by its class and hash code.
   const textOf = (key: unknown, declared: string | undefined): string => {
     if (typeof key === "string") return key;
     const decoded = decodeKey(key, declared);
     const { value, hashCode } = decoded instanceof TypedValue ? decoded : { value: decoded, hashCode: undefined };
     if (hashCode === undefined && value !== MAX_DEPTH_MARKER && (typeof value !== "object" || value === null)) return String(value);
-    const type = lookup.reader.runtimeType?.(declared)?.(key as any) ?? declared!;
-    const { reference } = lookup.reader.content(type, keySettings);
+    const type = resolver.runtimeType(declared)?.(key as any) ?? declared!;
+    const { reference } = resolver.entryOf(type, keySettings);
     return reference ? String(reference(key)) : JSON.stringify(value);
   };
   return (value) => {
@@ -75,20 +74,21 @@ export function mapDecoder(
 }
 
 export function pointeeDecoder(context: DecoderContext<any>, elementSettings: OwnSettings = {}): Decode<any> | undefined {
-  const { pointee, elementType } = context.content;
+  const { pointee, elementType } = context.entry;
   if (!pointee) return undefined;
-  const { lookup, settings } = context;
+  const { resolver, settings } = context;
   // Created with the first pointer that isn't NULL, as a struct can point to one of its own type.
   let decode: Decode<any> | undefined;
   return (pointer, slice) => {
     const value = pointee(pointer, slice);
     if (value instanceof Placeholder) return value.text;
-    if (lookup.reader.isNull(value, elementType)) return null;
-    decode ??= lookup.decoderOf(elementType, elementSettings, { ...innerLimits(settings), maxDepth: settings.maxDepth });
+    if (resolver.isNull(value, elementType)) return null;
+    decode ??= resolver.decoderOf(elementType, elementSettings, { ...innerLimits(settings), maxDepth: settings.maxDepth });
     return decode(value);
   };
 }
 
 export function elementsDecoder(context: DecoderContext<any>, elementSettings?: OwnSettings): Decode<any> | undefined {
-  return listDecoder(context, elementSettings) ?? mapDecoder(context, elementSettings) ?? pointeeDecoder(context, elementSettings);
+  // A map can be a list too, e.g. a Map of Java that is also an Iterable.
+  return mapDecoder(context, elementSettings) ?? listDecoder(context, elementSettings) ?? pointeeDecoder(context, elementSettings);
 }

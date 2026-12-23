@@ -4,7 +4,6 @@ import type { DecoderArgRole } from "../decoders/decoderArgs";
 import { DECODER_ARG_ROLES } from "../decoders/decoderArgs";
 import type { Decodable, Direction, Param, RetType } from "../decoders/decodable";
 import type { DecodedValue } from "../decoders/decodedValue";
-import type { DecoderResolver } from "../decoders/decoderResolver";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import type { HookEvent } from "../event/hookEvent";
 import type { Slice } from "../frookySettings";
@@ -42,7 +41,7 @@ class FakeDecoder extends Decoder<TestValue> {
   }
 }
 
-class FakeDecoderResolver implements DecoderResolver<TestValue> {
+class FakeDecoderResolver {
   public readonly resolveCalls: Decodable[] = [];
 
   constructor(private readonly makeDecoder: (decodable: Decodable) => Decoder<TestValue> = (decodable) => new FakeDecoder(decodable)) {}
@@ -59,6 +58,18 @@ const fakeStackTrace: PlatformStackTrace = {
 
 // exposes HookManager's protected members
 class TestHookManager extends HookManager<unknown, Hook, TestValue> {
+  constructor(
+    private readonly resolver: FakeDecoderResolver,
+    stackTrace: PlatformStackTrace,
+    frookyAgent: FrookyAgent,
+  ) {
+    super(stackTrace, frookyAgent);
+  }
+
+  protected resolveDecoder(decodable: Decodable): Decoder<TestValue> {
+    return this.resolver.resolveDecoder(decodable);
+  }
+
   public async resolveHooks(): Promise<Resolution<Hook[] | null>[]> {
     return [];
   }
@@ -103,7 +114,7 @@ class TestHookManager extends HookManager<unknown, Hook, TestValue> {
 }
 
 function createManager(
-  resolver: DecoderResolver<TestValue> = new FakeDecoderResolver(),
+  resolver = new FakeDecoderResolver(),
   stackTrace: PlatformStackTrace = fakeStackTrace,
   frookyAgent: FrookyAgent = createFakeFrookyAgent(),
 ): TestHookManager {

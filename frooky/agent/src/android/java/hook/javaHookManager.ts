@@ -1,6 +1,7 @@
 import Java from "frida-java-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
+import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
@@ -75,7 +76,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private readonly retiredReplacements: RetiredReplacements;
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext, retiredReplacementIdleMs?: number) {
-    super(JavaDecoderResolver, platformStackTrace, frookyAgent);
+    super(platformStackTrace, frookyAgent);
     this.retiredReplacements = new RetiredReplacements(retiredReplacementIdleMs);
     this.classResolver = new JavaClassResolver(
       (method, methodName, observer) => this.observe(method, methodName, observer),
@@ -88,6 +89,10 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private readonly failedHooks = new WeakSet<JavaHook>();
   private readonly preparedFactories = new Set<Java.ClassFactory>();
   private detaching = false;
+
+  protected resolveDecoder(decodable: Decodable): Decoder<Java.Wrapper> {
+    return new JavaDecoderResolver(decodable).resolveDecoder();
+  }
 
   async resolveHooks(
     declarations: JavaHookDeclaration[],

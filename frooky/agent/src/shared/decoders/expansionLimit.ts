@@ -1,7 +1,7 @@
-import { Decoder } from "./baseDecoder";
+import type { Decoder } from "./baseDecoder";
 import type { DecodedValue } from "./decodedValue";
 import type { DecoderArgValues } from "./decoderArgs";
-import type { DecoderSettings, DecodingLimits } from "../frookySettings";
+import type { DecodingLimits } from "../frookySettings";
 
 export const MAX_DEPTH_MARKER = "[max depth reached]";
 export const MAX_ITEMS_PER_VALUE_MARKER = "[max items per value reached]";
@@ -23,28 +23,9 @@ export function decodeWithItemBudget<TValue>(decoder: Decoder<TValue>, value: TV
   }
 }
 
-export function childSettings(settings: DecoderSettings): DecoderSettings {
-  return { ...settings, maxDepth: settings.maxDepth - 1 };
-}
-
 export function expansionLimit(settings: Pick<DecodingLimits, "maxDepth" | "maxItems">): string | null {
   if (settings.maxDepth <= 0) return MAX_DEPTH_MARKER;
   if (itemsLeft < settings.maxItems) return MAX_ITEMS_PER_VALUE_MARKER;
   itemsLeft -= settings.maxItems;
   return null;
-}
-
-export abstract class RecursiveDecoder<TValue> extends Decoder<TValue> {
-  private readonly childSettings = childSettings(this.settings);
-
-  public decode(value: TValue, args?: DecoderArgValues): DecodedValue {
-    const marker = expansionLimit(this.settings);
-    if (marker !== null) {
-      return { type: this.type, name: this.name, value: marker };
-    }
-    return this.decodeRecursive(value, this.childSettings, args);
-  }
-
-  // Pass `this.settings` instead of `childSettings` when delegating the current level to another decoder.
-  protected abstract decodeRecursive(value: TValue, childSettings: DecoderSettings, args?: DecoderArgValues): DecodedValue;
 }
