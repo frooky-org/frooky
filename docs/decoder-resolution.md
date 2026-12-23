@@ -17,41 +17,50 @@ frooky picks a decoder for every parameter and return value, and for every value
 
 ## The Four Levels
 
-The first level that has a decoder for a value decides how it is shown:
+The first level that has a decoder for a value decides how it is shown. The order is the same for every language:
 
-| Level | Source                                                                                               | Applies to                                  | Example                                                                                         |
-| :---: | ---------------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-|   1   | The [`decoder`](./decoders.md#decoder-override-the-default-decoder) of the parameter or return value | This one value                              | `["byte[]", key, { decoder: hex }]`                                                             |
-|   2   | [`types`](./decoders.md#types-decode-all-values-of-a-type) at the top of the hook file               | Every value of the type in the hook file    | `types: { NSData: { decoder: hex } }`                                                           |
-|   3   | What frooky knows about types and functions                                                          | Every value of the type, or of the function | A `Cipher` by its transformation, mode and IV, the `flags` of `open` by name                    |
-|   4   | The [rules of the language](#the-rules-of-each-language)                                             | Every other value                           | A list by its elements, an `int *` by the `int` that it points to, a Swift struct by its fields |
-
-You control levels 1 and 2, and they always win over levels 3 and 4.
+| Level | Name                                                        | Where                                                                                            | Applies to                                                                |
+| :---: | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+|   1   | **User-Declared Decoder on Argument or Return Value Scope** | [`decoder`](./decoders.md#decoder-override-the-default-decoder) of the parameter or return value | This one value                                                            |
+|   2   | **User-Declared Decoder on YAML Scope**                     | [`types`](./decoders.md#types-decode-all-values-of-a-type) at the top of the hook file           | Every value of the type in the hook file, also inside other values        |
+|   3   | **Built-In Type Declared in Registry**                      | Shipped with frooky, see [Registries](./under-the-hood/README.md#registries)                     | Every value of a type that frooky knows, or of a function that it knows   |
+|   4   | **Type Lookup by Runtime Information**                      | The [rules of the language](#the-rules-of-each-language)                                         | Every other value. C has no types at runtime, so the declared type counts |
 
 ```mermaid
 flowchart TD
-    V[Value] --> D{"1. decoder of the parameter<br>or return value?"}
-    D -- yes --> S[Shown]
-    D -- "no, or it doesn't fit" --> T{"2. types of the hook file?"}
-    T -- yes --> S
-    T -- "no, or it doesn't fit" --> K{"3. Known by frooky?"}
-    K -- yes --> S
-    K -- "no, or it doesn't fit" --> R["4. Rules of the language"]
-    R --> S
+    V([a value]) --> L1
+    L1["<b>1. User-Declared Decoder</b><br/>on Argument or Return Value Scope<br/><code>decoder</code> at the value"]
+    L2["<b>2. User-Declared Decoder</b><br/>on YAML Scope<br/><code>types</code> in the hook file"]
+    L3["<b>3. Built-In Type</b><br/>Declared in Registry<br/>shipped with frooky"]
+    L4["<b>4. Type Lookup</b><br/>by Runtime Information<br/>rules of the language"]
+    L1 -- "none, or it doesn't fit" --> L2
+    L2 -- "none, or it doesn't fit" --> L3
+    L3 -- "none, or it doesn't fit" --> L4
+    L1 & L2 & L3 & L4 -- decides --> S([shown in the event])
+
+    classDef user stroke:#1a9c9c,stroke-width:3px
+    class L1,L2 user
 ```
+
+**You control levels 1 and 2 (thick border), and they always win,** also where frooky knows more. With `int: { decoder: hex }` in `types`, the `flags` of `open` and the `opmode` of a `Cipher` are hex too, and no longer names.
 
 ## Examples
 
-What the hook file says, and what the event then shows:
+What the event shows if the hook file says nothing, names a `decoder` at the value, or has an entry in `types`. The number is the level that decides:
 
-| Value                                             | Nothing                                                                 | `decoder` of the parameter                                                   | `types` of the hook file                                             |
-| ------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| **Java:** `byte[]`                                | Level 4: `"Hello frooky"`                                               | `hex`: `"0x48656c6c6f2066726f6f6b79"`                                        | `"byte[]": { decoder: hex }`: the same, for every `byte[]`           |
-| **Java:** `Intent`                                | Level 3: `{ "action": "android.intent.action.VIEW", "data": ..., ... }` | `string`: `"Intent { act=android.intent.action.VIEW dat=... (has extras) }"` | `{ fields: [...] }` or `{ getters: [...] }`: only what you name      |
-| **Native:** `flags` of `open`                     | Level 3: `["O_WRONLY", "O_CREAT", "O_TRUNC", "O_CLOEXEC"]`              | `hex`: `"0x80241"`                                                           | `int: [int, { decoder: hex }]`: `"0x80241"`, as for every `int`      |
-| **Objective-C:** `NSData *`                       | Level 4: `"frooky"`                                                     | `hex`: `"0x66726f6f6b79"`                                                    | `NSData: { decoder: hex }`: the same, for every `NSData`             |
-| **Swift:** `Foundation.Date`                      | Level 3: `"2001-01-01T00:00:00.000Z"`                                   | `hex` doesn't fit: a warning, and `"2001-01-01T00:00:00.000Z"`               | `{ decoder: hex }`: the same as for the parameter                    |
-| **Swift:** an instance of the class `JSONEncoder` | Level 4: its address, `"0x10bca8a00"`                                   | `hashCode`: `"Foundation.JSONEncoder"` with its `hashCode`                   | `Foundation.JSONEncoder: { decoder: hashCode }`: the same everywhere |
+| Value                                             | Nothing                                                                       | `decoder` at the value                                                                  | `types`                                                                         |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **Java:** `int`                                   | **4** `42`                                                                    | **1** `hex`: `"0x2a"`                                                                   | **2** `int: { decoder: hex }`: `"0x2a"`, as for every `int`                     |
+| **Java:** `byte[]`                                | **4** `"Hello frooky"`                                                        | **1** `hex`: `"0x48656c6c6f2066726f6f6b79"`                                             | **2** `"byte[]": { decoder: hex }`: the same, for every `byte[]`                |
+| **Java:** `Intent`                                | **3** `{ "action": "android.intent.action.VIEW", "data": ..., ... }`          | **1** `string`: `"Intent { act=android.intent.action.VIEW dat=... (has extras) }"`      | **2** `{ fields: [...] }` or `{ getters: [...] }`: only what you name           |
+| **Java:** the `opmode` in a `Cipher`              | **3** `"ENCRYPT_MODE"`                                                        | **1** `{ fields: [[opmode, { decoder: hex }]] }` at the `Cipher`: `{ "opmode": "0x1" }` | **2** `int: { decoder: hex }`: `"0x1"`, as for every `int`                      |
+| **Java:** `Session`, a class of the app           | **4** `{ "createdAt": "0", "token": "eyJ...", "user": { ... } }`              | **1** `string`: its `toString()`, `"org.owasp.mastestapp.Session@5b10c68"`              | **2** `{ fields: [token, user], getters: [isExpired] }`: only what you name     |
+| **Native:** `flags` of `open`                     | **3** `["O_WRONLY", "O_CREAT", "O_TRUNC", "O_CLOEXEC"]`                       | **1** `hex`: `"0x80241"`                                                                | **2** `int: { decoder: hex }`: `"0x80241"`, as for every `int`                  |
+| **Native:** `struct stat *`                       | **4** `{ "st_dev": "18", "st_ino": "10", ... }`, with the fields from level 3 | **1** `hex`: the bytes of the struct                                                    | **2** `{ fields: [st_mode, st_size] }`: only what you name                      |
+| **Native:** `enum log_level`, declared by the app | No event: frooky doesn't know the type and skips the hook                     | No event                                                                                | **2** `enum log_level: [int, { decoder: { constant: { WARN: 5 } } }]`: `"WARN"` |
+| **Objective-C:** `NSData *`                       | **4** `"frooky"`                                                              | **1** `hex`: `"0x66726f6f6b79"`                                                         | **2** `NSData: { decoder: hex }`: the same, for every `NSData`                  |
+| **Swift:** `Foundation.Date`                      | **3** `"2001-01-01T00:00:00.000Z"`                                            | **3** `hex` doesn't fit: a warning, and `"2001-01-01T00:00:00.000Z"`                    | **3** `{ decoder: hex }`: the same                                              |
+| **Swift:** an instance of the class `JSONEncoder` | **4** its address, `"0x10bca8a00"`                                            | **1** `hashCode`: `"Foundation.JSONEncoder"` with its `hashCode`                        | **2** `Foundation.JSONEncoder: { decoder: hashCode }`: the same everywhere      |
 
 A `decoder` counts for one value only. Here, the hook on `receiveData:` gets and returns the same `NSData`:
 
@@ -88,7 +97,7 @@ hookCollections:
 
 ## Values Inside a Value
 
-The elements of a list, the values of a map, the fields of an object or a struct, and what a pointer points to are values of their own: `types`, what frooky knows and the rules apply to them too.
+The elements of a list, the values of a map, the fields of an object or a struct, and what a pointer points to are values of their own: each of them goes through the levels again.
 
 - **A decoder that only fits the elements is used for them,** at any level. `decoder: hex` on a `List<byte[]>`, an `NSArray` or a `char **` shows each element as hex.
 - **The keys of a map are names.** Nothing in the hook file changes them, also not `maxLength`, only the values. `decoder: hex` on an `NSDictionary` shows `{ "user": { "type": "NSString", "value": "0x61646d696e" } }`.
@@ -115,6 +124,8 @@ An object can have several types. frooky looks for each of them in `types`, then
 | Objective-C | The class at runtime. A C value has its declared type, as in native hooks               | The class, its superclasses. A private class is found by its public one, e.g. `__NSCFString` by `NSString` | `NSData`, without the `*`                                                               |
 | Swift       | The type in the method's symbol, or the one at runtime for a class, `Any` or a protocol | The type, and for a class its superclasses                                                                 | As in `params`: `Foundation.Data` or `Data`, `[UInt8]`, and `Array` for every array     |
 
+- **All types in `types` come before those that frooky knows.** An entry for a superclass wins over frooky's entry for the class itself: `java.lang.Object: { decoder: hashCode }` also changes an `Intent`.
+- **The type that you declare in `params`** only chooses the overload in Java. In C it decides: the same buffer is `"0x7dd2d864b2a3"` as a `void *`, and `"Hello frooky"` as a `char *`.
 - **Java:** a `String`, a number such as `Integer` and an array only have their own name, e.g. an entry for `java.lang.Object` or `java.lang.Number` doesn't apply to them.
 - **Swift:** `Data` and `NSData` are two types, so each needs an entry of its own. `[UInt8]` is closer than `Array`.
 
@@ -149,6 +160,11 @@ Decoder for android.content.pm.LabeledIntent: fields (known by frooky: android.c
 Decoder for java.util.TreeMap: map (default)
 ```
 
-`default` is a rule of level 4. A `decoder` of level 1 isn't logged, as it is in the hook file next to the value.
+| In the log                                                         | Level |
+| ------------------------------------------------------------------ | ----- |
+| Not logged, as the `decoder` is next to the value in the hook file | 1     |
+| `'types' of the hook file: <type>`                                 | 2     |
+| `known by frooky: <type>`                                          | 3     |
+| `default`                                                          | 4     |
 
 Examples: [Java](./examples/android/java/03_decoders/04_decoder_resolution.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml), [Objective-C](./examples/ios/objc/03_decoders/05_types.yaml), [Swift](./examples/ios/swift/03_decoders/06_types.yaml)

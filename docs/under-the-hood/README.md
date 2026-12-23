@@ -32,6 +32,7 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
   - [Argument and Return Filters](#argument-and-return-filters)
 - [Decoders](#decoders)
   - [Registries](#registries)
+  - [Where to Change Something](#where-to-change-something)
   - [Decoders of a Hook](#decoders-of-a-hook)
   - [Names of Apple's Enums](#names-of-apples-enums)
 - [Stack Traces](#stack-traces)
@@ -431,16 +432,35 @@ As the filter needs the decoded value, an `argFilter` doesn't save the cost of d
 Decoders turn a parameter or return value into JSON. One class looks for the decoder of a value in every kind of hook, in the order that [How frooky Picks a Decoder](../decoder-resolution.md) describes. It knows no language: it asks the **reader** of the language.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart TB
-    value(["parameter or<br/>return value"]) --> lookup["<b>DecoderLookup</b><br/>the first decoder that fits"]
-    lookup --> own["1. <code>decoder</code> of the value"]
-    lookup --> types["2. <code>types</code> of the hook file"]
-    lookup --> known["3. the registry of the<br/>platform and language"]
-    lookup --> rules["4. rules: list, map, text, bytes, number, ..."]
-    own & types & known & rules --> decoder["a decoder:<br/>shared, or of the language"]
-    lookup <--> reader["<b>ValueReader</b> of the language<br/>What are the types of the value?<br/>How can it be read?"]
-    decoder <--> reader
+    subgraph android["src/android"]
+        java["<b>javaRegistry.ts</b><br/>javaReader.ts"]
+        androidC["<b>androidNativeRegistry.ts</b><br/>jniReferences.ts"]
+    end
+    subgraph ios["src/ios"]
+        iosC["<b>iosNativeRegistry.ts</b><br/>coreFoundation.ts"]
+        objc["<b>objcRegistry.ts</b><br/>objcObjects.ts"]
+        swift["<b>swiftRegistry.ts</b><br/>swiftReader.ts"]
+    end
+    native["src/shared/native/decoders: <b>nativeReader.ts</b><br/>reads memory by the C type, and objects"]
+    androidC & iosC & objc -- registry --> native
+    java & swift -- "registry and reader" --> lookup
+    native -- "registry and reader" --> lookup
+    lookup["src/shared/decoders: <b>decoderLookup.ts</b><div style='text-align:left'><b>1.</b> User-Declared Decoder on Argument or Return Value Scope<br/><b>2.</b> User-Declared Decoder on YAML Scope<br/><b>3.</b> Built-In Type Declared in Registry<br/><b>4.</b> Type Lookup by Runtime Information: <b>rules.ts</b></div>"]
+    lookup --> event(["the value in the event"])
+
+    classDef java stroke:#2a9d5c,stroke-width:2px
+    classDef c stroke:#c98a1b,stroke-width:2px
+    classDef objc stroke:#3f86d8,stroke-width:2px
+    classDef swift stroke:#e0693a,stroke-width:2px
+    class java java
+    class androidC,iosC,native c
+    class objc objc
+    class swift swift
 ```
+
+The first level that names a fitting decoder wins and ends the lookup. The colors are the languages: Java, C, Objective-C and Swift.
 
 | Part                       | Files in `frooky/agent/src/`                                                                                                                                            |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -469,6 +489,20 @@ A registry is the list of what frooky knows about the types of one language on o
 - **An entry is data,** in the form of `types` in a hook file, e.g. `{ decoder: { fields: [...] } }`. Only a decoder for a value that needs code is a function, e.g. for a cursor. Values that the rules show well, e.g. a list or an object with a good `toString()`, have no entry.
 - **The tables of C are generated** from the headers of the NDK and the iOS SDK (`*.generated.ts` next to the registry).
 - **Each registry is complete for its platform.** The few names of types that Android and iOS share are in both, so `src/shared/` has no data of a platform.
+
+### Where to Change Something
+
+| You want to                                              | Edit                                                                                                               |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Show a type of one app in another way                    | Nothing in frooky: [`types`](../decoders.md#types-decode-all-values-of-a-type) in the hook file                    |
+| Show a class of Android or Java in another way           | Its entry in `javaRegistry.ts`                                                                                     |
+| Read a Java class with code                              | A new `java<Name>Decoder.ts`, and its entry in `javaRegistry.ts`                                                   |
+| Add a C function, struct or constant                     | The lists in `scripts/native_functions/`, then run the two [SDK scripts](../../scripts/AGENTS.md)                  |
+| Add the name of a C type                                 | `types` in `androidNativeRegistry.ts`, `iosNativeRegistry.ts` or both                                              |
+| Show an Objective-C class or a Swift type in another way | An entry in its registry. To read it in another way: `objcContents.ts` or `swiftContents.ts`                       |
+| Add a decoder for all languages                          | `decoders.ts`, its name in `frookySettings.ts`, its options in `inputSettings.ts`, then `npm run build:jsonSchema` |
+| Add a decoder for one language                           | `nativeDecoders.ts` or `javaRegistry.ts`, then the same                                                            |
+| Change which decoder wins                                | `decoderLookup.ts`, or `rules.ts` for level 4                                                                      |
 
 ### Decoders of a Hook
 

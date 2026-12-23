@@ -15,20 +15,20 @@ Start with the [README](../README.md) and the [examples](./examples/README.md).
 
 What applies to every platform and language.
 
-| Page                                                      | Content                                                   |
-| --------------------------------------------------------- | --------------------------------------------------------- |
-| [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents             |
-| [Hook Files](./hook-files.md)                             | Structure, parameters, return values, settings            |
-| [Skill for AI agents](../skills/README.md)                | Rules for good hook files, and a skill for AI agents      |
-| [Decoders](./decoders.md)                                 | Decoder settings, and the decoders of all languages       |
-| [How frooky Picks a Decoder](./decoder-resolution.md)     | Your `decoder`, `types`, what frooky knows, and its rules |
-| [Set Values](./set-values.md)                             | `set`: give the app another value                         |
-| [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `returnFilter`, `callerFilter`, stack traces |
-| [Startup and Stability](./startup-and-stability.md)       | Early hooking, performance, blocked functions, crashes    |
-| [Performance](./performance.md)                           | How long hooks take, and tips for optimal performance     |
-| [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts                 |
-| [Output Format](./output.md)                              | The fields of the events, and the output formats          |
-| [Security](./security.md)                                 | What frooky trusts, and what it doesn't                   |
+| Page                                                      | Content                                                                               |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents                                         |
+| [Hook Files](./hook-files.md)                             | Structure, parameters, return values, settings                                        |
+| [Skill for AI agents](../skills/README.md)                | Rules for good hook files, and a skill for AI agents                                  |
+| [Decoders](./decoders.md)                                 | Decoder settings, and the decoders of all languages                                   |
+| [How frooky Picks a Decoder](./decoder-resolution.md)     | The four levels: your `decoder`, `types`, the registry, and the rules of the language |
+| [Set Values](./set-values.md)                             | `set`: give the app another value                                                     |
+| [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `returnFilter`, `callerFilter`, stack traces                             |
+| [Startup and Stability](./startup-and-stability.md)       | Early hooking, performance, blocked functions, crashes                                |
+| [Performance](./performance.md)                           | How long hooks take, and tips for optimal performance                                 |
+| [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts                                             |
+| [Output Format](./output.md)                              | The fields of the events, and the output formats                                      |
+| [Security](./security.md)                                 | What frooky trusts, and what it doesn't                                               |
 
 ## Platforms
 
