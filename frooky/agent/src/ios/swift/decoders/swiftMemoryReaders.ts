@@ -22,6 +22,9 @@ import {
 import { addEntry } from "../../../shared/utils";
 import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/importedCTypes";
 import { classInfo } from "../../objc/decoders/objcClassInfo";
+// The workarounds read values too, see swiftBridgeWorkarounds.ts.
+// oxlint-disable-next-line import/no-cycle
+import { addressReaderOf } from "../swiftBridgeWorkarounds";
 import { typeBridgesToObjc } from "./swiftBridging";
 import { nameOfType } from "./swiftMetadata";
 
@@ -271,7 +274,7 @@ const PLAIN_READERS: Record<string, MemoryReader> = {
 };
 
 // Those that JavaScript has a type of its own for.
-const READ_BY_BRIDGE = new Set(["Swift.Int128", "Swift.UInt128", "Swift.OpaquePointer", "Swift.UnsafeRawPointer", "Swift.UnsafeMutableRawPointer"]);
+const READ_BY_BRIDGE = new Set(["Swift.Int128", "Swift.UInt128"]);
 
 // The values that take the place of `nil` in a type with bit patterns to spare; the others have a byte behind them.
 const isNullPointer = (p: NativePointer) => p.readPointer().isNull();
@@ -318,7 +321,7 @@ function createPlainReader(metadata: Metadata): MemoryReader | undefined {
     case MetadataKind.Struct:
       return structReaderOf(metadata);
     default:
-      return undefined;
+      return addressReaderOf(metadata);
   }
 }
 
@@ -326,6 +329,8 @@ function structReaderOf(metadata: Metadata): MemoryReader | undefined {
   const name = metadata.description.fullTypeName ?? "";
   if (PLAIN_READERS[name]) return PLAIN_READERS[name];
   if (READ_BY_BRIDGE.has(name)) return (address) => readValue(metadata, address);
+  const readAddress = addressReaderOf(metadata);
+  if (readAddress) return readAddress;
   if (ARRAY_TYPES.has(name)) {
     const element = elementLayoutOf(typeArgument(metadata, 0));
     return (address) => new SwiftArray(address, element);

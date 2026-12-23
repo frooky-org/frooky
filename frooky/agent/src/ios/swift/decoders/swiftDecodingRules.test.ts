@@ -18,6 +18,7 @@ import { MAX_DEPTH_MARKER } from "../../../shared/decoders/expansionLimit";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/importedCTypes";
+import { resolveSwiftType } from "../swiftBridgeWorkarounds";
 import { instanceFromJSNoJit } from "./swiftBridging";
 import { findTypeMethods } from "../swiftMethodSymbols";
 import { SwiftDecoderResolver } from "./swiftDecoderResolver";
@@ -358,6 +359,51 @@ describe("ruleFor()", () => {
 
     it("decodes a closure as the address of its code", () => {
       expect(decoderFor("(Swift.Int) -> Swift.Int").decode({ function: ptr("0x1234"), context: NULL }).value).toBe("0x1234");
+    });
+
+    it("decodes pointers, closures and Core Foundation objects in another value as their address", () => {
+      const elementsOf = (element: Metadata): unknown => {
+        const array = arrayOf(element, (address) => address.writePointer(ptr("0x1234")));
+        return decoderFor(nameOfType(metadataFor("Swift.Array", [element])!)).decode(array).value;
+      };
+      const pointers = ["Swift.UnsafePointer<Swift.Int8>", "Swift.Optional<Swift.UnsafeMutablePointer<Swift.Int>>", "Swift.OpaquePointer"];
+      // `(Int) -> Int` and a CFString.
+      const others = ["S2ic", "So11CFStringRefa"].map((name) => {
+        return resolveTypeByMangledName({ address: Memory.allocUtf8String(name), length: name.length })!;
+      });
+
+      expect([...pointers.map((type) => resolveSwiftType(type)!), ...others].map(elementsOf)).toEqual(Array(5).fill(["0x1234"]));
+      expect(elementsOf(swiftMetadata("Swift.ObjectIdentifier"))).toEqual([{ _value: "0x1234" }]);
+    });
+
+    it("says that it doesn't know the address of a pointer that the bridge has read", () => {
+      expect(decoderFor("Swift.UnsafePointer<Swift.Int8>").decode({ _rawValue: null }).value).toBe("unknown address");
+    });
+
+    it("decodes a pointer that is nil as null, and a buffer by its address and its length", () => {
+      const buffer = "Swift.UnsafeBufferPointer<Swift.UInt8>";
+      const buffers = arrayOf(
+        resolveSwiftType(buffer)!,
+        (address) => address.writePointer(NULL).add(8).writeS64(0),
+        (address) => address.writePointer(ptr("0x1234")).add(8).writeS64(6),
+      );
+
+      expect(decoderFor(`[${buffer}]`).decode(buffers).value).toEqual([
+        { _position: null, count: "0" },
+        { _position: "0x1234", count: "6" },
+      ]);
+    });
+
+    it("decodes the state of an MD5 of CryptoKit, which is behind two C pointers", () => {
+      const type = "CryptoKit.Insecure.MD5";
+      const init = Module.getGlobalExportByName("$s9CryptoKit8InsecureO3MD5VAEycfC");
+      // It returns the MD5 in memory at x8, as C does a struct of 4 words.
+      const [state] = new NativeFunction(init, ["pointer", "pointer", "pointer", "pointer"] as any, [])() as unknown as NativePointer[];
+      const md5 = ValueInstance.adopt(swiftMetadata(type), Memory.alloc(Process.pointerSize).writePointer(state));
+
+      expect(JSON.stringify(decoderFor(type).decode(asSwiftObject(md5)).value)).toMatch(
+        /^\{"impl":\{"digestBuffer":\{"ccDigestInfo":"0x[0-9a-f]{6,}","ccDigestCtx":"0x[0-9a-f]{6,}"\}\}\}$/,
+      );
     });
   });
 

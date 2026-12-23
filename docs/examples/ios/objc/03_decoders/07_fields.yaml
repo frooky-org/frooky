@@ -1,0 +1,36 @@
+metadata:
+  name: "Decoders (iOS, Objective-C): Fields of an Object"
+  description: |
+    An object without a `-description` is shown by its fields, here an object of a Swift class of the app that gets a
+    notification. `decoder: { fields: [...] }` shows only the fields that it names.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/07_fields.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/07_fields.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-objc.md#fields-of-an-object
+
+hookCollections:
+  - objcClass: NSNotificationCenter
+    settings:
+      callerFilter: { startsWith: MASTestApp }
+    hooks:
+      # Docs: https://developer.apple.com/documentation/foundation/notificationcenter/addobserver(_:selector:name:object:)
+      - method: "-addObserver:selector:name:object:"
+        params:
+          - [id, observer]
+          - [SEL, selector]
+          - ["NSString *", name]
+          - [id, object]
+      # Docs: https://developer.apple.com/documentation/foundation/notificationcenter/removeobserver(_:)
+      - method: "-removeObserver:"
+        params:
+          - [id, observer, { decoder: { fields: [[logins, numberOfLogins]] } }]
+
+# Expected events:
+#   -addObserver:selector:name:object: argsIn [{type: id, name: observer, value: {type: MASTestApp.MastgSession, value: {logins: "0"}}},
+#                                      {type: SEL, name: selector, value: "didLogIn:"},
+#                                      {type: "NSString *", name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
+#   -removeObserver:                   argsIn [{type: id, name: observer, value: {numberOfLogins: "1"}}]

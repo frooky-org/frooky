@@ -15,6 +15,9 @@ export const SWIFT_REGISTRY: { types: Readonly<Record<string, TypeEntry<unknown>
     "Swift.OpaquePointer": REFERENCE,
     "Swift.UnsafeRawPointer": REFERENCE,
     "Swift.UnsafeMutableRawPointer": REFERENCE,
+    "Swift.UnsafePointer": REFERENCE,
+    "Swift.UnsafeMutablePointer": REFERENCE,
+    "Swift.AutoreleasingUnsafeMutablePointer": REFERENCE,
     "Foundation.Data": { decoder: "bytes", bytes: dataBytes },
     // Its only field is the number of seconds since 2001.
     "Foundation.Date": { decoder: "string", text: isoTime },

@@ -77,6 +77,25 @@ describe("swiftBridgeWorkarounds", () => {
         expect([type, ...seen]).toEqual([type, new AnyValue("Swift.Int", int64(-7))]);
       }
     });
+
+    it("reads a typed pointer as its address, and one that is nil as null", async () => {
+      const argTypeNames = ["Swift.Int32", "Swift.UnsafePointer<Swift.Int8>", "Swift.Optional<Swift.UnsafeMutablePointer<Swift.Int>>"];
+      const signature = { argTypeNames, retTypeName: "Swift.Int32" } as SwiftMethodSignature;
+      const calls: unknown[][] = [];
+      const address = Module.getGlobalExportByName("receive_request");
+      const listener = attachToPlainFunction(address, signature, { onEnter: (args) => calls.push(args) })!;
+      try {
+        const receive = new NativeFunction(address, "int", ["int", "pointer", "pointer"]);
+        await untilHooked(
+          () => receive(1, ptr("0x1234"), NULL),
+          () => calls.length > 0,
+        );
+      } finally {
+        listener.detach();
+      }
+
+      expect(calls[0]).toEqual([1, ptr("0x1234"), null]);
+    });
   });
 
   describe("attachWithoutDroppedCalls()", () => {

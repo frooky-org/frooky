@@ -490,7 +490,7 @@ hooks:
 - **Native and Objective-C:** the fields of a [struct](./decoders-native.md#structs) of `types` or of one that frooky knows, and of a struct that an Objective-C method gets by value.
 - **Swift:** the stored fields of a struct or a class, also those of its superclasses.
 
-Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml)
+Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml), [Objective-C](./examples/ios/objc/03_decoders/07_fields.yaml)
 
 ### `call`: Call Methods of an Object
 

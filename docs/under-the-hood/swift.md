@@ -196,6 +196,7 @@ Swift hooks share [the way to a decoder](./README.md#decoders) with all other ho
 | Existentials (`any P`) and generic values (`T`)        | the value by its type at runtime, also inside another value (`AnyValue`)                                                                                                                                                      |
 | Objective-C classes and typed constants (`__C.`)       | Objective-C objects [by their class](./objc.md#objects), C integers/floats by their underlying C type (`importedCTypes.generated.ts`)                                                                                         |
 | Swift class instances                                  | their `description` or their fields, else `Class@hash` (`null` for `nil`)                                                                                                                                                     |
+| C pointers, Core Foundation objects                    | the address as `0x...`; `null` for `nil`                                                                                                                                                                                      |
 | Closures                                               | the address of the code as `0x...`                                                                                                                                                                                            |
 
 **Sources:**

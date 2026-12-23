@@ -68,6 +68,8 @@ An object whose class has no `-description` of its own is shown by its fields, a
 
 [`decoder: { fields: [...] }`](./decoders.md#fields-choose-the-fields-to-show) shows the fields that you name, also of an object with a `-description`. `decoder: string` shows the `-description` of every object.
 
+See [`07_fields.yaml`](./examples/ios/objc/03_decoders/07_fields.yaml).
+
 ## Decoders for Objects
 
 | Decoder               | Fits                                                                                                                                                                               |

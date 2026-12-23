@@ -43,6 +43,7 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 //   - Issue 7: `attachAsync()` creates machine code to see a call complete, which iOS forbids without a jailbreak
 //   - Issue 8: `parseTypeExpr()` and `parseSwiftSignature()` reject private types and misread `sending` closures
 //   - Issue 9: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
+//   - Issue 10: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -734,4 +735,32 @@ export function parsedByBridge<T>(text: string, parse: (parseable: string) => T)
 export function fieldsOfSwiftClass(cls: ClassMetadata) {
   const offsets = new Map(ownFieldsOf(cls.handle).map(({ name, offset }) => [name, offset]));
   return [...enumerateClassFields(cls)].map(({ field, offset }) => ({ field, offset: offsets.get(field.name) ?? offset }));
+}
+
+// Issue 10 (frida-swift-bridge `abi/instance.ts`: `readValue()`, also behind `Swift.Interceptor`):
+//   Symptom: an `UnsafePointer<T>` arrives as `{ _rawValue: null }`, as an argument and in a field, e.g. in the class behind
+//     `CryptoKit.Insecure.MD5`. A closure or a Core Foundation object in a field or an array arrives as `null`.
+//   Root cause: `PRIMITIVE_READERS` has the raw pointers but not the typed ones, whose only field is a `Builtin.RawPointer`.
+//     `readValue()` returns `null` for every kind of metadata that it doesn't know: this one, `Function` and `ForeignClass`.
+//   Workaround: `addressReaderOf()` reads these as the address that they are. The bridge still reads the arguments of `async`
+//     and generic functions, whose typed pointers have an unknown address.
+//   Upstream PR: Read `Builtin.RawPointer` and `ForeignClass` as a pointer in `readValue()` and `Function` as
+//     `decodeClosure()` of the interceptor does, and throw for any other kind.
+const POINTER_TYPES = new Set([
+  "Swift.OpaquePointer",
+  "Swift.UnsafeRawPointer",
+  "Swift.UnsafeMutableRawPointer",
+  "Swift.UnsafePointer",
+  "Swift.UnsafeMutablePointer",
+  "Swift.AutoreleasingUnsafeMutablePointer",
+]);
+
+export function addressReaderOf(metadata: Metadata): ((address: NativePointer) => unknown) | undefined {
+  if (metadata.kind === MetadataKind.Function) return (address) => ({ function: address.readPointer().strip() });
+  const isPointer =
+    metadata.kind === MetadataKind.ForeignClass ||
+    (metadata.kind === MetadataKind.Struct
+      ? POINTER_TYPES.has(metadata.description.fullTypeName ?? "")
+      : typeName(metadata) === "Builtin.RawPointer");
+  return isPointer ? (address) => address.readPointer() : undefined;
 }

@@ -127,7 +127,9 @@ export function addressText(value: unknown): string {
   if (value instanceof NativePointer) return value.toString();
   if (isSwiftBridgeObject(value)) return value.$handle.toString();
   const { function: code } = value as { function?: NativePointer };
-  return String(code ?? value);
+  if (code) return code.toString();
+  // A pointer that the bridge has read, see issue 10 in swiftBridgeWorkarounds.ts.
+  return typeof value === "object" ? "unknown address" : String(value);
 }
 
 export const REFERENCE: TypeEntry<unknown> = { decoder: "reference", reference: addressText };
