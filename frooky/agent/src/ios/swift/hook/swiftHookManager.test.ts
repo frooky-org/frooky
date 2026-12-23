@@ -1185,8 +1185,8 @@ describe("SwiftHookManager", () => {
         ]);
         expect(direction[0].argsIn![0].type).toBe(`${STRUCT}.Direction`);
         expect([decimal[0].argsIn, decimal[0].returnValue]).toEqual([
-          [{ type: "__C.NSDecimalNumber", value: { type: "NSDecimalNumber", value: "3.141592653589793238462643383" } }],
-          { type: "__C.NSDecimalNumber", value: { type: "NSDecimalNumber", value: "3.141592653589793238462643383" } },
+          [{ type: "__C.NSDecimalNumber", value: "3.141592653589793238462643383" }],
+          { type: "__C.NSDecimalNumber", value: "3.141592653589793238462643383" },
         ]);
       },
       RECORD_TEST_TIMEOUT_MS,
@@ -1230,8 +1230,10 @@ describe("SwiftHookManager", () => {
       const shape = await eventsOfCallers(swiftHook("enum", CATALOG, "passExistential"), ["callExistential"]);
       const named = await eventsOfCallers(swiftHook("enum", CATALOG, "passClassExistential"), ["callClassExistential"]);
 
-      expect(valuesOf(shape)).toEqual([[[{ side: CATALOG_INT_1 }], { side: CATALOG_INT_1 }]]);
-      expect(Object.keys(named[0].argsIn![0].value as object)).toEqual(["value"]);
+      const square = { type: "MASTestApp.MastgSquare", value: { side: CATALOG_INT_1 } };
+      expect(valuesOf(shape)).toEqual([[[square], square]]);
+      const { type, value } = named[0].argsIn![0].value as { type: string; value: object };
+      expect([type, Object.keys(value)]).toEqual(["MASTestApp.MastgBox", ["value"]]);
       expect(named[0].returnValue?.value).toEqual(named[0].argsIn![0].value);
     });
 
@@ -1239,7 +1241,8 @@ describe("SwiftHookManager", () => {
       const { settings: settingsByType } = readTypes({ MastgSquare: { decoder: { fields: [["side", { decoder: "hex" }]] } } });
       const shape = await eventsOfCallers(swiftHook("enum", CATALOG, "passExistential", { settingsByType }), ["callExistential"]);
 
-      expect(valuesOf(shape)).toEqual([[[{ side: "0xa0a0a0a0a0a0a01" }], { side: "0xa0a0a0a0a0a0a01" }]]);
+      const square = { type: "MASTestApp.MastgSquare", value: { side: "0xa0a0a0a0a0a0a01" } };
+      expect(valuesOf(shape)).toEqual([[[square], square]]);
     });
 
     it("decodes arguments passed on the stack and aggregates straddling x7 and sp", async () => {

@@ -1,4 +1,6 @@
 import Java from "frida-java-bridge";
+import type { DecoderArgValues } from "../../shared/decoders/decoderArgs";
+import { sliceBounds } from "../../shared/decoders/decoderArgs";
 import { fieldIdOf } from "./javaBridgeWorkarounds";
 
 export const JAVA_OBJECT = "java.lang.Object";
@@ -95,7 +97,11 @@ export function readJavaString(string: NativePointer, limit: number): string {
   getStringRegion(env.handle, string, 0, count, characters);
   // Frida can't read half a surrogate pair.
   if (count < length && (characters.add((count - 1) * 2).readU16() & 0xfc00) === 0xd800) count--;
-  return characters.readUtf16String(count)!;
+  const text = characters.readUtf16String(count)!;
+  // Frida stops at a NUL character.
+  return text.length === count
+    ? text
+    : Array.from(new Uint16Array(characters.readByteArray(count * 2)!), (unit) => String.fromCharCode(unit)).join("");
 }
 
 type StackFunctions = { newThrowable: (env: JniEnv) => NativePointer; stackText: (env: JniEnv, throwable: NativePointer) => NativePointer };
@@ -400,13 +406,14 @@ export function visitArray(array: NativePointer, start: number, count: number, v
   for (let i = 0; i < count; i++) inLocalFrame(() => visit(env.getObjectArrayElement(array, start + i)));
 }
 
-export function readByteArray(array: NativePointer, limit: number): [bytes: Uint8Array, truncated: boolean] {
+export function readByteArray(array: NativePointer, limit: number, slice?: DecoderArgValues): [bytes: Uint8Array, truncated: boolean] {
   const env: JniEnv = Java.vm.getEnv();
-  const length = env.getArrayLength(array);
+  const { start, end } = sliceBounds(slice, env.getArrayLength(array));
+  const length = end - start;
   const count = Math.min(length, limit);
   if (count === 0) return [new Uint8Array(0), length > 0];
   const buffer = Memory.alloc(count);
-  jniFunctions(env).getByteArrayRegion(env.handle, array, 0, count, buffer);
+  jniFunctions(env).getByteArrayRegion(env.handle, array, start, count, buffer);
   return [new Uint8Array(buffer.readByteArray(count)!), length > count];
 }
 

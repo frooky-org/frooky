@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml   (iOS device)
-#         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml      (iOS Simulator)
 # See:    docs/decoders.md#constant-and-bitmask-decode-named-constants
 
 # Only the app's own calls: Apple's frameworks call these APIs too.

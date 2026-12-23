@@ -4,6 +4,7 @@ import { truncateUtf8String, utf8EncodeLimited } from "../../../shared/bytes";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { hasClass } from "../../objc/decoders/objcClassInfo";
 import { entryOfObject, typeOfObject } from "../../objc/decoders/objcObjects";
+import { isoTimeOf } from "../../objc/decoders/objcValues";
 import { isSwiftBridgeObject, SwiftArray, SwiftHashTable, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
 import { unwrapOptionalTypeDeclaration } from "../swiftTypeNames";
 import { AnyValue, plainReaderOf, SwiftData } from "./swiftMemoryReaders";
@@ -19,19 +20,29 @@ export const addressOfInstance = (value: SwiftHookValue): NativePointer => (valu
 
 export const classOfInstance = (value: SwiftHookValue): string => nameOfType(dynamicTypeOf(addressOfInstance(value)));
 
+// Of an address that isn't one of an object.
+export const NO_OBJECT = "Swift.UnsafeRawPointer";
+
 // Of a class of Swift or, e.g. behind `AnyObject`, of Objective-C.
 export function typeOfInstance(value: SwiftHookValue): string {
   const address = addressOfInstance(value);
-  if (!hasClass(address)) return "Swift.UnsafeRawPointer";
+  if (!hasClass(address)) return NO_OBJECT;
   const type = dynamicTypeOf(address);
   return type.kind === MetadataKind.ObjCClassWrapper ? typeOfObject(address) : nameOfType(type);
 }
 
-// The types of a value that only says what it has: the fields of a struct or an enum, or the elements of a tuple.
-export const SOME_FIELDS = "some struct";
-export const SOME_ELEMENTS = "some tuple";
+// The types of a value that only says what it has: the fields of a struct or an enum, the elements of a tuple, a number or
+// a pointer, whose real type can be another one. They choose the decoder, but events don't show them.
+const GUESSED = "some ";
+export const SOME_FIELDS = `${GUESSED}struct`;
+export const SOME_ELEMENTS = `${GUESSED}tuple`;
+export const isGuessedType = (type: string): boolean => type.startsWith(GUESSED);
+export const guessedNumberType = (type: string): string | undefined => (isGuessedType(type) ? type.slice(GUESSED.length) : undefined);
 
-const TYPES_OF_PRIMITIVES: Record<string, string> = { string: "Swift.String", boolean: "Swift.Bool", bigint: "Swift.Int128" };
+const TYPES_OF_PRIMITIVES: Record<string, string> = { string: "Swift.String", boolean: "Swift.Bool", bigint: `${GUESSED}Swift.Int128` };
+
+const typeOfNumber = (value: number): string =>
+  !Number.isInteger(value) ? "Swift.Double" : Math.abs(value) < 2 ** 32 ? "Swift.Int32" : "Swift.Int64";
 
 // The type of a value whose declaration doesn't say it: one in `Any` or in a protocol, or one of a generic parameter.
 export function typeOfValue(value: SwiftHookValue): string {
@@ -41,15 +52,14 @@ export function typeOfValue(value: SwiftHookValue): string {
     return isClassType(value.type) ? typeOfInstance(value.value) : value.type;
   }
   if (isSwiftBridgeObject(value)) return value.$kind === "object" ? typeOfInstance(value) : nameOfType(metadataOf(value.$type));
-  if (value instanceof Int64) return "Swift.Int64";
-  if (value instanceof UInt64) return "Swift.UInt64";
-  if (value instanceof NativePointer) return "Swift.UnsafeRawPointer";
+  if (value instanceof Int64 || value instanceof UInt64) return `${GUESSED}Swift.Int64`;
+  if (value instanceof NativePointer) return `${GUESSED}Swift.UnsafeRawPointer`;
   if (value instanceof SwiftData) return "Foundation.Data";
   if (value instanceof SwiftArray) return `Swift.Array<${value.elementType}>`;
   if (value instanceof SwiftHashTable) {
     return value.valueType === undefined ? `Swift.Set<${value.keyType}>` : `Swift.Dictionary<${value.keyType}, ${value.valueType}>`;
   }
-  if (typeof value === "number") return !Number.isInteger(value) ? "Swift.Double" : Math.abs(value) < 2 ** 32 ? "Swift.Int32" : "Swift.Int64";
+  if (typeof value === "number") return GUESSED + typeOfNumber(value);
   if (typeof value !== "object") return TYPES_OF_PRIMITIVES[typeof value];
   if (Array.isArray(value)) return SOME_ELEMENTS;
   return Object.keys(value as object).join() === "_str" ? "Swift.Character" : SOME_FIELDS;
@@ -78,14 +88,7 @@ export const string = textEntry((value) => value as string);
 export const character = textEntry((value) => unwrapSwiftCharacter(value)!);
 export const dataBytes: Read<"bytes"> = (value, limit) => (value as SwiftData).bytes(limit);
 
-// Seconds between 1970 and 2001, where a Date starts.
-const REFERENCE_DATE = 978_307_200;
-
-export const isoTime: Read<"text"> = (value) => {
-  const seconds = typeof value === "number" ? value : (value as { _time: number })._time;
-  const date = new Date((seconds + REFERENCE_DATE) * 1000);
-  return Number.isNaN(date.getTime()) ? String(seconds) : date.toISOString();
-};
+export const isoTime: Read<"text"> = (value) => isoTimeOf(typeof value === "number" ? value : (value as { _time: number })._time);
 
 const itself = (value: unknown) => value;
 
@@ -102,6 +105,8 @@ export const elementsOfArray: Read<"list"> = (value, limit, visit) => {
   for (const element of array.elements(limit)) visit(read(element), elementType);
   return array.count > limit;
 };
+
+export const bytesOfArray: Read<"bytes"> = (value, limit) => (value as SwiftArray).bytes(limit);
 
 export const elementsOfSet: Read<"list"> = (value, limit, visit) => {
   const set = value as SwiftHashTable;

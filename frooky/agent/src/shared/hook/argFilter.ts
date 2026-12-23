@@ -47,8 +47,13 @@ function hexOrNumber(value: Scalar): number {
   return typeof value === "string" && HEX_NUMBER.test(value) ? Number(value) : NaN;
 }
 
+// Infinity in Java, C, Objective-C and Swift.
+const INFINITE = /^(-?)(?:inf|Infinity)$/;
+
 // Decoders return 64-bit integers as decimal text.
 function asNumber(value: Scalar): number {
+  const infinite = typeof value === "string" ? INFINITE.exec(value) : null;
+  if (infinite) return infinite[1] ? -Infinity : Infinity;
   return typeof value === "string" && DECIMAL_NUMBER.test(value) ? Number(value) : hexOrNumber(value);
 }
 

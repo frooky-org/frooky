@@ -124,7 +124,7 @@ Each line of `output.ndjson` is one record. An event is a record of the `type` `
 | `hashCode`                          | Events with the same one are about the same object, or the same native function, within one run    |
 | `argsIn`, `argsOut`                 | The arguments decoded on entry and on return, each with `type`, `name` (if it has one) and `value` |
 | `returnValue`                       | The return value. A failed native call can also have an `errno`                                    |
-| `exception`                         | Java and Swift hooks: what was thrown. The event then has no `returnValue`                         |
+| `exception`                         | Java, Objective-C and Swift hooks: what was thrown. The event then has no `returnValue`            |
 | `stackTrace`                        | `javaStackTrace`, `nativeStackTrace` or `skipped`, if enabled                                      |
 
 Empty fields are left out, e.g. the `returnValue` of a `void` method. 64-bit integers are decimal strings.

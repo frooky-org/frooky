@@ -24,17 +24,18 @@ How frooky shows the parameters and return values of C and C++ functions. [Decod
 
 A native value has no type at runtime, so frooky uses the type from the hook file, or the one of a [known function](./native-hook-declaration.md#known-functions). Without a `decoder` for the value or its type, the type decides:
 
-| Declared type                                                                         | Shown as                                                                                                |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| A basic type, e.g. `int`, `size_t`, `bool` or `double`                                | Its value. 64-bit integers, also `long` and `size_t`, are decimal text, as JSON numbers can't hold them |
-| `char *`, and a pointer to [UTF-16](#utf-16-strings) code units, e.g. `const jchar *` | Its text                                                                                                |
-| Another pointer to a type that frooky knows, e.g. `int *` or `char **`, or an array   | What it points to or holds, see [Pointers and Arrays](#pointers-and-arrays)                             |
-| A pointer to a struct of `types` or of the C library                                  | An object of its fields, see [Structs](#structs)                                                        |
-| Any other pointer, e.g. `SSL *`, `FILE *` or `jstring`                                | Its address in hex                                                                                      |
-| Any other name                                                                        | The hook is skipped, see [Own Type Names](#own-type-names)                                              |
+| Declared type                                                                         | Shown as                                                                                       |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| A basic type, e.g. `int`, `size_t`, `bool` or `double`                                | Its value, see [Numbers and Null](./output.md#numbers-and-null) for those that JSON can't hold |
+| `jstring` and `jbyteArray`                                                            | Their text and bytes, like the `String` and the `byte[]` in Java hooks                         |
+| `char *`, and a pointer to [UTF-16](#utf-16-strings) code units, e.g. `const jchar *` | Its text                                                                                       |
+| Another pointer to a type that frooky knows, e.g. `int *` or `char **`, or an array   | What it points to or holds, see [Pointers and Arrays](#pointers-and-arrays)                    |
+| A pointer to a struct of `types` or of the C library                                  | An object of its fields, see [Structs](#structs)                                               |
+| Any other pointer, e.g. `SSL *`, `FILE *` or `jobject`                                | Its address in hex                                                                             |
+| Any other name                                                                        | The hook is skipped, see [Own Type Names](#own-type-names)                                     |
 
 - `const`, `volatile`, `restrict`, `_Nonnull` and `_Nullable` are ignored. A reference of C++, e.g. `int &`, is read like a pointer.
-- A reference of JNI such as `jobject` has another address in each call. [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) shows the object it refers to, as do the events of Java hooks. On iOS it does so for an `id` and a value of Core Foundation.
+- Any other reference of JNI, e.g. `jobject`, has another address in each call. [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) shows the object it refers to, as do the events of Java hooks. On iOS it does so for an `id` and a value of Core Foundation.
 - A plain `char` is a number from 0 to 255 on Android devices (arm64), and from -128 to 127 on iOS and in x86_64 emulators, as in C. `signed char` and `unsigned char` are the same everywhere.
 - These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `off_t`, `time_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
 - **On Android,** the names of `jni.h` are known too, e.g. `jint`, `jboolean` and `jstring`.

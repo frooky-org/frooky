@@ -9,11 +9,13 @@ export interface NativeObjects {
   // Whether a type of C, without qualifiers, or one that runtimeType() gives, is one of an object.
   isType(type: string): boolean;
   ruleFor(type: string): TypeEntry<NativePointer>;
+  // Whether it is an array, of which a `slice` can select a part.
+  isSliceable?(type: string): boolean;
   // Of objects that are shown by their class: the class of one, its names in `types`, and what frooky knows about it.
   runtimeType?(declared: string | undefined): ((object: NativePointer) => string) | undefined;
   typeNames?(type: string): string[] | undefined;
   shownType?(type: string): string | undefined;
-  classNamedBy?(declared: string): string | undefined;
+  isNamedBy?(declared: string, type: string): boolean;
   settingsOf?(className: string): TypeEntry<NativePointer> | undefined;
   // Whether an address in memory that may not be initialized is one of an object.
   isObject?(address: NativePointer, type: string): boolean;

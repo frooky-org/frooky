@@ -125,8 +125,9 @@ describe("SwiftDecoderResolver", () => {
   });
 
   describe("an Objective-C object", () => {
-    it("is decoded as in an Objective-C hook, with its class", () => {
-      expect(decoderFor("__C.NSString").decode(nsString("1.5").handle).value).toEqual({ type: "NSString", value: "1.5" });
+    it("is decoded as in an Objective-C hook, with its class if it isn't the declared one", () => {
+      expect(decoderFor("__C.NSString").decode(nsString("1.5").handle).value).toBe("1.5");
+      expect(decoderFor("__C.NSObject").decode(nsString("1.5").handle).value).toEqual({ type: "NSString", value: "1.5" });
       expect(decoderFor("Swift.Optional<__C.NSString>").decode(null).value).toBeNull();
     });
 
@@ -136,10 +137,9 @@ describe("SwiftDecoderResolver", () => {
       dictionary.setObject_forKey_(nsString("hi"), nsString("user"));
 
       expect(decoderFor("__C.NSString", { decoder: "hex" }).decode(nsString("hi").handle).value).toBe("0x6869");
-      expect(decoderFor("__C.NSString", { types }).decode(nsString("hi").handle).value).toEqual({ type: "NSString", value: "0x6869" });
+      expect(decoderFor("__C.NSString", { types }).decode(nsString("hi").handle).value).toBe("0x6869");
       expect(decoderFor("__C.NSDictionary", { types }).decode(dictionary.handle).value).toEqual({
-        type: "NSDictionary",
-        value: { user: { type: "NSString", value: "0x6869" } },
+        user: { type: "NSString", value: "0x6869" },
       });
       expect(decoderFor("Swift.Optional<__C.NSDictionary>", { decoder: "hashCode" }).decode(dictionary.handle)).toEqual({
         type: "Swift.Optional<__C.NSDictionary>",
@@ -150,10 +150,7 @@ describe("SwiftDecoderResolver", () => {
 
     it("keeps what frooky knows about its class", () => {
       const number = ObjC.classes.NSDecimalNumber.decimalNumberWithString_(nsString("3.141592653589793238462643383"));
-      expect(decoderFor("__C.NSDecimalNumber").decode(number.handle).value).toEqual({
-        type: "NSDecimalNumber",
-        value: "3.141592653589793238462643383",
-      });
+      expect(decoderFor("__C.NSDecimalNumber").decode(number.handle).value).toBe("3.141592653589793238462643383");
     });
   });
 
@@ -162,7 +159,7 @@ describe("SwiftDecoderResolver", () => {
       const asHex = [{ Data: { decoder: "hex" } }, { "Foundation.Data": { decoder: "hex" } }] as InputTypes[];
 
       expect(asHex.map((types) => decodeAppValue("textData", { types }).value)).toEqual(["0x66726f6f6b79", "0x66726f6f6b79"]);
-      expect(decodeAppValue("textData", { types: asHex[0] }, "A").value).toBe("0x66726f6f6b79");
+      expect(decodeAppValue("textData", { types: asHex[0] }, "A").value).toEqual({ type: "Foundation.Data", value: "0x66726f6f6b79" });
       expect(decode("Swift.Int?", { some: int64(-1) }, { types: { Int: { decoder: "hex" } } }, optionalMetadata("Swift.Int"))).toBe(
         "0xffffffffffffffff",
       );
@@ -210,8 +207,9 @@ describe("SwiftDecoderResolver", () => {
       const types: InputTypes = { MastgBox: { decoder: { fields: ["value"] } } };
 
       expect(decodeAppValue("box", { types }).value).toEqual({ value: "7" });
-      expect(decodeAppValue("box", { types }, "MASTestApp.MastgNamed").value).toEqual({ value: "7" });
-      expect(decodeAppValue("box", { types }, "A").value).toEqual({ value: "7" });
+      for (const declared of ["MASTestApp.MastgNamed", "A"]) {
+        expect(decodeAppValue("box", { types }, declared).value).toEqual({ type: "MASTestApp.MastgBox", value: { value: "7" } });
+      }
     });
   });
 
@@ -237,7 +235,7 @@ describe("SwiftDecoderResolver", () => {
     });
 
     it("names the type of the value if the declared one doesn't say it", () => {
-      expect(decodeAppValue("url", { name: "link", decoder: "hex" }, "A").value).toBe(URL_TEXT);
+      expect(decodeAppValue("url", { name: "link", decoder: "hex" }, "A").value).toEqual({ type: "Foundation.URL", value: URL_TEXT });
       expect(warnings()).toEqual(["Decoder 'hex' doesn't fit Foundation.URL in A 'link'"]);
     });
   });
@@ -503,10 +501,9 @@ describe("swiftFieldsOf()", () => {
       const session = newSession();
       expect(decodeInSwift(SESSION, session.handle)).toEqual({ logins: "0" });
       expect(decodeInSwift("__C.NSObject", session.handle)).toEqual({ type: SESSION, value: { logins: "0" } });
-      expect(decodeInSwift("__C.NSArray", ObjC.classes.NSArray.arrayWithObject_(session).handle)).toEqual({
-        type: "NSArray",
-        value: [{ type: SESSION, value: { logins: "0" } }],
-      });
+      expect(decodeInSwift("__C.NSArray", ObjC.classes.NSArray.arrayWithObject_(session).handle)).toEqual([
+        { type: SESSION, value: { logins: "0" } },
+      ]);
     });
 
     it("shows the text of a class that describes itself, also in a field", () => {

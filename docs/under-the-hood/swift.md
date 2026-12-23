@@ -172,7 +172,7 @@ A Swift hook's `callerFilter` matches the module of the **direct caller** by the
 
 Swift hooks share [the way to a decoder](./README.md#decoders) with all other hooks. This section is about what `SwiftDecoderResolver` adds:
 
-- **The type of a value** is the one in the symbol. A value in `Any`, a protocol or a generic parameter says its type at runtime (`typeOfValue()`). A type of the standard library can be declared without its module, e.g. `Int64` for `Swift.Int64` (`qualifySwiftType()`).
+- **The type of a value** is the one in the symbol. A value in `Any`, a protocol or a generic parameter says its type at runtime (`typeOfValue()`), and the event names it. If the bridge has only read a number, its type is a guess that chooses the decoder and isn't shown. A type of the standard library can be declared without its module, e.g. `Int64` for `Swift.Int64` (`qualifySwiftType()`).
 - **The class of an instance** is read for every value (`typeOfInstance()`), as an instance can be of a subclass of the declared class. `hasClass()` first checks that it is an object.
 - **An instance is an object of Objective-C too,** so its text comes from `-description`, which gives its `description` or `debugDescription` in Swift, if `hasOwnDescription()` finds one (see [Objects](./objc.md#objects)). Otherwise it is shown by its stored fields.
 - **A field that doesn't keep its object alive** (`unowned(unsafe)`, `Unmanaged<T>`) is only followed if `isObject()` finds that the object still exists.

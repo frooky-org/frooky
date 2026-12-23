@@ -36,9 +36,10 @@ ifdef TARGET_APP
     $(error TARGET_APP "$(TARGET_APP)" must be a directory inside $(CURDIR))
   endif
 
-  # An app's app.mk can set CONFIGURATION and BUILD_SETTINGS, e.g. for a stripped Release build, and GADGET_ON_LOAD.
+  # An app's app.mk can set CONFIGURATION and BUILD_SETTINGS, e.g. for a stripped Release build, OBJC_SOURCES and GADGET_ON_LOAD.
   CONFIGURATION  := Debug
   BUILD_SETTINGS :=
+  OBJC_SOURCES   := $(wildcard $(_APP_ABS)/*.m)
   -include $(_APP_ABS)/app.mk
 
   APP_ID       := $(subst -,_,$(TARGET_APP)).frooky.target.app
@@ -47,8 +48,6 @@ ifdef TARGET_APP
   DERIVED_DATA := $(BUILD_DIR)/derived-data-$(PLATFORM)
   GADGET_STAGE := $(BUILD_DIR)/gadget-$(PLATFORM)
   SDK_DIR      := $(BUILD_DIR)/sdk-$(PLATFORM)
-  # Code that runs before main(), which frooky can only hook while Gadget holds the app.
-  OBJC_SOURCES := $(if $(filter 1,$(GADGET)),$(wildcard $(_APP_ABS)/*.m))
   OBJECTS_DIR  := $(BUILD_DIR)/objects-$(PLATFORM)
   SDK_SUFFIX   := $(if $(filter device,$(PLATFORM)),iphoneos,iphonesimulator)
   IOS_APP_SRC  := $(DERIVED_DATA)/Build/Products/$(CONFIGURATION)-$(SDK_SUFFIX)

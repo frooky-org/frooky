@@ -7,6 +7,7 @@ import {
   elementsByIndex,
   elementsOfSet,
   entries,
+  isoTime,
   numberOf,
   stringText,
   utf8Bytes,
@@ -27,6 +28,7 @@ export const OBJC_REGISTRY: { types: Readonly<Record<string, TypeEntry<NativePoi
     // Its text keeps the digits that a double can't hold.
     NSDecimalNumber: { decoder: "string" },
     NSURL: { decoder: "string", text: absoluteString },
+    NSDate: { decoder: "string", text: isoTime },
     NSNull: { decoder: "reference", reference: () => null },
     NSArray: { decoder: "elements", list: elementsByIndex },
     NSOrderedSet: { decoder: "elements", list: elementsByIndex },

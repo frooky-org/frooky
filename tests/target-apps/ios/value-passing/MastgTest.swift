@@ -728,6 +728,10 @@ struct MastgTest {
         r.add(status: .pass, message: MastgObjcTest.makeToken(8))
         r.add(status: .pass, message: MastgObjcChild().receiveString("child"))
 
+        // Objective-C methods that throw and catch, of MastgObjcErrors.m: Swift only finds the class by its name
+        let errors = (NSClassFromString("MastgObjcErrors") as? NSObject.Type)?.init()
+        r.add(status: .pass, message: errors?.perform(NSSelectorFromString("run"))?.takeUnretainedValue() as? String ?? "nil")
+
         // Swift class and enum methods
         let service = MastgSwiftService(name: "frooky")
         r.add(status: .pass, message: service.greet("MAS"))

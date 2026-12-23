@@ -80,7 +80,7 @@ export const OBJC_HOOK_REGISTRY: NativeRegistry = {
   objects: {
     ...objcObjects,
     isType: (type) => objcObjects.isType(type) || isCoreFoundation(type),
-    classNamedBy: (declared) => (isCoreFoundation(declared) ? coreFoundation : objcObjects).classNamedBy!(declared),
+    isNamedBy: (declared, type) => (isCoreFoundation(declared) ? coreFoundation : objcObjects).isNamedBy!(declared, type),
   },
 };
 

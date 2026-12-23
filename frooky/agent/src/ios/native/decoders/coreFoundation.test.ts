@@ -115,7 +115,7 @@ describe("values of Core Foundation", () => {
     try {
       const data = ObjC.classes.NSData.dataWithBytes_length_(Memory.allocUtf8String("abc"), 3).handle;
       expect(decodeWith("CFDataRef", data, "sockaddr").value).toBe("abc");
-      expect(warnSpy.mock.calls.map(([message]) => message)).toEqual(["Decoder 'sockaddr' doesn't fit NSData in CFDataRef"]);
+      expect(warnSpy.mock.calls.map(([message]) => message)).toEqual(["Decoder 'sockaddr' doesn't fit CFDataRef"]);
     } finally {
       warnSpy.mockRestore();
     }

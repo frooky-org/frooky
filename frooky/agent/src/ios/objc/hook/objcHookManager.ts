@@ -13,6 +13,7 @@ import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable, Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
+import { countFilteredCall } from "../../../shared/hook/hook";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
@@ -37,6 +38,8 @@ import { argCountOf, planArgPlaces, readReturnedStruct, readsRegisters, readStru
 import type { StructLayout } from "../objcBridgeWorkarounds";
 import { loadedObjcClassNames, parseObjcMethodEncoding } from "../objcBridgeWorkarounds";
 import { argSlotType, ObjcTypes } from "../objcTypes";
+import { objcExceptions } from "./objcExceptions";
+import type { RunningCall } from "./objcExceptions";
 import type { ObjcHook } from "./objcHook";
 import { describeObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -95,7 +98,6 @@ type ObjcCallPlan = {
   // A swizzle passes each value on with the callback type of its slot, which is not always the register's width.
   swizzleTypes: ReturnType<typeof swizzleCallTypes>;
   needsArgs: boolean;
-  recordsOnLeave: boolean;
   recordsStackTrace: boolean;
 };
 
@@ -123,6 +125,8 @@ type ObjcHookCall = {
   // Only of a hook that sets the return value: what the method returned, and what the caller gets instead.
   result?: { returnValue?: DecodedValue };
   setReturnValue?: ObjcSetValue;
+  // Missing if a swizzle runs the hook, as it knows this for all hooks of the method.
+  running?: RunningCall;
 };
 
 function inFloatRegister(type: string, types?: CTypes): boolean {
@@ -443,6 +447,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   // Restores swizzled methods and waits for callbacks to drain before the agent unloads and frees them.
   override async prepareDetach(): Promise<void> {
+    objcExceptions.unwatch();
     if (!(await this.swizzler.restoreAll(DETACH_RELEASE_TIMEOUT_MS))) {
       logger.warn(
         `${plural(this.swizzler.retiredCount, "restored Objective-C method")} still in use after ${DETACH_RELEASE_TIMEOUT_MS} ms, the app may crash when frooky detaches`,
@@ -473,6 +478,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       throw e;
     }
     this.installedHooks.set(hook, installedHook);
+    objcExceptions.watch();
     const callback = installedHook.swizzled && hook.methodHandle ? this.swizzler.callbackAt(hook.methodHandle) : undefined;
     const range: HookedCodeRange = callback
       ? { start: callback, size: SWIZZLE_CALLBACK_ENTRY_BYTES }
@@ -556,15 +562,13 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       changes,
       swizzleTypes: setsArgs || changes.returnSet ? swizzleCallTypes(hook) : undefined,
       needsArgs: inArgDecoders.length > 0 || outArgDecoders.length > 0,
-      // With `set`, also a method without a return value: its arguments are changed after `enter`, and the event shows them.
-      recordsOnLeave: retTypeDecoder !== undefined || outArgDecoders.length > 0 || setsArgs,
       recordsStackTrace: needsStackTrace(hook.hookSettings),
     };
   }
 
   private createCallbacks(hook: ObjcHook, target: string): InstalledObjcHook {
     const plan = this.planCalls(hook, target);
-    const { argPlaces, changes, needsArgs, recordsOnLeave, recordsStackTrace, floatRetSlot, returnLayout } = plan;
+    const { argPlaces, changes, needsArgs, recordsStackTrace, floatRetSlot, returnLayout } = plan;
     const callerFilter = hook.hookSettings.callerFilter ? new NativeCallerFilter(hook.hookSettings.callerFilter, target) : undefined;
     const reportError = (what: string) => (e: unknown) => this.reportHookError(hook, e, `${what} of ${target}`);
     const enterError = reportError("Decoder error during 'onEnter' argument decoding");
@@ -577,11 +581,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       needsStackTrace: recordsStackTrace,
       maxStackFrames: hook.hookSettings.maxStackFrames,
       argCount: needsArgs ? Math.max(IMPLICIT_ARG_COUNT, argCountOf(argPlaces)) : 1,
-      readsFpRegisters: (needsArgs && readsRegisters(argPlaces)) || (recordsOnLeave && (floatRetSlot !== undefined || returnLayout !== undefined)),
+      readsFpRegisters: (needsArgs && readsRegisters(argPlaces)) || floatRetSlot !== undefined || returnLayout !== undefined,
       enter: callerFilter ? onlyMatchingCallers(hook, callerFilter, enter) : enter,
-      ...(recordsOnLeave && {
-        leave: guardHookCode(this.leave.bind(this, plan), reportError("Error during 'onLeave'")),
-      }),
+      leave: guardHookCode(this.leave.bind(this, plan), reportError("Error during 'onLeave'")),
       ...(changes.sets.length > 0 && {
         changeArgs: guardHookCode(this.changeArgs.bind(this, plan), reportError("Error during 'set' of the arguments")),
         changeSwizzledArgs: this.changeSwizzledArgs.bind(this, plan),
@@ -600,6 +602,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         }
       },
       leaveSwizzled: this.leaveSwizzled.bind(this, plan),
+      endedSwizzled: this.recordEnded.bind(this, plan),
     };
   }
 
@@ -634,9 +637,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       stackTrace,
       decodeMs,
     };
-    if (plan.recordsOnLeave) return call;
-    this.record(plan, call, undefined);
-    return undefined;
+    call.running = { sp: context.context.sp, ended: (exception) => this.recordEnded(plan, call, exception) };
+    objcExceptions.enter(call.running);
+    return call;
   }
 
   private changeArgs(plan: ObjcCallPlan, context: InvocationContext, args: InvocationArguments, call: ObjcHookCall): void {
@@ -650,6 +653,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private leave(plan: ObjcCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: ObjcHookCall): void {
+    if (!objcExceptions.leave(call.running!)) return;
     const { floatRetSlot, returnLayout } = plan;
     let value: NativePointer = floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue;
     if (returnLayout) value = call.returnedStruct ?? readReturnedStruct(returnLayout, context.context, returnValue);
@@ -679,9 +683,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const argsIn = inArgDecoders.length > 0 ? this.decodeArgs(args, inArgDecoders, logTarget) : [];
     const decodeMs = Date.now() - decodeStart;
     const call: ObjcHookCall = { logTarget, self, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), decodeMs };
-    if (plan.recordsOnLeave) return call;
-    this.record(plan, call, undefined);
-    return undefined;
+    return call;
   }
 
   private changeSwizzledArgs({ inArgDecoders, changes, swizzleTypes }: ObjcCallPlan, rawArgs: (NativePointer | number)[], call: ObjcHookCall): void {
@@ -730,6 +732,14 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     return decodedRetValue;
   }
 
+  // Without the return value, which frooky didn't see, and the `out` arguments, which the method may not have written.
+  private recordEnded(plan: ObjcCallPlan, call: ObjcHookCall, exception?: string): void {
+    const { hook } = plan;
+    if (!this.installedHooks.has(hook)) return;
+    if (plan.matchesReturnFilter) countFilteredCall(hook);
+    else this.addEvent(hook, call, { in: call.argsIn, out: [] }, undefined, call.decodeMs, exception);
+  }
+
   private record(
     { hook, target, retTypeDecoder }: ObjcCallPlan,
     call: ObjcHookCall,
@@ -752,8 +762,18 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         return;
       }
     }
-    const hashCode = hook.methodType === "instance" ? addressHashCode(call.self) : undefined;
-    const event = new ObjcHookEvent(hook, hashCode, decodedArgs, decodedRetValue, call.stackTrace);
-    this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - decodeStart);
+    this.addEvent(hook, call, decodedArgs, decodedRetValue, call.decodeMs + Date.now() - decodeStart);
+  }
+
+  private addEvent(
+    hook: ObjcHook,
+    { self, stackTrace }: ObjcHookCall,
+    decodedArgs: DecodedArgs,
+    returnValue: DecodedValue | undefined,
+    decodeMs: number,
+    exception?: string,
+  ): void {
+    const hashCode = hook.methodType === "instance" ? addressHashCode(self) : undefined;
+    this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, hashCode, decodedArgs, returnValue, stackTrace, exception), hook, decodeMs);
   }
 }

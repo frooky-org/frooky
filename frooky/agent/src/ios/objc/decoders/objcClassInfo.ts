@@ -9,8 +9,9 @@ export type ClassInfo = { handle: NativePointer; className: string; publicName: 
 const infoByAddress = new Map<string, ClassInfo>();
 const infoByName = new Map<string, ClassInfo>();
 
-// Private class-cluster subclasses, e.g. __NSCFString, NSTaggedPointerString, NSPathStore2.
-const isPrivateClassName = (name: string): boolean => name.startsWith("_") || name.startsWith("NSTagged") || name.startsWith("NSPath");
+// Private subclasses, e.g. __NSCFString, NSTaggedPointerString, NSPathStore2 or NSConcreteNotification, and those that the
+// runtime creates for an observed object, e.g. NSKVONotifying_Session.
+const isPrivateClassName = (name: string): boolean => /^(_|NSTagged|NSPath|NSConcrete|NSKVONotifying_)/.test(name);
 
 let classMask: NativePointer | undefined;
 

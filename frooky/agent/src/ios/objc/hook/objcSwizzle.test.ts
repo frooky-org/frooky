@@ -33,6 +33,7 @@ function swizzledHook(onEnter: () => void): SwizzledObjcHook {
       return undefined;
     },
     leaveSwizzled: () => {},
+    endedSwizzled: () => {},
   };
 }
 
@@ -47,6 +48,7 @@ function tracingHook(stackTraces: HookStackTrace[]): SwizzledObjcHook {
       return undefined;
     },
     leaveSwizzled: () => {},
+    endedSwizzled: () => {},
   };
 }
 

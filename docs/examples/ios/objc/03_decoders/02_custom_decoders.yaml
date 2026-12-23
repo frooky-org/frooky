@@ -8,7 +8,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/02_custom_decoders.yaml   (iOS device)
-#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/02_custom_decoders.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/02_custom_decoders.yaml      (iOS Simulator)
 # See:    docs/decoders-objc.md#decoders-for-objects
 
 hookCollections:

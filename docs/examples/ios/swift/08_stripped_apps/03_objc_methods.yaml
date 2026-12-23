@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml   (iOS device)
-#         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml      (iOS Simulator)
 # See:    docs/objc-hook-declaration.md
 
 hookCollections:
@@ -21,5 +21,5 @@ hookCollections:
 
 # Expected events:
 #   -[MASTestApp.MastgSession didLogIn:]: 1 event, the call through NotificationCenter:
-#     argsIn [{type: id, value: {type: NSConcreteNotification, value: "... {name = MastgSessionDidLogIn; userInfo = {\n    user = admin;\n}}"}}];
+#     argsIn [{type: id, value: {type: NSNotification, value: "... {name = MastgSessionDidLogIn; userInfo = {\n    user = admin;\n}}"}}];
 #     none for the direct Swift call

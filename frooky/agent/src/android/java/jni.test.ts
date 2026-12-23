@@ -24,7 +24,7 @@ describe("readJavaString()", () => {
   const read = (text: string, limit: number) => readJavaString(javaString(text).$h, limit);
 
   it("reads a string up to its limit whole", () => {
-    for (const text of ["", "a", "frooky-secret-42", "Grüezi 世界 😀", "x".repeat(5000)]) {
+    for (const text of ["", "a", "frooky-secret-42", "Grüezi 世界 😀", "a\0b\0", "x".repeat(5000)]) {
       expect(read(text, 5000)).toBe(text);
       expect(read(text, text.length)).toBe(text);
     }

@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/10_set_values/02_strings.yaml   (iOS device)
-#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/10_set_values/02_strings.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/10_set_values/02_strings.yaml      (iOS Simulator)
 # See:    docs/set-values.md#what-set-writes
 
 hookCollections:

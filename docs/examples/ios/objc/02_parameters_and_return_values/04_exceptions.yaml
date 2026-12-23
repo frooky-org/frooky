@@ -1,0 +1,29 @@
+metadata:
+  name: "Parameters and Return Values (iOS, Objective-C): Exceptions"
+  description: |
+    A call that an exception leaves has `exception`, the name and the reason, instead of a `returnValue`. A method
+    that catches the exception itself returns as usual. The app gets and handles the exception as without the hook.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgObjcErrors.m), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml      (iOS Simulator)
+# See:    docs/output.md#exceptions
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/nsexception
+  - objcClass: MastgObjcErrors
+    hooks:
+      # throws for text that is no number, called with "8080" and with "not-a-port"
+      - "-parsePort:"
+      # returns nothing, called with "frooky-token" and with ""
+      - "-requireToken:"
+
+# Expected events:
+#   -parsePort:    argsIn [{type: id, value: {type: NSString, value: "8080"}}], returnValue {type: long long, value: "8080"}
+#   -parsePort:    argsIn [{..., value: "not-a-port"}], exception "NSInvalidArgumentException: 'not-a-port' is no port",
+#                  no returnValue
+#   -requireToken: argsIn [{..., value: "frooky-token"}]
+#   -requireToken: argsIn [{..., value: ""}], exception "MastgTokenError: no token"

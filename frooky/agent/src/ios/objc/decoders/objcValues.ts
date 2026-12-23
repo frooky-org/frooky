@@ -40,6 +40,16 @@ export const absoluteString: Read<"text"> = (url, limit) => {
   return text.isNull() ? null : stringText(text, limit);
 };
 
+// Seconds between 1970 and 2001, where the time of a date starts.
+const REFERENCE_DATE = 978_307_200;
+
+export function isoTimeOf(seconds: number): string {
+  const date = new Date((seconds + REFERENCE_DATE) * 1000);
+  return Number.isNaN(date.getTime()) ? String(seconds) : date.toISOString();
+}
+
+export const isoTime: Read<"text"> = (date) => isoTimeOf(objcMessages.timeIntervalSinceReferenceDate(date));
+
 export const booleanOf = (number: NativePointer): boolean => Boolean(objcMessages.boolValue(number));
 const typeOfNumber = (number: NativePointer): string => objcMessages.objCType(number).readUtf8String() ?? "?";
 

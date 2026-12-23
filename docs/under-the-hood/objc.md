@@ -21,6 +21,7 @@ How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iO
   - [Structs](#structs)
   - [Objects](#objects)
 - [Capture](#capture)
+  - [Exceptions](#exceptions)
 - [Stack Traces](#stack-traces)
 - [Caching](#caching)
 
@@ -302,11 +303,12 @@ The declared type of an object says little (`id`, or a class cluster's public cl
 | `NSArray`, `NSOrderedSet`, `NSSet` | the elements, each decoded by its class, up to `maxItems` and `maxDepth`                     |
 | `NSDictionary`                     | an object of the entries, the keys by their `-description`, up to `maxItems` and `maxDepth`  |
 | `NSURL`                            | its `absoluteString`                                                                         |
+| `NSDate`                           | its time in UTC, in ISO 8601                                                                 |
 | `NSNull`                           | `null`                                                                                       |
 | with a `-description` of its own   | this text, at most `maxLength` characters                                                    |
 | anything else                      | its fields, or its class and hash code                                                       |
 
-A value declared as `id` or `instancetype` keeps its class in the output, e.g. `{ type: "NSString", value: "abc" }`; a value declared with a class, e.g. `NSString *`, is just its value. A class object (as opposed to an instance) is output as `{ type: "Class", value: "<name>" }`.
+An object of another class than the declared one has its class in the output, e.g. `{ type: "NSString", value: "abc" }` for an `id` or an `NSObject *`; an `NSString *` is just its value. `isNamedBy()` compares the class that the event would show, so a private subclass doesn't count as another one. A class object (as opposed to an instance) is output as `{ type: "Class", value: "<name>" }`.
 
 Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-description`, on the app's thread. They run without frooky's hooks (see [Capture an Event](./README.md#capture-an-event)). A `-description` that the app wrote is the app's code. frooky calls it all the same, as by convention it only returns a text, like Java's `toString()`. The one of `NSObject` only has the class and the address, so `hasOwnDescription()` compares the method with it, and such an object is shown by its fields instead: `fieldsOfClass()` lists the instance variables with their type encodings and offsets, and they are read like those of a struct. A field can point to an object that is freed, so `isObject()` checks it first.
 
@@ -331,13 +333,25 @@ A recorded call of an Objective-C hook goes through the [common steps](./README.
 3. **On leave:** a `float` or `double` return value is read from the FP register, any other from Frida's return value. The return value is decoded first and checked against the `returnFilter`, then the `out` arguments, e.g. an `NSError **`, whose pointer was kept from enter.
 4. **Event:** `ObjcHookEvent` with `objcClass`, `method` (the selector) and `methodType` (`instance` or `class`), and for an instance method a hash of `self`'s address as `hashCode`, which tells calls on the same object apart.
 
-A method returning `void` without `out` parameters records its event on enter and has no leave callback. A swizzled method goes through the same decoding in `enterSwizzled()` and `leaveSwizzled()`, with the arguments the `NativeCallback` received.
+A method that returns `void` is recorded on leave too, as only then it's known whether it threw. A swizzled method goes through the same decoding in `enterSwizzled()` and `leaveSwizzled()`, with the arguments the `NativeCallback` received.
 
 **Sources:**
 
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`createCallbacks()`, `leave()`)
 - [`nativeFloatArgs.ts`](../../frooky/agent/src/shared/gum/nativeFloatArgs.ts) (`planArgSlots()`, `collectArgs()`, `readFloatArgBits()`)
 - [`objcHookEvent.ts`](../../frooky/agent/src/ios/objc/hook/objcHookEvent.ts)
+
+### Exceptions
+
+Frida runs no `onLeave` for a call that an exception leaves. A swizzle doesn't get control back either: the exception unwinds its JavaScript frames with the others. So `ObjcExceptions` keeps the running calls of all hooked methods with their stack pointer, and finds out itself which of them have ended:
+
+1. **On `@throw`, before the stack is unwound,** it reads the exception and marks the running calls of this thread. It is told by a hook of `objc_exception_throw()`. Without a jailbreak, an iPhone has no such hook, so there it uses [`objc_setExceptionPreprocessor()`](https://github.com/apple-oss-distributions/objc4/blob/main/runtime/objc-exception.h), and runs the preprocessor of Foundation after its own.
+2. **A marked call has ended once its thread is above it on the stack,** as the stack grows down. frooky compares the stack pointers when the thread calls the next hooked method, and every 10 ms for up to a second from the JavaScript thread.
+3. **A call that returns loses its mark.** Its method caught the exception, so it is recorded as usual.
+
+A method with the `@catch` needs one more step with the Interceptor. To unwind a stack, Frida gives the frames their return addresses back, so such a method returns past the Interceptor, without `onLeave`. A hook of `__cxa_begin_catch()` shows that the exception stops below this call, and `__cxa_rethrow()` that it goes on, e.g. after a `@finally`. The call is then recorded once it has ended, without `exception` and without a return value.
+
+**Source:** [`objcExceptions.ts`](../../frooky/agent/src/ios/objc/hook/objcExceptions.ts)
 
 ## Stack Traces
 

@@ -1,4 +1,5 @@
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
+import { finiteOrText } from "../../../shared/native/decoders/nativeMemory";
 import type { ImportedCKind } from "../../native/decoders/importedCTypes";
 import { importedCKindOf } from "../../native/decoders/importedCTypes";
 import { unwrapCGFloat } from "../swiftBridgeWorkarounds";
@@ -65,8 +66,8 @@ export function numberEntry(type: string): TypeEntry<unknown> | undefined {
   if (!floatSize) return undefined;
   return {
     decoder: "number",
-    number: unwrapCGFloat,
-    text: (value) => asText(unwrapCGFloat(value)),
+    number: (value) => finiteOrText(unwrapCGFloat(value)),
+    text: (value) => asText(finiteOrText(unwrapCGFloat(value))),
     bits: (value) => bitsOfFloat(unwrapCGFloat(value), floatSize),
   };
 }

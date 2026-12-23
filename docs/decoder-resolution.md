@@ -137,11 +137,11 @@ An object can have several types. frooky looks for each of them in `types`, then
 
 **frooky knows the common types by name, so level 3 shows them.** An entry also applies to every class that extends or implements the type: `HashMap` and `TreeMap` are shown as a `Map`.
 
-| Shown as                         | Java                                                                                    | Objective-C                               | Swift                                 |
-| -------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------- |
-| Its value                        | `String`, `Integer` and the like, `Date`, every enum                                    | `NSString`, `NSNumber`, `NSURL`, `NSData` | `String`, `Character`, `Data`, `Date` |
-| Its elements                     | `Map`, `Iterable` (every list and set), `Bundle`                                        | `NSArray`, `NSSet`, `NSDictionary`        | `Array`, `Set`, `Dictionary`          |
-| What matters most, not all of it | `Intent`, `Cipher`, `X509Certificate` and [many more](./decoders-java.md#known-classes) |                                           |                                       |
+| Shown as                         | Java                                                                                    | Objective-C                                         | Swift                                            |
+| -------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------ |
+| Its value                        | `String`, `Integer` and the like, `Date`, every enum                                    | `NSString`, `NSNumber`, `NSURL`, `NSData`, `NSDate` | `String`, `Character`, `Data`, `[UInt8]`, `Date` |
+| Its elements                     | `Map`, `Iterable` (every list and set), `Bundle`                                        | `NSArray`, `NSSet`, `NSDictionary`                  | `Array`, `Set`, `Dictionary`                     |
+| What matters most, not all of it | `Intent`, `Cipher`, `X509Certificate` and [many more](./decoders-java.md#known-classes) |                                                     |                                                  |
 
 **Level 4 has rules for all other types.** They decide by what a value is, from top to bottom:
 

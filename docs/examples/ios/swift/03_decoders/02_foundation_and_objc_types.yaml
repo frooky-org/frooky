@@ -8,7 +8,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/02_foundation_and_objc_types.yaml   (iOS device)
-#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/02_foundation_and_objc_types.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/02_foundation_and_objc_types.yaml      (iOS Simulator)
 # See:    docs/decoders-swift.md
 # Needs:  the app's own symbols for the MastgTest hook (a Debug build).
 
@@ -57,4 +57,4 @@ hookCollections:
 #   Calendar range(of:in:for:): argsIn ["day", "month", "2001-01-01T00:00:00.000Z"],
 #                          returnValue {type: Swift.Optional<Swift.Range<Swift.Int>>, value: {lowerBound: "1", upperBound: "32"}}
 #   URLQueryItem init:     returnValue {type: Foundation.URLQueryItem, value: "<_NSSwiftURLQueryItem ...> {name = api_key, value = s3cr3t}"}
-#   passDecimalNumber:     argsIn [{type: __C.NSDecimalNumber, value: {type: NSDecimalNumber, value: "3.141592653589793238462643383"}}]
+#   passDecimalNumber:     argsIn [{type: __C.NSDecimalNumber, value: "3.141592653589793238462643383"}]

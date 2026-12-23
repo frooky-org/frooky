@@ -91,8 +91,7 @@ export abstract class BaseDecoderResolver<T> {
   describe(type: string): string {
     const { type: declared, name } = this.decodable;
     const value = describeTypedValue(declared, name);
-    const shown = this.shownType(type);
-    return type === declared || shown === this.classNamedBy(declared) ? value : `${logTypeName(shown)} in ${value}`;
+    return type === declared || this.isNamedBy(declared, type) ? value : `${logTypeName(this.shownType(type))} in ${value}`;
   }
 
   warnOnce(message: string, error?: unknown): void {
@@ -138,7 +137,7 @@ export abstract class BaseDecoderResolver<T> {
   // The closest first. Each is only created if the ones before it don't work.
   private *decodersThatFit(context: DecoderContext<T>, declared: string | undefined, sources: Source[]): Generator<Candidate<T>, undefined> {
     const { type } = context;
-    const hasOtherType = type !== declared && (declared === undefined || this.classNamedBy(declared) === undefined);
+    const hasOtherType = type !== declared && (declared === undefined || !this.isNamedBy(declared, type));
     for (const { author, owner, settings } of sources) {
       if (!settings.decoder) continue;
       const { name } = decoderParts(settings.decoder);
@@ -243,9 +242,9 @@ export abstract class BaseDecoderResolver<T> {
   shownType(type: string): string {
     return type;
   }
-  // The class that a declared type names well enough, so that an event doesn't name that of the value.
-  classNamedBy(_declared: string): string | undefined {
-    return undefined;
+  // Whether the declared type says what the value is as well as its type at runtime, so that an event doesn't name that one.
+  isNamedBy(_declared: string, _type: string): boolean {
+    return false;
   }
   // Which of the names in `types` of the hook file means this type.
   nameInHookFile(type: string, _names: readonly string[]): string | undefined {

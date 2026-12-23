@@ -125,11 +125,15 @@ export const stringEntry: TypeEntry<any> = {
   bytes: (value, limit) => utf8EncodeLimited(stringText(value, limit), limit),
 };
 
+// JSON has no number for these. As text, as Java writes them: `NaN`, `Infinity` and `-Infinity`.
+const finiteOrText = (value: number): number | string => (Number.isFinite(value) ? value : String(value));
+
 export function numberEntry(type: string, read = (value: any): any => value): TypeEntry<any> {
-  const bitsOf = type === "float" || type === "double" ? javaFloatBits : javaBits;
+  const isFloat = type === "float" || type === "double";
+  const bitsOf = isFloat ? javaFloatBits : javaBits;
   return {
     decoder: "number",
-    number: type === "long" ? (value) => String(read(value)) : read,
+    number: type === "long" ? (value) => String(read(value)) : isFloat ? (value) => finiteOrText(read(value)) : read,
     text: (value) => String(read(value)),
     ...(type !== "boolean" && { bits: (value) => bitsOf(read(value), type)! }),
   };

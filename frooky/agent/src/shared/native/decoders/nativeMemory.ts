@@ -12,6 +12,12 @@ const unsigned8 = (address: NativePointer) => address.readU8();
 const signed32 = (address: NativePointer) => address.readS32();
 const unsigned32 = (address: NativePointer) => address.readU32();
 
+// JSON has no number for these. As text, as C and Swift write them: `nan`, `inf` and `-inf`.
+export function finiteOrText(value: number): number | string {
+  if (Number.isFinite(value)) return value;
+  return Number.isNaN(value) ? "nan" : value > 0 ? "inf" : "-inf";
+}
+
 const NUMBERS: Record<FridaFundamentalType, (address: NativePointer) => number | string | boolean | null> = {
   void: () => null,
   bool: (address) => address.readU8() !== 0,
@@ -20,7 +26,7 @@ const NUMBERS: Record<FridaFundamentalType, (address: NativePointer) => number |
   ...{ int16: (address) => address.readS16(), uint16: (address) => address.readU16() },
   ...{ int: signed32, int32: signed32, uint: unsigned32, uint32: unsigned32 },
   ...{ long: signed64, ssize_t: signed64, int64: signed64, ulong: unsigned64, size_t: unsigned64, uint64: unsigned64 },
-  ...{ float: (address) => address.readFloat(), double: (address) => address.readDouble() },
+  ...{ float: (address) => finiteOrText(address.readFloat()), double: (address) => finiteOrText(address.readDouble()) },
 };
 
 const register = Memory.alloc(8);

@@ -8,7 +8,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/06_type_wildcards.yaml   (iOS device)
-#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/06_type_wildcards.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/06_type_wildcards.yaml      (iOS Simulator)
 # See:    docs/swift-hook-declaration.md#type-names
 
 hookCollections:

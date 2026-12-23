@@ -277,7 +277,7 @@ describe("ObjcDecoderResolver", () => {
           methods: { "- description": { retType: "object", argTypes: [], implementation: () => nsString("a user") as any } },
         });
 
-      expect(decode("FrookyTestUser *", Described.alloc().init())).toBe("a user");
+      expect(decode("FrookyTestDescribedUser *", Described.alloc().init())).toBe("a user");
     });
   });
 
@@ -397,7 +397,7 @@ describe("ObjcDecoderResolver", () => {
 
       expect(decode("NSDecimalNumber *", decimal)).toBe("3.141592653589793238462643383");
       expect(decode("id", decimal)).toEqual({ type: "NSDecimalNumber", value: "3.141592653589793238462643383" });
-      expect(decode("NSNumber *", ObjC.classes.NSDecimalNumber.notANumber())).toBe("NaN");
+      expect(decode("NSDecimalNumber *", ObjC.classes.NSDecimalNumber.notANumber())).toBe("NaN");
     });
 
     it("decodes an NSSet and an NSOrderedSet element by element, at most maxItems", () => {
@@ -430,10 +430,43 @@ describe("ObjcDecoderResolver", () => {
     });
 
     it("names an object of a private subclass by its public class, and cuts its description at maxLength", () => {
-      const date = ObjC.classes.NSDate.dateWithTimeIntervalSince1970_(0);
+      const uuid = ObjC.classes.NSUUID.alloc().initWithUUIDString_(nsString("E621E1F8-C36C-495A-93FC-0C247A3E6E5F"));
 
-      expect(decode("id", date)).toEqual({ type: "NSDate", value: String(date) });
-      expect(decode("NSDate *", date, { maxLength: 4 })).toBe(`${String(date).slice(0, 4)}...`);
+      expect(uuid.$className).not.toBe("NSUUID");
+      expect(decode("id", uuid)).toEqual({ type: "NSUUID", value: String(uuid) });
+      expect(decode("NSUUID *", uuid, { maxLength: 4 })).toBe(`${String(uuid).slice(0, 4)}...`);
+    });
+
+    it("decodes an NSDate as ISO 8601 in UTC, as a Date of Java or Swift", () => {
+      const date = ObjC.classes.NSDate.dateWithTimeIntervalSince1970_(1.5);
+
+      expect(decode("NSDate *", date)).toBe("1970-01-01T00:00:01.500Z");
+      expect(decode("NSDate *", ObjC.classes.NSDate.dateWithTimeIntervalSinceReferenceDate_(1e300))).toBe("1e+300");
+    });
+
+    it("names the class of an object if it isn't the declared one", () => {
+      const array = nsArray();
+      const data = nsData([0x68, 0x69]);
+
+      expect(["NSObject *", "NSObject<NSCopying> *", "id<NSCopying>"].map((type) => decode(type, data))).toEqual(
+        Array(3).fill({ type: "NSData", value: "hi" }),
+      );
+      expect(["NSData *", "const NSData *"].map((type) => decode(type, data))).toEqual(["hi", "hi"]);
+      expect(["NSArray *", "NSArray<NSString *> *", "NSMutableArray *"].map((type) => decode(type, array))).toEqual([[], [], []]);
+      expect(decode("NSValue *", nsNumber(1))).toEqual({ type: "NSNumber", value: 1 });
+    });
+
+    it("names an observed object by its own class, not by the one that the runtime creates for it", () => {
+      const observed = ObjC.classes.NSObject.new();
+      const observer = ObjC.classes.NSObject.new();
+      const key = nsString("description");
+      observed.addObserver_forKeyPath_options_context_(observer, key, 0, NULL);
+      try {
+        expect(observed.$className).toBe("NSKVONotifying_NSObject");
+        expect(String(decode("id", observed, { decoder: "hashCode" }))).not.toContain("NSKVONotifying");
+      } finally {
+        observed.removeObserver_forKeyPath_(observer, key);
+      }
     });
 
     it("decodes a class passed as id as its name", () => {

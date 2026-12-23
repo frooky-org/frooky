@@ -8,7 +8,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app -l docs/examples/ios/objc/09_custom_scripts/01_change_return_value.js docs/examples/ios/objc/09_custom_scripts/01_change_return_value.yaml   (iOS device)
-#         frooky -f value_passing.frooky.target.app -l docs/examples/ios/objc/09_custom_scripts/01_change_return_value.js docs/examples/ios/objc/09_custom_scripts/01_change_return_value.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing.frooky.target.app -l docs/examples/ios/objc/09_custom_scripts/01_change_return_value.js docs/examples/ios/objc/09_custom_scripts/01_change_return_value.yaml      (iOS Simulator)
 # See:    docs/cli.md#custom-scripts
 # frooky loads the script before its hooks, so its hook wraps the script's implementation and records its result.
 

@@ -63,7 +63,7 @@ frooky knows the parameters and return values of common C functions: the C libra
 
 - **Write `params` and `returns` as C types**, and quote pointer types: `"const char *"`, `int`, `size_t`. Without them, only the call is recorded.
 - **The last parameters can be left out.** A struct passed by value can't be decoded: leave it and the parameters after it out.
-- **A pointer to a basic type is decoded as what it points to** (`"char *"` as text, `"int *"` as the `int`). Any other pointer, e.g. `"SSL *"`, is its address.
+- **A pointer to a basic type is decoded as what it points to** (`"char *"` as text, `"int *"` as the `int`), a `jstring` as its text and a `jbyteArray` as its bytes. Any other pointer, e.g. `"SSL *"`, is its address.
 - **A pointer to a struct is decoded as its fields**, if `types` lists them in the order of the C declaration, each like a parameter. A field takes `decoder` and `slice`, whose names are other fields. Copy the fields from the header, never guess. Structs of the C library such as `struct stat`, `struct timeval`, `struct addrinfo` and `struct sockaddr` need no entry, but can have one with settings, e.g. `struct stat: { decoder: { fields: [st_size] } }`, see [Known Structs](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md#known-structs). Unions and bit-fields aren't supported: give the field after them an `offset`.
 - **A struct can be C text instead**, copied from a header or a decompiler: `struct point: "struct point { int x; int y; };"`. Use it when no field needs a `slice` or a `decoder`, and give unknown type names such as `undefined4` their own entry in `types`.
 

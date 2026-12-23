@@ -44,12 +44,13 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 | `NSArray`, `NSOrderedSet`, `NSSet`               | A list of its elements, up to `maxItems` and `maxDepth` deep                                                                           |
 | `NSDictionary`                                   | An object of its values, with the text of each key. The keys are names, which nothing in the hook file changes                         |
 | `NSURL`                                          | Its absolute string, up to `maxLength` characters                                                                                      |
+| `NSDate`                                         | The time in UTC, e.g. `"2026-12-23T09:50:00.000Z"`                                                                                     |
 | `NSNull`                                         | `null`                                                                                                                                 |
 | Any other class with a `-description` of its own | This text, up to `maxLength` characters                                                                                                |
 | Any other class                                  | Its [fields](#fields-of-an-object)                                                                                                     |
 
 - A subclass is decoded like its public class, e.g. `__NSCFString` like `NSString`, and `type` names the public class.
-- A value declared as `id` or `instancetype` keeps its class: `{ "type": "NSString", "value": "abc" }` inside the value, as for a Java `Object`.
+- An object of another class than the declared one has its class in the value, as in Java: an `NSString` that is declared as `id` or `NSObject *` is `{ "type": "NSString", "value": "abc" }`. A subclass that is shown like its public class doesn't count as another one: an `NSMutableArray` that is declared as `NSArray *` is only the list.
 
 ### Fields of an Object
 
@@ -74,7 +75,7 @@ See [`07_fields.yaml`](./examples/ios/objc/03_decoders/07_fields.yaml).
 
 | Decoder               | Fits                                                                                                                                                                               |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `string`              | An `NSData` as text, an `NSURL` by its absolute string, and any other object by its `-description`                                                                                 |
+| `string`              | An `NSData` as text, an `NSURL` by its absolute string, an `NSDate` by its time, and any other object by its `-description`                                                        |
 | `hex`                 | An `NSData`, the UTF-8 bytes of an `NSString`, and an `NSNumber` by the bits of its type                                                                                           |
 | `base64`              | An `NSString` or an `NSData`, and any other object by its `-description`                                                                                                           |
 | `sha256`              | An `NSData` or an `NSString`                                                                                                                                                       |

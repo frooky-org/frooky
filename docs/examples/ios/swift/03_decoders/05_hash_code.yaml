@@ -10,7 +10,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/05_hash_code.yaml   (iOS device)
-#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/05_hash_code.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/05_hash_code.yaml      (iOS Simulator)
 # See:    docs/decoders.md#hashcode-follow-an-object
 
 hookCollections:

@@ -67,6 +67,7 @@ params:
 | A 32-bit integer            | `equals` compares the bits: `{ equals: 0x80000000 }` matches the `int` `-2147483648`, and `{ equals: -1 }` the `unsigned int` `4294967295`                                                                                 |
 | A `float`                   | By the decimal number, e.g. `{ equals: 3.14 }`, although the event shows `3.140000104904175`                                                                                                                               |
 | An integer beyond 2^53      | Write it in quotes: `{ equals: "9223372036854775807" }`. `min` and `max` can't be beyond 2^53                                                                                                                              |
+| NaN and infinity            | `min` and `max` compare infinity. NaN is in no range, but matches its text: `{ equals: "NaN" }` in Java, `{ equals: "nan" }` otherwise                                                                                     |
 | A cut text                  | As it is after [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)                                                                                                                  |
 
 A parameter with `direction: inout` is compared by its value on entry, one with `direction: out` on return.

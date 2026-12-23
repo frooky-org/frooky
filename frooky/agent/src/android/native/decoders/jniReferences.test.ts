@@ -1,16 +1,17 @@
 import Java from "frida-java-bridge";
-import type { SetValue } from "../../../shared/frookySettings";
+import type { BaseDecoderSettings, DecoderChoice, SetValue } from "../../../shared/frookySettings";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { NativeDecoderResolver } from "../../../shared/native/decoders/nativeDecoderResolver";
 import { logger } from "../../../shared/logger";
 import { formatHashCode } from "../../../shared/utils";
 import type { JniEnv } from "../../java/jni";
 import { readByteArray, readJavaString } from "../../java/jni";
+import { javaReference } from "../../java/javaReference";
 import { ANDROID_NATIVE_REGISTRY } from "./androidNativeRegistry";
 
-const decoderFor = (type: string, decoder?: "hashCode") =>
+const decoderFor = (type: string, decoder?: DecoderChoice, settings: Partial<BaseDecoderSettings> = {}) =>
   new NativeDecoderResolver(
-    { type, name: "thiz", settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder } },
+    { type, name: "thiz", settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings, decoder } },
     ANDROID_NATIVE_REGISTRY,
   ).resolveDecoder();
 
@@ -88,6 +89,53 @@ describe("JNI references", () => {
     expect(decoderFor("jobject").decode(value.$h).value).toBe(value.$h.toString());
     expect(decoderFor("jobject").decode(NULL).value).toBeNull();
     expect(decoderFor("jobject").sliceRoles).toEqual([]);
+  });
+
+  describe("a jstring and a jbyteArray", () => {
+    const string = (text: string): NativePointer => javaReference(text);
+    const bytes = (...values: number[]): NativePointer => javaReference(new Uint8Array(values));
+    const valueOf = (type: string, value: NativePointer, decoder?: DecoderChoice, settings?: Partial<BaseDecoderSettings>) =>
+      decoderFor(type, decoder, settings).decode(value).value;
+
+    it("are shown by their text and their bytes, as a String and a byte[] in a Java hook", () => {
+      expect(["", "Grüezi 📱"].map((text) => valueOf("jstring", string(text)))).toEqual(["", "Grüezi 📱"]);
+      expect(valueOf("jstring", string("frooky"), undefined, { maxLength: 3 })).toBe("fro...");
+      expect(valueOf("jstring", Java.use("java.lang.String").$new(Java.array("char", ["a", "\0", "b"])).$h)).toBe("a\0b");
+      expect([[], [72, 105], [0, 255]].map((values) => valueOf("jbyteArray", bytes(...values)))).toEqual(["", "Hi", "0x00ff"]);
+      expect(valueOf("jbyteArray", bytes(72, 105), undefined, { byteFormat: "hex", maxLength: 1 })).toBe("0x48...");
+    });
+
+    it("take the decoders of a String and a byte[]", () => {
+      const sha256OfHi = "3639efcd08abb273b1619e82e78c29a7df02c1051b1820e99fc395dcaa3326b8";
+      expect(["hex", "sha256"].map((decoder) => valueOf("jstring", string("Hi"), decoder as DecoderChoice))).toEqual(["0x4869", sha256OfHi]);
+      expect(["hex", "sha256"].map((decoder) => valueOf("jbyteArray", bytes(72, 105), decoder as DecoderChoice))).toEqual(["0x4869", sha256OfHi]);
+      expect(valueOf("jstring", string("SGk="), "base64")).toBe("Hi");
+      expect(valueOf("jstring", string("Hi"), "hashCode")).toBe("java.lang.String");
+    });
+
+    it("let a slice select a part of the bytes", () => {
+      const decoder = decoderFor("jbyteArray");
+      expect(decoder.sliceRoles).toEqual(["length", "offset"]);
+      expect(decoder.decode(bytes(65, 66, 67, 68), { offset: 1, length: 2 }).value).toBe("BC");
+      expect(decoder.decode(bytes(65, 66), { offset: 1, length: 9 }).value).toBe("B");
+      expect(decoderFor("jstring").sliceRoles).toEqual([]);
+    });
+
+    it("are null for NULL, and the address while an exception is pending", () => {
+      const warnSpy = spyOn(logger, "warn");
+      const env = Java.vm.getEnv();
+      const references = { jstring: string("Hi"), jbyteArray: bytes(72, 105) };
+      const exception = Java.use("java.lang.IllegalStateException").$new("pending");
+
+      env.throw(exception.$h);
+      try {
+        for (const [type, reference] of Object.entries(references)) expect(valueOf(type, reference)).toBe(reference.toString());
+      } finally {
+        env.exceptionClear();
+        warnSpy.mockRestore();
+      }
+      expect(["jstring", "jbyteArray"].map((type) => valueOf(type, NULL))).toEqual([null, null]);
+    });
   });
 
   it("decodes what a pointer to a JNI reference points to", () => {

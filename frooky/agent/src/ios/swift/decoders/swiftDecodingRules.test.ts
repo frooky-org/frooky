@@ -138,6 +138,10 @@ describe("ruleFor()", () => {
       ]).toEqual(["-1", "9223372036854775807", "18446744073709551615", "9946773765235542529", -2147483648, -4, 250, true, 3.141592653589793, 2.5]);
     });
 
+    it("shows a Double or Float without a JSON number as Swift writes it", () => {
+      expect([decode("Swift.Double", NaN), decode("Swift.Float", Infinity), decode("Swift.Double", -Infinity)]).toEqual(["nan", "inf", "-inf"]);
+    });
+
     it("decodes an Int128 as a decimal string and a raw pointer as its address", () => {
       expect([decode("Swift.Int128", -170141183460469231731687303715884105728n), decode("Swift.UnsafeRawPointer", ptr("0x1234"))]).toEqual([
         "-170141183460469231731687303715884105728",
@@ -186,6 +190,34 @@ describe("ruleFor()", () => {
         decode("[Character]", [{ _str: "x" }, { _str: "y" }], {}, "Swift.Array<Swift.Character>"),
         decode("[[Int]]", [[int64(1)]], { maxDepth: 1 }, "Swift.Array<Swift.Array<Swift.Int>>"),
       ]).toEqual([["1", "2", "[truncated at 2]"], ["a", "frooky"], ["x", "y"], [MAX_DEPTH_MARKER]]);
+    });
+
+    it("decodes an Array of UInt8 as bytes, as a Data, and one by one with `decoder: elements`", () => {
+      const settings: Partial<DecoderSettings>[] = [
+        {},
+        { byteFormat: "hex" },
+        { maxLength: 1 },
+        { decoder: "hex" },
+        { decoder: "string" },
+        { decoder: "sha256" },
+        { decoder: "elements" },
+        { decoder: { constant: { H: 72 } } },
+      ];
+      const shown = settings.map((setting) => decode("[UInt8]", [72, 105], setting, "Swift.Array<Swift.UInt8>"));
+
+      expect(shown).toEqual([
+        ...["Hi", "0x4869", "H...", "0x4869", "Hi"],
+        "3639efcd08abb273b1619e82e78c29a7df02c1051b1820e99fc395dcaa3326b8",
+        [72, 105],
+        ["H", 105],
+      ]);
+      expect([[], [0, 255]].map((bytes) => decode("[UInt8]", bytes, {}, "Swift.Array<Swift.UInt8>"))).toEqual(["", "0x00ff"]);
+      expect(decode("[Int8]", [72], {}, "Swift.Array<Swift.Int8>")).toEqual([72]);
+    });
+
+    it("names no type for a number of which only the bridge knows the type", () => {
+      expect([5, 1.5, int64(5), uint64(5)].map((value) => decoderFor("Any").decode(value).value)).toEqual([5, 1.5, "5", "5"]);
+      expect(decoderFor("Any", { decoder: "hex" }).decode(255).value).toBe("0xff");
     });
 
     it("keeps no reference to a URL it decoded", () => {
@@ -303,7 +335,13 @@ describe("ruleFor()", () => {
           anyOf(metadataOf(Swift.type("__C.NSString")!), (address) => address.writePointer(nsString.handle)),
         );
 
-        expect(decoderFor("[Any]").decode(values).value).toEqual(["-1", "frooky", "0x00ff41", { a: -3, b: 7 }, "from Objective-C"]);
+        expect(decoderFor("[Any]").decode(values).value).toEqual([
+          { type: "Swift.Int", value: "-1" },
+          { type: "Swift.String", value: "frooky" },
+          { type: "Foundation.Data", value: "0x00ff41" },
+          { type: "MASTestApp.MastgPair32", value: { a: -3, b: 7 } },
+          { type: "NSString", value: "from Objective-C" },
+        ]);
       });
     });
 
@@ -347,12 +385,12 @@ describe("ruleFor()", () => {
           "[Swift.AnyObject]",
           arrayOf(anyObject, (address) => address.writePointer(nsString.handle)),
         ),
-      ).toEqual(["0x6869"]);
+      ).toEqual([{ type: "NSString", value: "0x6869" }]);
       withAppValue("box", (box) => {
         // `Any` has the class that the value was declared with, here another one than the object has.
         const declared = anyOf(swiftMetadata("Foundation.JSONEncoder"), (address) => address.writePointer((box as SwiftObject).$handle));
         expect(JSON.stringify(decodeOf("[Any]", arrayOf(any, declared)))).toContain("MASTestApp.MastgBox");
-        expect(decoderFor("[Any]").decode(arrayOf(any, declared)).value).toEqual([{ value: "7" }]);
+        expect(decoderFor("[Any]").decode(arrayOf(any, declared)).value).toEqual([{ type: "MASTestApp.MastgBox", value: { value: "7" } }]);
       });
     });
 

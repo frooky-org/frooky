@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/04_byte_format.yaml   (iOS device)
-#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/04_byte_format.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/04_byte_format.yaml      (iOS Simulator)
 # See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
 
 settings:

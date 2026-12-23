@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/04_hash_code.yaml   (iOS device)
-#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/04_hash_code.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/04_hash_code.yaml      (iOS Simulator)
 # See:    docs/decoders.md#hashcode-follow-an-object
 
 hookCollections:
@@ -39,4 +39,4 @@ hookCollections:
 #                                      {type: SEL, name: selector, value: "didLogIn:"},
 #                                      {type: "NSString *", name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
 #   -didLogIn:                         hashCode "5e05af1", the observer,
-#                                      argsIn [{type: id, name: notification, value: "NSConcreteNotification", hashCode: "bc93221"}]
+#                                      argsIn [{type: id, name: notification, value: "NSNotification", hashCode: "bc93221"}]

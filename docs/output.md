@@ -8,6 +8,8 @@ frooky writes every recorded call as an event to `output.ndjson` (`output.json` 
 - [Common Event Fields](#common-event-fields)
   - [`hookFiles`](#hookfiles)
   - [`hashCode`](#hashcode)
+  - [Exceptions](#exceptions)
+  - [Numbers and Null](#numbers-and-null)
 - [Java Events](#java-events)
   - [Java Types in Events](#java-types-in-events)
 - [Native Events](#native-events)
@@ -56,21 +58,21 @@ jq -c 'select(.type == "call" and (.hookFiles | index("crypto-ecb-mode")))' outp
 
 An event is a record of the type `call`. Its fields always have this order. The fields that name the hooked method or function come after `hookFiles`, and depend on the kind of hook.
 
-| Field         |       Type       | Description                                                                                                                              |
-| ------------- | :--------------: | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          |     `string`     | Unique identifier (UUID)                                                                                                                 |
-| `timestamp`   |     `string`     | When the call returned, threw or completed, in ISO 8601 UTC. ¹                                                                           |
-| `type`        |     `string`     | `call`                                                                                                                                   |
-| `kind`        |     `string`     | The kind of hook: `java`, `native`, `objc` or `swift`                                                                                    |
-| `hookFiles`   |    `string[]`    | The hook files whose hooks recorded the call, see [below](#hookfiles)                                                                    |
-| `hashCode`    |     `string`     | The object or function of the call, as a 32-bit hash in hex, see [below](#hashcode)                                                      |
-| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in` or `inout`)                                                                                  |
-| `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                                                |
-| `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./hook-files.md#return-values) or for a known function                      |
-| `exception`   |     `string`     | Java and Swift hooks: what was thrown, e.g. `java.lang.ClassNotFoundException: com.example.Missing`. The event then has no `returnValue` |
-| `stackTrace`  |     `object`     | `javaStackTrace`, `nativeStackTrace` and `skipped`, if [enabled](./filters-and-stack-traces.md#stack-traces)                             |
+| Field         |       Type       | Description                                                                                                         |
+| ------------- | :--------------: | ------------------------------------------------------------------------------------------------------------------- |
+| `id`          |     `string`     | Unique identifier (UUID)                                                                                            |
+| `timestamp`   |     `string`     | When the call returned, threw or completed, in ISO 8601 UTC. ¹                                                      |
+| `type`        |     `string`     | `call`                                                                                                              |
+| `kind`        |     `string`     | The kind of hook: `java`, `native`, `objc` or `swift`                                                               |
+| `hookFiles`   |    `string[]`    | The hook files whose hooks recorded the call, see [below](#hookfiles)                                               |
+| `hashCode`    |     `string`     | The object or function of the call, as a 32-bit hash in hex, see [below](#hashcode)                                 |
+| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in` or `inout`)                                                             |
+| `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                           |
+| `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./hook-files.md#return-values) or for a known function |
+| `exception`   |     `string`     | Only if the method threw: what it threw, instead of a `returnValue`, see [below](#exceptions)                       |
+| `stackTrace`  |     `object`     | `javaStackTrace`, `nativeStackTrace` and `skipped`, if [enabled](./filters-and-stack-traces.md#stack-traces)        |
 
-¹ A native, Objective-C or synchronous non-throwing Swift hook without a return value and `out` or `inout` parameters records the call on entry.
+¹ A native or synchronous non-throwing Swift hook without a return value and `out` or `inout` parameters records the call on entry.
 
 A `DecodedValue` has the declared type, the parameter's name if it has one, and the decoded value. A failed native call can also have an [`errno`](./decoders-native.md#errno):
 
@@ -79,7 +81,7 @@ A `DecodedValue` has the declared type, the parameter's name if it has one, and 
 { "type": "int", "value": -1, "errno": { "number": 2, "name": "ENOENT", "message": "No such file or directory" } }
 ```
 
-An object of another class than the declared one, and an object in a list, a map or a field, has its class in the `value` too:
+A value whose type at runtime isn't the declared one, and an object in a list, a map or a field, has this type in the `value` too, in Java, Objective-C and Swift:
 
 ```json
 { "type": "java.util.List", "name": "arg", "value": { "type": "java.util.ArrayList", "value": [{ "type": "java.lang.String", "value": "a" }] } }
@@ -98,8 +100,6 @@ An object decoded with [`decoder: hashCode`](./decoders.md#hashcode-follow-an-ob
 ```
 
 Empty fields are left out: `argsIn` and `argsOut` without arguments, the `returnValue` of `void`, an empty `stackTrace`, and the `errno` of a call that succeeded. Decoded values are always kept, also `""`, `[]`, `{}` and `null`.
-
-If a Java method throws, its `out` parameters aren't decoded. The error of a Swift method is described as an `NSError`, or by its address if it can't be bridged. See [`04_exceptions.yaml`](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml).
 
 ### `hookFiles`
 
@@ -125,6 +125,36 @@ An argument or return value decoded with [`decoder: hashCode`](./decoders.md#has
 
 - **One run:** the hash codes of the next run are different.
 - **Two objects can have the same one:** hash codes can collide, and on iOS a new object can get the address of one that was freed.
+
+### Exceptions
+
+A call that an exception leaves has an `exception` instead of a `returnValue`. The app gets the exception as without the hook. A method that catches one itself returns as usual, so its event has no `exception`.
+
+```json
+{ "objcClass": "MastgObjcErrors", "method": "requireToken:", "exception": "MastgTokenError: no token" }
+```
+
+| Hook        | `exception`                                                                                 | `out` parameters | Example                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------- | :--------------: | ------------------------------------------------------------------------------------- |
+| Java        | The class and the message, e.g. `java.lang.ClassNotFoundException: com.example.Missing`     |        ❌        | [Java](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml)    |
+| Objective-C | The name and the reason, e.g. `NSInvalidArgumentException: 'not-a-port' is no port`         |        ❌        | [Objective-C](./examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml) |
+| Swift       | The thrown error, described as an `NSError`, or its address if it can't be bridged          |        ✅        | [Swift](./examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml)      |
+| Native      | None: a function with `returns` or `out` parameters that an exception leaves isn't recorded |        -         | -                                                                                     |
+
+- **An event of an Objective-C hook can come some milliseconds later**, also its `timestamp`: frooky isn't told when an exception has left a method, so it looks where the thread is.
+- **A method that catches an exception itself can lack its `returnValue`** in the iOS Simulator and on a jailbroken iPhone, as Frida doesn't see it return.
+- **If nothing catches an Objective-C exception, it ends the app**, and the last events can be lost.
+
+### Numbers and Null
+
+JSON has no form for some values, so the original stays recognizable:
+
+| Value                                        | In the event                                                                                                                   |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `null` of Java, `NULL` of C and `nil`        | `null`                                                                                                                         |
+| A `float` or `double` that is no number      | Text, as the language writes it: `"NaN"` in Java, `"nan"` in C, Objective-C and Swift                                          |
+| An infinite `float` or `double`              | Text too: `"Infinity"` and `"-Infinity"` in Java, `"inf"` and `"-inf"` in C, Objective-C and Swift                             |
+| A 64-bit integer, e.g. `long` or `NSInteger` | Decimal text, e.g. `"9223372036854775807"`. As a JSON number, many tools would round it. An `NSNumber` only has it beyond 2^53 |
 
 ## Java Events
 

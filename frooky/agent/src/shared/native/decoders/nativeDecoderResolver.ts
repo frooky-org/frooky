@@ -52,8 +52,8 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
     return this.objects?.shownType?.(type) ?? type;
   }
 
-  override classNamedBy(declared: string): string | undefined {
-    return this.types.shapeOf(declared).kind === "object" ? this.objects?.classNamedBy?.(this.types.resolve(declared)) : undefined;
+  override isNamedBy(declared: string, type: string): boolean {
+    return this.types.shapeOf(declared).kind === "object" && this.objects?.isNamedBy?.(this.types.resolve(declared), type) === true;
   }
 
   // A struct without known fields, e.g. `struct sockaddr`, is only decoded through the pointer to it.
@@ -114,6 +114,7 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
 
   override isSliceable(type: string): boolean {
     const shape = this.types.shapeOf(type);
+    if (shape.kind === "object") return this.objects?.isSliceable?.(this.types.resolve(type)) === true;
     return shape.kind === "array" || (shape.kind === "pointer" && shape.pointee !== undefined);
   }
 

@@ -22,7 +22,7 @@ import { hasFields, ruleFor, valueOfType } from "./swiftDecodingRules";
 import { AnyValue } from "./swiftMemoryReaders";
 import { settingsOf } from "./swiftRegistry";
 import type { SwiftHookValue } from "./swiftValues";
-import { addressOfInstance, openedValue, REFERENCE, typeOfInstance, typeOfValue } from "./swiftValues";
+import { addressOfInstance, isGuessedType, NO_OBJECT, openedValue, REFERENCE, typeOfInstance, typeOfValue } from "./swiftValues";
 import type { StoredField } from "./swiftValueTypes";
 import {
   baseTypeOf,
@@ -125,10 +125,14 @@ export class SwiftDecoderResolver extends BaseDecoderResolver<SwiftHookValue> {
     return objcObjects.shownType!(type) ?? type;
   }
 
-  // Only the class of an Objective-C object says more than the declared type, e.g. NSConstantString.
-  override classNamedBy(declared: string): string | undefined {
-    const type = baseTypeOf(declared);
-    return isObjcClassName(type) ? undefined : type;
+  override isNamedBy(declared: string, type: string): boolean {
+    const name = baseTypeOf(declared);
+    if (name === type || isGuessedType(type) || isObjcConstant(name)) return true;
+    if (type === NO_OBJECT) return isObjectType(name);
+    if (isObjcClassName(name)) return objcObjects.isNamedBy!(`${name.slice("__C.".length)} *`, type);
+    // The symbol of a method and the runtime can write the name of one class in two ways.
+    const [declaredClass, runtimeClass] = isClassType(name) ? [name, type].map((typeName) => metadataOfType(typeName)) : [];
+    return declaredClass !== undefined && runtimeClass !== undefined && declaredClass.handle.equals(runtimeClass.handle);
   }
 
   // As in `params`: also without the module or the generic arguments, or as `[Int]`. `[Int]` is closer than `Array`.

@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/07_call.yaml   (iOS device)
-#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/07_call.yaml      (iOS Simulator on this Mac)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/07_call.yaml      (iOS Simulator)
 # See:    docs/decoders.md#call-call-methods-of-an-object
 
 hookCollections:

@@ -413,14 +413,14 @@ Native hooks share [the way to a decoder](./README.md#decoders) with all other h
 
 `CTypes` says what a type means. `namesOf()` follows a name to what it stands for, step by step, e.g. from `GLenum *` to `unsigned int *`, and `shapeOf()` says what is at the end:
 
-| Shape     | E.g.                                                 | `nativeDecodingRules.ts` shows                                                      |
-| --------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `value`   | `int`, `size_t`, `jint`                              | The number, from the bits of the register or from memory                            |
-| `pointer` | `char *`, `int *`, `struct stat *`                   | What it points to: text, bytes, the elements of a `slice`, or one value of its type |
-| `array`   | `char[12]`, `int[2][3]`                              | The same, with the length that the type has                                         |
-| `struct`  | `struct point`, only behind a pointer or in a struct | Its fields, see [Structs](#structs)                                                 |
-| `object`  | `jstring`, `CFStringRef`                             | The Java object of the JNI reference, or the object of Core Foundation              |
-| `unknown` | `foo_t`                                              | Its bits as hex. A parameter of such a type skips the hook                          |
+| Shape     | E.g.                                                 | `nativeDecodingRules.ts` shows                                                                                           |
+| --------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `value`   | `int`, `size_t`, `jint`                              | The number, from the bits of the register or from memory                                                                 |
+| `pointer` | `char *`, `int *`, `struct stat *`                   | What it points to: text, bytes, the elements of a `slice`, or one value of its type                                      |
+| `array`   | `char[12]`, `int[2][3]`                              | The same, with the length that the type has                                                                              |
+| `struct`  | `struct point`, only behind a pointer or in a struct | Its fields, see [Structs](#structs)                                                                                      |
+| `object`  | `jstring`, `CFStringRef`                             | The text or bytes of a `jstring` or `jbyteArray`, the address of another JNI reference, or the object of Core Foundation |
+| `unknown` | `foo_t`                                              | Its bits as hex. A parameter of such a type skips the hook                                                               |
 
 - **A name comes from** `types` of the hook file or, if it isn't there, from the [registry](./README.md#registries) of the platform: `pid_t` and the [known structs](#structs) on both, `jint` on Android, `NSInteger` and the names of enums on iOS.
 - **What only one platform has** is passed in with its registry, so the native code imports neither platform: the tables of functions, structs and constants, and the code that reads an `object` (`jniReferences.ts`, `coreFoundation.ts`).

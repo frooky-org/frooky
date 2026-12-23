@@ -46,7 +46,7 @@ hookCollections:
 - **`params` selects the overloads with these types**, and names the arguments. Every argument needs its type as in the method's declaration, without `self`. Overloads with the same labels are told apart this way.
 - **The types don't change how a value is decoded.** `String` matches `Swift.String`, `"Int?"` an Optional, `"[Int]"` an array, `inout Int` an `inout` argument. Quote Optional and array types.
 - **`returns` only takes settings**, e.g. `returns: { decoder: string }`. A method that throws has an `exception` in its event and no `returnValue`.
-- **Decoded by type:** `String`, numbers and `Bool`, `Optional`, `Array`, `Set`, `Dictionary`, `Foundation.Data` (text or hex), `Date`, `URL`, structs by their fields, enums by the name of their case. `Int` and `Int64` are decimal strings. A closure is its address.
+- **Decoded by type:** `String`, numbers and `Bool`, `Optional`, `Array`, `Set`, `Dictionary`, `Foundation.Data` and `[UInt8]` (text or hex), `Date`, `URL`, structs by their fields, enums by the name of their case. `Int` and `Int64` are decimal strings. A closure is its address.
 - **An enum or option set of Apple's that is imported from C**, e.g. `URLRequest.CachePolicy`, is shown by name without a decoder. An `OptionSet` written in Swift is a struct with a `rawValue`: name its bits with `{ decoder: { bitmask: { prettyPrinted: 1, sortedKeys: 2 } } }`.
 - **`decoder`:** `string`, `hex`, `base64`, `sha256`, `constant`, `bitmask`, `fields`, `elements` or `hashCode`. `set` doesn't work on Swift hooks.
 - **An instance of a class is shown by its `description` or `debugDescription`**, or by its fields if it has none. `{ decoder: { fields: [token] } }` shows only this field.

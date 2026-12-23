@@ -327,7 +327,7 @@ Examples: [`maxItems` and `maxLength`](./examples/android/java/04_decoder_settin
 
 ### `byteFormat`: Choose How Byte Buffers Are Decoded
 
-`byteFormat` decides how byte buffers are shown: Java `byte[]` and `ByteBuffer`, `NSData`, `Foundation.Data`, and native buffers with a `slice` (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`).
+`byteFormat` decides how byte buffers are shown: Java `byte[]` and `ByteBuffer`, `NSData`, `Foundation.Data`, Swift `[UInt8]`, a `jbyteArray`, and native buffers with a `slice` (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`).
 
 | `byteFormat`     | Shows                                                                                               | Empty buffer |
 | ---------------- | --------------------------------------------------------------------------------------------------- | ------------ |
@@ -378,12 +378,12 @@ These decoders can be selected with `decoder`, on a parameter, a return value (s
 
 Decodes bytes as UTF-8, or as ASCII with `.` for non-printable bytes if they aren't valid UTF-8.
 
-| Hook        | Decodes                                                                                                                                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Java        | A `byte[]`. Any other object by its `toString()`                                                                                                                                                              |
-| Native      | The bytes that a pointer points to, up to the NUL terminator. With a `length` in a `slice`, NUL bytes don't end the text. `char *`, and `unsigned char *` without a `length`, are decoded this way by default |
-| Objective-C | An `NSData`. An `NSURL` by its absolute string, and any other object by its `-description`                                                                                                                    |
-| Swift       | A `Foundation.Data`, a `String`, a `Character` or a number. A type that is a class in Objective-C too, e.g. `URL`, by its text, and an instance of a class by its `description`                               |
+| Hook        | Decodes                                                                                                                                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Java        | A `byte[]`. Any other object by its `toString()`                                                                                                                                                                                                             |
+| Native      | The bytes that a pointer points to, up to the NUL terminator. With a `length` in a `slice`, NUL bytes don't end the text. `char *`, and `unsigned char *` without a `length`, are decoded this way by default. On Android also a `jstring` or a `jbyteArray` |
+| Objective-C | An `NSData`. An `NSURL` by its absolute string, an `NSDate` by its time, and any other object by its `-description`                                                                                                                                          |
+| Swift       | A `Foundation.Data`, a `[UInt8]`, a `String`, a `Character` or a number. A type that is a class in Objective-C too, e.g. `URL`, by its text, and an instance of a class by its `description`                                                                 |
 
 ```yaml
 module: libreceiveFundamentalReference.so
@@ -400,12 +400,12 @@ This decodes `buf` as `"Hello frooky"`.
 
 Decodes standard and URL-safe base64, with or without padding. Whitespace is ignored. The result is shown as text if it is printable UTF-8, otherwise as hex. A value that isn't base64 is decoded as without a `decoder`, with a warning.
 
-| Hook        | Decodes                                                                                  |
-| ----------- | ---------------------------------------------------------------------------------------- |
-| Java        | A `String`, `byte[]` or `char[]`. Any other object by its `toString()`                   |
-| Native      | The text that a pointer points to, up to the NUL terminator or the `length` of a `slice` |
-| Objective-C | An `NSString` or `NSData`. Any other object by its `-description`                        |
-| Swift       | A `Swift.String`, `Swift.Character` or `Foundation.Data`                                 |
+| Hook        | Decodes                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Java        | A `String`, `byte[]` or `char[]`. Any other object by its `toString()`                                                   |
+| Native      | The text that a pointer points to, up to the NUL terminator or the `length` of a `slice`, or a `jstring` or `jbyteArray` |
+| Objective-C | An `NSString` or `NSData`. Any other object by its `-description`                                                        |
+| Swift       | A `Swift.String`, `Swift.Character`, `Foundation.Data` or `[UInt8]`                                                      |
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -421,12 +421,12 @@ This decodes `"SGVsbG8gZnJvb2t5"` as `"Hello frooky"`, and the base64 of binary 
 
 Decodes bytes as one hex string, e.g. `"0x48656c6c6f"`, and a number by the bits of its type: `-1` is `"0xffffffff"` as an `int` and `"0xff"` as a `byte`. A `float` or `double` is shown as its IEEE 754 bits, e.g. `1.5` as a `float` is `"0x3fc00000"`.
 
-| Hook        | Decodes                                                                                                                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Java        | A `byte[]`, the UTF-8 bytes of a `String`, a number, or an array of other numbers as a list, e.g. `["0x48", "0xffffffff"]`                                                 |
-| Native      | A number passed by value, or the memory that a pointer points to: up to the NUL byte of bytes, one element of any other type, a whole struct, or the `length` of a `slice` |
-| Objective-C | An `NSData`, the UTF-8 bytes of an `NSString`, or an `NSNumber`                                                                                                            |
-| Swift       | A `Foundation.Data`, `Swift.String`, `Swift.Character` or a number                                                                                                         |
+| Hook        | Decodes                                                                                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Java        | A `byte[]`, the UTF-8 bytes of a `String`, a number, or an array of other numbers as a list, e.g. `["0x48", "0xffffffff"]`                                                                                   |
+| Native      | A number passed by value, or the memory that a pointer points to: up to the NUL byte of bytes, one element of any other type, a whole struct, or the `length` of a `slice`. Also a `jstring` or `jbyteArray` |
+| Objective-C | An `NSData`, the UTF-8 bytes of an `NSString`, or an `NSNumber`                                                                                                                                              |
+| Swift       | A `Foundation.Data`, `[UInt8]`, `Swift.String`, `Swift.Character` or a number                                                                                                                                |
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -547,7 +547,7 @@ Shows each element of a list, a set or an array, and the entries of a map. frook
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | A list or a map whose class is one of the app, as reading its elements runs code of the app | [By its `toString()`](./decoders-java.md#other-objects) |
 | A `char[]` or a `java.nio.file.Path`                                                        | As text                                                 |
-| An `unsigned char *` with a `slice`                                                         | As text or hex                                          |
+| An `unsigned char *` with a `slice`, or a `[UInt8]` of Swift                                | As text or hex                                          |
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest

@@ -176,6 +176,17 @@ Swift classes derived from `NSObject` with `@objc dynamic` methods: Swift calls 
 | `-fillSecret:`        | An `NSError **` it writes an error into (code 42, `"no secret"`), returns `NO` |
 | `+makeToken:`         | `8`, a class method, returns `"tttttttt"`                                      |
 
+## `MastgObjcErrors` (Objective-C class)
+
+In `MastgObjcErrors.m`, as Swift code can neither throw nor catch an exception of Objective-C.
+
+| Selector          | Called with                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `-parsePort:`     | `"8080"`, returns `8080`, and `"not-a-port"`, throws `NSInvalidArgumentException`: `'not-a-port' is no port` |
+| `-portOrDefault:` | The same texts: calls `-parsePort:` and returns `443` if it throws                                           |
+| `-requireToken:`  | `"frooky-token"`, and `""`, throws `MastgTokenError`: `no token`. Returns nothing                            |
+| `-run`            | Nothing: calls the others and catches what they throw                                                        |
+
 ## System APIs (`MastgSystemApis`)
 
 | API                                                    | Called with                                                                                            |

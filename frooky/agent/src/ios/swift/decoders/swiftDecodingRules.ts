@@ -12,7 +12,16 @@ import { enumCaseAt, typeArgument } from "./swiftMemoryReaders";
 import { nameOfType } from "./swiftMetadata";
 import { numberEntry } from "./swiftNumbers";
 import { settingsOf } from "./swiftRegistry";
-import { addressOfInstance, addressText, classOfInstance, openedValue, REFERENCE, SOME_ELEMENTS, SOME_FIELDS } from "./swiftValues";
+import {
+  addressOfInstance,
+  addressText,
+  classOfInstance,
+  guessedNumberType,
+  openedValue,
+  REFERENCE,
+  SOME_ELEMENTS,
+  SOME_FIELDS,
+} from "./swiftValues";
 import {
   baseTypeOf,
   cachedByType,
@@ -158,7 +167,7 @@ export const ruleFor: (type: string) => TypeEntry<unknown> | undefined = cachedB
   if (isFunctionType(type)) return REFERENCE;
   if (isClassType(type)) return instanceRule(type);
   if (isBuiltIn(type)) return { elementType: elementTypeOf(type) };
-  const known = UNNAMED[type] ?? numberEntry(type);
+  const known = UNNAMED[type] ?? numberEntry(guessedNumberType(type) ?? type);
   if (known) return known;
 
   const rule = structOrEnumRule(type);

@@ -1028,9 +1028,20 @@ export class SwiftArray {
     return this.element.type;
   }
 
+  private get first(): NativePointer {
+    const { alignment } = this.element;
+    return this.storage.add(Math.ceil(ARRAY_FIRST_ELEMENT_OFFSET / alignment) * alignment);
+  }
+
+  // Of an array of `UInt8`, which is never an `NSArray`.
+  bytes(maxLength: number): [bytes: Uint8Array, truncated: boolean] {
+    const bytes = this.count > 0 ? this.first.readByteArray(Math.min(this.count, maxLength)) : null;
+    return [bytes === null ? new Uint8Array(0) : new Uint8Array(bytes), this.count > maxLength];
+  }
+
   elements(maxItems: number): unknown[] {
-    const { alignment, stride, read } = this.element;
-    const first = this.storage.add(Math.ceil(ARRAY_FIRST_ELEMENT_OFFSET / alignment) * alignment);
+    const { stride, read } = this.element;
+    const { first } = this;
     const elements: unknown[] = [];
     for (let i = 0; i < Math.min(this.count, maxItems); i++) elements.push(read(first.add(i * stride)));
     return elements;

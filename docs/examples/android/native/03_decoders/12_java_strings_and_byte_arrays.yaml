@@ -1,0 +1,33 @@
+metadata:
+  name: "Decoders (Native): Strings and Byte Arrays of Java"
+  description: |
+    A JNI function gets a String as a `jstring` and a byte[] as a `jbyteArray`. frooky shows both like in a Java hook:
+    the text, and the bytes as text if printable, else as hex (`byteFormat: auto`). The array knows its length.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (MastgTest.kt, cpp/receiveJava.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/12_java_strings_and_byte_arrays.yaml
+# See:    docs/decoders-native.md#what-frooky-shows
+
+hookCollections:
+  # Docs: https://docs.oracle.com/en/java/javase/21/docs/specs/jni/types.html#reference-types
+  - module: libreceiveJava.so
+    hooks:
+      # external fun loginJNI(user: String, password: ByteArray): Boolean
+      - symbol: Java_org_owasp_mastestapp_MastgTest_loginJNI
+        params:
+          - ["JNIEnv *", env]
+          - [jobject, thiz]
+          - [jstring, user]
+          - [jbyteArray, password]
+        returns: jboolean
+      # external fun sessionTokenJNI(): String, with the checksum in place of the token
+      - symbol: Java_org_owasp_mastestapp_MastgTest_sessionTokenJNI
+        returns: [jstring, { decoder: sha256 }]
+
+# Expected events:
+#   Java_..._loginJNI:        argsIn [..., {type: jstring, name: user, value: "admin"},
+#                             {type: jbyteArray, name: password, value: "s3cr3t"}], returnValue {type: jboolean, value: 1}
+#   Java_..._sessionTokenJNI: returnValue {type: jstring, value: "d19802a73e79906be3081611b9fbdd6a3f72e2090f096c11efa9078e116011bc"}

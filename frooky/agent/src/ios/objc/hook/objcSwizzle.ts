@@ -14,6 +14,8 @@ import { EMPTY_STACK_TRACE } from "../../../shared/platformStackTrace";
 import { canPassOnStructs, planArgPlaces } from "../objcStructs";
 import { writeStruct } from "../objcBridgeWorkarounds";
 import type { ObjcCallTypes, ObjcMethodSignature, StructLayout } from "../objcBridgeWorkarounds";
+import type { RunningCall } from "./objcExceptions";
+import { objcExceptions } from "./objcExceptions";
 import { describeObjcHook } from "./objcHook";
 import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
 import type { ObjcHook } from "./objcHook";
@@ -25,6 +27,8 @@ export type SwizzledObjcHook<C = unknown> = {
   maxStackFrames: number;
   enterSwizzled(self: NativePointer, args: NativePointer[], buildStackTrace: () => HookStackTrace): C | undefined;
   leaveSwizzled(returnValue: NativePointer, call: C): void;
+  // Runs instead of `leaveSwizzled` if an exception left the method.
+  endedSwizzled(call: C, exception?: string): void;
   // `set` writes into the arguments the original implementation is called with, and replaces its result.
   changeSwizzledArgs?(rawArgs: (NativePointer | number)[], call: C): void;
   changeSwizzledReturn?(returnValue: NativePointer | number, call: C): NativePointer | number | undefined;
@@ -151,8 +155,10 @@ export class ObjcSwizzler<C = unknown> {
       addr: NativePointer,
       ret: NativeFunctionReturnType,
       args: NativeCallbackArgumentType[],
+      options: NativeFunctionOptions,
     ) => (...args: unknown[]) => NativePointer | number | undefined;
-    const origFn = new NativeFnCtor(origImp, retFridaType, argFridaTypes);
+    // With "steal", Frida would handle a later crash of the thread in the frame that an exception has left.
+    const origFn = new NativeFnCtor(origImp, retFridaType, argFridaTypes, { exceptions: "propagate" });
 
     const entry: SwizzledMethod<C> = {
       methodHandle,
@@ -241,7 +247,20 @@ export class ObjcSwizzler<C = unknown> {
         leaveHookCode(tid);
       }
 
+      const running: RunningCall = {
+        sp: ctx.sp,
+        // The exception left the callback too, so neither its `finally` ran nor Frida's end of it, which unpins the script. A
+        // pinned script can't be unloaded.
+        ended: (exception) => {
+          Script.unpin();
+          entry.inFlight--;
+          entry.finished++;
+          for (const [h, call] of calls) h.endedSwizzled(call, exception);
+        },
+      };
+      objcExceptions.enter(running);
       const retVal = origFn(self, _cmd, ...rawArgs);
+      if (!objcExceptions.leave(running)) return retVal;
 
       let changedReturn: NativePointer | number | undefined;
       if (calls.length > 0) {

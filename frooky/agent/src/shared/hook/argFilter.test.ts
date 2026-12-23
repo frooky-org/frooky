@@ -78,6 +78,12 @@ describe("compileArgFilter()", () => {
     expect(matches({ min: 0 }, "18446744073709551615")).toBe(true);
   });
 
+  it("compares infinity with min and max, as each language writes it, and NaN only with equals", () => {
+    expect(["inf", "Infinity", "-inf", "-Infinity", "nan"].map((value) => matches({ min: 0 }, value))).toEqual([true, true, false, false, false]);
+    expect(["-inf", "-Infinity"].map((value) => matches({ max: 0 }, value))).toEqual([true, true]);
+    expect(matches({ equals: "nan" }, "nan")).toBe(true);
+  });
+
   it("matches only numbers with min and max", () => {
     for (const value of ["hello", "", "   ", "100abc", "0x", "0x7g", "0x48656c...", true, null, NaN]) {
       expect(matches({ min: 0 }, value)).toBe(false);

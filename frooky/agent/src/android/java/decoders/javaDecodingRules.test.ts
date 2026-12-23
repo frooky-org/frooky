@@ -107,6 +107,17 @@ describe("Java primitives and strings", () => {
     expect(valueOf("long", maxLong, { maxLength: 3 })).toBe("9223372036854775807");
   });
 
+  it("shows a float or double without a JSON number as Java writes it", () => {
+    const shown = [NaN, Infinity, -Infinity].map((value) => ["float", "double"].map((type) => valueOf(type, value)));
+
+    expect(shown).toEqual([
+      ["NaN", "NaN"],
+      ["Infinity", "Infinity"],
+      ["-Infinity", "-Infinity"],
+    ]);
+    expect(valueOf("java.lang.Object", (Java.use("java.lang.Double") as any).valueOf(NaN))).toEqual(typed("java.lang.Double", "NaN"));
+  });
+
   it("cuts a string at maxLength characters", () => {
     expect(valueOf("java.lang.String", "hello world", { maxLength: 5 })).toBe("hello...");
     expect(valueOf("java.lang.String", "hello", { maxLength: 5 })).toBe("hello");

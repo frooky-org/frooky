@@ -114,6 +114,9 @@ describe("values of C", () => {
       ["uint64_t", ptr("0x20000000000001"), "9007199254740993"],
       ["float", ptr(0x3fc00000), 1.5],
       ["double", ptr("0x400921f9f01b866e"), 3.14159],
+      ["float", ptr(0x7fc00000), "nan"],
+      ["double", ptr("0x7ff0000000000000"), "inf"],
+      ["double", ptr("0xfff0000000000000"), "-inf"],
     ];
 
     it("have the size and the sign of their type, in a register and in memory", () => {
