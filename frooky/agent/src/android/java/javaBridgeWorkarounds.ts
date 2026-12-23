@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { getApi, getArtMethodSpec, getArtThreadFromEnv, makeArtClassVisitor, withRunnableArtThread } from "frida-java-bridge/lib/android.js";
 // @ts-expect-error The module has no type declarations.
 import Env from "frida-java-bridge/lib/env.js";
-import { compileCModule } from "../../gum/cModule";
+import { compileCModule } from "../../shared/gum/cModule";
 import { PRIMITIVE_NAMES, toFridaTypeName } from "../../shared/inputParsing/inputJavaNames";
 import { logger } from "../../shared/logger";
 import { logTypeName } from "../../shared/logTypeName";

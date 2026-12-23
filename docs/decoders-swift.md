@@ -3,44 +3,88 @@
 > [!WARNING]
 > Swift support is a [**preview**](./swift-hook-declaration.md): expect missing or wrong values.
 
-How frooky decodes the parameters and return values of [Swift hooks](./swift-hook-declaration.md). The decoder settings are described in [Decoders](./decoders.md).
+How frooky decodes the parameters and return values of [Swift hooks](./swift-hook-declaration.md). [Decoders](./decoders.md) describes the settings and the decoders that all hooks share, and [How frooky Picks a Decoder](./decoder-resolution.md) which one a value gets.
+
+<!-- TOC -->
+
+- [What frooky Shows](#what-frooky-shows)
+- [Decoders for Swift Values](#decoders-for-swift-values)
+- [Own Types](#own-types)
+
+<!-- /TOC -->
+
+## What frooky Shows
 
 A value's type is the one from the method's demangled symbol, specialized with the call's concrete runtime type arguments on generic methods, e.g. `Swift.String` or `Foundation.Data`; a type declared in `params` only [selects the overloads](./swift-hook-declaration.md#parameters-and-return-values). frooky decodes:
 
-| Type                                                                                                                     | Decoded as                                                                                                                                                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `String`, `Character`                                                                                                    | The string, up to `maxLength` bytes. A string bridged from an `NSString` too.                                                                                                                                                                                                    |
-| `Int`, `Int64`, `UInt`, `UInt64`                                                                                         | A decimal string, since a JSON number can't hold every 64-bit value                                                                                                                                                                                                              |
-| `Int8`, `Int16`, `Int32`, `UInt8`, `UInt16`, `UInt32`, `Float`, `Double`, `CoreGraphics.CGFloat`                         | A number                                                                                                                                                                                                                                                                         |
-| `Bool`                                                                                                                   | `true` or `false`                                                                                                                                                                                                                                                                |
-| An Objective-C class, e.g. `__C.NSData`                                                                                  | As by the Objective-C decoders                                                                                                                                                                                                                                                   |
-| A struct, also a generic one, e.g. `Swift.Range<Swift.Int>`                                                              | An object of its fields by name, e.g. `{"lowerBound": "1", "upperBound": "32"}`                                                                                                                                                                                                  |
-| A tuple                                                                                                                  | An array of its elements; an object if every element has a label                                                                                                                                                                                                                 |
-| An enum                                                                                                                  | The name of its case, e.g. `"north"`; with a payload an object, e.g. `{"ratio": 1.5}`                                                                                                                                                                                            |
-| An `Optional`                                                                                                            | `null` for `nil`, else the value                                                                                                                                                                                                                                                 |
-| `Array`, `ContiguousArray`, `Set`                                                                                        | An array of its elements, up to `maxItems`; one bridged from an `NSArray` or `NSSet` as by the Objective-C decoders                                                                                                                                                              |
-| `Dictionary`                                                                                                             | An object of its key-value pairs, up to `maxItems`; one bridged from an `NSDictionary` as by the Objective-C decoders                                                                                                                                                            |
-| `Foundation.Data`                                                                                                        | Printable UTF-8 text, else hex ([`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)), e.g. `"frooky"` or `"0x00ff41"`                                                                                                                                   |
-| `Foundation.Date`                                                                                                        | ISO 8601, e.g. `"2026-12-06T10:00:00.000Z"`                                                                                                                                                                                                                                      |
-| `Foundation.URL` and other Apple structs that bridge to an Objective-C class                                             | As the Objective-C object they bridge to, e.g. a URL as its absolute string                                                                                                                                                                                                      |
-| Another struct or enum of Apple's frameworks that isn't `@frozen`, e.g. `Calendar.Component` or `CryptoKit.SymmetricKey` | As a struct or enum of the app, by the fields and cases its metadata gives at run time, e.g. `"day"` or `{"bitCount": "256"}`. Their fields are private to the framework and may differ between iOS versions; a framework without reflection metadata gives the value's address. |
-| An existential (`any P`) or generic parameter (`T`)                                                                      | The dynamic value of the concrete type it holds; for a class or class-only protocol existential, the object's address                                                                                                                                                            |
-| An option set, enum or typed constant imported from C, e.g. `__C.NSDataWritingOptions` or `__C.NSURLResourceKey`         | An enum or option set of Apple's by its [names](./decoders.md#ios-hooks-apples-enums), any other by its raw value: a 64-bit integer as a decimal string, an object constant as by the Objective-C decoders                                                                       |
-| Any other type                                                                                                           | The address of the value, e.g. of a class instance or a closure's code                                                                                                                                                                                                           |
+| Type                                                                                                                         | Decoded as                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `String`, `Character`                                                                                                        | The string, up to `maxLength` bytes. A string bridged from an `NSString` too.                                                                                                                                                                                                    |
+| `Int`, `Int64`, `UInt`, `UInt64`                                                                                             | A decimal string, since a JSON number can't hold every 64-bit value                                                                                                                                                                                                              |
+| `Int8`, `Int16`, `Int32`, `UInt8`, `UInt16`, `UInt32`, `Float`, `Double`, `CoreGraphics.CGFloat`                             | A number                                                                                                                                                                                                                                                                         |
+| `Bool`                                                                                                                       | `true` or `false`                                                                                                                                                                                                                                                                |
+| An Objective-C class, e.g. `__C.NSData`                                                                                      | As by the Objective-C decoders                                                                                                                                                                                                                                                   |
+| A struct, also a generic one, e.g. `Swift.Range<Swift.Int>`                                                                  | An object of its fields by name, e.g. `{"lowerBound": "1", "upperBound": "32"}`                                                                                                                                                                                                  |
+| A tuple                                                                                                                      | An array of its elements; an object if every element has a label                                                                                                                                                                                                                 |
+| An enum                                                                                                                      | The name of its case, e.g. `"north"`; with a payload an object, e.g. `{"ratio": 1.5}`                                                                                                                                                                                            |
+| An `Optional`                                                                                                                | `null` for `nil`, else the value                                                                                                                                                                                                                                                 |
+| `Array`, `ContiguousArray`, `Set`                                                                                            | An array of its elements, up to `maxItems`; one bridged from an `NSArray` or `NSSet` as by the Objective-C decoders                                                                                                                                                              |
+| `Dictionary`                                                                                                                 | An object of its values, up to `maxItems`, with the text of each key. The keys are names, which nothing in the hook file changes. One bridged from an `NSDictionary` as by the Objective-C decoders                                                                              |
+| `Foundation.Data`                                                                                                            | Printable UTF-8 text, else hex ([`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)), e.g. `"frooky"` or `"0x00ff41"`                                                                                                                                   |
+| `Foundation.Date`                                                                                                            | ISO 8601, e.g. `"2026-12-06T10:00:00.000Z"`                                                                                                                                                                                                                                      |
+| `Foundation.URL`, `Foundation.UUID` and other Apple types that are a class in Objective-C too                                | By the text of the Objective-C object, e.g. a URL as its absolute string                                                                                                                                                                                                         |
+| Another struct or enum of Apple's frameworks that isn't `@frozen`, e.g. `Calendar.Component` or `CryptoKit.SymmetricKeySize` | As a struct or enum of the app, by the fields and cases its metadata gives at run time, e.g. `"day"` or `{"bitCount": "256"}`. Their fields are private to the framework and may differ between iOS versions; a framework without reflection metadata gives the value's address. |
+| `Any`, a protocol (`any P`) or a generic parameter (`T`)                                                                     | The value by its type at runtime, also inside another value, e.g. in a `[String: Any]`. An instance of a class is its address                                                                                                                                                    |
+| An option set, enum or typed constant imported from C, e.g. `__C.NSDataWritingOptions` or `__C.NSURLResourceKey`             | An enum or option set of Apple's by its [names](./decoders.md#ios-hooks-apples-enums), any other by its raw value: a 64-bit integer as a decimal string, an object constant as by the Objective-C decoders                                                                       |
+| Any other type                                                                                                               | The address of the value, e.g. of a class instance or a closure's code                                                                                                                                                                                                           |
 
-Nested values count against `maxDepth`. Swift hooks support the shared decoders:
+Nested values count against `maxDepth`, and the elements of a tuple against `maxItems`. A value in `Any` has no `type` of its own in the event.
 
-| Decoder    | Decodes a value as                                                                                                                                              |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `string`   | A `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text (up to `maxLength` bytes), and any other value as `Swift.String`                             |
-| `hex`      | A `Foundation.Data`, `Swift.String` or `Swift.Character` as hex bytes, or a number as hex of its bits                                                           |
-| `base64`   | Base64 text in a `Swift.String`, `Swift.Character` or `Foundation.Data`, decoded as in [`base64`](./decoders.md#base64-decode-base64-text)                      |
-| `constant` | A Swift integer, an imported C enum or the `rawValue` of a struct as the name of its constant, e.g. `{ constant: { open: 1 } }`                                 |
-| `bitmask`  | A Swift integer, an imported C option set or the `rawValue` of an `OptionSet` as the names of the constants whose bits are set, e.g. `{ bitmask: { read: 1 } }` |
-| `hashCode` | An instance of a class as its class, with the `hashCode` of the events about it, see [`hashCode`](./decoders.md#hashcode-follow-an-object)                      |
+A method whose signature or type layout cannot be lowered by the Swift bridge is skipped with a warning when frooky installs its hook (see [Limitations](./swift-hook-declaration.md#limitations)).
+
+## Decoders for Swift Values
+
+| Decoder    | Fits                                                                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `string`   | A `Data`, a `String`, a `Character` or a number as text, and a type that is a class in Objective-C too, e.g. `URL`, by its text         |
+| `hex`      | A `Data`, the UTF-8 bytes of a `String` or a `Character`, a number or an `OptionSet` by its bits                                        |
+| `base64`   | A `String`, a `Character` or a `Data` with base64 text                                                                                  |
+| `sha256`   | A `Data` or a `String`                                                                                                                  |
+| `constant` | A Swift integer, an imported C enum or the `rawValue` of a struct, e.g. `{ constant: { open: 1 } }`                                     |
+| `bitmask`  | A Swift integer, an imported C option set or the `rawValue` of an `OptionSet`, e.g. `{ bitmask: { read: 1 } }`                          |
+| `fields`   | A struct or an instance of a class: its stored fields, or those that you name, e.g. `{ fields: [token] }`. Reading a field runs no code |
+| `elements` | A collection. It is shown by its elements without a decoder too                                                                         |
+| `hashCode` | An instance of a class: its class, with the `hashCode` of the events about it                                                           |
+
+- **Any other combination,** e.g. `string` on a struct or `hashCode` on a `String`, doesn't fit: frooky logs a warning and shows the value as without a decoder.
+- **On a collection,** a decoder for one value applies to its elements: `hex` on an `[Int32]` shows each number as hex.
+- **On an `Optional`,** a generic parameter or `Any`, a decoder gets the value inside it.
+- **An Objective-C object** has the [decoders of Objective-C hooks](./decoders-objc.md#decoders-for-objects).
+
+[Shared Decoders](./decoders.md#shared-decoders) describes each decoder.
 
 An `OptionSet` written in Swift, e.g. `JSONEncoder.OutputFormatting` or one of the app's own, is a struct whose only field is an integer named `rawValue`. Without a decoder it is shown as that struct, e.g. `{ "rawValue": "3" }`, and with `decoder: { bitmask: { prettyPrinted: 1, sortedKeys: 2 } }` as `["prettyPrinted", "sortedKeys"]`. Its names and values come from the hook file. An enum or option set imported from C, e.g. `URLRequest.CachePolicy`, is shown by name without a decoder, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
 
-On a generic parameter or existential (`Any`), these decoders inspect the concrete runtime value (e.g. `decoder: string` decodes a `Foundation.Data` passed as a generic `DataProtocol` argument into UTF-8 text).
+See [`03_custom_decoders.yaml`](./examples/ios/swift/03_decoders/03_custom_decoders.yaml).
 
-A method whose signature or type layout cannot be lowered by the Swift bridge is skipped with a warning when frooky installs its hook (see [Limitations](./swift-hook-declaration.md#limitations)).
+## Own Types
+
+[`types`](./decoders.md#types-decode-all-values-of-a-type) at the top of the hook file says how all values of a type are shown, wherever they are: as a parameter, as a return value or in another value.
+
+```yaml
+types:
+  Foundation.Data: { decoder: hex }
+  MyApp.Session: { decoder: { fields: [token] } }     # a class, which is an address without it
+```
+
+| Type                        | Applies to                                                                          |
+| --------------------------- | ----------------------------------------------------------------------------------- |
+| `Foundation.Data` or `Data` | The type, with or without its module                                                |
+| `MyApp.Session`             | A class and its subclasses, also of a value that is declared as `Any` or a protocol |
+| `Array`                     | Every array                                                                         |
+| `[UInt8]` or `Array<UInt8>` | The arrays of these elements                                                        |
+| `NSData`                    | The Objective-C class. It isn't the type `Data`, which needs an entry of its own    |
+
+An `Optional` has no entry of its own: the one of the type in it applies.
+
+See [`06_types.yaml`](./examples/ios/swift/03_decoders/06_types.yaml).

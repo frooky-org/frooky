@@ -1,22 +1,21 @@
-import type { ImportedCKind } from "../../importedCTypes";
-import { importedCKindOf } from "../../importedCTypes";
-import { valueFieldsOf } from "./swiftBridging";
-import { isDynamicSwiftType, memberTypesOf, runtimeBaseType } from "./swiftValueTypes";
+import type { Content } from "../../../shared/decoders/valueReader";
+import type { ImportedCKind } from "../../native/decoders/importedCTypes";
+import { importedCKindOf } from "../../native/decoders/importedCTypes";
 
-const PRIMITIVE_INT_INFO: Record<string, { size: number; signed: boolean }> = {
-  "Swift.Int": { size: 8, signed: true },
-  "Swift.Int64": { size: 8, signed: true },
-  "Swift.UInt": { size: 8, signed: false },
-  "Swift.UInt64": { size: 8, signed: false },
-  "Swift.Int32": { size: 4, signed: true },
-  "Swift.UInt32": { size: 4, signed: false },
-  "Swift.Int16": { size: 2, signed: true },
-  "Swift.UInt16": { size: 2, signed: false },
-  "Swift.Int8": { size: 1, signed: true },
-  "Swift.UInt8": { size: 1, signed: false },
+const INTEGER_SIZES: Record<string, number> = {
+  "Swift.Int": 8,
+  "Swift.Int64": 8,
+  "Swift.UInt": 8,
+  "Swift.UInt64": 8,
+  "Swift.Int32": 4,
+  "Swift.UInt32": 4,
+  "Swift.Int16": 2,
+  "Swift.UInt16": 2,
+  "Swift.Int8": 1,
+  "Swift.UInt8": 1,
 };
 
-const PRIMITIVE_FLOAT_SIZES: Record<string, number> = {
+const FLOAT_SIZES: Record<string, number> = {
   "Swift.Float": 4,
   "Swift.Double": 8,
   "CoreGraphics.CGFloat": 8,
@@ -24,139 +23,47 @@ const PRIMITIVE_FLOAT_SIZES: Record<string, number> = {
   "Foundation.CGFloat": 8,
 };
 
-const C_KIND_INT_INFO: Partial<Record<ImportedCKind, { size: number; signed: boolean }>> = {
-  int8: { size: 1, signed: true },
-  uint8: { size: 1, signed: false },
-  int16: { size: 2, signed: true },
-  uint16: { size: 2, signed: false },
-  int32: { size: 4, signed: true },
-  uint32: { size: 4, signed: false },
-  int64: { size: 8, signed: true },
-  uint64: { size: 8, signed: false },
+// Of the C enums, option sets and typed constants.
+const C_TYPES: Record<Exclude<ImportedCKind, "object">, string> = {
+  int8: "Swift.Int8",
+  uint8: "Swift.UInt8",
+  int16: "Swift.Int16",
+  uint16: "Swift.UInt16",
+  int32: "Swift.Int32",
+  uint32: "Swift.UInt32",
+  int64: "Swift.Int64",
+  uint64: "Swift.UInt64",
+  float: "Swift.Float",
+  double: "Swift.Double",
 };
 
-const C_KIND_FLOAT_SIZES: Partial<Record<ImportedCKind, number>> = {
-  float: 4,
-  double: 8,
-};
+const asText = (value: unknown): string => String(value);
 
-export function extractSingleNumberField(raw: unknown, fieldName: string): number | undefined {
-  const source = valueFieldsOf(raw);
-  if (typeof source === "number") return source;
-  if (source && typeof source === "object" && fieldName in source) {
-    const val = (source as Record<string, unknown>)[fieldName];
-    if (typeof val === "number") return val;
-  }
-  return undefined;
+function bitsOfInteger(value: unknown, size: number): UInt64 {
+  const memory = Memory.alloc(8);
+  if (value instanceof UInt64) memory.writeU64(value);
+  else memory.writeS64(value as number | Int64);
+  if (size === 8) return memory.readU64();
+  return uint64(size === 1 ? memory.readU8() : size === 2 ? memory.readU16() : memory.readU32());
 }
 
-export function unsignedBitsOfNumber(raw: unknown, size: number, isFloat = false): UInt64 | undefined {
-  const value = valueFieldsOf(raw);
-  const scratch = Memory.alloc(8);
-  if (isFloat) {
-    const num = extractSingleNumberField(value, "native") ?? (typeof value === "number" ? value : undefined);
-    if (num === undefined) return undefined;
-    if (size === 4) {
-      scratch.writeFloat(num);
-      return uint64(scratch.readU32());
-    }
-    scratch.writeDouble(num);
-    return scratch.readU64();
-  }
-  if (value instanceof UInt64) return value;
-  if (value instanceof Int64) {
-    scratch.writeS64(value);
-    return size === 1
-      ? uint64(scratch.readU8())
-      : size === 2
-        ? uint64(scratch.readU16())
-        : size === 4
-          ? uint64(scratch.readU32())
-          : scratch.readU64();
-  }
-  if (typeof value === "number") {
-    if (size === 1) {
-      if (value < 0) scratch.writeS8(value);
-      else scratch.writeU8(value);
-      return uint64(scratch.readU8());
-    }
-    if (size === 2) {
-      if (value < 0) scratch.writeS16(value);
-      else scratch.writeU16(value);
-      return uint64(scratch.readU16());
-    }
-    if (size === 4) {
-      if (value < 0) scratch.writeS32(value);
-      else scratch.writeU32(value);
-      return uint64(scratch.readU32());
-    }
-    if (value < 0) scratch.writeS64(value);
-    else scratch.writeU64(value);
-    return scratch.readU64();
-  }
-  return undefined;
+function bitsOfFloat(value: number, size: number): UInt64 {
+  const memory = Memory.alloc(8);
+  return size === 4 ? uint64(memory.writeFloat(value).readU32()) : memory.writeDouble(value).readU64();
 }
 
-export function integerInfoOf(baseType: string): { size: number; signed: boolean } | undefined {
-  const prim = PRIMITIVE_INT_INFO[baseType];
-  if (prim) return prim;
-  const cKind = importedCKindOf(baseType);
-  return cKind ? C_KIND_INT_INFO[cKind] : undefined;
-}
+// The bridge gives a CGFloat as the struct that it is.
+const floatOf = (value: unknown): number => (typeof value === "number" ? value : (value as { native: number }).native);
 
-// A struct around one integer, as an `OptionSet` is, e.g. `JSONEncoder.OutputFormatting`.
-export function rawValueTypeOf(baseType: string): string | undefined {
-  const members = memberTypesOf(baseType);
-  const rawValueType = members?.size === 1 ? members.get("rawValue") : undefined;
-  return rawValueType !== undefined && integerInfoOf(rawValueType) ? rawValueType : undefined;
-}
-
-export function integerInfoForValue(raw: unknown, baseType: string): { size: number; signed: boolean } | undefined {
-  const effective = runtimeBaseType(raw, baseType);
-  const known = integerInfoOf(effective);
-  if (known) return known;
-  if (!isDynamicSwiftType(effective)) return undefined;
-  const inner = valueFieldsOf(raw);
-  if (inner instanceof Int64) return { size: 8, signed: true };
-  if (inner instanceof UInt64) return { size: 8, signed: false };
-  if (typeof inner === "number" && Number.isInteger(inner)) {
-    const fits32 = inner >= -0x80000000 && inner <= 0xffffffff;
-    return { size: fits32 ? 4 : 8, signed: inner < 0 };
-  }
-  return undefined;
-}
-
-export function floatSizeOf(baseType: string): number | undefined {
-  const prim = PRIMITIVE_FLOAT_SIZES[baseType];
-  if (prim) return prim;
-  const cKind = importedCKindOf(baseType);
-  return cKind ? C_KIND_FLOAT_SIZES[cKind] : undefined;
-}
-
-export function floatSizeForValue(raw: unknown, baseType: string): number | undefined {
-  const effective = runtimeBaseType(raw, baseType);
-  const known = floatSizeOf(effective);
-  if (known) return known;
-  if (!isDynamicSwiftType(effective)) return undefined;
-  const inner = valueFieldsOf(raw);
-  return typeof inner === "number" && !Number.isInteger(inner) ? 8 : undefined;
-}
-
-export function readIntegerForConstants(raw: unknown, baseType: string): { value: number | string; bits: UInt64 } | undefined {
-  const info = integerInfoForValue(raw, baseType);
-  const inner = valueFieldsOf(raw);
-  if (!info) {
-    if (typeof inner !== "object" || inner === null || Object.keys(inner).join() !== "rawValue") return undefined;
-    const type = runtimeBaseType(raw, baseType);
-    return readIntegerForConstants((inner as { rawValue: unknown }).rawValue, rawValueTypeOf(type) ?? type);
-  }
-  const bits = unsignedBitsOfNumber(inner, info.size);
-  if (!bits) return undefined;
-  if (inner instanceof Int64 || inner instanceof UInt64) {
-    return { value: info.size < 8 ? inner.toNumber() : inner.toString(), bits };
-  }
-  if (typeof inner === "number") {
-    return { value: info.size === 8 ? String(inner) : inner, bits };
-  }
-  return undefined;
+// Undefined for a type that is no number. A 64-bit integer is shown as text, as a number in JSON can't hold all of them.
+export function numberContent(type: string): Content<unknown> | undefined {
+  const cKind = importedCKindOf(type);
+  if (cKind) return cKind === "object" ? undefined : numberContent(C_TYPES[cKind]);
+  if (type === "Swift.Bool") return { shows: "number", number: (value) => value, text: asText, bits: (value) => uint64(Number(value)) };
+  if (type === "Swift.Int128" || type === "Swift.UInt128") return { shows: "number", number: asText, text: asText };
+  const size = INTEGER_SIZES[type];
+  if (size) return { shows: "number", number: size === 8 ? asText : (value) => value, text: asText, bits: (value) => bitsOfInteger(value, size) };
+  const floatSize = FLOAT_SIZES[type];
+  if (!floatSize) return undefined;
+  return { shows: "number", number: floatOf, text: (value) => asText(floatOf(value)), bits: (value) => bitsOfFloat(floatOf(value), floatSize) };
 }

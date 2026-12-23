@@ -4,7 +4,7 @@ import type { InputNativeHookCollection } from "./inputParsing/inputNativeHookCo
 import type { InputObjcHookCollection } from "./inputParsing/inputObjcHookCollection";
 import type { InputSwiftHookCollection } from "./inputParsing/inputSwiftHookCollection";
 import type { InputSettings } from "./inputParsing/inputSettings";
-import type { InputTypeDefinitions } from "./inputParsing/inputStructTypes";
+import type { InputTypes } from "./inputParsing/inputTypes";
 
 /**
  * Root of a frooky hook file.
@@ -28,16 +28,14 @@ export interface InputFrookyConfig {
   settings?: InputSettings;
 
   /**
-   * Native hooks: what type names that frooky doesn't know stand for. A C type is like a `typedef` in C, e.g.
-   * `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`: events show the name, and the value is read as the
-   * type it stands for, also in pointers such as `GLfloat *`. A struct has its `fields`, e.g.
-   * `{ "struct point": { fields: [[int, x], [int, y]] } }`, or is written as in C, e.g.
-   * `{ "struct point": "struct point { int x; int y; };" }`, and a pointer to it is decoded as an object of its fields.
+   * What frooky should know about types, by their name: how all values of a type are shown, e.g.
+   * `{ com.example.Session: { decoder: { fields: [token] } } }`, and for native hooks what a type name that frooky doesn't
+   * know stands for, e.g. `{ GLfloat: float, "struct point": { fields: [[int, x], [int, y]] } }`. See docs/hook-files.md.
    */
-  types?: InputTypeDefinitions;
+  types?: InputTypes;
 
   /**
-   * Hook collections to install: Java (Android), native (Android and iOS), Objective-C and Swift (iOS, preview).
+   * Hook collections to install: Java (Android), native (Android and iOS), Objective-C (iOS) and Swift (iOS, preview).
    */
   hookCollections: (InputJavaHookCollection | InputNativeHookCollection | InputObjcHookCollection | InputSwiftHookCollection)[];
 }

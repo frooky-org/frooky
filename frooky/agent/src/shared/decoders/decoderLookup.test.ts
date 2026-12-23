@@ -1,0 +1,336 @@
+import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
+import type { DecoderChoice } from "../frookySettings";
+import type { InputParamSettings } from "../inputParsing/inputSettings";
+import { normalizeValueSettings } from "../inputParsing/inputSettings";
+import { logger } from "../logger";
+import { ObjectId } from "./decodedValue";
+import { sliceBounds } from "./decoderArgs";
+import type { Author, DecoderFactory, SettingsByType } from "./decoderTypes";
+import { ValueDecoder } from "./valueDecoder";
+import type { Content, Member, ValueReader } from "./valueReader";
+
+// A small language: numbers, texts, lists and maps of any values, `int[]`, options, and objects of classes that extend each
+// other.
+class Thing {
+  constructor(
+    readonly className: string,
+    readonly fields: Record<string, unknown>,
+  ) {}
+}
+
+// Its name alone, or with a number.
+class Option {
+  constructor(
+    readonly name: string,
+    readonly number?: number,
+  ) {}
+}
+
+const SUPERCLASSES: Record<string, string> = { Puppy: "Dog", Dog: "Animal", Cat: "Animal" };
+const PRIMITIVES = ["int", "text", "int[]", "option"];
+
+function typeOf(value: unknown): string {
+  if (value instanceof Thing) return value.className;
+  if (value instanceof Map) return "map";
+  if (value instanceof Option) return "option";
+  return Array.isArray(value) ? "list" : typeof value === "number" ? "int" : "text";
+}
+
+function contentOf(type: string): Content<any> {
+  if (type === "int") return { shows: "number", number: (value) => value, bits: (value) => uint64(value) };
+  if (type === "text") return { shows: "text", text: (value, limit) => value.slice(0, limit), reference: () => "a text" };
+  if (type === "list" || type === "int[]") {
+    return {
+      shows: "list",
+      elementType: type === "int[]" ? "int" : undefined,
+      list: (value, limit, visit, slice) => {
+        const { start, end } = sliceBounds(slice, value.length);
+        for (const element of value.slice(start, Math.min(end, start + limit))) visit(element, type === "int[]" ? "int" : undefined);
+        return end - start > limit;
+      },
+    };
+  }
+  if (type === "map") {
+    return {
+      shows: "map",
+      map: (value, _limit, visit) => {
+        for (const [key, element] of value) visit(key, element, undefined, key instanceof Option ? "option" : undefined);
+        return false;
+      },
+    };
+  }
+  if (type === "option") {
+    return {
+      shows: ["text", "map"],
+      text: ({ name, number }) => (number === undefined ? name : undefined),
+      map: ({ name, number }, _limit, visit) => (number === undefined ? undefined : (visit(name, number, "int"), false)),
+    };
+  }
+  return { shows: "fields", reference: (value) => `a ${value.className}`, identity: (value) => new ObjectId(value.className, "0x1") };
+}
+
+const fieldsOf = (type: string): string[] => ({ Dog: ["name", "age", "owner"], Puppy: ["name", "age", "owner"], Broken: ["broken"] })[type] ?? [];
+
+const reader: ValueReader<any> = {
+  isNull: (value) => value === null || value === undefined,
+  runtimeType: (declared) => (declared !== undefined && PRIMITIVES.includes(declared) ? undefined : typeOf),
+  typeNames: (type) => {
+    const names = [type];
+    for (let name = SUPERCLASSES[type]; name; name = SUPERCLASSES[name]) names.push(name);
+    return names;
+  },
+  content: contentOf,
+  fields: (type) =>
+    fieldsOf(type).map((name): Member<any> => ({
+      name,
+      type: name === "age" ? "int" : "any",
+      read: ({ fields }) => {
+        if (name === "broken") throw new Error("it can't be read");
+        return fields[name];
+      },
+    })),
+  getters: (type) =>
+    ["Animal", "Puppy"].includes(type) ? [{ name: "speak", type: "text", label: "voice", read: ({ fields }) => fields.voice }] : [],
+  defaultGetters: ["*"],
+  runsAppCode: (type, declaredBy) => type === "Puppy" && declaredBy !== "Dog",
+  isSliceable: (type) => type === "int[]",
+  objectLimits: { fields: 3, levels: 2 },
+};
+
+const shout: DecoderFactory = ({ content: { text }, settings: { maxLength } }) => text && ((value) => `${text(value, maxLength)!.toUpperCase()}!`);
+const failing: DecoderFactory = () => () => {
+  throw new Error("it always fails");
+};
+
+type Settings = InputParamSettings<DecoderChoice> & { name?: string; author?: Author; types?: SettingsByType; known?: SettingsByType };
+
+function decoderOf(type: string, { name, author, types, known = {}, ...settings }: Settings = {}) {
+  const decodable = { type, name, author, settingsByType: types, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) };
+  return new ValueDecoder<any>(decodable, reader, { settingsOf: (type) => known[type], decoders: { shout, failing } });
+}
+
+const valueOf = (type: string, value: unknown, settings?: Settings) => decoderOf(type, settings).decode(value).value;
+
+const rex = new Thing("Dog", { name: "Rex", age: 3, owner: null, voice: "woof" });
+const REX = { name: { type: "text", value: "Rex" }, age: 3, owner: null };
+const bit = new Thing("Puppy", { name: "Bit", age: 1, owner: rex, voice: "yip" });
+
+describe("the decoder of a value", () => {
+  let messages: string[];
+  let spies: Mock[];
+
+  beforeEach(() => {
+    messages = [];
+    spies = (["warn", "info"] as const).map((level) => {
+      const spy = spyOn(logger, level);
+      spy.mockImplementation((message: string) => void messages.push(`${level}: ${message}`));
+      return spy;
+    });
+  });
+
+  afterEach(() => {
+    for (const spy of spies) spy.mockRestore();
+  });
+
+  const warnings = () => messages.filter((message) => message.startsWith("warn: ")).map((message) => message.slice(6));
+
+  describe("is the one of", () => {
+    const fields = (...names: string[]) => ({ decoder: { fields: names } });
+    const one = { decoder: { constant: { ONE: 1 } } };
+    const intAsHex: SettingsByType = { int: { decoder: "hex" } };
+
+    it("the value, then its type in the hook file, then its type in the registry, then the rules", () => {
+      const own = { decoder: { fields: ["age"] } };
+      const types = { Dog: fields("name") };
+      const known = { Dog: { decoder: "hashCode" } };
+
+      expect(valueOf("Dog", rex, { ...own, types, known })).toEqual({ age: 3 });
+      expect(valueOf("Dog", rex, { types, known })).toEqual({ name: REX.name });
+      expect(decoderOf("Dog", { known }).decode(rex)).toEqual({ type: "Dog", value: "Dog", hashCode: "0x1" });
+      expect(valueOf("Dog", rex)).toEqual(REX);
+    });
+
+    it("its type in the hook file before one that the registry has for this value", () => {
+      const declared: Settings = { ...one, author: "registry" };
+
+      expect(valueOf("int", 1, declared)).toBe("ONE");
+      expect(valueOf("int", 1, { ...declared, known: intAsHex })).toBe("ONE");
+      expect(valueOf("int", 1, { ...declared, types: intAsHex })).toBe("0x1");
+      expect(valueOf("int", 1, { ...one, types: intAsHex })).toBe("ONE");
+    });
+
+    it("its type in the hook file before one that the registry has for a field or an element", () => {
+      const known: SettingsByType = { Dog: { decoder: { fields: [["age", one]] } }, "int[]": one };
+      const young = new Thing("Dog", { age: 1 });
+
+      expect([valueOf("Dog", young, { known }), valueOf("int[]", [1], { known })]).toEqual([{ age: "ONE" }, ["ONE"]]);
+      expect([valueOf("Dog", young, { known, types: intAsHex }), valueOf("int[]", [1], { known, types: intAsHex })]).toEqual([
+        { age: "0x1" },
+        ["0x1"],
+      ]);
+      const types = { ...known, ...intAsHex };
+      expect([valueOf("Dog", young, { types }), valueOf("int[]", [1], { types })]).toEqual([{ age: "ONE" }, ["ONE"]]);
+    });
+
+    it("the class before that of its superclass, and any in the hook file before all in the registry", () => {
+      const type = { type: "Puppy", value: { age: 1 } };
+
+      expect(valueOf("Animal", bit, { types: { Dog: fields("age"), Animal: fields("name") } })).toEqual(type);
+      expect(valueOf("Animal", bit, { types: { Dog: fields("age") }, known: { Puppy: { decoder: "hashCode" } } })).toEqual(type);
+      expect(valueOf("Animal", bit, { known: { Animal: fields("name"), Dog: fields("age") } })).toEqual(type);
+    });
+
+    it("the values of a map, but never of its keys, which are names", () => {
+      const counts = new Map([[1, 1]]);
+      const shown = { "1": { type: "int", value: "0x1" } };
+
+      expect(valueOf("map", counts, { decoder: "hex" })).toEqual(shown);
+      expect(valueOf("map", counts, { types: intAsHex })).toEqual(shown);
+      expect(valueOf("map", counts, { types: { map: { decoder: "hex" } } })).toEqual(shown);
+      expect(valueOf("map", counts, { known: { int: one } })).toEqual({ ONE: { type: "int", value: "ONE" } });
+    });
+
+    it("the closest source for each setting on its own", () => {
+      const types: SettingsByType = { text: { maxLength: 2 } };
+      const known: SettingsByType = { text: { decoder: "shout", maxLength: 3 } };
+
+      expect(valueOf("text", "woof", { known })).toBe("WOO!");
+      expect(valueOf("text", "woof", { types, known })).toBe("WO!");
+      expect(valueOf("text", "woof", { types, known, maxLength: 4 })).toBe("WOOF!");
+      expect(valueOf("list", ["woof"], { types, maxLength: 4 })).toEqual([{ type: "text", value: "wo" }]);
+    });
+  });
+
+  describe("of an object", () => {
+    it("depends on its class at runtime, which is shown if it isn't the declared one", () => {
+      const decoder = decoderOf("Dog");
+
+      expect(decoder.decode(rex)).toEqual({ type: "Dog", value: REX });
+      expect(decoder.decode(bit).value).toMatchObject({ type: "Puppy", value: { age: 1 } });
+      expect(decoder.decode(null).value).toBeNull();
+      expect(valueOf("list", [7, "a", null])).toEqual([
+        { type: "int", value: 7 },
+        { type: "text", value: "a" },
+        { type: "null", value: null },
+      ]);
+    });
+
+    it("isn't one that runs code of the app, unless a hook file names it", () => {
+      const types: SettingsByType = { Animal: { decoder: "getters" } };
+
+      expect(valueOf("Dog", rex, { known: types })).toEqual({ voice: "woof" });
+      expect(valueOf("Puppy", bit, { known: types })).toMatchObject({ age: 1 });
+      expect(valueOf("Puppy", bit, { types })).toEqual({ voice: "yip" });
+
+      const ownerSpeaks = { Dog: { decoder: { fields: [["owner", { decoder: "getters" }]] } } };
+      const pet = new Thing("Dog", { owner: bit });
+      expect(valueOf("Dog", pet, { known: ownerSpeaks })).toMatchObject({ owner: { type: "Puppy" } });
+      expect(valueOf("Dog", pet, { types: ownerSpeaks })).toEqual({ owner: { voice: "yip" } });
+    });
+
+    it("shows two levels of fields, and no object with many or without fields", () => {
+      const inner = new Thing("Dog", { name: "c", age: 3 });
+      const nested = new Thing("Dog", { name: "a", age: 1, owner: new Thing("Dog", { name: "b", age: 2, owner: inner }) });
+
+      expect(valueOf("Dog", nested)).toMatchObject({ owner: { type: "Dog", value: { age: 2, owner: { type: "Dog", value: "a Dog" } } } });
+      expect(valueOf("Dog", nested, { decoder: "fields" })).toMatchObject({ owner: { value: { owner: { value: { age: 3 } } } } });
+      expect(valueOf("Cat", new Thing("Cat", {}))).toBe("a Cat");
+    });
+
+    it("is logged once for each class, with the reason", () => {
+      spies.push(spyOn(logger, "isEnabled").mockReturnValue(true));
+      for (let i = 0; i < 2; i++) decoderOf("Dog", { types: { Animal: { decoder: { fields: ["age"] } } }, known: {} }).decode(rex);
+      expect(messages).toEqual(["info: Decoder for Dog: fields ('types' of the hook file: Animal)"]);
+    });
+
+    it("is only logged for a type that is declared if it isn't the default", () => {
+      spies.push(spyOn(logger, "isEnabled").mockReturnValue(true));
+      for (const types of [undefined, { int: { decoder: "hex" } }]) decoderOf("int", { types }).decode(3);
+      expect(messages).toEqual(["info: Decoder for int: hex ('types' of the hook file: int)"]);
+    });
+  });
+
+  describe("that doesn't work", () => {
+    it("is left out with a warning if it doesn't fit the value", () => {
+      expect(valueOf("int", 5, { name: "n", decoder: "shout", known: { int: { decoder: { constant: { FIVE: 5 } } } } })).toBe("FIVE");
+      expect(valueOf("Dog", rex, { name: "pet", decoder: { fields: ["tail"] } })).toEqual(REX);
+      expect(warnings()).toEqual([
+        "Decoder 'shout' doesn't fit int 'n'",
+        "Decoder 'fields' doesn't fit Dog 'pet': Error: it has no field 'tail', only name, age, owner",
+      ]);
+    });
+
+    it("applies to the elements of a list if it fits them", () => {
+      const decoder = { constant: { ONE: 1 } };
+
+      expect(valueOf("int[]", [1, 2], { decoder })).toEqual(["ONE", 2]);
+      expect(valueOf("list", [1], { decoder })).toEqual([{ type: "int", value: "ONE" }]);
+      expect(warnings()).toEqual([]);
+      expect(valueOf("int[]", [1, 2], { decoder: "shout" })).toEqual([1, 2]);
+      expect(warnings()).toEqual(["Decoder 'shout' doesn't fit int[]"]);
+    });
+
+    it("is replaced by the next one for a value it fails on, with one warning", () => {
+      const decoder = decoderOf("text", { name: "s", decoder: "failing", known: { text: { decoder: "shout" } } });
+
+      expect([decoder.decode("a").value, decoder.decode("b").value]).toEqual(["A!", "B!"]);
+      expect(warnings()).toEqual(["Decoder 'failing' failed on text 's': Error: it always fails"]);
+    });
+
+    it("leaves the reference of the value, or null if it has none", () => {
+      expect(valueOf("Broken", new Thing("Broken", {}))).toBe("a Broken");
+      expect(warnings()).toEqual(["Decoder 'fields' failed on Broken: Error: it can't be read"]);
+      expect(valueOf("int[]", {})).toBeNull();
+    });
+
+    it("isn't the reason for a slice that can't be used", () => {
+      const slice = (length: unknown) => ({ decoder: { constant: { ONE: 1 } }, slice: { length: length as number } });
+
+      expect(valueOf("int[]", [1, 1, 1], slice(2))).toEqual(["ONE", "ONE"]);
+      expect(valueOf("int[]", [1, 1, 1], slice(-1))).toBeNull();
+      expect(warnings()).toEqual([]);
+      expect(valueOf("int[]", [1, 1, 1], slice("x"))).toBeNull();
+      expect(warnings()).toEqual(["The 'slice' of int[] can't be used: Error: 'slice.length' must be a non-negative integer, but it is: \"x\""]);
+    });
+
+    it("is one that only hooks of another language have", () => {
+      expect(valueOf("int", 3, { name: "count", types: { int: { decoder: "nope" } } })).toBe(3);
+      expect(warnings()).toEqual(["Decoder 'nope' doesn't fit int 'count': hooks of this language don't have it"]);
+    });
+  });
+
+  describe("of a type with several views", () => {
+    it("is the first view that a value has", () => {
+      expect(valueOf("option", new Option("none"))).toBe("none");
+      expect(valueOf("option", new Option("some", 10))).toEqual({ some: 10 });
+    });
+
+    it("is passed on to the elements if a value has some", () => {
+      const hex = { types: { option: { decoder: "hex" } } };
+
+      expect(valueOf("option", new Option("some", 10), hex)).toEqual({ some: "0xa" });
+      expect(valueOf("option", new Option("none"), hex)).toBe("none");
+      expect(warnings()).toEqual([]);
+    });
+
+    it("is shown as JSON in the keys of a map, as such a value has no reference", () => {
+      const keys = [new Option("none"), new Option("some", 10)];
+
+      expect(Object.keys(valueOf("map", new Map(keys.map((key) => [key, 1]))))).toEqual(["none", '{"some":10}']);
+    });
+  });
+
+  describe("fields and getters", () => {
+    it("shows the chosen ones, with another name and settings if they have them", () => {
+      const decoder = { fields: [["name", "called", { decoder: "shout" }], "a*"], getters: [["speak", { maxLength: 2 }]] };
+
+      expect(valueOf("Dog", rex, { types: { Animal: { decoder } } })).toEqual({ called: "REX!", age: 3, voice: "wo" });
+      expect(valueOf("Dog", rex, { types: { Animal: { decoder: { getters: [["speak", "says"]] } } } })).toEqual({ says: "woof" });
+    });
+
+    it("leaves out one that is missing, with a warning", () => {
+      expect(valueOf("Dog", rex, { name: "pet", decoder: { fields: ["age", "tail"] } })).toEqual({ age: 3 });
+      expect(warnings()).toEqual(["Dog 'pet' has no field 'tail', only name, age, owner"]);
+    });
+  });
+});

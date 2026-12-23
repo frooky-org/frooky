@@ -1,11 +1,20 @@
 import ObjC from "frida-objc-bridge";
+import Swift from "frida-swift-bridge";
 import type { Metadata } from "frida-swift-bridge/abi";
-import { metadataFor } from "frida-swift-bridge/abi";
+import { getUnlabelledTupleTypeMetadata, metadataFor, metadataOf } from "frida-swift-bridge/abi";
 import { bytesToString } from "../../../shared/bytes";
 import { instanceFromJSNoJit } from "./swiftBridging";
 import type { SwiftHashTable } from "./swiftMemoryReaders";
 import { plainReaderOf, SwiftArray, SwiftData } from "./swiftMemoryReaders";
-import { optionalMetadata, swiftMetadata, tupleMetadata, withAppValue } from "./swiftDecoderTestSupport";
+
+function swiftMetadata(typeName: string): Metadata {
+  const type = Swift.type(typeName);
+  if (type === null) throw new Error(`no Swift type ${typeName}`);
+  return metadataOf(type);
+}
+
+const optionalMetadata = (wrapped: string | Metadata): Metadata =>
+  metadataFor("Swift.Optional", [typeof wrapped === "string" ? swiftMetadata(wrapped) : wrapped])!;
 
 const arrayMetadata = (element: string | Metadata, type = "Swift.Array") =>
   metadataFor(type, [typeof element === "string" ? swiftMetadata(element) : element])!;
@@ -32,6 +41,7 @@ const text = (data: SwiftData, maxLength = 100) => {
 
 describe("swiftMemoryReaders", () => {
   it("reads Data kept in its two words, Data on the heap, a slice of it and empty Data, up to maxLength bytes", () => {
+    const inWords = dataFromNSData("frooky");
     const onHeap = dataFromNSData("frooky reads the bytes of Data");
     const slice = Memory.dup(onHeap, 16).writeS32(7);
     slice.add(4).writeS32(12);
@@ -41,9 +51,9 @@ describe("swiftMemoryReaders", () => {
     const large = Memory.dup(onHeap, 16).writePointer(range);
     large.add(8).writePointer(onHeap.add(8).readPointer().and(ptr("0x3fffffffffffffff")).or(ptr("0x8000000000000000")));
 
-    expect(onHeap.add(15).readU8() >> 6).toBe(1);
+    expect([inWords, onHeap].map((data) => data.add(15).readU8() >> 6)).toEqual([0, 1]);
     expect([
-      withAppValue("textData", (value) => text(new SwiftData((value as { $handle: NativePointer }).$handle))),
+      text(new SwiftData(inWords)),
       text(new SwiftData(onHeap)),
       text(new SwiftData(onHeap), 6),
       text(new SwiftData(slice)),
@@ -137,7 +147,7 @@ describe("swiftMemoryReaders", () => {
   it("reads structs, tuples and enums with one, several or no payloads, also in an Optional", () => {
     const values: [string | Metadata, any][] = [
       ["MASTestApp.MastgMixed", { ratio: 0.5, count: int64(1) }],
-      [tupleMetadata("Swift.Int8", "Swift.Double"), [-1, 2.5]],
+      [getUnlabelledTupleTypeMetadata([swiftMetadata("Swift.Int8"), swiftMetadata("Swift.Double")]), [-1, 2.5]],
       ["MASTestApp.MastgColor", "green"],
       ["MASTestApp.MastgPayload", { ratio: 1.5 }],
       ["MASTestApp.MastgPayload", { number: int64(7) }],

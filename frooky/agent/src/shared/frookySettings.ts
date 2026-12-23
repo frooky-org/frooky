@@ -96,8 +96,9 @@ export interface BaseDecoderSettings extends DecodingLimits {
  * only a single parameter or return value can have.
  */
 export interface DecoderSettings extends BaseDecoderSettings {
-  decoder?: DecoderName;
-  decoderOptions?: DecoderOptions;
+  // Unlike the inherited limits, these win over those of the type of the value in `types`.
+  ownLimits?: Partial<BaseDecoderSettings>;
+  decoder?: DecoderChoice;
   slice?: Slice;
   argFilter?: ArgFilter;
   returnFilter?: ArgFilter;
@@ -165,10 +166,6 @@ export interface SdkEnum {
   enum: string;
 }
 
-export interface DecoderOptions extends JavaConstantFields {
-  constants?: ConstantValues;
-}
-
 /**
  * How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are
  * decoded: `"auto"` decodes printable UTF-8 text as a string and falls back to `"0x..."` hex, `"hex"` always decodes
@@ -179,12 +176,35 @@ export interface DecoderOptions extends JavaConstantFields {
 export type ByteFormat = "auto" | "hex" | "string";
 
 /**
- * Decoders of Java hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
- * `hashCode`, `constant`, `bitmask`) and `getters`. See docs/decoders.md.
+ * The name of a field or a getter, e.g. `token`, `mText` or `getName`, or a pattern for several of them, in which `*`
+ * matches any characters, e.g. `is*`.
+ *
+ * @pattern ^[^\s/;\[\]<>():,\x00-\x1f\x7f-\x9f]+$
+ * @public
+ */
+export type MemberName = string;
+
+/**
+ * The name that a field or a getter has in the event instead of its own, e.g. `admin` for `isAdmin()`.
+ *
+ * @minLength 1
+ * @public
+ */
+export type MemberLabel = string;
+
+/**
+ * The decoders that every kind of hook has, selected with `decoder:`. See docs/decoders.md.
  *
  * @public
  */
-export type JavaDecoderName = "string" | "base64" | "hex" | "hashCode" | "constant" | "bitmask" | "getters";
+export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "hashCode" | "constant" | "bitmask" | "fields" | "elements";
+
+/**
+ * Decoders of Java hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-java.md.
+ *
+ * @public
+ */
+export type JavaDecoderName = SharedDecoderName | "getters" | "certificate";
 
 /**
  * Decoders of native hooks that decode an integer bitmask with built-in constants, like `decoder: bitmask`.
@@ -201,59 +221,38 @@ export type NativeBitmaskPresetName = "openFlags" | "mmapProt" | "mmapFlags" | "
 export type NativeConstantsPresetName = "socketDomain";
 
 /**
- * Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
- * `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. `hashCode` decodes an
- * object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`) as its class and id. See docs/decoders.md.
+ * Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`,
+ * `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md.
  *
  * @public
  */
 export type NativeDecoderName =
-  | "string"
-  | "base64"
-  | "hex"
-  | "hashCode"
-  | "utf16"
-  | "fd"
-  | "sockaddr"
-  | "constant"
-  | "bitmask"
-  | "nullTerminatedArray"
-  | NativeBitmaskPresetName
-  | NativeConstantsPresetName;
+  SharedDecoderName | "utf16" | "fd" | "sockaddr" | "nullTerminatedArray" | NativeBitmaskPresetName | NativeConstantsPresetName;
 
 /**
- * Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an `NSData` as UTF-8 text and any other
- * object as its `-description`, `hex` and `base64` the bytes of an `NSData`, `hashCode` an object as its class and id,
- * and `constant` and `bitmask` an integer. Values of C types (e.g. `int`, `char *`) also take the decoders of native
- * hooks. See docs/decoders-objc.md.
+ * Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g.
+ * `int` or `char *`. See docs/decoders.md and docs/decoders-objc.md.
  *
  * @public
  */
-export type ObjcDecoderName = "string" | "base64" | "hex" | "hashCode" | "constant" | "bitmask";
+export type ObjcDecoderName = NativeDecoderName;
 
 /**
- * Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values.
+ * Decoders of Swift hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-swift.md.
  *
  * @public
  */
-export type ObjcValueDecoderName = ObjcDecoderName | NativeDecoderName;
-
-/**
- * Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`)
- * as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String`
- * (and `hex` numbers as their bits), `hashCode` decodes a class instance as its class and id, and `constant` and
- * `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md.
- *
- * @public
- */
-export type SwiftDecoderName = "string" | "base64" | "hex" | "hashCode" | "constant" | "bitmask";
+export type SwiftDecoderName = SharedDecoderName;
 
 /**
  * Name of a decoder of any platform. A hook accepts only the decoders of its kind.
  *
  * @public
  */
-export type DecoderName = JavaDecoderName | NativeDecoderName | ObjcDecoderName | SwiftDecoderName;
+export type DecoderName = JavaDecoderName | NativeDecoderName;
+
+// E.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`, as in a hook file.
+export type DecoderChoice = string | object;
 
 /**
  * The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of

@@ -162,11 +162,11 @@ describe("inputJavaHookCollection", () => {
 
       const inherited: DecoderSettings = { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" };
       expect(hook.params!.map((param) => param.settings)).toEqual([
-        { ...inherited, decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7 },
-        { ...inherited, decoder: "bitmask", decoderOptions: { constants: { A: 1 } } },
-        { ...inherited, decoder: "constant", decoderOptions: { class: "javax.crypto.Cipher", fields: "*_MODE" } },
+        { ...inherited, decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7, ownLimits: { maxLength: 7 } },
+        { ...inherited, decoder: { bitmask: { A: 1 } } },
+        { ...inherited, decoder: { constant: { class: "javax.crypto.Cipher", fields: "*_MODE" } } },
       ]);
-      expect(hook.returns).toEqual({ ...inherited, decoder: "constant", decoderOptions: { constants: { B: 2 } } });
+      expect(hook.returns).toEqual({ ...inherited, decoder: { constant: { B: 2 } } });
     });
   });
 });

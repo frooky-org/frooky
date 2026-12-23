@@ -1,5 +1,6 @@
 import type { DecoderSettings } from "../frookySettings";
 import type { InputTypeDefinitions } from "../inputParsing/inputStructTypes";
+import type { Author, SettingsByType } from "./decoderTypes";
 
 /**
  * A typed value that can be decoded.
@@ -13,11 +14,17 @@ export interface Decodable {
   /** Name shown for the value in events. */
   name?: string;
 
+  /** Native hooks: `registry` for a value of a known function that the hook file doesn't declare. Set by frooky. Default: `hookFile`. */
+  author?: Author;
+
   /** Native hooks: the C type that `types` of the hook file gives for `type`. */
   cType?: string;
 
-  /** Native hooks: the definitions of `types` that the struct named by `type` and its fields use. Set by frooky. */
+  /** Native and Objective-C hooks: the definitions of `types` that the struct named by `type` and its fields use. Set by frooky. */
   types?: InputTypeDefinitions;
+
+  /** The settings that `types` of the hook file gives for types. Set by frooky. */
+  settingsByType?: SettingsByType;
 
   /** Java class that declares the hooked method. Set by frooky; not needed in hook files. */
   declaringClass?: string;

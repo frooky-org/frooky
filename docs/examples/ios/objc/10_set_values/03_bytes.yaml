@@ -20,4 +20,4 @@ hookCollections:
 
 # Expected events:
 #   -receiveData: argsIn [{type: "NSData *", name: value, originalValue: "frooky", value: "0x0f23"}],
-#                 returnValue {type: NSData, value: "0x0f23"}
+#                 returnValue {type: id, value: {type: NSData, value: "0x0f23"}}

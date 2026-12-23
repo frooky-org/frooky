@@ -2,11 +2,42 @@ import Java from "frida-java-bridge";
 import type { AgentContext, HoldBackContext } from "../shared/hook/agentContext";
 import { logger } from "../shared/logger";
 import type { PlatformStackTrace } from "../shared/platformStackTrace";
-import { settledState, signal } from "../shared/testSupport";
-import type { JavaHookManager } from "./java/hook/javaHookManager";
+import { JavaHookManager } from "./java/hook/javaHookManager";
 import { Gate, holdBackUntil, TargetReady } from "./targetReady";
-import { createTestHookManager } from "./java/hook/testHookManager";
+import { isJsThread, runOnJsThread } from "../shared/jsThread";
 
+function settledState(promise: Promise<unknown>): { readonly settled: boolean } {
+  const state = { settled: false };
+  promise.then(
+    () => (state.settled = true),
+    () => (state.settled = true),
+  );
+  return state;
+}
+
+// App threads resolve on Frida's JS thread so a thread that blocks right after resolving still runs reactions.
+type Signal<T> = { promise: Promise<T>; resolve: (value: T) => void; readonly signaled: boolean };
+
+function signal<T = void>(): Signal<T> {
+  let resolve!: (value: T) => void;
+  let signaled = false;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return {
+    promise,
+    resolve: (value: T) => {
+      signaled = true;
+      if (isJsThread()) resolve(value);
+      else runOnJsThread(() => resolve(value));
+    },
+    get signaled() {
+      return signaled;
+    },
+  };
+}
+
+// prepareDetach() waits this long at least. In a test, hardly any thread of the app calls what it hooks.
+const IDLE_MS = 100;
+const createTestHookManager = (stackTrace: PlatformStackTrace, agent: AgentContext) => new JavaHookManager(stackTrace, agent, IDLE_MS);
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
 // runs fn on the app's main thread

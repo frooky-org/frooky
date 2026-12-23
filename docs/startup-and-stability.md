@@ -108,7 +108,7 @@ If the app gets slow, press `s` to see which hook records or filters the most ca
 
 ## Low-Level Functions
 
-Functions such as `open`, `read`, `write`, `mmap`, `malloc`, `free` or `memcpy` need care, as everything in the process calls them:
+Functions such as `open`, `read`, `write`, `malloc`, `free` or `memcpy` need care, as everything in the process calls them:
 
 - **Crashes:** they often run on small stacks (512KB-1MB) or in signal handlers (32-64KB), which the hook or a stack walk can overflow (`SIGSEGV` / `SEGV_ACCERR`).
 - **Hangs:** `javaStackTrace` in a native hook enters the Java VM. If the caller holds a lock that the VM waits for, the app stops responding.
@@ -130,13 +130,13 @@ Some hooks always break the app. frooky skips them, or leaves out their stack tr
 
 **Native functions:**
 
-| Function                                     |  Platforms   | Blocked               | Why                                                                                           |
-| -------------------------------------------- | :----------: | --------------------- | --------------------------------------------------------------------------------------------- |
-| `pthread_getspecific`, `pthread_setspecific` | Android, iOS | Hook                  | Frida uses them itself, so the app hangs                                                      |
-| `dlopen` (`libdl.so`)                        |   Android    | Hook                  | The hook changes the caller's address, so the linker picks the wrong namespace and loads fail |
-| `memset`, `clock_gettime`                    | Android, iOS | Hook, with V8         | V8 calls them while it runs a hook, so the app crashes (`SIGTRAP`)                            |
-| `sigprocmask`                                |   Android    | Stack traces          | ART calls it where a stack walk crashes the app (`SIGSEGV`)                                   |
-| `mmap` with `installEarly: true`             |   Android    | Stack traces, with V8 | A stack trace before `targetReady` stalls the startup                                         |
+| Function                                     |  Platforms   | Blocked       | Why                                                                                                                        |
+| -------------------------------------------- | :----------: | ------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pthread_getspecific`, `pthread_setspecific` | Android, iOS | Hook          | Frida uses them itself, so the app hangs                                                                                   |
+| `mmap`, `mmap64`                             | Android, iOS | Hook          | Frida calls it itself while it holds a lock, so the app can hang. Hook `open` or `openat` to see which files the app opens |
+| `dlopen` (`libdl.so`)                        |   Android    | Hook          | The hook changes the caller's address, so the linker picks the wrong namespace and loads fail                              |
+| `memset`, `clock_gettime`                    | Android, iOS | Hook, with V8 | V8 calls them while it runs a hook, so the app crashes (`SIGTRAP`)                                                         |
+| `sigprocmask`                                |   Android    | Stack traces  | ART calls it where a stack walk crashes the app (`SIGSEGV`)                                                                |
 
 Except for `dlopen`, these are the functions of the C library. They were measured on Android and are blocked on iOS as a precaution. frooky doesn't detect them in a hook by `offset`.
 

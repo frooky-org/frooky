@@ -1,123 +1,218 @@
 # Decoders for Java Hooks
 
-How frooky decodes the parameters and return values of Java and Kotlin methods. The decoder settings, including `slice` and the limits of each Java decoder, and the decoders shared with native hooks (`string`, `base64`, `hex`, `constant`, `bitmask`) are described in [Decoders](./decoders.md).
+How frooky shows the parameters and return values of Java and Kotlin methods. [Decoders](./decoders.md) describes the settings and the decoders that all hooks share, and [How frooky Picks a Decoder](./decoder-resolution.md) which one a value gets.
 
 <!-- TOC -->
 
-- [How frooky Picks a Decoder](#how-frooky-picks-a-decoder)
-- [Class and Interface Decoders](#class-and-interface-decoders)
-  - [Classes Decoded Through Their Getters](#classes-decoded-through-their-getters)
+- [What frooky Shows](#what-frooky-shows)
+- [Known Classes](#known-classes)
+- [Other Objects of Android](#other-objects-of-android)
+- [Objects of the App](#objects-of-the-app)
+- [Own Classes](#own-classes)
 - [Java-Only Decoders](#java-only-decoders)
   - [`getters`](#getters)
+  - [`certificate`](#certificate)
+- [Decoding Doesn't Change the App](#decoding-doesnt-change-the-app)
 - [Return Values](#return-values)
 
 <!-- /TOC -->
 
-## How frooky Picks a Decoder
+## What frooky Shows
 
-frooky picks the Java decoder by the object's runtime class, not by the type declared in the hook file. A parameter declared as `java.lang.Object` that receives a `HashMap` is decoded as a map. frooky uses the first of these that applies:
+frooky shows an object by its class at runtime, not by the type declared in the hook file. A parameter declared as `java.lang.Object` that receives a `HashMap` is shown as a map. If the two types differ, the value has the one at runtime too: `{ "type": "java.lang.Object", "value": { "type": "java.util.HashMap", "value": { ... } } }`.
 
-1. **The `decoder` of the parameter or return value.** A decoder you choose always wins. If it fails on a value, frooky logs a warning and decodes the value as if no `decoder` were set.
-2. **A class decoder** for the runtime class or, if there is none, for its nearest superclass. `Intent` has one, so a `LabeledIntent`, a subclass of `Intent`, is decoded like an `Intent`.
-3. **An interface decoder** for an interface the class implements, such as `java.util.Map` or `java.lang.Iterable`. If there are several, the most specific one wins: an interface that extends another one, e.g. `java.util.Collection` over `java.lang.Iterable`. If unrelated interfaces remain, e.g. a class that implements both `Map` and `Iterable`, the first one in frooky's list wins (`Map` before `Iterable`) and frooky logs a warning. Set `decoder` to choose another one.
-4. **`toString()`** of the object.
+| Value                                                                  | Shown as                                                                                                                                      |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| A primitive value or its boxed class, e.g. `int` or `Integer`          | The value. A `long` is text, as JSON numbers can't hold every one                                                                             |
+| `String`, `char[]` and other text, e.g. a `StringBuilder`              | The text                                                                                                                                      |
+| `byte[]`, `java.nio.ByteBuffer`                                        | Text or hex, see [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded). A `ByteBuffer` also has its position and limit |
+| An array, a list, a set or another `java.lang.Iterable`                | Its elements                                                                                                                                  |
+| `java.util.Map`                                                        | Its entries, with the text of each key. The keys are names, which nothing in the hook file changes                                            |
+| An enum                                                                | The name of the constant, even if the enum overrides `toString()`                                                                             |
+| `java.util.Date`                                                       | The time in UTC, e.g. `"2026-12-23T09:50:00.000Z"`                                                                                            |
+| A [class that frooky knows](#known-classes), or one that extends it    | What matters most of it, e.g. transformation, mode and IV of a `Cipher`                                                                       |
+| [Another object of Android, Java or Kotlin](#other-objects-of-android) | The text of its `toString()`, or its fields if it has none of its own                                                                         |
+| [An object of the app](#objects-of-the-app), or of a library in it     | Its fields                                                                                                                                    |
 
-Primitives, `java.lang.String` and arrays are decoded by their declared type. With `-v`, frooky logs which decoder it picked for each runtime class and why. See [`04_decoder_resolution.yaml`](./examples/android/java/03_decoders/04_decoder_resolution.yaml).
+See [`01_java_types.yaml`](./examples/android/java/03_decoders/01_java_types.yaml).
 
-Decoders never change the state of the object they decode. For example, frooky never reads the elements of an `Iterator`, which would use them up, and the decoders of `Cipher`, `Mac` and `Signature` never make them choose a provider early.
+## Known Classes
 
-## Class and Interface Decoders
+frooky knows these classes and interfaces. An entry also applies to the classes that extend or implement it:
 
-Class decoders, also used for subclasses:
+| Class                                                                                                                                                                                                                          | Shown as                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Crypto**                                                                                                                                                                                                                     |                                                                                                                                     |
+| `javax.crypto.Cipher`                                                                                                                                                                                                          | `algorithm` (the transformation), `initialized`, `opmode` (`ENCRYPT_MODE`, ...), `provider`, and in `spi` the IV and the block size |
+| `javax.crypto.Mac`                                                                                                                                                                                                             | `algorithm`, `initialized`, `provider`, and in `spi` the length of the MAC                                                          |
+| `java.security.Signature`, `MessageDigest`, `SecureRandom`                                                                                                                                                                     | `algorithm` and `provider`, and the `state` of a `Signature` (`UNINITIALIZED`, `SIGN`, `VERIFY`)                                    |
+| `java.security.Key`                                                                                                                                                                                                            | `algorithm`, `format` and the `encoded` key as hex (`null` for a key of the Android Keystore)                                       |
+| `KeySpec` and `AlgorithmParameterSpec` of `java.security.spec`, `KeyInfo` and `KeyProtection` of the Keystore                                                                                                                  | Their getters, e.g. IV and tag length of a `GCMParameterSpec`, with bytes as hex                                                    |
+| `java.security.cert.X509Certificate`                                                                                                                                                                                           | Subject, issuer, serial number, validity, algorithm, public key, subject alternative names and SHA-256 fingerprint                  |
+| `android.content.pm.Signature`                                                                                                                                                                                                 | The `certificate` that signed the app, with the same fields                                                                         |
+| `android.hardware.biometrics.BiometricPrompt.CryptoObject`                                                                                                                                                                     | The `Cipher`, `Signature` or `Mac` that it wraps                                                                                    |
+| **Android**                                                                                                                                                                                                                    |                                                                                                                                     |
+| `android.content.Intent`                                                                                                                                                                                                       | Action, data, type, extras, flags by name, component, package, categories, ...                                                      |
+| `android.os.Bundle`, `PersistableBundle`, `android.content.ContentValues`                                                                                                                                                      | Their entries                                                                                                                       |
+| `android.content.ClipData`                                                                                                                                                                                                     | Its description, and text, HTML text, URI and `Intent` of each item                                                                 |
+| `android.content.SharedPreferences` and its `Editor`                                                                                                                                                                           | The `file` with its `entries`, and the values that the `Editor` has `modified`                                                      |
+| `SQLiteDatabase`, `SQLiteStatement` and `SQLiteCursor` of `android.database.sqlite`                                                                                                                                            | The `path`, the `sql` with its `args`, and of a cursor the position and the rows that the app has loaded so far                     |
+| `android.location.Location`                                                                                                                                                                                                    | Provider, coordinates, time, accuracy, altitude, speed, bearing, and whether it is mocked                                           |
+| `android.telephony.SmsMessage`                                                                                                                                                                                                 | Addresses, text, time, status and the raw message as hex                                                                            |
+| `android.webkit.WebResourceRequest`                                                                                                                                                                                            | URL, method, request headers, and whether it is for the main frame, a redirect or a gesture                                         |
+| `WebResourceResponse`, `WebResourceError`, `WebMessage`, `ClientCertRequest`, `PermissionRequest` and others of `android.webkit`                                                                                               | Their getters                                                                                                                       |
+| `dalvik.system.DexClassLoader`, `PathClassLoader`, ...                                                                                                                                                                         | The files that they load classes from (`pathList`)                                                                                  |
+| **Java**                                                                                                                                                                                                                       |                                                                                                                                     |
+| `java.lang.Throwable`                                                                                                                                                                                                          | `message` and `cause`                                                                                                               |
+| `java.util.Map.Entry`                                                                                                                                                                                                          | `key` and `value`                                                                                                                   |
+| `java.net.URLConnection`                                                                                                                                                                                                       | Its `url`                                                                                                                           |
+| `org.json.JSONObject`, `org.json.JSONArray`                                                                                                                                                                                    | Their content, like a map and a list                                                                                                |
+| `java.lang.ref.WeakReference`, `SoftReference`                                                                                                                                                                                 | The object that they refer to (`referent`)                                                                                          |
+| **As their fields**                                                                                                                                                                                                            |                                                                                                                                     |
+| `java.net.HttpCookie`, `java.net.NetworkInterface`, `android.content.pm.PackageInfo`, `android.telephony.SubscriptionInfo`, `android.net.http.SslError`, `java.security.KeyStore.Entry`, `java.security.cert.TrustAnchor`, ... | All fields, as their `toString()` leaves out what matters, e.g. whether a cookie is `secure`                                        |
+| **As text**                                                                                                                                                                                                                    |                                                                                                                                     |
+| `java.lang.Class`, `java.nio.file.Path`, `android.view.View`, `android.content.pm.ApplicationInfo`, ...                                                                                                                        | Their `toString()`                                                                                                                  |
+| **As [`hashCode`](./decoders.md#hashcode-follow-an-object)**                                                                                                                                                                   |                                                                                                                                     |
+| `android.content.Context`, `Resources`, `Handler`, `Looper`, `PendingIntent`, `java.lang.ClassLoader`, `java.util.concurrent.Executor`, `kotlin.coroutines.Continuation`                                                       | Their class and `hashCode`, as an app works with these objects and they hold no data of the call                                    |
 
-| Class                                                                                                 | Decoded as                                                                                                                                                                                          |
-| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `android.content.Intent`                                                                              | Its getters (action, data, extras, ...), flags as `FLAG_*` names                                                                                                                                    |
-| `android.os.Bundle`, `android.os.PersistableBundle`                                                   | Key/value pairs                                                                                                                                                                                     |
-| `android.content.ContentValues`                                                                       | Column/value pairs (`byte[]` columns decoded according to [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded))                                                             |
-| `android.content.ClipData`                                                                            | Description, item count and items                                                                                                                                                                   |
-| `android.content.ClipData.Item`                                                                       | Text, HTML text, URI and Intent                                                                                                                                                                     |
-| The classes listed in [Classes Decoded Through Their Getters](#classes-decoded-through-their-getters) | Their `get*()` and `is*()` getters                                                                                                                                                                  |
-| `android.content.pm.Signature`                                                                        | The signing certificate, like `X509Certificate`                                                                                                                                                     |
-| `android.hardware.biometrics.BiometricPrompt.CryptoObject`                                            | The Cipher, Signature or Mac it wraps                                                                                                                                                               |
-| `androidx.biometric.BiometricPrompt.CryptoObject`                                                     | The same, for the AndroidX Biometric library (not found by name if the app is minified with R8)                                                                                                     |
-| `android.location.Location`                                                                           | Provider, coordinates, accuracy, altitude, speed, bearing, time, whether it is mocked                                                                                                               |
-| `java.lang.Enum`                                                                                      | The declared name (`name()`), even if the enum overrides `toString()`                                                                                                                               |
-| `java.nio.ByteBuffer`                                                                                 | Position, limit, capacity, and the bytes between position and limit (decoded according to [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)). The position doesn't move. |
-| `java.security.cert.X509Certificate`                                                                  | Subject, issuer, serial number, validity, algorithms, subject alternative names, SHA-256 fingerprint                                                                                                |
-| `java.security.cert.Certificate`                                                                      | Other certificates than X.509: type, public key algorithm, SHA-256 fingerprint                                                                                                                      |
-| `javax.crypto.Cipher`                                                                                 | Transformation, and once initialized its mode (`ENCRYPT_MODE`, ...), provider, IV and block size                                                                                                    |
-| `javax.crypto.Mac`                                                                                    | Algorithm, and once initialized its provider and MAC length                                                                                                                                         |
-| `java.security.Signature`                                                                             | Algorithm, state (`UNINITIALIZED`, `SIGN`, `VERIFY`) and provider                                                                                                                                   |
-| `java.security.MessageDigest`                                                                         | Algorithm, provider and digest length                                                                                                                                                               |
+The complete list is in [`javaRegistry.ts`](../frooky/agent/src/android/java/decoders/javaRegistry.ts), in the form of [`types`](#own-classes). To show one of these classes in another way, add it to `types` of your hook file.
 
-Interface decoders, in the order that decides between unrelated interfaces:
+See [`02_android_types.yaml`](./examples/android/java/03_decoders/02_android_types.yaml) and [`05_crypto_types.yaml`](./examples/android/java/03_decoders/05_crypto_types.yaml).
 
-| Interface                                   | Decoded as                                                                                  |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `java.security.Key`                         | Algorithm, format and the encoded key as hex (`null` for keys of the Android Keystore)      |
-| `java.security.spec.KeySpec`                | Its getters, e.g. password, salt and iteration count of a `PBEKeySpec`                      |
-| `java.security.spec.AlgorithmParameterSpec` | Its getters, e.g. IV and tag length of a `GCMParameterSpec`                                 |
-| `android.webkit.WebResourceRequest`         | URL, method, request headers, and whether it is for the main frame, a redirect or a gesture |
-| `java.util.Map`                             | Keys and values                                                                             |
-| `java.util.Map.Entry`                       | Key and value                                                                               |
-| `java.lang.Iterable`                        | Elements                                                                                    |
-| `java.lang.CharSequence`                    | Its text (`toString()`), e.g. of a `StringBuilder`                                          |
+## Other Objects of Android
 
-The spec decoders show a `byte[]` as hex and a `char[]` as text. `Cipher`, `Mac` and `Signature` choose their provider when they are initialized, depending on the key. Their decoders never make them choose one early, so they show the provider only once it is chosen. See [`01_java_types.yaml`](./examples/android/java/03_decoders/01_java_types.yaml), [`02_android_types.yaml`](./examples/android/java/03_decoders/02_android_types.yaml) and [`05_crypto_types.yaml`](./examples/android/java/03_decoders/05_crypto_types.yaml).
+An object of Android, Java or Kotlin that isn't a [known class](#known-classes) is shown by the text of its `toString()`. If its class has none of its own, the text would only be e.g. `java.net.DatagramPacket@48dacb6`, so frooky shows its fields:
 
-### Classes Decoded Through Their Getters
+| Object                    | Shown as                                                                                 |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `java.io.File`            | `"/data/x"`                                                                              |
+| `android.view.KeyEvent`   | `"KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_A, scanCode=0, ... }"`                  |
+| `java.net.DatagramPacket` | `{ "address": null, "buf": "hi", "length": 2, "port": -1, ... }`                         |
+| `android.os.Message`      | `{ "what": 7, "obj": { "type": "java.lang.String", "value": "token" }, "arg1": 0, ... }` |
 
-The `toString()` of these classes says nothing about the value (`<class>@<hash>`), and their getters only return the state of the object. frooky decodes them through their public `get*()` and `is*()` methods, as with [`decoder: getters`](#getters). A getter that throws, e.g. `getDigests()` of a `KeyProtection` without digests, is decoded as `null`. On a subclass, frooky doesn't call the getters that only the subclass declares.
+- **An object that can hold any other one** is shown by its fields too, e.g. a `Message`, a `Pair`, an `Optional` or an object with a `Bundle`: its `toString()` would call the one of an object of the app.
+- **To see the fields of an object that is shown as text,** name [`decoder: fields`](./decoders.md#fields-choose-the-fields-to-show) for it.
 
-- `android.app.job.JobParameters`
-- `android.content.pm.InstallSourceInfo`
-- `android.content.pm.SigningInfo`
-- `android.database.sqlite.SQLiteDatabase.OpenParams`
-- `android.hardware.biometrics.BiometricPrompt`
-- `android.hardware.biometrics.BiometricPrompt.AuthenticationResult`
-- `android.hardware.fingerprint.FingerprintManager.AuthenticationResult`
-- `android.hardware.fingerprint.FingerprintManager.CryptoObject`
-- `android.media.MediaDrm.KeyRequest`
-- `android.media.MediaDrm.KeyStatus`
-- `android.media.MediaDrm.ProvisionRequest`
-- `android.net.http.SslCertificate.DName`
-- `android.security.keystore.KeyGenParameterSpec`
-- `android.security.keystore.KeyInfo`
-- `android.security.keystore.KeyProtection`
-- `android.security.keystore.WrappedKeyEntry`
-- `android.telephony.SmsMessage`
-- `android.webkit.ClientCertRequest`
-- `android.webkit.PermissionRequest`
-- `android.webkit.WebChromeClient.FileChooserParams`
-- `android.webkit.WebMessage`
-- `android.webkit.WebResourceError`
-- `android.webkit.WebResourceResponse`
-- `android.webkit.WebView.HitTestResult`
-- `androidx.biometric.BiometricPrompt.AuthenticationResult`
-- `androidx.biometric.BiometricPrompt.PromptInfo`
-- `java.security.KeyPair`
-- `javax.net.ssl.SSLParameters`
+## Objects of the App
 
-The AndroidX classes aren't found by name if the app is minified with R8. For any other class without a decoder, frooky doesn't call getters on its own, as they can do I/O or change the object. Set `decoder: getters` to decode it that way.
+frooky shows an object of the app, or of a library in it, by its fields. It doesn't call its `toString()`, as this is code of the app: `decoder: string` does. For example, this Kotlin class:
+
+```kotlin
+class UserProfile(val name: String, val age: Int, val isAdmin: Boolean)
+
+class Session(val token: String, val user: UserProfile, private val createdAt: Long) {
+    fun isExpired(): Boolean = System.currentTimeMillis() - createdAt > 3_600_000
+}
+```
+
+```json
+{
+  "type": "org.owasp.mastestapp.Session",
+  "value": { "createdAt": "0", "token": "eyJhbGciOiJIUzI1NiJ9", "user": { "age": 42, "isAdmin": true, "name": "alice" } }
+}
+```
+
+- **All fields**, also private and inherited ones, sorted by name. Static fields are left out.
+- **Two levels:** the fields of an object in an object are shown, the ones of an object in that one aren't.
+- **An object of a class with more than 50 fields**, or without any, is shown as its class and [`hashCode`](./output.md#hashcode), e.g. `"com.example.LoginView@75da55a"`.
+- **A list or a map of the app**, e.g. Gson's `LinkedTreeMap`, is shown by its fields too, as reading its elements runs code of the app. [`decoder: elements`](./decoders.md#elements-show-each-element) shows its elements.
+- **In an app minified with R8**, fields have names such as `a`. [Name them](#own-classes) in `types`: `[a, token]`.
+
+## Own Classes
+
+[`types`](./decoders.md#types-decode-all-values-of-a-type) at the top of the hook file says how all values of a class are shown, wherever they are: as a parameter, as a return value, in a list or in a field of another object.
+
+```yaml
+types:
+  org.owasp.mastestapp.Session:
+    decoder: { fields: [token, user], getters: [isExpired] }
+    maxLength: 10
+  org.owasp.mastestapp.UserProfile:
+    decoder: { fields: [name, [isAdmin, admin]] }
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      - receiveSession
+```
+
+```json
+{
+  "type": "org.owasp.mastestapp.Session",
+  "value": { "token": "eyJhbGciOi...", "user": { "name": "alice", "admin": true }, "expired": true }
+}
+```
+
+| Type                  | Applies to                                                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `com.example.Session` | The class and the classes that extend it, or an interface and the classes that implement it. A nested class is written as `com.example.Api.Client` |
+| `Session`             | Every class of this name, in any package                                                                                                           |
+| `"byte[]"`            | The arrays of this type                                                                                                                            |
+
+Two entries that are often useful:
+
+```yaml
+types:
+  java.util.Map: { decoder: elements }        # the entries of every map, also of a map of the app
+  com.example.Config: { decoder: hashCode }   # an object that says nothing about the call
+```
+
+See [`07_types.yaml`](./examples/android/java/03_decoders/07_types.yaml).
 
 ## Java-Only Decoders
 
-Java hooks have the [shared decoders](./decoders.md#shared-decoders) `string`, `base64`, `hex`, `constant`, `bitmask` and `hashCode`, and this one. See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
+Java hooks have the [shared decoders](./decoders.md#shared-decoders), and these two.
 
 ### `getters`
 
-`decoder: getters` decodes an object through its public `get*()` and `is*()` methods, including inherited ones, e.g. an app class without a decoder. The getters are code of the app or the framework that frooky runs: it skips the ones known to change the object (the relative `get*()` reads of a `java.nio.Buffer`, and `getAnd*()` such as `AtomicInteger.getAndIncrement()`), but can't know what the getters of an app class do.
+`getters` shows what methods of an object return. Each entry is written as in [`fields`](./decoders.md#fields-choose-the-fields-to-show), and both can be combined:
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: receiveProfile
-    params:
-      - [org.owasp.mastestapp.UserProfile, profile, { decoder: getters }]
+    returns: { decoder: { fields: [name], getters: [isAdmin] } }      # { "name": "alice", "admin": true }
+  - method: receiveSession
+    returns: { decoder: { getters: ["is*", [getToken, { maxLength: 5 }]] } }   # { "expired": true, "token": "eyJhb..." }
 ```
 
-This decodes `profile` as `[{ "name": "age", "value": 42 }, { "name": "name", "value": "alice" }, { "name": "admin", "value": true }]`, in the order of reflection. Each getter value is decoded one `maxDepth` level deeper, with the decoder frooky picks for it, not through its getters again: the `Class` that `getDeclaringClass()` of an enum returns is decoded as `"class <name>"`.
+| Form               | Calls                                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `getName`          | The method `getName()`, also a private one, or one with another name such as `size`. A method with parameters can't be called |
+| `"is*"`            | All public methods whose name matches and starts with `get`, `is` or `has`                                                    |
+| `decoder: getters` | The same as `{ getters: ["get*", "is*"] }`                                                                                    |
+
+- **Names:** `getName()` is shown as `name` and `isAdmin()` as `admin`. Write `[getName, user]` for another name.
+- **It runs code** of the object's class, e.g. of the app, on the thread of the call. A getter of the app can do anything, so prefer `fields` if they have the value too.
+- **A wildcard leaves out** the methods that change an object by their name: `getAnd*()`, e.g. of an `AtomicInteger`, `hasNext*()`, and the `get()` of a buffer, which moves its position.
+- **A getter that throws** is shown as `null`.
+
+See [`08_fields_and_getters.yaml`](./examples/android/java/03_decoders/08_fields_and_getters.yaml).
+
+### `certificate`
+
+`certificate` shows the X.509 certificate in a `byte[]`, DER or PEM, with the fields of an [`X509Certificate`](#known-classes):
+
+```yaml
+javaClass: android.content.pm.Signature
+hooks:
+  - method: toByteArray
+    returns: { decoder: certificate }
+```
+
+See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
+
+## Decoding Doesn't Change the App
+
+What frooky shows on its own runs no code of the app and changes no object:
+
+- **Classes of the app:** only their fields are read. A `toString()`, a getter or an iterator of the app isn't called, also not that of a class of the app that extends or implements a class of Android, or of an object of the app in a `Pair` or a `Message`.
+- **Classes of Android:** frooky only calls methods that return what the object holds, and reads the field where the method does more. For example, the provider of a `Cipher` comes from its field, as `getProvider()` chooses one, which can break the `init()` of the app, and a `BluetoothDevice` is shown by its fields, as its `toString()` asks the Bluetooth service.
+- **What can only be read once** isn't read: the elements of an `Iterator`, or the bytes of an `InputStream`.
+- **A received `Bundle`** isn't unpacked, as that needs the class loader that the app sets later. frooky unpacks a copy, without the classes of the app: such a value is `"[not unpacked yet]"`.
+- **A cursor** isn't moved, and its query isn't run: the rows are `"[not read yet]"` until the app reads one.
+
+Only a decoder that a hook file chooses runs code of the app: `getters`, `elements` and `string` on an object of the app.
 
 ## Return Values
 

@@ -67,7 +67,7 @@ describe("inputSwiftHookCollection", () => {
 
       expect(hook.hookSettings.nativeStackTrace).toBe(true);
       expect(hook.params).toEqual([{ type: "Int", name: "value", settings: { ...decoderSettings, maxDepth: 4, argFilter: { min: 101 } } }]);
-      expect(hook.returns).toEqual({ ...decoderSettings, maxDepth: 4, maxItems: 5 });
+      expect(hook.returns).toEqual({ ...decoderSettings, maxDepth: 4, maxItems: 5, ownLimits: { maxItems: 5 } });
     });
 
     it("hooks every overload without `params`", () => {
@@ -86,7 +86,7 @@ describe("inputSwiftHookCollection", () => {
 
       expect(hook.params).toEqual([
         { type: "String", settings: decoderSettings },
-        { type: "String", name: "secret", settings: { ...decoderSettings, maxItems: 3 } },
+        { type: "String", name: "secret", settings: { ...decoderSettings, maxItems: 3, ownLimits: { maxItems: 3 } } },
         { type: "Int", direction: "out", settings: decoderSettings },
       ]);
     });

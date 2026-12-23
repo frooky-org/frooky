@@ -103,6 +103,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 5. **Make values readable.**
    - `decoder: { constant: ... }` or `bitmask` for numbers with names.
    - `string` or `hex` for bytes.
+   - `fields` for an object or a struct of which only some values matter, and `types` if several hooks get it.
    - `direction: out` for buffers the callee fills.
    - `slice` for buffers with a length parameter.
 6. **Shorten large values.** Lower `maxLength`, `maxItems` and `maxDepth` when you only need the start of a value.

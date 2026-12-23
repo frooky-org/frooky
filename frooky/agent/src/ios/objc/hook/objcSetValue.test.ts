@@ -12,18 +12,25 @@ import type { InputParam } from "../../../shared/inputParsing/inputDecodableType
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { untilHooked } from "../../../shared/testSupport";
 import type { ObjcHook } from "./objcHook";
 import type { ObjcHookEvent } from "./objcHookEvent";
 import type { ObjcSetSource } from "./objcSetValue";
 import { objcSetSource } from "./objcSetValue";
 import type { ObjcHookOptions } from "./objcHookManager";
 import { ObjcHookManager } from "./objcHookManager";
+import { sleepMilliseconds } from "../../../shared/utils";
+
+// A new hook only takes effect once no thread runs a JavaScript callback, so call until it fires.
+async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
+  while (!fired()) {
+    call();
+    await sleepMilliseconds(5);
+  }
+}
 
 const CLASS_NAME = "FrookyObjcSetTest";
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 const SWIZZLE: ObjcHookOptions = { mechanism: "swizzle" };
-
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
 
 let stored = 0;

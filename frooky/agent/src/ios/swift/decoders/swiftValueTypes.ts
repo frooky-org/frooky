@@ -1,24 +1,28 @@
 import ObjC from "frida-objc-bridge";
-import Swift, { EnumType, StructType } from "frida-swift-bridge";
-import { MetadataKind, resolveType } from "frida-swift-bridge/abi";
 import type { TypeExpr } from "frida-swift-bridge/abi";
+import {
+  ClassMetadata,
+  enumerateClassFields,
+  enumerateFields,
+  enumerateInstanceFields,
+  existentialRepresentation,
+  fieldTypeIn,
+  Metadata,
+  MetadataKind,
+  readObject,
+  readValue,
+  resolveFieldType,
+} from "frida-swift-bridge/abi";
+import { nameOfClass } from "../../objc/decoders/objcClassInfo";
+import { resolveSwiftType } from "../swiftBridgeWorkarounds";
 import { GENERIC_PARAMETER, parseSwiftType, withoutOptionalLayers } from "../swiftTypeNames";
-import { isSwiftBridgeObject } from "./swiftBridging";
+import { valueAt } from "./swiftMemoryReaders";
+import { metadataNamed, nameOfType } from "./swiftMetadata";
 
 // Demangled symbols leave only generic parameters and `Any` without a module.
 export function qualifySwiftType(type: string): string {
   const trimmed = type.trim();
   return /^[A-Za-z_]\w*$/.test(trimmed) && trimmed !== "Any" && !GENERIC_PARAMETER.test(trimmed) ? `Swift.${trimmed}` : trimmed;
-}
-
-export function stripOptionalLayers(typeName: string): string {
-  const type = parseSwiftType(typeName);
-  return qualifySwiftType(type ? withoutOptionalLayers(type).text : typeName);
-}
-
-export function isDynamicSwiftType(typeName: string): boolean {
-  const base = stripOptionalLayers(typeName);
-  return base === "Any" || base.startsWith("any ") || GENERIC_PARAMETER.test(base.split(".")[0]);
 }
 
 // `[T]` and `[K : V]` as the names of their types, which is how the runtime names them.
@@ -28,14 +32,15 @@ function withoutCollectionSugar(type: TypeExpr): string {
 }
 
 // A hook decodes values of the same few types again and again.
-function cachedByType<T>(parse: (typeName: string) => T): (typeName: string) => T {
+export function cachedByType<T>(create: (typeName: string) => T): (typeName: string) => T {
   const results = new Map<string, T>();
   return (typeName) => {
-    if (!results.has(typeName)) results.set(typeName, parse(typeName));
+    if (!results.has(typeName)) results.set(typeName, create(typeName));
     return results.get(typeName)!;
   };
 }
 
+// Without Optional, as a value is one of what an Optional wraps.
 export const baseTypeOf = cachedByType((typeName) => {
   const type = parseSwiftType(typeName);
   return type ? withoutCollectionSugar(withoutOptionalLayers(type)) : qualifySwiftType(typeName);
@@ -47,55 +52,91 @@ export const tupleElementsOf = cachedByType((typeName) => {
   return type.elements.map(({ label, type: element }) => ({ ...(label && { label }), type: qualifySwiftType(element.text) }));
 });
 
-export function isFunctionType(typeName: string): boolean {
-  return parseSwiftType(typeName)?.kind === "function";
-}
+export const isFunctionType = (typeName: string): boolean => parseSwiftType(typeName)?.kind === "function";
 
-const objcClasses = new Map<string, boolean>();
+export const isObjcClassName = cachedByType((typeName) => typeName.startsWith("__C.") && ObjC.available && typeName.slice(4) in ObjC.classes);
 
-export function isObjcClassName(typeName: string): boolean {
-  if (!typeName.startsWith("__C.")) return false;
-  const ident = typeName.slice(4);
-  if (!objcClasses.has(ident)) {
-    objcClasses.set(ident, ObjC.available && Object.prototype.hasOwnProperty.call(ObjC.classes, ident));
-  }
-  return objcClasses.get(ident)!;
-}
+const resolvedMetadata = cachedByType((typeName) => (GENERIC_PARAMETER.test(typeName.split(".")[0]) ? null : resolveSwiftType(typeName)));
 
-const memberTypeCache = new Map<string, Map<string, string> | null>();
+export const metadataOfType = (typeName: string): Metadata | undefined => metadataNamed(typeName) ?? resolvedMetadata(typeName) ?? undefined;
 
-export function memberTypesOf(typeName: string): Map<string, string> | null {
-  if (memberTypeCache.has(typeName)) return memberTypeCache.get(typeName)!;
-  let map: Map<string, string> | null = null;
-  try {
-    const facade = Swift.type(typeName);
-    const reflection = facade?.$type;
-    if (reflection instanceof StructType) {
-      map = new Map();
-      for (const f of reflection.fields) {
-        if (f.type) map.set(f.name, f.type.name);
-      }
-    } else if (reflection instanceof EnumType) {
-      map = new Map();
-      for (const c of reflection.cases) {
-        if (c.type) map.set(c.name, c.type.name);
-      }
-    }
-  } catch {
-    map = null;
-  }
-  memberTypeCache.set(typeName, map);
-  return map;
-}
-
-export const isSwiftClassName = cachedByType((typeName) => {
-  try {
-    return resolveType(typeName)?.kind === MetadataKind.Class;
-  } catch {
-    return false;
-  }
+// Whether the values of a type are objects: those of a class, or of a protocol for classes.
+export const isClassType = cachedByType((typeName) => {
+  const metadata = metadataOfType(typeName);
+  return (
+    metadata !== undefined &&
+    (metadata.kind === MetadataKind.Class || (metadata.kind === MetadataKind.Existential && existentialRepresentation(metadata) === "class"))
+  );
 });
 
-export function runtimeBaseType(raw: unknown, baseType: string): string {
-  return isSwiftBridgeObject(raw) ? stripOptionalLayers(raw.$type.name) : baseType;
+function classChainOf(metadata: Metadata): ClassMetadata[] {
+  const chain: ClassMetadata[] = [];
+  for (let cls: ClassMetadata | null = new ClassMetadata(metadata.handle); cls !== null; cls = cls.superclass) chain.push(cls);
+  return chain;
 }
+
+// The class and its superclasses, the nearest first. The last ones can be classes of Objective-C.
+export const classNamesOf = (metadata: Metadata): string[] =>
+  classChainOf(metadata).map((cls) => (cls.isTypeMetadata ? nameOfType(new Metadata(cls.handle)) : nameOfClass(cls.handle)));
+
+export interface StoredField {
+  name: string;
+  type: string;
+  // From the address of the struct or the class instance.
+  readAt: (address: NativePointer) => unknown;
+}
+
+const UNKNOWN_TYPE = "Any";
+
+function structFieldsOf(metadata: Metadata): StoredField[] {
+  return [...enumerateInstanceFields(metadata, NULL)].map(({ name, type, address: offset, storage }) => ({
+    name,
+    type: type ? nameOfType(type) : UNKNOWN_TYPE,
+    readAt: (address) => {
+      if (!type) return null;
+      // A weak reference isn't the address of its object.
+      return storage === "weak" ? (readValue(metadata, address) as Record<string, unknown>)[name] : valueAt(type, address.add(offset.toInt32()));
+    },
+  }));
+}
+
+function classFieldsOf(metadata: Metadata): StoredField[] {
+  return classChainOf(metadata)
+    .filter((cls) => cls.isTypeMetadata)
+    .reverse()
+    .flatMap((cls) => {
+      const { description } = cls;
+      const genericArguments = description.isGeneric ? cls.genericArguments : null;
+      return [...enumerateClassFields(cls)].map(({ field, offset }): StoredField => {
+        const { name } = field;
+        const type = resolveFieldType(field, description, genericArguments);
+        return {
+          name,
+          type: type ? nameOfType(type) : UNKNOWN_TYPE,
+          readAt: (address) => {
+            if (!type) return null;
+            return field.referenceStorage === "weak" ? (readObject(address) as Record<string, unknown>)[name] : valueAt(type, address.add(offset));
+          },
+        };
+      });
+    });
+}
+
+// Those of a class have the fields of its superclasses first.
+export const storedFieldsOf = cachedByType((typeName): StoredField[] => {
+  const metadata = metadataOfType(typeName);
+  if (metadata?.kind === MetadataKind.Struct) return structFieldsOf(metadata);
+  return metadata?.kind === MetadataKind.Class ? classFieldsOf(metadata) : [];
+});
+
+// The type of the payload of each case that has one.
+export const payloadTypesOf = cachedByType((typeName): ReadonlyMap<string, string> => {
+  const metadata = metadataOfType(typeName);
+  if (metadata?.kind !== MetadataKind.Enum) return new Map();
+  return new Map(
+    [...enumerateFields(metadata.description)].flatMap((field) => {
+      const payload = field.mangledTypeName === null ? null : fieldTypeIn(metadata, field);
+      return payload ? [[field.name, nameOfType(payload)] as const] : [];
+    }),
+  );
+});

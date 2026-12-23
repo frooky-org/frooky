@@ -24,4 +24,5 @@ hookCollections:
 
 # Expected events:
 #   only the app's call: CGRectGetHeight returnValue {type: double, value: 4}
-#   without the callerFilter, also the calls of iOS: more than 1000 in a few seconds
+#   without the callerFilter, also the calls of iOS: more than 1000 in a few seconds. On an iPhone without a jailbreak,
+#   frooky never sees these, so there it records the same event.

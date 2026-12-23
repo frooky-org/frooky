@@ -2,7 +2,8 @@ metadata:
   name: "Decoders (iOS, Swift, preview): Follow an Object with hashCode"
   description: |
     `decoder: hashCode` shows a class instance as its class and its `hashCode`, which is the `hashCode` of the events
-    about this instance. A struct or an enum has no identity and is decoded as without a decoder.
+    about this instance. A struct or an enum has no identity: frooky logs a
+    warning and decodes it as without a decoder.
   version: 1
   author: frooky dev
   platform: iOS

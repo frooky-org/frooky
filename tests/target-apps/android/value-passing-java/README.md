@@ -46,6 +46,7 @@ For the examples in `docs/examples/android/java/`, the app also has:
 - `receiveMode`, whose argument matches the constants `MODE_ENCRYPT`/`MODE_DECRYPT`
 - `receiveBase64`, called with the base64 of a text and of 16 binary bytes, for `decoder: base64`
 - `receiveNullable`, whose argument and return value may be null, for `set: ~`
+- `receiveProfile` and `receiveSession`, which get objects of the app, one of which holds the other, for `types` in a hook file
 - `appendSignature`, which changes the `StringBuilder` it gets, for `set` on an object that the method changes
 - `openVault`, which returns `refused` because `isRooted` returns true, for `set` on a return value that the app depends on
 - `trackEvent`, called both directly and through `ThirdPartySdk`, for stack traces and stack trace filters

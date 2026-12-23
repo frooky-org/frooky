@@ -35,7 +35,7 @@ hookCollections:
 
 # Expected events:
 #   receiveIntArray:              argsIn [{type: "int[]", name: arg, originalValue: [1, 2, 3], value: [10, 20, 30]}]
-#                                 (the app calls it twice, the second time with 1..200)
+#                                 (the app calls it twice, the second time with 1..100)
 #   receiveNestedPrimitivesArray: argsIn [{type: "int[][][]", name: arg, originalValue: [[[1, 2, 3], [4, 5, 6]], ...], value: [[[1, 2], [3]]]}]
-#   receiveMap:                   argsIn [{type: java.util.Map, name: arg, value: {type: java.util.HashMap, value: {Host: "example.org"}}}]
-#   receiveBundle:                argsIn [{type: android.os.Bundle, name: arg, value: {token: "abc123", retries: 2}}]
+#   receiveMap:                   argsIn [{type: java.util.Map, name: arg, originalValue: {type: java.util.Collections.SingletonMap, value: {key: {type: java.lang.String, value: value}}}, value: {type: java.util.HashMap, value: {Host: {type: java.lang.String, value: example.org}}}}]
+#   receiveBundle:                argsIn [{type: android.os.Bundle, name: arg, originalValue: {age: {type: java.lang.Integer, value: 42}, ...}, value: {token: {type: java.lang.String, value: abc123}, retries: {type: java.lang.Integer, value: 2}}}]

@@ -17,6 +17,7 @@ How frooky hooks methods of Java and Kotlin classes (`javaClass:` collections) o
   - [Inherited Methods](#inherited-methods)
   - [Danger Zone: Blocked Java Methods](#danger-zone-blocked-java-methods)
 - [Decoders](#decoders)
+  - [Decoding Without Side Effects](#decoding-without-side-effects)
 - [Capture](#capture)
 - [Stack Traces](#stack-traces)
 - [Caching](#caching)
@@ -219,36 +220,46 @@ The method is matched by the exact class name and, for `forName`, by the paramet
 
 ## Decoders
 
+Java hooks share [the way to a decoder](./README.md#decoders) with all other hooks. This section is about what `javaReader` adds:
+
 ```mermaid
 flowchart LR
     value(["parameter or<br/>return value"]) --> type{"declared<br/>type"}
-    type -->|"e.g. int, String,<br/>byte[], int[]"| declared["declared decoder,<br/>fixed per hook"]
-    type -->|"Java object, e.g.<br/>java.lang.Object"| ref["JavaReferenceTypeDecoder"]
-    ref -->|"per value:<br/>runtime class"| runtime["runtime decoder: class,<br/>interface or toString()"]
+    type -->|"e.g. int, String,<br/>byte[], String[]"| fixed["one decoder,<br/>chosen with the hook"]
+    type -->|"any other class<br/>or interface"| runtime["one decoder per class,<br/>chosen with its first object"]
 ```
 
-`JavaDecoderResolver` picks each decoder when the hook is installed, from the value's declared type and its merged decoder settings. By default, without `decoder:`, the declared type decides, i.e. the type of the overload's parameter or return value. A **declared decoder** is fixed from then on. A **runtime decoder** is picked for each value while the hook runs, by the class of the object the app actually passes.
+- **Types of an object** (`typeNames()`): its class and its superclasses, then their interfaces, each before those that it extends, and `java.lang.Object`. The first one with an entry in `types` or in the [registry](./README.md#registries) (`JAVA_REGISTRY`) decides, e.g. `Intent` for a `LabeledIntent`.
+- **The rules for an object without an entry** (`viewOf()`), in this order: an enum by its name, a `Map` by its entries and an `Iterable` by its elements (`CONTENTS` in `javaContents.ts`), an object with a `toString()` of its own by this text, and any other by its fields.
+- **Name of the class:** `RuntimeClassName` ([`jni.ts`](../../frooky/agent/src/android/java/jni.ts)) only looks it up if the object isn't of the class of the last one. Like the text of a `java.lang.String` and the identity hash code of an event, it calls JNI directly, as the Java bridge takes 3 to 10 times as long.
+- **Fields and getters** (`javaMembers.ts`) are read by the IDs that the bridge has of a class. Android hides private fields of its classes from the reflection of an app, but not from these.
+- **References:** JNI references to the values of an object are freed after they are read (`inLocalFrame()`), as a thread can only have a limited number of them.
 
-| Declared type                             |          Decoder           | Output                                                                                                |
-| ----------------------------------------- | :------------------------: | ----------------------------------------------------------------------------------------------------- |
-| A primitive, `void` or `java.lang.String` |   `JavaPrimitiveDecoder`   | The JSON value; a `long` is a decimal string to keep its 64-bit precision                             |
-| A `byte[]` (`[B`)                         |   `JavaByteArrayDecoder`   | Printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes                                   |
-| Any other array, e.g. `[I` (`int[]`)      |     `JavaArrayDecoder`     | The elements, up to `maxItems`                                                                        |
-| Any other class, e.g. `java.lang.Object`  | `JavaReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, see below                                       |
-| An interface, e.g. `java.util.Map`        | `JavaReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, e.g. `JavaMapDecoder` for a `java.util.HashMap` |
+### Decoding Without Side Effects
 
-`JavaReferenceTypeDecoder` picks the decoder based on the runtime class when it decodes a value that isn't `null`, e.g. `java.util.HashMap` for a parameter declared as `java.util.Map`. The choice is cached by the class name. `RuntimeClassName` ([`jni.ts`](../../frooky/agent/src/android/java/jni.ts)) only looks the name up if the object's class isn't that of the hook's last value. Like the text of a `java.lang.String` and the identity hash code of an event, it calls JNI directly, as the Java bridge takes 3 to 10 times as long. On a cache miss, it gets the class with `getClass()` and takes the first of:
+A decoder must not change what the app does: what it reads on its own runs no code of the app and changes no object, see [Decoding Doesn't Change the App](../decoders-java.md#decoding-doesnt-change-the-app). Three parts of the code ensure that:
 
-1. The class decoder of the runtime class or of its nearest superclass with one, e.g. `JavaIntentDecoder` for `android.content.Intent`, or `JavaX509CertificateDecoder` and not `JavaCertificateDecoder` for an X.509 certificate.
-2. The decoder of the most specific interface the class implements, e.g. `JavaMapDecoder` for `java.util.HashMap`. If it implements several unrelated interfaces with a decoder, the order of the registry decides and frooky logs a warning.
-3. `toString()`, with `JavaStringDecoder`.
+- **`runsAppCode()`** (`javaAppCode.ts`) says whether a method can run code of the app. A class is one of the app if its class loader isn't the one of Android or of the WebView; Kotlin's standard library counts as known. An object of a class of the app that extends one of Android is only read by its methods if the app overrides none of them. A decoder that would run code of the app is left out, unless the hook file names it.
+- **`hasOwnText()`** (`javaAppCode.ts`) says whether the rules may call `toString()`: a class of Android has one of its own, and none of its fields can hold any object, i.e. has the type `Object`, `Bundle`, `Parcelable` or `Serializable`. `Message.toString()` calls the `toString()` of its `obj`, which can be an object of the app.
+- **The entries of `JAVA_REGISTRY`** name fields where a getter does more than to return a value:
 
-Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter, on the app's thread. These run without frooky's hooks (see [Capture an Event](./README.md#capture-an-event)). See [Decoders for Java Hooks](../decoders-java.md) for the class and interface decoders.
+| Object                                        | What is read                                | Why not the obvious way                                                                                                                                          |
+| --------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cipher`, `Mac`                               | The fields `provider`, `opmode`, ...        | `getProvider()` and `getIV()` choose a provider before `init()` does, by the key. It could then reject the key of the app.                                       |
+| `Intent`                                      | The field `mExtras`                         | `getExtras()` marks the `Bundle` of the app as copied.                                                                                                           |
+| A received `Bundle`                           | A copy, without the class loader of the app | The first read unpacks it with the class loader that it has at that time. The app could no longer set another one, and unpacking runs code of the classes in it. |
+| `SQLiteCursor`                                | The rows in its window                      | `getCount()` and `moveToNext()` run the query.                                                                                                                   |
+| `ByteBuffer`                                  | The bytes of a duplicate                    | `get()` moves the position.                                                                                                                                      |
+| `WeakReference`                               | `get()`                                     | The field `referent` belongs to the garbage collector. A thread that reads it at the wrong time can end the app; `get()` waits.                                  |
+| `JSONObject`                                  | Its map                                     | `toString()` calls that of the objects that the app has put into it.                                                                                             |
+| `BluetoothDevice`, `Display`, `Configuration` | Their fields                                | `toString()` asks the Bluetooth or the display service, or sets a field (`mLocaleList`).                                                                         |
+
+These methods run without frooky's hooks (see [Capture an Event](./README.md#capture-an-event)).
 
 **Sources:**
 
-- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/java/decoders/javaDecoderResolver.ts)
-- [`javaReferenceTypeDecoder.ts`](../../frooky/agent/src/android/java/decoders/javaReferenceTypeDecoder.ts)
+- [`javaReader.ts`](../../frooky/agent/src/android/java/decoders/javaReader.ts), [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/javaMembers.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/javaAppCode.ts)
+- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/javaRegistry.ts), [`javaContents.ts`](../../frooky/agent/src/android/java/decoders/javaContents.ts)
 - [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`prepareHook()`)
 
 ## Capture
@@ -285,26 +296,26 @@ See [Java vs. Native Stack Traces](../filters-and-stack-traces.md#stack-traces) 
 **Sources:**
 
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts)
-- [`unsafeContext.ts`](../../frooky/agent/src/gum/unsafeContext.ts) (`detectUnsafeContext()`)
+- [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (`detectUnsafeContext()`)
 
 ## Caching
 
 Besides the [shared caches](./README.md#caching):
 
-| What                                                        | Cached per                           | Where                                   |
-| ----------------------------------------------------------- | ------------------------------------ | --------------------------------------- |
-| Class lookup                                                | class, for all hooks that name it    | `JavaHookManager`                       |
-| Class loaders already searched                              | class loader                         | `JavaClassResolver`                     |
-| The hooks of an overload, its observers and barriers        | overload (`ArtMethod` handle)        | `JavaHookManager` (`HookedOverload`)    |
-| `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `JavaHookManager.prepareFactory()`      |
-| Runtime decoder of a Java object                            | runtime class                        | `JavaReferenceTypeDecoder`              |
-| Name of the class of a decoder's last object                | decoder, with a JNI reference to it  | `RuntimeClassName`                      |
-| `java.lang.Class` of each interface in the decoder registry | interface                            | `JavaReferenceTypeDecoder`              |
-| Decoders of elements, keys and values                       | runtime class, within one collection | `JavaIterableDecoder`, `JavaMapDecoder` |
-| Getters a `JavaGetterDecoder` calls                         | class and getter prefixes            | `decodeGetterValues()`                  |
-| Class wrappers and boxed primitive types of `Bundle` values | class                                | `JavaBundleDecoder`                     |
-| Methods of `Throwable`, `Log` and `StackTraceElement`       | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`           |
-| Frames whose text has no file or no line                    | text of the frame, up to 10,000      | `formatJavaFrames()`                    |
-| Names of methods, and whether a `callerFilter` matches them | `ArtMethod`, about 10,000            | `hasMatchingCaller()`                   |
+| What                                                        | Cached per                           | Where                                |
+| ----------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
+| Class lookup                                                | class, for all hooks that name it    | `JavaHookManager`                    |
+| Class loaders already searched                              | class loader                         | `JavaClassResolver`                  |
+| The hooks of an overload, its observers and barriers        | overload (`ArtMethod` handle)        | `JavaHookManager` (`HookedOverload`) |
+| `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `JavaHookManager.prepareFactory()`   |
+| Decoder of a Java object                                    | class, per parameter or return value | `DecoderLookup.decoderOf()`          |
+| Name of the class of a decoder's last object                | decoder, with a JNI reference to it  | `RuntimeClassName`                   |
+| Superclasses, interfaces, fields and getters of a class     | class                                | `javaAppCode.ts`, `javaMembers.ts`   |
+| Whether the methods of a class can run code of the app      | class                                | `runsAppCode()`, `hasOwnText()`      |
+| Class wrappers of the bridge                                | class                                | `useJavaClass()`                     |
+| Constants of a class for `constant` and `bitmask`           | class, pattern and type              | `classConstants()`                   |
+| Methods of `Throwable`, `Log` and `StackTraceElement`       | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`        |
+| Frames whose text has no file or no line                    | text of the frame, up to 10,000      | `formatJavaFrames()`                 |
+| Names of methods, and whether a `callerFilter` matches them | `ArtMethod`, about 10,000            | `hasMatchingCaller()`                |
 
 **Source:** the files in the `Where` column

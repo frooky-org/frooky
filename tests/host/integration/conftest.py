@@ -94,7 +94,8 @@ def _adb(*args):
     serial = ["-s", ANDROID_SERIAL] if ANDROID_SERIAL else []
     for attempt in (1, 2, 3):
         try:
-            proc = subprocess.run(["adb", *serial, *args], capture_output=True, text=True, timeout=10, check=False)
+            # The log of a crash can have bytes that are no text.
+            proc = subprocess.run(["adb", *serial, *args], capture_output=True, text=True, errors="replace", timeout=10, check=False)
             # Retry when a forwarded ADB_SERVER_SOCKET resets or fails to reach the host adb server.
             if proc.returncode != 0 and proc.stderr and attempt < 3:
                 time.sleep(0.2)

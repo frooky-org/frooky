@@ -22,7 +22,7 @@ HEADER = """\
 // SDK: {sdk}
 {hash_line}
 
-import type {{ SystemConstants }} from "../../shared/decoders/constantNames";
+import type {{ SystemConstants }} from "../../../shared/decoders/constantNames";
 
 """
 PLATFORM_KEYS = ("constants", "enumMask", "enumConstants")

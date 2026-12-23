@@ -1,7 +1,10 @@
 import ObjC from "frida-objc-bridge";
-import { canCompileCModule, itWithCModule } from "../../shared/testSupport";
 import type { ObjcMethodRef, SubclassIndex } from "./objcSubclasses";
 import { buildSubclassIndex, subclassesOverriding } from "./objcSubclasses";
+import { cModuleUnavailableReason } from "../../shared/gum/cModule";
+
+const canCompileCModule = cModuleUnavailableReason() === undefined;
+const itWithCModule = canCompileCModule ? it : it.skip;
 
 function classCount(): number {
   return ObjC.api.objc_getClassList(NULL, 0);

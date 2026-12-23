@@ -210,7 +210,7 @@ How the time grows with the size, for texts and for lists. The largest values he
 
 #### Nested Values
 
-Lists in lists. With 10 elements per level, 1 / 2 / 3 levels hold 10 / 100 / 1,000 short texts. With 1 element per level, the lists go down to the default `maxDepth` of 10. Native decoders don't nest:
+Lists in lists. With 10 elements per level, 1 / 2 / 3 levels hold 10 / 100 / 1,000 short texts. With 1 element per level, the lists go down to the default `maxDepth` of 10. C has no lists of lists:
 
 | Nested lists                                                    | API 35 x86_64 (µs) | API 36 x86_64 (µs) |  API 35 ARM64 (µs) |  API 36 ARM64 (µs) |     iPhone (µs) | iOS Simulator (µs) |
 | --------------------------------------------------------------- | -----------------: | -----------------: | -----------------: | -----------------: | --------------: | -----------------: |

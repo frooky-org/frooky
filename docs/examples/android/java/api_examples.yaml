@@ -18,6 +18,12 @@ settings:
   maxLength: 500
   maxDepth: 4
 
+# How every value of a class is shown, wherever it is: an Intent only by these fields, which keeps the events short.
+# Docs: https://developer.android.com/reference/android/content/Intent
+types:
+  android.content.Intent:
+    decoder: { fields: [[mAction, action], [mData, data], [mComponent, component], [mExtras, extras]] }
+
 hookCollections:
   # ---- Hook declarations ----
 
@@ -208,14 +214,14 @@ hookCollections:
           - [java.lang.String, keystoreAlias]
           - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
 
-  # `decoder: getters`: the parts of a parsed Uri by its getters.
+  # `decoder: getters` with some of the getters: the parts of a parsed Uri.
   # Docs: https://developer.android.com/reference/android/net/Uri#parse(java.lang.String)
   - javaClass: android.net.Uri
     hooks:
       - method: parse
         params:
           - [java.lang.String, uriString]
-        returns: { decoder: getters }
+        returns: { decoder: { getters: [getScheme, getHost, getPath, getQuery] } }
 
   # `maxDepth` and `maxItems` limit nested and long values: the extras of the Intent a broadcast is sent with.
   # Docs: https://developer.android.com/reference/android/content/ContextWrapper#sendBroadcast(android.content.Intent)

@@ -81,9 +81,26 @@ def test_resolve_enums_names_the_params_and_the_return_value_of_native_hooks() -
     assert resolved["returns"][1]["decoder"]["constant"]["kCFCompareLessThan"] == -1
 
 
-def test_resolve_enums_leaves_a_type_that_the_hook_file_defines_itself() -> None:
-    config = {"types": {"LAPolicy": "int"}, **config_of({"module": "libapp.so"}, {"symbol": "f", "params": [["LAPolicy", "policy"]], "returns": "LAPolicy"})}
-    assert resolve_enums(copy.deepcopy(config)) == config
+def test_resolve_enums_leaves_a_type_that_the_hook_file_says_something_about() -> None:
+    policy = [["LAPolicy", "policy"]]
+    for types in ({"LAPolicy": "int"}, {"LAPolicy": {"decoder": "hex"}}):
+        for config in (
+            config_of({"module": "libapp.so"}, {"symbol": "f", "params": policy, "returns": "LAPolicy"}),
+            config_of({"objcClass": "LAContext"}, {"method": "-canEvaluatePolicy:", "params": policy}),
+            config_of({"swiftClass": "A"}, {"method": "f", "params": policy}),
+        ):
+            assert resolve_enums({"types": types, **copy.deepcopy(config)}) == {"types": types, **config}
+
+
+def test_resolve_enums_finds_an_entry_for_the_type_in_another_spelling() -> None:
+    types = {"LAPolicy": {"decoder": "hex"}, "NSURLRequestCachePolicy": {"decoder": "hex"}}
+    config = config_of({"swiftClass": "A"}, {"method": "f", "params": [["LAPolicy?", "policy"], "URLRequest.CachePolicy"]})
+    assert resolve_enums({"types": types, **copy.deepcopy(config)}) == {"types": types, **config}
+
+
+def test_resolve_enums_keeps_the_constants_of_a_java_class_in_types() -> None:
+    types = {"com.example.Config": {"decoder": {"fields": [["mode", {"decoder": "constant"}]]}}, "java.lang.Integer": {"decoder": "bitmask"}}
+    assert resolve_enums({"types": copy.deepcopy(types), **copy.deepcopy(JAVA)}) == {"types": types, **JAVA}
 
 
 def test_resolve_enums_replaces_an_enum_by_its_constants_in_every_form() -> None:
@@ -105,6 +122,8 @@ def test_resolve_enums_replaces_an_enum_by_its_constants_in_every_form() -> None
 
 STRUCTS: dict[str, Any] = {
     "types": {
+        "Policy": ["NSInteger", {"decoder": {"constant": {"enum": "LAPolicy"}}}],
+        "struct reply": {"fields": [["NSInteger", "policy"]], "decoder": {"fields": ["policy", ["policy", "name", {"decoder": {"constant": {"enum": "LAPolicy"}}}]]}},
         "struct request": {"fields": [["NSInteger", "policy", {"decoder": {"constant": {"enum": "LAPolicy"}}}], {"type": "NSUInteger", "name": "options", "settings": {"decoder": {"bitmask": {"enum": "NSDataWritingOptions"}}}}, ["int", "plain"]]},
         "Id": "int",
     },
@@ -117,6 +136,12 @@ def test_resolve_enums_replaces_an_enum_in_the_fields_of_a_struct() -> None:
     assert fields[0][2]["decoder"]["constant"][BIOMETRICS] == 1
     assert fields[1]["settings"]["decoder"]["bitmask"]["NSDataWritingAtomic"] == 1
     assert fields[2] == ["int", "plain"]
+
+
+def test_resolve_enums_replaces_an_enum_in_the_settings_of_a_type_and_of_a_shown_field() -> None:
+    types = resolve_enums(copy.deepcopy(STRUCTS))["types"]
+    assert types["Policy"][1]["decoder"]["constant"][BIOMETRICS] == 1
+    assert types["struct reply"]["decoder"]["fields"][1][2]["decoder"]["constant"][BIOMETRICS] == 1
 
 
 def test_an_unknown_enum_in_a_field_of_a_struct_is_rejected() -> None:
@@ -152,7 +177,9 @@ def test_a_hook_file_with_an_unknown_enum_is_rejected(tmp_path: Path, param: str
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
 def test_the_build_of_a_standalone_agent_replaces_enums_like_the_host() -> None:
-    configs = [NATIVE, {**NATIVE, "types": {"LAPolicy": "int"}}, STRUCTS, OBJC, SWIFT, JAVA, *(parse_hook_config(path) for path in IOS_EXAMPLES)]
+    own = {"types": {"LAPolicy": "int"}}
+    spelled = {"types": {"LAPolicy": {"decoder": "hex"}, "NSURLRequestCachePolicy": {"decoder": "hex"}, "java.lang.Integer": {"decoder": "constant"}}}
+    configs = [NATIVE, {**NATIVE, **own}, {**SWIFT, **spelled}, {**JAVA, **spelled}, STRUCTS, OBJC, {**OBJC, **own}, SWIFT, {**SWIFT, **own}, JAVA, *(parse_hook_config(path) for path in IOS_EXAMPLES)]
     script = f"""
         import {{ resolveEnums }} from {json.dumps((REPOSITORY / "frooky" / "agent" / "sdkEnums.js").as_uri())};
         let input = "";

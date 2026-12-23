@@ -3,16 +3,21 @@ import type {
   ArgFilter,
   BaseDecoderSettings,
   ConstantValues,
-  DecoderName,
-  DecoderOptions,
+  DecoderChoice,
   DecoderSettings,
-  DecodingLimits,
   FrookySettings,
   HookSettings,
   JavaConstantFields,
+  JavaDecoderName,
+  MemberLabel,
+  MemberName,
+  NativeDecoderName,
+  ObjcDecoderName,
   SdkEnum,
   SetValue,
   Slice,
+  SwiftDecoderName,
+  WithoutBareConstants,
 } from "../frookySettings";
 
 /**
@@ -57,29 +62,156 @@ export type JavaConstants = ConstantValues | JavaConstantFields;
 export type EnumConstants = ConstantValues | SdkEnum;
 
 /**
- * A decoder: its name, or `constant` or `bitmask` with its constants.
+ * How a value is decoded: its decoder and its limits. Every field is optional; missing limits are inherited.
  *
  * @public
  */
-export type InputDecoder<TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants | EnumConstants> =
-  TDecoder | InputConstantDecoder<TConstants> | InputBitmaskDecoder<TConstants>;
+export interface InputDecoding<TDecoder> extends Partial<BaseDecoderSettings> {
+  /**
+   * The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or
+   * `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md.
+   */
+  decoder?: TDecoder;
+}
+
+/**
+ * How the values of a Java class, a field or a getter are decoded.
+ *
+ * @public
+ */
+export interface InputJavaDecoding extends InputDecoding<InputJavaDecoder> {}
+
+/**
+ * How the values of a C type or a field of a C struct are decoded.
+ *
+ * @public
+ */
+export interface InputNativeDecoding extends InputDecoding<InputNativeDecoder> {}
+
+/**
+ * How the values of a Swift type or a field of one are decoded.
+ *
+ * @public
+ */
+export interface InputSwiftDecoding extends InputDecoding<InputSwiftDecoder> {}
+
+/**
+ * A field or a getter to show: its name, another name for it in the event, and settings if it needs them, e.g. `token`,
+ * `[isAdmin, admin]`, `[getIV, { decoder: hex }]` or `[getIV, iv, { decoder: hex }]`.
+ *
+ * @public
+ */
+export type InputJavaMember = MemberName | [MemberName, MemberLabel] | [MemberName, InputJavaDecoding] | [MemberName, MemberLabel, InputJavaDecoding];
+
+/**
+ * A field of a C struct to show: its name, another name for it in the event, and settings if it needs them, e.g. `fd`,
+ * `[len, length]` or `[data, { decoder: hex }]`.
+ *
+ * @public
+ */
+export type InputStructMember =
+  MemberName | [MemberName, MemberLabel] | [MemberName, InputNativeDecoding] | [MemberName, MemberLabel, InputNativeDecoding];
+
+/**
+ * A field of a struct or a class of Swift to show: its name, another name for it in the event, and settings if it needs
+ * them, e.g. `token`, `[isAdmin, admin]` or `[token, { decoder: hex }]`.
+ *
+ * @public
+ */
+export type InputSwiftMember =
+  MemberName | [MemberName, MemberLabel] | [MemberName, InputSwiftDecoding] | [MemberName, MemberLabel, InputSwiftDecoding];
+
+/**
+ * Java hooks: the decoders `fields` and `getters` with the fields and the getters to show. Both can be combined.
+ *
+ * @minProperties 1
+ * @public
+ */
+export interface InputJavaMembersDecoder {
+  /**
+   * Shows these fields of the object, also private ones, e.g. `[token, [mUserId, userId]]`. Reading a field runs no code.
+   *
+   * @minItems 1
+   */
+  fields?: InputJavaMember[];
+
+  /**
+   * Shows what these methods of the object return, e.g. `[getName, "is*"]`: methods without parameters, which frooky
+   * calls. A pattern only selects public methods whose name starts with `get`, `is` or `has`.
+   *
+   * @minItems 1
+   */
+  getters?: InputJavaMember[];
+}
+
+/**
+ * Native and Objective-C hooks: the decoder `fields` with the fields of a struct to show.
+ *
+ * @public
+ */
+export interface InputStructFieldsDecoder {
+  /**
+   * Shows these fields of the struct, e.g. `[fd, [len, length]]`.
+   *
+   * @minItems 1
+   */
+  fields: InputStructMember[];
+}
+
+/**
+ * Swift hooks: the decoder `fields` with the fields of a struct or a class instance to show.
+ *
+ * @public
+ */
+export interface InputSwiftFieldsDecoder {
+  /**
+   * Shows these fields, also private ones, e.g. `[token, [isAdmin, admin]]`. Reading a field runs no code.
+   *
+   * @minItems 1
+   */
+  fields: InputSwiftMember[];
+}
+
+/**
+ * A decoder of a Java hook: its name, or its name with options, e.g. `{ constant: { class: javax.crypto.Cipher } }` or
+ * `{ fields: [token] }`.
+ *
+ * @public
+ */
+export type InputJavaDecoder = JavaDecoderName | InputConstantDecoder<JavaConstants> | InputBitmaskDecoder<JavaConstants> | InputJavaMembersDecoder;
+
+/**
+ * A decoder of a native hook: its name, or its name with options, e.g. `{ constant: { AF_INET: 2 } }` or
+ * `{ fields: [fd] }`.
+ *
+ * @public
+ */
+export type InputNativeDecoder =
+  WithoutBareConstants<NativeDecoderName> | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputStructFieldsDecoder;
+
+/**
+ * A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`, or
+ * `{ fields: [st_size] }` for a pointer to a struct.
+ *
+ * @public
+ */
+export type InputObjcDecoder<TDecoder extends ObjcDecoderName = ObjcDecoderName> =
+  TDecoder | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputStructFieldsDecoder;
+
+/**
+ * A decoder of a Swift hook: its name, or its name with options, e.g. `{ constant: { open: 1 } }` or `{ fields: [token] }`.
+ *
+ * @public
+ */
+export type InputSwiftDecoder<TDecoder extends SwiftDecoderName = SwiftDecoderName> =
+  TDecoder | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputSwiftFieldsDecoder;
 
 /**
  * What the settings of a parameter and of a return value have in common.
  *
  * @public
  */
-export interface InputValueSettings<
-  TDecoder extends DecoderName = DecoderName,
-  TConstants = JavaConstants | EnumConstants,
-> extends Partial<DecodingLimits> {
-  /**
-   * The decoder to use instead of the one chosen from the type, e.g. `hex`, or
-   * `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see
-   * docs/decoders.md.
-   */
-  decoder?: InputDecoder<TDecoder, TConstants>;
-
+export interface InputValueSettings<TDecoder> extends InputDecoding<TDecoder> {
   /**
    * The value the app gets instead of this one, e.g. `false`, `0`, `"text"` or `{ hex: "00ff" }`. The call still
    * runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A
@@ -95,10 +227,7 @@ export interface InputValueSettings<
  *
  * @public
  */
-export interface InputReturnSettings<
-  TDecoder extends DecoderName = DecoderName,
-  TConstants = JavaConstants | EnumConstants,
-> extends InputValueSettings<TDecoder, TConstants> {
+export interface InputReturnSettings<TDecoder> extends InputValueSettings<TDecoder> {
   /**
    * Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`,
    * `{ startsWith: /data/ }`, `{ contains: token }` or `{ matches: "^TLSv1" }`, or the opposite with
@@ -114,18 +243,14 @@ export interface InputReturnSettings<
  *
  * @public
  */
-export type InputMethodReturn<TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants | EnumConstants> =
-  InputReturnSettings<TDecoder, TConstants> | { settings: InputReturnSettings<TDecoder, TConstants> };
+export type InputMethodReturn<TDecoder> = InputReturnSettings<TDecoder> | { settings: InputReturnSettings<TDecoder> };
 
 /**
  * How a parameter is decoded. Every field is optional; missing limits are inherited.
  *
  * @public
  */
-export interface InputParamSettings<
-  TDecoder extends DecoderName = DecoderName,
-  TConstants = JavaConstants | EnumConstants,
-> extends InputValueSettings<TDecoder, TConstants> {
+export interface InputParamSettings<TDecoder> extends InputValueSettings<TDecoder> {
   /** When the parameter is decoded. Default: `"in"`. */
   direction?: Direction;
 
@@ -159,28 +284,24 @@ export function mergeSettings(inherited: FrookySettings, settings: InputSettings
   };
 }
 
-// A map can have constants of the names `class`, `fields` and `enum`, whose values are numbers.
-function isConstantValues(constants: JavaConstants | EnumConstants): constants is ConstantValues {
-  return Object.values(constants).every((value) => typeof value === "number");
-}
+const LIMITS: readonly (keyof BaseDecoderSettings)[] = ["maxDepth", "maxItems", "maxLength", "byteFormat"];
 
-function decoderOptionsOf(constants: JavaConstants | EnumConstants): DecoderOptions {
-  if (isConstantValues(constants)) return { constants };
-  if ("enum" in constants) throw new Error(`the host didn't replace the enum '${constants.enum}' by its constants`);
-  return constants;
-}
-
-function normalizeDecoder(decoder: InputDecoder): Pick<DecoderSettings, "decoder" | "decoderOptions"> {
-  if (typeof decoder === "string") return { decoder };
-  const [name, constants] = "constant" in decoder ? (["constant", decoder.constant] as const) : (["bitmask", decoder.bitmask] as const);
-  return { decoder: name, decoderOptions: decoderOptionsOf(constants) };
+// The host replaces `{ enum: LAPolicy }` by its constants. In a map of constants, `enum` can be the name of one.
+export function assertNoSdkEnum(settings: unknown): void {
+  if (typeof settings !== "object" || settings === null) return;
+  if ("enum" in settings && typeof settings.enum === "string") {
+    throw new Error(`the host didn't replace the enum '${settings.enum}' by its constants`);
+  }
+  Object.values(settings).forEach(assertNoSdkEnum);
 }
 
 export function normalizeValueSettings(
-  { decoder, ...settings }: Omit<InputParamSettings, "direction"> | InputReturnSettings,
+  settings: Omit<InputParamSettings<DecoderChoice>, "direction"> | InputReturnSettings<DecoderChoice>,
   decoderSettings: BaseDecoderSettings,
 ): DecoderSettings {
-  return { ...decoderSettings, ...settings, ...(decoder !== undefined && normalizeDecoder(decoder)) };
+  assertNoSdkEnum(settings.decoder);
+  const ownLimits = Object.fromEntries(LIMITS.flatMap((key) => (settings[key] === undefined ? [] : [[key, settings[key]]])));
+  return { ...decoderSettings, ...settings, ...(Object.keys(ownLimits).length > 0 && { ownLimits }) };
 }
 
 // A hook written as its name or as `[name, settings]`, in its detailed form.

@@ -1,22 +1,112 @@
 import {
+  asSwiftObject,
+  ClassInstance,
   enumerateFields,
   enumerateInstanceFields,
   enumerateTupleElements,
   enumTag,
+  existentialRepresentation,
   fieldTypeIn,
   Metadata,
   MetadataKind,
+  projectBox,
   projectEnumData,
+  projectErrorExistential,
+  projectOpaqueExistential,
+  readEnumCase,
   readString,
   readValue,
   typeName,
+  ValueInstance,
 } from "frida-swift-bridge/abi";
 import { addEntry } from "../../../shared/utils";
+import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/importedCTypes";
+import { classInfo } from "../../objc/decoders/objcClassInfo";
 import { typeBridgesToObjc } from "./swiftBridging";
+import { nameOfType } from "./swiftMetadata";
 
 // Reads a Swift value from its address, either as `readValue()` of the bridge does or as one of the classes below, which
 // keep no reference to the address.
 export type MemoryReader = (address: NativePointer) => unknown;
+
+// The value in an `Any` or a protocol, with the type that it has there.
+export class AnyValue {
+  constructor(
+    readonly type: string,
+    readonly value: unknown,
+  ) {}
+}
+
+// A value as plainReaderOf() reads it, or else as an object of the bridge, which needs the memory at the address. `parent`
+// keeps that alive.
+export function valueAt(metadata: Metadata, address: NativePointer, parent: ValueInstance | null = null): unknown {
+  const read = plainReaderOf(metadata);
+  return read ? read(address) : borrowedValueAt(metadata, address, parent);
+}
+
+function borrowedValueAt(metadata: Metadata, address: NativePointer, parent: ValueInstance | null = null): unknown {
+  switch (metadata.kind) {
+    case MetadataKind.Struct:
+    case MetadataKind.Enum:
+      return asSwiftObject(ValueInstance.borrow(metadata, address, parent));
+    case MetadataKind.Optional:
+      return valueInOptionalAt(metadata, address, parent);
+    case MetadataKind.Tuple: {
+      const tuple = ValueInstance.borrow(metadata, address, parent);
+      return [...enumerateTupleElements(metadata)].map(({ type, offset }) => valueAt(type, address.add(offset), tuple));
+    }
+    case MetadataKind.Class: {
+      const object = address.readPointer();
+      return object.isNull() ? null : asSwiftObject(new ClassInstance(object));
+    }
+    case MetadataKind.ObjCClassWrapper: {
+      const object = address.readPointer();
+      return object.isNull() ? null : object;
+    }
+    case MetadataKind.Existential: {
+      const representation = existentialRepresentation(metadata);
+      if (representation === "class") return address.readPointer();
+      const { type, value } = representation === "error" ? errorAt(address) : projectOpaqueExistential(address);
+      return new AnyValue(nameOfType(type), valueAt(type, value, ValueInstance.borrow(metadata, address, parent)));
+    }
+    default:
+      return readValue(metadata, address);
+  }
+}
+
+function errorAt(address: NativePointer): { type: Metadata; value: NativePointer } {
+  const { type, value } = projectErrorExistential(address);
+  // An NSError isn't in a box, and the bridge then gives an address in memory that it has freed.
+  const isBoxed = classInfo(address.readPointer())?.className === "__SwiftNativeNSError";
+  return { type, value: isBoxed ? value : address };
+}
+
+export function valueInOptionalAt(metadata: Metadata, address: NativePointer, parent: ValueInstance | null = null): unknown {
+  const { payloadType, isIndirect } = readEnumCase(metadata, address);
+  if (payloadType === null) return null;
+  return isIndirect ? valueInBoxAt(metadata, address, payloadType) : valueAt(payloadType, address, parent);
+}
+
+function valueInBoxAt(metadata: Metadata, address: NativePointer, payloadType: Metadata): unknown {
+  const copy = payloadAt(metadata, address);
+  return valueAt(payloadType, projectBox(copy.readPointer()));
+}
+
+// Of an enum value. The tag can be in spare bits of the payload, which this clears in a copy.
+function payloadAt(metadata: Metadata, address: NativePointer): NativePointer {
+  const copy = Memory.alloc(Math.max(metadata.typeLayout.stride, Process.pointerSize));
+  Memory.copy(copy, address, metadata.typeLayout.size);
+  projectEnumData(metadata, copy);
+  return copy;
+}
+
+// The case of an enum value that plainReaderOf() doesn't read, and its payload.
+export function enumCaseAt(metadata: Metadata, address: NativePointer): { name: string; payload?: { type: string; value: unknown } } {
+  const { name, payloadType, isIndirect } = readEnumCase(metadata, address);
+  if (payloadType === null) return { name };
+  const value = isIndirect ? valueInBoxAt(metadata, address, payloadType) : valueAt(payloadType, payloadAt(metadata, address));
+  return { name, payload: { type: nameOfType(payloadType), value } };
+}
 
 const DATA_REPRESENTATION = { inline: 0, slice: 1, large: 2 };
 const INLINE_DATA_CAPACITY = 14;
@@ -152,11 +242,12 @@ export class SwiftHashTable {
   }
 }
 
-const typeArgument = (metadata: Metadata, index: number) => new Metadata(metadata.genericArguments.add(index * Process.pointerSize).readPointer());
+export const typeArgument = (metadata: Metadata, index: number) =>
+  new Metadata(metadata.genericArguments.add(index * Process.pointerSize).readPointer());
 
 function elementLayoutOf(element: Metadata): ElementLayout {
   const { stride, alignment } = element.typeLayout;
-  return { type: typeName(element), alignment, stride, read: plainReaderOf(element) ?? ((address) => readValue(element, address)) };
+  return { type: nameOfType(element), alignment, stride, read: plainReaderOf(element) ?? ((address) => borrowedValueAt(element, address)) };
 }
 
 const PLAIN_READERS: Record<string, MemoryReader> = {
@@ -178,6 +269,9 @@ const PLAIN_READERS: Record<string, MemoryReader> = {
   "Foundation.Date": (p) => p.readDouble(),
   "Foundation.Data": (p) => new SwiftData(p),
 };
+
+// Those that JavaScript has a type of its own for.
+const READ_BY_BRIDGE = new Set(["Swift.Int128", "Swift.UInt128", "Swift.OpaquePointer", "Swift.UnsafeRawPointer", "Swift.UnsafeMutableRawPointer"]);
 
 // The values that take the place of `nil` in a type with bit patterns to spare; the others have a byte behind them.
 const isNullPointer = (p: NativePointer) => p.readPointer().isNull();
@@ -206,6 +300,8 @@ export function plainReaderOf(metadata: Metadata): MemoryReader | undefined {
 }
 
 function createPlainReader(metadata: Metadata): MemoryReader | undefined {
+  const cKind = importedCKindOf(typeName(metadata));
+  if (cKind) return (address) => decodeImportedCMemory(cKind, address);
   switch (metadata.kind) {
     case MetadataKind.Optional:
       return optionalReaderOf(typeArgument(metadata, 0));
@@ -229,6 +325,7 @@ function createPlainReader(metadata: Metadata): MemoryReader | undefined {
 function structReaderOf(metadata: Metadata): MemoryReader | undefined {
   const name = metadata.description.fullTypeName ?? "";
   if (PLAIN_READERS[name]) return PLAIN_READERS[name];
+  if (READ_BY_BRIDGE.has(name)) return (address) => readValue(metadata, address);
   if (ARRAY_TYPES.has(name)) {
     const element = elementLayoutOf(typeArgument(metadata, 0));
     return (address) => new SwiftArray(address, element);

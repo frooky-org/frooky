@@ -1,60 +1,114 @@
 import ObjC from "frida-objc-bridge";
-import { resolveType } from "frida-swift-bridge/abi";
+import type { SwiftValue } from "frida-swift-bridge";
+import Swift from "frida-swift-bridge";
+import type { Metadata } from "frida-swift-bridge/abi";
+import { asSwiftObject, ClassInstance, metadataFor, metadataOf, MetadataKind, ValueInstance } from "frida-swift-bridge/abi";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
+import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
+import type { DecoderChoice } from "../../../shared/frookySettings";
+import type { InputParamSettings } from "../../../shared/inputParsing/inputSettings";
+import { normalizeValueSettings } from "../../../shared/inputParsing/inputSettings";
+import type { InputTypes } from "../../../shared/inputParsing/inputTypes";
+import { readTypes } from "../../../shared/inputParsing/inputTypes";
+import { logger } from "../../../shared/logger";
 import { addressHashCode } from "../../../shared/utils";
-import { supportsCustomDecoderType } from "./swiftDecoderResolver";
-import { decode, decoderFor, optionalMetadata, tupleMetadata } from "./swiftDecoderTestSupport";
+import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/importedCTypes";
+import { findTypeMethods } from "../swiftMethodSymbols";
+import { instanceFromJSNoJit } from "./swiftBridging";
+import { SwiftDecoderResolver } from "./swiftDecoderResolver";
+import { valueAt } from "./swiftMemoryReaders";
+import { baseTypeOf } from "./swiftValueTypes";
 
-// The values are real Swift values, handed to the decoder as a hook gets them (swiftDecoderTestSupport.ts).
+type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?: InputTypes };
+
+function decoderFor(type: string, { name, types, ...settings }: TestSettings = {}) {
+  const settingsByType = types && readTypes(types).settings;
+  return SwiftDecoderResolver.resolveDecoder({
+    type,
+    name,
+    settingsByType,
+    settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS),
+  });
+}
+
+function swiftMetadata(typeName: string): Metadata {
+  const type = Swift.type(typeName);
+  if (type === null) throw new Error(`no Swift type ${typeName}`);
+  return metadataOf(type);
+}
+
+const optionalMetadata = (wrapped: string): Metadata => metadataFor("Swift.Optional", [swiftMetadata(wrapped)])!;
+
+// Decodes a value that JavaScript writes. `metadata` is its type where `type` isn't the full name of one, e.g. for `Int?`.
+function decode(type: string, value: SwiftValue, settings?: TestSettings, metadata: string | Metadata = type): unknown {
+  const valueType = typeof metadata === "string" ? swiftMetadata(metadata) : metadata;
+  const instance = instanceFromJSNoJit(valueType, value);
+  try {
+    return decoderFor(type, settings).decode(valueAt(valueType, instance.handle)).value;
+  } finally {
+    instance.dispose();
+  }
+}
+
+// As a hook reads a value of an imported C type.
+const decodeImported = (type: string, address: NativePointer, settings?: TestSettings): unknown =>
+  decoderFor(type, settings).decode(decodeImportedCMemory(importedCKindOf(baseTypeOf(type))!, address)).value;
+
+// Functions of MastgTest in the target app, for values that JavaScript can't write.
+const APP_VALUES = {
+  textData: "Foundation.Data",
+  binaryData: "Foundation.Data",
+  base64Data: "Foundation.Data",
+  url: "Foundation.URL",
+  dictionary: "Swift.Dictionary<Swift.String, Swift.Int>",
+  box: "MASTestApp.MastgBox",
+};
+
+function decodeAppValue(name: keyof typeof APP_VALUES, settings?: TestSettings, type: string = APP_VALUES[name]): DecodedValue {
+  const metadata = swiftMetadata(APP_VALUES[name]);
+  // A debug build has its code in MASTestApp.debug.dylib.
+  const methods = Process.enumerateModules()
+    .filter((module) => module.name.startsWith("MASTestApp"))
+    .flatMap((module) => findTypeMethods(module, "MASTestApp.MastgTest"));
+  const { address } = methods.find((method) => method.name.startsWith(`MASTestApp.MastgTest.${name}(`))!;
+  // Swift returns these in x0 and x1, but a URL in memory at x8, as its layout isn't fixed. So does C for a struct of 4 words.
+  const words = new NativeFunction(address, Array(name === "url" ? 4 : 2).fill("uint64") as any, [])() as unknown as UInt64[];
+  const storage = Memory.alloc(words.length * 8);
+  words.forEach((word, i) => storage.add(i * 8).writeU64(word));
+  if (metadata.kind === MetadataKind.Class) return decoderFor(type, settings).decode(asSwiftObject(new ClassInstance(storage.readPointer())));
+  const instance = ValueInstance.adopt(metadata, storage);
+  try {
+    return decoderFor(type, settings).decode(asSwiftObject(instance));
+  } finally {
+    instance.dispose();
+  }
+}
+
+const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
+
+const cgFloatType = () => ["CoreGraphics.CGFloat", "CoreFoundation.CGFloat", "Foundation.CGFloat"].find((name) => Swift.type(name) !== null)!;
+
+const URL_TEXT = "https://mas.owasp.org/MASTG/";
+const OUTPUT_FORMATTING = "Foundation.JSONEncoder.OutputFormatting";
+
 describe("SwiftDecoderResolver", () => {
-  it("decodes a String and a Character, also declared without their module", () => {
-    expect(decoderFor("String").decoderName).toBe("SwiftStringDecoder");
-    expect(decoderFor("Swift.Character").decoderName).toBe("SwiftStringDecoder");
-    expect([
-      decode("Swift.String", "abc"),
-      decode("String", "abc", {}, "Swift.String"),
-      decode("Swift.Character", { _str: "A" }),
-      decode("Character", { _str: "ü" }, { maxLength: 2 }, "Swift.Character"),
-    ]).toEqual(["abc", "abc", "A", "ü"]);
+  let warnSpy: Mock;
+  beforeEach(() => {
+    warnSpy = spyOn(logger, "warn");
   });
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+  const warnings = () => warnSpy.mock.calls.map(([message]) => String(message));
 
-  it("decodes other types with SwiftValueDecoder, and names a type declared without its module by its full name", () => {
-    expect(decoderFor("Int").decoderName).toBe("SwiftValueDecoder");
+  it("names a type declared without its module by its full name, and takes the sugar of Swift", () => {
     expect(decoderFor("Int16").declaredType).toBe("Swift.Int16");
-    expect([decode("Int16", -7, {}, "Swift.Int16"), decode("Int", -1, {}, "Swift.Int"), decode("Bool", true, {}, "Swift.Bool")]).toEqual([
-      -7,
-      "-1",
-      true,
-    ]);
-  });
-
-  // A hook gets an Objective-C object as its pointer.
-  it("decodes an Objective-C object by its class, and an Optional of one as null for nil", () => {
-    const nsString = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("1.5"));
-    expect(decoderFor("__C.NSString").decode(nsString.handle).value).toEqual({ type: "NSString", value: "1.5" });
-    expect(decode("Swift.Optional<__C.NSString>", null, {}, optionalMetadata(resolveType("__C.NSString")!))).toBeNull();
-  });
-
-  it("decodes an Objective-C object with decoder: hashCode as its class, with the hash of its address as hashCode", () => {
-    const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
-    const decoder = decoderFor("Swift.Optional<__C.NSDictionary>", { decoder: "hashCode" });
-
-    expect(decoder.decode(dictionary.handle)).toEqual({
-      type: "Swift.Optional<__C.NSDictionary>",
-      value: "NSDictionary",
-      hashCode: addressHashCode(dictionary.handle),
-    });
-    expect(decoder.decoderName).toBe("SwiftHashCodeDecoder");
-  });
-
-  it("decodes an enum case, a tuple with labels, an Optional declared with ? and an Array declared with sugar", () => {
     expect([
-      decode("MASTestApp.MastgTest.Direction", "east"),
-      decode("(code: Int, ratio: Double)", [-1, 2.5], {}, tupleMetadata("Swift.Int", "Swift.Double")),
-      decode("Int?", { some: -1 }, {}, optionalMetadata("Swift.Int")),
-      decode("Int?", null, {}, optionalMetadata("Swift.Int")),
-      decode("[String]", ["a", "b", "c"], { maxItems: 2 }, "Swift.Array<Swift.String>"),
+      decode("String", "abc", {}, "Swift.String"),
       decode("Character?", { some: { _str: "A" } }, {}, optionalMetadata("Swift.Character")),
-    ]).toEqual(["east", { code: "-1", ratio: 2.5 }, "-1", null, ["a", "b", "[truncated at 2]"], "A"]);
+      decode("Int?", { some: int64(-1) }, {}, optionalMetadata("Swift.Int")),
+      decode("[String]", ["a", "b", "c"], { maxItems: 2 }, "Swift.Array<Swift.String>"),
+    ]).toEqual(["abc", "A", "-1", ["a", "b", "[truncated at 2]"]]);
   });
 
   it("decodes a generic struct of the standard library, and an Optional of it", () => {
@@ -68,58 +122,286 @@ describe("SwiftDecoderResolver", () => {
     ]).toEqual([{ lowerBound: "1", upperBound: "32" }, { lowerBound: "1", upperBound: "32" }, null]);
   });
 
-  it("picks the decoder of decoder: string, hex, base64, constants and bitmask, and throws for an unknown decoder", () => {
-    expect(
-      [
-        decoderFor("Swift.String", { decoder: "string" }),
-        decoderFor("Foundation.Data", { decoder: "string" }),
-        decoderFor("Swift.Optional<Foundation.Data>", { decoder: "string" }),
-        decoderFor("Foundation.Data?", { decoder: "string" }),
-        decoderFor("Swift.Int32", { decoder: "hex" }),
-        decoderFor("Swift.String", { decoder: "base64" }),
-        decoderFor("Swift.Int", { decoder: "constant", decoderOptions: { constants: { A: 1 } } }),
-        decoderFor("Swift.UInt", { decoder: "bitmask", decoderOptions: { constants: { A: 1 } } }),
-      ].map((decoder) => decoder.decoderName),
-    ).toEqual([
-      "SwiftStringDecoder",
-      "SwiftDataStringDecoder",
-      "SwiftDataStringDecoder",
-      "SwiftDataStringDecoder",
-      "SwiftHexDecoder",
-      "SwiftBase64Decoder",
-      "SwiftConstantsDecoder",
-      "SwiftBitmaskDecoder",
-    ]);
-    expect(() => decoderFor("Swift.String", { decoder: "getters" as any })).toThrow();
-  });
-
-  describe("supportsCustomDecoderType()", () => {
-    it("allows hex on text, Data and numbers, base64 on text and Data, constants and bitmask on integers and option sets, and all on generics and Any", () => {
-      expect([
-        supportsCustomDecoderType("Foundation.Data?", "hex"),
-        supportsCustomDecoderType("Swift.Optional<Swift.Double>", "hex"),
-        supportsCustomDecoderType("__C.UIFontWeight", "hex"),
-        supportsCustomDecoderType("Foundation.Data", "base64"),
-        supportsCustomDecoderType("__C.CLAuthorizationStatus", "constant"),
-        supportsCustomDecoderType("UInt8?", "bitmask"),
-        supportsCustomDecoderType("Foundation.JSONEncoder.OutputFormatting", "bitmask"),
-        supportsCustomDecoderType("Foundation.JSONEncoder.OutputFormatting?", "constant"),
-        supportsCustomDecoderType("A", "hex"),
-        supportsCustomDecoderType("Swift.Optional<A>", "base64"),
-        supportsCustomDecoderType("A.Element", "constant"),
-        supportsCustomDecoderType("Any", "bitmask"),
-      ]).toEqual(Array(12).fill(true));
+  describe("an Objective-C object", () => {
+    it("is decoded as in an Objective-C hook, with its class", () => {
+      expect(decoderFor("__C.NSString").decode(nsString("1.5").handle).value).toEqual({ type: "NSString", value: "1.5" });
+      expect(decoderFor("Swift.Optional<__C.NSString>").decode(null).value).toBeNull();
     });
 
-    it("rejects the other types, and the resolver throws for them", () => {
+    it("is decoded with the decoder of the value or of its class in the hook file", () => {
+      const types: InputTypes = { NSString: { decoder: "hex" } };
+      const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+      dictionary.setObject_forKey_(nsString("hi"), nsString("user"));
+
+      expect(decoderFor("__C.NSString", { decoder: "hex" }).decode(nsString("hi").handle).value).toBe("0x6869");
+      expect(decoderFor("__C.NSString", { types }).decode(nsString("hi").handle).value).toEqual({ type: "NSString", value: "0x6869" });
+      expect(decoderFor("__C.NSDictionary", { types }).decode(dictionary.handle).value).toEqual({
+        type: "NSDictionary",
+        value: { user: { type: "NSString", value: "0x6869" } },
+      });
+      expect(decoderFor("Swift.Optional<__C.NSDictionary>", { decoder: "hashCode" }).decode(dictionary.handle)).toEqual({
+        type: "Swift.Optional<__C.NSDictionary>",
+        value: "NSDictionary",
+        hashCode: addressHashCode(dictionary.handle),
+      });
+    });
+
+    it("keeps what frooky knows about its class", () => {
+      const number = ObjC.classes.NSDecimalNumber.decimalNumberWithString_(nsString("3.141592653589793238462643383"));
+      expect(decoderFor("__C.NSDecimalNumber").decode(number.handle).value).toEqual({
+        type: "NSDecimalNumber",
+        value: "3.141592653589793238462643383",
+      });
+    });
+  });
+
+  describe("types of the hook file", () => {
+    it("decide how every value of a type is shown, by its name with or without the module", () => {
+      const asHex = [{ Data: { decoder: "hex" } }, { "Foundation.Data": { decoder: "hex" } }] as InputTypes[];
+
+      expect(asHex.map((types) => decodeAppValue("textData", { types }).value)).toEqual(["0x66726f6f6b79", "0x66726f6f6b79"]);
+      expect(decodeAppValue("textData", { types: asHex[0] }, "A").value).toBe("0x66726f6f6b79");
+      expect(decode("Swift.Int?", { some: int64(-1) }, { types: { Int: { decoder: "hex" } } }, optionalMetadata("Swift.Int"))).toBe(
+        "0xffffffffffffffff",
+      );
+      expect(warnings()).toEqual([]);
+    });
+
+    it("also apply inside other values, but not to the keys of a dictionary, which are names", () => {
+      const types: InputTypes = { String: { decoder: "hex" }, Int: { decoder: "hex" } };
+
+      expect(decode("[String]", ["a", "b"], { types }, "Swift.Array<Swift.String>")).toEqual(["0x61", "0x62"]);
+      expect(decode("MASTestApp.MastgLabeled", { mixed: { ratio: 0.5, count: int64(8) }, name: "hi" }, { types })).toEqual({
+        mixed: { ratio: 0.5, count: "0x8" },
+        name: "0x6869",
+      });
+      expect(decodeAppValue("dictionary", { types }).value).toEqual({ port: "0x1f90" });
+    });
+
+    it("can name a generic type, with or without its arguments", () => {
+      const sizes = ["Array", "Array<Int>", "[Int]"].map((name) =>
+        decode("[Int]", [int64(1), int64(2)], { types: { [name]: { maxItems: 1 } } }, "Swift.Array<Swift.Int>"),
+      );
+      expect(sizes).toEqual(Array(3).fill(["1", "[truncated at 1]"]));
+      expect(decode("[Int]", [int64(1)], { types: { "Array<String>": { maxItems: 0 } } }, "Swift.Array<Swift.Int>")).toEqual(["1"]);
+    });
+
+    it("name the closest type, in any order", () => {
+      const entries: [string, InputTypes[string]][] = [
+        ["Array", { maxItems: 1 }],
+        ["[Int]", { decoder: { constant: { ONE: 1 } } }],
+      ];
+      for (const types of [entries, [...entries].reverse()]) {
+        expect(decode("[Int]", [int64(1), int64(2)], { types: Object.fromEntries(types) }, "Swift.Array<Swift.Int>")).toEqual(["ONE", "2"]);
+      }
+    });
+
+    it("lose against the decoder of the value, and win over what frooky knows", () => {
+      const date = { _time: 1.5 };
+
+      expect(decode("Swift.String", "hi", { decoder: "string", types: { String: { decoder: "hex" } } })).toBe("hi");
+      expect(decode("Foundation.Date", date)).toBe("2001-01-01T00:00:01.500Z");
+      expect(decode("Foundation.Date", date, { types: { Date: { decoder: "fields" } } })).toEqual({ _time: 1.5 });
+    });
+
+    it("apply to the instances of a class, whatever type is declared for them", () => {
+      const types: InputTypes = { MastgBox: { decoder: { fields: ["value"] } } };
+
+      expect(decodeAppValue("box", { types }).value).toEqual({ value: "7" });
+      expect(decodeAppValue("box", { types }, "MASTestApp.MastgNamed").value).toEqual({ value: "7" });
+      expect(decodeAppValue("box", { types }, "A").value).toEqual({ value: "7" });
+    });
+  });
+
+  describe("a decoder that doesn't fit", () => {
+    it("is left out with a warning, and the next one shows the value", () => {
+      expect(decode("Foundation.Date", { _time: 1.5 }, { name: "start", decoder: "hex" })).toBe("2001-01-01T00:00:01.500Z");
+      expect(decode("MASTestApp.MastgPair32", { a: -3, b: 7 }, { decoder: "string" })).toEqual({ a: -3, b: 7 });
+      expect(decode("Swift.String", "abc", { decoder: "hashCode" })).toBe("abc");
+      expect(decode("Swift.String", "a", { decoder: "certificate" })).toBe("a");
+      expect(warnings()).toEqual([
+        "Decoder 'hex' doesn't fit Foundation.Date 'start'",
+        "Decoder 'string' doesn't fit MASTestApp.MastgPair32",
+        "Decoder 'hashCode' doesn't fit Swift.String",
+        "Decoder 'certificate' doesn't fit Swift.String: hooks of this language don't have it",
+      ]);
+    });
+
+    it("is used for the elements if it fits these", () => {
+      expect(decode("[Int32]", [1, -1], { decoder: "hex" }, "Swift.Array<Swift.Int32>")).toEqual(["0x1", "0xffffffff"]);
+      expect(decode("MASTestApp.MastgPayload", { number: int64(10) }, { decoder: "hex" })).toEqual({ number: "0xa" });
+      expect(decodeAppValue("dictionary", { decoder: { constant: { HTTP_ALT: 8080 } } }).value).toEqual({ port: "HTTP_ALT" });
+      expect(warnings()).toEqual([]);
+    });
+
+    it("names the type of the value if the declared one doesn't say it", () => {
+      expect(decodeAppValue("url", { name: "link", decoder: "hex" }, "A").value).toBe(URL_TEXT);
+      expect(warnings()).toEqual(["Decoder 'hex' doesn't fit Foundation.URL in A 'link'"]);
+    });
+  });
+
+  describe("decoder: string", () => {
+    it("decodes Data and a number as text, up to maxLength bytes, and nil as null", () => {
       expect([
-        supportsCustomDecoderType("Swift.Bool", "hex"),
-        supportsCustomDecoderType("Swift.Int", "base64"),
-        supportsCustomDecoderType("Swift.Double", "constant"),
-        supportsCustomDecoderType("Swift.String", "bitmask"),
-        supportsCustomDecoderType("Swift.Range<Swift.Int>", "bitmask"),
-      ]).toEqual([false, false, false, false, false]);
-      expect(() => decoderFor("Swift.Bool", { decoder: "hex" })).toThrow("decoder 'hex' doesn't decode a value of type 'Swift.Bool'");
+        decode("A", { _str: "ü" }, { decoder: "string" }, "Swift.Character"),
+        decode("Swift.Int", int64(42), { decoder: "string" }),
+        decode("Swift.String?", null, { decoder: "string" }, optionalMetadata("Swift.String")),
+        decodeAppValue("textData", { decoder: "string", maxLength: 3 }).value,
+        decodeAppValue("binaryData", { decoder: "string" }, "A").value,
+      ]).toEqual(["ü", "42", null, "fro...", "..A"]);
+    });
+  });
+
+  describe("decoder: hex", () => {
+    it("decodes a String, a Character and Data as the hex of their bytes, up to maxLength bytes, also on generic parameters", () => {
+      expect([
+        decode("Swift.String", "frooky", { decoder: "hex", maxLength: 3 }),
+        decode("Swift.Character", { _str: "é" }, { decoder: "hex" }),
+        decode("Swift.String?", { some: "A" }, { decoder: "hex" }, optionalMetadata("Swift.String")),
+        decode("A", "frooky", { decoder: "hex", maxLength: 3 }, "Swift.String"),
+        decode("A", { _str: "é" }, { decoder: "hex" }, "Swift.Character"),
+        decodeAppValue("textData", { decoder: "hex", maxLength: 3 }).value,
+        decodeAppValue("binaryData", { decoder: "hex" }, "A").value,
+      ]).toEqual(["0x66726f...", "0xc3a9", "0x41", "0x66726f...", "0xc3a9", "0x66726f...", "0x00ff41"]);
+    });
+
+    it("decodes an integer as the bits of its size", () => {
+      expect([
+        decode("Swift.Int8", -1, { decoder: "hex" }),
+        decode("Swift.Int16", -2, { decoder: "hex" }),
+        decode("Swift.Int32?", { some: -1 }, { decoder: "hex" }, optionalMetadata("Swift.Int32")),
+        decode("Swift.Int", int64(255), { decoder: "hex" }),
+        decode("Swift.Int", int64(-1), { decoder: "hex" }),
+        decode("Swift.UInt64", uint64("18446744073709551615"), { decoder: "hex" }),
+        decode("A", int64(255), { decoder: "hex" }, "Swift.Int"),
+        decodeImported("__C.NSDataWritingOptions", Memory.alloc(8).writeU64(5), { decoder: "hex" }),
+      ]).toEqual(["0xff", "0xfffe", "0xffffffff", "0xff", "0xffffffffffffffff", "0xffffffffffffffff", "0xff", "0x5"]);
+    });
+
+    it("decodes a Float, a Double and a CGFloat as their IEEE 754 bits, and nil as null", () => {
+      expect([
+        decode("Swift.Float", 1.5, { decoder: "hex" }),
+        decode("Swift.Double", 1.5, { decoder: "hex" }),
+        decode("A", 1.5, { decoder: "hex" }, "Swift.Double"),
+        decode(cgFloatType(), { native: 1.5 }, { decoder: "hex" }),
+        decode("Swift.Double?", null, { decoder: "hex" }, optionalMetadata("Swift.Double")),
+      ]).toEqual(["0x3fc00000", "0x3ff8000000000000", "0x3ff8000000000000", "0x3ff8000000000000", null]);
+    });
+  });
+
+  describe("decoder: base64 and sha256", () => {
+    it("decodes base64 text in a String or Data, bytes that aren't text as hex, up to maxLength bytes, and nil as null", () => {
+      expect([
+        decode("Swift.String", "ZnJvb2t5", { decoder: "base64" }),
+        decode("Swift.String?", { some: "ZnJvb2t5" }, { decoder: "base64" }, optionalMetadata("Swift.String")),
+        decode("A", "ZnJvb2t5", { decoder: "base64" }, "Swift.String"),
+        decode("Swift.String", "AP8=", { decoder: "base64" }),
+        decode("Swift.String", "ZnJvb2t5", { decoder: "base64", maxLength: 3 }),
+        decode("Swift.String?", null, { decoder: "base64" }, optionalMetadata("Swift.String")),
+        decodeAppValue("base64Data", { decoder: "base64" }).value,
+      ]).toEqual(["frooky", "frooky", "frooky", "0x00ff", "fro...", null, "frooky"]);
+    });
+
+    it("shows the hash of all bytes of a String or Data", () => {
+      const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+      expect(decode("Swift.String", "abc", { decoder: "sha256", maxLength: 1 })).toBe(hash);
+    });
+  });
+
+  describe("decoder: hashCode", () => {
+    it("decodes a class instance as its class, with the hash of its address", () => {
+      const { hashCode, ...shown } = decodeAppValue("box", { decoder: "hashCode" });
+      expect(shown).toEqual({ type: "MASTestApp.MastgBox", name: undefined, value: "MASTestApp.MastgBox" });
+      expect(typeof hashCode).toBe("string");
+      expect(decodeAppValue("box", { types: { MastgBox: { decoder: "hashCode" } } }).value).toBe("MASTestApp.MastgBox");
+    });
+  });
+
+  describe("decoder: fields", () => {
+    it("shows the chosen fields of a struct or a class instance, with other names and settings if they have them", () => {
+      const labeled = { mixed: { ratio: 0.5, count: int64(8) }, name: "hi" };
+
+      expect(decode("MASTestApp.MastgLabeled", labeled, { decoder: { fields: [["name", "title", { decoder: "hex" }]] } })).toEqual({
+        title: "0x6869",
+      });
+      expect(decodeAppValue("box", { decoder: "fields" }).value).toEqual({ value: "7" });
+      expect(decode("MASTestApp.MastgLabeled", labeled, { decoder: { fields: ["size"] } })).toEqual({
+        mixed: { ratio: 0.5, count: "8" },
+        name: "hi",
+      });
+      expect(warnings()).toEqual(["Decoder 'fields' doesn't fit MASTestApp.MastgLabeled: Error: it has no field 'size', only mixed, name"]);
+    });
+  });
+
+  describe("decoder: constant and bitmask", () => {
+    const constants = { ENCRYPT: 1, DECRYPT: 2, MINUS_ONE: -1 };
+    const flags = { ATOMIC: 1, WITHOUT_OVERWRITING: 2, COMPLETE_PROTECTION: 4 };
+
+    it("names a constant of an integer or imported C enum, and keeps a value without a name", () => {
+      const settings = { decoder: { constant: constants } };
+
+      expect([
+        decode("Swift.Int32", 2, settings),
+        decode("Swift.Int8", -1, settings),
+        decode("Swift.Int", int64(2), settings),
+        decode("A", int64(2), settings, "Swift.Int"),
+        decodeImported("__C.CLAuthorizationStatus", Memory.alloc(4).writeS32(1), settings),
+        decode("Swift.Int32", 3, settings),
+        decode("Swift.Int", int64(9), settings),
+        decode("Swift.Int?", null, settings, optionalMetadata("Swift.Int")),
+      ]).toEqual(["DECRYPT", "MINUS_ONE", "DECRYPT", "DECRYPT", "ENCRYPT", 3, "9", null]);
+    });
+
+    it("names the set bits of an integer, and the bits without a name in hex", () => {
+      const settings = { decoder: { bitmask: flags } };
+
+      expect([
+        decode("Swift.UInt32", 6, settings),
+        decode("Swift.UInt", uint64(17), settings),
+        decode("A", uint64(5), settings, "Swift.UInt"),
+        decodeImported("__C.NSDataWritingOptions", Memory.alloc(8).writeU64(5), settings),
+        decode("Swift.UInt?", null, settings, optionalMetadata("Swift.UInt")),
+      ]).toEqual([
+        ["WITHOUT_OVERWRITING", "COMPLETE_PROTECTION"],
+        ["ATOMIC", "0x10"],
+        ["ATOMIC", "COMPLETE_PROTECTION"],
+        ["ATOMIC", "COMPLETE_PROTECTION"],
+        null,
+      ]);
+    });
+
+    it("names the rawValue of an OptionSet written in Swift", () => {
+      const constants = { prettyPrinted: 1, sortedKeys: 2 };
+      const bitmask = { decoder: { bitmask: constants } };
+      const constant = { decoder: { constant: constants } };
+      const optional = optionalMetadata(OUTPUT_FORMATTING);
+
+      expect([
+        decode(OUTPUT_FORMATTING, { rawValue: uint64(3) }),
+        decode(OUTPUT_FORMATTING, { rawValue: uint64(3) }, bitmask),
+        decode(OUTPUT_FORMATTING, { rawValue: uint64(10) }, bitmask),
+        decode(OUTPUT_FORMATTING, { rawValue: uint64(0) }, bitmask),
+        decode(OUTPUT_FORMATTING, { rawValue: uint64(2) }, constant),
+        decode(OUTPUT_FORMATTING, { rawValue: uint64(3) }, constant),
+        decode(`${OUTPUT_FORMATTING}?`, { some: { rawValue: uint64(2) } }, bitmask, optional),
+        decode(`${OUTPUT_FORMATTING}?`, null, bitmask, optional),
+        decode(OUTPUT_FORMATTING, { rawValue: uint64(3) }, { types: { "JSONEncoder.OutputFormatting": bitmask } }),
+      ]).toEqual([
+        { rawValue: "3" },
+        ["prettyPrinted", "sortedKeys"],
+        ["sortedKeys", "0x8"],
+        [],
+        "sortedKeys",
+        "3",
+        ["sortedKeys"],
+        null,
+        ["prettyPrinted", "sortedKeys"],
+      ]);
+    });
+
+    it("don't fit without constants", () => {
+      expect(decode("Swift.Int", int64(1), { decoder: "constant" })).toBe("1");
+      expect(warnings()[0]).toContain("Decoder 'constant' doesn't fit Swift.Int: Error: it needs its constants");
     });
   });
 });

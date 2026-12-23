@@ -10,6 +10,14 @@ export function addEntry(target: Record<string, unknown>, key: string, value: un
   Object.defineProperty(target, unique, { value, writable: true, enumerable: true, configurable: true });
 }
 
+export function cached<V>(create: (key: string) => V): (key: string) => V {
+  const values = new Map<string, V>();
+  return (key) => {
+    if (!values.has(key)) values.set(key, create(key));
+    return values.get(key)!;
+  };
+}
+
 export function stableStringify(value: unknown): string {
   return JSON.stringify(value, (_key, val) =>
     val && typeof val === "object" && !Array.isArray(val)

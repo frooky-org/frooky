@@ -104,7 +104,7 @@ const NON_PRINTABLE_ASCII = /[^\t\n\r -~]/;
 // JS engines limit the number of arguments of a call (QuickJS: 65534).
 const MAX_CHAR_CODES_PER_CALL = 4096;
 
-function stringOfCharCodes(units: ArrayLike<number> & { slice(start: number, end: number): ArrayLike<number> }): string {
+export function stringOfCharCodes(units: ArrayLike<number> & { slice(start: number, end: number): ArrayLike<number> }): string {
   if (units.length <= MAX_CHAR_CODES_PER_CALL) return String.fromCharCode.apply(null, units as number[]);
   let text = "";
   for (let start = 0; start < units.length; start += MAX_CHAR_CODES_PER_CALL) {

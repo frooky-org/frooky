@@ -1,4 +1,4 @@
-import { moduleRegistry } from "../gum/moduleRegistry";
+import { moduleRegistry } from "../shared/gum/moduleRegistry";
 import type { LaterHooks, Resolution } from "../shared/hook/hookManager";
 import { watchLookup } from "../shared/hook/watchLookup";
 
@@ -9,7 +9,8 @@ export type TypeLookup<TType, THook> = {
   indices: number[];
   isPattern: boolean;
   find: (addedModules?: readonly Module[]) => Map<string, TType>;
-  hooksFor: (index: number, types: TType[]) => THook[] | null;
+  hooksFor: (index: number, types: TType[]) => THook[];
+  warnNoHooks: (index: number, types: TType[]) => void;
   install: (hooks: THook[]) => number;
   laterHooks?: LaterHooks<THook[]>;
   afterModuleLoad?: () => void;
@@ -17,7 +18,7 @@ export type TypeLookup<TType, THook> = {
 
 // Unloaded types stay Waiting until a module load brings them; patterns keep matching later loads via laterHooks.
 export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Resolution<THook[] | null>[] {
-  const { indices, isPattern, find, hooksFor, install, laterHooks, afterModuleLoad } = lookup;
+  const { indices, isPattern, find, hooksFor, warnNoHooks, install, laterHooks, afterModuleLoad } = lookup;
   const seen = new Set<string>();
   const takeNewTypes = (addedModules?: readonly Module[]): TType[] => {
     const types: TType[] = [];
@@ -28,6 +29,7 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
     }
     return types;
   };
+  const hooked = new Set<number>();
 
   return watchLookup<TType[], THook>({
     indices,
@@ -37,7 +39,13 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
       const first = takeNewTypes();
       return first.length > 0 ? first : null;
     },
-    hooksFor,
+    hooksFor: (index, types) => {
+      const hooks = hooksFor(index, types);
+      if (hooks.length > 0) hooked.add(index);
+      // The types of a later module often lack the method, e.g. subclasses that only inherit it.
+      else if (!hooked.has(index)) warnNoHooks(index, types);
+      return hooks.length > 0 ? hooks : null;
+    },
     install,
     laterHooks,
     subscribe: ({ onFound, markWaiting }) => {

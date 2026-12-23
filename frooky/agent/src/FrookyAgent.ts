@@ -1,7 +1,7 @@
-import { hookedAddresses } from "./gum/hookedAddresses";
-import type { SelfTerminationReport } from "./gum/selfTermination";
-import { watchSelfTermination } from "./gum/selfTermination";
-import { setReadiness, watchLinker } from "./gum/unsafeContext";
+import { hookedAddresses } from "./shared/gum/hookedAddresses";
+import type { SelfTerminationReport } from "./shared/gum/selfTermination";
+import { watchSelfTermination } from "./shared/gum/selfTermination";
+import { setReadiness, watchLinker } from "./shared/gum/unsafeContext";
 import type { CrashHookLookup, CrashReport } from "./shared/crashReporter";
 import { combineCrashHookLookups, installCrashReporter } from "./shared/crashReporter";
 import { DEFAULT_FROOKY_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";

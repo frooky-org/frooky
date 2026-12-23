@@ -135,6 +135,14 @@ def _leaf_errors(error) -> list:
     return [leaf for subs in meant or branches.values() for sub in subs for leaf in _leaf_errors(sub)]
 
 
+def _message(error, errors: list) -> str:
+    """The message of a schema error. A value that is in none of several lists gets one with all of them, e.g. a decoder in `types`, where those of every kind of hook are possible."""
+    if error.validator != "enum":
+        return error.message
+    names = dict.fromkeys(name for other in errors if other.validator == "enum" and other.absolute_path == error.absolute_path for name in other.validator_value)
+    return f"{error.instance!r} is not one of {list(names)}"
+
+
 def _format_schema_path(path: list[Any]) -> str:
     if not path:
         return "/"
@@ -167,10 +175,10 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
     for err in ranked:
         if len(err.absolute_path) < max_depth - 1 and lines:
             break
-        loc = _format_schema_path(list(err.absolute_path))
-        if (loc, err.message) not in seen:
-            seen.add((loc, err.message))
-            lines.append(f"{loc}: {err.message}")
+        loc, message = _format_schema_path(list(err.absolute_path)), _message(err, ranked)
+        if (loc, message) not in seen:
+            seen.add((loc, message))
+            lines.append(f"{loc}: {message}")
             if len(lines) >= 5:
                 break
     raise ValueError("; ".join(lines))

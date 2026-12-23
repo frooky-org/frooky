@@ -16,8 +16,8 @@
       "description": "Default settings for all hooks in this file. Can be overridden per hook collection or hook."
     },
     "types": {
-      "$ref": "#/definitions/InputTypeDefinitions",
-      "description": "Native hooks: what type names that frooky doesn't know stand for. A C type is like a `typedef` in C, e.g. `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`: events show the name, and the value is read as the type it stands for, also in pointers such as `GLfloat *`. A struct has its `fields`, e.g. `{ \"struct point\": { fields: [[int, x], [int, y]] } }`, or is written as in C, e.g. `{ \"struct point\": \"struct point { int x; int y; };\" }`, and a pointer to it is decoded as an object of its fields."
+      "$ref": "#/definitions/InputTypes",
+      "description": "What frooky should know about types, by their name: how all values of a type are shown, e.g. `{ com.example.Session: { decoder: { fields: [token] } } }`, and for native hooks what a type name that frooky doesn't know stands for, e.g. `{ GLfloat: float, \"struct point\": { fields: [[int, x], [int, y]] } }`. See docs/hook-files.md."
     },
     "hookCollections": {
       "type": "array",
@@ -43,7 +43,7 @@
           }
         ]
       },
-      "description": "Hook collections to install: Java (Android), native (Android and iOS), Objective-C and Swift (iOS, preview)."
+      "description": "Hook collections to install: Java (Android), native (Android and iOS), Objective-C (iOS) and Swift (iOS, preview)."
     }
   },
   "required": [
@@ -302,29 +302,49 @@
       "additionalProperties": false,
       "description": "The opposite of a condition."
     },
-    "InputTypeDefinitions": {
-      "$ref": "#/definitions/Record_NativeTypeName_NativeValueType_InputCStruct_InputStructType",
-      "description": "The `types` of a hook file: what a type name stands for, a C type or a struct, with its `fields` or as C text."
+    "InputTypes": {
+      "$ref": "#/definitions/Record_InputTypeName_InputType",
+      "description": "The `types` of a hook file: what frooky should know about a type, by its name."
     },
-    "Record_NativeTypeName_NativeValueType_InputCStruct_InputStructType": {
+    "Record_InputTypeName_InputType": {
       "type": "object",
       "additionalProperties": {
-        "anyOf": [
-          {
-            "$ref": "#/definitions/NativeValueType"
-          },
-          {
-            "$ref": "#/definitions/InputCStruct"
-          },
-          {
-            "$ref": "#/definitions/InputStructType"
-          }
-        ]
+        "$ref": "#/definitions/InputType"
       },
       "propertyNames": {
-        "description": "The name of a C type without a pointer, e.g. `GLfloat` or `enum log_level`.",
-        "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :<>,]*[A-Za-z0-9_>])?$"
+        "description": "The name of a type:\n\n| Language    | Name                                                  | Example                                                       | |-------------|-------------------------------------------------------|---------------------------------------------------------------| | C           | A type or a struct, without `*` and `const`           | `GLfloat`, `struct point`                                     | | Java        | A class, an interface or an array                     | `com.example.Session`, `Session` in any package, `byte[]`     | | Objective-C | A class, without `*`                                  | `NSData`                                                      | | Swift       | A type as in the source code, also without its module | `MyApp.Credentials`, `Credentials`, `Data`, `[UInt8]`         |",
+        "pattern": "^(?:[A-Za-z_](?:[A-Za-z0-9_ :<>,]*[A-Za-z0-9_>])?|[^\\s*./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s*./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*|[A-Za-z_][\\w.]*<[\\w.:<>, \\[\\]?]+>|\\[[A-Za-z_][\\w.:<>, \\[\\]?]*\\])$"
       }
+    },
+    "InputType": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/NativeValueType"
+        },
+        {
+          "$ref": "#/definitions/InputCStruct"
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/NativeValueType"
+            },
+            {
+              "$ref": "#/definitions/InputNativeTypeSettings"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "$ref": "#/definitions/InputStructType"
+        },
+        {
+          "$ref": "#/definitions/InputTypeDecoding"
+        }
+      ],
+      "description": "What `types` says about a type:\n\n| You want to say                    | Form                                | Example                                                          | |------------------------------------|-------------------------------------|------------------------------------------------------------------| | How the values of a type are shown | Settings                            | `com.example.Session: { decoder: { fields: [token] } }`          | | What a C type stands for           | The type                            | `GLfloat: float`                                                 | | Both                               | The type with settings              | `uuid_t: [\"unsigned char *\", { decoder: hex, slice: { length: 16 } }]` | | What a C struct looks like         | Its fields, or its declaration in C | `struct point: { fields: [[int, x], [int, y]] }`                 |"
     },
     "NativeValueType": {
       "type": "string",
@@ -336,74 +356,13 @@
       "description": "A C struct as written in C, e.g. `struct point { int x; int y; };` copied from a header or a decompiler. Each field is a type and a name; a union, a bit-field or a struct declared inside it is not supported. For a `slice` or a `decoder` of a field, write the struct with `fields`.",
       "pattern": "^[^{}]*\\{[\\s\\S]*\\}[^{}]*$"
     },
-    "InputStructType": {
+    "InputNativeTypeSettings": {
       "type": "object",
       "properties": {
-        "fields": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/InputStructField"
-          },
-          "description": "The fields, in the order of the declaration in C.",
-          "minItems": 1
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
-        "size": {
-          "type": "integer",
-          "description": "Size of the struct in bytes. Without it, the struct ends after its last field, as a C compiler lays it out. Needed for an array of structs of which only some fields are known.",
-          "minimum": 1
-        }
-      },
-      "required": [
-        "fields"
-      ],
-      "additionalProperties": false,
-      "description": "A C struct: its fields in the order of its declaration. A parameter, a return value or a field with a pointer to it is decoded as an object of its fields."
-    },
-    "InputStructField": {
-      "anyOf": [
-        {
-          "type": "array",
-          "minItems": 2,
-          "items": [
-            {
-              "$ref": "#/definitions/NativeValueType"
-            },
-            {
-              "$ref": "#/definitions/ValueName"
-            }
-          ],
-          "maxItems": 2
-        },
-        {
-          "type": "array",
-          "minItems": 3,
-          "items": [
-            {
-              "$ref": "#/definitions/NativeValueType"
-            },
-            {
-              "$ref": "#/definitions/ValueName"
-            },
-            {
-              "$ref": "#/definitions/InputStructFieldSettings"
-            }
-          ],
-          "maxItems": 3
-        },
-        {
-          "$ref": "#/definitions/InputStructFieldObject"
-        }
-      ],
-      "description": "A field of a struct: its type and name, and settings if it needs them, e.g. `[int, fd]`, `[\"uint8_t *\", key, { slice: { length: key_len } }]` or `{ type: int, name: fd }`."
-    },
-    "ValueName": {
-      "type": "string",
-      "description": "The name of a parameter or return value, shown in events and used by the `slice` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
-      "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
-    },
-    "InputStructFieldSettings": {
-      "type": "object",
-      "properties": {
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -420,23 +379,18 @@
           "minimum": 1
         },
         "decoder": {
-          "$ref": "#/definitions/InputDecoder_WithoutBareConstants_NativeDecoderName_EnumConstants",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`."
+          "$ref": "#/definitions/InputNativeDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         },
         "slice": {
           "$ref": "#/definitions/Slice",
-          "description": "The part of an array or a buffer that holds the data, e.g. `{ length: key_len }`. A name is that of another field of the same struct."
-        },
-        "offset": {
-          "type": "integer",
-          "description": "Where the field starts, in bytes from the start of the struct. Without it, the field follows the one before, as a C compiler places it. Needed for a struct of which only some fields are known.",
-          "minimum": 0
+          "description": "The part of the memory a pointer points to that holds the data, in numbers only, e.g. `{ length: 16 }`."
         }
       },
       "additionalProperties": false,
-      "description": "How a field of a struct is decoded, and where it is. Every field is optional; missing limits are those of the value the struct belongs to."
+      "description": "How all values of a C type are decoded."
     },
-    "InputDecoder_WithoutBareConstants_NativeDecoderName_EnumConstants": {
+    "InputNativeDecoder": {
       "anyOf": [
         {
           "$ref": "#/definitions/WithoutBareConstants_NativeDecoderName"
@@ -446,9 +400,12 @@
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputStructFieldsDecoder"
         }
       ],
-      "description": "A decoder: its name, or `constant` or `bitmask` with its constants."
+      "description": "A decoder of a native hook: its name, or its name with options, e.g. `{ constant: { AF_INET: 2 } }` or `{ fields: [fd] }`."
     },
     "WithoutBareConstants_NativeDecoderName": {
       "$ref": "#/definitions/Exclude_NativeDecoderName_constant_bitmask",
@@ -460,7 +417,10 @@
         "string",
         "base64",
         "hex",
+        "sha256",
         "hashCode",
+        "fields",
+        "elements",
         "utf16",
         "fd",
         "sockaddr",
@@ -472,7 +432,7 @@
         "socketType",
         "socketDomain"
       ],
-      "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`) as its class and id. See docs/decoders.md."
+      "description": "Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
     },
     "NativeBitmaskPresetName": {
       "type": "string",
@@ -558,6 +518,114 @@
       "additionalProperties": false,
       "description": "The decoder `bitmask` with its constants."
     },
+    "InputStructFieldsDecoder": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/InputStructMember"
+          },
+          "description": "Shows these fields of the struct, e.g. `[fd, [len, length]]`.",
+          "minItems": 1
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "additionalProperties": false,
+      "description": "Native and Objective-C hooks: the decoder `fields` with the fields of a struct to show."
+    },
+    "InputStructMember": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MemberName"
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/MemberLabel"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/InputNativeDecoding"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/MemberLabel"
+            },
+            {
+              "$ref": "#/definitions/InputNativeDecoding"
+            }
+          ],
+          "maxItems": 3
+        }
+      ],
+      "description": "A field of a C struct to show: its name, another name for it in the event, and settings if it needs them, e.g. `fd`, `[len, length]` or `[data, { decoder: hex }]`."
+    },
+    "MemberName": {
+      "type": "string",
+      "description": "The name of a field or a getter, e.g. `token`, `mText` or `getName`, or a pattern for several of them, in which `*` matches any characters, e.g. `is*`.",
+      "pattern": "^[^\\s/;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+$"
+    },
+    "MemberLabel": {
+      "type": "string",
+      "description": "The name that a field or a getter has in the event instead of its own, e.g. `admin` for `isAdmin()`.",
+      "minLength": 1
+    },
+    "InputNativeDecoding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
+        "maxDepth": {
+          "type": "integer",
+          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+          "minimum": 1
+        },
+        "maxItems": {
+          "type": "integer",
+          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "decoder": {
+          "$ref": "#/definitions/InputNativeDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+        }
+      },
+      "description": "How the values of a C type or a field of a C struct are decoded."
+    },
     "Slice": {
       "type": "object",
       "properties": {
@@ -595,6 +663,133 @@
       "description": "A fixed number of elements as `length` or `offset` of a `slice`: a whole number, not negative.",
       "minimum": 0
     },
+    "InputStructType": {
+      "type": "object",
+      "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
+        "maxDepth": {
+          "type": "integer",
+          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+          "minimum": 1
+        },
+        "maxItems": {
+          "type": "integer",
+          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "decoder": {
+          "$ref": "#/definitions/InputNativeDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/InputStructField"
+          },
+          "description": "The fields, in the order of the declaration in C.",
+          "minItems": 1
+        },
+        "size": {
+          "type": "integer",
+          "description": "Size of the struct in bytes. Without it, the struct ends after its last field, as a C compiler lays it out. Needed for an array of structs of which only some fields are known.",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "additionalProperties": false,
+      "description": "A C struct: its fields in the order of its declaration. A parameter, a return value or a field with a pointer to it is decoded as an object of its fields, or as its `decoder` says, e.g. `{ fields: [fd] }` for some of them."
+    },
+    "InputStructField": {
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/NativeValueType"
+            },
+            {
+              "$ref": "#/definitions/ValueName"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "items": [
+            {
+              "$ref": "#/definitions/NativeValueType"
+            },
+            {
+              "$ref": "#/definitions/ValueName"
+            },
+            {
+              "$ref": "#/definitions/InputStructFieldSettings"
+            }
+          ],
+          "maxItems": 3
+        },
+        {
+          "$ref": "#/definitions/InputStructFieldObject"
+        }
+      ],
+      "description": "A field of a struct: its type and name, and settings if it needs them, e.g. `[int, fd]`, `[\"uint8_t *\", key, { slice: { length: key_len } }]` or `{ type: int, name: fd }`."
+    },
+    "ValueName": {
+      "type": "string",
+      "description": "The name of a parameter or return value, shown in events and used by the `slice` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
+      "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+    },
+    "InputStructFieldSettings": {
+      "type": "object",
+      "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
+        "maxDepth": {
+          "type": "integer",
+          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+          "minimum": 1
+        },
+        "maxItems": {
+          "type": "integer",
+          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "decoder": {
+          "$ref": "#/definitions/InputNativeDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+        },
+        "slice": {
+          "$ref": "#/definitions/Slice",
+          "description": "The part of an array or a buffer that holds the data, e.g. `{ length: key_len }`. A name is that of another field of the same struct."
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Where the field starts, in bytes from the start of the struct. Without it, the field follows the one before, as a C compiler places it. Needed for a struct of which only some fields are known.",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "description": "How a field of a struct is decoded, and where it is. Every field is optional; missing limits are those of the value the struct belongs to."
+    },
     "InputStructFieldObject": {
       "type": "object",
       "properties": {
@@ -617,6 +812,349 @@
       ],
       "additionalProperties": false,
       "description": "A field of a struct in its long form."
+    },
+    "InputTypeDecoding": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/InputJavaDecoding"
+        },
+        {
+          "$ref": "#/definitions/InputNativeDecoding"
+        },
+        {
+          "$ref": "#/definitions/InputSwiftDecoding"
+        }
+      ],
+      "description": "How all values of a type are decoded, with the decoders of any kind of hook. frooky leaves out one that the hook doesn't have."
+    },
+    "InputJavaDecoding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
+        "maxDepth": {
+          "type": "integer",
+          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+          "minimum": 1
+        },
+        "maxItems": {
+          "type": "integer",
+          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "decoder": {
+          "$ref": "#/definitions/InputJavaDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+        }
+      },
+      "description": "How the values of a Java class, a field or a getter are decoded."
+    },
+    "InputJavaDecoder": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/JavaDecoderName"
+        },
+        {
+          "$ref": "#/definitions/InputConstantDecoder_JavaConstants"
+        },
+        {
+          "$ref": "#/definitions/InputBitmaskDecoder_JavaConstants"
+        },
+        {
+          "$ref": "#/definitions/InputJavaMembersDecoder"
+        }
+      ],
+      "description": "A decoder of a Java hook: its name, or its name with options, e.g. `{ constant: { class: javax.crypto.Cipher } }` or `{ fields: [token] }`."
+    },
+    "JavaDecoderName": {
+      "type": "string",
+      "enum": [
+        "string",
+        "base64",
+        "hex",
+        "sha256",
+        "hashCode",
+        "constant",
+        "bitmask",
+        "fields",
+        "elements",
+        "getters",
+        "certificate"
+      ],
+      "description": "Decoders of Java hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-java.md."
+    },
+    "SharedDecoderName": {
+      "type": "string",
+      "enum": [
+        "string",
+        "base64",
+        "hex",
+        "sha256",
+        "hashCode",
+        "constant",
+        "bitmask",
+        "fields",
+        "elements"
+      ],
+      "description": "The decoders that every kind of hook has, selected with `decoder:`. See docs/decoders.md."
+    },
+    "InputConstantDecoder_JavaConstants": {
+      "type": "object",
+      "properties": {
+        "constant": {
+          "$ref": "#/definitions/JavaConstants",
+          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+        }
+      },
+      "required": [
+        "constant"
+      ],
+      "additionalProperties": false,
+      "description": "The decoder `constant` with its constants."
+    },
+    "JavaConstants": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ConstantValues"
+        },
+        {
+          "$ref": "#/definitions/JavaConstantFields"
+        }
+      ],
+      "description": "The constants of `constant` and `bitmask` in Java hooks: their names and values, or the fields of a class."
+    },
+    "JavaConstantFields": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "description": "The class with the fields, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the fields of the type of the value are used. Default: the hooked class.",
+          "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
+        },
+        "fields": {
+          "type": "string",
+          "description": "A pattern for the names of the fields, in which `*` matches any characters, e.g. `*_MODE`. Default: all fields.",
+          "pattern": "^[A-Za-z0-9_$*]+$"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Java hooks: the `static final` fields of a class, which name the values of an integer.",
+      "minProperties": 1
+    },
+    "InputBitmaskDecoder_JavaConstants": {
+      "type": "object",
+      "properties": {
+        "bitmask": {
+          "$ref": "#/definitions/JavaConstants",
+          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+        }
+      },
+      "required": [
+        "bitmask"
+      ],
+      "additionalProperties": false,
+      "description": "The decoder `bitmask` with its constants."
+    },
+    "InputJavaMembersDecoder": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/InputJavaMember"
+          },
+          "description": "Shows these fields of the object, also private ones, e.g. `[token, [mUserId, userId]]`. Reading a field runs no code.",
+          "minItems": 1
+        },
+        "getters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/InputJavaMember"
+          },
+          "description": "Shows what these methods of the object return, e.g. `[getName, \"is*\"]`: methods without parameters, which frooky calls. A pattern only selects public methods whose name starts with `get`, `is` or `has`.",
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "description": "Java hooks: the decoders `fields` and `getters` with the fields and the getters to show. Both can be combined.",
+      "minProperties": 1
+    },
+    "InputJavaMember": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MemberName"
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/MemberLabel"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/InputJavaDecoding"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/MemberLabel"
+            },
+            {
+              "$ref": "#/definitions/InputJavaDecoding"
+            }
+          ],
+          "maxItems": 3
+        }
+      ],
+      "description": "A field or a getter to show: its name, another name for it in the event, and settings if it needs them, e.g. `token`, `[isAdmin, admin]`, `[getIV, { decoder: hex }]` or `[getIV, iv, { decoder: hex }]`."
+    },
+    "InputSwiftDecoding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
+        "maxDepth": {
+          "type": "integer",
+          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+          "minimum": 1
+        },
+        "maxItems": {
+          "type": "integer",
+          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "decoder": {
+          "$ref": "#/definitions/InputSwiftDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+        }
+      },
+      "description": "How the values of a Swift type or a field of one are decoded."
+    },
+    "InputSwiftDecoder": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SwiftDecoderName"
+        },
+        {
+          "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputSwiftFieldsDecoder"
+        }
+      ],
+      "description": "A decoder of a Swift hook: its name, or its name with options, e.g. `{ constant: { open: 1 } }` or `{ fields: [token] }`."
+    },
+    "SwiftDecoderName": {
+      "$ref": "#/definitions/SharedDecoderName",
+      "description": "Decoders of Swift hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-swift.md."
+    },
+    "InputSwiftFieldsDecoder": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/InputSwiftMember"
+          },
+          "description": "Shows these fields, also private ones, e.g. `[token, [isAdmin, admin]]`. Reading a field runs no code.",
+          "minItems": 1
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "additionalProperties": false,
+      "description": "Swift hooks: the decoder `fields` with the fields of a struct or a class instance to show."
+    },
+    "InputSwiftMember": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MemberName"
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/MemberLabel"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/InputSwiftDecoding"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/MemberLabel"
+            },
+            {
+              "$ref": "#/definitions/InputSwiftDecoding"
+            }
+          ],
+          "maxItems": 3
+        }
+      ],
+      "description": "A field of a struct or a class of Swift to show: its name, another name for it in the event, and settings if it needs them, e.g. `token`, `[isAdmin, admin]` or `[token, { decoder: hex }]`."
     },
     "InputJavaHookCollection": {
       "type": "object",
@@ -689,12 +1227,12 @@
         "params": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/InputParam_JavaValueType_JavaDecoderName_JavaConstants"
+            "$ref": "#/definitions/InputParam_JavaValueType_InputJavaDecoder"
           },
           "description": "Parameters of the overload to hook, in order. Their types select the overload. Without `params`, all overloads are hooked."
         },
         "returns": {
-          "$ref": "#/definitions/InputMethodReturn_JavaDecoderName_JavaConstants",
+          "$ref": "#/definitions/InputMethodReturn_InputJavaDecoder",
           "description": "How the return value is decoded. The return type is resolved via reflection; no type is declared."
         },
         "settings": {
@@ -708,11 +1246,11 @@
       "additionalProperties": false,
       "description": "Detailed declaration of a Java method hook."
     },
-    "InputParam_JavaValueType_JavaDecoderName_JavaConstants": {
-      "$ref": "#/definitions/InputValue_JavaValueType_InputParamSettings_JavaDecoderName_JavaConstants",
+    "InputParam_JavaValueType_InputJavaDecoder": {
+      "$ref": "#/definitions/InputValue_JavaValueType_InputParamSettings_InputJavaDecoder",
       "description": "A parameter in a hook file, normalized to a  {@link  Param } ."
     },
-    "InputValue_JavaValueType_InputParamSettings_JavaDecoderName_JavaConstants": {
+    "InputValue_JavaValueType_InputParamSettings_InputJavaDecoder": {
       "anyOf": [
         {
           "$ref": "#/definitions/JavaValueType"
@@ -738,7 +1276,7 @@
               "$ref": "#/definitions/JavaValueType"
             },
             {
-              "$ref": "#/definitions/InputParamSettings_JavaDecoderName_JavaConstants"
+              "$ref": "#/definitions/InputParamSettings_InputJavaDecoder"
             }
           ],
           "maxItems": 2
@@ -754,13 +1292,13 @@
               "$ref": "#/definitions/ValueName"
             },
             {
-              "$ref": "#/definitions/InputParamSettings_JavaDecoderName_JavaConstants"
+              "$ref": "#/definitions/InputParamSettings_InputJavaDecoder"
             }
           ],
           "maxItems": 3
         },
         {
-          "$ref": "#/definitions/InputValueObject_JavaValueType_InputParamSettings_JavaDecoderName_JavaConstants"
+          "$ref": "#/definitions/InputValueObject_JavaValueType_InputParamSettings_InputJavaDecoder"
         }
       ],
       "description": "A parameter or return value. The short forms leave out the names of the keys, and what isn't needed.\n\n| Case | Form                   | Example                                                       | |------|------------------------|---------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                          | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                               | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                 | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxLength: 32 }]` | | 5    | Long form              | `{ type: int, name: age, settings: { maxLength: 32 } }`       |"
@@ -770,9 +1308,13 @@
       "description": "A Java type as written in Java, with or without the package of a class, e.g. `int`, `String`, `java.lang.String`, `byte[]`, `String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
       "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
     },
-    "InputParamSettings_JavaDecoderName_JavaConstants": {
+    "InputParamSettings_InputJavaDecoder": {
       "type": "object",
       "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -789,8 +1331,8 @@
           "minimum": 1
         },
         "decoder": {
-          "$ref": "#/definitions/InputDecoder_JavaDecoderName_JavaConstants",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+          "$ref": "#/definitions/InputJavaDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -811,90 +1353,6 @@
       },
       "additionalProperties": false,
       "description": "How a parameter is decoded. Every field is optional; missing limits are inherited."
-    },
-    "InputDecoder_JavaDecoderName_JavaConstants": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/JavaDecoderName"
-        },
-        {
-          "$ref": "#/definitions/InputConstantDecoder_JavaConstants"
-        },
-        {
-          "$ref": "#/definitions/InputBitmaskDecoder_JavaConstants"
-        }
-      ],
-      "description": "A decoder: its name, or `constant` or `bitmask` with its constants."
-    },
-    "JavaDecoderName": {
-      "type": "string",
-      "enum": [
-        "string",
-        "base64",
-        "hex",
-        "hashCode",
-        "constant",
-        "bitmask",
-        "getters"
-      ],
-      "description": "Decoders of Java hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `hashCode`, `constant`, `bitmask`) and `getters`. See docs/decoders.md."
-    },
-    "InputConstantDecoder_JavaConstants": {
-      "type": "object",
-      "properties": {
-        "constant": {
-          "$ref": "#/definitions/JavaConstants",
-          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
-        }
-      },
-      "required": [
-        "constant"
-      ],
-      "additionalProperties": false,
-      "description": "The decoder `constant` with its constants."
-    },
-    "JavaConstants": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/ConstantValues"
-        },
-        {
-          "$ref": "#/definitions/JavaConstantFields"
-        }
-      ],
-      "description": "The constants of `constant` and `bitmask` in Java hooks: their names and values, or the fields of a class."
-    },
-    "JavaConstantFields": {
-      "type": "object",
-      "properties": {
-        "class": {
-          "type": "string",
-          "description": "The class with the fields, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the fields of the type of the value are used. Default: the hooked class.",
-          "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
-        },
-        "fields": {
-          "type": "string",
-          "description": "A pattern for the names of the fields, in which `*` matches any characters, e.g. `*_MODE`. Default: all fields.",
-          "pattern": "^[A-Za-z0-9_$*]+$"
-        }
-      },
-      "additionalProperties": false,
-      "description": "Java hooks: the `static final` fields of a class, which name the values of an integer.",
-      "minProperties": 1
-    },
-    "InputBitmaskDecoder_JavaConstants": {
-      "type": "object",
-      "properties": {
-        "bitmask": {
-          "$ref": "#/definitions/JavaConstants",
-          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
-        }
-      },
-      "required": [
-        "bitmask"
-      ],
-      "additionalProperties": false,
-      "description": "The decoder `bitmask` with its constants."
     },
     "SetValue": {
       "anyOf": [
@@ -1057,7 +1515,7 @@
       "additionalProperties": false,
       "description": "The opposite of a condition."
     },
-    "InputValueObject_JavaValueType_InputParamSettings_JavaDecoderName_JavaConstants": {
+    "InputValueObject_JavaValueType_InputParamSettings_InputJavaDecoder": {
       "type": "object",
       "properties": {
         "type": {
@@ -1069,7 +1527,7 @@
           "description": "Name shown for the value in events."
         },
         "settings": {
-          "$ref": "#/definitions/InputParamSettings_JavaDecoderName_JavaConstants",
+          "$ref": "#/definitions/InputParamSettings_InputJavaDecoder",
           "description": "Settings for this value only."
         }
       },
@@ -1079,16 +1537,16 @@
       "additionalProperties": false,
       "description": "A parameter or return value in its long form: what it is, and its settings."
     },
-    "InputMethodReturn_JavaDecoderName_JavaConstants": {
+    "InputMethodReturn_InputJavaDecoder": {
       "anyOf": [
         {
-          "$ref": "#/definitions/InputReturnSettings_JavaDecoderName_JavaConstants"
+          "$ref": "#/definitions/InputReturnSettings_InputJavaDecoder"
         },
         {
           "type": "object",
           "properties": {
             "settings": {
-              "$ref": "#/definitions/InputReturnSettings_JavaDecoderName_JavaConstants"
+              "$ref": "#/definitions/InputReturnSettings_InputJavaDecoder"
             }
           },
           "required": [
@@ -1099,9 +1557,13 @@
       ],
       "description": "The return value of a Java, Objective-C or Swift method: its settings, or the long form with them in `settings`. frooky finds the type itself."
     },
-    "InputReturnSettings_JavaDecoderName_JavaConstants": {
+    "InputReturnSettings_InputJavaDecoder": {
       "type": "object",
       "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -1118,8 +1580,8 @@
           "minimum": 1
         },
         "decoder": {
-          "$ref": "#/definitions/InputDecoder_JavaDecoderName_JavaConstants",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+          "$ref": "#/definitions/InputJavaDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -1206,7 +1668,7 @@
         "params": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/InputParam_NativeValueType_WithoutBareConstants_NativeDecoderName_EnumConstants"
+            "$ref": "#/definitions/InputParam_NativeValueType_InputNativeDecoder"
           },
           "description": "Parameters of the function, in order. Without them, frooky decodes the arguments of the common C functions it knows, e.g. `open` or `SSL_write`, and none of any other function."
         },
@@ -1229,11 +1691,11 @@
       "additionalProperties": false,
       "description": "A native function hook located by its exported symbol name."
     },
-    "InputParam_NativeValueType_WithoutBareConstants_NativeDecoderName_EnumConstants": {
-      "$ref": "#/definitions/InputValue_NativeValueType_InputParamSettings_WithoutBareConstants_NativeDecoderName_EnumConstants",
+    "InputParam_NativeValueType_InputNativeDecoder": {
+      "$ref": "#/definitions/InputValue_NativeValueType_InputParamSettings_InputNativeDecoder",
       "description": "A parameter in a hook file, normalized to a  {@link  Param } ."
     },
-    "InputValue_NativeValueType_InputParamSettings_WithoutBareConstants_NativeDecoderName_EnumConstants": {
+    "InputValue_NativeValueType_InputParamSettings_InputNativeDecoder": {
       "anyOf": [
         {
           "$ref": "#/definitions/NativeValueType"
@@ -1259,7 +1721,7 @@
               "$ref": "#/definitions/NativeValueType"
             },
             {
-              "$ref": "#/definitions/InputParamSettings_WithoutBareConstants_NativeDecoderName_EnumConstants"
+              "$ref": "#/definitions/InputParamSettings_InputNativeDecoder"
             }
           ],
           "maxItems": 2
@@ -1275,20 +1737,24 @@
               "$ref": "#/definitions/ValueName"
             },
             {
-              "$ref": "#/definitions/InputParamSettings_WithoutBareConstants_NativeDecoderName_EnumConstants"
+              "$ref": "#/definitions/InputParamSettings_InputNativeDecoder"
             }
           ],
           "maxItems": 3
         },
         {
-          "$ref": "#/definitions/InputValueObject_NativeValueType_InputParamSettings_WithoutBareConstants_NativeDecoderName_EnumConstants"
+          "$ref": "#/definitions/InputValueObject_NativeValueType_InputParamSettings_InputNativeDecoder"
         }
       ],
       "description": "A parameter or return value. The short forms leave out the names of the keys, and what isn't needed.\n\n| Case | Form                   | Example                                                       | |------|------------------------|---------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                          | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                               | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                 | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxLength: 32 }]` | | 5    | Long form              | `{ type: int, name: age, settings: { maxLength: 32 } }`       |"
     },
-    "InputParamSettings_WithoutBareConstants_NativeDecoderName_EnumConstants": {
+    "InputParamSettings_InputNativeDecoder": {
       "type": "object",
       "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -1305,8 +1771,8 @@
           "minimum": 1
         },
         "decoder": {
-          "$ref": "#/definitions/InputDecoder_WithoutBareConstants_NativeDecoderName_EnumConstants",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+          "$ref": "#/definitions/InputNativeDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -1328,7 +1794,7 @@
       "additionalProperties": false,
       "description": "How a parameter is decoded. Every field is optional; missing limits are inherited."
     },
-    "InputValueObject_NativeValueType_InputParamSettings_WithoutBareConstants_NativeDecoderName_EnumConstants": {
+    "InputValueObject_NativeValueType_InputParamSettings_InputNativeDecoder": {
       "type": "object",
       "properties": {
         "type": {
@@ -1340,7 +1806,7 @@
           "description": "Name shown for the value in events."
         },
         "settings": {
-          "$ref": "#/definitions/InputParamSettings_WithoutBareConstants_NativeDecoderName_EnumConstants",
+          "$ref": "#/definitions/InputParamSettings_InputNativeDecoder",
           "description": "Settings for this value only."
         }
       },
@@ -1410,6 +1876,10 @@
     "InputNativeReturnSettings": {
       "type": "object",
       "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -1426,8 +1896,8 @@
           "minimum": 1
         },
         "decoder": {
-          "$ref": "#/definitions/InputDecoder_WithoutBareConstants_NativeDecoderName_EnumConstants",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+          "$ref": "#/definitions/InputNativeDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -1473,7 +1943,7 @@
         "params": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/InputParam_NativeValueType_WithoutBareConstants_NativeDecoderName_EnumConstants"
+            "$ref": "#/definitions/InputParam_NativeValueType_InputNativeDecoder"
           },
           "description": "Parameters of the function, in order. Without them, frooky decodes the arguments of the common C functions it knows, e.g. `open` or `SSL_write`, and none of any other function."
         },
@@ -1583,12 +2053,12 @@
         "params": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/InputParam_ObjcValueType_ObjcValueDecoderName_EnumConstants"
+            "$ref": "#/definitions/InputParam_ObjcValueType_InputObjcDecoder"
           },
           "description": "Parameters of the method, in order, without the implicit `self` and `_cmd`. Without them, the parameter types are read from the method's type encoding. Declared parameters name the values and set their decoders; there must be one per argument of the method."
         },
         "returns": {
-          "$ref": "#/definitions/InputMethodReturn_WithoutBareConstants_ObjcValueDecoderName_EnumConstants",
+          "$ref": "#/definitions/InputMethodReturn_InputObjcDecoder_WithoutBareConstants_ObjcDecoderName",
           "description": "How the return value is decoded. The return type is read from the method's type encoding; no type is declared."
         },
         "settings": {
@@ -1602,11 +2072,11 @@
       "additionalProperties": false,
       "description": "Detailed declaration of an Objective-C method hook."
     },
-    "InputParam_ObjcValueType_ObjcValueDecoderName_EnumConstants": {
-      "$ref": "#/definitions/InputValue_ObjcValueType_InputParamSettings_ObjcValueDecoderName_EnumConstants",
+    "InputParam_ObjcValueType_InputObjcDecoder": {
+      "$ref": "#/definitions/InputValue_ObjcValueType_InputParamSettings_InputObjcDecoder",
       "description": "A parameter in a hook file, normalized to a  {@link  Param } ."
     },
-    "InputValue_ObjcValueType_InputParamSettings_ObjcValueDecoderName_EnumConstants": {
+    "InputValue_ObjcValueType_InputParamSettings_InputObjcDecoder": {
       "anyOf": [
         {
           "$ref": "#/definitions/ObjcValueType"
@@ -1632,7 +2102,7 @@
               "$ref": "#/definitions/ObjcValueType"
             },
             {
-              "$ref": "#/definitions/InputParamSettings_ObjcValueDecoderName_EnumConstants"
+              "$ref": "#/definitions/InputParamSettings_InputObjcDecoder"
             }
           ],
           "maxItems": 2
@@ -1648,13 +2118,13 @@
               "$ref": "#/definitions/ValueName"
             },
             {
-              "$ref": "#/definitions/InputParamSettings_ObjcValueDecoderName_EnumConstants"
+              "$ref": "#/definitions/InputParamSettings_InputObjcDecoder"
             }
           ],
           "maxItems": 3
         },
         {
-          "$ref": "#/definitions/InputValueObject_ObjcValueType_InputParamSettings_ObjcValueDecoderName_EnumConstants"
+          "$ref": "#/definitions/InputValueObject_ObjcValueType_InputParamSettings_InputObjcDecoder"
         }
       ],
       "description": "A parameter or return value. The short forms leave out the names of the keys, and what isn't needed.\n\n| Case | Form                   | Example                                                       | |------|------------------------|---------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                          | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                               | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                 | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxLength: 32 }]` | | 5    | Long form              | `{ type: int, name: age, settings: { maxLength: 32 } }`       |"
@@ -1664,9 +2134,13 @@
       "description": "An Objective-C type as written in Apple's documentation, e.g. `id`, `NSString *`, `BOOL`, `NSInteger` or `const char *`.",
       "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]]*[A-Za-z0-9_*&>\\]])?$"
     },
-    "InputParamSettings_ObjcValueDecoderName_EnumConstants": {
+    "InputParamSettings_InputObjcDecoder": {
       "type": "object",
       "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -1683,8 +2157,8 @@
           "minimum": 1
         },
         "decoder": {
-          "$ref": "#/definitions/InputDecoder_ObjcValueDecoderName_EnumConstants",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+          "$ref": "#/definitions/InputObjcDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -1706,53 +2180,26 @@
       "additionalProperties": false,
       "description": "How a parameter is decoded. Every field is optional; missing limits are inherited."
     },
-    "InputDecoder_ObjcValueDecoderName_EnumConstants": {
+    "InputObjcDecoder": {
       "anyOf": [
         {
-          "$ref": "#/definitions/ObjcValueDecoderName"
+          "$ref": "#/definitions/ObjcDecoderName"
         },
         {
           "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputStructFieldsDecoder"
         }
       ],
-      "description": "A decoder: its name, or `constant` or `bitmask` with its constants."
-    },
-    "ObjcValueDecoderName": {
-      "type": "string",
-      "enum": [
-        "string",
-        "base64",
-        "hex",
-        "hashCode",
-        "constant",
-        "bitmask",
-        "utf16",
-        "fd",
-        "sockaddr",
-        "nullTerminatedArray",
-        "openFlags",
-        "mmapProt",
-        "mmapFlags",
-        "dlopenFlags",
-        "socketType",
-        "socketDomain"
-      ],
-      "description": "Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values."
+      "description": "A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`, or `{ fields: [st_size] }` for a pointer to a struct."
     },
     "ObjcDecoderName": {
-      "type": "string",
-      "enum": [
-        "string",
-        "base64",
-        "hex",
-        "hashCode",
-        "constant",
-        "bitmask"
-      ],
-      "description": "Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an `NSData` as UTF-8 text and any other object as its `-description`, `hex` and `base64` the bytes of an `NSData`, `hashCode` an object as its class and id, and `constant` and `bitmask` an integer. Values of C types (e.g. `int`, `char *`) also take the decoders of native hooks. See docs/decoders-objc.md."
+      "$ref": "#/definitions/NativeDecoderName",
+      "description": "Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g. `int` or `char *`. See docs/decoders.md and docs/decoders-objc.md."
     },
     "NativeDecoderName": {
       "type": "string",
@@ -1760,12 +2207,15 @@
         "string",
         "base64",
         "hex",
+        "sha256",
         "hashCode",
+        "constant",
+        "bitmask",
+        "fields",
+        "elements",
         "utf16",
         "fd",
         "sockaddr",
-        "constant",
-        "bitmask",
         "nullTerminatedArray",
         "openFlags",
         "mmapProt",
@@ -1774,9 +2224,9 @@
         "socketType",
         "socketDomain"
       ],
-      "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`) as its class and id. See docs/decoders.md."
+      "description": "Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
     },
-    "InputValueObject_ObjcValueType_InputParamSettings_ObjcValueDecoderName_EnumConstants": {
+    "InputValueObject_ObjcValueType_InputParamSettings_InputObjcDecoder": {
       "type": "object",
       "properties": {
         "type": {
@@ -1788,7 +2238,7 @@
           "description": "Name shown for the value in events."
         },
         "settings": {
-          "$ref": "#/definitions/InputParamSettings_ObjcValueDecoderName_EnumConstants",
+          "$ref": "#/definitions/InputParamSettings_InputObjcDecoder",
           "description": "Settings for this value only."
         }
       },
@@ -1798,16 +2248,16 @@
       "additionalProperties": false,
       "description": "A parameter or return value in its long form: what it is, and its settings."
     },
-    "InputMethodReturn_WithoutBareConstants_ObjcValueDecoderName_EnumConstants": {
+    "InputMethodReturn_InputObjcDecoder_WithoutBareConstants_ObjcDecoderName": {
       "anyOf": [
         {
-          "$ref": "#/definitions/InputReturnSettings_WithoutBareConstants_ObjcValueDecoderName_EnumConstants"
+          "$ref": "#/definitions/InputReturnSettings_InputObjcDecoder_WithoutBareConstants_ObjcDecoderName"
         },
         {
           "type": "object",
           "properties": {
             "settings": {
-              "$ref": "#/definitions/InputReturnSettings_WithoutBareConstants_ObjcValueDecoderName_EnumConstants"
+              "$ref": "#/definitions/InputReturnSettings_InputObjcDecoder_WithoutBareConstants_ObjcDecoderName"
             }
           },
           "required": [
@@ -1818,9 +2268,13 @@
       ],
       "description": "The return value of a Java, Objective-C or Swift method: its settings, or the long form with them in `settings`. frooky finds the type itself."
     },
-    "InputReturnSettings_WithoutBareConstants_ObjcValueDecoderName_EnumConstants": {
+    "InputReturnSettings_InputObjcDecoder_WithoutBareConstants_ObjcDecoderName": {
       "type": "object",
       "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -1837,8 +2291,8 @@
           "minimum": 1
         },
         "decoder": {
-          "$ref": "#/definitions/InputDecoder_WithoutBareConstants_ObjcValueDecoderName_EnumConstants",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+          "$ref": "#/definitions/InputObjcDecoder_WithoutBareConstants_ObjcDecoderName",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -1852,31 +2306,37 @@
       "additionalProperties": false,
       "description": "How a return value is decoded. Every field is optional; missing limits are inherited."
     },
-    "InputDecoder_WithoutBareConstants_ObjcValueDecoderName_EnumConstants": {
+    "InputObjcDecoder_WithoutBareConstants_ObjcDecoderName": {
       "anyOf": [
         {
-          "$ref": "#/definitions/WithoutBareConstants_ObjcValueDecoderName"
+          "$ref": "#/definitions/WithoutBareConstants_ObjcDecoderName"
         },
         {
           "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputStructFieldsDecoder"
         }
       ],
-      "description": "A decoder: its name, or `constant` or `bitmask` with its constants."
+      "description": "A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`, or `{ fields: [st_size] }` for a pointer to a struct."
     },
-    "WithoutBareConstants_ObjcValueDecoderName": {
-      "$ref": "#/definitions/Exclude_ObjcValueDecoderName_constant_bitmask",
+    "WithoutBareConstants_ObjcDecoderName": {
+      "$ref": "#/definitions/Exclude_ObjcDecoderName_constant_bitmask",
       "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
     },
-    "Exclude_ObjcValueDecoderName_constant_bitmask": {
+    "Exclude_ObjcDecoderName_constant_bitmask": {
       "type": "string",
       "enum": [
         "string",
         "base64",
         "hex",
+        "sha256",
         "hashCode",
+        "fields",
+        "elements",
         "utf16",
         "fd",
         "sockaddr",
@@ -1888,7 +2348,7 @@
         "socketType",
         "socketDomain"
       ],
-      "description": "Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values."
+      "description": "Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g. `int` or `char *`. See docs/decoders.md and docs/decoders-objc.md."
     },
     "InputSwiftHookCollection": {
       "anyOf": [
@@ -1974,7 +2434,7 @@
           "description": "Parameters of the overload to hook, in order, without the implicit `self`: one per argument, each with its type as in the method's declaration. Their types select the overload. Without `params`, all overloads are hooked, and every argument is decoded by its type in the method's symbol and named by its argument label."
         },
         "returns": {
-          "$ref": "#/definitions/InputMethodReturn_WithoutBareConstants_SwiftDecoderName_EnumConstants",
+          "$ref": "#/definitions/InputMethodReturn_InputSwiftDecoder_WithoutBareConstants_SwiftDecoderName",
           "description": "How the return value is decoded. The return type is read from the method's symbol; no type is declared."
         },
         "settings": {
@@ -1989,14 +2449,14 @@
       "description": "Detailed declaration of a Swift method hook."
     },
     "InputSwiftParam": {
-      "$ref": "#/definitions/InputParam_SwiftValueType_SwiftDecoderName_EnumConstants",
+      "$ref": "#/definitions/InputParam_SwiftValueType_InputSwiftDecoder",
       "description": "A parameter of a Swift method: one per argument, with its type as in the method's declaration, e.g. `String`, `[Int]`, `Int?`, `Data.Base64DecodingOptions` or `MyApp.Credentials`. Its name is the argument label by default."
     },
-    "InputParam_SwiftValueType_SwiftDecoderName_EnumConstants": {
-      "$ref": "#/definitions/InputValue_SwiftValueType_InputParamSettings_SwiftDecoderName_EnumConstants",
+    "InputParam_SwiftValueType_InputSwiftDecoder": {
+      "$ref": "#/definitions/InputValue_SwiftValueType_InputParamSettings_InputSwiftDecoder",
       "description": "A parameter in a hook file, normalized to a  {@link  Param } ."
     },
-    "InputValue_SwiftValueType_InputParamSettings_SwiftDecoderName_EnumConstants": {
+    "InputValue_SwiftValueType_InputParamSettings_InputSwiftDecoder": {
       "anyOf": [
         {
           "$ref": "#/definitions/SwiftValueType"
@@ -2022,7 +2482,7 @@
               "$ref": "#/definitions/SwiftValueType"
             },
             {
-              "$ref": "#/definitions/InputParamSettings_SwiftDecoderName_EnumConstants"
+              "$ref": "#/definitions/InputParamSettings_InputSwiftDecoder"
             }
           ],
           "maxItems": 2
@@ -2038,13 +2498,13 @@
               "$ref": "#/definitions/ValueName"
             },
             {
-              "$ref": "#/definitions/InputParamSettings_SwiftDecoderName_EnumConstants"
+              "$ref": "#/definitions/InputParamSettings_InputSwiftDecoder"
             }
           ],
           "maxItems": 3
         },
         {
-          "$ref": "#/definitions/InputValueObject_SwiftValueType_InputParamSettings_SwiftDecoderName_EnumConstants"
+          "$ref": "#/definitions/InputValueObject_SwiftValueType_InputParamSettings_InputSwiftDecoder"
         }
       ],
       "description": "A parameter or return value. The short forms leave out the names of the keys, and what isn't needed.\n\n| Case | Form                   | Example                                                       | |------|------------------------|---------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                          | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                               | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                 | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxLength: 32 }]` | | 5    | Long form              | `{ type: int, name: age, settings: { maxLength: 32 } }`       |"
@@ -2054,9 +2514,13 @@
       "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
       "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
     },
-    "InputParamSettings_SwiftDecoderName_EnumConstants": {
+    "InputParamSettings_InputSwiftDecoder": {
       "type": "object",
       "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -2073,8 +2537,8 @@
           "minimum": 1
         },
         "decoder": {
-          "$ref": "#/definitions/InputDecoder_SwiftDecoderName_EnumConstants",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+          "$ref": "#/definitions/InputSwiftDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -2096,33 +2560,7 @@
       "additionalProperties": false,
       "description": "How a parameter is decoded. Every field is optional; missing limits are inherited."
     },
-    "InputDecoder_SwiftDecoderName_EnumConstants": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/SwiftDecoderName"
-        },
-        {
-          "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
-        },
-        {
-          "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
-        }
-      ],
-      "description": "A decoder: its name, or `constant` or `bitmask` with its constants."
-    },
-    "SwiftDecoderName": {
-      "type": "string",
-      "enum": [
-        "string",
-        "base64",
-        "hex",
-        "hashCode",
-        "constant",
-        "bitmask"
-      ],
-      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), `hashCode` decodes a class instance as its class and id, and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
-    },
-    "InputValueObject_SwiftValueType_InputParamSettings_SwiftDecoderName_EnumConstants": {
+    "InputValueObject_SwiftValueType_InputParamSettings_InputSwiftDecoder": {
       "type": "object",
       "properties": {
         "type": {
@@ -2134,7 +2572,7 @@
           "description": "Name shown for the value in events."
         },
         "settings": {
-          "$ref": "#/definitions/InputParamSettings_SwiftDecoderName_EnumConstants",
+          "$ref": "#/definitions/InputParamSettings_InputSwiftDecoder",
           "description": "Settings for this value only."
         }
       },
@@ -2144,16 +2582,16 @@
       "additionalProperties": false,
       "description": "A parameter or return value in its long form: what it is, and its settings."
     },
-    "InputMethodReturn_WithoutBareConstants_SwiftDecoderName_EnumConstants": {
+    "InputMethodReturn_InputSwiftDecoder_WithoutBareConstants_SwiftDecoderName": {
       "anyOf": [
         {
-          "$ref": "#/definitions/InputReturnSettings_WithoutBareConstants_SwiftDecoderName_EnumConstants"
+          "$ref": "#/definitions/InputReturnSettings_InputSwiftDecoder_WithoutBareConstants_SwiftDecoderName"
         },
         {
           "type": "object",
           "properties": {
             "settings": {
-              "$ref": "#/definitions/InputReturnSettings_WithoutBareConstants_SwiftDecoderName_EnumConstants"
+              "$ref": "#/definitions/InputReturnSettings_InputSwiftDecoder_WithoutBareConstants_SwiftDecoderName"
             }
           },
           "required": [
@@ -2164,9 +2602,13 @@
       ],
       "description": "The return value of a Java, Objective-C or Swift method: its settings, or the long form with them in `settings`. frooky finds the type itself."
     },
-    "InputReturnSettings_WithoutBareConstants_SwiftDecoderName_EnumConstants": {
+    "InputReturnSettings_InputSwiftDecoder_WithoutBareConstants_SwiftDecoderName": {
       "type": "object",
       "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -2183,8 +2625,8 @@
           "minimum": 1
         },
         "decoder": {
-          "$ref": "#/definitions/InputDecoder_WithoutBareConstants_SwiftDecoderName_EnumConstants",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+          "$ref": "#/definitions/InputSwiftDecoder_WithoutBareConstants_SwiftDecoderName",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -2198,7 +2640,7 @@
       "additionalProperties": false,
       "description": "How a return value is decoded. Every field is optional; missing limits are inherited."
     },
-    "InputDecoder_WithoutBareConstants_SwiftDecoderName_EnumConstants": {
+    "InputSwiftDecoder_WithoutBareConstants_SwiftDecoderName": {
       "anyOf": [
         {
           "$ref": "#/definitions/WithoutBareConstants_SwiftDecoderName"
@@ -2208,9 +2650,12 @@
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputSwiftFieldsDecoder"
         }
       ],
-      "description": "A decoder: its name, or `constant` or `bitmask` with its constants."
+      "description": "A decoder of a Swift hook: its name, or its name with options, e.g. `{ constant: { open: 1 } }` or `{ fields: [token] }`."
     },
     "WithoutBareConstants_SwiftDecoderName": {
       "$ref": "#/definitions/Exclude_SwiftDecoderName_constant_bitmask",
@@ -2222,9 +2667,12 @@
         "string",
         "base64",
         "hex",
-        "hashCode"
+        "sha256",
+        "hashCode",
+        "fields",
+        "elements"
       ],
-      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), `hashCode` decodes a class instance as its class and id, and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+      "description": "Decoders of Swift hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-swift.md."
     },
     "SwiftTypeName": {
       "type": "string",

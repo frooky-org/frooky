@@ -19,6 +19,7 @@ Each fact has **one** home. Everywhere else, link to it.
 | File structure, YAML rules, parameters, return values, precedence, **the settings table**            | `docs/hook-files.md`                                   |
 | What one kind of hook can match                                                                      | `docs/<java\|native\|objc\|swift>-hook-declaration.md` |
 | Decoder settings and decoders of all hooks                                                           | `docs/decoders.md`                                     |
+| Which decoder a value gets, and why                                                                  | `docs/decoder-resolution.md`                           |
 | Decoders of one kind of hook                                                                         | `docs/decoders-<java\|native\|objc\|swift>.md`         |
 | The list of known C functions                                                                        | `docs/known-functions.md`                              |
 | `argFilter`, `callerFilter`, stack traces                                                            | `docs/filters-and-stack-traces.md`                     |

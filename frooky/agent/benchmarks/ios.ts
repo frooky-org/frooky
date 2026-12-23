@@ -1,15 +1,62 @@
 import ObjC from "frida-objc-bridge";
 import type { SwiftValue } from "frida-swift-bridge";
 import Swift from "frida-swift-bridge";
-import type { Metadata, ValueInstance } from "frida-swift-bridge/abi";
-import { metadataFor } from "frida-swift-bridge/abi";
+import type { Metadata } from "frida-swift-bridge/abi";
+import {
+  metadataFor,
+  metadataOf,
+  MetadataKind,
+  enumerateTupleElements,
+  asSwiftObject,
+  ClassInstance,
+  ValueInstance,
+  readValue,
+} from "frida-swift-bridge/abi";
 import { iosPlatform } from "../src/ios/platform";
 import { instanceFromJSNoJit } from "../src/ios/swift/decoders/swiftBridging";
-import { decoderFor, withSwiftValue } from "../src/ios/swift/decoders/swiftDecoderTestSupport";
 import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
 import type { BenchmarkCase, PrepareCalls, StressCase } from "./harness";
 import { callFromDeepStack, createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";
 import { callThroughLfind, MANY_MODULES, MATCHING, NEGATED, nativeCases, nativeRequestCases, NOT_MATCHING } from "./nativeCases";
+import type { DecoderSettings } from "../src/shared/frookySettings";
+import { SwiftDecoderResolver } from "../src/ios/swift/decoders/swiftDecoderResolver";
+import { DEFAULT_DECODER_SETTINGS } from "../src/shared/defaultValues";
+
+const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
+  SwiftDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } });
+
+function swiftMetadata(typeName: string): Metadata {
+  const type = Swift.type(typeName);
+  if (type === null) throw new Error(`no Swift type ${typeName}`);
+  return metadataOf(type);
+}
+
+// What Swift.Interceptor passes a hook for the value at `address`: decodeBorrowedValue() of frida-swift-bridge's
+// runtime/interceptor.ts, which it doesn't export. Its embedsManagedReference() check is left out: a value type that
+// isn't POD holds a reference unless it only has weak or unowned fields, which no value of these tests has.
+function asInterceptorValue(metadata: Metadata, address: NativePointer): unknown {
+  if (metadata.kind === MetadataKind.Tuple) {
+    return [...enumerateTupleElements(metadata)].map((element) => asInterceptorValue(element.type, address.add(element.offset)));
+  }
+  if (metadata.kind === MetadataKind.Class) return asSwiftObject(new ClassInstance(address.readPointer()));
+  if (metadata.kind === MetadataKind.ObjCClassWrapper) return address.readPointer();
+  if (!metadata.valueWitnesses.isPOD && metadata.kind !== MetadataKind.Existential) {
+    return asSwiftObject(ValueInstance.borrow(metadata, address));
+  }
+  return readValue(metadata, address);
+}
+
+// Writes `value` as a Swift value of the type into memory (retaining its strings and buffers) and passes `use` what a
+// hook gets for it.
+function withSwiftValue<T>(type: string | Metadata, value: SwiftValue, use: (hookValue: unknown) => T): T {
+  const metadata = typeof type === "string" ? swiftMetadata(type) : type;
+  const instance = instanceFromJSNoJit(metadata, value);
+  try {
+    return use(asInterceptorValue(metadata, instance.handle));
+  } finally {
+    instance.dispose();
+  }
+}
 
 // Returns its argument, in the iOS target app (tests/target-apps/ios/value-passing).
 const PASS_INT = "$s10MASTestApp15MastgAbiCatalogO7passIntyS2iFZ";
@@ -26,7 +73,6 @@ function appFunction(symbolName: string): { module: Module; address: NativePoint
 }
 
 const OBJC_CALLING_MODULE = "CoreFoundation";
-
 const msgSend = Module.getGlobalExportByName("objc_msgSend");
 const performOnAll = new NativeFunction(msgSend, "void", ["pointer", "pointer", "pointer", "pointer"]);
 const arrayWithObjects = new NativeFunction(msgSend, "pointer", ["pointer", "pointer", "pointer", "size_t"]);

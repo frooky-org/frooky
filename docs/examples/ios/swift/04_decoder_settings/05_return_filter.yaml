@@ -30,4 +30,4 @@ hookCollections:
 
 # Expected events:
 #   init(contentsOf:options:): only returnValue {type: Foundation.Data, value: "frooky file"}, as frooky-missing.txt throws
-#   base64EncodedString:       none, both calls return "ZnJvb2t5"
+#   base64EncodedString:       none, as the calls return "ZnJvb2t5" and "ZnJvb2t5IGtleQ=="

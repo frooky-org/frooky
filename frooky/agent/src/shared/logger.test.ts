@@ -1,6 +1,14 @@
 import type { LogLevel } from "./logger";
 import { logger } from "./logger";
-import { runOnNewThread } from "./testSupport";
+
+function runOnNewThread(fn: () => void): void {
+  const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);
+  const pthreadJoin = new NativeFunction(Module.getGlobalExportByName("pthread_join"), "int", ["pointer", "pointer"]);
+  const start = new NativeCallback(() => (fn(), NULL), "pointer", ["pointer"]);
+  const thread = Memory.alloc(Process.pointerSize);
+  expect(pthreadCreate(thread, NULL, start, NULL)).toBe(0);
+  pthreadJoin(thread.readPointer(), NULL);
+}
 
 describe("logger", () => {
   let spy: Mock | undefined;

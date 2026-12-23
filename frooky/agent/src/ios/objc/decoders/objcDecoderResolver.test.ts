@@ -1,15 +1,30 @@
 import ObjC from "frida-objc-bridge";
-import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
+import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
-import type { DecoderSettings } from "../../../shared/frookySettings";
+import type { DecoderChoice } from "../../../shared/frookySettings";
+import type { InputParamSettings } from "../../../shared/inputParsing/inputSettings";
+import { normalizeValueSettings } from "../../../shared/inputParsing/inputSettings";
+import type { InputTypes } from "../../../shared/inputParsing/inputTypes";
+import { readTypes } from "../../../shared/inputParsing/inputTypes";
+import { logger } from "../../../shared/logger";
 import { addressHashCode } from "../../../shared/utils";
+import type { StructLayout } from "../objcTypeEncoding";
+import { layoutFromEncoding } from "../objcTypeEncoding";
+import type { ObjcDecodable } from "./objcDecoderResolver";
 import { ObjcDecoderResolver } from "./objcDecoderResolver";
-import { registerObjcClassDecoder } from "./objcObjectDecoder";
 
-const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
-  ObjcDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } });
+type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?: InputTypes; encoding?: string };
 
-const decode = (type: string, value: ObjC.Object | NativePointer, settings: Partial<DecoderSettings> = {}) =>
+function decoderFor(type: string, { name, types, encoding, ...settings }: TestSettings = {}) {
+  const { definitions, settings: settingsByType } = readTypes(types);
+  const decodable: ObjcDecodable = {
+    ...{ type, name, types: definitions, settingsByType, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) },
+    structLayout: encoding ? (layoutFromEncoding(encoding) as StructLayout) : undefined,
+  };
+  return ObjcDecoderResolver.resolveDecoder(decodable);
+}
+
+const decode = (type: string, value: ObjC.Object | NativePointer, settings?: TestSettings) =>
   decoderFor(type, settings).decode(value instanceof NativePointer ? value : value.handle).value;
 
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
@@ -29,7 +44,22 @@ const nsArray = (...items: ObjC.Object[]): ObjC.Object => {
 
 const nsNumber = (value: number): ObjC.Object => ObjC.classes.NSNumber.numberWithInt_(value);
 
+const nsDictionary = (entries: Record<string, ObjC.Object>): ObjC.Object => {
+  const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+  for (const [key, value] of Object.entries(entries)) dictionary.setObject_forKey_(value, nsString(key));
+  return dictionary;
+};
+
 describe("ObjcDecoderResolver", () => {
+  let warnSpy: Mock;
+  beforeEach(() => {
+    warnSpy = spyOn(logger, "warn");
+  });
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+  const warnings = () => warnSpy.mock.calls.map(([message]) => String(message));
+
   it("lets C pointers be sliced, but no objects", () => {
     expect(decoderFor("const void *").sliceRoles).toEqual(["length", "offset"]);
     expect(decoderFor("int").sliceRoles).toEqual([]);
@@ -84,6 +114,11 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSNumber *", ObjC.classes.NSNumber.numberWithBool_(true))).toBe(true);
       expect(decode("NSNumber *", ObjC.classes.NSNumber.numberWithDouble_(1.5))).toBe(1.5);
       expect(decode("NSNumber *", ObjC.classes.NSNumber.numberWithLongLong_(int64("9007199254740993")))).toBe("9007199254740993");
+    });
+
+    it("decodes an object of a class with generics", () => {
+      expect(decode("NSArray<NSString *> *", nsArray(nsString("a")))).toEqual([{ type: "NSString", value: "a" }]);
+      expect(decode("NSArray<NSString *> *", nsArray(nsString("a")), { decoder: "string" })).toContain("a");
     });
 
     it("decodes an NSArray element by element", () => {
@@ -194,18 +229,53 @@ describe("ObjcDecoderResolver", () => {
     });
   });
 
-  // NSIndexSet is used by no other test, as a registration lasts for the whole run.
-  describe("registered decoders", () => {
-    it("decodes a class and its subclasses with a decoder registered for it, under the name of the class", () => {
-      const indexes = ObjC.classes.NSMutableIndexSet.indexSetWithIndex_(7);
-      const decoder = decoderFor("id");
-      expect(decoder.decode(indexes.handle).value).toEqual({ type: "NSMutableIndexSet", value: String(indexes) });
+  describe("types of the hook file", () => {
+    const token = () => nsData([0x66, 0x72, 0x6f, 0x6f, 0x6b, 0x79]);
 
-      registerObjcClassDecoder("NSIndexSet", (object) => ({ count: Number(new ObjC.Object(object).count()) }));
+    it("decide how every object of a class or a subclass is shown, also inside other objects", () => {
+      const types: InputTypes = { NSData: { decoder: "hex" } };
 
-      expect(decoder.decode(indexes.handle).value).toEqual({ type: "NSIndexSet", value: { count: 1 } });
-      expect(decode("NSIndexSet *", indexes)).toEqual({ count: 1 });
+      expect(decode("NSData *", token(), { types })).toBe("0x66726f6f6b79");
+      expect(decode("id", token(), { types })).toEqual({ type: "NSData", value: "0x66726f6f6b79" });
+      expect(decode("NSDictionary *", nsDictionary({ token: token() }), { types })).toEqual({ token: { type: "NSData", value: "0x66726f6f6b79" } });
+      expect(decode("NSData *", token(), { types, decoder: "string" })).toBe("frooky");
+      const dictionary = nsDictionary({ token: token() });
+      expect(decoderFor("NSDictionary *", { types: { NSDictionary: { decoder: "hashCode" } } }).decode(dictionary.handle)).toEqual({
+        ...{ type: "NSDictionary *", value: "NSDictionary", hashCode: addressHashCode(dictionary.handle) },
+      });
     });
+
+    it("win over what frooky knows about a class, for each setting on its own", () => {
+      const decimal = ObjC.classes.NSDecimalNumber.decimalNumberWithString_(nsString("3.141592653589793238462643383"));
+
+      expect(decode("NSDecimalNumber *", decimal, { types: { NSNumber: { maxLength: 4 } } })).toBe("3.14...");
+      expect(decode("NSDecimalNumber *", decimal, { types: { NSNumber: { decoder: "hex" } } })).toBe("0x400921fb54442d18");
+    });
+
+    it("follow the class of the object, not the one that is declared for it", () => {
+      const types: InputTypes = { NSData: { decoder: "hex" }, NSMutableData: { decoder: "string" } };
+      expect(decode("NSData *", token().mutableCopy(), { types })).toBe("frooky");
+      expect(decode("NSData *", token(), { types })).toBe("0x66726f6f6b79");
+    });
+
+    it("don't change the keys of a dictionary, which are names", () => {
+      const types: InputTypes = { NSString: { decoder: "hex" } };
+      expect(decode("NSDictionary *", nsDictionary({ user: nsString("hi") }), { types })).toEqual({ user: { type: "NSString", value: "0x6869" } });
+    });
+
+    it("also apply to the C values", () => {
+      expect(decode("int", ptr(10), { types: { int: { decoder: "hex" } } })).toBe("0xa");
+      const types: InputTypes = { GLenum: ["unsigned int", { decoder: { constant: { GL_LINES: 1 } } }] };
+      expect(decode("GLenum", ptr(1), { types })).toBe("GL_LINES");
+    });
+  });
+
+  it("shows a key of a dictionary that is no text by its class and hash code", () => {
+    const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+    dictionary.setObject_forKey_(nsNumber(1), nsArray(nsString("a")));
+    for (const maxDepth of [1, 10]) {
+      expect(Object.keys(decode("NSDictionary *", dictionary, { maxDepth }) as object)[0]).toMatch(/^NSArray@[0-9a-f]+$/);
+    }
   });
 
   describe("pointers to objects", () => {
@@ -214,6 +284,24 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSString **", out)).toBeNull();
       out.writePointer(nsString("written").handle);
       expect(decode("NSString **", out)).toEqual({ type: "NSString", value: "written" });
+      expect(decode("NSString **", out, { decoder: "hex" })).toBe("0x7772697474656e");
+    });
+
+    it("decodes a value of Core Foundation and a pointer to one as in a native hook", () => {
+      const out = Memory.alloc(Process.pointerSize);
+      expect([decode("CFStringRef", nsString("frooky")), decode("CFStringRef", NULL), decode("CFErrorRef *", out)]).toEqual(["frooky", null, null]);
+      expect(decode("CFTypeRef", nsString("frooky"))).toEqual({ type: "NSString", value: "frooky" });
+      expect(decode("CFStringRef *", out.writePointer(nsString("written").handle))).toBe("written");
+      expect(decode("CFStringRef", nsString("hi"), { decoder: "hex" })).toBe("0x6869");
+    });
+
+    it("decodes a C array of objects", () => {
+      const objects = Memory.alloc(2 * Process.pointerSize);
+      objects.writePointer(nsString("a").handle).add(Process.pointerSize).writePointer(nsNumber(1).handle);
+      expect(decode("const id *", objects, { slice: { length: 2 } })).toEqual([
+        { type: "NSString", value: "a" },
+        { type: "NSNumber", value: 1 },
+      ]);
     });
   });
 
@@ -233,11 +321,46 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSNumber *", nsNumber(42), { decoder: "string" })).toBe("42");
     });
 
-    it("hex decodes at most maxLength bytes, and another object by the UTF-8 of its description", () => {
+    it("hex decodes at most maxLength bytes", () => {
       expect(decode("NSString *", nsString("frooky"), { decoder: "hex", maxLength: 3 })).toBe("0x66726f...");
       expect(decode("NSData *", nsData([0x01, 0x02, 0x03]), { decoder: "hex", maxLength: 2 })).toBe("0x0102...");
-      expect(decode("NSNumber *", nsNumber(42), { decoder: "hex" })).toBe("0x3432");
       expect(decode("NSString *", NULL, { decoder: "hex" })).toBeNull();
+    });
+
+    it("hex decodes the bits of an NSNumber at the size of its type", () => {
+      const { NSNumber } = ObjC.classes;
+      const numbers = [
+        nsNumber(42),
+        nsNumber(-1),
+        NSNumber.numberWithChar_(-1),
+        NSNumber.numberWithLongLong_(int64(-2)),
+        NSNumber.numberWithBool_(true),
+      ];
+      expect(numbers.map((number) => decode("NSNumber *", number, { decoder: "hex" }))).toEqual([
+        "0x2a",
+        "0xffffffff",
+        "0xff",
+        "0xfffffffffffffffe",
+        "0x1",
+      ]);
+      expect(decode("NSNumber *", NSNumber.numberWithFloat_(1.5), { decoder: "hex" })).toBe("0x3fc00000");
+      expect(decode("NSNumber *", NSNumber.numberWithDouble_(1.5), { decoder: "hex" })).toBe("0x3ff8000000000000");
+    });
+
+    it("constant and bitmask decode an NSNumber as the names of its value", () => {
+      expect(decode("NSNumber *", nsNumber(2), { decoder: { constant: { ONE: 1, TWO: 2 } } })).toBe("TWO");
+      expect(decode("NSNumber *", nsNumber(3), { decoder: { bitmask: { READ: 1, WRITE: 2 } } })).toEqual(["READ", "WRITE"]);
+    });
+
+    it("applies to the elements of an array and to the values of a dictionary", () => {
+      expect(decode("NSArray *", nsArray(nsString("hi"), nsNumber(10)), { decoder: "hex" })).toEqual([
+        { type: "NSString", value: "0x6869" },
+        { type: "NSNumber", value: "0xa" },
+      ]);
+      expect(decode("NSDictionary *", nsDictionary({ token: nsData([1, 2]) }), { decoder: "hex" })).toEqual({
+        token: { type: "NSData", value: "0x0102" },
+      });
+      expect(warnings()).toEqual([]);
     });
 
     it("base64 decodes the text in an NSData, binary bytes as hex", () => {
@@ -271,18 +394,31 @@ describe("ObjcDecoderResolver", () => {
       });
     });
 
-    it("hashCode decodes a value that is held in the pointer itself as without a decoder, and nil as null", () => {
+    it("hashCode decodes a value that is held in the pointer itself as without a decoder, with a warning, and nil as null", () => {
       const decoded = (type: string, value: NativePointer) => decoderFor(type, { decoder: "hashCode" }).decode(value);
 
       expect(decoded("NSString *", nsString("tagged").handle)).toEqual({ type: "NSString *", value: "tagged" });
       expect(decoded("id", nsNumber(42).handle)).toEqual({ type: "id", value: { type: "NSNumber", value: 42 } });
       expect(decoded("id", NULL)).toEqual({ type: "id", value: null });
+      expect(warnings()).toEqual([
+        "Decoder 'hashCode' failed on NSString *: Error: its value is in the pointer itself, so it has no address",
+        "Decoder 'hashCode' failed on NSNumber in id: Error: its value is in the pointer itself, so it has no address",
+      ]);
     });
 
-    it("throws for a decoder that doesn't decode the type", () => {
-      expect(() => decoderFor("SEL", { decoder: "hex" })).toThrow();
-      expect(() => decoderFor("SEL", { decoder: "hashCode" })).toThrow("decoder 'hashCode' doesn't decode a value of type 'SEL'");
-      expect(() => decoderFor("int", { decoder: "hashCode" })).toThrow("decoder 'hashCode' doesn't decode a value of type 'int'");
+    it("is left out with a warning if it doesn't fit the value", () => {
+      const url = ObjC.classes.NSURL.URLWithString_(nsString("https://owasp.org/"));
+
+      expect(decode("NSURL *", url, { decoder: "hex", name: "link" })).toBe("https://owasp.org/");
+      expect(decode("SEL", ObjC.selector("description"), { decoder: "hex" })).toBe("description");
+      expect(decode("NSDictionary *", nsDictionary({ link: url }), { decoder: "hex", name: "info" })).toEqual({
+        link: { type: "NSURL", value: "https://owasp.org/" },
+      });
+      expect(warnings()).toEqual([
+        "Decoder 'hex' doesn't fit NSURL * 'link'",
+        "Decoder 'hex' doesn't fit SEL",
+        "Decoder 'hex' doesn't fit NSURL in NSDictionary * 'info'",
+      ]);
     });
   });
 
@@ -290,6 +426,8 @@ describe("ObjcDecoderResolver", () => {
     it("decodes C types with the native decoders", () => {
       expect(decode("BOOL", ptr(1))).toBe(true);
       expect(decode("NSInteger", ptr(2147483647))).toBe("2147483647");
+      expect(decode("nullable const char *", Memory.allocUtf8String("frooky"))).toBe("frooky");
+      expect(decode("BOOL", ptr(1), { decoder: { constant: { NO: 0, YES: 1 } } })).toBe("YES");
     });
 
     it("outputs a C value under its Foundation name, not its C type", () => {
@@ -305,8 +443,56 @@ describe("ObjcDecoderResolver", () => {
       expect([decode("SEL", NULL), decode("Class", NULL)]).toEqual([null, null]);
     });
 
-    it("doesn't decode a struct passed by value", () => {
-      expect(decode("struct CGRect", ptr(0))).toBe("[struct CGRect not decoded]");
+    it("doesn't decode a value by value whose place it doesn't know", () => {
+      expect(decode("union Value", ptr(0))).toBe("[union Value not decoded]");
+      expect(decode("struct CGRect", ptr(0), { decoder: "hex" })).toBe("[struct CGRect not decoded]");
+    });
+  });
+
+  describe("structs by value", () => {
+    const CG_RECT = "{CGRect={CGPoint=dd}{CGSize=dd}}";
+    const doubles = (...values: number[]): NativePointer => {
+      const memory = Memory.alloc(values.length * 8);
+      values.forEach((value, i) => memory.add(i * 8).writeDouble(value));
+      return memory;
+    };
+    const rect = doubles(1, 2, 3, 4);
+
+    it("decodes a struct that frooky knows by the names of its fields", () => {
+      const value = { origin: { x: 1, y: 2 }, size: { width: 3, height: 4 } };
+      expect([decode("struct CGRect", rect, { encoding: CG_RECT }), decode("CGRect", rect, { encoding: CG_RECT })]).toEqual([value, value]);
+      const range = Memory.alloc(16);
+      range.writeU64(7).add(8).writeU64(5);
+      expect(decode("struct _NSRange", range, { encoding: "{_NSRange=QQ}" })).toEqual({ location: "7", length: "5" });
+      expect(decode("struct CGRect", rect, { encoding: CG_RECT, maxDepth: 1 })).toEqual({ origin: MAX_DEPTH_MARKER, size: MAX_DEPTH_MARKER });
+    });
+
+    it("decodes any other struct as the list of its values, also with structs and arrays in it", () => {
+      expect(decode("struct Pair", doubles(1, 2.5), { encoding: "{Pair=dd}" })).toEqual([1, 2.5]);
+      expect(decode("struct Outer", doubles(1, 2, 3, 4), { encoding: "{Outer={?=d}{?=dd}d}" })).toEqual([[1], [2, 3], 4]);
+      expect(decode("struct Outer", doubles(1, 2, 3), { encoding: "{Outer={?={?=d}{?=d}}{?={?=d}}}" })).toEqual([[[1], [2]], [[3]]]);
+      expect(decode("struct Named", doubles(1, 2, 3), { encoding: "{Named={CGPoint=dd}[1d]}" })).toEqual([{ x: 1, y: 2 }, [3]]);
+      const holder = Memory.alloc(16);
+      holder.writePointer(nsString("text").handle).add(8).writeInt(-1);
+      expect(decode("struct Holder", holder, { encoding: "{Holder=@i}" })).toEqual([{ type: "NSString", value: "text" }, -1]);
+    });
+
+    it("takes the decoders and the types of the hook file", () => {
+      expect(decode("struct CGRect", rect, { encoding: CG_RECT, decoder: { fields: [["origin", { decoder: "hex" }]] } })).toEqual({
+        origin: "0x000000000000f03f0000000000000040",
+      });
+      expect(decode("struct Pair", doubles(1, 2.5), { encoding: "{Pair=dd}", decoder: "hex" })).toBe("0x000000000000f03f0000000000000440");
+      const types: InputTypes = {
+        CGPoint: { decoder: { fields: ["y"] } },
+        "struct Pair": {
+          fields: [
+            ["double", "left"],
+            ["double", "right"],
+          ],
+        },
+      };
+      expect(decode("struct CGRect", rect, { encoding: CG_RECT, types })).toMatchObject({ origin: { y: 2 } });
+      expect(decode("struct Pair", doubles(1, 2.5), { encoding: "{Pair=dd}", types })).toEqual({ left: 1, right: 2.5 });
     });
   });
 });

@@ -205,30 +205,67 @@ class TestLoadHookConfigs:
                 validate_hook_config(config)
 
     @pytest.mark.parametrize("collection", [{"javaClass": "a.B"}, {"module": "a.so"}, {"objcClass": "A"}, {"swiftClass": "a.B"}])
-    def test_accepts_byte_format_only_in_settings_and_a_decoder_only_on_values(self, collection):
+    def test_accepts_limits_at_every_level_and_a_decoder_only_on_values(self, collection):
         name, value = ("symbol", {"type": "int"}) if "module" in collection else ("method", {})
 
         def config(file=None, group=None, hook=None, returns=None):
             hooks = [{name: "run", "settings": hook or {}, "returns": {**value, "settings": returns or {}}}]
             return {"settings": file or {}, "hookCollections": [{**collection, "settings": group or {}, "hooks": hooks}]}
 
-        validate_hook_config(config({"byteFormat": "hex"}, {"byteFormat": "auto"}, {"byteFormat": "string", "maxLength": 5}, {"decoder": "hex", "maxLength": 3}))
+        validate_hook_config(config({"byteFormat": "hex"}, {"byteFormat": "auto"}, {"byteFormat": "string", "maxLength": 5}, {"decoder": "hex", "byteFormat": "hex", "maxLength": 3}))
         for level in ("file", "group", "hook"):
             with pytest.raises(ValueError, match="'decoder' is a setting of a parameter or a return value"):
                 validate_hook_config(config(**{level: {"decoder": "hex"}}))
-        with pytest.raises(ValueError, match="'byteFormat' is a setting of a hook"):
-            validate_hook_config(config(returns={"byteFormat": "hex"}))
 
     def test_accepts_types_only_at_the_top_of_the_file(self):
         types = {"GLfloat": "float", "enum color": "int", "gl::Id": "unsigned int", "Text": "char *"}
         config = {"types": types, "hookCollections": [{"module": "libgl.so", "hooks": [{"symbol": "draw", "params": [["GLfloat", "x"]]}]}]}
 
         assert validate_hook_config(config) == config
-        for invalid in ({"GLfloat *": "float *"}, {"1Type": "int"}, {"GLfloat": 4}, {"GLfloat": "float("}):
+        for invalid in ({"GLfloat *": "float *"}, {"GLfloat;": "int"}, {"GLfloat": 4}, {"GLfloat": "float("}):
             with pytest.raises(ValueError, match="types"):
                 validate_hook_config({**config, "types": invalid})
         with pytest.raises(ValueError, match="'types' was unexpected"):
             validate_hook_config({"hookCollections": [{"module": "libgl.so", "types": types, "hooks": []}]})
+
+    @pytest.mark.parametrize(
+        "types",
+        [
+            {"com.example.Session": {"decoder": {"fields": ["token", ["isAdmin", "admin"], ["iv", {"decoder": "hex"}], ["key", "secret", {"maxLength": 3}]], "getters": ["get*"]}, "maxLength": 20}},
+            {"Session": {"decoder": "getters"}, "com.example.Api.Client": {"maxDepth": 2}, "ClipData$Item": {"decoder": "fields"}, "byte[]": {"decoder": "hex"}},
+            {"uuid_t": ["unsigned char *", {"decoder": "hex", "slice": {"length": 16}}], "GLenum": ["unsigned int", {"decoder": {"constant": {"GL_LINES": 1}}}]},
+            {"struct point": {"fields": [["int", "x"], ["int", "y"]], "decoder": {"fields": [["y", "top"]]}, "maxDepth": 2}, "struct stat": {"decoder": {"fields": ["st_size"]}}},
+            {"NSData": {"decoder": "hex"}, "int": {"decoder": "fd"}, "struct sockaddr": {"decoder": "hex"}, "LAPolicy": {"decoder": {"constant": {"enum": "LAPolicy"}}}},
+            {"MyApp.Session": {"decoder": {"fields": ["user", ["token", {"decoder": "sha256"}]]}}, "Data": {"decoder": "hex"}, "[UInt8]": {"decoder": "hex"}, "Array<Swift.Int>": {"maxItems": 5}, "[String: Any]": {"maxDepth": 2}},
+        ],
+    )
+    def test_accepts_settings_for_all_values_of_a_type(self, types):
+        validate_hook_config({"types": types, "hookCollections": [{"javaClass": "a.B", "hooks": ["f"]}, {"module": "libapp.so", "hooks": ["f"]}]})
+
+    @pytest.mark.parametrize(
+        ("types", "message"),
+        [
+            ({"com.example.*": {"decoder": "fields"}}, ": 'com.example.*' is a pattern, which 'types' doesn't take: name each class, or a class or an interface that all of them extend or implement"),
+            ({"GLfloat *": "float *"}, ": 'GLfloat *' is a pointer: name the type that it points to, e.g. GLfloat"),
+            ({"a.B": {"fields": ["token"]}}, ".a.B.fields[0]: a field of a C struct has a type and a name, e.g. [int, token]. The fields of a Java class are a decoder, i.e. { decoder: { fields: [token] } }"),
+            ({"a.B": {"getters": ["getName"]}}, ".a.B: 'getters' is a decoder, i.e. { decoder: { getters: [...] } }"),
+            ({"a.B": {"decoder": {"fields": "token"}}}, ".a.B.decoder.fields: 'fields' takes a list, e.g. fields: [token]"),
+            ({"a.B": {"decoder": {"fields": ["token"], "constant": {"A": 1}}}}, ".a.B.decoder: a value has one decoder, not 'fields' and 'constant'. Only 'fields' and 'getters' of a Java hook can be combined"),
+            ({"Mode": ["int", {"decoder": "constant"}]}, ".Mode[1].decoder: 'constant' needs the names and values here, e.g. { constant: { AF_INET: 2 } }, or on iOS an enum of Apple's, e.g. { constant: { enum: LAPolicy } }"),
+            ({"NSData *": {"decoder": "hex"}}, ": 'NSData *' is a pointer: name the type that it points to, e.g. NSData"),
+        ],
+    )
+    def test_says_what_to_write_in_types_instead(self, types, message):
+        with pytest.raises(ValueError) as error:
+            validate_hook_config({"types": types, "hookCollections": [{"javaClass": "a.B", "hooks": ["f"]}]})
+        assert str(error.value) == f"types{message}"
+
+    def test_lists_the_decoders_of_all_kinds_of_hooks_once_for_an_unknown_one_in_types(self):
+        with pytest.raises(ValueError) as error:
+            validate_hook_config({"types": {"a.B": {"decoder": "nope"}}, "hookCollections": [{"javaClass": "a.B", "hooks": ["f"]}]})
+        message = str(error.value)
+        assert message.startswith("types.a.B.decoder: 'nope' is not one of ['string', ")
+        assert [message.count(f"'{name}'") for name in ("nope", "string", "getters", "sockaddr")] == [1, 1, 1, 1]
 
     def test_accepts_the_constants_of_a_decoder_next_to_its_name(self):
         def config(target, decoder):
@@ -613,9 +650,10 @@ class TestForms:
         ("collection", "returns", "message"),
         [
             ("JAVA", "hex", "a decoder is a setting, i.e. returns: { decoder: hex }"),
+            ("JAVA", "fields", "a decoder is a setting, i.e. returns: { decoder: fields }"),
             ("JAVA", "String", "frooky finds the return type of a method itself, so 'returns' only has settings, e.g. returns: { decoder: hex }"),
             ("JAVA", ["int", {"maxLength": 3}], "frooky finds the return type of a method itself, so 'returns' only has settings, e.g. returns: { maxLength: 3 }"),
-            ("JAVA", {"byteFormat": "hex"}, "'byteFormat' is a setting of a hook, a hook collection or the file, not possible here"),
+            ("JAVA", {"maxStackFrames": 3}, "'maxStackFrames' is a setting of a hook, a hook collection or the file, not possible here"),
             ("NATIVE", {"decoder": "fd"}, "a native hook needs the type of the return value, e.g. returns: [int, { decoder: fd }]"),
             ("NATIVE", {"settings": {"errno": True}}, "a native hook needs the type of the return value, e.g. returns: [int, { errno: true }]"),
         ],
@@ -678,6 +716,13 @@ class TestForms:
             self.validate(collection, {key: "f", "params": [["LAPolicy", "x", {"decoder": decoder}]]})
             with pytest.raises(ValueError, match=rf"'{decoder}' needs an enum of Apple's here, as 'returns' has no type"):
                 self.validate(collection, {key: "f", "returns": {"decoder": decoder}})
+
+    @pytest.mark.parametrize("collection", [{"javaClass": "Foo"}, {"module": "libc.so"}, {"objcClass": "Foo"}, {"swiftClass": "Foo"}])
+    def test_accepts_the_shared_decoders_in_every_kind_of_hook(self, collection):
+        native = "module" in collection
+        for decoder in ("string", "base64", "hex", "sha256", "hashCode", "fields", "elements", {"constant": {"ONE": 1}}, {"bitmask": {"ONE": 1}}, {"fields": ["size", ["mode", "m", {"decoder": "hex"}]]}):
+            returns = ["int", {"decoder": decoder}] if native else {"decoder": decoder}
+            self.validate(collection, {"symbol" if native else "method": "f", "params": [["Foo", "x", {"decoder": decoder}]], "returns": returns})
 
     def test_says_which_hooks_take_constants_of_a_class_or_an_enum(self):
         with pytest.raises(ValueError, match="'enum' is only for iOS hooks: a Java hook takes the constants of a class"):

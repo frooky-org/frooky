@@ -74,7 +74,7 @@ frooky takes the same short options as Frida to choose the device and the app, a
 | Option            | Description                                                                              |
 | ----------------- | ---------------------------------------------------------------------------------------- |
 | `-v`, `--verbose` | Info logs, and [why the session ended](./startup-and-stability.md#why-the-session-ended) |
-| `-vv`, `-v -v`    | Debug logs as well, e.g. the picked decoders                                             |
+| `-vv`, `-v -v`    | Debug logs as well, e.g. every decoded value                                             |
 | `-h`, `--help`    | Show the options                                                                         |
 | `--version`       | Show the version of frooky                                                               |
 
@@ -115,7 +115,7 @@ Without a terminal, e.g. with the output piped to a file, there is no status bar
 | Hooks, but no events              | The app didn't call the hooked method, or a filter dropped the calls | Start the app with `-f` to record its startup. Hook the other overloads or a [wildcard](./java-hook-declaration.md#method-wildcards). The `Filtered` column of `s` counts dropped calls     |
 | Hooks, but no events on an iPhone | iOS doesn't let frooky see some calls without a jailbreak            | See [Missing Events](./ios.md#missing-events)                                                                                                                                               |
 
-`-v` logs how frooky reads the hook files and resolves the hooks. `-vv` adds the contents of the hook files and the decoders frooky picked.
+`-v` logs how frooky reads the hook files, resolves the hooks and [picks the decoder of a value](./decoder-resolution.md#find-out-why). `-vv` adds the contents of the hook files and every decoded value.
 
 ## Watch Mode
 

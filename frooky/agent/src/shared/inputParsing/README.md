@@ -32,6 +32,18 @@ hookCollections:
         - { type: "ENGINE *", name: "impl" }
 ```
 
+**Example 3**: Types
+
+```yaml
+types:
+  GLfloat: float
+  GLenum: [unsigned int, { decoder: hex }]
+  struct point: { fields: [[int, x], [int, y]] }
+  com.example.Session: { decoder: { fields: [token, [isAdmin, admin]] } }
+```
+
+`readTypes()` splits them into what a name stands for (`definitions`) and how its values are decoded (`settings`).
+
 These are all valid ways which give the user flexibility. But internally it introduces complexity when working with the different types.
 
 We therefore only use normalized objects internally: `JavaHookDeclaration`, `ObjcHookDeclaration`, `SwiftHookDeclaration` and `NativeHookDeclaration` in [`../hook/hookDeclaration.ts`](../hook/hookDeclaration.ts), with `Param` and `RetType` objects and complete settings (e.g. `{ type: "ENGINE *", name: "impl", direction: "in", settings: { maxDepth: 10, maxItems: 100 } }`).

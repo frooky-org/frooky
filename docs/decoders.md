@@ -2,7 +2,7 @@
 
 Decoders turn the arguments and return values of a hooked call into structured output. frooky picks one for each value, so most hooks need no decoder settings.
 
-This page covers the settings and the decoders that all hooks share. The other pages list what each kind of hook decodes, and how frooky picks a decoder:
+This page covers the settings and decoders that all hooks share. [How frooky Picks a Decoder](./decoder-resolution.md) describes which one a value gets, and the other pages what each kind of hook decodes:
 
 - [Decoders for Java Hooks](./decoders-java.md)
 - [Decoders for Native Hooks](./decoders-native.md)
@@ -14,18 +14,20 @@ This page covers the settings and the decoders that all hooks share. The other p
 - [Decoder Settings](#decoder-settings)
   - [`direction`: Declare the Time of Decoding](#direction-declare-the-time-of-decoding)
   - [`slice`: Decode Only the Part With the Data](#slice-decode-only-the-part-with-the-data)
-    - [`slice` of Java Decoders](#slice-of-java-decoders)
-    - [`slice` of Native Decoders](#slice-of-native-decoders)
+    - [`slice` in Java Hooks](#slice-in-java-hooks)
+    - [`slice` in Native Hooks](#slice-in-native-hooks)
   - [`decoder`: Override the Default Decoder](#decoder-override-the-default-decoder)
+  - [`types`: Decode All Values of a Type](#types-decode-all-values-of-a-type)
   - [`maxItems`, `maxLength` and `maxDepth`: Limit Large and Nested Values](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)
-    - [Limits of Java Decoders](#limits-of-java-decoders)
-    - [Limits of Native Decoders](#limits-of-native-decoders)
   - [`byteFormat`: Choose How Byte Buffers Are Decoded](#byteformat-choose-how-byte-buffers-are-decoded)
 - [Built-in Decoders](#built-in-decoders)
 - [Shared Decoders](#shared-decoders)
   - [`string`: Decode Bytes as Text](#string-decode-bytes-as-text)
   - [`base64`: Decode Base64 Text](#base64-decode-base64-text)
   - [`hex`: Decode Bytes and Numbers as Hex](#hex-decode-bytes-and-numbers-as-hex)
+  - [`sha256`: Show a Checksum of Bytes](#sha256-show-a-checksum-of-bytes)
+  - [`fields`: Choose the Fields to Show](#fields-choose-the-fields-to-show)
+  - [`elements`: Show Each Element](#elements-show-each-element)
   - [`constant` and `bitmask`: Decode Named Constants](#constant-and-bitmask-decode-named-constants)
     - [A Map of Constants](#a-map-of-constants)
     - [Java Hooks: The Constants of a Class](#java-hooks-the-constants-of-a-class)
@@ -37,16 +39,17 @@ This page covers the settings and the decoders that all hooks share. The other p
 
 ## Decoder Settings
 
-| You want to                                                | Use                                                                                                   | Set on                  |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------- |
-| Read a buffer that the method or function fills            | [`direction: out`](#direction-declare-the-time-of-decoding)                                           | Parameter               |
-| Read only the part of a buffer that holds the data         | [`slice`](#slice-decode-only-the-part-with-the-data)                                                  | Parameter               |
-| Show the names of constants or flags, or force text or hex | [`decoder`](#decoder-override-the-default-decoder)                                                    | Parameter, return value |
-| Show all buffers as text or as hex                         | [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded)                                       | File, collection, hook  |
-| Show more or less of large values                          | [`maxItems`, `maxLength`, `maxDepth`](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) | Everywhere              |
-| Only record calls with certain values                      | [`argFilter`](./filters-and-stack-traces.md#argument-filters)                                         | Parameter               |
-| Only record calls with certain results                     | [`returnFilter`](./filters-and-stack-traces.md#return-filters)                                        | Return value            |
-| Know why a native call failed                              | [`errno`](./decoders-native.md#errno)                                                                 | Native return value     |
+| You want to                                                                                         | Use                                                                                                   | Set on                  |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------- |
+| Read a buffer that the method or function fills                                                     | [`direction: out`](#direction-declare-the-time-of-decoding)                                           | Parameter               |
+| Read only the part of a buffer that holds the data                                                  | [`slice`](#slice-decode-only-the-part-with-the-data)                                                  | Parameter               |
+| Show the names of constants or flags, some fields of an object, or bytes as text, hex or a checksum | [`decoder`](#decoder-override-the-default-decoder)                                                    | Parameter, return value |
+| Decode all values of a class, a struct or a type name in the same way                               | [`types`](#types-decode-all-values-of-a-type)                                                         | File                    |
+| Show more or less of large values                                                                   | [`maxItems`, `maxLength`, `maxDepth`](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) | Everywhere              |
+| Show buffers as text or as hex                                                                      | [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded)                                       | Everywhere              |
+| Only record calls with certain values                                                               | [`argFilter`](./filters-and-stack-traces.md#argument-filters)                                         | Parameter               |
+| Only record calls with certain results                                                              | [`returnFilter`](./filters-and-stack-traces.md#return-filters)                                        | Return value            |
+| Know why a native call failed                                                                       | [`errno`](./decoders-native.md#errno)                                                                 | Native return value     |
 
 ```yaml
 settings:
@@ -126,20 +129,20 @@ Often only the call tells which part of a value holds data: a buffer has a separ
 - ["byte[]", key, { slice: { length: 32 } }]                     # always the first 32 bytes
 ```
 
-| Key      | Meaning                                                                                         | Default                                                                                             |
-| -------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `length` | How many elements to decode: bytes of a buffer, elements of an array, characters of a `char[]`. | The rest of a Java array, up to the `\0` of a C string, or one element of any other native pointer. |
-| `offset` | How many elements to skip before decoding, e.g. where the data starts in a Java `byte[]`.       | `0`                                                                                                 |
+| Key      | Meaning                                                                                  | Default                                                                                                                             |
+| -------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `length` | How many elements to decode                                                              | The rest of a Java array or of a C array such as `int[4]`, up to the `\0` of a C string, or one element of any other native pointer |
+| `offset` | How many elements to skip before decoding, e.g. where the data starts in a Java `byte[]` | `0`                                                                                                                                 |
 
-A `slice` needs at least one of the two. The value of each is one of:
+Both count what the array holds or the pointer points to: the bytes of a `byte[]` or a `void *`, the characters of a `char[]`, the `int`s of an `int[]` or an `int *`. A `slice` needs at least one of the two. The value of each is one of:
 
-- **The name of another parameter** of the same function or method. That parameter is decoded first, with its own type and settings: a `size_t` as a number, an `int *` as the `int` it points to. For a parameter with `direction: out`, it's decoded on return as well, so it can be a value the function writes.
+- **The name of another parameter** of the same function or method. That parameter is decoded first, by its type: a `size_t` as a number, an `int *` as the `int` it points to. For a parameter with `direction: out`, it's decoded on return as well, so it can be a value the function writes.
 - **`$ret`, the return value.** Only for a parameter with `direction: out`, since the return value only exists once the call returns. A native hook also needs a `returns`, unless frooky [knows the function](./native-hook-declaration.md#known-functions).
 - **A number**, e.g. `length: 32` for a key whose length is fixed but not passed. It must be a whole number that isn't negative; a number in quotes (`"32"`) would be the name of a parameter and is rejected.
 
-frooky skips a hook and logs a warning if its `slice` names a parameter the hook doesn't declare, uses `$ret` where there is no return value yet, or is set on a value without parts, such as an `int`, a `java.lang.String` or a `java.util.List`. The tables for [Java](#slice-of-java-decoders) and [native](#slice-of-native-decoders) decoders show what can be sliced. The other hooks of the file are installed.
+frooky skips a hook and logs a warning if its `slice` names a parameter the hook doesn't declare, uses `$ret` where there is no return value yet, or is set on a value without parts, such as an `int`, a `java.lang.String` or a `java.util.List`. The other hooks of the file are installed.
 
-A value that isn't a non-negative integer when the hook fires, such as `-1` when `read` fails, decodes the parameter as `null`.
+If a length or an offset isn't a non-negative integer when the hook fires, such as `-1` when `read` fails, the parameter is `null`.
 
 Text that the caller passes to a native function is the exception: many C APIs, e.g. [`sqlite3_bind_text`](https://sqlite.org/c3ref/bind_blob.html), take a negative length, usually `-1`, for "up to the terminator". frooky reads the text the same way. This applies to `char *`, UTF-16 pointers, `decoder: string` and `decoder: utf16`, if the parameter has the default `direction: in` and `length` names a parameter.
 
@@ -147,19 +150,9 @@ Text that the caller passes to a native function is the exception: many C APIs, 
 
 See [`04_slice.yaml`](./examples/android/java/04_decoder_settings/04_slice.yaml) and [`01_strings_and_buffers.yaml`](./examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
-#### `slice` of Java Decoders
+#### `slice` in Java Hooks
 
-Java can't pass a pointer into the middle of an array, so many APIs take an array with an offset and a length and only use that slice. `slice` works on these values:
-
-| Decoder of the parameter                                       | `offset`                    | `length`                               |
-| -------------------------------------------------------------- | --------------------------- | -------------------------------------- |
-| Arrays (`byte[]`, `int[]`, `java.lang.String[]`, ...)          | Elements to skip            | Elements to decode                     |
-| `decoder: string` on `byte[]` or `char[]`                      | Bytes or characters to skip | Bytes or characters to decode as text  |
-| `decoder: base64` on `byte[]` or `char[]`                      | Bytes or characters to skip | Bytes or characters of the base64 text |
-| `decoder: hex` on an array of numbers (`byte[]`, `int[]`, ...) | Elements to skip            | Elements to decode as hex              |
-| All other types and decoders                                   | -                           | -                                      |
-
-Without `offset`, the slice starts at index 0. Without `length`, it ends at the end of the array. A slice that reaches past the end of the array is cut to the array. At most `maxLength` bytes or `maxItems` elements of the slice are decoded.
+Java can't pass a pointer into the middle of an array, so many APIs take an array with an offset and a length and only use that slice. `slice` works on every array, e.g. `byte[]`, `int[]` or `java.lang.String[]`, and with every decoder except `hashCode`. A slice that reaches past the end of the array is cut to the array.
 
 [`SecretKeySpec(byte[] key, int offset, int len, String algorithm)`](<https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20int,%20int,%20java.lang.String)>) takes the key from the middle of a larger buffer. With `slice`, only the key is decoded, not the whole buffer:
 
@@ -197,23 +190,19 @@ hooks:
     - [int, len]
 ```
 
-#### `slice` of Native Decoders
+#### `slice` in Native Hooks
 
-`slice` works on these values:
+`slice` works on every pointer and array whose elements frooky can count, and with every decoder except `hashCode`:
 
-| Decoder of the parameter                                                                         | `length`                                                                                                                                    | `offset`                                     |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `void *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`                                  | Bytes of the buffer, decoded according to [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded)                                   | Bytes to skip                                |
-| `char *`, and `decoder: string` on any pointer                                                   | Bytes of the string. NUL bytes in it don't end it.                                                                                          | Bytes to skip                                |
-| `decoder: base64`                                                                                | Bytes of the base64 text                                                                                                                    | Bytes to skip                                |
-| `decoder: hex` on a pointer                                                                      | Bytes to decode as hex. NUL bytes in it don't end it.                                                                                       | Bytes to skip                                |
-| Other pointers (`int *`, `char **`, ...)                                                         | Elements of the array, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays)                                                  | Elements to skip                             |
-| `decoder: nullTerminatedArray`                                                                   | -                                                                                                                                           | Elements to skip, e.g. `argv[0]`             |
-| UTF-16 pointers (`const jchar *`, ...), and `decoder: utf16`                                     | Code units of the string (2 bytes each), or bytes if the pointer is one to bytes, e.g. `void *` or `uint8_t *`. 0 units in it don't end it. | Code units or bytes to skip, as for `length` |
-| [`decoder: sockaddr`](./decoders-native.md#socket-addresses)                                     | Bytes of the address. Without it, the size that fits its family.                                                                            | -                                            |
-| Values passed by value, unknown types, and the other decoders (`fd`, `constant`, `bitmask`, ...) | -                                                                                                                                           | -                                            |
+| Pointer                                                                                        | `length` and `offset` count                                                   |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `void *`, `char *`, `uint8_t *`, and pointers to a type that frooky doesn't know, e.g. `SSL *` | Bytes. NUL bytes don't end the text or the buffer                             |
+| `const jchar *` and other [UTF-16 pointers](./decoders-native.md#utf-16-strings)               | Code units of 2 bytes. 0 units don't end the text                             |
+| `int *`, `char **`, `struct point *`, ...                                                      | Elements, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays) |
 
-Without `offset`, decoding starts at the pointer. Without `length`, a `char *` ends at its `\0`, and other pointers are read as one element. C usually passes a slice as a pointer to its start (`buf + off`), so `offset` is only needed for APIs that pass the start and the offset separately.
+Two decoders take only one of the keys: [`sockaddr`](./decoders-native.md#socket-addresses) the `length` of the address in bytes, and `nullTerminatedArray` an `offset`, e.g. to skip `argv[0]`.
+
+Without `offset`, decoding starts at the pointer. C usually passes a slice as a pointer to its start (`buf + off`), so `offset` is only needed for APIs that pass the start and the offset separately.
 
 [`send`](https://www.man7.org/linux/man-pages/man2/send.2.html) passes the length of `buf` as `len`:
 
@@ -256,49 +245,69 @@ hooks:
 
 ### `decoder`: Override the Default Decoder
 
-`decoder` selects one of the [built-in decoders](#built-in-decoders) for a single parameter or return value. It wins over the decoder frooky would pick and over `byteFormat`.
+`decoder` selects one of the [built-in decoders](#built-in-decoders) for a parameter, a return value or, in [`types`](#types-decode-all-values-of-a-type), for all values of a type:
 
-If the decoder can't decode a value:
+```yaml
+- ["byte[]", key, { decoder: hex }]                                       # a decoder
+- [int, mode, { decoder: { constant: { ENCRYPT: 1, DECRYPT: 2 } } }]      # a decoder with its options
+- [com.example.Session, session, { decoder: { fields: [token, user] } }]
+```
 
-- **Java hooks**: frooky logs a warning, once per parameter, and decodes the value with the decoder it would pick without `decoder`. For example, `decoder: hex` on a `String` gives the string, and `decoder: base64` on a `String` that isn't base64 gives the string.
-- **Native hooks**: there is no fallback. A NULL pointer, or a `length` or `offset` of a `slice` that [isn't valid](#slice-decode-only-the-part-with-the-data), is decoded as `null`. Only `base64` falls back: text that isn't base64 is decoded like with `string`.
+It wins over the decoder frooky would pick and over `byteFormat`. If it doesn't fit the value or fails, frooky logs a warning and [picks the next one](./decoder-resolution.md#a-decoder-that-doesnt-fit), e.g. `decoder: base64` on a `String` that isn't base64 gives the string.
 
-A hook only accepts the decoders of its kind. frooky rejects a hook file with another one, e.g. `decoder: fd` in a Java hook, and lists the valid names.
+A hook only accepts the decoders of its kind. frooky rejects a hook file with another one, e.g. `decoder: fd` in a Java hook, and lists the valid names. An entry of `types` can have any of them, as it counts for all kinds of hooks. In a hook that doesn't have the decoder, it is left out with a warning.
 
 The name of a decoder has only letters and digits, e.g. `hex` or `openFlags`. A name with a `/`, e.g. `acme/jwt`, is reserved for decoders that frooky doesn't include: frooky has none of them yet and rejects such a name. The names that start with `frooky/` are reserved for the frooky project.
+
+### `types`: Decode All Values of a Type
+
+`types` at the top of a hook file says how the values of a type are decoded, in every hook of the file, also inside other values:
+
+```yaml
+types:
+  # a Java class or interface: its settings
+  com.example.Session:
+    decoder: { fields: [token, user], getters: [isExpired] }
+    maxLength: 20
+  # a name in C: the type that it stands for, with settings if it needs them
+  GLfloat: float
+  uuid_t: ["unsigned char *", { decoder: hex, slice: { length: 16 } }]
+  # a struct: its fields
+  struct point: { fields: [[int, x], [int, y]] }
+  # an Objective-C class and a Swift type: its settings
+  NSData: { decoder: hex }
+  Foundation.Data: { decoder: hex }
+
+hookCollections:
+  - javaClass: com.example.Api
+    hooks:
+      - login
+```
+
+| Type                             | Value                                                  | Details                                               |
+| -------------------------------- | ------------------------------------------------------ | ----------------------------------------------------- |
+| A Java class, interface or array | Its settings                                           | [Own Classes](./decoders-java.md#own-classes)         |
+| A name of a C type               | The type that it stands for, or `[type, { settings }]` | [Own Type Names](./decoders-native.md#own-type-names) |
+| A C struct                       | Its fields, or its declaration in C                    | [Structs](./decoders-native.md#structs)               |
+| A C struct that frooky knows     | Its settings                                           | [Known Structs](./decoders-native.md#known-structs)   |
+| An Objective-C class             | Its settings                                           | [Own Classes](./decoders-objc.md#own-classes)         |
+| A Swift type                     | Its settings                                           | [Own Types](./decoders-swift.md#own-types)            |
+
+- **Settings:** `decoder`, `maxLength`, `maxItems`, `maxDepth` and `byteFormat`, and in C also `slice` with numbers.
+- **Precedence:** they win over the settings of the file, the collection and the hook, and over what frooky knows about the type. Those of a parameter or a return value win over them.
+- **The keys of a map** are names, so `types` doesn't change them, see [Values Inside a Value](./decoder-resolution.md#values-inside-a-value).
+
+Examples: [Java](./examples/android/java/03_decoders/07_types.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml), [Objective-C](./examples/ios/objc/03_decoders/05_types.yaml), [Swift](./examples/ios/swift/03_decoders/06_types.yaml)
 
 ### `maxItems`, `maxLength` and `maxDepth`: Limit Large and Nested Values
 
 Hooks run inside the app on every call, so frooky limits how much of a value it decodes:
 
-| Setting     | Limits                                                                                                                  | Marker for what is left out                                              |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `maxItems`  | The elements of one array, list or map                                                                                  | `"[truncated at N]"` as the last element, in a map under the key `"..."` |
-| `maxLength` | The characters of a text or the bytes of a buffer, also of each one in a list or map                                    | `...` at the end                                                         |
-| `maxDepth`  | Nested levels. The value itself is level 1, and each array, list, map or object adds one. Numbers and texts always show | `"[max depth reached]"`                                                  |
-
-For example, `{ maxItems: 5, maxLength: 500 }` on a `List<String>` shows at most 5 elements with at most 500 characters each, and `maxDepth: 1` on a `List<List<String>>` replaces each inner list by the marker.
-
-In addition, all containers of one value together expand at most 20,000 elements, each container counting as `maxItems` elements. A container beyond that is replaced by `"[max items per value reached]"`. This keeps a list that contains itself from hanging or crashing the app.
-
-#### Limits of Java Decoders
-
-What limits each Java decoder, and whether it counts as a `maxDepth` level:
-
-| Decoder                                                                                                                                           | `maxItems` limits                    | `maxLength` limits                  | Counts as a `maxDepth` level |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------- | :--------------------------: |
-| Java arrays (`int[]`, `java.lang.String[]`, ...)                                                                                                  | Elements                             | Each text                           |              ✅              |
-| `java.lang.Iterable` (lists, sets, ...)                                                                                                           | Elements                             | Each text                           |              ✅              |
-| `java.util.Map`                                                                                                                                   | Entries                              | Each key and text                   |              ✅              |
-| `android.os.Bundle`                                                                                                                               | Extras, and elements of array extras | Each text and `byte[]`              |    ✅<br>Array extras too    |
-| `android.content.ContentValues`                                                                                                                   | Key/value pairs                      | Each text and `byte[]`              |              ✅              |
-| `android.content.ClipData`                                                                                                                        | Items                                | The text and HTML text of each item |     ✅<br>And each item      |
-| `android.content.Intent`                                                                                                                          | -                                    | -                                   |              ✅              |
-| `getters`, [classes decoded through their getters](./decoders-java.md#classes-decoded-through-their-getters), `KeySpec`, `AlgorithmParameterSpec` | -                                    | Each text and `byte[]`              |              ✅              |
-| `byte[]`, `java.nio.ByteBuffer`                                                                                                                   | -                                    | Bytes                               |              ❌              |
-| `java.security.Key`, `Cipher`, `Mac`                                                                                                              | -                                    | Bytes of the key or IV              |              ❌              |
-| `X509Certificate`                                                                                                                                 | Subject alternative names            | -                                   |              ❌              |
-| `java.lang.String`, other values via `toString()`                                                                                                 | -                                    | Characters                          |              ❌              |
+| Setting     | Limits                                                                                                                                                      | Marker for what is left out                                              |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `maxItems`  | The elements of one array or list, or the entries of one map                                                                                                | `"[truncated at N]"` as the last element, in a map under the key `"..."` |
+| `maxLength` | The characters of a text or the bytes of a buffer, also of each one inside another value. In C, the bytes of a `char *` and the code units of a UTF-16 text | `...` at the end                                                         |
+| `maxDepth`  | Nested levels. The value itself is level 1, and each array, list, map, object or struct adds one. Numbers, texts and buffers always show                    | `"[max depth reached]"`                                                  |
 
 ```yaml
 javaClass: android.content.Intent
@@ -308,20 +317,15 @@ hooks:
     - [android.os.Bundle, extras, { maxItems: 20, maxDepth: 2 }]
 ```
 
-#### Limits of Native Decoders
+For example, `{ maxItems: 5, maxLength: 500 }` on a `List<String>` shows at most 5 elements with at most 500 characters each, and `maxDepth: 1` on a `List<List<String>>` replaces each inner list by the marker.
 
-What limits each native decoder. Native decoders don't nest, so `maxDepth` doesn't apply.
+In addition, all containers of one value together expand at most 20,000 elements, each container counting as `maxItems` elements. A container beyond that is replaced by `"[max items per value reached]"`. This keeps a list that contains itself from hanging or crashing the app.
 
-| Decoder                                                                   |   `maxItems` limits   | `maxLength` limits         |
-| ------------------------------------------------------------------------- | :-------------------: | -------------------------- |
-| `char *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`, `void *` |           -           | Bytes read from the buffer |
-| Other pointers with a `slice`                                             | Elements of the array | Bytes of each string       |
-| `nullTerminatedArray`                                                     | Elements of the array | Bytes of each string       |
-| UTF-16 pointers, `utf16`                                                  |           -           | Code units of the string   |
+Examples: [`maxItems` and `maxLength`](./examples/android/java/04_decoder_settings/01_max_items.yaml), [`maxDepth`](./examples/android/java/04_decoder_settings/02_max_depth.yaml)
 
 ### `byteFormat`: Choose How Byte Buffers Are Decoded
 
-`byteFormat` decides how byte buffers are shown: Java `byte[]` and `ByteBuffer`, `NSData`, `Foundation.Data`, and native buffers with a `slice` (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`).
+`byteFormat` decides how byte buffers are shown: Java `byte[]` and `ByteBuffer`, `NSData`, `Foundation.Data`, and native buffers with a `slice` (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`).
 
 | `byteFormat`     | Shows                                                                                               | Empty buffer |
 | ---------------- | --------------------------------------------------------------------------------------------------- | ------------ |
@@ -329,7 +333,7 @@ What limits each native decoder. Native decoders don't nest, so `maxDepth` doesn
 | `hex`            | Always hex                                                                                          | `"0x"`       |
 | `string`         | Always text: UTF-8 if valid, else ASCII with `.` for non-printable bytes                            | `""`         |
 
-It is a setting of a file, a hook collection or a hook, and also applies to buffers inside containers, e.g. in a `Bundle`, a `Map` or an `NSDictionary`. For a single value, use `decoder: hex` or `decoder: string`, which win over it. Keys, IVs and salts (`Key.getEncoded()`, `Cipher.getIV()`, the getters of `KeySpec` and `AlgorithmParameterSpec`) are always hex.
+It is a setting of a file, a hook collection, a hook, a type in `types` or a single value, and also applies to the buffers inside a value, e.g. in a `Bundle`, a `Map` or an `NSDictionary`. `decoder: hex` and `decoder: string` win over it. The bytes of keys, IVs and salts, e.g. `Key.getEncoded()`, are hex unless `types` or the value itself says something else.
 
 ```yaml
 settings:
@@ -341,21 +345,25 @@ hookCollections:
       - encode(_:)
 ```
 
-See [`05_byte_format.yaml` (Java)](./examples/android/java/04_decoder_settings/05_byte_format.yaml), [`03_byte_format.yaml` (native)](./examples/android/native/04_decoder_settings/03_byte_format.yaml), [`04_byte_format.yaml` (Objective-C)](./examples/ios/objc/04_decoder_settings/04_byte_format.yaml) and [`04_byte_format.yaml` (Swift)](./examples/ios/swift/04_decoder_settings/04_byte_format.yaml).
+Examples: [Java](./examples/android/java/04_decoder_settings/05_byte_format.yaml), [native](./examples/android/native/04_decoder_settings/03_byte_format.yaml), [Objective-C](./examples/ios/objc/04_decoder_settings/04_byte_format.yaml), [Swift](./examples/ios/swift/04_decoder_settings/04_byte_format.yaml)
 
 ## Built-in Decoders
 
-These decoders can be selected with `decoder`, on a parameter and on a return value (see [Decoders for Return Types](#decoders-for-return-types)).
+These decoders can be selected with `decoder`, on a parameter, a return value (see [Decoders for Return Types](#decoders-for-return-types)) and in `types`.
 
-| Decoder                                                               | Java |   Native   |    ObjC    | Swift (preview) | Description                                                          |
+| Decoder                                                               | Java |   Native   |    ObjC    | Swift (preview) | Shows                                                                |
 | --------------------------------------------------------------------- | :--: | :--------: | :--------: | :-------------: | -------------------------------------------------------------------- |
-| [`string`](#string-decode-bytes-as-text)                              |  ✅  |     ✅     |     ✅     |       ✅        | Bytes as text (or `-description` / `Swift.String`)                   |
+| [`string`](#string-decode-bytes-as-text)                              |  ✅  |     ✅     |     ✅     |       ✅        | Bytes as text, and any object by its text                            |
 | [`base64`](#base64-decode-base64-text)                                |  ✅  |     ✅     |     ✅     |       ✅        | Base64 text or bytes as the bytes it encodes                         |
 | [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         |  ✅  |     ✅     |     ✅     |       ✅        | Bytes or a number as hex                                             |
+| [`sha256`](#sha256-show-a-checksum-of-bytes)                          |  ✅  |     ✅     |     ✅     |       ✅        | A checksum in place of the bytes                                     |
 | [`constant`](#constant-and-bitmask-decode-named-constants)            |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the name of its constant                               |
 | [`bitmask`](#constant-and-bitmask-decode-named-constants)             |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set          |
+| [`fields`](#fields-choose-the-fields-to-show)                         |  ✅  | ✅ structs | ✅ structs |       ✅        | The fields of an object or a struct that you name                    |
+| [`elements`](#elements-show-each-element)                             |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                            |
 | [`hashCode`](#hashcode-follow-an-object)                              |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it   |
-| [`getters`](./decoders-java.md#getters)                               |  ✅  |     ❌     |     ❌     |       ❌        | An object through its public `get*()` and `is*()` methods            |
+| [`getters`](./decoders-java.md#getters)                               |  ✅  |     ❌     |     ❌     |       ❌        | What methods of an object return, e.g. `getName()` and `isAdmin()`   |
+| [`certificate`](./decoders-java.md#certificate)                       |  ✅  |     ❌     |     ❌     |       ❌        | The X.509 certificate in a `byte[]`                                  |
 | [`utf16`](./decoders-native.md#utf-16-strings)                        |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                         |
 | [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer        |
 | [`fd`](./decoders-native.md#file-descriptors)                         |  ❌  |     ✅     | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to    |
@@ -370,10 +378,10 @@ Decodes bytes as UTF-8, or as ASCII with `.` for non-printable bytes if they are
 
 | Hook        | Decodes                                                                                                                                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Java        | A `byte[]` or `char[]`. Any other object by its `toString()`                                                                                                                                                  |
+| Java        | A `byte[]`. Any other object by its `toString()`                                                                                                                                                              |
 | Native      | The bytes that a pointer points to, up to the NUL terminator. With a `length` in a `slice`, NUL bytes don't end the text. `char *`, and `unsigned char *` without a `length`, are decoded this way by default |
-| Objective-C | An `NSData`. Any other object by its `-description`                                                                                                                                                           |
-| Swift       | A `Foundation.Data`. Any other value as a `Swift.String`                                                                                                                                                      |
+| Objective-C | An `NSData`. An `NSURL` by its absolute string, and any other object by its `-description`                                                                                                                    |
+| Swift       | A `Foundation.Data`, a `String`, a `Character` or a number. A type that is a class in Objective-C too, e.g. `URL`, by its text                                                                                |
 
 ```yaml
 module: libreceiveFundamentalReference.so
@@ -388,14 +396,14 @@ This decodes `buf` as `"Hello frooky"`.
 
 ### `base64`: Decode Base64 Text
 
-Decodes standard and URL-safe base64, with or without padding. Whitespace is ignored. The result is shown as text if it is printable UTF-8, otherwise as hex.
+Decodes standard and URL-safe base64, with or without padding. Whitespace is ignored. The result is shown as text if it is printable UTF-8, otherwise as hex. A value that isn't base64 is decoded as without a `decoder`, with a warning.
 
-| Hook        | Decodes                                                                                  | If it isn't base64                         |
-| ----------- | ---------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Java        | A `String`, `byte[]` or `char[]`. Any other object by its `toString()`                   | Decoded as without a `decoder`             |
-| Native      | The text that a pointer points to, up to the NUL terminator or the `length` of a `slice` | Decoded like with `string`, with a warning |
-| Objective-C | An `NSString` or `NSData`                                                                |                                            |
-| Swift       | A `Swift.String`, `Swift.Character` or `Foundation.Data`                                 |                                            |
+| Hook        | Decodes                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| Java        | A `String`, `byte[]` or `char[]`. Any other object by its `toString()`                   |
+| Native      | The text that a pointer points to, up to the NUL terminator or the `length` of a `slice` |
+| Objective-C | An `NSString` or `NSData`. Any other object by its `-description`                        |
+| Swift       | A `Swift.String`, `Swift.Character` or `Foundation.Data`                                 |
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -411,12 +419,12 @@ This decodes `"SGVsbG8gZnJvb2t5"` as `"Hello frooky"`, and the base64 of binary 
 
 Decodes bytes as one hex string, e.g. `"0x48656c6c6f"`, and a number by the bits of its type: `-1` is `"0xffffffff"` as an `int` and `"0xff"` as a `byte`. A `float` or `double` is shown as its IEEE 754 bits, e.g. `1.5` as a `float` is `"0x3fc00000"`.
 
-| Hook        | Decodes                                                                                                                               |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Java        | A `byte[]`, a number, or an array of other numbers as a list, e.g. `["0x48", "0xffffffff"]`. Any other value as without a `decoder`   |
-| Native      | A number passed by value, or the bytes that a pointer points to. Without a `length`, they end at a NUL byte, so binary data needs one |
-| Objective-C | An `NSData`, or the UTF-8 bytes of another object's `-description`                                                                    |
-| Swift       | A `Foundation.Data`, `Swift.String`, `Swift.Character` or a number                                                                    |
+| Hook        | Decodes                                                                                                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Java        | A `byte[]`, the UTF-8 bytes of a `String`, a number, or an array of other numbers as a list, e.g. `["0x48", "0xffffffff"]`                                                 |
+| Native      | A number passed by value, or the memory that a pointer points to: up to the NUL byte of bytes, one element of any other type, a whole struct, or the `length` of a `slice` |
+| Objective-C | An `NSData`, the UTF-8 bytes of an `NSString`, or an `NSNumber`                                                                                                            |
+| Swift       | A `Foundation.Data`, `Swift.String`, `Swift.Character` or a number                                                                                                         |
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -429,6 +437,76 @@ hooks:
 This decodes `bytes` as `"0x010203"`.
 
 Examples for `string`, `base64` and `hex`: [Java](./examples/android/java/03_decoders/03_custom_decoders.yaml), [native](./examples/android/native/03_decoders/01_strings_and_buffers.yaml), [Objective-C](./examples/ios/objc/03_decoders/02_custom_decoders.yaml), [Swift](./examples/ios/swift/03_decoders/03_custom_decoders.yaml)
+
+### `sha256`: Show a Checksum of Bytes
+
+Shows a checksum in place of the bytes: the SHA-256 of all bytes that `hex` would show, also of those after `maxLength`. frooky calculates it, not the app, and the bytes can't be restored from it. Use it to find a known key or file, which you hash with `sha256sum` on your computer, or to compare large buffers.
+
+- If the data comes in several calls, each event has the checksum of its part.
+- If the buffer is larger than its data, add a `slice`, or the bytes after the data count too.
+
+```yaml
+javaClass: org.owasp.mastestapp.MastgTest
+hooks:
+  - method: receiveTextBytes
+    params:
+      - ["byte[]", bytes, { decoder: sha256 }]
+```
+
+This decodes `bytes` as `"8d038d384e5cd7101da9bba52fa14464634bbe28f52f2b018ea03d074014f49a"`.
+
+### `fields`: Choose the Fields to Show
+
+Shows the fields of a Java object, a C struct or a Swift value that you name, in this order. It fits a value with many fields, or one that frooky shows in another way:
+
+```yaml
+javaClass: org.owasp.mastestapp.MastgTest
+hooks:
+  - method: receiveSession
+    params:
+      - [org.owasp.mastestapp.Session, session, { decoder: { fields: [[token, jwt], [user, { decoder: { fields: [name] } }]] } }]
+```
+
+```json
+{ "type": "org.owasp.mastestapp.Session", "name": "session", "value": { "jwt": "eyJhbGciOiJIUzI1NiJ9", "user": { "name": "alice" } } }
+```
+
+| Form                            | Shows                                                                                               |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `token`                         | The field `token`                                                                                   |
+| `[token, jwt]`                  | The field `token` under another name                                                                |
+| `[key, { decoder: hex }]`       | The field with settings of its own: `decoder`, `maxLength`, `maxItems`, `maxDepth` and `byteFormat` |
+| `[mKey, key, { decoder: hex }]` | Both                                                                                                |
+| `"m*"`                          | All fields whose name matches. `*` matches any characters                                           |
+
+- **`decoder: fields`** shows all of them.
+- **A field that is named twice** is shown once, as the first one says: `[[key, { decoder: hex }], "*"]` shows all fields, and `key` as hex.
+- **A field that doesn't exist** is left out with a warning, which lists the fields of the value. So a wrong name tells you the right ones.
+- **Java:** also private and inherited fields. Reading a field runs no code. `fields` can be combined with [`getters`](./decoders-java.md#getters).
+- **Native and Objective-C:** the fields of a [struct](./decoders-native.md#structs) of `types` or of one that frooky knows, and of a struct that an Objective-C method gets by value.
+- **Swift:** the stored fields of a struct or a class, also of an instance that is shown as its address without a decoder.
+
+Examples: [Java](./examples/android/java/03_decoders/08_fields_and_getters.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml)
+
+### `elements`: Show Each Element
+
+Shows each element of a list, a set or an array, and the entries of a map. frooky does this without a decoder for most values, so `elements` is only for those that it shows in another way:
+
+| Value                                                                                       | Without `elements`                                     |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| A list or a map whose class is one of the app, as reading its elements runs code of the app | [By its fields](./decoders-java.md#objects-of-the-app) |
+| A `char[]` or a `java.nio.file.Path`                                                        | As text                                                |
+| An `unsigned char *` with a `slice`                                                         | As text or hex                                         |
+
+```yaml
+javaClass: org.owasp.mastestapp.MastgTest
+hooks:
+  - method: receiveHeaders
+    params:
+      - [org.owasp.mastestapp.Headers, headers, { decoder: elements }]
+```
+
+This shows a map of the app as `{ "Accept": { "type": "java.lang.String", "value": "application/json" } }`.
 
 ### `constant` and `bitmask`: Decode Named Constants
 
@@ -450,10 +528,7 @@ The names come from one of these sources:
 | [An enum of Apple's](#ios-hooks-apples-enums)                      | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`                              |
 | [A preset for system calls](./decoders-native.md#constant-presets) | Native                            | `{ decoder: openFlags }`                          |
 
-Swift's own enums are shown by name without a decoder. Only numbers can be decoded:
-
-- **Native hooks:** integers passed by value. A pointer such as `int *` isn't followed, and a hook with one of these decoders on a `float` or `double` is skipped.
-- **Java hooks:** primitive values. Any other value, e.g. an `int[]` or a boxed `Integer`, is decoded as without a `decoder`, with a warning. `bitmask` only decodes `int`, `long`, `short`, `byte` and `char`.
+Swift's own enums are shown by name without a decoder. A list, an array or a pointer to integers is decoded number by number, e.g. the `int` of an `int *`. In Java hooks, the boxed classes such as `Integer` work too.
 
 #### A Map of Constants
 
@@ -572,9 +647,9 @@ The two events, without their other fields and arguments:
 | Objective-C | An object                                                                                                                               | Its class, a private subclass by its public class |
 | Swift       | An instance of a class, also of an Objective-C class                                                                                    | Its runtime class, e.g. `Foundation.JSONEncoder`  |
 
-- **Values without an identity** are decoded as without a `decoder`: Java primitives, strings and arrays of strings, Swift structs and enums, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`.
+- **Values without an identity** are decoded as without a `decoder`, with a warning: Java primitives, strings and arrays of objects such as `String[]`, Swift structs and enums, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`.
 - **JNI references:** a `jobject` has another address in each call, so only its `hashCode` tells that two calls got the same object. It is the one of the events of Java hooks.
-- **Other native pointers,** e.g. `SSL *`: the hook isn't installed, and a warning says why. Such a pointer is already shown as its address, which is the same in every event.
+- **Other native pointers,** e.g. `SSL *`, have no `hashCode`: frooky logs a warning and shows the address, which is the same in every event.
 - **`--minimal`** leaves the `hashCode` out, as it does for events.
 
 [Output](./output.md#hashcode) says what a `hashCode` is in each kind of hook, and how long it identifies an object.
@@ -583,4 +658,4 @@ Examples: [Java](./examples/android/java/03_decoders/06_hash_code.yaml), [native
 
 ## Decoders for Return Types
 
-Every built-in decoder and limit also works on a return value, see [Return Values](./hook-files.md#return-values), e.g. `returns: { decoder: base64 }`. `slice` doesn't, so a buffer that a native function returns can't get a length.
+Every built-in decoder and limit also works on a return value, see [Return Values](./hook-files.md#return-values), e.g. `returns: { decoder: base64 }`. `slice` doesn't. If a native function returns a buffer of a fixed length, give its type a name with a `slice` in [`types`](./decoders-native.md#own-type-names), e.g. `uuid_t: ["unsigned char *", { decoder: hex, slice: { length: 16 } }]`, and declare `returns: uuid_t`.

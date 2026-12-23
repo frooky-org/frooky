@@ -37,7 +37,7 @@ hookCollections:
 
 # Expected events:
 #   uname:        argsOut [{type: "struct utsname *", name: buf, value: {sysname: "Darwin", nodename: "...", release: "27.3.0",
-#                 version: "Darwin Kernel Version 27.3.0: ...", machine: "arm64"}}], returnValue {type: int, value: 0}
+#                 version: "Darwin Kernel Version 27.3.0: ...", machine: "iPhone17,3"}}], returnValue {type: int, value: 0}
 #   gettimeofday: argsOut [{type: "struct timeval *", name: tp, value: {tv_sec: "1797967830", tv_usec: 10838}}],
 #                 returnValue {type: int, value: 0}
 #   stat:         argsIn [{type: "const char *", name: path, value: "/dev/null"}],
@@ -45,5 +45,5 @@ hookCollections:
 #                 st_gid: 0, st_rdev: ..., st_size: "0", st_blksize: 65536, st_blocks: "0", st_flags: 0, st_atimespec: {tv_sec: "...",
 #                 tv_nsec: "..."}, st_mtimespec: {...}, st_ctimespec: {...}, st_birthtimespec: {tv_sec: "0", tv_nsec: "0"}}}],
 #                 returnValue {type: int, value: 0}
-#   The name of the device, the kernel version, the times and the numbers of the device and the inode differ. `gettimeofday` is a
-#   known function, so its return value is recorded without `returns`.
+#   The name of the device, the kernel version, the times and the numbers of the device and the inode differ, and `machine` is
+#   "arm64" in the Simulator. `gettimeofday` is a known function, so its return value is recorded without `returns`.

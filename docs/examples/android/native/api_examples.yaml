@@ -172,7 +172,6 @@ hookCollections:
 
   # Presets for the flags of system calls, e.g. ["O_WRONLY", "O_CREAT"], filtered to the app's own files.
   # Docs: https://www.man7.org/linux/man-pages/man2/openat.2.html
-  # Docs: https://www.man7.org/linux/man-pages/man2/mmap.2.html
   - module: libc.so
     hooks:
       - symbol: openat
@@ -181,14 +180,6 @@ hookCollections:
           - ["const char *", path, { argFilter: { startsWith: /data/ } }]
           - [int, flags, { decoder: openFlags }]
           - [mode_t, mode]
-      - symbol: mmap
-        params:
-          - ["void *", addr]
-          - [size_t, length]
-          - [int, prot, { decoder: mmapProt }]
-          - [int, flags, { decoder: mmapFlags }]
-          - [int, fd, { decoder: fd, argFilter: { startsWith: /data/ } }]
-          - [off_t, offset]
 
   # The sockets and connections of an app, with the address and why a connection fails, e.g. ECONNREFUSED.
   # Docs: https://www.man7.org/linux/man-pages/man2/socket.2.html

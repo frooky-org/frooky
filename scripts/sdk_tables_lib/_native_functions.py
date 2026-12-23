@@ -31,11 +31,11 @@ HEADER = """\
 // SDK: {sdk}
 {hash_line}
 
-import type {{ KnownLibrary }} from "{types_import}";
+import type {{ KnownLibrary }} from "../../../shared/native/knownFunctions";
 
 """
 
-# The C types frooky decodes by name, see nativeFridaType.ts. Other typedefs are resolved until one of these is reached.
+# The C types frooky decodes by name, see nativeFridaType.ts and the registries. Other typedefs are resolved until one of these is reached.
 DECODED_TYPES = {
     *("void", "_Bool", "bool", "char", "signed char", "unsigned char", "short", "unsigned short", "int", "unsigned int"),
     *("long", "unsigned long", "long long", "unsigned long long", "float", "double", "size_t", "ssize_t", "off_t", "time_t"),
@@ -228,7 +228,7 @@ def functions_of(library: dict[str, Any], platform: str) -> dict[str, Any]:
     return functions | {alias: functions[name] for alias, name in own.get("aliases", {}).items()}
 
 
-def generate_known_functions(platform: str, toolchain: Toolchain, script: str, types_import: str) -> str:
+def generate_known_functions(platform: str, toolchain: Toolchain, script: str) -> str:
     sets: list[str] = []
     libraries: list[str] = []
     problems: list[str] = []
@@ -264,7 +264,7 @@ def generate_known_functions(platform: str, toolchain: Toolchain, script: str, t
     if problems:
         sys.exit(f"scripts/native_functions doesn't fit {toolchain.sdk}:\n" + "\n".join(problems))
     print(f"{count} known functions from {toolchain.sdk}")
-    header = HEADER.format(script=script, sdk=toolchain.sdk, hash_line=HASH_LINE.format(hash=specifications_hash(platform)), types_import=types_import)
+    header = HEADER.format(script=script, sdk=toolchain.sdk, hash_line=HASH_LINE.format(hash=specifications_hash(platform)))
     return header + "".join(sets) + "\nexport const KNOWN_FUNCTIONS: KnownLibrary[] = [\n" + "\n".join(libraries) + "\n];\n"
 
 

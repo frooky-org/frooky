@@ -65,9 +65,13 @@ export function isSameTypeName(a: string, b: string): boolean {
   return a.replace(/\$/g, ".") === b.replace(/\$/g, ".");
 }
 
+export function withoutPackage(type: string): string {
+  return type.replace(/^(\[+L)?.*\./, "$1");
+}
+
 // Also without the package: `String` is `java.lang.String`, `ClipData.Item[]` is `android.content.ClipData$Item[]`.
 export function isTypeNameWithoutPackage(name: string, type: string): boolean {
-  return isSameTypeName(name, type.replace(/^(\[+L)?.*\./, "$1"));
+  return isSameTypeName(name, withoutPackage(type));
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

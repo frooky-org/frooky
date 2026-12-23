@@ -1,116 +1,256 @@
 import Java from "frida-java-bridge";
-import type { DecoderName } from "../../../shared/frookySettings";
-import type { Decodable } from "../../../shared/decoders/decodable";
-import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { JavaArrayDecoder } from "./javaArrayDecoder";
-import { JavaBitmaskDecoder } from "./javaBitmaskDecoder";
-import { JavaByteArrayDecoder } from "./javaByteArrayDecoder";
-import { JavaConstantsDecoder } from "./javaConstantsDecoder";
-import { JavaOverrideDecoder } from "./javaOverrideDecoder";
-import { JavaPrimitiveDecoder } from "./javaPrimitiveDecoder";
-import { JavaReferenceTypeDecoder } from "./javaReferenceTypeDecoder";
-import { JAVA_PRIMITIVE_TYPES, JavaDecoderResolver } from "./javaDecoderResolver";
+import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
+import type { DecoderSettings } from "../../../shared/frookySettings";
+import { normalizeValueSettings } from "../../../shared/inputParsing/inputSettings";
+import type { InputTypes } from "../../../shared/inputParsing/inputTypes";
+import { readTypes } from "../../../shared/inputParsing/inputTypes";
+import { logger } from "../../../shared/logger";
+import { JavaDecoderResolver } from "./javaDecoderResolver";
 
-function decodableOf(type: string, decoder?: DecoderName): Decodable {
-  return { type, settings: { ...DEFAULT_DECODER_SETTINGS, decoder: decoder } };
+type TestSettings = Partial<DecoderSettings> & { name?: string; types?: InputTypes; declaringClass?: string };
+
+function decoderOf(type: string, { name, types, declaringClass, ...settings }: TestSettings = {}) {
+  return JavaDecoderResolver.resolveDecoder({
+    type,
+    name,
+    declaringClass,
+    settingsByType: types && readTypes(types).settings,
+    settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS),
+  });
 }
 
-describe("JavaDecoderResolver", () => {
-  describe("resolveDecoder()", () => {
-    it("resolves each registered custom decoder from settings.decoder", () => {
-      const constantsDecoder = JavaDecoderResolver.resolveDecoder(decodableOf("int", "constant"));
-      expect(constantsDecoder).toBeInstanceOf(JavaOverrideDecoder);
-      expect(constantsDecoder.decoderName).toBe(new JavaConstantsDecoder(decodableOf("int")).decoderName);
+const decode = (type: string, value: unknown, settings?: TestSettings) => decoderOf(type, settings).decode(value as Java.Wrapper);
+const valueOf = (type: string, value: unknown, settings?: TestSettings): any => decode(type, value, settings).value;
 
-      const bitmaskDecoder = JavaDecoderResolver.resolveDecoder(decodableOf("int", "bitmask"));
-      expect(bitmaskDecoder.decoderName).toBe(new JavaBitmaskDecoder(decodableOf("int")).decoderName);
+const javaBytes = (...bytes: number[]) => Java.array("byte", bytes) as unknown as Java.Wrapper;
+const javaString = (text: string): Java.Wrapper => Java.use("java.lang.String").$new(text);
+const typed = (type: string, value: unknown) => ({ type, value });
+
+function javaList(...elements: unknown[]): Java.Wrapper {
+  const list = Java.use("java.util.ArrayList").$new();
+  for (const element of elements) list.add(element);
+  return list;
+}
+
+const text = (value: string) => javaBytes(...Array.from(value, (character) => character.charCodeAt(0)));
+const integer = (value: number) => (Java.use("java.lang.Integer") as any).valueOf(value);
+const uri = () => Java.use("java.net.URI").create("https://example.org/path");
+
+// The warnings of each test in a `describe`.
+function recordedWarnings(): () => string[] {
+  let warnSpy: Mock;
+  beforeEach(() => {
+    warnSpy = spyOn(logger, "warn");
+  });
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+  return () => warnSpy.mock.calls.map(([message]) => String(message));
+}
+
+describe("the named decoders on Java values", () => {
+  const warnings = recordedWarnings();
+
+  it("string: shows the text of any value", () => {
+    expect(valueOf("java.net.URI", uri(), { decoder: "string" })).toBe("https://example.org/path");
+    expect(valueOf("java.util.List", javaList("a", "b"), { decoder: "string" })).toBe("[a, b]");
+    expect(valueOf("int", 5, { decoder: "string" })).toBe("5");
+    expect(valueOf("[B", javaBytes(0x68, -61, -87), { decoder: "string" })).toBe("hé");
+    expect(valueOf("[B", text("ABCDE"), { decoder: "string", maxLength: 3 })).toBe("ABC...");
+    expect(valueOf("java.io.Serializable", Java.cast(uri(), Java.use("java.io.Serializable")), { decoder: "string" })).toBe(
+      "https://example.org/path",
+    );
+  });
+
+  it("hex: shows bytes, and the bits of a number", () => {
+    expect(valueOf("[B", text("hi"), { decoder: "hex" })).toBe("0x6869");
+    expect(valueOf("[B", javaBytes(1, 2, 3), { decoder: "hex", maxLength: 2 })).toBe("0x0102...");
+    expect(valueOf("int", -1, { decoder: "hex" })).toBe("0xffffffff");
+    expect(valueOf("byte", -1, { decoder: "hex" })).toBe("0xff");
+    expect(valueOf("long", int64("-2"), { decoder: "hex" })).toBe("0xfffffffffffffffe");
+    expect(valueOf("float", 1.5, { decoder: "hex" })).toBe("0x3fc00000");
+    expect(valueOf("java.math.BigInteger", Java.use("java.math.BigInteger").$new("65535"), { decoder: "hex" })).toBe("0xffff");
+    expect(valueOf("[I", Java.array("int", [1, -1]), { decoder: "hex" })).toEqual(["0x1", "0xffffffff"]);
+    expect(valueOf("[C", Java.array("char", ["a"]), { decoder: "hex" })).toEqual(["0x61"]);
+    expect(valueOf("java.lang.String", javaString("hé"), { decoder: "hex" })).toBe("0x68c3a9");
+    expect(valueOf("java.lang.String", "hello", { decoder: "hex", maxLength: 2 })).toBe("0x6865...");
+  });
+
+  it("base64: decodes the text of a value", () => {
+    expect(valueOf("java.lang.String", "aGVsbG8=", { decoder: "base64" })).toBe("hello");
+    expect(valueOf("[B", text("aGVsbG8="), { decoder: "base64" })).toBe("hello");
+    expect(valueOf("[C", Java.array("char", "AP8=".split("")), { decoder: "base64" })).toBe("0x00ff");
+    expect(valueOf("java.lang.StringBuilder", Java.use("java.lang.StringBuilder").$new("aGVsbG8="), { decoder: "base64" })).toBe("hello");
+    expect(valueOf("java.lang.String", "aGVsbG8=", { decoder: "base64", maxLength: 2 })).toBe("he...");
+  });
+
+  it("sha256: shows the hash of all bytes", () => {
+    const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    expect(valueOf("[B", text("abc"), { decoder: "sha256", maxLength: 1 })).toBe(hash);
+    expect(valueOf("java.lang.String", javaString("abc"), { decoder: "sha256", maxLength: 1 })).toBe(hash);
+  });
+
+  it("hashCode: shows an object as its class and its identity hash code", () => {
+    const list = javaList("a");
+    const hashCode = (Java.use("java.lang.System").identityHashCode(list) >>> 0).toString(16);
+
+    expect(decode("java.util.List", list, { decoder: "hashCode", name: "items" })).toEqual({
+      type: "java.util.List",
+      name: "items",
+      value: "java.util.ArrayList",
+      hashCode,
     });
+    expect(decode("[B", text("a"), { decoder: "hashCode" }).value).toBe("[B");
+  });
 
-    it("lets only arrays and their texts be sliced", () => {
-      const rolesOf = (type: string, decoder?: DecoderName) => JavaDecoderResolver.resolveDecoder(decodableOf(type, decoder)).sliceRoles;
-      const sliceable: [string, DecoderName?][] = [
-        ["[B"],
-        ["[I"],
-        ["[Ljava.lang.String;"],
-        ["[B", "string"],
-        ["[C", "base64"],
-        ["[B", "hex"],
-        ["[I", "hex"],
-      ];
-      const others: [string, DecoderName?][] = [
-        ["int"],
-        ["java.lang.String"],
-        ["java.util.List"],
-        ["java.nio.ByteBuffer"],
-        ["int", "hex"],
-        ["java.lang.String", "base64"],
-        ["[I", "string"],
-        ["[B", "hashCode"],
-      ];
+  it("hashCode: shows an array of objects by its elements, as Frida has no reference to it", () => {
+    expect(valueOf("[Ljava.lang.String;", ["a", "b"], { decoder: "hashCode" })).toEqual(["a", "b"]);
+    expect(warnings()[0]).toContain("not the array itself");
+  });
 
-      for (const [type, decoder] of sliceable) expect([type, decoder, rolesOf(type, decoder)]).toEqual([type, decoder, ["length", "offset"]]);
-      for (const [type, decoder] of others) expect([type, decoder, rolesOf(type, decoder)]).toEqual([type, decoder, []]);
+  it("elements: shows the elements of a list or a map", () => {
+    const path = Java.use("java.nio.file.Paths").get("/system/etc", Java.array("java.lang.String", []));
+
+    expect(valueOf("java.nio.file.Path", path, { decoder: "elements" }).map(({ value }: { value: string }) => value)).toEqual(["system", "etc"]);
+  });
+
+  it("apply to the elements of an array or a list, and to the values of a map", () => {
+    const map = Java.use("java.util.HashMap").$new();
+    map.put("flags", integer(255));
+
+    expect(valueOf("[Ljava.lang.String;", Java.array("java.lang.String", ["aGk=", "eW8="]), { decoder: "base64" })).toEqual(["hi", "yo"]);
+    expect(valueOf("java.util.List", javaList(text("hi")), { decoder: "hex" })).toEqual([typed("[B", "0x6869")]);
+    expect(valueOf("java.util.HashMap", map, { decoder: "hex" })).toEqual({ flags: typed("java.lang.Integer", "0xff") });
+  });
+});
+
+describe("constant and bitmask on Java values", () => {
+  const warnings = recordedWarnings();
+
+  const constants = { ENCRYPT: 1, DECRYPT: 2, HIGH: 0x80000000 };
+
+  it("show the names of the given constants, or the number without a match", () => {
+    expect(valueOf("int", 1, { decoder: { constant: constants } })).toBe("ENCRYPT");
+    expect(valueOf("int", -2147483648, { decoder: { constant: constants } })).toBe("HIGH");
+    expect(valueOf("int", 7, { decoder: { constant: constants } })).toBe(7);
+    expect(valueOf("long", int64(2), { decoder: { constant: constants } })).toBe("DECRYPT");
+    expect(valueOf("int", 3, { decoder: { bitmask: constants } })).toEqual(["ENCRYPT", "DECRYPT"]);
+    expect(valueOf("int", 9, { decoder: { bitmask: constants } })).toEqual(["ENCRYPT", "0x8"]);
+    expect(valueOf("java.lang.Integer", integer(2), { decoder: { constant: constants } })).toBe("DECRYPT");
+  });
+
+  it("show the names of the constants of a class, by default of the hooked one", () => {
+    const declaringClass = "javax.crypto.Cipher";
+
+    expect(valueOf("int", 1, { decoder: { constant: { class: "javax.crypto.Cipher", fields: "*_MODE" } } })).toBe("ENCRYPT_MODE");
+    expect(valueOf("int", 2, { decoder: { constant: { fields: "*_MODE" } }, declaringClass })).toBe("DECRYPT_MODE");
+    expect(valueOf("int", 3, { decoder: { constant: { fields: "*_KEY" } }, declaringClass })).toBe("SECRET_KEY");
+    expect(valueOf("int", 1, { decoder: "constant", declaringClass: "java.sql.Connection" })).toBe("TRANSACTION_READ_UNCOMMITTED");
+    expect(valueOf("int", 0x10000000, { decoder: { bitmask: { class: "android.content.Intent", fields: "FLAG_ACTIVITY_*" } } })).toEqual([
+      "FLAG_ACTIVITY_NEW_TASK",
+    ]);
+    expect(warnings()).toEqual([]);
+  });
+
+  it("show the number and log a warning if they have no constants for it", () => {
+    expect(valueOf("int", 1, { decoder: "constant", name: "mode" })).toBe(1);
+    expect(valueOf("int", 1, { decoder: { bitmask: { class: "com.example.Missing" } } })).toBe(1);
+    expect(valueOf("int", 1, { decoder: { constant: { class: "android.content.Intent", fields: "ACTION_*" } } })).toBe(1);
+    const [withoutConstants, withoutClass, withoutFields] = warnings();
+    expect(withoutConstants).toBe(
+      "Decoder 'constant' doesn't fit int 'mode': Error: it needs its constants, e.g. 'decoder: { constant: { AF_INET: 2 } }'",
+    );
+    expect(withoutClass).toContain("com.example.Missing");
+    expect(withoutFields).toBe(
+      "Decoder 'constant' doesn't fit int: Error: 'android.content.Intent' has no static final int field matching 'ACTION_*'",
+    );
+  });
+});
+
+describe("a decoder that doesn't fit a Java value", () => {
+  const warnings = recordedWarnings();
+
+  it("is left out with one warning, which names the value", () => {
+    expect(valueOf("boolean", true, { decoder: "hex", name: "enabled" })).toBe(true);
+    expect(valueOf("java.net.URI", uri(), { decoder: { fields: ["hostname"] }, name: "home" })).toBe("https://example.org/path");
+    const [hex, fields] = warnings();
+    expect(hex).toBe("Decoder 'hex' doesn't fit boolean 'enabled'");
+    expect(fields).toMatch(/^Decoder 'fields' doesn't fit java\.net\.URI 'home': Error: it has no field 'hostname', only authority, /);
+  });
+
+  it("passes a value that it can't read on to the next one, with a warning for the first of them", () => {
+    const decoder = decoderOf("java.lang.String", { decoder: "base64", name: "token" });
+    const valueNow = (value: string) => decoder.decode(value as unknown as Java.Wrapper).value;
+
+    expect(valueNow("not base64!")).toBe("not base64!");
+    expect(valueNow("neither!")).toBe("neither!");
+    expect(valueNow("aGk=")).toBe("hi");
+    expect(valueOf("[B", text("not base64!"), { decoder: "base64", types: { "byte[]": { decoder: "hex" } } })).toBe("0x6e6f742062617365363421");
+    expect(warnings()).toHaveLength(2);
+    expect(warnings()[0]).toContain("Decoder 'base64' failed on java.lang.String 'token'");
+  });
+});
+
+describe("types of the hook file for Java classes", () => {
+  const warnings = recordedWarnings();
+
+  it("decide how every value of a class is shown, wherever it is", () => {
+    const types = { "java.net.URI": { decoder: { getters: ["getHost"] } } };
+
+    expect(valueOf("java.net.URI", uri(), { types })).toEqual({ host: "example.org" });
+    expect(valueOf("java.util.List", javaList(uri()), { types }).value).toEqual([typed("java.net.URI", { host: "example.org" })]);
+    expect(valueOf("java.net.URI", uri(), { types, decoder: "string" })).toBe("https://example.org/path");
+  });
+
+  it("take a class without its package, a nested class, an array and an interface", () => {
+    const entry = Java.use("java.util.AbstractMap$SimpleEntry").$new(javaString("k"), javaString("v"));
+
+    expect(valueOf("java.net.URI", uri(), { types: { URI: { decoder: "string" } } })).toBe("https://example.org/path");
+    expect(valueOf("java.lang.Object", entry, { types: { "java.util.AbstractMap.SimpleEntry": { decoder: "string" } } }).value).toBe("k=v");
+    expect(valueOf("java.lang.Object", entry, { types: { "java.util.Map.Entry": { decoder: "string" } } }).value).toBe("k=v");
+    expect(valueOf("[B", text("hi"), { types: { "byte[]": { decoder: "hex" } } })).toBe("0x6869");
+  });
+
+  it("win over what frooky knows, also with an interface over a class", () => {
+    const spec = Java.use("javax.crypto.spec.IvParameterSpec").$new(javaBytes(1, 2));
+    const types = { "java.io.Serializable": { decoder: "string" }, "java.security.spec.AlgorithmParameterSpec": { decoder: "hashCode" } } as const;
+
+    expect(decode("javax.crypto.spec.IvParameterSpec", spec, { types }).value).toBe("javax.crypto.spec.IvParameterSpec");
+  });
+
+  it("win over what frooky knows about a field of a class", () => {
+    const cipher = Java.use("javax.crypto.Cipher").getInstance("AES/GCM/NoPadding");
+    const types = { int: { decoder: "hex" } } as const;
+
+    expect(valueOf("javax.crypto.Cipher", cipher).opmode).toBe("UNINITIALIZED");
+    expect(valueOf("javax.crypto.Cipher", cipher, { types }).opmode).toBe("0x0");
+  });
+
+  it("decide how the values of a map are shown, but not its keys, which are names", () => {
+    const map = Java.use("java.util.HashMap").$new();
+    map.put(integer(255), integer(255));
+    map.put(javaString("name"), javaString("frooky"));
+    const types = { Integer: { decoder: "hex" }, String: { decoder: "sha256" } } as const;
+
+    expect(valueOf("java.util.HashMap", map, { types })).toEqual({
+      "255": typed("java.lang.Integer", "0xff"),
+      name: typed("java.lang.String", "e710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"),
     });
+  });
 
-    it("prioritizes settings.decoder over the declared type", () => {
-      // type "int" would normally resolve to JavaPrimitiveDecoder
-      const decoder = JavaDecoderResolver.resolveDecoder({
-        type: "int",
-        settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "bitmask", decoderOptions: { class: "android.content.Intent", fields: "FLAG_ACTIVITY_*" } },
-      });
+  it("let the setting that is closest to the value win, for each setting on its own", () => {
+    const key = Java.use("javax.crypto.spec.SecretKeySpec").$new(javaBytes(1, 2, 3, 4, 5), "AES");
+    const types = { "java.security.Key": { maxLength: 2 } };
 
-      // FLAG_RECEIVER_FOREGROUND has the same value
-      expect(decoder.decode(0x10000000 as unknown as Java.Wrapper).value).toEqual(["FLAG_ACTIVITY_NEW_TASK"]);
-    });
+    // The decoder and `byteFormat` still come from frooky.
+    expect(valueOf("javax.crypto.spec.SecretKeySpec", key, { types }).encoded).toBe("0x0102...");
+    expect(valueOf("javax.crypto.spec.SecretKeySpec", key, { types, maxLength: 3 }).encoded).toBe("0x010203...");
+  });
 
-    it("prioritizes settings.decoder over a class decoder of the runtime class", () => {
-      const Intent = Java.use("android.content.Intent");
-      const intent = Intent.$new("android.intent.action.VIEW");
+  it("name the class in a warning about a decoder that doesn't fit it", () => {
+    const types = { "java.net.URI": { decoder: "sha256" as const } };
 
-      const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("android.content.Intent", "string"));
-
-      expect(decoder.decode(intent).value).toBe(intent.toString());
-    });
-
-    it("resolves 'getters' to the getter decoder of any object", () => {
-      const uri = Java.use("java.net.URI").create("https://example.org");
-      const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("java.net.URI", "getters"));
-
-      expect(decoder.decoderName).toBe("JavaGetterDecoder");
-      expect((decoder.decode(uri).value as { name?: string; value: unknown }[]).find((p) => p.name === "host")?.value).toBe("example.org");
-    });
-
-    it("throws a descriptive error when settings.decoder names an unregistered decoder", () => {
-      const call = () => JavaDecoderResolver.resolveDecoder(decodableOf("int", "not.a.real.Decoder" as DecoderName));
-      expect(call).toThrow("not.a.real.Decoder");
-    });
-
-    it("resolves '[B' to JavaByteArrayDecoder and other JNI array types to JavaArrayDecoder", () => {
-      expect(JavaDecoderResolver.resolveDecoder(decodableOf("[B"))).toBeInstanceOf(JavaByteArrayDecoder);
-      const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("[I"));
-      expect(decoder).toBeInstanceOf(JavaArrayDecoder);
-    });
-
-    it("resolves every declared java primitive type to JavaPrimitiveDecoder", () => {
-      for (const type of JAVA_PRIMITIVE_TYPES) {
-        const decoder = JavaDecoderResolver.resolveDecoder(decodableOf(type));
-        expect(decoder).toBeInstanceOf(JavaPrimitiveDecoder);
-      }
-    });
-
-    it("resolves 'void' to JavaPrimitiveDecoder", () => {
-      const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("void"));
-      expect(decoder).toBeInstanceOf(JavaPrimitiveDecoder);
-    });
-
-    it("resolves 'java.lang.String' to JavaPrimitiveDecoder", () => {
-      const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("java.lang.String"));
-      expect(decoder).toBeInstanceOf(JavaPrimitiveDecoder);
-    });
-
-    it("resolves any other reference type to JavaReferenceTypeDecoder", () => {
-      const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("android.os.Bundle"));
-      expect(decoder).toBeInstanceOf(JavaReferenceTypeDecoder);
-    });
+    expect(valueOf("java.util.List", javaList(uri()), { types, name: "links" }).value).toEqual([typed("java.net.URI", "https://example.org/path")]);
+    expect(warnings()).toEqual(["Decoder 'sha256' doesn't fit java.net.URI in java.util.List 'links'"]);
   });
 });

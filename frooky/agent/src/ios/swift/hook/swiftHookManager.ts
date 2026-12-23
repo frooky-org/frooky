@@ -1,11 +1,11 @@
 import type { AgentContext } from "../../../shared/hook/agentContext";
-import type { FunctionHook } from "../../../gum/functionListeners";
-import { FunctionListeners } from "../../../gum/functionListeners";
-import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
-import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
-import { detectUnsafeContext } from "../../../gum/unsafeContext";
+import type { FunctionHook } from "../../../shared/gum/functionListeners";
+import { FunctionListeners } from "../../../shared/gum/functionListeners";
+import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../shared/gum/hookedCodeIndex";
+import { NativeCallerFilter } from "../../../shared/gum/nativeCallerFilter";
+import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
-import type { Decodable, Param } from "../../../shared/decoders/decodable";
+import type { Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
@@ -21,7 +21,7 @@ import { addressHashCode, fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { isSwiftBridgeObject } from "../decoders/swiftBridging";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
-import type { SwiftHookValue } from "../decoders/swiftValueDecoder";
+import type { SwiftHookValue } from "../decoders/swiftValues";
 import { unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
 import type { SwiftGenericShape } from "../swiftGenerics";
 import {
@@ -163,14 +163,6 @@ type SwiftHookCall = {
   decodeMs: number;
 };
 
-function resolveConcreteDecoder(decodable: Decodable): Decoder<SwiftHookValue> {
-  try {
-    return SwiftDecoderResolver.resolveDecoder(decodable);
-  } catch {
-    return SwiftDecoderResolver.resolveDecoder({ ...decodable, settings: { ...decodable.settings, decoder: undefined } });
-  }
-}
-
 function createGenericSpecializer(
   hook: SwiftHook,
   shape: SwiftGenericShape,
@@ -184,7 +176,8 @@ function createGenericSpecializer(
       const param = hook.params[paramDecoder.argIndex];
       if (!mentionsGenericSwiftParam(param.type)) return paramDecoder;
       const { direction: _direction, ...decodable } = param;
-      return { ...paramDecoder, decoder: resolveConcreteDecoder({ ...decodable, type: substituteGenericSwiftParams(param.type, typeMap) }) };
+      const type = substituteGenericSwiftParams(param.type, typeMap);
+      return { ...paramDecoder, decoder: SwiftDecoderResolver.resolveDecoder({ ...decodable, type }) };
     });
 
   return (context: InvocationContext) => {
@@ -201,7 +194,7 @@ function createGenericSpecializer(
         outArgDecoders: specializeParamDecoders(outArgDecoders, built.typeMap),
         retTypeDecoder:
           hook.returns && mentionsGenericSwiftParam(hook.returns.type)
-            ? resolveConcreteDecoder({ ...hook.returns, type: substituteGenericSwiftParams(hook.returns.type, built.typeMap) })
+            ? SwiftDecoderResolver.resolveDecoder({ ...hook.returns, type: substituteGenericSwiftParams(hook.returns.type, built.typeMap) })
             : retTypeDecoder,
       };
       cache.set(cacheKey, specialized);
@@ -294,14 +287,11 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             }
             return found;
           },
-          hooksFor: (index, entries) => {
-            const hooks = entries.flatMap((entry) => this.resolveMethods(entry, declarations[index]));
-            if (hooks.length === 0) {
-              const { method } = declarations[index];
-              const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(entries);
-              logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
-            }
-            return hooks.length > 0 ? hooks : null;
+          hooksFor: (index, entries) => entries.flatMap((entry) => this.resolveMethods(entry, declarations[index])),
+          warnNoHooks: (index, entries) => {
+            const { method } = declarations[index];
+            const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(entries);
+            logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
           },
           install: (hooks) => this.registerHooks(hooks, source),
           laterHooks,
@@ -365,7 +355,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
   private swiftHook(entry: TypeEntry, declaration: SwiftHookDeclaration, method: SwiftMethodDetails, signature: SwiftMethodSignature): SwiftHook {
     const typeName = entry.qualifiedName;
-    const { decoderSettings } = declaration;
+    const { decoderSettings, settingsByType } = declaration;
     const params: Param[] = signature.argTypeNames.map((argTypeName, i) => {
       const declared = declaration.params?.[i];
       const name = declared?.name ?? signature.argLabels[i];
@@ -374,6 +364,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         ...(name && { name }),
         direction: declared?.direction ?? (isInout(argTypeName) ? "inout" : "in"),
         declaringClass: typeName,
+        ...(settingsByType && { settingsByType }),
         settings: declared?.settings ?? decoderSettings,
       };
     });
@@ -391,7 +382,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       params,
       // A method without a return value keeps its `returnFilter`, so that installing the hook fails with the reason.
       ...((!returnsVoid(signature) || declaration.returns?.returnFilter) && {
-        returns: { type: signature.retTypeName, declaringClass: typeName, settings: declaration.returns ?? decoderSettings },
+        returns: {
+          type: signature.retTypeName,
+          declaringClass: typeName,
+          ...(settingsByType && { settingsByType }),
+          settings: declaration.returns ?? decoderSettings,
+        },
       }),
       ...(signature.throws && { throws: true }),
       ...(signature.isAsync && { isAsync: true }),
@@ -463,7 +459,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     warnSetNotSupported(target, "Swift", hook.params, hook.returns);
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
-    const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, returnsVoid(hook.signature));
+    const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, retTypeDecoder, returnsVoid(hook.signature));
     const genericShape = resolveSwiftGenericShape(hook.swiftType, hook.methodSymbol, hook.signature.argTypeNames, hook.signature.retTypeName);
     const { callerFilter } = hook.hookSettings;
     const installedHook = this.createCallbacks({
@@ -645,7 +641,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
     if (outArgDecoders.length > 0) {
       try {
-        decodedArgs.out = this.decodeArgs(call.args, outArgDecoders, call.logTarget, decodedRetValue);
+        decodedArgs.out = this.decodeArgs(call.args, outArgDecoders, call.logTarget, hasReturnValue ? returnValue : undefined);
       } catch (e) {
         this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
         return;

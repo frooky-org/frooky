@@ -4,11 +4,11 @@
 Usage: uv run scripts/generate_android_sdk_tables.py [--ndk <path>] [--check]
 
 Writes three tables from the lists in scripts/native_functions/ and the NDK's headers:
-- frooky/agent/src/android/androidKnownFunctions.generated.ts: the C functions with their types, which native hooks
+- frooky/agent/src/android/native/decoders/androidKnownFunctions.generated.ts: the C functions with their types, which native hooks
   without `params` and `returns` are decoded with.
-- frooky/agent/src/native/decoders/nativeLinuxConstants.generated.ts: the constants of system calls and the errno names,
+- frooky/agent/src/android/native/decoders/androidSystemConstants.generated.ts: the constants of system calls and the errno names,
   with the values of arm64 and x86_64.
-- frooky/agent/src/android/androidKnownStructs.generated.ts: the structs of the C library with their fields, which a
+- frooky/agent/src/android/native/decoders/androidKnownStructs.generated.ts: the structs of the C library with their fields, which a
   pointer to one of them is decoded with, with the layout of arm64 and x86_64.
 
 The default NDK is $ANDROID_NDK_HOME, else the newest one in $ANDROID_HOME/ndk or $ANDROID_SDK_ROOT/ndk.
@@ -30,9 +30,9 @@ from sdk_tables_lib._native_functions import REPOSITORY, Toolchain, generate_kno
 from sdk_tables_lib._system_constants import generate_system_constants
 
 SCRIPT = Path(__file__).name
-OUTPUT = REPOSITORY / "frooky" / "agent" / "src" / "android" / "androidKnownFunctions.generated.ts"
+OUTPUT = REPOSITORY / "frooky" / "agent" / "src" / "android" / "native" / "decoders" / "androidKnownFunctions.generated.ts"
 KNOWN_STRUCTS_OUTPUT = OUTPUT.with_name("androidKnownStructs.generated.ts")
-SYSTEM_CONSTANTS_OUTPUT = REPOSITORY / "frooky" / "agent" / "src" / "native" / "decoders" / "nativeLinuxConstants.generated.ts"
+SYSTEM_CONSTANTS_OUTPUT = OUTPUT.with_name("androidSystemConstants.generated.ts")
 # The architectures frooky supports, by the name Frida has for them, and the one whose types the functions get.
 ARCHITECTURES = {"arm64": "aarch64", "x64": "x86_64"}
 # The headers only declare the variants of fortified apps, e.g. __open_2(), for a fortified build.
@@ -79,7 +79,7 @@ def main() -> None:
     args = parser.parse_args()
 
     ndk = args.ndk or default_ndk()
-    write_or_check(OUTPUT, generate_known_functions("android", toolchain(ndk), SCRIPT, "../native/knownFunctions"), args.check, SCRIPT)
+    write_or_check(OUTPUT, generate_known_functions("android", toolchain(ndk), SCRIPT), args.check, SCRIPT)
     toolchains = {name: toolchain(ndk, architecture) for name, architecture in ARCHITECTURES.items()}
     write_or_check(SYSTEM_CONSTANTS_OUTPUT, generate_system_constants("android", toolchains, SCRIPT, "LINUX_CONSTANTS"), args.check, SCRIPT)
     write_or_check(KNOWN_STRUCTS_OUTPUT, generate_known_structs("android", toolchains, SCRIPT), args.check, SCRIPT)

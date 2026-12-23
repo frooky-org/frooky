@@ -1,5 +1,4 @@
 import type { DecoderArgValue, DecoderSettings } from "../frookySettings";
-import { logger } from "../logger";
 
 export type DecoderArgRole = "length" | "offset";
 
@@ -18,30 +17,25 @@ export function decoderArgsOf({ slice }: Pick<DecoderSettings, "slice">): Partia
 
 export type DecoderArgValues = Partial<Record<DecoderArgRole, unknown>>;
 
-// Signals a count the call itself doesn't give (e.g. read returning -1, or NULL for the length), logged at debug instead of warn.
-class MissingCountError extends Error {}
+// Fails with every decoder.
+export class SliceError extends Error {}
 
-// Accepts decimal strings for 64-bit integer values (see NativeValueDecoder).
+// The call gives no count, e.g. as read() returned -1.
+export class MissingCountError extends SliceError {}
+
+// Accepts decimal text, as which a 64-bit integer is decoded.
 export function countArg(args: DecoderArgValues | undefined, role: DecoderArgRole): number | undefined {
   if (!args || !(role in args)) return undefined;
   const value = args[role];
   if (value === null) throw new MissingCountError(`'slice.${role}' is NULL`);
   const count = typeof value === "number" ? value : typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : NaN;
   if (!Number.isInteger(count)) {
-    throw Error(`'slice.${role}' must be a non-negative integer, but it is: ${JSON.stringify(value)}`);
+    throw new SliceError(`'slice.${role}' must be a non-negative integer, but it is: ${JSON.stringify(value)}`);
   }
   if (count < 0) {
     throw new MissingCountError(`'slice.${role}' is negative: ${JSON.stringify(value)}`);
   }
   return count;
-}
-
-export function logDecodeFailure(message: string, error: unknown): void {
-  if (error instanceof MissingCountError) {
-    logger.debug(`${message}: ${error}`);
-  } else {
-    logger.warn(`${message}: ${error}`);
-  }
 }
 
 export function sliceBounds(args: DecoderArgValues | undefined, total: number): { start: number; end: number } {

@@ -1,33 +1,25 @@
-import type Java from "frida-java-bridge";
-import { Decoder } from "../../../shared/decoders/baseDecoder";
-import type { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { inLocalFrame, JavaMethod } from "../jni";
-import { bytesAsSha256, keyAlgorithm, stringOrNull } from "./javaReferences";
-import { decodeFields } from "./javaValues";
+import type { TypedValue } from "../../../shared/decoders/decodedValue";
+import type { DecoderFactory } from "../../../shared/decoders/decoderTypes";
+import { handleOf, useJavaClass, wrapPrimitiveArray } from "./javaValues";
 
 const CERTIFICATE = "java.security.cert.Certificate";
-const getType = new JavaMethod(CERTIFICATE, "getType", "()Ljava/lang/String;");
-const getPublicKey = new JavaMethod(CERTIFICATE, "getPublicKey", "()Ljava/security/PublicKey;");
-const getEncoded = new JavaMethod(CERTIFICATE, "getEncoded", "()[B");
 
-export class JavaCertificateDecoder extends Decoder<Java.Wrapper> {
-  readonly decoderName = "JavaCertificateDecoder";
-  override readonly description =
-    "Decodes a `java.security.cert.Certificate` that is not X.509: its type, public key algorithm and SHA-256 fingerprint.";
-
-  decode(value: Java.Wrapper): DecodedValue {
-    if (value == null) return { type: this.type, name: this.name, value: null };
-    const certificate: NativePointer = value.$h;
-    return {
-      type: this.type,
-      name: this.name,
-      value: inLocalFrame(() =>
-        decodeFields(this.type, {
-          type: () => stringOrNull(getType.call(certificate)),
-          publicKeyAlgorithm: () => keyAlgorithm(getPublicKey.call(certificate)),
-          sha256: () => bytesAsSha256(getEncoded.call(certificate)),
-        }),
-      ),
-    };
-  }
-}
+export const certificate: DecoderFactory = ({ type, lookup, settings }) => {
+  if (type !== "[B") return undefined;
+  const decode = lookup.decoderOf(CERTIFICATE, {}, settings);
+  return (bytes) => {
+    const factory = useJavaClass("java.security.cert.CertificateFactory").getInstance("X.509");
+    const stream = useJavaClass("java.io.ByteArrayInputStream").$new(bytes instanceof NativePointer ? wrapPrimitiveArray(bytes, "[B") : bytes);
+    try {
+      const parsed = factory.generateCertificate(stream);
+      try {
+        return (decode(handleOf(parsed)) as TypedValue).value;
+      } finally {
+        parsed.$dispose();
+      }
+    } finally {
+      stream.$dispose();
+      factory.$dispose();
+    }
+  };
+};

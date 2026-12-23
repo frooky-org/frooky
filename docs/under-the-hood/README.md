@@ -31,6 +31,8 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
   - [Caller Filters](#caller-filters)
   - [Argument and Return Filters](#argument-and-return-filters)
 - [Decoders](#decoders)
+  - [Registries](#registries)
+  - [Decoders of a Hook](#decoders-of-a-hook)
   - [Names of Apple's Enums](#names-of-apples-enums)
 - [Stack Traces](#stack-traces)
 - [Collecting Events](#collecting-events)
@@ -126,31 +128,30 @@ Every hook manager extends `HookManager`, which resolves the decoders, the `slic
 **Sources:**
 
 - [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts) (`HookKindDefinition`)
-- [`javaHookKind.ts`](../../frooky/agent/src/android/java/javaHookKind.ts), [`objcHookKind.ts`](../../frooky/agent/src/ios/objc/objcHookKind.ts), [`swiftHookKind.ts`](../../frooky/agent/src/ios/swift/swiftHookKind.ts), [`nativeHookKind.ts`](../../frooky/agent/src/native/nativeHookKind.ts)
+- [`javaHookKind.ts`](../../frooky/agent/src/android/java/javaHookKind.ts), [`objcHookKind.ts`](../../frooky/agent/src/ios/objc/objcHookKind.ts), [`swiftHookKind.ts`](../../frooky/agent/src/ios/swift/swiftHookKind.ts), [`nativeHookKind.ts`](../../frooky/agent/src/shared/native/nativeHookKind.ts)
 - [`androidHookKinds.ts`](../../frooky/agent/src/android/androidHookKinds.ts), [`iosHookKinds.ts`](../../frooky/agent/src/ios/iosHookKinds.ts) (the kinds of a platform)
 - [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts)
 
 ### Source Layout
 
-The agent is built once per platform from four layers. A layer imports only from the layers below it, the two platforms never import each other, and oxlint rejects an import that breaks this:
+The agent of a platform is built from the folder of the platform and `src/shared/`. The two platforms never import each other, `src/shared/` imports neither, and oxlint rejects an import that breaks this:
 
-| Folder                     | In the agent of | Holds                                                                        |
-| -------------------------- | --------------- | ---------------------------------------------------------------------------- |
-| `src/android/`, `src/ios/` | one platform    | the platform's entry point, stack trace and readiness, and its hook kinds    |
-| `src/native/`              | both            | the native hook kind                                                         |
-| `src/gum/`                 | both            | what several hook kinds need of Frida Gum, e.g. listeners and caller filters |
-| `src/shared/`              | both            | hook-file types, settings, `HookManager`, `Decoder`, filters and events      |
+| Folder                     | In the agent of | Holds                                                                                                                         |
+| -------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `src/android/`, `src/ios/` | one platform    | the platform's entry point, stack trace and readiness, its hook kinds, and the [registries](#registries) of what frooky knows |
+| `src/shared/`              | both            | hook-file types, settings, `HookManager`, the lookup of decoders, filters and events                                          |
+| `src/shared/native/`       | both            | the native hook kind: how a C function is hooked and a C value is read                                                        |
+| `src/shared/gum/`          | both            | what several hook kinds need of Frida Gum, e.g. listeners and caller filters                                                  |
 
-Every hook kind has the same parts, so code is in the same place in each: `android/java/`, `native/`, `ios/objc/` and `ios/swift/`. In `ios/`, Swift code imports Objective-C code, as Swift values bridge to Objective-C objects, but not the other way around.
+Every hook kind has the same parts, so code is in the same place in each: `android/java/`, `shared/native/`, `ios/objc/` and `ios/swift/`. In `ios/`, Swift code imports Objective-C code, as Swift values bridge to Objective-C objects, but not the other way around.
 
-| Part                                      | File or folder                              |
-| ----------------------------------------- | ------------------------------------------- |
-| The kind's `HookKindDefinition`           | `<kind>HookKind.ts`                         |
-| Hook manager, hook, event and `set`       | `hook/`                                     |
-| Decoder resolver and one file per decoder | `decoders/`, flat                           |
-| Lookups and types of the language         | next to them, e.g. `jni.ts`, `objcTypes.ts` |
-
-Adding a decoder changes no hook manager and no shared code: it is a class or function of its own and an entry in a table of the kind (`javaReferenceTypeDecoder.ts`, `nativeDecoderResolver.ts`, `objcObjectDecoder.ts`, `swiftValueDecoder.ts`).
+| Part                                | File or folder                                                                                |
+| ----------------------------------- | --------------------------------------------------------------------------------------------- |
+| The kind's `HookKindDefinition`     | `<kind>HookKind.ts`                                                                           |
+| Hook manager, hook, event and `set` | `hook/`                                                                                       |
+| Decoder resolver and decoders       | `decoders/`, flat                                                                             |
+| Registry                            | `decoders/`; for C one per platform, in `android/native/decoders/` and `ios/native/decoders/` |
+| Lookups and types of the language   | next to them, e.g. `jni.ts`, `objcTypes.ts`                                                   |
 
 ## App Startup per Platform
 
@@ -191,7 +192,7 @@ Without a point at which to look again, a class or type that isn't loaded yet is
 
 - [`targetReady.ts`](../../frooky/agent/src/android/targetReady.ts) (`targetReady` on Android, holding the main thread back)
 - [`platform.ts`](../../frooky/agent/src/shared/platform.ts) and [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (`Readiness` and `ImmediateReadiness` on iOS)
-- [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`ModuleRegistry`, `onLoadSettled()`)
+- [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`ModuleRegistry`, `onLoadSettled()`)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`targetReady`, `whenTargetReadyHandled()`)
 
 ## Life of a Hook
@@ -273,7 +274,7 @@ Validation runs on the Python host before connecting to the device (and before s
 - [`hook_file_hints.py`](../../frooky/runner/hook_file_hints.py) (what the error of a rejected hook file says to write instead)
 - [`inputParsing/`](../../frooky/agent/src/shared/inputParsing/)
 - [`hookDeclaration.ts`](../../frooky/agent/src/shared/hook/hookDeclaration.ts)
-- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts), [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts), [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts)
+- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts), [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts), [`nativeHookChecks.ts`](../../frooky/agent/src/shared/native/hook/nativeHookChecks.ts)
 
 ### Hook Initialization
 
@@ -335,12 +336,12 @@ Each hook manager groups the declarations by their class, type or module and loo
 
 Two hook files, or two declarations of one, can hook the same method or function. Each hook records the call with its own settings and filters (see [Multiple Hooks on the Same Method or Function](../hook-files.md#multiple-hooks-on-the-same-method-or-function)). frooky installs the method or function once and runs all its hooks from there:
 
-| Hook kind   | One per method or function                                                         | Source                                                                                                                                             |
-| ----------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native      | Interceptor listener per function: the JS listener or a `NativeFilteredListener`   | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts)                                                                          |
-| Java        | replacement per overload (`HookedOverload`), whose dispatcher runs every hook      | [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts)                                                                |
-| Objective-C | Interceptor listener per implementation, or one swizzled implementation per method | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) |
-| Swift       | Interceptor listener per method                                                    | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts)                                                                          |
+| Hook kind   | One per method or function                                                         | Source                                                                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native      | Interceptor listener per function: the JS listener or a `NativeFilteredListener`   | [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts)                                                                          |
+| Java        | replacement per overload (`HookedOverload`), whose dispatcher runs every hook      | [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts)                                                                       |
+| Objective-C | Interceptor listener per implementation, or one swizzled implementation per method | [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) |
+| Swift       | Interceptor listener per method                                                    | [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts)                                                                          |
 
 One listener per function is what makes several hooks on it work at all: Frida's Interceptor keeps per-call data for only two listeners with both `onEnter` and `onLeave` on one function, and with a third, it calls none of their `onLeave`. A script loaded with `-l` adds listeners of its own, so two of them with both callbacks on a function frooky hooks reach the limit again. frida-java-bridge allows only one replacement per Java method, so there one dispatcher per overload is the only way.
 
@@ -403,9 +404,9 @@ The native, Objective-C and Swift filters share `NativeCallerFilter`, which turn
 
 **Sources:**
 
-- [`nativeCallerFilter.ts`](../../frooky/agent/src/gum/nativeCallerFilter.ts) (native, Objective-C and Swift `callerFilter`)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts) (`callerFilter` in native code)
-- [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts) (which listener a native, Objective-C or Swift function gets)
+- [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (native, Objective-C and Swift `callerFilter`)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (`callerFilter` in native code)
+- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (which listener a native, Objective-C or Swift function gets)
 - [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
 
 ### Argument and Return Filters
@@ -427,28 +428,62 @@ As the filter needs the decoded value, an `argFilter` doesn't save the cost of d
 
 ## Decoders
 
-Decoders turn a parameter or return value into JSON. Each hook kind has a **decoder resolver** that picks the decoder of a value from its type and its merged decoder settings:
+Decoders turn a parameter or return value into JSON. One class looks for the decoder of a value in every kind of hook, in the order that [How frooky Picks a Decoder](../decoder-resolution.md) describes. It knows no language: it asks the **reader** of the language.
 
-| Hook kind                         |    Decoder resolver     | Type the decoder is picked by                                       | Decided per                             |
-| --------------------------------- | :---------------------: | ------------------------------------------------------------------- | --------------------------------------- |
-| [Native](./native.md#decoders)    | `NativeDecoderResolver` | the declared C type                                                 | hook                                    |
-| [Java](./java.md#decoders)        |  `JavaDecoderResolver`  | the overload's type, then the object's runtime class                | hook, and per runtime class for objects |
-| [Objective-C](./objc.md#decoders) |  `ObjcDecoderResolver`  | the type encoding or declared type, then the object's runtime class | hook, and per value for objects         |
-| [Swift](./swift.md#decoders)      | `SwiftDecoderResolver`  | the type in the method's demangled symbol, and its layout           | hook                                    |
+```mermaid
+flowchart TB
+    value(["parameter or<br/>return value"]) --> lookup["<b>DecoderLookup</b><br/>the first decoder that fits"]
+    lookup --> own["1. <code>decoder</code> of the value"]
+    lookup --> types["2. <code>types</code> of the hook file"]
+    lookup --> known["3. the registry of the<br/>platform and language"]
+    lookup --> rules["4. rules: list, map, text, bytes, number, ..."]
+    own & types & known & rules --> decoder["a decoder:<br/>shared, or of the language"]
+    lookup <--> reader["<b>ValueReader</b> of the language<br/>What are the types of the value?<br/>How can it be read?"]
+    decoder <--> reader
+```
 
-What all of them share, in `HookManager`:
+| Part                       | Files in `frooky/agent/src/`                                                                                                                                            |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which decoder a value gets | `shared/decoders/`: `decoderLookup.ts`, `rules.ts`                                                                                                                      |
+| How a value is read        | `shared/decoders/valueReader.ts` is the interface. One reader per language: `javaReader.ts`, `nativeReader.ts` (C and Objective-C) and `swiftReader.ts`                 |
+| Decoders of all languages  | `shared/decoders/`: `decoders.ts` (`string`, `hex`, `constant`, ...), `membersDecoder.ts` (`fields`, `getters`), `elementsDecoder.ts` (`elements`)                      |
+| Decoders of one language   | Java: one file each, e.g. `javaByteBufferDecoder.ts`, `javaCursorDecoder.ts`. C: `nativeDecoders.ts`, e.g. `fd`, `sockaddr` or `utf16`. Objective-C and Swift have none |
 
-- **Resolved once per hook**, when the hook is installed (`resolveParamDecoders()`), not per call: one decoder for each parameter and one for the return value. A `decoder:` in the settings overrides the default for the type.
-- **`slice`**: the decoder says whether it accepts `length` and `offset` (`sliceRoles`), else the hook is skipped. Each is resolved to its source once: a number, the return value (`$ret`), or another parameter, which then gets its own decoder with its own settings, e.g. an `int` for a buffer's length. A negative length that the caller passes for a text (`isTerminatedText` of its decoder) is left out, so the text is read up to its terminator.
+- **Views:** the reader says in which ways a value can be read: as a list, a map, text, bytes, a number, by its fields, and so on (`Content`). A decoder takes the view it needs, e.g. `hex` the bytes, so it is the same code for a `byte[]` and a `void *`. A value without this view isn't one that the decoder fits.
+- **Values inside a value** go through the same lookup, with one level of `maxDepth` less.
+
+Objective-C hooks use the native reader, which reads their C values as in a native hook and asks `objcObjects.ts` about objects. Swift hooks do the same for an Objective-C object. See [Java](./java.md#decoders), [C](./native.md#decoders), [Objective-C](./objc.md#decoders) and [Swift](./swift.md#decoders).
+
+### Registries
+
+A registry is the list of what frooky knows about the types of one language on one platform. A new class, type, struct or function is an entry there, and changes no other code:
+
+| Registry in `frooky/agent/src/`                    | Holds                                                                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `android/java/decoders/javaRegistry.ts`            | Java and Kotlin classes and interfaces                                                                              |
+| `android/native/decoders/androidNativeRegistry.ts` | C on Android: names of types (POSIX, `jni.h`), structs, functions, constants of system calls, JNI references        |
+| `ios/native/decoders/iosNativeRegistry.ts`         | C on iOS: names of types (POSIX, Core Foundation), enums, structs, functions, constants, objects of Core Foundation |
+| `ios/objc/decoders/objcRegistry.ts`                | Objective-C classes                                                                                                 |
+| `ios/swift/decoders/swiftRegistry.ts`              | Swift types that the rules don't show well                                                                          |
+
+- **An entry is data,** in the form of `types` in a hook file, e.g. `{ decoder: { fields: [...] } }`. Only a decoder for a value that needs code is a function, e.g. for a cursor. Values that the rules show well, e.g. a list or an object with a good `toString()`, have no entry.
+- **The tables of C are generated** from the headers of the NDK and the iOS SDK (`*.generated.ts` next to the registry).
+- **Each registry is complete for its platform.** The few names of types that Android and iOS share are in both, so `src/shared/` has no data of a platform.
+
+### Decoders of a Hook
+
+What all kinds share, in `HookManager`:
+
+- **Resolved once per hook**, when the hook is installed (`resolveParamDecoders()`), not per call: one decoder for each parameter and one for the return value. Where the class of an object decides, the decoder is looked up with the first object of each class, and kept.
+- **`slice`**: the decoder says whether it accepts `length` and `offset` (`sliceRoles`), else the hook is skipped. Each is resolved to its source once: a number, the return value (`$ret`), or another parameter, which is then decoded by its type alone, e.g. an `int` for a buffer's length. A negative length that the caller passes for a text (`isTerminatedText` of its decoder) is left out, so the text is read up to its terminator.
 - **`direction`** splits the decoders into those that run on enter (`in`, `inout`) and on leave (`out`, `inout`), see [`direction`](../decoders.md#direction-declare-the-time-of-decoding).
 - **Debug logs**: with `-vv`, every decoded value is logged as `Decoded [call 42] <target> param #0 'key' (<type>, <decoder>): <value>`; the host colors the logs of one call by its number.
 
-Objective-C hooks hand their C values (e.g. `int`, `BOOL`, `const char *`) to the native decoders, so the native decoders are also the decoders of these values on iOS.
-
 **Sources:**
 
+- [`decoderLookup.ts`](../../frooky/agent/src/shared/decoders/decoderLookup.ts), [`valueReader.ts`](../../frooky/agent/src/shared/decoders/valueReader.ts), [`rules.ts`](../../frooky/agent/src/shared/decoders/rules.ts), [`decoders.ts`](../../frooky/agent/src/shared/decoders/decoders.ts)
+- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/javaRegistry.ts), [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/androidNativeRegistry.ts), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/iosNativeRegistry.ts), [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/objcRegistry.ts), [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts)
 - [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`resolveParamDecoders()`, `resolveDecoderArgSources()`)
-- [`decoderResolver.ts`](../../frooky/agent/src/shared/decoders/decoderResolver.ts)
 
 ### Names of Apple's Enums
 
@@ -493,7 +528,7 @@ Native frames are symbolized with `DebugSymbol.fromAddress()`, e.g. `-[NSURLSess
 
 - [`platformStackTrace.ts`](../../frooky/agent/src/shared/platformStackTrace.ts)
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts), [`unsafeContext.ts`](../../frooky/agent/src/gum/unsafeContext.ts)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts)
 
 ## Collecting Events
 
@@ -503,7 +538,7 @@ Hooks run on the app's threads, so recording a call must not wait for the host. 
 
 A recorded call goes through the same steps for every hook kind. Only the hooks that pass their filters get to the next step:
 
-1. **Re-entry guard:** `enterHookCode()` marks the thread as running hook code. A hooked function or method that frooky's own code calls on this thread, e.g. `toString()` while decoding a Java object, `-description` while decoding an Objective-C object, or `readlink` in `decoder: fd`, runs without its hooks, which would otherwise recurse until the stack overflows. All hook kinds share the guard.
+1. **Re-entry guard:** `enterHookCode()` marks the thread as running hook code. A hooked function or method that frooky's own code calls on this thread, e.g. `Map.entrySet()` while decoding a Java map, `-description` while decoding an Objective-C object, or `readlink` in `decoder: fd`, runs without its hooks, which would otherwise recurse until the stack overflows. All hook kinds share the guard.
 2. **On enter:** the `callerFilter`, the `in` and `inout` arguments, decoded and checked against their `argFilter`, and the stack trace if the hook needs one, after checking for an [unsafe context](#stack-traces). The order differs a little by kind, see each page's "Capture" section.
 3. **The original runs:** a native function, an Objective-C method or a Swift method returns to the Interceptor; a Java dispatcher or a swizzled Objective-C implementation calls the original method once for all hooks.
 4. **On leave:** the return value is decoded first, as an `out` argument with `slice: { length: $ret }` needs it, and checked against the `returnFilter`, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`. A hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
@@ -582,9 +617,9 @@ Under V8, an installed exception handler makes a hook on e.g. libc's `strlen` cr
 **Sources:**
 
 - [`crashReporter.ts`](../../frooky/agent/src/shared/crashReporter.ts)
-- [`hookedCodeIndex.ts`](../../frooky/agent/src/gum/hookedCodeIndex.ts) (hooked modules and code of one hook manager)
+- [`hookedCodeIndex.ts`](../../frooky/agent/src/shared/gum/hookedCodeIndex.ts) (hooked modules and code of one hook manager)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`reportCrashes()`), [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`crashHookLookup()`)
-- [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts), [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts), [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (what each hook adds to its index)
+- [`nativeHookManager.ts`](../../frooky/agent/src/shared/native/hook/nativeHookManager.ts), [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts), [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (what each hook adds to its index)
 
 ## Self-Termination Reporter
 
@@ -596,7 +631,7 @@ On an iPhone without a jailbreak, CModule can't compile, so the filter and the w
 
 **Sources:**
 
-- [`selfTermination.ts`](../../frooky/agent/src/gum/selfTermination.ts)
+- [`selfTermination.ts`](../../frooky/agent/src/shared/gum/selfTermination.ts)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`reportSelfTermination()`)
 
 ## User Scripts
@@ -639,8 +674,8 @@ In a few places, frooky compiles C code in the app's process with Frida's `CModu
 
 **Sources:**
 
-- [`cModule.ts`](../../frooky/agent/src/gum/cModule.ts) (`compileCModule()`, `cModuleUnavailableReason()`)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts), [`selfTermination.ts`](../../frooky/agent/src/gum/selfTermination.ts), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts)
+- [`cModule.ts`](../../frooky/agent/src/shared/gum/cModule.ts) (`compileCModule()`, `cModuleUnavailableReason()`)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts), [`selfTermination.ts`](../../frooky/agent/src/shared/gum/selfTermination.ts), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts)
 
 ## Detaching
 
@@ -658,7 +693,7 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 
 - **JavaScript:** a hook's code runs in an interpreter on the app's thread, and only one thread at a time, so other threads that call a hooked function wait. That's why a `callerFilter` in C is so much cheaper than one in JavaScript, as on an iPhone without a jailbreak or with `nativeStackTrace`, see [Filter](./performance.md#filter).
 - **Number of modules in a `callerFilter`:** a filter that matches many modules, e.g. with a regular expression, compares the return address with more ranges. `not` alone makes no difference, see [Caller Filters](#caller-filters).
-- **Values:** an integer is read from a register, while the time of a text grows with its length, see [Decode](./performance.md#decode). Decoding a Java object other than a `String` calls its methods, e.g. `toString()` or getters, whose own time comes on top.
+- **Values:** an integer is read from a register, while the time of a text grows with its length, see [Decode](./performance.md#decode). Decoding a Java object other than a `String` reads its fields or calls its methods, whose own time comes on top.
 - **Java hooks:** much of the time of a plain hook is Frida's, which replaces the method and wraps its arguments. The call only captures the Java stack. Reading its frames takes longer and grows with the depth of the stack: with `javaStackTrace`, that happens when the event is sent, see [Stack Trace](./performance.md#stack-trace). A `callerFilter` looks up the methods by their addresses, and only reads the frames during the call for a method it doesn't know yet.
 - **Native stack traces:** a frame takes much longer the first time its address shows up than afterwards, as its symbol is [cached](#caching). The benchmark measures the latter.
 - **Swift hooks:** methods that only take and return integers, `Bool`, `Double`, `Float`, `String`, `Data`, arrays, or optionals of these are the fastest. All others go through the Swift bridge, which adds time to every call, and values that frooky decodes with its help take longer too, see [Swift Hooks](./swift.md#install-the-hook).

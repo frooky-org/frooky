@@ -4,8 +4,16 @@ import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { toFridaTypeName } from "../../../shared/inputParsing/inputJavaNames";
 import { logger } from "../../../shared/logger";
 import { setFridaTypesInLogs } from "../../../shared/logTypeName";
-import { registerTestClass } from "../decoders/registerTestClass";
 import { resolveMethodHooks } from "./javaMethodResolver";
+
+// Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
+function registerTestClass(spec: Java.ClassSpec): Java.Wrapper {
+  const { loader } = Java.classFactory;
+  Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+  const testClass = Java.registerClass(spec);
+  (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+  return testClass;
+}
 
 function javaHook(method: string, overrides: Partial<JavaHookDeclaration> = {}): JavaHookDeclaration {
   return { javaClass: "java.lang.String", method, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };

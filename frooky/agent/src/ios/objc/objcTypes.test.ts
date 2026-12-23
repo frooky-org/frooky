@@ -5,6 +5,7 @@ describe("normalizeObjcType", () => {
     expect(normalizeObjcType("const NSString*")).toBe("NSString *");
     expect(normalizeObjcType("NSString * _Nullable")).toBe("NSString *");
     expect(normalizeObjcType("__autoreleasing NSError **")).toBe("NSError **");
+    expect(normalizeObjcType("NSError * __autoreleasing _Nullable *")).toBe("NSError **");
   });
 
   it("puts one space before the stars and none in protocol lists", () => {
@@ -21,6 +22,12 @@ describe("objcValueKind", () => {
     expect(objcValueKind("id<NSCopying>")).toEqual({ kind: "object" });
     expect(objcValueKind("NSError **")).toEqual({ kind: "objectPointer" });
     expect(objcValueKind("id *")).toEqual({ kind: "objectPointer" });
+  });
+
+  it("decodes an object of a class with generics", () => {
+    expect(objcValueKind("NSArray<NSString *> *")).toEqual({ kind: "object" });
+    expect(objcValueKind("NSDictionary<NSString *, id> *")).toEqual({ kind: "object" });
+    expect(objcValueKind("NSArray<NSURL *> **")).toEqual({ kind: "objectPointer" });
   });
 
   it("decodes Foundation's C types as their C type", () => {

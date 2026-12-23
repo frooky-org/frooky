@@ -64,7 +64,7 @@ frooky knows the parameters and return values of common C functions: the C libra
 - **Write `params` and `returns` as C types**, and quote pointer types: `"const char *"`, `int`, `size_t`. Without them, only the call is recorded.
 - **The last parameters can be left out.** A struct passed by value can't be decoded: leave it and the parameters after it out.
 - **A pointer to a basic type is decoded as what it points to** (`"char *"` as text, `"int *"` as the `int`). Any other pointer, e.g. `"SSL *"`, is its address.
-- **A pointer to a struct is decoded as its fields**, if `types` lists them in the order of the C declaration, each like a parameter. A field takes `decoder` and `slice`, whose names are other fields. Copy the fields from the header, never guess. Structs of the C library such as `struct stat`, `struct timeval`, `struct addrinfo` and `struct sockaddr` need no entry, see [Known Structs](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md#known-structs). Unions and bit-fields aren't supported: give the field after them an `offset`.
+- **A pointer to a struct is decoded as its fields**, if `types` lists them in the order of the C declaration, each like a parameter. A field takes `decoder` and `slice`, whose names are other fields. Copy the fields from the header, never guess. Structs of the C library such as `struct stat`, `struct timeval`, `struct addrinfo` and `struct sockaddr` need no entry, but can have one with settings, e.g. `struct stat: { decoder: { fields: [st_size] } }`, see [Known Structs](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md#known-structs). Unions and bit-fields aren't supported: give the field after them an `offset`.
 - **A struct can be C text instead**, copied from a header or a decompiler: `struct point: "struct point { int x; int y; };"`. Use it when no field needs a `slice` or a `decoder`, and give unknown type names such as `undefined4` their own entry in `types`.
 
   ```yaml
@@ -97,6 +97,8 @@ frooky knows the parameters and return values of common C functions: the C libra
           params: [[GLfloat, red], [GLfloat, green], [GLfloat, blue], [GLfloat, alpha]]
   ```
 
+  With `[type, { settings }]`, the entry also says how all values of the type are decoded, also those of known functions: `enum log_level: [int, { decoder: { constant: { DEBUG: 3, INFO: 4 } } }]`.
+
 - **A buffer without a terminator needs its length:** `{ slice: { length: <name of the length parameter> } }`. For a buffer the function fills, add `direction: out`; its length can be the return value, `$ret`:
 
   ```yaml
@@ -110,6 +112,7 @@ frooky knows the parameters and return values of common C functions: the C libra
         returns: ssize_t
   ```
 
+- **Arrays:** `"int[4]"` is an array of 4 elements. A decoder applies to each of them, e.g. `["int[2]", pipefd, { direction: out, decoder: fd }]` for `pipe`.
 - **Native decoders:** `fd` (an `int` as its file or socket), `sockaddr`, `utf16`, `nullTerminatedArray`, and the presets `openFlags`, `mmapProt`, `mmapFlags`, `dlopenFlags`, `socketDomain` and `socketType`.
 - **Why a call failed:** `errno: true` on the return value, e.g. `returns: [int, { decoder: fd, errno: true }]`.
 - **On iOS**, a parameter declared as an enum of Apple's, e.g. `[SecPadding, padding]`, is shown by name. Leave the optional arguments (`...`) of a C function out there, as frooky shows a wrong value for them.
@@ -142,12 +145,12 @@ A function the module doesn't export is hooked by its offset from the module's b
 
 ## Low-Level and Blocked Functions
 
-Everything in the process calls `open`, `read`, `write`, `mmap`, `malloc`, `free` or `memcpy`, often on small stacks. For these functions:
+Everything in the process calls `open`, `read`, `write`, `malloc`, `free` or `memcpy`, often on small stacks. For these functions:
 
 1. Set a `callerFilter` to the app's own modules.
 2. Leave stack traces and `installEarly` off.
 3. Add an `argFilter`, e.g. `{ startsWith: /data/ }` on a path.
 
-frooky skips hooks on `pthread_getspecific`, `pthread_setspecific` and, on Android, `dlopen` of `libdl.so` (hook `android_dlopen_ext` with care instead). With `--runtime v8`, also `memset` and `clock_gettime`.
+frooky skips hooks on `mmap` (hook `open` or `openat` to see which files the app opens), `pthread_getspecific`, `pthread_setspecific` and, on Android, `dlopen` of `libdl.so` (hook `android_dlopen_ext` with care instead). With `--runtime v8`, also `memset` and `clock_gettime`.
 
 More: [Native Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/native-hook-declaration.md), [Decoders for Native Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md), [Startup and Stability](https://github.com/frooky-org/frooky/blob/main/docs/startup-and-stability.md), examples for [Android](https://github.com/frooky-org/frooky/tree/main/docs/examples/android/native) and [iOS](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/native).

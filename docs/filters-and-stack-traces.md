@@ -182,12 +182,12 @@ settings:
   maxStackFrames: 5         # the default, separately for both stacks
 ```
 
-|              | `javaStackTrace`                                                                                     | `nativeStackTrace`                                               |
-| ------------ | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Java hooks   | The hooked method and its callers                                                                    | No frames                                                        |
-| Native hooks | Android: the Java frames that led to the JNI call. None on a native thread without Java on its stack | The direct caller first. The hooked function isn't included      |
-| iOS hooks    | No frames                                                                                            | The same. Objective-C and Swift methods show up by their symbols |
-| Format       | `<class>.<method> (<file>:<line>)`                                                                   | `<symbol>+<offset> (<module>:<address>)`                         |
+|              | `javaStackTrace`                                                                                     | `nativeStackTrace`                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Java hooks   | The hooked method and its callers                                                                    | No frames                                                           |
+| Native hooks | Android: the Java frames that led to the JNI call. None on a native thread without Java on its stack | The direct caller first. The hooked function isn't included         |
+| iOS hooks    | No frames                                                                                            | The same. Objective-C and Swift methods show up by their symbols    |
+| Format       | `<class>.<method> (<file>:<line>)`                                                                   | `<symbol>+<offset> (<module>:<address>)`, on iOS without the offset |
 
 A native hook with both settings and `maxStackFrames: 2` (Android x86_64):
 

@@ -1,10 +1,10 @@
 # Decoders for Native Hooks
 
-How frooky decodes the parameters and return values of C and C++ functions. [Decoders](./decoders.md) describes the settings and the decoders that all hooks share.
+How frooky shows the parameters and return values of C and C++ functions. [Decoders](./decoders.md) describes the settings and the decoders that all hooks share, and [How frooky Picks a Decoder](./decoder-resolution.md) which one a value gets.
 
 <!-- TOC -->
 
-- [How frooky Picks a Decoder](#how-frooky-picks-a-decoder)
+- [What frooky Shows](#what-frooky-shows)
 - [Own Type Names](#own-type-names)
 - [Pointers and Arrays](#pointers-and-arrays)
 - [Structs](#structs)
@@ -20,29 +20,30 @@ How frooky decodes the parameters and return values of C and C++ functions. [Dec
 
 <!-- /TOC -->
 
-## How frooky Picks a Decoder
+## What frooky Shows
 
-A native value has no type at runtime, so frooky uses the type from the hook file, or the one of a [known function](./native-hook-declaration.md#known-functions). The first of these applies:
+A native value has no type at runtime, so frooky uses the type from the hook file, or the one of a [known function](./native-hook-declaration.md#known-functions). Without a `decoder` for the value or its type, the type decides:
 
-| Declared type                                                        | Decoded as                                                                                              |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Any, with a `decoder`                                                | By this decoder                                                                                         |
-| A basic type, e.g. `int`, `size_t`, `bool` or `double`               | Its value. 64-bit integers, also `long` and `size_t`, are decimal text, as JSON numbers can't hold them |
-| A pointer to UTF-16 code units, e.g. `const jchar *` or `char16_t *` | Text, see [UTF-16 Strings](#utf-16-strings)                                                             |
-| A pointer to a basic type, e.g. `int *` or `char **`                 | What it points to, see [Pointers and Arrays](#pointers-and-arrays)                                      |
-| A pointer to a struct of `types` or of the C library                 | An object of its fields, see [Structs](#structs)                                                        |
-| Any other pointer, e.g. `SSL *`, `FILE *` or `jstring`               | Its address in hex                                                                                      |
-| Any other name                                                       | The hook is skipped, see [Own Type Names](#own-type-names)                                              |
+| Declared type                                                                         | Shown as                                                                                                |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| A basic type, e.g. `int`, `size_t`, `bool` or `double`                                | Its value. 64-bit integers, also `long` and `size_t`, are decimal text, as JSON numbers can't hold them |
+| `char *`, and a pointer to [UTF-16](#utf-16-strings) code units, e.g. `const jchar *` | Its text                                                                                                |
+| Another pointer to a type that frooky knows, e.g. `int *` or `char **`, or an array   | What it points to or holds, see [Pointers and Arrays](#pointers-and-arrays)                             |
+| A pointer to a struct of `types` or of the C library                                  | An object of its fields, see [Structs](#structs)                                                        |
+| Any other pointer, e.g. `SSL *`, `FILE *` or `jstring`                                | Its address in hex                                                                                      |
+| Any other name                                                                        | The hook is skipped, see [Own Type Names](#own-type-names)                                              |
 
-- `const` and `volatile` are ignored.
+- `const`, `volatile`, `restrict`, `_Nonnull` and `_Nullable` are ignored. A reference of C++, e.g. `int &`, is read like a pointer.
 - A reference of JNI such as `jobject` has another address in each call. [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) shows the object it refers to, as do the events of Java hooks. On iOS it does so for an `id` and a value of Core Foundation.
 - A plain `char` is a number from 0 to 255 on Android devices (arm64), and from -128 to 127 on iOS and in x86_64 emulators, as in C. `signed char` and `unsigned char` are the same everywhere.
-- These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
+- These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `off_t`, `time_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
+- **On Android,** the names of `jni.h` are known too, e.g. `jint`, `jboolean` and `jstring`.
+- **On iOS,** names of Apple's such as `NSInteger`, `CGFloat`, `OSStatus`, `CFIndex` and `UInt32` are known, as are [Apple's enums](./decoders.md#ios-hooks-apples-enums). A value of Core Foundation, e.g. a `CFStringRef`, is shown like the object in Objective-C hooks.
 - A struct passed by value can't be decoded, only a [pointer to it](#structs). Leave out it and the parameters after it. On x86_64, a function that returns a struct of more than 16 bytes has a hidden first parameter: declare it as a `void *`.
 
 ## Own Type Names
 
-Many libraries have their own names for basic types, e.g. `GLfloat` of OpenGL. `types` at the top of the hook file says what they stand for, like a `typedef` in C:
+Many libraries have their own names for basic types, e.g. `GLfloat` of OpenGL. [`types`](./decoders.md#types-decode-all-values-of-a-type) at the top of the hook file says what they stand for, like a `typedef` in C:
 
 ```yaml
 types:
@@ -62,29 +63,38 @@ hookCollections:
 
 The event shows your name, and the value is decoded as the type it stands for: `{ "type": "GLfloat", "name": "red", "value": 0.5 }`.
 
-- The type on the right is a basic type, a pointer or a [struct](#structs). The name can have several words, e.g. `enum log_level: int`.
-- It also applies to pointers: `const GLubyte *` is read like `const unsigned char *`.
-- It applies to every native hook of the file.
+With `[type, { settings }]`, an entry also says how all values of the type are decoded:
+
+```yaml
+types:
+  enum log_level: [int, { decoder: { constant: { DEBUG: 3, INFO: 4, WARN: 5 } } }]
+  uuid_t: ["unsigned char *", { decoder: hex, slice: { length: 16 } }]
+```
+
+- The type is a basic type, a pointer, a [struct](#structs) or another name of `types`. A name can have several words, e.g. `enum log_level`.
+- It also applies to pointers and arrays: `const GLubyte *` is read like `const unsigned char *`, and an `enum log_level *` shows the name of the constant that it points to.
+- It applies to every native hook of the file, to the C values of Objective-C hooks, and to the values of [known functions](./native-hook-declaration.md#known-functions).
 - Use it for types whose size or sign depends on the platform, e.g. `mode_t`, `dev_t`, `nlink_t`, `clock_t`, `suseconds_t`, `sa_family_t` and `wchar_t`.
-- On iOS, [Apple's enums](./decoders.md#ios-hooks-apples-enums) are known without it. A name in `types` wins.
+- A name in `types` wins over one that frooky knows.
 
 frooky skips a hook with an unknown name and logs the name. It doesn't guess, as a wrong type can also make the parameters after it wrong: a `float` is passed in another register than an integer.
 
-See [`06_own_type_names.yaml`](./examples/android/native/03_decoders/06_own_type_names.yaml).
+See [`06_own_type_names.yaml`](./examples/android/native/03_decoders/06_own_type_names.yaml) and [`11_types_with_settings.yaml`](./examples/android/native/03_decoders/11_types_with_settings.yaml).
 
 ## Pointers and Arrays
 
-| Declared                                      | Decoded as                                                                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `int *`                                       | One `int`                                                                                                                      |
-| `char *`                                      | The text up to the `\0`                                                                                                        |
-| `char **`                                     | The text of the first pointer                                                                                                  |
-| `int *` with `slice: { length: n }`           | An array of `n` elements, e.g. `[3, 1, 4]`                                                                                     |
-| `char **` with `slice: { length: n }`         | An array of `n` texts, e.g. `["alpha", "beta"]`                                                                                |
-| `char **` with `decoder: nullTerminatedArray` | An array up to the NULL pointer                                                                                                |
-| `void *`                                      | Its address. With a `slice`, the bytes of the buffer, see [`slice` of native decoders](./decoders.md#slice-of-native-decoders) |
+| Declared                                      | Decoded as                                                                                                               |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `int *`                                       | One `int`                                                                                                                |
+| `char *`                                      | The text up to the `\0`                                                                                                  |
+| `char **`                                     | The text of the first pointer                                                                                            |
+| `int *` with `slice: { length: n }`           | An array of `n` elements, e.g. `[3, 1, 4]`                                                                               |
+| `char **` with `slice: { length: n }`         | An array of `n` texts, e.g. `["alpha", "beta"]`                                                                          |
+| `char **` with `decoder: nullTerminatedArray` | An array up to the NULL pointer                                                                                          |
+| `int[4]`, `char *[2]`                         | An array of its elements, as C declares how many there are                                                               |
+| `void *`, `SSL *`                             | Its address. With a `slice`, the bytes of the buffer, see [`slice` in native hooks](./decoders.md#slice-in-native-hooks) |
 
-NULL and memory that can't be read are `null`. `char *[]` is the same as `char **`. The `length` of byte pointers such as `void *` or `char *` is in bytes.
+NULL is `null`, and memory that can't be read is shown as its address. `char *[]` is the same as `char **`. The `length` of byte pointers such as `void *` or `char *` is in bytes.
 
 ```yaml
 module: libreceiveFundamentalReference.so
@@ -109,6 +119,16 @@ hooks:
 ```
 
 `argv` is decoded as e.g. `["ls", "-l", "/sdcard"]`. Without `nullTerminatedArray`, it would be only `"ls"`. Elements of a type that frooky doesn't know, e.g. of a `FILE **`, are shown as addresses.
+
+A decoder for one value also works on a pointer or an array: it decodes each value that this holds, e.g. `hex` on a `char **` the bytes of each text. [`pipe`](https://www.man7.org/linux/man-pages/man2/pipe.2.html), for example, writes two file descriptors:
+
+```yaml
+module: libc.so
+hooks:
+  - symbol: pipe
+    params:
+      - ["int[2]", pipefd, { direction: out, decoder: fd }]   # [{ "fd": 5, "path": "pipe:[678]" }, { "fd": 6, "path": "pipe:[678]" }]
+```
 
 See [`02_pointers_and_arrays.yaml`](./examples/android/native/03_decoders/02_pointers_and_arrays.yaml).
 
@@ -163,17 +183,18 @@ Write the fields in the order of the declaration in C, each as `[type, name]`, l
 | A basic type or a name of `types`             | Its value                                                                     |
 | A pointer, e.g. `const char *`                | As a parameter of this type, see [Pointers and Arrays](#pointers-and-arrays)  |
 | `char[n]`                                     | The text up to the `\0`, or all `n` bytes                                     |
-| Another array, e.g. `uint8_t[16]` or `int[4]` | The bytes of the buffer, or an array of its elements                          |
+| Another array, e.g. `uint8_t[16]` or `int[4]` | The bytes of the buffer, or an array of its elements, also `int[2][3]`        |
 | A struct, or an array of structs              | An object of its fields, or an array of them                                  |
 | A pointer to a struct                         | An object of its fields. With `slice: { length: n }`, an array of `n` structs |
 
-- **Settings of a field:** `decoder`, `slice`, `maxLength`, `maxItems` and `maxDepth`, as for a parameter. A name in `slice` is another field of the same struct. Other limits are those of the parameter.
+- **Settings of a field:** `decoder`, `slice`, `byteFormat`, `maxLength`, `maxItems` and `maxDepth`, as for a parameter. A name in `slice` is another field of the same struct. Other limits are those of the parameter.
 - **Parameters:** a `struct report *` with [`direction: out`](./decoders.md#direction-declare-the-time-of-decoding) is decoded after the call, a `struct report **` is followed twice, and with `slice: { length: n }` the parameter is an array of `n` structs.
 - **Nested structs** count for [`maxDepth`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values), so a list linked by a `next` pointer ends there.
-- **A `decoder` on the parameter wins**, e.g. `decoder: hex` with a `slice` shows the bytes of the struct.
-- **Not supported:** unions, bit-fields, packed structs, arrays without a length and arrays of arrays. Give the fields after them an `offset`.
+- **Only some fields:** C needs all fields to know where each one is. `decoder` next to `fields` says which ones to show, e.g. `decoder: { fields: [version, label] }`, see [`fields`](./decoders.md#fields-choose-the-fields-to-show). `maxLength` and the other limits can be there too.
+- **A `decoder` on the parameter wins**, e.g. `decoder: hex` shows the bytes of the struct.
+- **Not supported:** unions, bit-fields, packed structs and arrays without a length. Give the fields after them an `offset`.
 
-frooky skips a hook with a struct that it can't lay out, e.g. with a field of an unknown type, and logs the field. A field that can't be read or decoded in a call is `null`, and frooky logs why once.
+A struct that frooky can't lay out, e.g. with a field of an unknown type, isn't used: frooky logs the field, and shows a pointer to the struct as its address. A pointer in it to memory that can't be read is shown as its address, like a parameter, and frooky logs why once. A field that can't be read itself is `null`.
 
 ### Structs With Unknown Fields
 
@@ -246,13 +267,20 @@ hooks:
       - [struct stat *, out, { direction: out }]
 ```
 
-[Known functions](./native-hook-declaration.md#known-functions) use them too, e.g. `stat` shows the `struct stat` it has written. A struct of the same name in `types` wins.
+[Known functions](./native-hook-declaration.md#known-functions) use them too, e.g. `stat` shows the `struct stat` it has written.
+
+To show such a struct in another way, write only its settings into `types`. A struct with `fields` of the same name replaces the one of frooky:
+
+```yaml
+types:
+  struct stat: { decoder: { fields: [[st_mode, mode, { decoder: hex }], st_size] } }    # { "mode": "0x21b6", "st_size": "0" }
+```
 
 Examples: Android [`08_structs.yaml`](./examples/android/native/03_decoders/08_structs.yaml) and [`09_known_structs.yaml`](./examples/android/native/03_decoders/09_known_structs.yaml), iOS [`08_structs.yaml`](./examples/ios/native/03_decoders/08_structs.yaml) and [`09_known_structs.yaml`](./examples/ios/native/03_decoders/09_known_structs.yaml).
 
 ## UTF-16 Strings
 
-A pointer to `char16_t`, `jchar`, `unichar`, `UniChar` or `UChar` is decoded as UTF-16 text. For other types, e.g. `uint16_t *` or `void *`, use `decoder: utf16`. UTF-16 is used e.g. by JNI (`GetStringChars`, `NewString`), Binder, ICU and the SQLite functions with `16` in their name.
+A pointer to `char16_t` or `UChar` is decoded as UTF-16 text, as is one to `jchar` on Android and to `unichar` or `UniChar` on iOS. For other types, e.g. `uint16_t *` or `void *`, use `decoder: utf16`. UTF-16 is used e.g. by JNI (`GetStringChars`, `NewString`), Binder, ICU and the SQLite functions with `16` in their name.
 
 Without a `length`, the text ends at a 0 code unit. JNI strings have no terminator, so they need a `length`:
 
@@ -285,7 +313,7 @@ See [`01_strings_and_buffers.yaml`](./examples/android/native/03_decoders/01_str
 
 ## File Descriptors
 
-`decoder: fd` shows what an `int` file descriptor refers to. Sockets also have their family, type and addresses:
+`decoder: fd` shows what an `int` file descriptor refers to, also each one of an `int[2]`. Sockets also have their family, type and addresses:
 
 ```json
 { "fd": 42, "path": "/data/user/0/org.example.app/files/token.txt" }

@@ -2,9 +2,9 @@ import type { TypeExpr } from "frida-swift-bridge/abi";
 import {
   asSwiftObject,
   buildGenericMetadata,
-  ClassInstance,
   enumerateFields,
   enumerateTupleElements,
+  existentialRepresentation,
   fieldTypeIn,
   findType,
   Metadata,
@@ -12,22 +12,19 @@ import {
   metadataOf,
   getUnlabelledTupleTypeMetadata,
   parseTypeExpr,
-  projectBox,
-  projectEnumData,
-  readEnumCase,
-  readValue,
   resolveType,
+  resolveTypeByMangledName,
   shouldPassIndirectly,
   typeName,
   ValueInstance,
 } from "frida-swift-bridge/abi";
-import { D_REGISTERS, S_REGISTERS } from "../../gum/nativeFloatArgs";
+import { D_REGISTERS, S_REGISTERS } from "../../shared/gum/nativeFloatArgs";
 import { isSwiftBridgeObject, typeBridgesToObjc } from "./decoders/swiftBridging";
-import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./decoders/swiftMemoryReaders";
+import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable, valueAt, valueInOptionalAt } from "./decoders/swiftMemoryReaders";
 import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
-import type { ImportedCKind } from "../importedCTypes";
-import { importedCKindOf } from "../importedCTypes";
+import type { ImportedCKind } from "../native/decoders/importedCTypes";
+import { decodeImportedCMemory, importedCKindOf } from "../native/decoders/importedCTypes";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
 import { isInout, returnsVoid, withoutInout } from "./swiftMethodDeclaration";
 import { unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
@@ -53,50 +50,13 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 //   Upstream PR: Add a `MetadataKind.Optional` branch to `decodeBorrowedValue()` in `runtime/interceptor.ts` using
 //     `readEnumCase()` (plus `projectEnumData()`/`projectBox()` on a scratch copy for indirect payloads) to return `null`
 //     for `.none` and recursively `decodeBorrowedValue(payloadType, payloadAddr)` for `.some`.
-function embedsReference(metadata: Metadata): boolean {
-  if (metadata.kind === MetadataKind.Class) return true;
-  if (metadata.valueWitnesses.isPOD) return false;
-  if (metadata.kind !== MetadataKind.Struct && metadata.kind !== MetadataKind.Enum && metadata.kind !== MetadataKind.Optional) {
-    return metadata.kind !== MetadataKind.Existential;
-  }
-  return true;
-}
-
-function decodeBorrowedMetadata(metadata: Metadata, address: NativePointer): unknown {
-  if (metadata.kind === MetadataKind.Optional) return unwrapOptionalAt(metadata, address);
-  if (metadata.kind === MetadataKind.Tuple) {
-    const tuple = ValueInstance.borrow(metadata, address);
-    return [...enumerateTupleElements(metadata)].map((e) => decodeBorrowedMetadata(e.type, address.add(e.offset)) ?? tuple);
-  }
-  if (metadata.kind === MetadataKind.Class) {
-    const ptr = address.readPointer();
-    return ptr.isNull() ? null : asSwiftObject(new ClassInstance(ptr));
-  }
-  if (metadata.kind === MetadataKind.ObjCClassWrapper) {
-    const ptr = address.readPointer();
-    return ptr.isNull() ? null : ptr;
-  }
-  if (embedsReference(metadata)) {
-    return asSwiftObject(ValueInstance.borrow(metadata, address));
-  }
-  return readValue(metadata, address);
-}
-
-function unwrapOptionalAt(metadata: Metadata, address: NativePointer): unknown {
-  const { payloadType, isIndirect } = readEnumCase(metadata, address);
-  if (payloadType === null) return null;
-  if (!isIndirect) return decodeBorrowedMetadata(payloadType, address);
-  const scratch = Memory.alloc(Math.max(metadata.typeLayout.stride, Process.pointerSize));
-  Memory.copy(scratch, address, metadata.typeLayout.stride);
-  projectEnumData(metadata, scratch);
-  return decodeBorrowedMetadata(payloadType, projectBox(scratch.readPointer()));
-}
 export function unwrapInterceptorValue(raw: unknown, declaredType: string): unknown {
   if (raw === null || raw === undefined) return null;
+  if (typeof raw === "number" || typeof raw === "boolean") return raw;
   if (raw instanceof SwiftData || raw instanceof SwiftArray || raw instanceof SwiftHashTable) return raw;
   if (isSwiftBridgeObject(raw) && raw.$kind === "value" && raw.$type.name.startsWith("Swift.Optional<")) {
     const inner = unwrapOptionalTypeDeclaration(declaredType) ?? unwrapOptionalTypeDeclaration(raw.$type.name) ?? "";
-    return unwrapInterceptorValue(unwrapOptionalAt(metadataOf(raw.$type), raw.$handle), inner);
+    return unwrapInterceptorValue(valueInOptionalAt(metadataOf(raw.$type), raw.$handle), inner);
   }
   const innerType = unwrapOptionalTypeDeclaration(declaredType);
   if (innerType === undefined) return raw;
@@ -119,33 +79,10 @@ export function unwrapInterceptorValue(raw: unknown, declaredType: string): unkn
 //   Upstream PR: Add a `Swift.registerCType(name, scalarKind)` API (or built-in Darwin SDK C-type table) consulted by
 //     `resolveObjCType()` / `planType()` in `runtime/symbolication.ts` and `runtime/interceptor.ts` so `__C.*` scalars
 //     and bridged object pointers lower directly through `ArgumentAllocator` without aborting `attach()`.
-export function decodeImportedCMemory(kind: ImportedCKind, handle: NativePointer): unknown {
-  switch (kind) {
-    case "int8":
-      return handle.readS8();
-    case "uint8":
-      return handle.readU8();
-    case "int16":
-      return handle.readS16();
-    case "uint16":
-      return handle.readU16();
-    case "int32":
-      return handle.readS32();
-    case "uint32":
-      return handle.readU32();
-    case "int64":
-      return handle.readS64();
-    case "uint64":
-      return handle.readU64();
-    case "float":
-      return handle.readFloat();
-    case "double":
-      return handle.readDouble();
-    case "object": {
-      const ptr = handle.readPointer();
-      return ptr.isNull() ? null : ptr;
-    }
-  }
+// The bridge doesn't see that an Optional of an `Any` or a protocol is passed by its address, as these are.
+function isPassedByAddress(metadata: Metadata): boolean {
+  if (metadata.kind !== MetadataKind.Optional) return shouldPassIndirectly(metadata);
+  return shouldPassIndirectly(metadata) || isPassedByAddress(new Metadata(metadata.genericArguments.readPointer()));
 }
 
 type FallbackScalar = { offset: number; size: number; cls: "int" | "float" | "double" };
@@ -236,8 +173,13 @@ function loweredScalarsOf(metadata: Metadata): FallbackScalar[] {
   return out;
 }
 
+// The mangled names of the types that have no descriptor.
+const MANGLED_NAMES: Record<string, string> = { Any: "yp", "Swift.AnyObject": "yXl" };
+
 function resolveMetadataExpr(expr: TypeExpr): Metadata | null {
   if (expr.kind === "nominal") {
+    const mangledName = MANGLED_NAMES[expr.name];
+    if (mangledName) return resolveTypeByMangledName({ address: Memory.allocUtf8String(mangledName), length: mangledName.length });
     if (expr.args.length === 0) return resolveType(expr.name);
     const desc = findType(expr.name);
     if (!desc) return null;
@@ -250,6 +192,7 @@ function resolveMetadataExpr(expr: TypeExpr): Metadata | null {
     const wrapped = resolveMetadataExpr(expr.wrapped);
     return optionalDesc && wrapped ? buildGenericMetadata(optionalDesc, [wrapped]) : null;
   }
+  if (expr.kind === "existential") return resolveType(expr.text);
   if (expr.kind === "tuple") {
     const elements = expr.elements.map(({ type }) => resolveMetadataExpr(type));
     return elements.length > 0 && elements.every((element) => element !== null) ? getUnlabelledTupleTypeMetadata(elements) : null;
@@ -270,7 +213,7 @@ function planFallbackType(rawType: string): FallbackPlan {
   const metadata = parsed ? resolveMetadataExpr(parsed) : resolveType(clean);
   if (!metadata) throw new Error(`could not resolve type: ${clean}`);
   if (inout) return { kind: "inout", metadata };
-  if (metadata.kind !== MetadataKind.Class && metadata.kind !== MetadataKind.ObjCClassWrapper && shouldPassIndirectly(metadata)) {
+  if (metadata.kind !== MetadataKind.Class && metadata.kind !== MetadataKind.ObjCClassWrapper && isPassedByAddress(metadata)) {
     return { kind: "indirect", metadata };
   }
   return { kind: "direct", metadata, scalars: loweredScalarsOf(metadata) };
@@ -333,7 +276,7 @@ function readScalarsFromRegs(
       Memory.copy(at, word, Math.min(scalar.size, 8));
     }
   }
-  return decodeBorrowedMetadata(metadata, scratch);
+  return valueAt(metadata, scratch);
 }
 export function isUnresolvedImportedCType(error: unknown): boolean {
   return error instanceof Error && error.message.startsWith("could not resolve type: __C.") && Process.arch === "arm64";
@@ -361,7 +304,7 @@ export function attachWithImportedCFallback(
               if (plan.kind === "inout" || plan.kind === "indirect") {
                 if (next.gp >= 8) throw new Error("stack GP arguments are unsupported in __C fallback");
                 const ptr = regs[ARM64_X[next.gp++]] as NativePointer;
-                return plan.kind === "inout" ? asSwiftObject(ValueInstance.borrow(plan.metadata, ptr)) : decodeBorrowedMetadata(plan.metadata, ptr);
+                return plan.kind === "inout" ? asSwiftObject(ValueInstance.borrow(plan.metadata, ptr)) : valueAt(plan.metadata, ptr);
               }
               return readScalarsFromRegs(regs, plan.metadata, plan.scalars, next);
             });
@@ -385,7 +328,7 @@ export function attachWithImportedCFallback(
           if (retPlan.kind === "importedC") {
             retval = readImportedCFromRegs(regs, retPlan.cKind, retPlan.optional, next);
           } else if (retPlan.kind === "indirect") {
-            retval = decodeBorrowedMetadata(retPlan.metadata, (this.indirectReturn as NativePointer) ?? NULL);
+            retval = valueAt(retPlan.metadata, (this.indirectReturn as NativePointer) ?? NULL);
           } else if (retPlan.kind === "direct") {
             retval = readScalarsFromRegs(regs, retPlan.metadata, retPlan.scalars, next);
           }
@@ -518,7 +461,7 @@ const MAX_DIRECT_SIZE = 4 * 8;
 const scratch = Memory.alloc(MAX_DIRECT_SIZE + 8);
 const scratchSecondWord = scratch.add(8);
 
-function resolvePlainType(type: string): Metadata | null {
+export function resolveSwiftType(type: string): Metadata | null {
   if (isInout(type)) return null;
   try {
     const parsed = parseTypeExpr(type);
@@ -529,12 +472,18 @@ function resolvePlainType(type: string): Metadata | null {
   }
 }
 
-// A value that Objective-C code can decode, e.g. a `URL`, or an `Optional` of one, is handed over as the bridge does.
+// The value of an `Any` or a protocol, or one that Objective-C code can decode, e.g. a `URL`, or an `Optional` of these. The
+// copy of its memory stays, as the value is an object of the bridge.
 function borrowingReaderOf(metadata: Metadata): ((address: NativePointer) => unknown) | undefined {
   const payload = metadata.kind === MetadataKind.Optional ? new Metadata(metadata.genericArguments.readPointer()) : metadata;
-  if (payload.kind !== MetadataKind.Struct || payload.valueWitnesses.isPOD || !typeBridgesToObjc(typeName(payload))) return undefined;
+  const isAny = payload.kind === MetadataKind.Existential && existentialRepresentation(payload) === "opaque";
+  const isBridged = payload.kind === MetadataKind.Struct && !payload.valueWitnesses.isPOD && typeBridgesToObjc(typeName(payload));
+  if (!isAny && !isBridged) return undefined;
   const { size } = metadata.typeLayout;
-  return (address) => asSwiftObject(ValueInstance.borrow(metadata, Memory.dup(address, size)));
+  return (address) => {
+    const copy = ValueInstance.borrow(metadata, Memory.dup(address, size));
+    return isAny ? valueAt(metadata, copy.handle, copy) : asSwiftObject(copy);
+  };
 }
 
 const NUMBERS_IN_D_REGISTERS = /^(Swift\.(Double|Float)|Foundation\.Date)$/;
@@ -545,10 +494,10 @@ function planPlainValues(types: string[], isReturn = false): RegisterReader[] | 
   let gp = 0;
   let fp = 0;
   for (const type of types) {
-    const metadata = resolvePlainType(type);
+    const metadata = resolveSwiftType(type);
     const read = metadata && (plainReaderOf(metadata) ?? borrowingReaderOf(metadata));
     if (!read) return undefined;
-    if (shouldPassIndirectly(metadata)) {
+    if (isPassedByAddress(metadata)) {
       const register = ARM64_X[gp];
       if (!isReturn) gp++;
       readers.push((registers, indirectReturn) => read(isReturn ? indirectReturn! : registers[register]));
@@ -595,7 +544,7 @@ export function attachToPlainFunction(
   const readArgs = planPlainValues(signature.argTypeNames);
   const readReturnValue = returnsVoid(signature) ? [] : planPlainValues([signature.retTypeName], true);
   if (!readArgs || !readReturnValue) return undefined;
-  const isReturnIndirect = readReturnValue.length > 0 && shouldPassIndirectly(resolvePlainType(signature.retTypeName)!);
+  const isReturnIndirect = readReturnValue.length > 0 && isPassedByAddress(resolveSwiftType(signature.retTypeName)!);
 
   const { onEnter, onLeave } = callbacks;
   return Interceptor.attach(address, {

@@ -79,6 +79,12 @@ A `DecodedValue` has the declared type, the parameter's name if it has one, and 
 { "type": "int", "value": -1, "errno": { "number": 2, "name": "ENOENT", "message": "No such file or directory" } }
 ```
 
+An object of another class than the declared one, and an object in a list, a map or a field, has its class in the `value` too:
+
+```json
+{ "type": "java.util.List", "name": "arg", "value": { "type": "java.util.ArrayList", "value": [{ "type": "java.lang.String", "value": "a" }] } }
+```
+
 A value that [`set`](./set-values.md) changed also has an `originalValue`: what the caller passed or the method returned. `value` is what the app got, so a tool that only reads `value` sees what the app used, but not that frooky changed it.
 
 ```json

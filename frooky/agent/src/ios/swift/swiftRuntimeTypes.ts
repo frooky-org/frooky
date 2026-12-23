@@ -7,7 +7,7 @@ import {
   swiftEnums,
   swiftStructs,
 } from "frida-swift-bridge/abi";
-import { moduleRegistry } from "../../gum/moduleRegistry";
+import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import type { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
 import { compileNamePattern } from "../../shared/namePattern";
 import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes.generated";

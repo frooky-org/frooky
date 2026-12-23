@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
 
+export const JAVA_OBJECT = "java.lang.Object";
 export const JAVA_STRING = "java.lang.String";
 
 // JNI functions called directly, for what every event needs: the Java bridge takes 3 to 10 times as long, as it looks up
@@ -213,6 +214,11 @@ export function callerOf(method: NativePointer, returnType: JniReturnType): (obj
   };
 }
 
+export function isSameObject(a: NativePointer, b: NativePointer): boolean {
+  const env: JniEnv = Java.vm.getEnv();
+  return jniFunctions(env).isSameObject(env.handle, a, b) !== 0;
+}
+
 export function isInstanceOf(object: NativePointer, classRef: NativePointer): boolean {
   return Boolean((Java.vm.getEnv() as JniEnv).isInstanceOf(object, classRef));
 }
@@ -369,6 +375,20 @@ export function visitElements(iterable: NativePointer, limit: number, visit: (el
     }
     return false;
   });
+}
+
+const entrySet = new JavaMethod("java.util.Map", "entrySet", "()Ljava/util/Set;");
+const getKey = new JavaMethod("java.util.Map$Entry", "getKey", "()Ljava/lang/Object;");
+const getValue = new JavaMethod("java.util.Map$Entry", "getValue", "()Ljava/lang/Object;");
+
+// Like visitElements(), for the entries of a map or of another object with a method that returns them.
+export function visitEntries(
+  map: NativePointer,
+  limit: number,
+  visit: (key: NativePointer, value: NativePointer) => void,
+  entriesOf: JavaMethod = entrySet,
+): boolean {
+  return inLocalFrame(() => visitElements(entriesOf.call(map), limit, (entry) => visit(getKey.call(entry), getValue.call(entry))));
 }
 
 export function arrayLength(array: NativePointer): number {

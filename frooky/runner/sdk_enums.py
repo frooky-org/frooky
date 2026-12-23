@@ -51,6 +51,13 @@ def _default_decoder(enum: str) -> dict[str, Any]:
     return _constants("bitmask" if enum in _table()["options"] else "constant", enum)
 
 
+def _constants_of_enum(decoder: str, wanted: str, location: str) -> dict[str, Any]:
+    enum = find_enum(wanted)
+    if enum is None:
+        raise ValueError(f"{location}: frooky doesn't know the enum '{wanted}'. Write its names and values instead, e.g. {{ {decoder}: {{ NAME: 1 }} }}")
+    return _constants(decoder, enum)
+
+
 def _settings_of(value: Any) -> dict[str, Any]:
     if isinstance(value, list):
         return value[-1] if isinstance(value[-1], dict) else {}
@@ -59,26 +66,31 @@ def _settings_of(value: Any) -> dict[str, Any]:
     return {}
 
 
-def _resolve_decoder(settings: dict[str, Any], c_type: str, location: str) -> None:
+def _resolve_decoder(settings: dict[str, Any], c_type: str, location: str, *, is_of_ios: bool = True) -> None:
     decoder = settings.get("decoder")
     if decoder in _DECODERS:
         enum = find_enum(c_type.rstrip("?"))
         if enum is None:
+            if not is_of_ios:
+                return
             raise ValueError(f"{location}: '{c_type}' is no enum of Apple's, so '{decoder}' needs the enum, e.g. {{ {decoder}: {{ enum: LAPolicy }} }}, or the names and values, e.g. {{ {decoder}: {{ NAME: 1 }} }}")
         settings["decoder"] = _constants(decoder, enum)
     elif isinstance(decoder, dict):
-        [(name, options)] = decoder.items()
-        if isinstance(wanted := options.get("enum"), str):
-            enum = find_enum(wanted)
-            if enum is None:
-                raise ValueError(f"{location}: frooky doesn't know the enum '{wanted}'. Write its names and values instead, e.g. {{ {name}: {{ NAME: 1 }} }}")
-            settings["decoder"] = _constants(name, enum)
+        for name, options in decoder.items():
+            if name in ("fields", "getters"):
+                for member in options:
+                    _resolve_decoder(_settings_of(member), "", location, is_of_ios=is_of_ios)
+            elif isinstance(wanted := options.get("enum"), str):
+                settings["decoder"] = _constants_of_enum(name, wanted, location)
 
 
-def _with_default_decoder(param: Any, own_types: dict[str, str]) -> Any:
+def _with_default_decoder(param: Any, types: dict[str, Any]) -> Any:
     """A parameter or a native return value, with the names of its type if that is an enum of Apple's."""
     c_type = param if isinstance(param, str) else param["type"] if isinstance(param, dict) else param[0]
-    enum = None if c_type in own_types else enum_of_type(c_type)
+    enum = enum_of_type(c_type)
+    # An entry for the type wins, also if it is written in another way, e.g. in C and in Swift.
+    if c_type in types or any(enum_of_type(name) == enum for name in types):
+        return param
     settings = _settings_of(param)
     if enum is None or "decoder" in settings:
         return param
@@ -93,11 +105,12 @@ def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
     """Changes a valid hook file in place, and raises a ValueError for an enum that frooky doesn't know."""
     types = config.get("types", {})
     for name, definition in types.items():
-        for field in definition["fields"] if isinstance(definition, dict) else []:
+        # `constant` alone takes the names of a class in a Java hook, and the agent knows which hooks an entry is for.
+        _resolve_decoder(_settings_of(definition), name, f"types.{name}", is_of_ios=False)
+        for field in definition.get("fields", []) if isinstance(definition, dict) else []:
             c_type, field_name = (field["type"], field["name"]) if isinstance(field, dict) else field[:2]
             _resolve_decoder(_settings_of(field), c_type, f"types.{name}.{field_name}")
     for i, collection in enumerate(config["hookCollections"]):
-        own_types = types if "module" in collection else {}
         if "javaClass" in collection:
             continue
         for j, hook in enumerate(collection["hooks"]):
@@ -108,9 +121,9 @@ def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
                 _resolve_decoder(_settings_of(param), param["type"] if isinstance(param, dict) else param[0], f"{location}.params[{k}]")
             _resolve_decoder(_settings_of(hook.get("returns")), "", f"{location}.returns")
             if "params" in hook:
-                hook["params"] = [_with_default_decoder(param, own_types) for param in hook["params"]]
+                hook["params"] = [_with_default_decoder(param, types) for param in hook["params"]]
             if "returns" in hook and "module" in collection:
-                hook["returns"] = _with_default_decoder(hook["returns"], own_types)
+                hook["returns"] = _with_default_decoder(hook["returns"], types)
     return config
 
 

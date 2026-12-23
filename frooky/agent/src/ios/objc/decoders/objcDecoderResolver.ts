@@ -1,58 +1,20 @@
-import { NativeDecoderResolver } from "../../../native/decoders/nativeDecoderResolver";
-import { NativeFallbackDecoder } from "../../../native/decoders/nativeFallbackDecoder";
-import { NativeNamedTypeDecoder } from "../../../native/decoders/nativeNamedTypeDecoder";
-import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecoderResolver } from "../../../shared/decoders/decoderResolver";
-import type { ObjcDecoderName } from "../../../shared/frookySettings";
-import { objcValueKind } from "../objcTypes";
-import { ObjcBase64Decoder } from "./objcBase64Decoder";
-import { ObjcClassDecoder } from "./objcClassDecoder";
-import { ObjcDescriptionDecoder } from "./objcDescriptionDecoder";
-import { ObjcHashCodeDecoder } from "./objcHashCodeDecoder";
-import { ObjcHexDecoder } from "./objcHexDecoder";
-import { ObjcObjectDecoder } from "./objcObjectDecoder";
-import { ObjcObjectPointerDecoder } from "./objcObjectPointerDecoder";
-import { ObjcSelectorDecoder } from "./objcSelectorDecoder";
+import { nativeDecoder } from "../../../shared/native/decoders/nativeDecoderResolver";
+import type { StructLayout } from "../objcTypeEncoding";
+import { ObjcTypes, objcValueKind } from "../objcTypes";
 import { ObjcUnsupportedDecoder } from "./objcUnsupportedDecoder";
 
-type ObjcDecoderConstructor = new (decodable: Decodable) => Decoder<NativePointer>;
+export interface ObjcDecodable extends Decodable {
+  // Of a struct that the method takes or returns by value.
+  structLayout?: StructLayout;
+}
 
-const OBJECT_DECODERS: Partial<Record<ObjcDecoderName, ObjcDecoderConstructor>> = {
-  string: ObjcDescriptionDecoder,
-  hex: ObjcHexDecoder,
-  base64: ObjcBase64Decoder,
-  hashCode: ObjcHashCodeDecoder,
-};
-
+// An Objective-C hook has the values of a native hook, and objects and structs by value.
 export const ObjcDecoderResolver: DecoderResolver<NativePointer> = {
-  resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
-    const valueKind = objcValueKind(decodable.type);
-    const decoder = decodable.settings.decoder as ObjcDecoderName | undefined;
-
-    if (valueKind.kind === "c") {
-      const native = NativeDecoderResolver.resolveDecoder({ ...decodable, type: valueKind.cType });
-      return valueKind.cType === decodable.type ? native : new NativeNamedTypeDecoder(decodable, native);
-    }
-    if (decoder !== undefined) {
-      const CustomDecoder = valueKind.kind === "object" ? OBJECT_DECODERS[decoder] : undefined;
-      if (!CustomDecoder) throw new Error(`decoder '${decoder}' doesn't decode a value of type '${decodable.type}'`);
-      return new CustomDecoder(decodable);
-    }
-
-    switch (valueKind.kind) {
-      case "object":
-        return new ObjcObjectDecoder(decodable);
-      case "objectPointer":
-        return new ObjcObjectPointerDecoder(decodable);
-      case "selector":
-        return new ObjcSelectorDecoder(decodable);
-      case "class":
-        return new ObjcClassDecoder(decodable);
-      case "block":
-        return new NativeFallbackDecoder(decodable);
-      default:
-        return new ObjcUnsupportedDecoder(decodable);
-    }
+  resolveDecoder(decodable: ObjcDecodable) {
+    const { type, types, structLayout } = decodable;
+    if (objcValueKind(type).kind === "unsupported" && !structLayout) return new ObjcUnsupportedDecoder(decodable);
+    return nativeDecoder(decodable, new ObjcTypes(types, structLayout && { type, layout: structLayout }));
   },
 };

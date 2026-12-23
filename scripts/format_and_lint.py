@@ -33,12 +33,12 @@ JSDOC_FILES = (
 )
 # The tables generated from scripts/native_functions/: the platform and the lists each one is made from.
 SDK_TABLES = {
-    "frooky/agent/src/android/androidKnownFunctions.generated.ts": ("android", SPECIFICATIONS),
-    "frooky/agent/src/ios/iosKnownFunctions.generated.ts": ("ios", SPECIFICATIONS),
-    "frooky/agent/src/native/decoders/nativeLinuxConstants.generated.ts": ("android", SYSTEM_CONSTANTS),
-    "frooky/agent/src/native/decoders/nativeDarwinConstants.generated.ts": ("ios", SYSTEM_CONSTANTS),
-    "frooky/agent/src/android/androidKnownStructs.generated.ts": ("android", STRUCTS),
-    "frooky/agent/src/ios/iosKnownStructs.generated.ts": ("ios", STRUCTS),
+    "frooky/agent/src/android/native/decoders/androidKnownFunctions.generated.ts": ("android", SPECIFICATIONS),
+    "frooky/agent/src/ios/native/decoders/iosKnownFunctions.generated.ts": ("ios", SPECIFICATIONS),
+    "frooky/agent/src/android/native/decoders/androidSystemConstants.generated.ts": ("android", SYSTEM_CONSTANTS),
+    "frooky/agent/src/ios/native/decoders/iosSystemConstants.generated.ts": ("ios", SYSTEM_CONSTANTS),
+    "frooky/agent/src/android/native/decoders/androidKnownStructs.generated.ts": ("android", STRUCTS),
+    "frooky/agent/src/ios/native/decoders/iosKnownStructs.generated.ts": ("ios", STRUCTS),
 }
 OUTPUT_TAIL = 60
 

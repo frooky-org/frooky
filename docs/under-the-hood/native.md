@@ -49,9 +49,9 @@ A native value is just a number or an address, so its decoder is fixed by the ty
 
 **Sources:**
 
-- [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts)
-- [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts)
-- [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts), [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts)
+- [`nativeHookManager.ts`](../../frooky/agent/src/shared/native/hook/nativeHookManager.ts)
+- [`nativeHookChecks.ts`](../../frooky/agent/src/shared/native/hook/nativeHookChecks.ts)
+- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts), [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts)
 
 ### Android and iOS
 
@@ -114,9 +114,9 @@ As soon as the module is found, frooky resolves the [symbol or offset](#resolve-
 
 **Sources:**
 
-- [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`resolveHooks()`, `resolveModulePatterns()`)
-- [`nativeModuleWatcher.ts`](../../frooky/agent/src/native/nativeModuleWatcher.ts) (`whenLoaded()`, `whenEachLoaded()`)
-- [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`ModuleRegistry`)
+- [`nativeHookManager.ts`](../../frooky/agent/src/shared/native/hook/nativeHookManager.ts) (`resolveHooks()`, `resolveModulePatterns()`)
+- [`nativeModuleWatcher.ts`](../../frooky/agent/src/shared/native/nativeModuleWatcher.ts) (`whenLoaded()`, `whenEachLoaded()`)
+- [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`ModuleRegistry`)
 
 ### Resolve the Symbol or Offset
 
@@ -129,7 +129,7 @@ A symbol or offset that doesn't resolve is logged as a warning, and the declarat
 
 **Source:**
 
-- [`nativeAddressResolver.ts`](../../frooky/agent/src/native/hook/nativeAddressResolver.ts) (`resolveNativeHook()`, `resolveSymbol()`, `resolveModuleOffset()`, `moduleExports()`)
+- [`nativeAddressResolver.ts`](../../frooky/agent/src/shared/native/hook/nativeAddressResolver.ts) (`resolveNativeHook()`, `resolveSymbol()`, `resolveModuleOffset()`, `moduleExports()`)
 
 ### Install the Hook
 
@@ -173,7 +173,7 @@ Java hooks don't wait: a class of the default class loader is hooked in stage 1,
 
 **Source:**
 
-- [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`resolveInLoadedModule()`, `installWhileLoading()`)
+- [`nativeHookManager.ts`](../../frooky/agent/src/shared/native/hook/nativeHookManager.ts) (`resolveInLoadedModule()`, `installWhileLoading()`)
 
 ### Danger Zone: Early Hooking on Android
 
@@ -284,10 +284,10 @@ The normalization step warns about an `installEarly: true` hook on a high-freque
 
 **Sources:**
 
-- [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`installEarly`, `installWhileLoading()`)
-- [`nativeModuleWatcher.ts`](../../frooky/agent/src/native/nativeModuleWatcher.ts) (`whenLoaded()`, `waitUntilCommitted()`)
-- [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`onLoadSync()`)
-- [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts) (`warnOnHighFrequencyLibcHook()`, `noteEarlyPlatformStackTrace()`)
+- [`nativeHookManager.ts`](../../frooky/agent/src/shared/native/hook/nativeHookManager.ts) (`installEarly`, `installWhileLoading()`)
+- [`nativeModuleWatcher.ts`](../../frooky/agent/src/shared/native/nativeModuleWatcher.ts) (`whenLoaded()`, `waitUntilCommitted()`)
+- [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`onLoadSync()`)
+- [`nativeHookChecks.ts`](../../frooky/agent/src/shared/native/hook/nativeHookChecks.ts) (`warnOnHighFrequencyLibcHook()`, `noteEarlyPlatformStackTrace()`)
 - [`Process.attachModuleObserver()`](https://frida.re/docs/javascript-api/#process) (Frida's module observer)
 
 ### Timing on iOS
@@ -308,9 +308,9 @@ The return address is that of the direct caller only: a call from `libapp.so` th
 
 **Sources:**
 
-- [`nativeCallerFilter.ts`](../../frooky/agent/src/gum/nativeCallerFilter.ts) (native `callerFilter` and its ranges)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts) (`callerFilter` in native code)
-- [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts) (which listener a function gets)
+- [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (native `callerFilter` and its ranges)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (`callerFilter` in native code)
+- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (which listener a function gets)
 
 ### The Path of a Native Call
 
@@ -391,60 +391,55 @@ The Objective-C and Swift hooks use the same `NativeCallerFilter` and its ranges
 
 Most risky hooks only need care, e.g. a `callerFilter` or no stack traces, and normalization warns about them. A few functions break the app however they are hooked, because Frida, the JavaScript engine or the stack walker depend on them themselves, or because hooking changes what they do. A warning wouldn't help there, so frooky drops hooks on these functions (or, for `sigprocmask`, their stack traces) while it [normalizes the hook declarations](./README.md#host-validation-and-normalization) and logs a warning instead:
 
-| Function                                                 |  Platforms   | Why                                                                                                                                                                                                                         |
-| -------------------------------------------------------- | :----------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pthread_getspecific`, `pthread_setspecific`             | Android, iOS | Frida's Interceptor uses them itself: installing the hook hangs the app.                                                                                                                                                    |
-| `dlopen` (`libdl.so`)                                    |   Android    | The linker picks the namespace by the caller's address, which the hook changes, so system libraries (e.g. graphics drivers) fail to load. iOS has no linker namespaces.                                                     |
-| `memset`, `clock_gettime` under V8                       | Android, iOS | V8 calls them itself while it runs a hook, which re-enters V8 and crashes the app (`SIGTRAP`).                                                                                                                              |
-| `sigprocmask` (stack traces)                             |   Android    | Its calls come from ART's signal chain wrapper in `libsigchain.so`, and Frida's accurate stack walker crashes the app (`SIGSEGV`) when it walks from there, also after `targetReady`. A `callerFilter` needs no stack walk. |
-| `mmap` with `installEarly: true` under V8 (stack traces) |   Android    | Before `targetReady`, a stack trace in it stops the app's start-up: `targetReady` never resolves. iOS has no `targetReady`.                                                                                                 |
+| Function                                     |  Platforms   | Why                                                                                                                                                                                                                                                                        |
+| -------------------------------------------- | :----------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pthread_getspecific`, `pthread_setspecific` | Android, iOS | Frida's Interceptor uses them itself: installing the hook hangs the app.                                                                                                                                                                                                   |
+| `mmap`, `mmap64`                             | Android, iOS | Frida's Interceptor allocates memory while it holds one of its locks. If that needs new pages, it calls the hooked `mmap`, whose hook waits for the same lock: the thread, and then the app, hangs. It depends on the memory in use, so it can happen late. Seen on arm64. |
+| `dlopen` (`libdl.so`)                        |   Android    | The linker picks the namespace by the caller's address, which the hook changes, so system libraries (e.g. graphics drivers) fail to load. iOS has no linker namespaces.                                                                                                    |
+| `memset`, `clock_gettime` under V8           | Android, iOS | V8 calls them itself while it runs a hook, which re-enters V8 and crashes the app (`SIGTRAP`).                                                                                                                                                                             |
+| `sigprocmask` (stack traces)                 |   Android    | Its calls come from ART's signal chain wrapper in `libsigchain.so`, and Frida's accurate stack walker crashes the app (`SIGSEGV`) when it walks from there, also after `targetReady`. A `callerFilter` needs no stack walk.                                                |
 
-`findBlockedFunction()` matches the symbol, the platform (`Process.platform`) and the module, ignoring case. An entry for the C library matches `libc.so` on Android (also without `.so`), and on iOS `libSystem.B.dylib` and every `libsystem_*.dylib`, e.g. `libsystem_pthread.dylib` for `pthread_getspecific` or `libsystem_platform.dylib` for `memset`. The name is enough there: a hook on a function in a module that doesn't define it is skipped anyway (see [Resolve the Symbol or Offset](#resolve-the-symbol-or-offset)), so only the module that defines it gets the hook. `dlopen` matches `libdl.so` (also without `.so`). The V8 entries only match under V8 (`Script.runtime`), the `mmap` entry only with `installEarly: true`.
+`findBlockedFunction()` matches the symbol, the platform (`Process.platform`) and the module, ignoring case. An entry for the C library matches `libc.so` on Android (also without `.so`), and on iOS `libSystem.B.dylib` and every `libsystem_*.dylib`, e.g. `libsystem_pthread.dylib` for `pthread_getspecific` or `libsystem_platform.dylib` for `memset`. The name is enough there: a hook on a function in a module that doesn't define it is skipped anyway (see [Resolve the Symbol or Offset](#resolve-the-symbol-or-offset)), so only the module that defines it gets the hook. `dlopen` matches `libdl.so` (also without `.so`). The V8 entries only match under V8 (`Script.runtime`).
 
 The entries were measured on Android 15 (x86_64). The iOS entries are not measured: they are those whose cause is likely the same on iOS, and frooky skips them there as a precaution, saying so in the warning. Whether V8's Darwin build calls `clock_gettime` while it runs a hook is unknown. See [Blocked Functions](../startup-and-stability.md#blocked-functions) for the list with alternatives.
 
 **Source:**
 
-- [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts) (`BLOCKED_FUNCTIONS`, `findBlockedFunction()`, `applyBlockedFunctions()`)
+- [`nativeHookChecks.ts`](../../frooky/agent/src/shared/native/hook/nativeHookChecks.ts) (`BLOCKED_FUNCTIONS`, `findBlockedFunction()`, `applyBlockedFunctions()`)
 
 ## Decoders
 
-```mermaid
-flowchart LR
-    value(["parameter or<br/>return value"]) --> type{"declared<br/>C type"}
-    type -->|"decoder: ..."| custom["the named decoder,<br/>e.g. fd, hex"]
-    type -->|"e.g. int, size_t"| val["NativeValueDecoder"]
-    type -->|"e.g. char *, int *"| ref["NativeReferenceDecoder"]
-    type -->|"e.g. const jchar *"| utf16["NativeUtf16Decoder"]
-    type -->|"e.g. FILE *"| fb["NativeFallbackDecoder"]
-```
+Native hooks share [the way to a decoder](./README.md#decoders) with all other hooks. A native value is just a number or an address, with no type at runtime. So its decoder only depends on the declared type, and is chosen when the hook is installed.
 
-A native value only has its declared decoder, fixed when the hook is installed: a native value is just a number or an address, with no runtime type to look at. Its declared type is the `type` in the hook file, which `parseNativeFridaType()` maps to a Frida type: it drops `const` and `volatile`, reads an array (`char *[]`) as a pointer, and knows the C and JNI names of the fundamental types, e.g. `uint8_t`, `long long` or `jint`. `NativeDecoderResolver` picks the decoder:
+`CTypes` says what a type means. `namesOf()` follows a name to what it stands for, step by step, e.g. from `GLenum *` to `unsigned int *`, and `shapeOf()` says what is at the end:
 
-| Declared type                                                   |         Decoder          | Output                                                                                          |
-| --------------------------------------------------------------- | :----------------------: | ----------------------------------------------------------------------------------------------- |
-| A fundamental type, e.g. `int`, `size_t` or `jint`              |   `NativeValueDecoder`   | The value; a 64-bit value is a decimal string                                                   |
-| A pointer to a fundamental type, e.g. `char *` or `int *`       | `NativeReferenceDecoder` | The value it points to: a string for `char *`, the number for `int *`, the address for `void *` |
-| A pointer to UTF-16 units, e.g. `const jchar *` or `char16_t *` |   `NativeUtf16Decoder`   | The string                                                                                      |
-| Any other pointer, e.g. `FILE *` or `struct stat *`             | `NativeFallbackDecoder`  | The address, e.g. `0x7b2c4a1f00`                                                                |
+| Shape     | E.g.                                                 | `NativeReader` reads                                                                |
+| --------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `value`   | `int`, `size_t`, `jint`                              | The number, from the bits of the register or from memory                            |
+| `pointer` | `char *`, `int *`, `struct stat *`                   | What it points to: text, bytes, the elements of a `slice`, or one value of its type |
+| `array`   | `char[12]`, `int[2][3]`                              | The same, with the length that the type has                                         |
+| `struct`  | `struct point`, only behind a pointer or in a struct | Its fields, see [Structs](#structs)                                                 |
+| `object`  | `jstring`, `CFStringRef`                             | The Java object of the JNI reference, or the object of Core Foundation              |
+| `unknown` | `foo_t`                                              | Its bits as hex. A parameter of such a type skips the hook                          |
 
-A name of the file's [`types`](../decoders-native.md#own-type-names), e.g. `GLfloat`, gets the type it stands for as `cType` while the hook declarations are normalized (`applyTypeDefinitions()`), and a hook with any other unknown name is skipped there (`skipHooksWithUnknownTypes()`). Everything that reads the value, i.e. the registers (`planArgSlots()`), `errno` and the decoder, uses `cTypeOf()`, and only the event shows the name.
+- **A name comes from** `types` of the hook file or, if it isn't there, from the [registry](./README.md#registries) of the platform: `pid_t` and the [known structs](#structs) on both, `jint` on Android, `NSInteger` and the names of enums on iOS.
+- **What only one platform has** is passed in with its registry, so the native code imports neither platform: the tables of functions, structs and constants, and the code that reads an `object` (`jniReferences.ts`, `coreFoundation.ts`).
+- **The type of the register** (`cTypeOf()`) is that at the end of the names. Everything that reads the value, i.e. the registers (`planArgSlots()`), `errno` and the decoder, uses it, and only the event shows the declared name.
 
-`NativeDecoderResolver` checks for UTF-16 first: `jchar` is also a fundamental type (`uint16`), so `const jchar *` would otherwise be read as a pointer to one number. A `decoder:` overrides the table, e.g. `hex` or `string` for a buffer with a `slice`, `fd` or a constant preset; see [Decoders for Native Hooks](../decoders-native.md).
-
-Objective-C hooks decode their C values with these decoders too: `ObjcDecoderResolver` maps e.g. `BOOL` to `bool` and `NSInteger` to `long` and hands the value to `NativeDecoderResolver`, see [Objective-C Hooks: Decoders](./objc.md#decoders).
+`types` of the hook file are prepared once, when the hook declarations are normalized (`hookFileTypes.ts`): structs in C text are parsed, structs without a layout are left out with a warning, and a hook with a name that is still unknown is skipped (`skipHooksWithUnknownTypes()`). Each parameter then only carries the entries that it needs, so a change of `types` in [watch mode](../cli.md#watch-mode) only installs the hooks again that use it.
 
 **Sources:**
 
-- [`nativeDecoderResolver.ts`](../../frooky/agent/src/native/decoders/nativeDecoderResolver.ts)
-- [`nativeFridaType.ts`](../../frooky/agent/src/native/decoders/nativeFridaType.ts) (`parseNativeFridaType()`)
-- [`nativeTypes.ts`](../../frooky/agent/src/native/nativeTypes.ts) (`types` of a hook file)
+- [`nativeTypes.ts`](../../frooky/agent/src/shared/native/nativeTypes.ts) (`CTypes`), [`nativeFridaType.ts`](../../frooky/agent/src/shared/native/decoders/nativeFridaType.ts) (the basic types)
+- [`nativeReader.ts`](../../frooky/agent/src/shared/native/decoders/nativeReader.ts), [`nativeMemory.ts`](../../frooky/agent/src/shared/native/decoders/nativeMemory.ts), [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts)
+- [`nativeRegistry.ts`](../../frooky/agent/src/shared/native/decoders/nativeRegistry.ts) (what a registry has), [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/androidNativeRegistry.ts), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/iosNativeRegistry.ts)
+- [`hookFileTypes.ts`](../../frooky/agent/src/shared/native/hookFileTypes.ts) (`types` of a hook file), [`cStructText.ts`](../../frooky/agent/src/shared/native/cStructText.ts)
 
 ### Known Functions
 
 If the module and symbol of a hook are in the table of [known functions](../native-hook-declaration.md#known-functions), the `params` or `returns` that the hook leaves out come from that table, as if they were in the hook file. Anything else has to be declared: a compiled C function has no types that frooky could read, and guessing them from the registers would be wrong too often.
 
-The tables are static parts of the agent, [`androidKnownFunctions.generated.ts`](../../frooky/agent/src/android/androidKnownFunctions.generated.ts) and [`iosKnownFunctions.generated.ts`](../../frooky/agent/src/ios/iosKnownFunctions.generated.ts), so frooky needs no SDK and no network for them. `scripts/generate_android_sdk_tables.py` and `scripts/generate_ios_sdk_tables.py` generate them from two sources:
+The tables are static parts of the agent, [`androidKnownFunctions.generated.ts`](../../frooky/agent/src/android/native/decoders/androidKnownFunctions.generated.ts) and [`iosKnownFunctions.generated.ts`](../../frooky/agent/src/ios/native/decoders/iosKnownFunctions.generated.ts), so frooky needs no SDK and no network for them. `scripts/generate_android_sdk_tables.py` and `scripts/generate_ios_sdk_tables.py` generate them from two sources:
 
 - **C headers**, parsed by the clang of the SDK, have the types and the values of the constants.
 - **The files in [`scripts/native_functions/`](../../scripts/native_functions)** have what headers don't say: the names of the parameters, which one is an output, which one is the length of which buffer, and which decoder fits.
@@ -460,22 +455,21 @@ Apps ship the third-party libraries under any file name, so their functions are 
 
 ### Structs
 
-A pointer to a struct is decoded by one decoder for every struct, from a list of fields: those of [`types`](../decoders-native.md#structs) in the hook file, or of the table of [known structs](../decoders-native.md#known-structs). A name of the hook file wins.
+A struct is data, a list of fields: those of [`types`](../decoders-native.md#structs) in the hook file, or of the table of [known structs](../decoders-native.md#known-structs). A name of the hook file wins. The shared `fields` decoder shows them, as it does the fields of a Java object.
 
 - **Layout:** for a struct of a hook file, frooky places each field as a C compiler does: aligned to its size, an array to its elements and a struct to its largest field, with the size of the struct rounded up to that. An `offset` or a `size` of the hook file replaces the computed one. The layout is computed once per hook, for the architecture of the process.
 - **Known structs** have the type and offset of each field and the size from the headers, per architecture: [`structs.yaml`](../../scripts/native_functions/structs.yaml) lists the structs and fields, and the clang of the NDK and of the iOS SDK reports `__typeof__`, `offsetof` and `sizeof` of each. `struct stat`, for example, has other offsets on arm64 than on x86_64.
-- **Fields:** a value is read from the memory of the struct and decoded by the decoder of its type, as if it were a parameter. A pointer, an array and a struct by value are decoded by the decoder of a pointer to their type, so a field has every decoder and setting that a parameter has. A `slice` takes its length from a field that is decoded before it.
+- **Fields:** a value is read from the memory of the struct and decoded by its type, as if it were a parameter, so a field has every decoder and setting that a parameter has. A `slice` takes its length from another field of the struct.
 - **Limits:** each struct is one level of `maxDepth`, and a struct that points to its own type is decoded until then.
 
 **Sources:**
 
-- [`nativeStructs.ts`](../../frooky/agent/src/native/nativeStructs.ts) (layout)
-- [`nativeStructDecoder.ts`](../../frooky/agent/src/native/decoders/nativeStructDecoder.ts), [`nativeTypeResolver.ts`](../../frooky/agent/src/native/decoders/nativeTypeResolver.ts)
-- [`androidKnownStructs.generated.ts`](../../frooky/agent/src/android/androidKnownStructs.generated.ts), [`iosKnownStructs.generated.ts`](../../frooky/agent/src/ios/iosKnownStructs.generated.ts)
+- [`nativeStructs.ts`](../../frooky/agent/src/shared/native/nativeStructs.ts) (`StructLayouts`)
+- [`androidKnownStructs.generated.ts`](../../frooky/agent/src/android/native/decoders/androidKnownStructs.generated.ts), [`iosKnownStructs.generated.ts`](../../frooky/agent/src/ios/native/decoders/iosKnownStructs.generated.ts)
 
 ### Platform-Dependent Decoders
 
-A few decoders read values whose meaning differs between Linux (Android) and Darwin (iOS). They pick their table or system call by `Process.platform`:
+A few decoders read values whose meaning differs between Linux (Android) and Darwin (iOS). The names of the constants come from the registry of the platform, and the system calls are picked by `Process.platform`:
 
 | Decoder          | Android (`linux`)                                                           | iOS (`darwin`)                                                                             |
 | ---------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -490,10 +484,10 @@ The names of `errno` and the constants of the presets are generated, like the kn
 
 **Sources:**
 
-- [`nativeErrno.ts`](../../frooky/agent/src/native/decoders/nativeErrno.ts)
-- [`nativeFdDecoder.ts`](../../frooky/agent/src/native/decoders/nativeFdDecoder.ts)
-- [`nativeConstantPresets.ts`](../../frooky/agent/src/native/decoders/nativeConstantPresets.ts)
-- [`nativeLinuxConstants.generated.ts`](../../frooky/agent/src/native/decoders/nativeLinuxConstants.generated.ts), [`nativeDarwinConstants.generated.ts`](../../frooky/agent/src/native/decoders/nativeDarwinConstants.generated.ts)
+- [`nativeErrno.ts`](../../frooky/agent/src/shared/native/decoders/nativeErrno.ts)
+- [`nativeFdDecoder.ts`](../../frooky/agent/src/shared/native/decoders/nativeFdDecoder.ts)
+- [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts) (the constant presets)
+- [`androidSystemConstants.generated.ts`](../../frooky/agent/src/android/native/decoders/androidSystemConstants.generated.ts), [`iosSystemConstants.generated.ts`](../../frooky/agent/src/ios/native/decoders/iosSystemConstants.generated.ts)
 
 ## Capture
 
@@ -505,8 +499,8 @@ A recorded call of a native hook goes through the [common steps](./README.md#cap
 
 **Sources:**
 
-- [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`createCallbacks()`)
-- [`nativeFloatArgs.ts`](../../frooky/agent/src/gum/nativeFloatArgs.ts) (registers and stack of each argument)
+- [`nativeHookManager.ts`](../../frooky/agent/src/shared/native/hook/nativeHookManager.ts) (`createCallbacks()`)
+- [`nativeFloatArgs.ts`](../../frooky/agent/src/shared/gum/nativeFloatArgs.ts) (registers and stack of each argument)
 
 ## Stack Traces
 
@@ -573,8 +567,8 @@ The event's `stackTrace` gets a `skipped` field with the reason when requested f
 
 **Sources:**
 
-- [`unsafeContext.ts`](../../frooky/agent/src/gum/unsafeContext.ts) (`detectUnsafeContext()`, `watchLinker()`, `stackBounds()`)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts)
+- [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (`detectUnsafeContext()`, `watchLinker()`, `stackBounds()`)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts)
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
 
 ## Caching

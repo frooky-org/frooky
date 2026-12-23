@@ -68,7 +68,26 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 
   Prefer this over copying values from the documentation, and narrow `fields` when a class has several constants with the same value.
 
-- **An object without a decoder**, e.g. a class of the app: `decoder: getters` shows it through its public `get*()` and `is*()` methods. This runs code of the app.
+- **An object of Android is shown by its `toString()`**, unless frooky knows more about its class, or by its fields if it has none. `decoder: fields` shows the fields of any object.
+- **An object of the app is shown by its fields**, also the private ones, two objects deep. Name those that matter: `decoder: { fields: [token, [isAdmin, admin]] }`, where `[isAdmin, admin]` gives a field another name. Reading a field runs no code. If a name is wrong, the warning lists the fields that the class has.
+- **What only a method tells:** `decoder: { getters: [isExpired] }`, also together with `fields`. A pattern such as `"get*"` works in both. Getters run code of the app, so prefer `fields`.
+- **A list or a map of the app**, e.g. Gson's `LinkedTreeMap`, is shown by its fields too. `decoder: elements` shows its elements.
+- **A class that several hooks pass around** gets an entry in `types` at the top of the file. It applies to every value of the class and its subclasses, also inside other values:
+
+  ```yaml
+  types:
+    com.example.Session:
+      decoder: { fields: [token, user], getters: [isExpired] }
+      maxLength: 20
+
+  hookCollections:
+    - javaClass: com.example.Api
+      hooks:
+        - login
+        - refresh
+  ```
+
+- **In an app minified with R8**, the fields have names such as `a`: name them with `[a, token]`.
 - **The same object in several events:** `decoder: hashCode` shows an object as its class with the `hashCode` of the events about it, e.g. to find which `Cipher` uses which key.
 
 ## Timing and Filters

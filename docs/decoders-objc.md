@@ -1,59 +1,88 @@
 # Decoders for Objective-C Hooks (iOS)
 
-How frooky decodes the parameters and return values of [Objective-C hooks](./objc-hook-declaration.md). The decoder settings are described in [Decoders](./decoders.md).
+How frooky shows the parameters and return values of [Objective-C methods](./objc-hook-declaration.md). [Decoders](./decoders.md) describes the settings and the decoders that all hooks share, and [How frooky Picks a Decoder](./decoder-resolution.md) which one a value gets.
 
 <!-- TOC -->
 
-- [How frooky Picks a Decoder](#how-frooky-picks-a-decoder)
+- [What frooky Shows](#what-frooky-shows)
 - [Objects](#objects)
 - [Decoders for Objects](#decoders-for-objects)
+- [Own Classes](#own-classes)
 - [Structs](#structs)
 
 <!-- /TOC -->
 
-## How frooky Picks a Decoder
+## What frooky Shows
 
-A value's type is the one declared in `params`, else the one from the method's type encoding, e.g. `NSString *`, `id`, `BOOL` or `NSError **`. frooky decodes:
+The type of a value is the one declared in `params`, else the one from the method's type encoding, e.g. `NSString *`, `id`, `BOOL` or `NSError **`:
 
-1. **C values**, such as `int`, `BOOL`, `NSInteger`, `CGFloat`, `const char *` or a pointer to a struct, like a [native value](./decoders-native.md) of that C type. Every native decoder and setting works for them, e.g. `slice` or `decoder: constant`. Foundation's names are read as their C types, e.g. `NSInteger` as `long`, `NSUInteger` as `unsigned long`, `CGFloat` as `double` and `BOOL` as `bool`.
-2. **Objects** by their runtime class, see [Objects](#objects). `decoder:` takes `string`, `hex`, `base64` or `hashCode` for an object, see [Decoders for Objects](#decoders-for-objects).
-3. **`NSError **` and other pointers to objects** as the object they point to, e.g. the error of an `out` parameter. A NULL pointer is `null`.
-4. **Selectors** (`SEL`) as their name, e.g. `setObject:forKey:`, and **classes** (`Class`) as their name.
-5. **Blocks** as their address.
-6. **Structs passed or returned by value**, such as `CGRect`, as their fields, see [Structs](#structs).
+| Value                                                                                          | Shown as                                                                                                                |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| A C value, e.g. `int`, `BOOL`, `NSInteger`, `CGFloat`, `const char *` or a pointer to a struct | As in a [native hook](./decoders-native.md), with every native decoder and setting, e.g. `slice` or `decoder: constant` |
+| An object                                                                                      | By its class at runtime, see [Objects](#objects)                                                                        |
+| `NSError **` and other pointers to objects                                                     | The object that it points to, e.g. the error of an `out` parameter                                                      |
+| A selector (`SEL`) or a class (`Class`)                                                        | Its name, e.g. `setObject:forKey:`                                                                                      |
+| A block                                                                                        | Its address                                                                                                             |
+| A struct passed or returned by value, e.g. `CGRect`                                            | Its fields, see [Structs](#structs)                                                                                     |
 
-Return values are decoded when the method returns. A `float` or `double` return value is read from the floating point register.
+- `nil` and NULL are `null`.
+- Foundation's names are read as their C types, e.g. `NSInteger` as `long`, `NSUInteger` as `unsigned long`, `CGFloat` as `double` and `BOOL` as `bool`.
+- A parameter declared as an enum of Apple's, e.g. `[LAPolicy, policy]`, is shown by name without a decoder, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
 
 ## Objects
 
 The declared type of an object says little (`id`, or `NSArray *` for any array), so frooky decodes an object by its class:
 
-| Class                              | Decoded as                                                                                                                             |
+| Class                              | Shown as                                                                                                                               |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `NSString`                         | The string, up to `maxLength` characters                                                                                               |
 | `NSData`                           | Printable UTF-8 text, else hex ([`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)), up to `maxLength` bytes |
 | `NSNumber`                         | A number, or `true`/`false` for a boolean; an integer beyond 2^53 as a decimal string                                                  |
 | `NSDecimalNumber`                  | Its decimal string, with every digit, e.g. `"3.141592653589793238462643383"`                                                           |
-| `NSArray`, `NSOrderedSet`, `NSSet` | A list of the decoded elements, up to `maxItems` and `maxDepth` deep                                                                   |
-| `NSDictionary`                     | An object of the decoded values, keyed by each key's `-description`                                                                    |
-| `NSURL`                            | Its absolute string                                                                                                                    |
+| `NSArray`, `NSOrderedSet`, `NSSet` | A list of its elements, up to `maxItems` and `maxDepth` deep                                                                           |
+| `NSDictionary`                     | An object of its values, with the text of each key. The keys are names, which nothing in the hook file changes                         |
+| `NSURL`                            | Its absolute string, up to `maxLength` characters                                                                                      |
 | `NSNull`                           | `null`                                                                                                                                 |
 | Any other class                    | Its `-description`, up to `maxLength` characters                                                                                       |
 
 - A subclass is decoded like its public class, e.g. `__NSCFString` like `NSString`, and `type` names the public class.
 - A value declared as `id` or `instancetype` keeps its class: `{ "type": "NSString", "value": "abc" }` inside the value, as for a Java `Object`.
-- `nil` is `null`.
 
 ## Decoders for Objects
 
-| Decoder    | Decodes an object as                                                                                                            |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `string`   | The bytes of an `NSData` as UTF-8 text (or ASCII with `.`), or any other object's `-description`                                |
-| `hex`      | The bytes of an `NSData`, or the UTF-8 bytes of another object's `-description`, as hex                                         |
-| `base64`   | The base64 text of an `NSString` or the bytes of an `NSData`, decoded as in [`base64`](./decoders.md#base64-decode-base64-text) |
-| `hashCode` | Its class, with the `hashCode` of the events about it, see [`hashCode`](./decoders.md#hashcode-follow-an-object)                |
+| Decoder               | Fits                                                                                               |
+| --------------------- | -------------------------------------------------------------------------------------------------- |
+| `string`              | An `NSData` as text, an `NSURL` by its absolute string, and any other object by its `-description` |
+| `hex`                 | An `NSData`, the UTF-8 bytes of an `NSString`, and an `NSNumber` by the bits of its type           |
+| `base64`              | An `NSString` or an `NSData`, and any other object by its `-description`                           |
+| `sha256`              | An `NSData` or an `NSString`                                                                       |
+| `constant`, `bitmask` | An `NSNumber`                                                                                      |
+| `elements`            | A collection. It is shown by its elements without a decoder too                                    |
+| `hashCode`            | Any object with an address of its own: its class, with the `hashCode` of the events about it       |
 
-`constant` and `bitmask` decode integers only, so they work on C values such as `NSInteger` but not on objects. A parameter declared as an enum of Apple's, e.g. `[LAPolicy, policy]`, is shown by name without a decoder, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
+On a collection, `hex`, `sha256`, `constant` and `bitmask` apply to its elements: `hex` on an `NSDictionary` shows the bytes of its values. `string` and `base64` take the `-description` of the whole collection, so use [`types`](#own-classes) to decode each text in it, e.g. `NSString: { decoder: base64 }`. [Shared Decoders](./decoders.md#shared-decoders) describes each of them.
+
+See [`02_custom_decoders.yaml`](./examples/ios/objc/03_decoders/02_custom_decoders.yaml).
+
+## Own Classes
+
+[`types`](./decoders.md#types-decode-all-values-of-a-type) at the top of the hook file says how all objects of a class are shown, wherever they are: as a parameter, as a return value or in a collection.
+
+```yaml
+types:
+  NSData: { decoder: hex }
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - "-receiveData:"
+```
+
+- The name is the one of the class, without a `*`. It also applies to the subclasses, and the closest class wins.
+- A class written in Swift has the name of its module too, e.g. `MyApp.Credentials`, or only `Credentials`.
+- C types and structs are written as in [native hooks](./decoders-native.md#own-type-names).
+
+See [`05_types.yaml`](./examples/ios/objc/03_decoders/05_types.yaml).
 
 ## Structs
 

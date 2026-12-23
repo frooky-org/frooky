@@ -1,15 +1,15 @@
 metadata:
   name: "Decoders (Android): Android Types"
   description: |
-    Intent, Bundle, ContentValues, ClipData, Location, WebResourceRequest and other Android types have
-    decoders that show their contents.
+    frooky knows how to show the contents of an Intent, Bundle, ContentValues, ClipData, Location, WebResourceRequest
+    and other Android types.
   version: 1
   author: frooky dev
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/02_android_types.yaml
-# See:    docs/decoders-java.md#class-and-interface-decoders
+# See:    docs/decoders-java.md#known-classes
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
@@ -26,14 +26,22 @@ hookCollections:
       - receivePersistableBundle
       # Docs: https://developer.android.com/reference/android/location/Location
       - receiveLocation
+      # The request of a WebView is shown by its getters. This one is a class of the app, so frooky only reads its fields,
+      # unless the hook file says to call its getters.
       # Docs: https://developer.android.com/reference/android/webkit/WebResourceRequest
-      - receiveWebResourceRequest
+      - method: receiveWebResourceRequest
+        returns: { decoder: { getters: ["get*", "is*", "has*"] } }
 
 # Expected values (argsIn[0].value):
-#   receiveBundle:        {age: {type: int, value: 42}, user: {type: java.lang.String, value: "alice"}, roles: {type: "java.lang.String[]", value: ["admin", "dev"]}}
-#   receiveContentValues: {name: "alice", score: "42"}
-#   receiveClipData:      description {label, mimeTypes}, itemCount 1, items [{text: "copied secret", ...}]
-#   receiveIntent:        action "android.intent.action.VIEW", data "https://example.org", the extras, flags, ...
+#   receiveBundle:            {age: {type: java.lang.Integer, value: 42}, user: {type: java.lang.String, value: "alice"}, roles: {type: "java.lang.String[]", value: ["admin", "dev"]}}
+#   receiveContentValues:     {name: {type: java.lang.String, value: "alice"}, score: {type: java.lang.Integer, value: 42}}
+#   receiveClipData:          {description: {label: {type: java.lang.String, value: "label"}, mimeTypes: [{type: java.lang.String, value: "text/plain"}]},
+#                              items: [{type: android.content.ClipData.Item, value: {text: {type: java.lang.String, value: "copied secret"}, htmlText: null, uri: null, intent: null}}]}
+#   receiveIntent:            {action: "android.intent.action.VIEW", data: {type: android.net.Uri.StringUri, value: "https://example.org"}, type: null,
+#                              extras: {token: {type: java.lang.String, value: "abc123"}}, flags: [], component: null, package: null, ...}
 #   receivePersistableBundle: {user: {type: java.lang.String, value: "alice"}}
-#   receiveLocation:          {provider: "gps", latitude: 47.3769, longitude: 8.5417, accuracy: 5, altitude: null, ..., time: "1970-01-01T00:00:00.000Z", mock: false}
-#   receiveWebResourceRequest: url "https://example.org/api", method "POST", requestHeaders {Authorization: "Bearer abc123"}, forMainFrame, redirect, gesture
+#   receiveLocation:          {provider: "gps", latitude: 47.3769, longitude: 8.5417, time: "1970-01-01T00:00:00.000Z", hasAccuracy: true, accuracy: 5,
+#                              hasAltitude: false, altitude: 0, ..., mock: false}
+#   receiveWebResourceRequest: argsIn[0].value   {type: org.owasp.mastestapp.ApiRequest, value: {url: "https://example.org/api"}}
+#                              returnValue.value {method: "POST", requestHeaders: {type: ..., value: {Authorization: {type: java.lang.String, value: "Bearer abc123"}}},
+#                                                 url: {type: android.net.Uri.StringUri, value: "https://example.org/api"}, forMainFrame: false, redirect: false, hasGesture: false}

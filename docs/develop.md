@@ -77,7 +77,7 @@ npm run frida-test:android -- -U -g "toHex\(\)" ./src/shared            # only t
 uv run scripts/devices.py test-agent -a                    # all devices, from the repository root
 ```
 
-- `test:android` runs the tests of `src/android`, `src/shared`, `src/gum`, `src/native` and `src/FrookyAgent.ts`. The iOS scripts run `src/ios` instead of `src/android`.
+- `test:android` runs the tests of `src/android`, `src/shared` and `src/FrookyAgent.ts`. The iOS scripts run `src/ios` instead of `src/android`.
 - frida-test takes the device like frida: `-U`, `-D <serial>` or `$FRIDA_DEVICE`, else `$FRIDA_HOST`, else the local device.
 - `-o out.json` writes a report with the file, line and log of each test. A failed comparison shows a diff.
 - `--reporter failures` or `FRIDA_TEST_REPORTER=failures` prints only the failed tests and the summary, instead of one line per test. `devices.py test-agent` sets it when it runs several devices at once, unless the variable is already set.
@@ -98,8 +98,8 @@ describe("compileClassPattern()", () => {
 
 - **Assert on the values,** so a failure shows them: `expect(name).toMatch(/^ACTION_/)`, not `expect(...).toBe(true)`. `toEqual()` compares `NativePointer`, `Int64` and `ArrayBuffer` by value; Java and Objective-C wrappers only when they are the same object.
 - **Stay independent of the target app:** use Android and Java classes, `libc` or an inline `CModule`, not the app's `MastgTest` methods. A test that needs a method of a target app is an integration test.
-- **Large modules have one test file per topic,** e.g. `nativeHookManager.resolve.test.ts` and `nativeHookManager.filters.test.ts`, with their shared helpers in `nativeHookTestSupport.ts`. Add a test to the file of its topic.
-- **One platform only:** `itOnAndroid()` and `itOnIos()` in `src/shared/testSupport.ts` register a test on one platform, e.g. for bionic or ELF sections.
+- **One test file per source file, complete by itself:** `nativeHookManager.test.ts` tests `nativeHookManager.ts`. It has its own helper functions and test data, and imports only the code it tests.
+- **One platform only:** `CURRENT_PLATFORM === "android" ? it : it.skip` registers a test on one platform, e.g. for bionic or ELF sections.
 
 ### Tests in VS Code
 

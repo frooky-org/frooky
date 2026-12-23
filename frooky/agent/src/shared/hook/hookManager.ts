@@ -1,6 +1,6 @@
 import type { AgentContext } from "./agentContext";
 import type { Decoder } from "../decoders/baseDecoder";
-import type { Direction, Param, RetType } from "../decoders/decodable";
+import type { Decodable, Direction, Param, RetType } from "../decoders/decodable";
 import type { DecodedValue } from "../decoders/decodedValue";
 import type { DecoderResolver } from "../decoders/decoderResolver";
 import { decodeWithItemBudget } from "../decoders/recursiveDecoder";
@@ -8,6 +8,7 @@ import type { DecoderSettings } from "../frookySettings";
 import type { CrashHookLookup } from "../crashReporter";
 import type { DecoderArgRole, DecoderArgValues } from "../decoders/decoderArgs";
 import { decoderArgsOf, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
+import { decoderName } from "../decoders/decoderChoice";
 import { logger } from "../logger";
 import { describeTypedValue, logTypeName } from "../logTypeName";
 import type { PlatformStackTrace } from "../platformStackTrace";
@@ -27,10 +28,8 @@ export type ParamDecoder<TValue> = {
   matchesArgFilter?: ArgMatcher;
 };
 
-export type DecoderArgSource<TValue> =
-  | { kind: "param"; name: string; index: number; decoder: Decoder<TValue>; negativeMeansTerminated?: boolean }
-  | { kind: "returnValue" }
-  | { kind: "number"; value: number };
+// A number, or the parameter that holds it. Without `index`, the call returns it.
+export type DecoderArgSource<TValue> = number | { name: string; index?: number; decoder: Decoder<TValue>; negativeMeansTerminated?: boolean };
 
 export type Waiting<T> = { waiting: Promise<T> };
 
@@ -53,7 +52,7 @@ export function isWaiting<T>(value: T | Waiting<T>): value is Waiting<T> {
 function assertSliceable({ type, name, settings }: Param, { sliceRoles }: Decoder<unknown>, roles: DecoderArgRole[]): void {
   const unsupported = roles.find((role) => !sliceRoles.includes(role));
   if (!unsupported) return;
-  const target = `${describeTypedValue(type, name)}${settings.decoder ? ` with 'decoder: ${settings.decoder}'` : ""}`;
+  const target = `${describeTypedValue(type, name)}${settings.decoder ? ` with 'decoder: ${decoderName(settings.decoder)}'` : ""}`;
   throw Error(
     sliceRoles.length === 0
       ? `'slice' doesn't work on ${target}, only on arrays, buffers and pointers. To shorten the output, use 'maxLength' or 'maxItems'`
@@ -110,7 +109,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
         direction: param.direction,
         name: param.name,
         decoderArgs: this.resolveDecoderArgSources(param, decoder, params, returns),
-        matchesArgFilter: param.settings.argFilter && compileArgFilter(param.settings.argFilter, param.settings.decoderOptions?.constants),
+        matchesArgFilter: param.settings.argFilter && compileArgFilter(param.settings.argFilter, decoder.filterConstants),
       };
       if (logger.isEnabled("debug")) {
         logger.debug(
@@ -150,29 +149,26 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     const sources: Partial<Record<DecoderArgRole, DecoderArgSource<TValue>>> = {};
     for (const [role, value] of Object.entries(decoderArgs) as [DecoderArgRole, string | number][]) {
       if (typeof value === "number") {
-        sources[role] = { kind: "number", value };
+        sources[role] = value;
       } else if (value === RETURN_VALUE_DECODER_ARG) {
         const setting = `'slice.${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}'`;
         if (param.direction !== "out") throw Error(`${setting} needs 'direction: out', as the return value only exists after the call`);
         if (!returns || returns.type === "void") throw Error(`${setting} needs a return value, which a native hook declares with 'returns'`);
-        sources[role] = { kind: "returnValue" };
+        sources[role] = { name: value, decoder: this.countDecoder(returns) };
       } else {
         const index = params.findIndex((p) => p.name === value);
         if (index === -1) throw Error(`'slice.${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}' names no parameter of the hook`);
-        // Use the referenced param's own settings rather than the referencing buffer's decoder settings.
-        const { type, cType, settings } = params[index];
         // The caller of a C API passes e.g. -1 for text up to its terminator. A negative length from the callee is an error.
         const negativeMeansTerminated = role === "length" && param.direction === "in" && decoder.isTerminatedText;
-        sources[role] = {
-          kind: "param",
-          name: value,
-          index,
-          decoder: this.decoderResolver.resolveDecoder({ type, cType, settings }),
-          negativeMeansTerminated,
-        };
+        sources[role] = { name: value, index, decoder: this.countDecoder(params[index]), negativeMeansTerminated };
       }
     }
     return sources;
+  }
+
+  // Without the decoders that the value and `types` name, which can show the number as text.
+  private countDecoder({ type, types, settings }: Decodable): Decoder<TValue> {
+    return this.decoderResolver.resolveDecoder({ type, types, settings: { ...settings, decoder: undefined } });
   }
 
   protected resolveRetTypeDecoder(returns: RetType): Decoder<TValue> {
@@ -180,10 +176,14 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   }
 
   // Throws for a function without a return value, of which the filter would never record a call.
-  protected compileReturnFilter(settings: DecoderSettings | undefined, returnsVoid: boolean): ArgMatcher | undefined {
+  protected compileReturnFilter(
+    settings: DecoderSettings | undefined,
+    decoder: Decoder<TValue> | undefined,
+    returnsVoid: boolean,
+  ): ArgMatcher | undefined {
     if (!settings?.returnFilter) return undefined;
     if (returnsVoid) throw Error("it has a 'returnFilter', but returns no value");
-    return compileArgFilter(settings.returnFilter, settings.decoderOptions?.constants);
+    return compileArgFilter(settings.returnFilter, decoder?.filterConstants);
   }
 
   // Host colors debug logs by `[call N]` since other calls interleave between onEnter and onLeave.
@@ -211,12 +211,13 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   }
 
   // Decodes the arguments with an argFilter first, so that a dropped call doesn't decode the others. Throws
-  // FilterMismatchError if one fails its filter. `filteredArgs` are those that decodeFilteredArgs() has decoded already.
+  // FilterMismatchError if one fails its filter. `returnValue` is what the call itself returned, for a `slice` with `$ret`.
+  // `filteredArgs` are those that decodeFilteredArgs() has decoded already.
   protected decodeArgs(
     args: TValue[],
     paramDecoders: ParamDecoder<TValue>[],
     target: string = "hook",
-    returnValue?: DecodedValue,
+    returnValue?: TValue,
     filteredArgs = this.decodeFilteredArgs(args, paramDecoders, target, returnValue),
   ): DecodedValue[] {
     const decodedArgs: DecodedValue[] = [];
@@ -231,7 +232,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     args: TValue[],
     paramDecoders: ParamDecoder<TValue>[],
     target: string,
-    returnValue?: DecodedValue,
+    returnValue?: TValue,
   ): (DecodedValue | undefined)[] | undefined {
     let filteredArgs: (DecodedValue | undefined)[] | undefined;
     for (let i = 0; i < paramDecoders.length; i++) {
@@ -244,7 +245,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     return filteredArgs;
   }
 
-  protected decodeArg(args: TValue[], paramDecoder: ParamDecoder<TValue>, target: string, returnValue?: DecodedValue): DecodedValue {
+  protected decodeArg(args: TValue[], paramDecoder: ParamDecoder<TValue>, target: string, returnValue?: TValue): DecodedValue {
     const { decoder, argIndex, name, decoderArgs } = paramDecoder;
     const param = logger.isEnabled("debug") ? `${target} param #${argIndex}${name ? ` '${name}'` : ""}` : target;
     const decoderArgValues = decoderArgs ? this.decodeDecoderArgs(decoderArgs, args, param, returnValue) : undefined;
@@ -269,7 +270,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     args: TValue[],
     logTarget: string,
     changedParams: ReadonlySet<number>,
-    returnValue?: DecodedValue,
+    returnValue?: TValue,
   ): DecodedValue[] {
     return decoded.map((value, index) => {
       const paramDecoder = paramDecoders[index];
@@ -286,19 +287,19 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     sources: Partial<Record<DecoderArgRole, DecoderArgSource<TValue>>>,
     args: TValue[],
     param: string,
-    returnValue?: DecodedValue,
+    returnValue?: TValue,
   ): DecoderArgValues {
     const values: DecoderArgValues = {};
     for (const [role, source] of Object.entries(sources) as [DecoderArgRole, DecoderArgSource<TValue>][]) {
-      if (source.kind === "number") {
-        values[role] = source.value;
-      } else if (source.kind === "returnValue") {
-        values[role] = returnValue?.value;
-      } else {
-        const what = logger.isEnabled("debug") ? `'slice.${role}: ${source.name}' of ${param}` : param;
-        const { value } = this.decodeValue(source.decoder, args[source.index], what);
-        if (!(source.negativeMeansTerminated && Number(value) < 0)) values[role] = value;
+      if (typeof source === "number") {
+        values[role] = source;
+        continue;
       }
+      const { name, index, decoder, negativeMeansTerminated } = source;
+      const count = index === undefined ? returnValue : args[index];
+      const what = logger.isEnabled("debug") ? `'slice.${role}: ${name}' of ${param}` : param;
+      const value = count === undefined ? undefined : this.decodeValue(decoder, count, what).value;
+      if (!(negativeMeansTerminated && Number(value) < 0)) values[role] = value;
     }
     return values;
   }

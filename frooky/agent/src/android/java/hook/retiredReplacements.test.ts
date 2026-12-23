@@ -1,8 +1,12 @@
 import Java from "frida-java-bridge";
 import type { CallCounts } from "../../../shared/hook/retiredCalls";
-import { waitUntil } from "../../../shared/testSupport";
 import { installJavaHook } from "../javaBridgeWorkarounds";
 import { countCalls, RetiredReplacements } from "./retiredReplacements";
+import { sleepMilliseconds } from "../../../shared/utils";
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  while (!condition()) await sleepMilliseconds(5);
+}
 
 const IDLE_MS = 50;
 
@@ -69,7 +73,7 @@ function observedCalls(inFlight = 0): CallCounts & { checks: number; finishing: 
 // until RetiredReplacements has checked `calls` `count` more times
 function checksOf(calls: { checks: number }, count = 2): Promise<void> {
   const target = calls.checks + count;
-  return waitUntil(() => calls.checks >= target, `${count} idle checks`);
+  return waitUntil(() => calls.checks >= target);
 }
 
 describe("RetiredReplacements", () => {
@@ -83,7 +87,7 @@ describe("RetiredReplacements", () => {
 
     expect(method.implementation).toBeNull();
     expect(retired.size).toBe(1);
-    await waitUntil(() => retired.size === 0, "the release of the replacement");
+    await waitUntil(() => retired.size === 0);
   });
 
   it("keeps a replacement while a call is in it", async () => {
@@ -99,7 +103,7 @@ describe("RetiredReplacements", () => {
 
     calls.inFlight--;
     calls.finished++;
-    await waitUntil(() => retired.size === 0, "the release of the replacement");
+    await waitUntil(() => retired.size === 0);
   });
 
   it("keeps a replacement while calls keep finishing in it", async () => {
@@ -115,7 +119,7 @@ describe("RetiredReplacements", () => {
     expect(retired.size).toBe(1);
 
     calls.finishing = false;
-    await waitUntil(() => retired.size === 0, "the release of the replacement");
+    await waitUntil(() => retired.size === 0);
   });
 
   it("releases what a replacement used once no call has been in it for idleMs, while the replacement stays installed", async () => {
@@ -129,7 +133,7 @@ describe("RetiredReplacements", () => {
 
     calls.inFlight--;
     calls.finished++;
-    await waitUntil(() => released > 0, "the release");
+    await waitUntil(() => released > 0);
     expect(released).toBe(1);
     expect(retired.size).toBe(0);
   });

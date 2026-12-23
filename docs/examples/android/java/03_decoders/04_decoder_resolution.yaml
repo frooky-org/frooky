@@ -1,33 +1,39 @@
 metadata:
-  name: "Decoders (Android): Decoder Resolution"
+  name: "Decoders (Android): How frooky Picks a Decoder"
   description: |
-    An object's decoder is picked by its runtime class: `decoder` first, then a class decoder, then the
-    decoder of its most specific interface, else its toString().
+    The first of these decides how a value is shown: the `decoder` of the value, `types` of the hook file, the classes
+    that frooky knows, and rules for all others.
   version: 1
   author: frooky dev
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
-# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/04_decoder_resolution.yaml
-# See:    docs/decoders-java.md#how-frooky-picks-a-decoder
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/04_decoder_resolution.yaml -v
+#         `-v` logs which decoder each class gets, and why.
+# See:    docs/decoder-resolution.md
+
+types:
+  org.owasp.mastestapp.UserProfile: { decoder: { fields: [name] } }
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
-      # a LabeledIntent declared as Parcelable: the decoder of its superclass Intent; `decoder` wins over it
-      # Docs: https://developer.android.com/reference/android/content/pm/LabeledIntent
-      - method: receiveParcelable
-        params: [android.os.Parcelable]
-        returns: { decoder: string }
+      # 1. the `decoder` of the return value, 2. for the argument, which has none, `types`
+      - method: receiveProfile
+        returns: { decoder: getters }
 
-      # a TreeMap declared as Object: the decoder of java.util.Map
+      # 3. a class that frooky knows: a LabeledIntent, here declared as Parcelable, extends Intent
+      # Docs: https://developer.android.com/reference/android/content/pm/LabeledIntent
+      - receiveParcelable
+
+      # 4. a rule: a TreeMap, here declared as Object, is a Map
       - receiveAny
 
-      # Headers is a Map and an Iterable: the Map decoder wins, with a warning
-      - receiveHeaders
-
 # Expected values:
-#   receiveParcelable: argsIn[0].value   {type: android.content.Intent, value: [action "android.intent.action.SEND", ...]}
-#                      returnValue.value "Intent { act=android.intent.action.SEND }"
-#   receiveAny:        argsIn[0].value   {type: java.util.TreeMap, value: the entries a=1, b=2}
-#   receiveHeaders:    argsIn[0].value   {type: org.owasp.mastestapp.Headers, value: the entry Accept=application/json}
+#   receiveProfile:    returnValue.value {age: 42, name: "alice", admin: true}, argsIn[0].value {name: "alice"}
+#   receiveParcelable: argsIn[0].value   {type: android.content.pm.LabeledIntent, value: {action: "android.intent.action.SEND", data: null, ...}}
+#   receiveAny:        argsIn[0].value   {type: java.util.TreeMap, value: {a: {type: java.lang.String, value: "1"}, b: {type: java.lang.String, value: "2"}}}
+# Expected log:
+#   Decoder for org.owasp.mastestapp.UserProfile: fields ('types' of the hook file: org.owasp.mastestapp.UserProfile)
+#   Decoder for android.content.pm.LabeledIntent: fields (known by frooky: android.content.Intent)
+#   Decoder for java.util.TreeMap: map (default)

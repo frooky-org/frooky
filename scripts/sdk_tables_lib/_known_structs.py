@@ -22,7 +22,7 @@ HEADER = """\
 // SDK: {sdk}
 {hash_line}
 
-import type {{ KnownStruct, KnownStructs }} from "../native/nativeStructs";
+import type {{ KnownStruct, KnownStructs }} from "../../../shared/native/nativeStructs";
 
 """
 FIELD_PREFIX = "frooky_field_"

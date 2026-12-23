@@ -21,6 +21,7 @@ What applies to every platform and language.
 | [Hook Files](./hook-files.md)                             | Structure, parameters, return values, settings            |
 | [Skill for AI agents](../skills/README.md)                | Rules for good hook files, and a skill for AI agents      |
 | [Decoders](./decoders.md)                                 | Decoder settings, and the decoders of all languages       |
+| [How frooky Picks a Decoder](./decoder-resolution.md)     | Your `decoder`, `types`, what frooky knows, and its rules |
 | [Set Values](./set-values.md)                             | `set`: give the app another value                         |
 | [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `returnFilter`, `callerFilter`, stack traces |
 | [Startup and Stability](./startup-and-stability.md)       | Early hooking, performance, blocked functions, crashes    |

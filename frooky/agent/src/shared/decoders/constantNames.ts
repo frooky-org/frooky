@@ -67,13 +67,14 @@ function compileConstantSet(set: ConstantSet): CompiledConstantSet {
   return compiled;
 }
 
-export function decodeConstant(value: number | string, constants: Record<string, number>): string | number {
+export function decodeConstant<T extends number | string | boolean>(value: T, constants: Record<string, number>): T | string {
   let names = nameCache.get(constants);
   if (!names) {
     names = nameByValue(constants);
     nameCache.set(constants, names);
   }
-  return names.get(String(value)) ?? (typeof value === "number" ? names.get(String(sameBits(value))) : undefined) ?? value;
+  const number = typeof value === "boolean" ? Number(value) : value;
+  return names.get(String(number)) ?? (typeof number === "number" ? names.get(String(sameBits(number))) : undefined) ?? value;
 }
 
 // The same 32 bits read unsigned instead of signed or the other way round: 0x80000000 and -2147483648 are one constant.

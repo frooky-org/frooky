@@ -1,7 +1,10 @@
 import type { HookKindDefinition } from "../../shared/hook/hookKind";
 import { defineHookKind, describeLookupName } from "../../shared/hook/hookKind";
 import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook } from "../../shared/inputParsing/inputObjcHookCollection";
+import { hasTypes } from "../../shared/inputParsing/inputTypes";
+import { usableTypes } from "../../shared/native/hookFileTypes";
 import { IosStackTrace } from "../iosStackTrace";
+import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
 import { ObjcHookManager } from "./hook/objcHookManager";
 
 export function objcHookKind(): HookKindDefinition {
@@ -17,8 +20,12 @@ export function objcHookKind(): HookKindDefinition {
       callerFilter: true,
       installEarly: false,
     },
-    normalizeCollection: (collection, settings) =>
-      collection.hooks.map((hook) => normalizeObjcHook(collection.objcClass, hook, settings, collection.includeSubclasses)),
+    normalizeCollection: (collection, settings, hookFileTypes) => {
+      const types = usableTypes(hookFileTypes, IOS_NATIVE_REGISTRY);
+      return collection.hooks
+        .map((hook) => normalizeObjcHook(collection.objcClass, hook, settings, collection.includeSubclasses))
+        .map((hook) => (hasTypes(types) ? { ...hook, types } : hook));
+    },
     createManager: (frookyAgent) => new ObjcHookManager(IosStackTrace, frookyAgent),
     describeTarget: (hook) => describeObjcTarget(hook.objcClass, hook.method),
     lookupKey: (hook) => hook.objcClass,

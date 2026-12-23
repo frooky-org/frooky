@@ -1,5 +1,5 @@
-import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
-import { readFloatArgBits } from "../../gum/nativeFloatArgs";
+import type { NativeArgSlot } from "../../shared/gum/nativeFloatArgs";
+import { readFloatArgBits } from "../../shared/gum/nativeFloatArgs";
 import type { StructLayout, ValueLayout } from "./objcTypeEncoding";
 import { argSlotType, objcValueKind, planMethodArgSlots } from "./objcTypes";
 

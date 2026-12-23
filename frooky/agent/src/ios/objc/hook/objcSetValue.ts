@@ -1,5 +1,5 @@
 import ObjC from "frida-objc-bridge";
-import { bitsFromNumber } from "../../../gum/nativeFloatArgs";
+import { bitsFromNumber } from "../../../shared/gum/nativeFloatArgs";
 import type { SetValue } from "../../../shared/frookySettings";
 import {
   integerBits,
@@ -12,7 +12,7 @@ import {
   setNumber,
   wholeNumber,
 } from "../../../shared/hook/setValue";
-import { bytesSource, utf8WithTerminator } from "../../../native/hook/nativeSetValue";
+import { bytesSource, utf8WithTerminator } from "../../../shared/native/hook/nativeSetValue";
 
 // What a `set` writes: a pointer or the bits of an integer, or a number for a floating-point value.
 export type ObjcSetValue = { bits: NativePointer } | { float: number };

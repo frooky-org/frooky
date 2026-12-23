@@ -1,13 +1,24 @@
 import Java from "frida-java-bridge";
-import { nativeStackFrames } from "../gum/nativeStackTrace";
+import { nativeStackFrames } from "../shared/gum/nativeStackTrace";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import type { CallerFilter, HookSettings } from "../shared/frookySettings";
 import { normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
 import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
 import type { UnsafeContext } from "../shared/platformStackTrace";
-import { FilterMismatchError } from "../shared/utils";
-import { untilHooked, waitUntil } from "../shared/testSupport";
+import { FilterMismatchError, sleepMilliseconds } from "../shared/utils";
 import { AndroidStackTrace, areStacksRead, currentStackNumber, formatJavaFrames, formatStackTraceElement, readJavaStack } from "./androidStackTrace";
+
+// A new hook only takes effect once no thread runs a JavaScript callback, so call until it fires.
+async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
+  while (!fired()) {
+    call();
+    await sleepMilliseconds(5);
+  }
+}
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  while (!condition()) await sleepMilliseconds(5);
+}
 
 // runs fn on the app's main thread, which always has a java stack (the Looper frames)
 function onMainThread<T>(fn: () => T): Promise<T> {
@@ -34,7 +45,6 @@ function thrownBy(fn: () => unknown): Promise<unknown> {
 
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
 const cm = new CModule("int identity (int n) { return n; }");
-
 const settings: HookSettings = DEFAULT_HOOK_SETTINGS;
 
 type Variant = { unsafeContext?: UnsafeContext; callerFilter?: CallerFilter };
@@ -210,7 +220,7 @@ describe("AndroidStackTrace.build() with Java frames", () => {
       AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 2 }, { filterCallers: false });
     });
     (globalThis as unknown as { gc: () => void }).gc();
-    await waitUntil(() => areStacksRead(currentStackNumber()), "the stack to be released");
+    await waitUntil(() => areStacksRead(currentStackNumber()));
   });
 
   it("runs no hooks on the methods that read the frames", async () => {

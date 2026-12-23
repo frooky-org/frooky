@@ -38,7 +38,8 @@ hookCollections:
 - **Objects are decoded by their runtime class:** `NSString` as text, `NSData` as text or hex, `NSNumber` as a number, `NSArray` and `NSDictionary` with their elements, `NSURL` as its absolute string, any other object as its `-description`.
 - **C values** (`int`, `BOOL`, `NSInteger`, `const char *`, ...) are decoded like native values, so `slice` and the native decoders work, see [native.md](./native.md).
 - **An enum of Apple's is shown by name if the parameter declares its type**, e.g. `[LAPolicy, policy]` as `"LAPolicyDeviceOwnerAuthenticationWithBiometrics"`. To get the number, declare `NSInteger`.
-- **`decoder` for an object:** `string`, `hex`, `base64` or `hashCode`. `constant` and `bitmask` only decode integers.
+- **`decoder` for an object:** `string`, `hex`, `base64`, `sha256` or `hashCode`. `constant` and `bitmask` only decode integers and an `NSNumber`. On a collection, `hex`, `sha256`, `constant` and `bitmask` apply to its elements.
+- **All objects of a class alike:** an entry in `types` at the top of the file, e.g. `NSData: { decoder: hex }`, without the `*`.
 - **A union, a bit field, a vector or a C++ class passed by value** isn't decoded, nor are the arguments after it. Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments.
 
 ## Timing and Filters

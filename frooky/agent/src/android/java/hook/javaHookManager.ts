@@ -15,7 +15,7 @@ import { logTypeName, logTypeNames } from "../../../shared/logTypeName";
 import type { HookStackTrace, PlatformStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { needsStackTrace } from "../../../shared/platformStackTrace";
 import { errorMessage, fromSource, plural } from "../../../shared/utils";
-import { detectUnsafeContext } from "../../../gum/unsafeContext";
+import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/javaValues";
 import { awaitGcInstrumentation, initializeClass, installJavaHook, repairAccessFlags } from "../javaBridgeWorkarounds";
@@ -281,7 +281,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private prepareHook(hook: JavaHook, target: string): InstalledJavaHook {
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
-    const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, hook.returns?.type === "void");
+    const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, retTypeDecoder, hook.returns?.type === "void");
     if (hook.inheritedBy) this.prepareFactory(hook.inheritedBy);
     const outOnlySets = (hook.params ?? []).filter((param) => param.direction === "out" && param.settings.set !== undefined);
     for (const param of outOnlySets) {
@@ -483,7 +483,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       return undefined;
     }
     const decodeStart = Date.now();
-    // Decode return value first so 'out' parameters with length '$ret' can use it.
+    // Before the 'out' parameters, as its filter can drop the call.
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder) {
       try {
@@ -496,7 +496,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
 
     if (outArgDecoders.length > 0) {
       try {
-        decodedArgs.out = this.decodeArgs(args, outArgDecoders, logTarget, decodedRetValue);
+        decodedArgs.out = this.decodeArgs(args, outArgDecoders, logTarget, returnValue);
       } catch (e) {
         this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
         return undefined;

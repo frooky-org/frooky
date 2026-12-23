@@ -1,5 +1,5 @@
 import ObjC from "frida-objc-bridge";
-import { compileCModule } from "../../gum/cModule";
+import { compileCModule } from "../../shared/gum/cModule";
 
 // Uses objc_getClassList so runtime-registered classes are included, unlike ObjC.enumerateLoadedClassesSync().
 export function loadedSubclasses(base: ObjC.Object): Map<string, ObjC.Object> {

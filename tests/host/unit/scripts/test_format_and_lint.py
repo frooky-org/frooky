@@ -153,11 +153,11 @@ def test_sdk_tables_of_the_repository_are_not_stale():
 
 
 def test_misplaced_jsdoc_allows_only_the_input_types(tmp_path):
-    names = ["frooky/agent/src/shared/inputParsing/inputSettings.ts", "frooky/agent/src/shared/frookySettings.ts", "frooky/agent/src/native/hook/nativeHook.ts"]
+    names = ["frooky/agent/src/shared/inputParsing/inputSettings.ts", "frooky/agent/src/shared/frookySettings.ts", "frooky/agent/src/shared/native/hook/nativeHook.ts"]
     for name in names:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("const a = 1;\n  /** Documented. */\nconst b = 2;\n", encoding="utf-8")
-    assert misplaced_jsdoc(tmp_path, names) == ["frooky/agent/src/native/hook/nativeHook.ts:2: JSDoc comment"]
+    assert misplaced_jsdoc(tmp_path, names) == ["frooky/agent/src/shared/native/hook/nativeHook.ts:2: JSDoc comment"]
 
 
 def test_misplaced_jsdoc_ignores_glob_patterns_and_plain_comments(tmp_path):

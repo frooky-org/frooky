@@ -1,0 +1,597 @@
+import type { DecoderArgRole, DecoderArgValues } from "../../decoders/decoderArgs";
+import { DECODER_ARG_ROLES } from "../../decoders/decoderArgs";
+import { MAX_DEPTH_MARKER } from "../../decoders/recursiveDecoder";
+import type { InputStructType } from "../../inputParsing/inputStructTypes";
+import type { InputTypes } from "../../inputParsing/inputTypes";
+import { readTypes } from "../../inputParsing/inputTypes";
+import { logger } from "../../logger";
+import { plainCharType } from "./nativeFridaType";
+import { cModuleUnavailableReason } from "../../gum/cModule";
+import type { InputParamSettings } from "../../inputParsing/inputSettings";
+import { normalizeValueSettings } from "../../inputParsing/inputSettings";
+import type { DecoderChoice, Slice } from "../../frookySettings";
+import type { NativeRegistry } from "./nativeRegistry";
+import { EMPTY_NATIVE_REGISTRY } from "./nativeRegistry";
+import type { DecodedValue } from "../../decoders/decodedValue";
+import type { Decoder } from "../../decoders/baseDecoder";
+import { DEFAULT_BASE_DECODER_SETTINGS } from "../../defaultValues";
+import { withTypes, usableTypes } from "../hookFileTypes";
+import { nativeDecoderResolver } from "./nativeDecoderResolver";
+
+const canCompileCModule = cModuleUnavailableReason() === undefined;
+const itWithCModule = canCompileCModule ? it : it.skip;
+
+// Frida frees memory of its own once JavaScript no longer has its address, also if other memory has it.
+const allocated: NativePointer[] = [];
+
+function alloc(size: number): NativePointer {
+  const memory = Memory.alloc(size);
+  allocated.push(memory);
+  return memory;
+}
+
+const bytesAt = (...bytes: number[]): NativePointer => alloc(bytes.length).writeByteArray(bytes);
+
+type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?: InputTypes; registry?: NativeRegistry };
+
+function decoderOf(type: string, { name, types, registry = EMPTY_NATIVE_REGISTRY, ...settings }: TestSettings = {}): Decoder<NativePointer> {
+  const declared = { type, name, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) };
+  const { returns } = withTypes({ returns: declared }, registry, usableTypes(readTypes(types), registry));
+  return nativeDecoderResolver(registry).resolveDecoder(returns);
+}
+
+function decode(type: string, value: NativePointer, settings?: TestSettings): DecodedValue {
+  return decoderOf(type, settings).decode(value);
+}
+
+function intsAt(...values: number[]): NativePointer {
+  const memory = alloc(values.length * 4);
+  values.forEach((value, i) => memory.add(i * 4).writeS32(value));
+  return memory;
+}
+
+// A negative int as a register has it, i.e. with 64 bits.
+const negative = (value: number): NativePointer => ptr(int64(value).toString());
+
+function pointersAt(...values: NativePointer[]): NativePointer {
+  const memory = alloc(values.length * Process.pointerSize);
+  values.forEach((value, i) => memory.add(i * Process.pointerSize).writePointer(value));
+  return memory;
+}
+
+const registryWith = (parts: Partial<NativeRegistry>): NativeRegistry => ({ ...EMPTY_NATIVE_REGISTRY, ...parts });
+
+function text(value: string): NativePointer {
+  const memory = Memory.allocUtf8String(value);
+  allocated.push(memory);
+  return memory;
+}
+
+// The code units of UTF-16, without a 0 at the end.
+function utf16At(value: string): NativePointer {
+  const memory = alloc(value.length * 2 + 2);
+  for (let i = 0; i < value.length; i++) memory.add(i * 2).writeU16(value.charCodeAt(i));
+  return memory;
+}
+
+// Without the declared type and the name.
+function valueOf(type: string, value: NativePointer, settings: TestSettings = {}, slice?: DecoderArgValues): any {
+  return decode(type, value, slice ? { ...settings, slice: slice as Slice } : settings).value;
+}
+
+describe("values of C", () => {
+  let warnSpy: Mock;
+
+  beforeEach(() => {
+    warnSpy = spyOn(logger, "warn");
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+
+  const warnings = () => warnSpy.mock.calls.map(([message]) => String(message));
+
+  describe("numbers", () => {
+    const numbers: [type: string, register: NativePointer, value: unknown][] = [
+      ["bool", ptr("0x7f12345601"), true],
+      ["_Bool", ptr("0x7f12345600"), false],
+      ["char", ptr(65), 65],
+      ["char", ptr(0xff), plainCharType() === "char" ? -1 : 255],
+      ["signed char", ptr(0xff), -1],
+      ["unsigned char", ptr(0x1ff), 255],
+      ["int8_t", ptr(0x80), -128],
+      ["uint8_t", ptr(0xff), 255],
+      ["short", ptr(0x18000), -32768],
+      ["uint16_t", ptr(0xffff), 65535],
+      ["int", ptr("0x1234567800003039"), 12345],
+      ["int", negative(-1), -1],
+      ["unsigned int", negative(-1), 4294967295],
+      ["long", ptr("0xffffffff80000000"), "-2147483648"],
+      ["ssize_t", ptr(42), "42"],
+      ["size_t", negative(-1), "18446744073709551615"],
+      ["int64_t", ptr("0x8000000000000001"), "-9223372036854775807"],
+      ["uint64_t", ptr("0x20000000000001"), "9007199254740993"],
+      ["float", ptr(0x3fc00000), 1.5],
+      ["double", ptr("0x400921f9f01b866e"), 3.14159],
+    ];
+
+    it("have the size and the sign of their type, in a register and in memory", () => {
+      for (const [type, register, value] of numbers) {
+        expect([type, decode(type, register, { name: "x" })]).toEqual([type, { type, name: "x", value }]);
+        if (type !== "char" && type !== "unsigned char") expect([type, valueOf(`const ${type} *`, pointersAt(register))]).toEqual([type, value]);
+      }
+    });
+
+    it("are shown as hex if frooky doesn't know their type", () => {
+      expect(decode("SomeEnum", ptr(0x12345678))).toEqual({ type: "SomeEnum", value: "0x12345678" });
+    });
+  });
+
+  describe("pointers", () => {
+    it("are followed to what they point to", () => {
+      expect(valueOf("int **", pointersAt(intsAt(42)))).toBe(42);
+      expect(valueOf("int &", intsAt(42))).toBe(42);
+      expect(valueOf("const char *const *", pointersAt(text("1.2.3")))).toBe("1.2.3");
+      expect(valueOf("char ***", pointersAt(pointersAt(text("deep"))))).toBe("deep");
+      expect(valueOf("void **", pointersAt(ptr(0x1000)))).toBe("0x1000");
+    });
+
+    it("are null if they are NULL, on any level", () => {
+      for (const type of ["int *", "char **", "void *", "SSL *", "struct point *"]) expect([type, valueOf(type, NULL)]).toEqual([type, null]);
+      expect(valueOf("char **", pointersAt(NULL))).toBeNull();
+    });
+
+    it("are addresses if frooky doesn't know what they point to", () => {
+      for (const type of ["void *", "FILE*", "struct unknown *"]) {
+        expect([type, valueOf(type, ptr(0x1234))]).toEqual([type, "0x1234"]);
+      }
+      expect(warnings()).toEqual([]);
+    });
+
+    it("are addresses with one warning if their memory can't be read", () => {
+      const decoder = decoderOf("int *", { name: "count" });
+
+      expect([decoder.decode(ptr(0x10)).value, decoder.decode(ptr(0x10)).value]).toEqual(["0x10", "0x10"]);
+      expect(valueOf("char *", ptr(0x10))).toBe("0x10");
+      expect(warnings()).toHaveLength(2);
+      expect(warnings()[0]).toContain("Decoder 'pointee' failed on int * 'count': Error: access violation");
+    });
+  });
+
+  describe("arrays", () => {
+    it("have the elements of a slice, or those of their type", () => {
+      expect(valueOf("int *", intsAt(3, 1, 4, 1), {}, { length: 3 })).toEqual([3, 1, 4]);
+      expect(valueOf("int *", intsAt(3, 1, 4, 1), {}, { length: "2", offset: 1 })).toEqual([1, 4]);
+      expect(valueOf("int *", intsAt(3, 1, 4, 1), {}, { offset: 2 })).toBe(4);
+      expect(valueOf("int[3]", intsAt(3, 1, 4, 1))).toEqual([3, 1, 4]);
+      expect(valueOf("int[4]", intsAt(3, 1, 4, 1), {}, { offset: 3 })).toEqual([1]);
+      expect(valueOf("int[2][2]", intsAt(3, 1, 4, 1))).toEqual([
+        [3, 1],
+        [4, 1],
+      ]);
+      expect(valueOf("float *", bytesAt(0, 0, 0xc0, 0x3f, 0, 0, 0x10, 0xc0), {}, { length: 2 })).toEqual([1.5, -2.25]);
+      expect(valueOf("int64_t *", pointersAt(negative(-1), ptr("0x20000000000001")), {}, { length: 2 })).toEqual(["-1", "9007199254740993"]);
+    });
+
+    it("can have pointers", () => {
+      expect(valueOf("char **", pointersAt(text("alpha"), NULL, text("gamma")), {}, { length: 3 })).toEqual(["alpha", null, "gamma"]);
+      expect(valueOf("char **", pointersAt(text("a"), text("b")), {}, { offset: 1 })).toBe("b");
+      expect(valueOf("void **", pointersAt(ptr(0x1000), NULL), {}, { length: 2 })).toEqual(["0x1000", null]);
+      expect(valueOf("char *[2]", pointersAt(text("a"), text("b")))).toEqual(["a", "b"]);
+      expect(valueOf("char *[]", pointersAt(text("a"), text("b")))).toBe("a");
+    });
+
+    it("end after maxItems elements", () => {
+      expect(valueOf("int *", intsAt(3, 1, 4), { maxItems: 2 }, { length: 3 })).toEqual([3, 1, "[truncated at 2]"]);
+      expect(valueOf("int *", intsAt(3, 1, 4), { maxItems: 3 }, { length: 3 })).toEqual([3, 1, 4]);
+    });
+  });
+
+  describe("a slice", () => {
+    it("without a count is null, and only a warning if the count is no number", () => {
+      const buffer = text("abc");
+      for (const type of ["void *", "char *", "int *", "struct unknown *"]) {
+        for (const length of [-1, "-1", null]) expect(valueOf(type, buffer, {}, { length })).toBeNull();
+      }
+      expect(warnings()).toEqual([]);
+
+      const decoder = decoderOf("void *", { name: "buf", decoder: "hex", slice: { length: "many" } });
+      expect([decoder.decode(buffer).value, decoder.decode(buffer).value]).toEqual([null, null]);
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toContain(
+        "The 'slice' of void * 'buf' can't be used: Error: 'slice.length' must be a non-negative integer, but it is: \"many\"",
+      );
+    });
+
+    it("is only possible for memory", () => {
+      const both = DECODER_ARG_ROLES;
+      const roles: [type: string, decoder: string | undefined, roles: readonly DecoderArgRole[]][] = [
+        ["void *", undefined, both],
+        ["char *", undefined, both],
+        ["struct unknown *", undefined, both],
+        ["int[4]", undefined, both],
+        ["void *", "hex", both],
+        ["void *", "utf16", both],
+        ["char **", "nullTerminatedArray", ["offset"]],
+        ["struct sockaddr *", "sockaddr", ["length"]],
+        ["int", undefined, []],
+        ["int", "hex", []],
+        ["int", "fd", []],
+      ];
+      for (const [type, decoder, expected] of roles)
+        expect([type, decoder, decoderOf(type, { decoder }).sliceRoles]).toEqual([type, decoder, expected]);
+    });
+  });
+
+  describe("text", () => {
+    it("ends at its terminator, or has the length of a slice", () => {
+      expect(decode("char*", text("grüezi 🙂"))).toEqual({ type: "char*", value: "grüezi 🙂" });
+      expect(valueOf("const unsigned char *", text("world"))).toBe("world");
+      expect(valueOf("char *", text("--secret--"), {}, { offset: 2 })).toBe("secret--");
+      expect(valueOf("char *", text("--secret--"), {}, { offset: 2, length: 6 })).toBe("secret");
+      expect(valueOf("char *", bytesAt(0x61, 0x62, 0x00, 0x63, 0x64), {}, { length: 5 })).toBe("ab.cd");
+      expect(valueOf("char *", bytesAt(0x41, 0xff, 0x42, 0x00))).toBe("A.B");
+      expect(valueOf("char *", text(""))).toBe("");
+      expect(valueOf("char *", text("a"), {}, { length: 0 })).toBe("");
+    });
+
+    it("is cut at maxLength bytes, but no character is", () => {
+      expect(valueOf("char *", text("abcdef"), { maxLength: 3 })).toBe("abc...");
+      expect(valueOf("char *", text("abc"), { maxLength: 3 })).toBe("abc");
+      expect(valueOf("char *", text("aüb"), { maxLength: 2 })).toBe("a...");
+      expect(valueOf("char *", text("aüb"), { maxLength: 3 })).toBe("aü...");
+      expect(valueOf("char *", text("abcdef"), { maxLength: 2 }, { length: 5 })).toBe("ab...");
+    });
+
+    it("can be longer than a page of memory, and end with the last one that can be read", () => {
+      const long = "x".repeat(Process.pageSize + 900);
+      expect(valueOf("char *", text(long), { maxLength: 100_000 })).toBe(long);
+      expect(valueOf("char *", text(long), { maxLength: Process.pageSize + 400 })).toBe("x".repeat(Process.pageSize + 400) + "...");
+
+      const pages = alloc(2 * Process.pageSize);
+      const lastPage = pages.add(Process.pageSize);
+      lastPage.sub(6).writeByteArray([0x61, 0, 0x62, 0, 0x63, 0]);
+      lastPage.sub(9).writeByteArray([0x78, 0x79, 0x7a]);
+      Memory.protect(lastPage, Process.pageSize, "---");
+      try {
+        expect(valueOf("char *", lastPage.sub(9))).toBe("xyza");
+        expect(valueOf("char16_t *", lastPage.sub(6))).toBe("abc");
+      } finally {
+        Memory.protect(lastPage, Process.pageSize, "rw-");
+      }
+    });
+
+    it("is UTF-16 for the types of its code units", () => {
+      expect(valueOf("const char16_t *", utf16At("Grüße 📱\0rest"))).toBe("Grüße 📱");
+      expect(valueOf("char16_t *", utf16At("--hello--"), {}, { offset: 2, length: 5 })).toBe("hello");
+      expect(valueOf("QChar *", utf16At("ab\0cd"), { types: { QChar: "char16_t" } }, { length: 5 })).toBe("ab\0cd");
+      expect(valueOf("char16_t *", utf16At("abcdef"), { maxLength: 3 })).toBe("abc...");
+      expect(valueOf("char16_t[8]", utf16At("ab\0cdefg"))).toBe("ab");
+      expect(valueOf("char16_t *", utf16At("ab📱cd"), { maxLength: 3 })).toBe("ab...");
+      expect(valueOf("char16_t *", utf16At("abc"), { types: { char16_t: "uint16_t" } })).toBe("abc");
+      expect(valueOf("char16_t *", utf16At("ab"), { decoder: "hex" }, { length: 2 })).toBe("0x61006200");
+    });
+
+    it("of UTF-16 can start at an odd address and span two pages", () => {
+      const start = alloc(2 * Process.pageSize).add(Process.pageSize - 5);
+      "abcde\0".split("").forEach((char, i) => start.add(i * 2).writeU16(char.charCodeAt(0)));
+      expect(valueOf("char16_t *", start)).toBe("abcde");
+    });
+
+    it("ends at its terminator for a negative length, which only these decoders tell the hook manager", () => {
+      const isText = (type: string, decoder?: string) => decoderOf(type, { decoder }).isTerminatedText;
+      expect([isText("char *"), isText("const char16_t *"), isText("void *", "string"), isText("void *", "utf16")]).toEqual([true, true, true, true]);
+      expect([isText("unsigned char *"), isText("void *"), isText("char **"), isText("void *", "hex"), isText("int")]).toEqual(Array(5).fill(false));
+    });
+  });
+
+  describe("buffers", () => {
+    const printable = bytesAt(0x58, 0x59, 0x5a);
+    const binary = bytesAt(0x00, 0x59, 0xff);
+
+    it("are shown according to byteFormat", () => {
+      for (const type of ["void *", "const unsigned char *", "uint8_t *", "int8_t *", "struct unknown *"]) {
+        expect([type, valueOf(type, printable, {}, { length: 3 })]).toEqual([type, "XYZ"]);
+        expect(valueOf(type, binary, {}, { length: 3 })).toBe("0x0059ff");
+        expect(valueOf(type, printable, { byteFormat: "hex" }, { length: 3 })).toBe("0x58595a");
+        expect(valueOf(type, binary, { byteFormat: "string" }, { length: 3 })).toBe(".Y.");
+      }
+      expect(valueOf("uint8_t[3]", binary)).toBe("0x0059ff");
+      expect(valueOf("void *", printable, {}, { length: 0 })).toBe("");
+      expect(valueOf("void *", printable, { byteFormat: "hex" }, { length: 0 })).toBe("0x");
+    });
+
+    it("are cut at maxLength bytes", () => {
+      expect(valueOf("void *", binary, { maxLength: 2 }, { length: 1_000_000_000 })).toBe("0x0059...");
+      expect(valueOf("void *", binary, { maxLength: 3 }, { length: 3 })).toBe("0x0059ff");
+    });
+  });
+
+  describe("decoders of all languages", () => {
+    it("string, hex, base64 and sha256 read the memory of any pointer", () => {
+      expect(decode("void *", text("hello"), { decoder: "string" })).toEqual({ type: "void *", value: "hello" });
+      expect(valueOf("uint8_t[16]", text("hello"), { decoder: "string" })).toBe("hello");
+      expect(valueOf("const void *", bytesAt(0x48, 0x69, 0x00, 0x21), { decoder: "hex" })).toBe("0x4869");
+      expect(valueOf("char *", bytesAt(0x48, 0x00, 0x69, 0xff), { decoder: "hex" }, { length: 4 })).toBe("0x480069ff");
+      expect(valueOf("SSL *", bytesAt(1, 2, 3, 4), { decoder: "hex", maxLength: 2 }, { length: 4 })).toBe("0x0102...");
+      expect(valueOf("int *", intsAt(1, 2), { decoder: "hex" })).toBe("0x01000000");
+      expect(valueOf("int *", intsAt(1, 2), { decoder: "hex" }, { length: 2 })).toBe("0x0100000002000000");
+      expect(valueOf("void *", text("abc"), { decoder: "sha256" }, { length: 3 })).toBe(
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      );
+      expect(valueOf("void *", NULL, { decoder: "hex" }, { length: 4 })).toBeNull();
+      expect(warnings()).toEqual([]);
+    });
+
+    it("string, hex and base64 read what the pointers behind a pointer point to", () => {
+      expect(valueOf("char **", pointersAt(text("hi")), { decoder: "hex" })).toBe("0x6869");
+      expect(valueOf("void **", pointersAt(text("SGVsbG8=")), { decoder: "base64" })).toBe("Hello");
+      expect(valueOf("void **", pointersAt(text("a"), NULL), { decoder: "string" }, { length: 2 })).toEqual(["a", null]);
+    });
+
+    it("count the elements of an array or a slice, whatever their size is", () => {
+      const letters = text("ABCDEFGHIJKLMNOP");
+      expect(valueOf("uint32_t[4]", letters, { decoder: "string" })).toBe("ABCDEFGHIJKLMNOP");
+      for (const [decoder, value] of [
+        ["string", "EFGHIJKL"],
+        ["hex", "0x45464748494a4b4c"],
+      ])
+        expect(valueOf("uint32_t *", letters, { decoder }, { offset: 1, length: 2 })).toBe(value);
+    });
+
+    it("hex shows the bits of a number at the size of its type", () => {
+      expect(valueOf("int", ptr(255), { decoder: "hex" })).toBe("0xff");
+      expect(valueOf("int", negative(-1), { decoder: "hex" })).toBe("0xffffffff");
+      expect(valueOf("uint8_t", ptr(0x1ff), { decoder: "hex" })).toBe("0xff");
+      expect(valueOf("long", negative(-1), { decoder: "hex" })).toBe("0xffffffffffffffff");
+      expect(valueOf("float", ptr("0x3fc00000"), { decoder: "hex" })).toBe("0x3fc00000");
+      expect(valueOf("double", ptr("0xbff0000000000000"), { decoder: "hex" })).toBe("0xbff0000000000000");
+    });
+
+    it("base64 decodes text, and only reads as much as maxLength needs", () => {
+      expect(valueOf("char *", text("SGVsbG8="), { decoder: "base64" })).toBe("Hello");
+      expect(valueOf("void *", text("--SGVsbG8=--"), { decoder: "base64" }, { offset: 2, length: 8 })).toBe("Hello");
+      expect(valueOf("void *", text("AAECAwQFBgcICQoLDA0ODw=="), { decoder: "base64" })).toBe("0x000102030405060708090a0b0c0d0e0f");
+      expect(valueOf("void *", text("SGVsbG8gV29ybGQ="), { decoder: "base64", maxLength: 4 }, { length: 1_000_000_000 })).toBe("Hell...");
+      expect(warnings()).toEqual([]);
+      const invalid = text("not-valid-base64*");
+      expect([valueOf("char *", invalid, { decoder: "base64" }), valueOf("void *", invalid, { decoder: "base64" })]).toEqual([
+        "not-valid-base64*",
+        invalid.toString(),
+      ]);
+      expect(warnings()).toHaveLength(2);
+    });
+
+    it("apply to the elements of an array if they don't fit the array", () => {
+      expect(valueOf("int *", intsAt(1, 2), { decoder: { constant: { ONE: 1, TWO: 2 } } }, { length: 2 })).toEqual(["ONE", "TWO"]);
+      expect(valueOf("int *", intsAt(2), { decoder: { constant: { TWO: 2 } } })).toBe("TWO");
+      expect(valueOf("int[2]", intsAt(1, 3), { decoder: { bitmask: { A: 1, B: 2 } } })).toEqual([["A"], ["A", "B"]]);
+    });
+
+    it("are left out with a warning if they fit nothing", () => {
+      expect(valueOf("int", ptr(7), { name: "n", decoder: "string" })).toBe(7);
+      expect(valueOf("SSL *", ptr(0x10), { name: "ssl", decoder: "hashCode" })).toBe("0x10");
+      expect(warnings()).toEqual(["Decoder 'string' doesn't fit int 'n'", "Decoder 'hashCode' doesn't fit SSL * 'ssl'"]);
+    });
+  });
+
+  describe("structs", () => {
+    const TYPES: InputTypes = {
+      "struct point": {
+        fields: [
+          ["int", "x"],
+          ["int", "y"],
+        ],
+      },
+      "struct buffer": {
+        fields: [
+          ["uint8_t", "kind"],
+          ["const uint8_t *", "data", { slice: { length: "len" } }],
+          ["uint32_t", "len"],
+          ["char[8]", "tag"],
+          ["struct point", "origin"],
+          ["struct point *", "points", { slice: { length: "count" } }],
+          ["uint16_t", "count"],
+          ["double", "scale"],
+          ["flags_t", "flags", { decoder: { bitmask: { READ: 1, WRITE: 2 } } }],
+          ["struct buffer *", "next"],
+        ],
+      },
+      flags_t: "unsigned int",
+    };
+    const C_SOURCE = `
+#include <stdint.h>
+struct point { int x; int y; };
+struct buffer {
+  uint8_t kind; const uint8_t *data; uint32_t len; char tag[8]; struct point origin;
+  struct point *points; uint16_t count; double scale; unsigned int flags; struct buffer *next;
+};
+static const uint8_t bytes[4] = { 0xde, 0xad, 0xbe, 0xef };
+static struct point points[2] = { { 1, -2 }, { 3, 4 } };
+static struct buffer last = { 2, 0, 0, "end", { 0, 0 }, 0, 0, 0.5, 2, 0 };
+static struct buffer first = { 1, bytes, 4, "frooky", { 7, -8 }, points, 2, 1.5, 3, &last };
+static struct buffer *out = &first;
+struct buffer *get_buffer(void) { return &first; }
+struct buffer **get_out(void) { return &out; }
+struct point *get_points(void) { return points; }
+`;
+    const POINTS = [
+      { x: 1, y: -2 },
+      { x: 3, y: 4 },
+    ];
+    const LAST = {
+      kind: 2,
+      data: null,
+      len: 0,
+      tag: "end",
+      origin: { x: 0, y: 0 },
+      points: null,
+      count: 0,
+      scale: 0.5,
+      flags: ["WRITE"],
+      next: null,
+    };
+    const FIRST = {
+      ...{ kind: 1, data: "0xdeadbeef", len: 4, tag: "frooky", origin: { x: 7, y: -8 }, points: POINTS, count: 2, scale: 1.5 },
+      ...{ flags: ["READ", "WRITE"], next: LAST },
+    };
+    let module: CModule | undefined;
+    const inC = (name: string): NativePointer => {
+      module ??= new CModule(C_SOURCE);
+      return new NativeFunction(module[name] as NativePointer, "pointer", [])();
+    };
+
+    itWithCModule("have the fields that a C compiler has written, each by its type and settings", () => {
+      expect(decode("const struct buffer *", inC("get_buffer"), { types: TYPES })).toEqual({ type: "const struct buffer *", value: FIRST });
+      expect(valueOf("struct buffer **", inC("get_out"), { types: TYPES })).toEqual(FIRST);
+    });
+
+    itWithCModule("can be the elements of an array", () => {
+      const points = inC("get_points");
+      expect(valueOf("struct point *", points, { types: TYPES }, { length: 2 })).toEqual(POINTS);
+      expect(valueOf("struct point *", points, { types: TYPES }, { length: 1, offset: 1 })).toEqual([POINTS[1]]);
+      expect(valueOf("struct point *", points, { types: TYPES, maxItems: 1 }, { length: 2 })).toEqual([POINTS[0], "[truncated at 1]"]);
+    });
+
+    itWithCModule("end at maxDepth", () => {
+      const buffer = inC("get_buffer");
+      const nested = { origin: MAX_DEPTH_MARKER, points: MAX_DEPTH_MARKER, next: MAX_DEPTH_MARKER };
+      expect(valueOf("struct buffer *", buffer, { types: TYPES, maxDepth: 1 })).toEqual({ ...FIRST, ...nested });
+    });
+
+    itWithCModule("take all decoders, e.g. for some of their fields or for their bytes", () => {
+      const point = inC("get_points");
+      const types = TYPES;
+      expect(valueOf("struct point *", point, { types, decoder: { fields: ["y"] } })).toEqual({ y: -2 });
+      expect(valueOf("struct point *", point, { types, decoder: { fields: [["x", "left", { decoder: "hex" }], "y"] } })).toEqual({
+        left: "0x1",
+        y: -2,
+      });
+      expect(valueOf("struct point *", point, { types, decoder: { fields: ["y"] } }, { length: 2 })).toEqual([{ y: -2 }, { y: 4 }]);
+      expect(valueOf("struct point *", point, { types, decoder: "hex" })).toBe("0x01000000feffffff");
+      expect(valueOf("struct point *", point, { types, decoder: { fields: ["z"] } })).toEqual(POINTS[0]);
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toContain("Decoder 'fields' doesn't fit struct point");
+      expect(warnings()[0]).toContain("it has no field 'z', only x, y");
+    });
+
+    it("are addresses if they can't be read, with a warning", () => {
+      expect(valueOf("struct point *", ptr(8), { types: TYPES, name: "from" })).toBe("0x8");
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toContain("Decoder 'fields' failed on struct point in struct point * 'from': Error: access violation");
+    });
+
+    it("cut a char array at its first NUL, at its end and at maxLength", () => {
+      const types: InputTypes = {
+        name_t: {
+          fields: [
+            ["char[4]", "short"],
+            ["char[8]", "long"],
+          ],
+        },
+      };
+      const memory = bytesAt(0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x00, 0x67, 0x68, 0x69, 0x6a, 0x6b);
+      expect(valueOf("name_t *", memory, { types })).toEqual({ short: "abcd", long: "ef" });
+      expect(valueOf("name_t *", memory, { types, maxLength: 2 })).toEqual({ short: "ab...", long: "ef" });
+    });
+
+    it("read the count of a slice from another field, also behind a pointer", () => {
+      const types: InputTypes = {
+        list: {
+          fields: [
+            ["int *", "items", { slice: { length: "count" } }],
+            ["size_t *", "count"],
+          ],
+        },
+      };
+      expect(valueOf("list *", pointersAt(intsAt(1, 2, 3), pointersAt(ptr(2))), { types })).toEqual({ items: [1, 2], count: "2" });
+      expect(valueOf("list *", pointersAt(intsAt(1, 2, 3), NULL), { types })).toEqual({ items: null, count: null });
+      expect(warnings()).toEqual([]);
+    });
+
+    it("of the hook file win over those of the platform", () => {
+      const registry = registryWith({
+        types: { "struct point": { fields: [["long", "only"]] }, "struct sockaddr": { decoder: "sockaddr" } },
+      });
+      const memory = intsAt(5, 6, 0, 0);
+      expect(valueOf("struct point *", memory, { registry, types: TYPES })).toEqual({ x: 5, y: 6 });
+      expect(valueOf("struct point *", memory, { registry })).toEqual({ only: "25769803781" });
+      expect(decoderOf("const struct sockaddr *", { registry }).decoderName).toBe("sockaddr");
+      const own: InputTypes = { "struct sockaddr": { fields: [["int", "first"]] } };
+      expect(valueOf("struct sockaddr *", memory, { registry, types: own })).toEqual({ first: 5 });
+    });
+  });
+
+  describe("types of the hook file", () => {
+    it("show the name of a value and decode it as what it stands for", () => {
+      const types: InputTypes = { GLfloat: "float", Id: "Handle", Handle: "int", Text: "char *", vec2: "GLfloat[2]" };
+      expect(decode("GLfloat", ptr(0x3fc00000), { types, name: "x" })).toEqual({ type: "GLfloat", name: "x", value: 1.5 });
+      expect(decode("Id", ptr("0x1234567800003039"), { types })).toEqual({ type: "Id", value: 12345 });
+      expect(valueOf("Text", text("frooky"), { types })).toBe("frooky");
+      expect(valueOf("Text *", pointersAt(text("a"), text("b")), { types }, { length: 2 })).toEqual(["a", "b"]);
+      expect(valueOf("vec2 *", bytesAt(0, 0, 0xc0, 0x3f, 0, 0, 0x10, 0xc0), { types })).toEqual([1.5, -2.25]);
+    });
+
+    it("give all values of a type a decoder and limits, also in pointers, arrays and structs", () => {
+      const types: InputTypes = {
+        GLenum: ["unsigned int", { decoder: { constant: { GL_LINES: 1, GL_QUADS: 7 } } }],
+        uuid_t: ["unsigned char *", { decoder: "hex", slice: { length: 4 } }],
+        Name: ["char *", { maxLength: 3 }],
+        "struct draw": {
+          fields: [
+            ["GLenum", "mode"],
+            ["uuid_t", "id"],
+            ["Name", "label"],
+          ],
+        },
+      };
+      expect(valueOf("GLenum", ptr(7), { types })).toBe("GL_QUADS");
+      expect(valueOf("GLenum *", intsAt(1, 7), { types }, { length: 2 })).toEqual(["GL_LINES", "GL_QUADS"]);
+      expect(valueOf("uuid_t", bytesAt(1, 2, 3, 4, 5), { types })).toBe("0x01020304");
+      expect(valueOf("uuid_t", bytesAt(1, 2, 3, 4, 5), { types }, { length: 2 })).toBe("0x0102");
+      expect(valueOf("Name", text("abcdef"), { types })).toBe("abc...");
+      expect(valueOf("Name", text("abcdef"), { types, maxLength: 5 })).toBe("abcde...");
+      const draw = pointersAt(ptr(1), bytesAt(1, 2, 3, 4), text("abcdef"));
+      expect(valueOf("struct draw *", draw, { types })).toEqual({ mode: "GL_LINES", id: "0x01020304", label: "abc..." });
+    });
+
+    it("win over what frooky knows about a field, but not over what the hook file says about it", () => {
+      const point: InputStructType = { fields: [["int", "x", { decoder: { constant: { ONE: 1 } } }]] };
+      const registry = registryWith({ types: { "struct point": point } });
+      const types: InputTypes = { int: { decoder: "hex" } };
+      expect(valueOf("struct point *", intsAt(1), { registry })).toEqual({ x: "ONE" });
+      expect(valueOf("struct point *", intsAt(1), { registry, types })).toEqual({ x: "0x1" });
+      expect(valueOf("struct point *", intsAt(1), { types: { ...types, "struct point": point } })).toEqual({ x: "ONE" });
+    });
+
+    it("reach a struct without known fields through the pointer to it", () => {
+      const registry = registryWith({ types: { "struct sockaddr": { decoder: "sockaddr" } } });
+      const types: InputTypes = { "struct sockaddr": { decoder: "hex" }, "struct secret": { decoder: "hex" } };
+      const memory = bytesAt(1, 2, 3, 4);
+      expect(valueOf("const struct sockaddr *", memory, { registry, types }, { length: 4 })).toBe("0x01020304");
+      expect(valueOf("struct secret *", memory, { types }, { length: 2 })).toBe("0x0102");
+    });
+
+    it("can show only some fields of a struct everywhere", () => {
+      const types: InputTypes = {
+        "struct point": {
+          fields: [
+            ["int", "x"],
+            ["int", "y"],
+          ],
+          decoder: { fields: [["y", "top"]] },
+        },
+      };
+      expect(valueOf("struct point *", intsAt(1, 2, 3, 4), { types }, { length: 2 })).toEqual([{ top: 2 }, { top: 4 }]);
+      expect(valueOf("struct point *", intsAt(1, 2), { types, decoder: "fields" })).toEqual({ x: 1, y: 2 });
+    });
+
+    it("that stand for each other are unknown, but one can stand for itself to have settings", () => {
+      const types: InputTypes = { A: "B *", B: "A" };
+      expect(valueOf("A", ptr(0x1000), { types })).toBe("0x1000");
+      expect(valueOf("A *", ptr(0x1000), { types })).toBe("0x1000");
+      expect(valueOf("int", ptr(10), { types: { int: ["int", { decoder: "hex" }] } })).toBe("0xa");
+    });
+  });
+});

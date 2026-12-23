@@ -1,5 +1,18 @@
 import { isJsThread, runOnJsThread, setTimeoutOnJsThread } from "./jsThread";
-import { runOnNewThread, waitUntil } from "./testSupport";
+import { sleepMilliseconds } from "./utils";
+
+function runOnNewThread(fn: () => void): void {
+  const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);
+  const pthreadJoin = new NativeFunction(Module.getGlobalExportByName("pthread_join"), "int", ["pointer", "pointer"]);
+  const start = new NativeCallback(() => (fn(), NULL), "pointer", ["pointer"]);
+  const thread = Memory.alloc(Process.pointerSize);
+  expect(pthreadCreate(thread, NULL, start, NULL)).toBe(0);
+  pthreadJoin(thread.readPointer(), NULL);
+}
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  while (!condition()) await sleepMilliseconds(5);
+}
 
 describe("jsThread", () => {
   it("tells the JS thread from other threads", () => {
@@ -16,14 +29,14 @@ describe("jsThread", () => {
       setTimeoutOnJsThread(() => (ran = true), 30);
 
       expect(ran).toBe(false);
-      await waitUntil(() => ran, "the callback");
+      await waitUntil(() => ran);
     });
 
     it("runs the callback on the JS thread when called on another thread", async () => {
       let ranOnJsThread: boolean | undefined;
       runOnNewThread(() => setTimeoutOnJsThread(() => (ranOnJsThread = isJsThread()), 0));
 
-      await waitUntil(() => ranOnJsThread !== undefined, "the callback");
+      await waitUntil(() => ranOnJsThread !== undefined);
       expect(ranOnJsThread).toBe(true);
     });
   });
@@ -38,7 +51,7 @@ describe("jsThread", () => {
       });
 
       expect(ran).toBe(false);
-      await waitUntil(() => ran, "the callback");
+      await waitUntil(() => ran);
       expect(ranOnJsThread).toBe(true);
     });
 
@@ -46,7 +59,7 @@ describe("jsThread", () => {
       let ranOnJsThread: boolean | undefined;
       runOnNewThread(() => runOnJsThread(() => (ranOnJsThread = isJsThread())));
 
-      await waitUntil(() => ranOnJsThread !== undefined, "the callback");
+      await waitUntil(() => ranOnJsThread !== undefined);
       expect(ranOnJsThread).toBe(true);
     });
   });

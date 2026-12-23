@@ -82,9 +82,35 @@ def _missing_constants(collection: Any, err) -> list[str]:
     if err.validator != "enum" or err.absolute_path[-1] != "decoder" or err.instance not in list(_MAP_EXAMPLES):
         return []
     names, enum = _MAP_EXAMPLES[err.instance]
+    if err.absolute_path[0] == "types":
+        return [f"'{err.instance}' needs the names and values here, e.g. {names}, or on iOS an enum of Apple's, e.g. {enum}"]
     if "module" in collection:
         return [f"'{err.instance}' of a native hook needs the names and values, e.g. {names}, or on iOS an enum of Apple's, e.g. {enum}"]
     return [f"'{err.instance}' needs an enum of Apple's here, as 'returns' has no type, e.g. {enum}, or the names and values, e.g. {names}"]
+
+
+def _decoder_hints(err) -> list[str]:
+    path, value = list(err.absolute_path), err.instance
+    if path[-2:-1] == ["decoder"] and path[-1] in ("fields", "getters") and isinstance(value, str):
+        return [f"'{path[-1]}' takes a list, e.g. {path[-1]}: [{_yaml(value)}]"]
+    if path[-1] == "decoder" and err.validator == "additionalProperties" and len(value) > 1:
+        return [f"a value has one decoder, not {' and '.join(f"'{name}'" for name in value)}. Only 'fields' and 'getters' of a Java hook can be combined"]
+    return []
+
+
+def _types_hints(err) -> list[str]:
+    path, value = list(err.absolute_path), err.instance
+    if path[0] != "types":
+        return []
+    if len(path) == 1 and err.validator == "pattern" and "*" in value:
+        if "." in value:
+            return [f"'{value}' is a pattern, which 'types' doesn't take: name each class, or a class or an interface that all of them extend or implement"]
+        return [f"'{value}' is a pointer: name the type that it points to, e.g. {_yaml(value.split('*')[0].strip())}"]
+    if len(path) == 4 and path[2] == "fields" and isinstance(value, str):
+        return [f"a field of a C struct has a type and a name, e.g. [int, {_yaml(value)}]. The fields of a Java class are a decoder, i.e. {{ decoder: {{ fields: [{_yaml(value)}] }} }}"]
+    if len(path) == 2 and err.validator == "additionalProperties" and "getters" in value:
+        return ["'getters' is a decoder, i.e. { decoder: { getters: [...] } }"]
+    return []
 
 
 def _yaml(value: Any) -> str:
@@ -130,7 +156,7 @@ def _returns_hints(collection: dict[str, Any], err) -> list[str]:
         settings = _first_setting(value.get("settings", value), "{ decoder: hex }")
         return [f"a native hook needs the type of the return value, e.g. returns: [int, {settings}]"]
     if isinstance(value, str):
-        if value in ("string", "base64", "hex", "hashCode", "constant", "bitmask", "getters"):
+        if value in ("string", "base64", "hex", "sha256", "hashCode", "constant", "bitmask", "fields", "getters", "elements", "certificate"):
             return [f"a decoder is a setting, i.e. returns: {{ decoder: {value} }}"]
         settings = "{ decoder: hex }"
     elif isinstance(value, list):
@@ -183,4 +209,4 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
     path = list(err.absolute_path)
     collection = config["hookCollections"][path[1]] if path[0] == "hookCollections" and len(path) > 1 else {}
     in_collection = isinstance(collection, dict) and bool(collection)
-    return _metadata_hints(err) or _filter_hints(err) or (in_collection and (_returns_hints(collection, err) or _hook_name_hints(collection, err))) or _missing_constants(collection, err) or _misplaced_settings(schema, config, err)
+    return _metadata_hints(err) or _filter_hints(err) or _types_hints(err) or _decoder_hints(err) or (in_collection and (_returns_hints(collection, err) or _hook_name_hints(collection, err))) or _missing_constants(collection, err) or _misplaced_settings(schema, config, err)

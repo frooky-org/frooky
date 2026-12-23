@@ -73,10 +73,9 @@ describe("javaHookKind()", () => {
       maxDepth: 3,
       maxItems: 7,
       byteFormat: "hex",
-      decoder: "bitmask",
-      decoderOptions: { constants: { B: 2 } },
+      decoder: { bitmask: { B: 2 } },
     });
-    expect(overridden.returns).toEqual({ maxDepth: 3, maxItems: 9, maxLength: 1000, byteFormat: "hex" });
+    expect(overridden.returns).toEqual({ maxDepth: 3, maxItems: 9, maxLength: 1000, byteFormat: "hex", ownLimits: { maxItems: 9 } });
     expect(warnSpy).not.toHaveBeenCalled();
   });
 

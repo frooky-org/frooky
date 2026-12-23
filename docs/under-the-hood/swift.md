@@ -65,7 +65,7 @@ The iOS agent checks `Swift.available` only when a hook file has Swift hooks (`e
 [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) works around bugs of the `frida-swift-bridge` preview until upstream fixes them; see [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short) for these, the open bugs, and possible upstream enhancements:
 
 - **`Optional<T>` interceptor values:** unwraps `MetadataKind.Optional` values (`"none"` / `{ some: value }` and non-POD `SwiftValueObject`s of `Swift.Optional<T>`) that `Swift.Interceptor` leaves wrapped.
-- **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/importedCTypes.generated.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
+- **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/native/decoders/importedCTypes.generated.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
 - **`Swift.Character` values:** unwraps the `{ _str: string }` field object the bridge returns for a `Character` into its string.
 - **Dispatch thunks:** names the dispatch thunk of a class method as its method while the bridge attaches, as the bridge can't parse the signature of a thunk (`attachToDispatchThunk()`). Some methods of Apple's frameworks have no other symbol on a device.
 - **Dropped calls:** wraps the listener that the bridge attaches, as the bridge reads all arguments before a hook can look at the caller (`attachWithoutDroppedCalls()`, see [Filters](#filters)).
@@ -104,7 +104,7 @@ The symbol caches of `swiftMethodSymbols.ts` are cleared after each resolution p
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`resolveHooks()`, `findTypes()`)
-- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`), [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`onLoadSettled()`)
+- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`), [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`onLoadSettled()`)
 - [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`indexModules()`, `refreshTypeIndex()`, `typeEntriesMatchingName()`, `typeEntriesOf()`)
 
 ### Resolve the Method
@@ -161,46 +161,44 @@ A Swift hook's `callerFilter` matches the module of the **direct caller** by the
 
 ## Decoders
 
-`SwiftDecoderResolver` picks each decoder when the hook is installed, from the parameter's type, the one in the symbol or the declared one. A type of the standard library can be declared without its module, e.g. `Int64` for `Swift.Int64` (`qualifySwiftType()`).
+Swift hooks share [the way to a decoder](./README.md#decoders) with all other hooks. This section is about what `SwiftReader` adds:
 
-| Type                              |       Decoder        | Output                                                                                        |
-| --------------------------------- | :------------------: | --------------------------------------------------------------------------------------------- |
-| `Swift.String`, `Swift.Character` | `SwiftStringDecoder` | the text, truncated cleanly on UTF-8 code-point boundaries at `maxLength` bytes               |
-| Any other Swift or C type         | `SwiftValueDecoder`  | the value formatted by `decodeSwiftValue()` (see [Values and Bridging](#values-and-bridging)) |
-
-A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` or `Optional<Data>` as UTF-8 text, `SwiftStringDecoder` otherwise, which also decodes a runtime `Data` in a generic or existential parameter as UTF-8 text), `hex` (`SwiftHexDecoder` for `Data`, `String`, integers and floats), `base64` (`SwiftBase64Decoder` for `String` and `Data`), and `constant` / `bitmask` (`SwiftConstantsDecoder` / `SwiftBitmaskDecoder` for Swift integers and imported C enums or option sets). On generic parameters (`A`) and existentials (`Any`), the custom decoders inspect the runtime value.
+- **The type of a value** is the one in the symbol. A value in `Any`, a protocol or a generic parameter says its type at runtime (`typeOfValue()`). A type of the standard library can be declared without its module, e.g. `Int64` for `Swift.Int64` (`qualifySwiftType()`).
+- **The class of an instance** is only read if a `decoder` or `types` needs it, as an instance is shown by its address without them.
+- **`contentOf()`** says once per type how its values are read: a number, a text, bytes, a list, a map, its fields, or only its address. `metadataOfType()` gives the metadata of the type, which has the fields of a struct or a class and the cases of an enum.
+- **An Objective-C object** is read as in an [Objective-C hook](./objc.md#objects).
 
 **Sources:**
 
-- [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts)
-- one file per decoder in [`decoders/`](../../frooky/agent/src/ios/swift/decoders/), e.g. [`swiftHexDecoder.ts`](../../frooky/agent/src/ios/swift/decoders/swiftHexDecoder.ts)
+- [`swiftReader.ts`](../../frooky/agent/src/ios/swift/decoders/swiftReader.ts), [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts)
+- [`swiftContents.ts`](../../frooky/agent/src/ios/swift/decoders/swiftContents.ts) (`contentOf()`), [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts)
+- [`swiftValueTypes.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValueTypes.ts) (`metadataOfType()`, `storedFieldsOf()`), [`swiftMetadata.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMetadata.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValues.ts)
 
 ### Values and Bridging
 
-`Swift.Interceptor` materializes arguments and return values as JS primitives, `Int64`/`UInt64`, plain field/enum/tuple snapshots, or borrowed `SwiftObject` facades (`SwiftClassObject` for class instances, `SwiftValueObject` for non-POD value types and `inout` storage). For `Data`, arrays and `Optional`s of plain values, [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) reads the memory of the value itself, also if the value comes from the bridge: it's faster than calling Swift functions for each value, and an array stops at `maxItems`, while `$container()` reads all elements first. `decodeSwiftValue()` turns the values into bounded NDJSON values:
+`Swift.Interceptor` materializes arguments and return values as JS primitives, `Int64`/`UInt64`, plain field/enum/tuple snapshots, or borrowed `SwiftObject` facades (`SwiftClassObject` for class instances, `SwiftValueObject` for non-POD value types and `inout` storage). For `Data`, arrays and `Optional`s of plain values, [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) reads the memory of the value itself, also if the value comes from the bridge: it's faster than calling Swift functions for each value, and an array stops at `maxItems`, while `$container()` reads all elements first. These values are shown as:
 
-| Value                                            | Output                                                                                                                                                                     |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Int`, `Int64`, `UInt`, `UInt64`, `Int128`       | a decimal string (`Int64`/`UInt64`/`bigint` `.toString()`)                                                                                                                 |
-| Narrow integers, `Float`, `Double`, `CGFloat`    | a number (`CGFloat`'s `native` field unwrapped)                                                                                                                            |
-| `Bool`                                           | `true` or `false`                                                                                                                                                          |
-| `String`, `Character`                            | the string, up to `maxLength` UTF-8 bytes                                                                                                                                  |
-| `Foundation.Date`                                | ISO 8601 from `_time` + `978307200` seconds                                                                                                                                |
-| `Foundation.Data`                                | printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes, read from its storage (`SwiftData`)                                                                   |
-| `Array`, `ContiguousArray`                       | elements read from the array's storage, up to `maxItems` and `maxDepth` (`SwiftArray`); Cocoa-backed storage decoded via the Objective-C decoders                          |
-| `Set`, `Dictionary`                              | elements or `{key: value}` entries from `value.$container()`, up to `maxItems` and `maxDepth`; Cocoa-backed storage decoded via the Objective-C decoders                   |
-| Bridged Apple structs (`URL`, `URLRequest`, ...) | the Objective-C object returned by `value.$call("_bridgeToObjectiveC")` (checked via `instanceMethods()` so non-bridged structs aren't boxed into `_SwiftValue`), released |
-| Structs, tuples, enums, `Optional`s              | structs as field objects, labeled tuples as objects and unlabeled tuples as arrays, enums as case name or `{case: payload}`, `Optional`s as `null` or the unwrapped value  |
-| Existentials (`any P`) and generic values (`T`)  | projected by `frida-swift-bridge` to the dynamic value or class reference                                                                                                  |
-| Objective-C classes and typed constants (`__C.`) | Objective-C objects [by their class](./objc.md#objects), C integers/floats by their underlying C type (`importedCTypes.generated.ts`)                                      |
-| Swift class instances, closures                  | the instance or code address as `0x...` (`null` for `nil`)                                                                                                                 |
+| Value                                                  | Output                                                                                                                                                                                                                        |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Int`, `Int64`, `UInt`, `UInt64`, `Int128`             | a decimal string (`Int64`/`UInt64`/`bigint` `.toString()`)                                                                                                                                                                    |
+| Narrow integers, `Float`, `Double`, `CGFloat`          | a number (`CGFloat`'s `native` field unwrapped)                                                                                                                                                                               |
+| `Bool`                                                 | `true` or `false`                                                                                                                                                                                                             |
+| `String`, `Character`                                  | the string, up to `maxLength` UTF-8 bytes                                                                                                                                                                                     |
+| `Foundation.Date`                                      | ISO 8601 from `_time` + `978307200` seconds                                                                                                                                                                                   |
+| `Foundation.Data`                                      | printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes, read from its storage (`SwiftData`)                                                                                                                      |
+| `Array`, `ContiguousArray`                             | elements read from the array's storage, up to `maxItems` and `maxDepth` (`SwiftArray`); Cocoa-backed storage decoded via the Objective-C decoders                                                                             |
+| `Set`, `Dictionary`                                    | elements or `{key: value}` entries, up to `maxItems` and `maxDepth`; Cocoa-backed storage decoded via the Objective-C decoders                                                                                                |
+| Bridged Apple types (`URL`, `UUID`, `URLRequest`, ...) | the text of the Objective-C object that they bridge to (`withBridgedObject()`), which is released afterwards. A type of the app isn't bridged, as this would run its code                                                     |
+| Structs, tuples, enums, `Optional`s                    | structs as field objects, each field read at its own address by its own type, labeled tuples as objects and unlabeled tuples as arrays, enums as case name or `{case: payload}`, `Optional`s as `null` or the unwrapped value |
+| Existentials (`any P`) and generic values (`T`)        | the value by its type at runtime, also inside another value (`AnyValue`)                                                                                                                                                      |
+| Objective-C classes and typed constants (`__C.`)       | Objective-C objects [by their class](./objc.md#objects), C integers/floats by their underlying C type (`importedCTypes.generated.ts`)                                                                                         |
+| Swift class instances, closures                        | the instance or code address as `0x...` (`null` for `nil`)                                                                                                                                                                    |
 
 **Sources:**
 
-- [`swiftValueDecoder.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValueDecoder.ts) (`decodeSwiftValue()`, `typeDecoders` for types whose fields don't show their value: `Date`, `CGFloat`, `Character`)
-- [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) (`plainReaderOf()`, `SwiftData`, `SwiftArray`)
-- [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts) (`bridgedObject()`, `bridgedSnapshotFields()`)
-- [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)
+- [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) (`valueAt()`, `AnyValue`, `SwiftData`, `SwiftArray`)
+- [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts) (`withBridgedObject()`)
+- [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/native/decoders/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)
 
 ## Capture
 
@@ -226,7 +224,7 @@ A Swift hook captures native frames only, with `nativeStackTrace: true`; `javaSt
 **Sources:**
 
 - [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts)
 
 ## Caching
 

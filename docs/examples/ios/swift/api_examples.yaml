@@ -162,7 +162,7 @@ hookCollections:
 #   TimeZone init(identifier:): argsIn [{type: Swift.String, name: identifier, value: "Europe/Zurich"}],
 #                              returnValue {type: Swift.Optional<Foundation.TimeZone>, value: the NSTimeZone's description, "Europe/Zurich ..."}
 #   UUID init(uuidString:):    argsIn [{type: Swift.String, name: uuidString, value: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"}],
-#                              returnValue {type: Swift.Optional<Foundation.UUID>, value: {uuid: [230, 33, 225, 248, ...]}}
+#                              returnValue {type: Swift.Optional<Foundation.UUID>, value: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"}
 #   MD5 init(), finalize():    one event each, returnValue {type: CryptoKit.Insecure.MD5, value: {...}} and
 #                              {type: CryptoKit.Insecure.MD5Digest, value: {...}}, objects of their private fields
 #   SymmetricKey init(size:):  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: "256"}}],

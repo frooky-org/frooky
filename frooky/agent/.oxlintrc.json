@@ -36,17 +36,10 @@
   },
   "overrides": [
     {
-      "files": ["**/*.test.ts", "**/*[tT]estSupport.ts"],
+      "files": ["**/*.test.ts"],
       "rules": {
         // `it.skip` and mocks are passed on as values.
         "typescript/unbound-method": "off"
-      }
-    },
-    {
-      // The resolver creates the decoders, and a decoder of nested values asks the resolver for theirs.
-      "files": ["src/android/java/decoders/**"],
-      "rules": {
-        "import/no-cycle": "off"
       }
     },
     {
@@ -63,7 +56,7 @@
       }
     },
     {
-      "files": ["src/shared/**", "src/gum/**", "src/native/**", "src/FrookyAgent.ts"],
+      "files": ["src/shared/**", "src/FrookyAgent.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -72,6 +65,22 @@
               {
                 "group": ["**/android/**", "**/ios/**"],
                 "message": "Shared code is part of both agents: it imports nothing from src/android or src/ios."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/decoders/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/android/**", "**/ios/**", "**/native/**"],
+                "message": "The shared decoders know no language: ask the ValueReader of the language, or add an entry to its registry."
               }
             ]
           }

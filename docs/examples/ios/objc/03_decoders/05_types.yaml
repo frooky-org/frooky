@@ -1,0 +1,48 @@
+metadata:
+  name: "Decoders (iOS, Objective-C): Decode All Values of a Class"
+  description: |
+    `types` decodes every object of a class in the same way: as a parameter, as a return value and in a collection. The
+    `decoder` of a parameter wins over it.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/05_types.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/05_types.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoder-resolution.md
+
+types:
+  # Docs: https://developer.apple.com/documentation/foundation/nsdata
+  NSData: { decoder: hex }
+  # Docs: https://developer.apple.com/documentation/foundation/nsstring
+  NSString: { maxLength: 3 }
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      # the return value is declared as `id`, and is an NSData too
+      - method: "-receiveData:"
+        params:
+          - ["NSData *", data]
+      # the elements of the list
+      - method: "-receiveArray:"
+        params:
+          - ["NSArray *", items]
+      # the values of the dictionary, but not its keys
+      - method: "-receiveDictionary:"
+        params:
+          - ["NSDictionary *", info]
+      # the setting of the parameter wins
+      - method: "-receiveString:"
+        params:
+          - ["NSString *", text, { maxLength: 100 }]
+
+# Expected events:
+#   -receiveData:       argsIn [{type: "NSData *", name: data, value: "0x66726f6f6b79"}],
+#                       returnValue {type: id, value: {type: NSData, value: "0x66726f6f6b79"}}
+#   -receiveArray:      value [{type: NSString, value: "alp..."}, {type: NSString, value: "bet..."}, {type: NSString, value: "gam..."}]
+#   -receiveDictionary: value {user: {type: NSString, value: "adm..."}, roles: {type: NSArray, value: [{type: NSString, value: "rea..."}, ...]},
+#                       limits: {type: NSDictionary, value: {max: {type: NSNumber, value: 3}}}}
+#   -receiveString:     argsIn [{type: "NSString *", name: text, value: "Welcome OWASP MASCon"}],
+#                       returnValue {type: id, value: {type: NSString, value: "Wel..."}}

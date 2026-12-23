@@ -3,12 +3,20 @@ import type { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { isWaiting } from "../../shared/hook/hookManager";
 import type { PlatformStackTrace } from "../../shared/platformStackTrace";
-import { untilHooked } from "../../shared/testSupport";
 import type { ObjcHookEvent } from "./hook/objcHookEvent";
 import type { ObjcHookMechanism } from "./hook/objcHookManager";
 import { ObjcHookManager } from "./hook/objcHookManager";
 import { swizzleCallTypes } from "./hook/objcSwizzle";
 import { parseObjcMethodEncoding } from "./objcTypeEncoding";
+import { sleepMilliseconds } from "../../shared/utils";
+
+// A new hook only takes effect once no thread runs a JavaScript callback, so call until it fires.
+async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
+  while (!fired()) {
+    call();
+    await sleepMilliseconds(5);
+  }
+}
 
 type Types = NativeFunctionArgumentType[];
 type Case = {

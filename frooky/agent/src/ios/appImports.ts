@@ -1,4 +1,4 @@
-import type { NativeHook } from "../native/hook/nativeHook";
+import type { NativeHook } from "../shared/native/hook/nativeHook";
 import type { Hook } from "../shared/hook/hook";
 import { isInApp } from "./appBundle";
 import type { ObjcHook } from "./objc/hook/objcHook";

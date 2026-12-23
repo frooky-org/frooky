@@ -1,9 +1,33 @@
-import { asSwiftObject } from "frida-swift-bridge/abi";
+import type { Metadata } from "frida-swift-bridge/abi";
+import { asSwiftObject, metadataFor, metadataOf } from "frida-swift-bridge/abi";
 import { instanceFromJSNoJit } from "./decoders/swiftBridging";
-import { optionalMetadata, swiftMetadata } from "./decoders/swiftDecoderTestSupport";
-import { itWithCModule, untilHooked } from "../../shared/testSupport";
-import { attachWithoutDroppedCalls, decodeImportedCMemory, unwrapInterceptorValue, unwrapSwiftCharacter } from "./swiftBridgeWorkarounds";
+import { attachToPlainFunction, attachWithoutDroppedCalls, unwrapInterceptorValue, unwrapSwiftCharacter } from "./swiftBridgeWorkarounds";
+import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
+import { AnyValue } from "./decoders/swiftMemoryReaders";
 import { seedFrozenSdkTypes } from "./swiftRuntimeTypes";
+import Swift from "frida-swift-bridge";
+import { cModuleUnavailableReason } from "../../shared/gum/cModule";
+import { sleepMilliseconds } from "../../shared/utils";
+
+function swiftMetadata(typeName: string): Metadata {
+  const type = Swift.type(typeName);
+  if (type === null) throw new Error(`no Swift type ${typeName}`);
+  return metadataOf(type);
+}
+
+const optionalMetadata = (wrapped: string | Metadata): Metadata =>
+  metadataFor("Swift.Optional", [typeof wrapped === "string" ? swiftMetadata(wrapped) : wrapped])!;
+
+const canCompileCModule = cModuleUnavailableReason() === undefined;
+const itWithCModule = canCompileCModule ? it : it.skip;
+
+// A new hook only takes effect once no thread runs a JavaScript callback, so call until it fires.
+async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
+  while (!fired()) {
+    call();
+    await sleepMilliseconds(5);
+  }
+}
 
 describe("swiftBridgeWorkarounds", () => {
   describe("unwrapInterceptorValue()", () => {
@@ -26,12 +50,25 @@ describe("swiftBridgeWorkarounds", () => {
     });
   });
 
-  describe("decodeImportedCMemory()", () => {
-    it("reads a value as the C type of its imported C type", () => {
-      const i32 = Memory.alloc(4).writeS32(-25300);
-      const u64 = Memory.alloc(8).writeU64(uint64("18446744073709551615"));
-      expect(decodeImportedCMemory("int32", i32)).toBe(-25300);
-      expect(decodeImportedCMemory("uint64", u64)).toEqual(uint64("18446744073709551615"));
+  describe("attachToPlainFunction()", () => {
+    // An iPhone without a jailbreak calls no listener of a function of iOS.
+    itWithCModule("reads an Any and an Optional of it from the address in the register", () => {
+      if (Process.arch !== "arm64") return;
+      const target = Module.getGlobalExportByName("labs");
+      const any = Memory.alloc(32);
+      any.writeS64(-7).add(24).writePointer(swiftMetadata("Swift.Int").handle);
+      for (const type of ["Any", "Swift.Optional<Any>"]) {
+        const signature = { argTypeNames: [type], retTypeName: "()", isAsync: false, throws: false } as unknown as SwiftMethodSignature;
+        const seen: unknown[] = [];
+        const listener = attachToPlainFunction(target, signature, { onEnter: ([value]) => void seen.push(value) });
+        try {
+          Interceptor.flush();
+          new NativeFunction(target, "pointer", ["pointer"])(any);
+        } finally {
+          listener?.detach();
+        }
+        expect([type, ...seen]).toEqual([type, new AnyValue("Swift.Int", int64(-7))]);
+      }
     });
   });
 

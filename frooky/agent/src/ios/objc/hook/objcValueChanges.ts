@@ -1,4 +1,4 @@
-import type { NativeArgSlot } from "../../../gum/nativeFloatArgs";
+import type { NativeArgSlot } from "../../../shared/gum/nativeFloatArgs";
 import { describeSetError, SetNotSupported, warnValueNotSet } from "../../../shared/hook/setValue";
 import { logger } from "../../../shared/logger";
 import type { ArgPlace } from "../objcStructs";

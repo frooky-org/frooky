@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (Android): Custom Decoders"
   description: |
-    `decoder` replaces the decoder chosen by type, e.g. to show bytes as text, an int as the name of a
-    constant, or a bitmask as the names of its flags.
+    `decoder` replaces what frooky shows by default, e.g. to show bytes as text or by a checksum, an int as the name of
+    a constant, or a bitmask as the names of its flags.
   version: 1
   author: frooky dev
   platform: Android
@@ -19,11 +19,6 @@ hookCollections:
         params:
           - ["byte[]", text, { decoder: string }]
 
-      # `string` on a char[]: text, e.g. a password, instead of a list of characters
-      - method: receivePassword
-        params:
-          - ["char[]", password, { decoder: string }]
-
       # `hex`: a byte[] always as one hex string
       - method: receiveByteArray
         params:
@@ -39,10 +34,10 @@ hookCollections:
         params:
           - [java.lang.String, encoded, { decoder: base64 }]
 
-      # `getters`: the values of the get*() and is*() methods, e.g. of an app class without a decoder
-      - method: receiveProfile
+      # `sha256`: not the bytes, but a checksum of all of them, which frooky calculates, to find a known key or file
+      - method: receiveTextBytes
         params:
-          - [org.owasp.mastestapp.UserProfile, profile, { decoder: getters }]
+          - ["byte[]", hashed, { decoder: sha256 }]
 
       # `hashCode`: the class, and the `hashCode` of the events about the same object (06_hash_code.yaml)
       - method: receiveBigInteger
@@ -58,6 +53,13 @@ hookCollections:
       - method: receiveMode
         params:
           - [int, opmode, { decoder: { constant: { ENCRYPT: 1, DECRYPT: 2 } } }]
+
+  # `certificate`: the X.509 certificate in a byte[]
+  # Docs: https://developer.android.com/reference/android/content/pm/Signature#toByteArray()
+  - javaClass: android.content.pm.Signature
+    hooks:
+      - method: toByteArray
+        returns: { decoder: certificate }
 
   # `bitmask` with `class` and `fields`: the KeyProperties.PURPOSE_* flags, declared on another class
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#Builder(java.lang.String,%20int)
@@ -94,14 +96,13 @@ hookCollections:
           - [int, flags, { decoder: { bitmask: { fields: "URI_*" } } }]
 
 # Expected values (argsIn):
-#   receiveTextBytes:  "Hello frooky"
-#   receivePassword:   "s3cr3t"
+#   receiveTextBytes:  text "Hello frooky", and hashed "8d038d384e5cd7101da9bba52fa14464634bbe28f52f2b018ea03d074014f49a" (a second event)
 #   receiveByteArray:  "0x010203"
 #   receiveInt:        "0x7fffffff"
 #   receiveBase64:     "Hello frooky", and "0x000102030405060708090a0b0c0d0e0f" (a second event)
-#   receiveProfile:    [{name: age, value: 42}, {name: name, value: "alice"}, {name: admin, value: true}] (in the order of reflection)
 #   receiveBigInteger: "java.math.BigInteger", with hashCode "7791802" (another one in every run)
 #   receiveMode:       mode "MODE_DECRYPT", and opmode "DECRYPT" (a second event)
+#   toByteArray:       returnValue {subject: "C=US, O=Android, CN=Android Debug", issuer: (the same), serialNumber: "0x01", notBefore: ..., notAfter: ..., ...}
 #   Builder.$init:     keystoreAlias "TestKeyPair", purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"]
 #   Cipher.init:       opmode "ENCRYPT_MODE"
 #   setFlags:          ["FLAG_ACTIVITY_CLEAR_TASK", "FLAG_ACTIVITY_NEW_TASK", "FLAG_GRANT_PERSISTABLE_URI_PERMISSION", ...]

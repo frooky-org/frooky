@@ -7,7 +7,8 @@ import { isJavaHookCollection } from "../inputParsing/inputJavaHookCollection";
 import { isNativeHookCollection } from "../inputParsing/inputNativeHookCollection";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
 import type { InputSettings } from "../inputParsing/inputSettings";
-import type { InputTypeDefinitions } from "../inputParsing/inputStructTypes";
+import type { HookFileTypes } from "../inputParsing/inputTypes";
+import { readTypes } from "../inputParsing/inputTypes";
 import { mergeSettings } from "../inputParsing/inputSettings";
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
@@ -43,7 +44,7 @@ export type HookKindDefinition<
 > = HookKindMeta<TDeclaration> & {
   isCollection: (collection: object) => collection is TCollection;
   supportedSettings: SupportedHookSettings;
-  normalizeCollection: (collection: TCollection, settings: FrookySettings, types: Readonly<InputTypeDefinitions>) => TDeclaration[];
+  normalizeCollection: (collection: TCollection, settings: FrookySettings, types: HookFileTypes) => TDeclaration[];
   finalizeHook?: (declaration: TDeclaration) => TDeclaration;
   createManager: (agent: AgentContext) => TManager;
 };
@@ -142,9 +143,10 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
   configLabel: string = "config",
 ): TDeclaration[] {
   const rawHooks: TDeclaration[] = [];
+  const types = readTypes(config.types);
   for (const collection of config.hookCollections) {
     if (!hookKind.isCollection(collection)) continue;
-    rawHooks.push(...hookKind.normalizeCollection(collection, mergeSettings(settings, collection.settings), config.types ?? {}));
+    rawHooks.push(...hookKind.normalizeCollection(collection, mergeSettings(settings, collection.settings), types));
   }
   const hooks = resetUnsupportedSettings(rawHooks, hookKind.supportedSettings);
   const { name, kind } = hookKind;

@@ -1,12 +1,23 @@
 import { DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import type { HookSettings } from "../shared/frookySettings";
 import type { HookStackTrace } from "../shared/platformStackTrace";
-import { canCompileCModule, itWithCModule, untilHooked } from "../shared/testSupport";
 import { IosStackTrace } from "./iosStackTrace";
+import { cModuleUnavailableReason } from "../shared/gum/cModule";
+import { sleepMilliseconds } from "../shared/utils";
+
+const canCompileCModule = cModuleUnavailableReason() === undefined;
+const itWithCModule = canCompileCModule ? it : it.skip;
+
+// A new hook only takes effect once no thread runs a JavaScript callback, so call until it fires.
+async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
+  while (!fired()) {
+    call();
+    await sleepMilliseconds(5);
+  }
+}
 
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
 const cm = canCompileCModule ? new CModule("int identity (int n) { return n; }") : null!;
-
 const tracing: HookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 3 };
 
 // the stack traces IosStackTrace builds in one hook on identity(), called from this agent: in a safe call, and as if it

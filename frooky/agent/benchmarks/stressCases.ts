@@ -351,7 +351,6 @@ export function libcStressCases(): StressCase[] {
               "open",
               "openat",
               "close",
-              "mmap",
               "mprotect",
               "read",
               {
@@ -376,7 +375,7 @@ export function libcStressCases(): StressCase[] {
       ownEvent: new RegExp(`"symbol":"open".*${MARKER}`),
       config: {
         settings: { nativeStackTrace: true, maxStackFrames: 32, maxLength: 256 },
-        hookCollections: [{ module: "libc.so", hooks: ["open", "openat", "close", "read", "mmap"] }],
+        hookCollections: [{ module: "libc.so", hooks: ["open", "openat", "close", "read"] }],
       },
     },
     {

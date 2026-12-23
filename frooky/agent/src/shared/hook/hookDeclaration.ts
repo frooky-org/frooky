@@ -1,5 +1,7 @@
 import type { Direction, Param, RetType } from "../decoders/decodable";
+import type { SettingsByType } from "../decoders/decoderTypes";
 import type { DecoderSettings, HookSettings, BaseDecoderSettings } from "../frookySettings";
+import type { HookFileTypes } from "../inputParsing/inputTypes";
 
 export interface JavaHookDeclaration {
   javaClass: string;
@@ -10,12 +12,15 @@ export interface JavaHookDeclaration {
   returns?: DecoderSettings;
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;
+  settingsByType?: SettingsByType;
 }
 
 interface NativeHookDeclarationBase {
   module: string;
   params?: Param[];
   returns?: RetType;
+  // For the values that the hook doesn't declare, as frooky knows the function.
+  types?: HookFileTypes;
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;
 }
@@ -38,6 +43,7 @@ export interface ObjcHookDeclaration {
   method: string;
   params?: Param[];
   returns?: DecoderSettings;
+  types?: HookFileTypes;
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;
 }
@@ -61,4 +67,5 @@ export interface SwiftHookDeclaration {
   returns?: DecoderSettings;
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;
+  settingsByType?: SettingsByType;
 }

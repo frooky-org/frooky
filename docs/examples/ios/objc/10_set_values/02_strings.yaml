@@ -25,5 +25,5 @@ hookCollections:
 
 # Expected events:
 #   -receiveString: argsIn [{name: value, originalValue: "Welcome OWASP MASCon", value: "patched"}],
-#                   returnValue {type: NSString, value: "patched"}
+#                   returnValue {type: id, value: {type: NSString, value: "patched"}}
 #   -receiveBase64: argsIn [{name: text, originalValue: "frooky", value: "frooky set"}], both decoded from base64

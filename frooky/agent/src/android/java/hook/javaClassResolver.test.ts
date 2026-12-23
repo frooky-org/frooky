@@ -5,12 +5,20 @@ import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import type { Resolution } from "../../../shared/hook/hookManager";
 import { isWaiting } from "../../../shared/hook/hookManager";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { HANG_TIMEOUT_MS } from "../../../shared/testSupport";
-import { sleepMilliseconds } from "../../../shared/utils";
-import { registerTestClass } from "../decoders/registerTestClass";
-import type { JavaHook } from "./javaHook";
-import { createTestHookManager } from "./testHookManager";
+import { JavaHookManager } from "./javaHookManager";
 
+// Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
+function registerTestClass(spec: Java.ClassSpec): Java.Wrapper {
+  const { loader } = Java.classFactory;
+  Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+  const testClass = Java.registerClass(spec);
+  (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+  return testClass;
+}
+
+// prepareDetach() waits this long at least. In a test, hardly any thread of the app calls what it hooks.
+const IDLE_MS = 100;
+const createTestHookManager = (stackTrace: PlatformStackTrace, agent: AgentContext) => new JavaHookManager(stackTrace, agent, IDLE_MS);
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 const frookyAgent = {} as AgentContext;
 
@@ -18,11 +26,9 @@ function javaHook(javaClass: string, method: string, classLoader?: string): Java
   return { javaClass, method, classLoader, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
 }
 
-// the result of `resolution`, or "timeout" if it hangs
-async function eventuallyWithin<T>(resolution: Resolution<T>, timeoutMs = HANG_TIMEOUT_MS): Promise<T | "timeout"> {
+async function eventually<T>(resolution: Resolution<T>): Promise<T> {
   const result = await resolution;
-  const promise = isWaiting(result) ? result.waiting : Promise.resolve(result);
-  return Promise.race([promise, sleepMilliseconds(timeoutMs).then(() => "timeout" as const)]);
+  return isWaiting(result) ? result.waiting : result;
 }
 
 function runOnJavaThread(name: string, body: () => void): { thread: Java.Wrapper; error: () => unknown } {
@@ -60,7 +66,7 @@ describe("JavaClassResolver", () => {
 
     const resolvedName = async (javaClass: string, method: string) => {
       const [resolution] = await manager.resolveHooks([javaHook(javaClass, method)]);
-      return String(((await eventuallyWithin(resolution)) as JavaHook[])[0].method.holder.$className);
+      return String((await eventually(resolution))![0].method.holder.$className);
     };
     try {
       expect(await resolvedName("android.security.keystore.KeyGenParameterSpec.Builder", "build")).toBe(
@@ -102,9 +108,8 @@ describe("JavaClassResolver", () => {
       expect(isWaiting(await resolution)).toBe(true);
       Loader.$new().loadClass(targetName);
 
-      const resolved = await eventuallyWithin(resolution);
-      expect(resolved).not.toBe("timeout");
-      expect((resolved as JavaHook[])[0].method.holder.$className).toBe(targetName);
+      const resolved = await eventually(resolution);
+      expect(resolved![0].method.holder.$className).toBe(targetName);
     } finally {
       await manager.prepareDetach();
     }
@@ -184,9 +189,8 @@ describe("JavaClassResolver", () => {
       expect(worker.error()).toBeUndefined();
       expect(slowCalls).toBeGreaterThan(0);
 
-      const resolved = await eventuallyWithin(targetResolution);
-      expect(resolved).not.toBe("timeout");
-      expect((resolved as JavaHook[])[0].method.holder.$className).toBe(targetName);
+      const resolved = await eventually(targetResolution);
+      expect(resolved![0].method.holder.$className).toBe(targetName);
     } finally {
       workerDone.countDown();
       await manager.prepareDetach();
@@ -264,9 +268,8 @@ describe("JavaClassResolver", () => {
       expect(worker.error()).toBeUndefined();
       expect(slowCalls).toBeGreaterThan(0);
 
-      const resolved = await eventuallyWithin(targetResolution);
-      expect(resolved).not.toBe("timeout");
-      expect((resolved as JavaHook[])[0].method.holder.$className).toBe(missingName);
+      const resolved = await eventually(targetResolution);
+      expect(resolved![0].method.holder.$className).toBe(missingName);
     } finally {
       workerDone.countDown();
       await manager.prepareDetach();

@@ -16,7 +16,7 @@ setTimeout(() => {
 ON_DEVICE = bool(os.environ.get("IOS_FRIDA_DEVICE") or os.environ.get("IOS_FRIDA_HOST")) and not os.environ.get("IOS_IS_SIMULATOR")
 
 
-@pytest.mark.skipif(ON_DEVICE, reason="the app's device build doesn't import exit(); src/ios/iosSelfTermination.test.ts tests a device")
+@pytest.mark.skipif(ON_DEVICE, reason="the app's device build doesn't import exit(); src/ios/platform.test.ts tests a device")
 @pytest.mark.parametrize("platform", ["ios"], indirect=True)
 class TestSelfTermination:
     def test_an_app_that_ends_itself_is_reported_with_its_call(self, app_session, frooky_device_args, frooky_attach_args, tmp_path):

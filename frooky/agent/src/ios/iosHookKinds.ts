@@ -1,23 +1,10 @@
-import { nativeHookKind } from "../native/nativeHookKind";
 import type { HookKindDefinition } from "../shared/hook/hookKind";
-import { KNOWN_FUNCTIONS } from "./iosKnownFunctions.generated";
-import { KNOWN_STRUCTS } from "./iosKnownStructs.generated";
-import { IosNativeDecoderResolver, isIosPointerType } from "./iosNativeDecoderResolver";
+import { nativeHookKind } from "../shared/native/nativeHookKind";
 import { IosStackTrace } from "./iosStackTrace";
+import { IOS_NATIVE_REGISTRY } from "./native/decoders/iosNativeRegistry";
 import { objcHookKind } from "./objc/objcHookKind";
-import { enumCType } from "./objc/objcTypes";
 import { swiftHookKind } from "./swift/swiftHookKind";
 
 export function iosHookKinds(): HookKindDefinition[] {
-  return [
-    objcHookKind(),
-    swiftHookKind(),
-    nativeHookKind(IosStackTrace, "ios", {
-      knownFunctions: KNOWN_FUNCTIONS,
-      knownStructs: KNOWN_STRUCTS[Process.arch],
-      decoderResolver: IosNativeDecoderResolver,
-      isPlatformType: isIosPointerType,
-      platformCType: enumCType,
-    }),
-  ];
+  return [objcHookKind(), swiftHookKind(), nativeHookKind(IosStackTrace, "ios", IOS_NATIVE_REGISTRY)];
 }

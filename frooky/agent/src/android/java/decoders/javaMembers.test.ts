@@ -1,0 +1,189 @@
+import Java from "frida-java-bridge";
+import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
+import type { DecoderSettings } from "../../../shared/frookySettings";
+import { JavaDecoderResolver } from "./javaDecoderResolver";
+import { javaFields, javaGetters } from "./javaMembers";
+
+function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {
+  const decoder = JavaDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } });
+  return decoder.decode(value as Java.Wrapper).value;
+}
+
+const javaBytes = (...bytes: number[]) => Java.array("byte", bytes) as unknown as Java.Wrapper;
+const typed = (type: string, value: unknown) => ({ type, value });
+
+// Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
+function registerTestClass(spec: Java.ClassSpec): Java.Wrapper {
+  const { loader } = Java.classFactory;
+  Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+  const testClass = Java.registerClass(spec);
+  (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+  return testClass;
+}
+
+// In a method of the app, for which Android hides the private fields of its classes from reflection.
+function inAppMethod<T>(run: () => T): T {
+  let result: T | undefined;
+  const implementation = () => void (result = run());
+  const Caller = registerTestClass({
+    name: `frooky.test.Caller${Date.now()}`,
+    methods: { run: { returnType: "void", argumentTypes: [], implementation } },
+  });
+  Caller.$new().run();
+  return result!;
+}
+
+const labelsOf = (className: string) => new Map(javaGetters(className).map(({ name, label }) => [name, label]));
+const wildcardNames = (className: string) =>
+  javaGetters(className)
+    .filter(({ onlyByFullName }) => !onlyByFullName)
+    .map(({ name }) => name);
+
+describe("the fields of a Java object", () => {
+  it("are also those of its superclasses and the private ones, also in a method of the app", () => {
+    const names = inAppMethod(() => javaFields("android.content.pm.LabeledIntent").map(({ name }) => name));
+
+    // LabeledIntent extends Intent.
+    for (const name of ["mSourcePackage", "mAction", "mExtras"]) expect(names).toContain(name);
+    expect(names).not.toContain("FLAG_ACTIVITY_NEW_TASK");
+  });
+
+  it("have the types that the class declares", () => {
+    const types = new Map(javaFields("android.content.Intent").map(({ name, type }) => [name, type]));
+
+    expect(types.get("mFlags")).toBe("int");
+    expect(types.get("mAction")).toBe("java.lang.String");
+  });
+});
+
+describe("the getters of a Java object", () => {
+  it("are named without get and is, and keep IV and has", () => {
+    expect(labelsOf("javax.crypto.spec.IvParameterSpec").get("getIV")).toBe("IV");
+    const location = labelsOf("android.location.Location");
+    expect(location.get("getLatitude")).toBe("latitude");
+    expect(location.get("isFromMockProvider")).toBe("fromMockProvider");
+    expect(location.get("hasAltitude")).toBe("hasAltitude");
+  });
+
+  it("have no parameters and return a value", () => {
+    const names = javaGetters("java.net.URI").map(({ name }) => name);
+
+    expect(names).toContain("getHost");
+    expect(names).not.toContain("resolve");
+    expect(javaGetters("java.nio.ByteBuffer").filter(({ name }) => name === "position")).toHaveLength(1);
+  });
+
+  it("are only selected by a wildcard if they return what the object holds", () => {
+    expect(wildcardNames("java.nio.ByteBuffer").filter((name) => /^get(Char|Short|Int|Long|Float|Double)?$/.test(name))).toEqual([]);
+    expect(wildcardNames("java.nio.ByteBuffer")).toContain("isDirect");
+    expect(wildcardNames("java.util.concurrent.atomic.AtomicInteger").filter((name) => name.startsWith("getAnd"))).toEqual([]);
+    expect(wildcardNames("java.io.File").filter((name) => /delete|mkdir|createNew|list|length/.test(name))).toEqual([]);
+    expect(wildcardNames("java.util.Scanner").filter((name) => name.startsWith("hasNext"))).toEqual([]);
+    expect(wildcardNames("java.util.ArrayList")).not.toContain("getClass");
+  });
+
+  it("run code of the object and leave its state as it was", () => {
+    const file = Java.use("java.io.File").createTempFile("frooky", ".tmp");
+    const buffer = Java.use("java.nio.ByteBuffer").allocate(16);
+
+    const decoded = valueOf("java.io.File", file, { decoder: { getters: ["*"] } });
+    valueOf("java.nio.ByteBuffer", buffer, { decoder: { getters: ["*"] } });
+
+    expect(decoded.name).toMatch(/^frooky.*\.tmp$/);
+    expect(file.exists()).toBe(true);
+    expect(Java.cast(buffer, Java.use("java.nio.Buffer")).position()).toBe(0);
+    file.delete();
+  });
+});
+
+describe("decoder: fields and getters", () => {
+  const uri = () => Java.use("java.net.URI").create("https://example.org/path?query");
+  const spec = () => Java.use("javax.crypto.spec.IvParameterSpec").$new(javaBytes(1, 2));
+
+  it("shows the named members in their order, with another name and settings of their own", () => {
+    const decoder = { fields: [["iv", "bytes", { byteFormat: "hex" }]], getters: [["getIV", { decoder: "sha256" }]] };
+
+    expect(JSON.stringify(valueOf("javax.crypto.spec.IvParameterSpec", spec(), { decoder }))).toBe(
+      '{"bytes":"0x0102","IV":"a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222"}',
+    );
+    expect(JSON.stringify(valueOf("java.net.URI", uri(), { decoder: { getters: ["getScheme", ["getHost", "server"]] } }))).toBe(
+      '{"scheme":"https","server":"example.org"}',
+    );
+  });
+
+  it("shows all fields, or all get*() and is*() methods, without names", () => {
+    expect(valueOf("java.net.URI", uri(), { decoder: "getters" })).toMatchObject({ host: "example.org", scheme: "https", absolute: true });
+    expect(valueOf("java.net.URI", uri(), { decoder: "fields" })).toMatchObject({ host: "example.org", scheme: "https" });
+  });
+
+  it("selects members with a wildcard, of which the first choice counts", () => {
+    const decoder = { getters: [["getHost", "server"], "getH*", "getPor*"] };
+
+    expect(valueOf("java.net.URI", uri(), { decoder })).toEqual({ server: "example.org", port: -1 });
+  });
+
+  it("reads a method that is no getter, or isn't public, if it is named", () => {
+    const cipher = Java.use("javax.crypto.Cipher").getInstance("AES/CBC/PKCS5Padding");
+    const key = Java.use("javax.crypto.spec.SecretKeySpec").$new(javaBytes(...new Array(16).fill(1)), "AES");
+    cipher.init.overload("int", "java.security.Key").call(cipher, 1, key);
+
+    const decoder = { fields: [["spi", { decoder: { getters: [["engineGetBlockSize", "blockSize"]] } }]] };
+
+    expect(valueOf("javax.crypto.Cipher", cipher, { decoder })).toEqual({ spi: { blockSize: 16 } });
+    expect(valueOf("java.lang.String", "x", { decoder: { getters: ["length"] } })).toBe("x");
+  });
+
+  it("shows null for a getter that throws, and for a field with the object itself", () => {
+    const builder = Java.use("android.security.keystore.KeyGenParameterSpec$Builder").$new("alias", 1);
+    const error = Java.use("java.lang.Exception").$new("failed");
+
+    // getDigests() throws if the spec has none.
+    expect(
+      valueOf("android.security.keystore.KeyGenParameterSpec", builder.build(), { decoder: { getters: ["getKeystoreAlias", "getDigests"] } }),
+    ).toEqual({ keystoreAlias: "alias", digests: null });
+    // The cause of an exception without one is the exception.
+    expect(valueOf("java.lang.Exception", error, { decoder: { fields: ["cause"] } })).toEqual({ cause: null });
+  });
+
+  it("applies to the elements of a list and the values of a map", () => {
+    const list = Java.use("java.util.ArrayList").$new();
+    list.add(uri());
+    const map = Java.use("java.util.HashMap").$new();
+    map.put("home", uri());
+    const decoder = { getters: ["getHost"] };
+
+    expect(valueOf("java.util.ArrayList", list, { decoder })).toEqual([typed("java.net.URI", { host: "example.org" })]);
+    expect(valueOf("java.util.Map", map, { decoder })).toEqual({ home: typed("java.net.URI", { host: "example.org" }) });
+  });
+
+  it("doesn't call the getters that only a subclass of a class known to frooky declares", () => {
+    let called = false;
+    const Subclass = registerTestClass({
+      name: "frooky.test.WebMessageSubclass",
+      superClass: Java.use("android.webkit.WebMessage"),
+      methods: {
+        $init: {
+          returnType: "void",
+          argumentTypes: ["java.lang.String"],
+          implementation: function (this: Java.Wrapper, data: string) {
+            this.$super.$init(data);
+          },
+        },
+        getExtra: {
+          returnType: "java.lang.String",
+          argumentTypes: [],
+          implementation: () => {
+            called = true;
+            return "extra";
+          },
+        },
+      },
+    });
+
+    const decoded = valueOf("android.webkit.WebMessage", Subclass.$new("hello")).value;
+
+    expect(decoded.data).toBe("hello");
+    expect("extra" in decoded).toBe(false);
+    expect(called).toBe(false);
+  });
+});

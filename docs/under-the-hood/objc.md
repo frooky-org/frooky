@@ -76,7 +76,7 @@ A lookup that found its class and has no pattern and no `includeSubclasses` stop
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`resolveHooks()`, `loadedClassesMatching()`)
 - [`objcClasses.ts`](../../frooky/agent/src/ios/objc/objcClasses.ts) (`loadedObjcClassNames()`, `objcClassNamesInModules()`)
 - [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`)
-- [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`onLoadSettled()`)
+- [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`onLoadSettled()`)
 - [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (`loadedSubclasses()`)
 
 ### Resolve the Method
@@ -191,7 +191,7 @@ A swizzle hooks the method of one class: a subclass that inherits the method run
 
 - [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`canSwizzleObjcMethod()`, `ObjcSwizzler`, `restoreAll()`)
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`addHook()`, `swizzleReason()`, `prepareDetach()`)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts) (`swizzledStackFrames()`)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (`swizzledStackFrames()`)
 
 ### Timing
 
@@ -236,8 +236,8 @@ If the CModule can't be compiled, as on an iPhone without a jailbreak, every met
 
 **Sources:**
 
-- [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts) (which listener a method gets)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts) (the CModule, `cpuContextAt()`)
+- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (which listener a method gets)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (the CModule, `cpuContextAt()`)
 
 ### Argument Filters
 
@@ -245,32 +245,29 @@ If the CModule can't be compiled, as on an iPhone without a jailbreak, every met
 
 ## Decoders
 
-`ObjcDecoderResolver` picks each decoder when the hook is installed, from the parameter's type: the one in the type encoding, e.g. `id`, `NSString *`, `q` or `B`, or the declared one. `objcValueKind()` sorts the type into one of these kinds:
+Objective-C hooks share [the way to a decoder](./README.md#decoders) with all other hooks. `ObjcDecoderResolver` gives the [native reader](./native.md#decoders) the types of the method (`ObjcTypes`), from its type encoding, e.g. `id`, `NSString *`, `q` or `B`, or from `params`:
 
-| Kind            | Types, e.g.                                                               | Decoder                                                                          | Output                                                                    |
-| --------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `c`             | `int`, `long long`, `BOOL`, `NSInteger`, `CGFloat`, `char *`, `SecKeyRef` | the native decoder of its C type, e.g. `bool` for `BOOL`, `long` for `NSInteger` | as for a [native hook](./native.md#decoders), with the declared type name |
-| `object`        | `id`, `instancetype`, `NSString *`, `id<NSCopying>`                       | `ObjcObjectDecoder`                                                              | the object by its runtime class, see [Objects](#objects)                  |
-| `objectPointer` | `NSError **`, `id *`                                                      | `ObjcObjectPointerDecoder`                                                       | the object it points to, e.g. an `out` error                              |
-| `selector`      | `SEL`                                                                     | `ObjcSelectorDecoder`                                                            | its name, e.g. `setObject:forKey:`                                        |
-| `class`         | `Class`                                                                   | `ObjcClassDecoder`                                                               | its name                                                                  |
-| `block`         | a block (`@?`)                                                            | `NativeFallbackDecoder`                                                          | its address                                                               |
-| `unsupported`   | a struct passed by value, e.g. `CGRect`                                   | `ObjcStructDecoder`                                                              | its fields, see [Structs](#structs)                                       |
-|                 | a union, bit field, vector or C++ class passed by value                   | `ObjcUnsupportedDecoder`                                                         | `[union Value not decoded]`                                               |
+| Type of the value                                                      | Read as                                                                       |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| C, e.g. `int`, `BOOL`, `NSInteger`, `CGFloat`, `char *` or `SecKeyRef` | In a [native hook](./native.md#decoders), with the declared name in the event |
+| An object, e.g. `id`, `NSString *` or `id<NSCopying>`                  | By its class at runtime, see [Objects](#objects)                              |
+| A pointer to an object, e.g. `NSError **`                              | The object that it points to                                                  |
+| `SEL` and `Class`                                                      | By name                                                                       |
+| A block (`@?`)                                                         | A pointer, i.e. its address                                                   |
+| A struct passed by value, e.g. `CGRect`                                | A struct with the layout of the type encoding, see [Structs](#structs)        |
+| A union, bit field, vector or C++ class passed by value                | Not at all: `ObjcUnsupportedDecoder` gives `[union Value not decoded]`        |
 
-A Foundation or CoreGraphics name of a C type is mapped to it first (`C_TYPE_ALIASES`), e.g. `BOOL` to `bool` (on arm64, `BOOL` is a C `bool`), `CGFloat` and `NSTimeInterval` to `double`, `unichar` to `uint16`. A type name frooky doesn't know, e.g. a typedef such as `SecKeyRef` or an enum such as `NSComparisonResult`, is decoded as its raw value by the native decoders. So `slice` and the native decoders, e.g. `decoder: fd`, work for C values as for native hooks.
-
-A `decoder:` of an object is one of `string` (`ObjcDescriptionDecoder`: an `NSData` as UTF-8 text, any other object as its `-description`), `hex` (`ObjcHexDecoder`: the bytes of an `NSData`, or the UTF-8 of a string or a `-description`) or `base64` (`ObjcBase64Decoder`); any other decoder on an object is an error when the hook is installed.
+What frooky knows about C comes from the [registry](./README.md#registries) of native hooks on iOS (`iosNativeRegistry.ts`): the names of Foundation and CoreGraphics, e.g. `BOOL` for `bool` (on arm64, `BOOL` is a C `bool`) and `CGFloat` for `double`, the enums of the SDK, structs and the objects of Core Foundation, e.g. `SecKeyRef`. A name that frooky doesn't know, e.g. an enum of the app, is decoded as its raw value.
 
 **Sources:**
 
 - [`objcDecoderResolver.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecoderResolver.ts)
-- [`objcTypes.ts`](../../frooky/agent/src/ios/objc/objcTypes.ts) (`objcValueKind()`, `C_TYPE_ALIASES`, `argSlotType()`)
+- [`objcTypes.ts`](../../frooky/agent/src/ios/objc/objcTypes.ts) (`ObjcTypes`, `objcValueKind()`, `argSlotType()`)
 - [`objcTypeEncoding.ts`](../../frooky/agent/src/ios/objc/objcTypeEncoding.ts) (type encodings to type names and struct layouts)
 
 ### Structs
 
-`layoutFromEncoding()` works out the size, the alignment and the offset of each field from the type encoding, e.g. `{_NSRange=QQ}`. `ObjcStructDecoder` reads the fields at these offsets and adds the names it knows (`FIELD_NAMES`), as the encoding of a method has none.
+`layoutFromEncoding()` works out the size, the alignment and the offset of each field from the type encoding, e.g. `{_NSRange=QQ}`. The fields are read at these offsets. Their names come from the structs of `iosNativeRegistry.ts`, as the encoding of a method has none.
 
 With the Interceptor, frooky reads the registers itself, so `planArgPlaces()` follows [Apple's arm64 calling convention](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms):
 
@@ -285,11 +282,11 @@ frooky can't work that out for a union, a bit field, a vector or a C++ class. So
 **Sources:**
 
 - [`objcStructs.ts`](../../frooky/agent/src/ios/objc/objcStructs.ts) (`planArgPlaces()`, `readStructArg()`, `readReturnedStruct()`)
-- [`objcStructDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcStructDecoder.ts) (`FIELD_NAMES`)
+- [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/iosNativeRegistry.ts) (the names of the fields)
 
 ### Objects
 
-The declared type of an object says little (`id`, or a class cluster's public class while the object has a private one), so `ObjcObjectDecoder` decodes each object by its runtime class, like a Java `ReferenceTypeDecoder`. It sends the messages for that, e.g. `length` and `UTF8String`, straight through `objc_msgSend()` (`objcMessages.ts`), as every new `ObjC.Object` looks its methods up again. `classInfo()` walks the object's class and its superclasses once per runtime class and finds the first Foundation class it knows; the object's type in the output is that public class, e.g. `NSString` for `__NSCFString`, `NSTaggedPointerString` or `NSPathStore2`:
+The declared type of an object says little (`id`, or a class cluster's public class while the object has a private one), so each object is decoded by its runtime class. frooky sends the messages for that, e.g. `length` and `UTF8String`, straight through `objc_msgSend()` (`objcMessages.ts`), as every new `ObjC.Object` looks its methods up again. `classInfo()` walks the object's class and its superclasses once per runtime class and finds the first Foundation class it knows; the object's type in the output is that public class, e.g. `NSString` for `__NSCFString`, `NSTaggedPointerString` or `NSPathStore2`:
 
 | Family                             | Output                                                                                       |
 | ---------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -306,9 +303,10 @@ A value declared as `id` or `instancetype` keeps its class in the output, e.g. `
 
 Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-description`, on the app's thread. They run without frooky's hooks (see [Capture an Event](./README.md#capture-an-event)). `-description` of the app's own classes is the app's code and can do anything. See [Decoders for Objective-C Hooks](../decoders-objc.md).
 
-**Source:**
+**Sources:**
 
-- [`objcObjectDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjectDecoder.ts) (`decodeObject()`, `classDecoders`: one function per class, which also decodes its subclasses)
+- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjects.ts) (the types of an object, and how it is read)
+- [`objcContents.ts`](../../frooky/agent/src/ios/objc/decoders/objcContents.ts) (`CONTENTS`: one entry per class above, which also applies to its subclasses), [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/objcRegistry.ts)
 - [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`classInfo()`)
 
 ## Capture
@@ -325,7 +323,7 @@ A method returning `void` without `out` parameters records its event on enter an
 **Sources:**
 
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`createCallbacks()`, `leave()`)
-- [`nativeFloatArgs.ts`](../../frooky/agent/src/gum/nativeFloatArgs.ts) (`planArgSlots()`, `collectArgs()`, `readFloatArgBits()`)
+- [`nativeFloatArgs.ts`](../../frooky/agent/src/shared/gum/nativeFloatArgs.ts) (`planArgSlots()`, `collectArgs()`, `readFloatArgBits()`)
 - [`objcHookEvent.ts`](../../frooky/agent/src/ios/objc/hook/objcHookEvent.ts)
 
 ## Stack Traces
@@ -338,8 +336,8 @@ An Objective-C hook captures native frames only, with `nativeStackTrace: true`; 
 **Sources:**
 
 - [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts) (`swizzledStackFrames()`)
-- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts), [`unsafeContext.ts`](../../frooky/agent/src/gum/unsafeContext.ts) (`detectUnsafeContext()`)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (`swizzledStackFrames()`)
+- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (`detectUnsafeContext()`)
 
 ## Caching
 

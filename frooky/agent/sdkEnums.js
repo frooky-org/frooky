@@ -27,20 +27,26 @@ function settingsOf(value) {
   return value.settings ?? ("type" in value ? {} : value);
 }
 
-function resolveDecoder(settings, type) {
+function resolveDecoder(settings, type, isOfIos = true) {
   const { decoder } = settings;
+  if (decoder?.fields || decoder?.getters) {
+    for (const member of [...(decoder.fields ?? []), ...(decoder.getters ?? [])]) resolveDecoder(settingsOf(member), "", isOfIos);
+    return;
+  }
   const isBare = DECODERS.includes(decoder);
   const name = isBare ? decoder : typeof decoder === "object" ? Object.keys(decoder)[0] : undefined;
   const wanted = isBare ? type : decoder?.[name]?.enum;
   if (typeof wanted !== "string") return;
   const found = findEnum(wanted);
+  if (!found && isBare && !isOfIos) return;
   if (!found) throw new Error(`'${wanted}' is no enum of Apple's, write its names and values instead, e.g. { ${name}: { NAME: 1 } }`);
   settings.decoder = { [name]: table.enums[found] };
 }
 
-function withDefaultDecoder(param, ownTypes) {
-  const found = Object.hasOwn(ownTypes, typeOf(param)) ? undefined : findEnum(typeOf(param), true);
+function withDefaultDecoder(param, types) {
+  const found = findEnum(typeOf(param), true);
   if (!found || "decoder" in settingsOf(param)) return param;
+  if (Object.hasOwn(types, typeOf(param)) || Object.keys(types).some((name) => findEnum(name, true) === found)) return param;
   const decoder = { [table.options.includes(found) ? "bitmask" : "constant"]: table.enums[found] };
   const settings = { ...settingsOf(param), decoder };
   if (typeof param === "string") return [param, settings];
@@ -48,17 +54,18 @@ function withDefaultDecoder(param, ownTypes) {
 }
 
 export function resolveEnums(config) {
-  for (const definition of Object.values(config.types ?? {})) {
+  const { types = {} } = config;
+  for (const [name, definition] of Object.entries(types)) {
+    resolveDecoder(settingsOf(definition), name, false);
     for (const field of definition.fields ?? []) resolveDecoder(settingsOf(field), typeOf(field));
   }
   for (const collection of config.hookCollections) {
     if ("javaClass" in collection) continue;
-    const ownTypes = ("module" in collection && config.types) || {};
     for (const hook of collection.hooks) {
       for (const param of hook.params ?? []) resolveDecoder(settingsOf(param), typeOf(param));
       resolveDecoder(settingsOf(hook.returns ?? {}), "");
-      if (hook.params) hook.params = hook.params.map((param) => withDefaultDecoder(param, ownTypes));
-      if (hook.returns && "module" in collection) hook.returns = withDefaultDecoder(hook.returns, ownTypes);
+      if (hook.params) hook.params = hook.params.map((param) => withDefaultDecoder(param, types));
+      if (hook.returns && "module" in collection) hook.returns = withDefaultDecoder(hook.returns, types);
     }
   }
   return config;

@@ -1,13 +1,13 @@
 import ObjC from "frida-objc-bridge";
-import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
-import { stackBounds } from "../../../gum/unsafeContext";
+import { NativeCallerFilter } from "../../../shared/gum/nativeCallerFilter";
+import { stackBounds } from "../../../shared/gum/unsafeContext";
 import type { CallerFilter } from "../../../shared/frookySettings";
 import type { HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
-import { LIBC } from "../../../shared/testSupport";
 import type { ObjcHook } from "./objcHook";
 import type { SwizzledObjcHook } from "./objcSwizzle";
 import { callbackArgTypes, ObjcSwizzler, swizzleCallTypes } from "./objcSwizzle";
 
+const LIBC = Process.getModuleByAddress(Module.getGlobalExportByName("atoi")).name;
 const CLASS_NAME = "FrookyObjcSwizzleTest";
 const IDLE_MS = 50;
 

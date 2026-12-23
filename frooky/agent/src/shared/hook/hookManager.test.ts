@@ -97,7 +97,7 @@ class TestHookManager extends HookManager<unknown, Hook, TestValue> {
     return this.resolveRetTypeDecoder(returns);
   }
 
-  public exposedDecodeArgs(args: TestValue[], paramDecoders: ParamDecoder<TestValue>[], target?: string, returnValue?: DecodedValue): DecodedValue[] {
+  public exposedDecodeArgs(args: TestValue[], paramDecoders: ParamDecoder<TestValue>[], target?: string, returnValue?: TestValue): DecodedValue[] {
     return this.decodeArgs(args, paramDecoders, target, returnValue);
   }
 }
@@ -243,20 +243,20 @@ describe("HookManager", () => {
       const result = manager.exposedResolveParamDecoders(params);
 
       expect(result).toHaveLength(2);
-      const source = result[1].decoderArgs!.length!;
-      expect(source.kind).toBe("param");
-      expect(source.kind === "param" && source.index).toBe(0);
+      expect(result[1].decoderArgs!.length).toMatchObject({ name: "length", index: 0 });
       expect(resolver.resolveCalls[2]).toEqual({ type: "int", settings: lengthSettings });
     });
 
-    it("resolves a number and the return value as sources of roles", () => {
-      const manager = createManager();
+    it("resolves a number and the return value as sources of roles, which no decoder shows as text", () => {
+      const resolver = new FakeDecoderResolver();
       const settings = { ...DEFAULT_DECODER_SETTINGS, slice: { offset: 4, length: "$ret" } };
       const params: Param[] = [makeParam({ name: "buffer", type: "pointer", direction: "out", settings })];
+      const returns = { type: "int", settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "hex" }, settingsByType: { int: { decoder: "hex" } } };
 
-      const [buffer] = manager.exposedResolveParamDecoders(params, { type: "int", settings: DEFAULT_DECODER_SETTINGS });
+      const [buffer] = createManager(resolver).exposedResolveParamDecoders(params, returns);
 
-      expect(buffer.decoderArgs).toEqual({ offset: { kind: "number", value: 4 }, length: { kind: "returnValue" } });
+      expect(buffer.decoderArgs).toMatchObject({ offset: 4, length: { name: "$ret" } });
+      expect(resolver.resolveCalls[1]).toEqual({ type: "int", settings: DEFAULT_DECODER_SETTINGS });
     });
 
     it("rejects a role that names no param", () => {
@@ -323,8 +323,7 @@ describe("HookManager", () => {
       const result = manager.exposedResolveParamDecoders(params);
 
       expect(result).toHaveLength(3);
-      const source = result[1].decoderArgs!.length!;
-      expect(source.kind === "param" && source.index).toBe(2);
+      expect(result[1].decoderArgs!.length).toMatchObject({ index: 2 });
       expect(warnSpy).not.toHaveBeenCalled();
     });
   });
@@ -423,15 +422,15 @@ describe("HookManager", () => {
           argIndex: 1,
           direction: "in",
           name: "buffer",
-          decoderArgs: { length: { kind: "param", name: "length", index: 0, decoder: lengthDecoder }, offset: { kind: "number", value: 2 } },
+          decoderArgs: { length: { name: "length", index: 0, decoder: lengthDecoder }, offset: 2 },
         },
       ];
 
       manager.exposedDecodeArgs(["4", "buf-ptr"], paramDecoders);
       expect(receivedArgs).toEqual({ length: 4, offset: 2 });
 
-      paramDecoders[1].decoderArgs = { length: { kind: "returnValue" } };
-      manager.exposedDecodeArgs(["4", "buf-ptr"], paramDecoders, "hook", { type: "int", value: 3 });
+      paramDecoders[1].decoderArgs = { length: { name: "$ret", decoder: lengthDecoder } };
+      manager.exposedDecodeArgs(["4", "buf-ptr"], paramDecoders, "hook", "3");
       expect(receivedArgs).toEqual({ length: 3 });
     });
   });

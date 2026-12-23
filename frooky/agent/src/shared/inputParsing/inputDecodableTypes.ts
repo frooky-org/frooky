@@ -1,8 +1,8 @@
 import type { Param, RetType } from "../decoders/decodable";
 import { DEFAULT_DECODE_AT, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
-import type { BaseDecoderSettings, DecoderName, DecoderSettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
+import type { BaseDecoderSettings, DecoderChoice, DecoderSettings } from "../frookySettings";
 import type { JavaValueType } from "./inputJavaNames";
-import type { EnumConstants, InputMethodReturn, InputParamSettings, InputReturnSettings, JavaConstants } from "./inputSettings";
+import type { InputMethodReturn, InputNativeDecoder, InputParamSettings, InputReturnSettings } from "./inputSettings";
 import { normalizeValueSettings } from "./inputSettings";
 
 /**
@@ -12,14 +12,6 @@ import { normalizeValueSettings } from "./inputSettings";
  * @public
  */
 export type NativeValueType = string;
-
-/**
- * The name of a C type without a pointer, e.g. `GLfloat` or `enum log_level`.
- *
- * @pattern ^[A-Za-z_](?:[A-Za-z0-9_ :<>,]*[A-Za-z0-9_>])?$
- * @public
- */
-export type NativeTypeName = string;
 
 /**
  * An Objective-C type as written in Apple's documentation, e.g. `id`, `NSString *`, `BOOL`, `NSInteger` or
@@ -91,11 +83,7 @@ export type InputValue<T extends ValueType, TSettings> =
  *
  * @public
  */
-export type InputParam<
-  T extends ValueType = ValueType,
-  TDecoder extends DecoderName = DecoderName,
-  TConstants = JavaConstants | EnumConstants,
-> = InputValue<T, InputParamSettings<TDecoder, TConstants>>;
+export type InputParam<T extends ValueType = ValueType, TDecoder = DecoderChoice> = InputValue<T, InputParamSettings<TDecoder>>;
 
 export function inputValueParts<TSettings extends object>(
   input: InputValue<string, TSettings>,
@@ -134,7 +122,7 @@ export function normalizeInputParams(inputs: InputParam[], decoderSettings: Base
  *
  * @public
  */
-export interface InputNativeReturnSettings extends InputReturnSettings<WithoutBareConstants<NativeDecoderName>, EnumConstants> {
+export interface InputNativeReturnSettings extends InputReturnSettings<InputNativeDecoder> {
   /**
    * Whether to add the `errno` of a call that failed, i.e. returned `-1` or `NULL`, as `returnValue.errno`, e.g.
    * `{ number: 2, name: ENOENT, message: No such file or directory }`. Default: `false`.
@@ -161,7 +149,7 @@ export function normalizeInputReturn(input: InputReturn, decoderSettings: BaseDe
 }
 
 export function normalizeInputMethodReturn(
-  input: InputMethodReturn,
+  input: InputMethodReturn<DecoderChoice>,
   decoderSettings: BaseDecoderSettings = DEFAULT_BASE_DECODER_SETTINGS,
 ): DecoderSettings {
   return normalizeValueSettings("settings" in input ? input.settings : input, decoderSettings);

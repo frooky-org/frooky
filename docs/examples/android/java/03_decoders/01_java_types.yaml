@@ -1,14 +1,15 @@
 metadata:
   name: "Decoders (Android): Java Types"
   description: |
-    frooky picks a decoder by a value's runtime type; an object without one is decoded by its toString().
+    frooky shows a value by what it is at runtime: the elements of a list, the entries of a map, the text of a
+    StringBuilder, and the fields of an object of the app. No decoder is needed.
   version: 1
   author: frooky dev
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/01_java_types.yaml
-# See:    docs/decoders-java.md#class-and-interface-decoders
+# See:    docs/decoders-java.md#what-frooky-shows
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
@@ -34,8 +35,9 @@ hookCollections:
       - receiveByteBuffer
       # text types other than String, e.g. StringBuilder
       - receiveCharSequence
-      # an object without a decoder: its toString()
       - receiveBigDecimal
+      # objects of the app by their fields, also the private ones
+      - receiveSession
 
 # Expected values (argsIn[0].value):
 #   receiveBoolean:               true
@@ -43,7 +45,7 @@ hookCollections:
 #   receiveLong:                  "9223372036854775807" (a string: JSON numbers can't hold every long)
 #   receiveDouble:                3.141592653589793
 #   receiveStringArray:           ["a", "b", "c"]
-#   receiveCharArray:             ["x", "y", "z"]
+#   receiveCharArray:             "xyz"
 #   receiveNestedPrimitivesArray: [[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]]
 #   receiveEnum:                  "NORTH"
 #   receiveLevel:                 {type: org.owasp.mastestapp.Level.HIGH, value: "HIGH"} (toString() would be "high!")
@@ -53,5 +55,6 @@ hookCollections:
 #   receiveList:                  {type: java.util.Arrays.ArrayList, value: [{type: java.lang.String, value: "a"}, ... "b", "c"]}
 #   receiveSet:                   {type: java.util.LinkedHashSet, value: [... "a", "b", "c"]}
 #   receiveMap:                   {type: java.util.Collections.SingletonMap, value: {key: {type: java.lang.String, value: "value"}}}
-#   receiveMapEntry:              {type: java.util.AbstractMap.SimpleImmutableEntry, value: [{name: key, value: "token"}, {name: value, value: "abc123"}]}
+#   receiveMapEntry:              {type: java.util.AbstractMap.SimpleImmutableEntry, value: {key: {type: java.lang.String, value: "token"}, value: {type: java.lang.String, value: "abc123"}}}
+#   receiveSession:               {createdAt: "0", token: "eyJhbGciOiJIUzI1NiJ9", user: {age: 42, isAdmin: true, name: "alice"}}
 # A value whose runtime class differs from its declared type is wrapped in {type: <runtime class>, value: ...}.

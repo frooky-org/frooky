@@ -1,5 +1,5 @@
 import Swift, { isSwiftSymbol } from "frida-swift-bridge";
-import { moduleRegistry } from "../../gum/moduleRegistry";
+import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
 

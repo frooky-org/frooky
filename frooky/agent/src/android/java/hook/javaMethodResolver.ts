@@ -1,6 +1,5 @@
 import Java from "frida-java-bridge";
 import type { Param, RetType } from "../../../shared/decoders/decodable";
-import type { BaseDecoderSettings, DecoderSettings } from "../../../shared/frookySettings";
 import type { MethodType } from "../../../shared/hook/hook";
 import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { paramNameHint } from "../../../shared/inputParsing/inputDecodableTypes";
@@ -123,13 +122,18 @@ function declaredMethodNames(javaClass: Java.Wrapper): string[] {
   return [...new Set(methods.map((method) => String(method.getName())))];
 }
 
-function buildParamsFromArgumentTypes(argTypes: Java.Type[], decoderSettings: BaseDecoderSettings, declaringClass: string): Param[] {
+function buildParamsFromArgumentTypes(
+  argTypes: Java.Type[],
+  { decoderSettings, settingsByType }: JavaHookDeclaration,
+  declaringClass: string,
+): Param[] {
   return argTypes.reduce((params: Param[], type: Java.Type) => {
     if (type.className) {
       params.push({
         type: type.className,
         direction: "in",
         declaringClass,
+        ...(settingsByType && { settingsByType }),
         settings: decoderSettings,
       });
     } else {
@@ -147,8 +151,13 @@ function methodTypeOf(method: Java.Method): MethodType {
   return method.type === Java.MethodType.Static ? "static" : "instance";
 }
 
-function buildRetType(method: Java.Method, declaringClass: string, settings: DecoderSettings): RetType | undefined {
-  return method.returnType.className ? { type: method.returnType.className, declaringClass, settings } : undefined;
+function buildRetType(
+  method: Java.Method,
+  { returns, decoderSettings, settingsByType }: JavaHookDeclaration,
+  declaringClass: string,
+): RetType | undefined {
+  const type = method.returnType.className;
+  return type ? { type, declaringClass, ...(settingsByType && { settingsByType }), settings: returns ?? decoderSettings } : undefined;
 }
 
 function resolveMethod(javaClass: Java.Wrapper, declaration: JavaHookDeclaration): Java.MethodDispatcher {
@@ -185,13 +194,13 @@ function resolveOverloads(
       warnBlockedMethod(declaringClass, methodName, blocked, paramTypes);
       continue;
     }
-    const returns = buildRetType(javaMethod, hookedClass, declaration.returns ?? decoderSettings);
+    const returns = buildRetType(javaMethod, declaration, hookedClass);
     result.push({
       methodName,
       methodType: methodTypeOf(javaMethod),
       method: javaMethod,
       inheritedBy,
-      params: buildParamsFromArgumentTypes(javaMethod.argumentTypes, decoderSettings, hookedClass),
+      params: buildParamsFromArgumentTypes(javaMethod.argumentTypes, declaration, hookedClass),
       ...(returns && { returns }),
       hookSettings,
       decoderSettings,
@@ -216,7 +225,7 @@ function resolveDeclaredOverload(
   inheritedBy?: Java.Wrapper,
 ): JavaHook | undefined {
   // Keep the declared name (e.g. "$init"), since Frida names constructor Method objects after the class.
-  const { method: methodName, hookSettings, decoderSettings } = declaration;
+  const { method: methodName, hookSettings, decoderSettings, settingsByType } = declaration;
   const className = String(javaClass.$className);
   const declaredTypes = declaredParams.map((param) => param.type);
   const signature = `${methodName}(${logTypeNames(declaredTypes)})`;
@@ -252,13 +261,18 @@ function resolveDeclaredOverload(
     noteInherited(className, signature, overloadClass);
   }
   const hookedClass = String((inherited ? (inheritedBy ?? javaClass) : overload.holder).$className);
-  const returns = buildRetType(overload, hookedClass, declaration.returns ?? decoderSettings);
+  const returns = buildRetType(overload, declaration, hookedClass);
   return {
     methodName,
     methodType: methodTypeOf(overload),
     method: overload,
     inheritedBy: inherited ? (inheritedBy ?? javaClass) : undefined,
-    params: declaredParams.map((param, i) => ({ ...param, type: overloadTypes[i], declaringClass: hookedClass })),
+    params: declaredParams.map((param, i) => ({
+      ...param,
+      type: overloadTypes[i],
+      declaringClass: hookedClass,
+      ...(settingsByType && { settingsByType }),
+    })),
     ...(returns && { returns }),
     hookSettings,
     decoderSettings,

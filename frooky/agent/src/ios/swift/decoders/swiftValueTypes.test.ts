@@ -1,4 +1,4 @@
-import { baseTypeOf, isFunctionType, qualifySwiftType, stripOptionalLayers, tupleElementsOf } from "./swiftValueTypes";
+import { baseTypeOf, isFunctionType, qualifySwiftType, tupleElementsOf } from "./swiftValueTypes";
 
 describe("swiftValueTypes", () => {
   it("qualifies a type of the standard library declared without its module, and leaves other types as they are", () => {
@@ -17,7 +17,7 @@ describe("swiftValueTypes", () => {
   });
 
   it("strips every layer of Optional, written as ? or Optional<>", () => {
-    expect(["Int??", "Swift.Optional<Optional<String>>", "Foundation.Data?", "Int"].map(stripOptionalLayers)).toEqual([
+    expect(["Int??", "Swift.Optional<Optional<String>>", "Foundation.Data?", "Int"].map(baseTypeOf)).toEqual([
       "Swift.Int",
       "Swift.String",
       "Foundation.Data",

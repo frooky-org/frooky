@@ -1,12 +1,15 @@
 import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
+import type { BaseDecoderSettings, DecoderChoice } from "../frookySettings";
 import { normalizeInputMethodReturn, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import type { InputParamSettings } from "./inputSettings";
 import { decoderArgsOf } from "../decoders/decoderArgs";
 
+const withLimits = (settings: BaseDecoderSettings, ownLimits: Partial<BaseDecoderSettings>) => ({ ...settings, ...ownLimits, ownLimits });
+
 describe("inputDecodableTypes", () => {
   describe("normalizeInputParams(), param formats", () => {
-    const inlineSettings: InputParamSettings = { direction: "out", maxDepth: 10, maxItems: 10 };
-    const expectedSettings = { maxDepth: 10, maxItems: 10, maxLength: 1000, byteFormat: "auto" as const };
+    const inlineSettings: InputParamSettings<DecoderChoice> = { direction: "out", maxDepth: 10, maxItems: 10 };
+    const expectedSettings = withLimits(DEFAULT_DECODER_SETTINGS, { maxDepth: 10, maxItems: 10 });
 
     it("should normalize a valid string to Param", () => {
       expect(normalizeInputParams(["testParam"])[0]).toEqual({ type: "testParam", direction: "in", settings: DEFAULT_DECODER_SETTINGS });
@@ -72,7 +75,7 @@ describe("inputDecodableTypes", () => {
         [["int", { maxItems: 5 }], ["int", "n", { maxItems: 5 }], { type: "int", settings: { maxItems: 5 } }],
         outerSettings,
       );
-      for (const param of params) expect(param.settings).toEqual({ ...outerSettings, maxItems: 5 });
+      for (const param of params) expect(param.settings).toEqual(withLimits(outerSettings, { maxItems: 5 }));
     });
 
     it("preserves the slice", () => {
@@ -94,13 +97,13 @@ describe("inputDecodableTypes", () => {
     it("should normalize a valid [string, Partial<DecoderSettings>] to a RetType", () => {
       expect(normalizeInputReturn(["android.database.sqlite.SQLiteCursor", { maxItems: 10 }])).toEqual({
         type: "android.database.sqlite.SQLiteCursor",
-        settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 10 },
+        settings: withLimits(DEFAULT_DECODER_SETTINGS, { maxItems: 10 }),
       });
     });
 
     it("takes a name in the same forms as a parameter, and settings also in the long form", () => {
       const named = { type: "int", name: "result", settings: DEFAULT_DECODER_SETTINGS };
-      const withSettings = { ...named, settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 30 } };
+      const withSettings = { ...named, settings: withLimits(DEFAULT_DECODER_SETTINGS, { maxItems: 30 }) };
       expect([["int", "result"] as [string, string], { type: "int", name: "result" }].map((input) => normalizeInputReturn(input))).toEqual([
         named,
         named,
@@ -121,17 +124,14 @@ describe("inputDecodableTypes", () => {
 
   describe("normalizeInputMethodReturn()", () => {
     it("normalizes the settings alone and the long form with them alike", () => {
-      const expected = { ...DEFAULT_DECODER_SETTINGS, maxItems: 10 };
+      const expected = withLimits(DEFAULT_DECODER_SETTINGS, { maxItems: 10 });
       expect(normalizeInputMethodReturn({ maxItems: 10 })).toEqual(expected);
       expect(normalizeInputMethodReturn({ settings: { maxItems: 10 } })).toEqual(expected);
     });
 
     it("merges a bare decoder settings object on top of the given base settings", () => {
-      expect(normalizeInputMethodReturn({ maxItems: 10 }, { ...DEFAULT_DECODER_SETTINGS, maxDepth: 30 })).toEqual({
-        ...DEFAULT_DECODER_SETTINGS,
-        maxDepth: 30,
-        maxItems: 10,
-      });
+      const base = { ...DEFAULT_DECODER_SETTINGS, maxDepth: 30 };
+      expect(normalizeInputMethodReturn({ maxItems: 10 }, base)).toEqual(withLimits(base, { maxItems: 10 }));
     });
   });
 });

@@ -29,21 +29,21 @@ metadata:                         # Optional. Describes the file, changes nothin
   platform: Android               # Android or iOS
 settings:                         # Optional. Defaults for every hook in the file
   javaStackTrace: true
-types:                            # Optional. Native hooks: what C type names stand for, and the fields of structs
-  MyHandle: "void *"
+types:                            # Optional. Java and native hooks: how the values of a class or a C type are decoded
+  com.example.Session: { decoder: { fields: [token, user] } }
 hookCollections:                  # Required. What to hook
   - javaClass: javax.crypto.Cipher
     hooks:
       - doFinal
 ```
 
-| Key               | Description                                                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                           |
-| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                        |
-| `settings`        | Defaults for all hooks, see [Settings Precedence](#settings-precedence).                                                                          |
-| `types`           | Your own names for C types, see [Own Type Names](./decoders-native.md#own-type-names), and the fields of [structs](./decoders-native.md#structs). |
-| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks.      |
+| Key               | Description                                                                                                                                         |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                             |
+| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                          |
+| `settings`        | Defaults for all hooks, see [Settings Precedence](#settings-precedence).                                                                            |
+| `types`           | How the values of a type are decoded: of a Java class, a C type name or a C struct, see [`types`](./decoders.md#types-decode-all-values-of-a-type). |
+| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks.        |
 
 The key of a hook collection tells its kind:
 
@@ -187,7 +187,7 @@ hooks:
 
 ### Native Parameters
 
-Types are written as in C, see [How frooky Picks a Decoder](./decoders-native.md#how-frooky-picks-a-decoder). [`types`](./decoders-native.md#own-type-names) declares type names that frooky doesn't know, e.g. `GLfloat`. This hooks [`sqlite3_exec`](https://sqlite.org/c3ref/exec.html):
+Types are written as in C, see [What frooky Shows](./decoders-native.md#what-frooky-shows). [`types`](./decoders-native.md#own-type-names) declares type names that frooky doesn't know, e.g. `GLfloat`. This hooks [`sqlite3_exec`](https://sqlite.org/c3ref/exec.html):
 
 ```yaml
 module: libsqlite.so
@@ -257,7 +257,8 @@ Without `params`, `returns` applies to every overload.
 2. **File:** the top-level `settings`
 3. **Hook collection:** the `settings` next to `javaClass`, `module`, ...
 4. **Hook:** the `settings` of a `method`, `symbol` or `offset`
-5. **Parameter or return value:** the limits `maxDepth`, `maxItems` and `maxLength`, and its `decoder`, which wins over `byteFormat`
+5. **Type of the value:** its entry in [`types`](./decoders.md#types-decode-all-values-of-a-type) or, if there is none, what frooky knows about it, e.g. that keys are shown as hex
+6. **Parameter or return value:** its own settings, e.g. the limits and the `decoder`
 
 ```yaml
 settings:
@@ -290,30 +291,30 @@ Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./ex
 
 frooky rejects a setting in a place where it can't work, and says where it belongs.
 
-| Setting                                                                                    | Default  | What it does                                                             | File, collection, hook | Parameter | Return value |
-| ------------------------------------------------------------------------------------------ | :------: | ------------------------------------------------------------------------ | :--------------------: | :-------: | :----------: |
-| **What to capture**                                                                        |          |                                                                          |                        |           |              |
-| [`callerFilter`](./filters-and-stack-traces.md#caller-filters)                             |    -     | Only record the calls of matching callers                                |           ✅           |    ❌     |      ❌      |
-| [`argFilter`](./filters-and-stack-traces.md#argument-filters)                              |    -     | Only record the calls whose argument matches                             |           ❌           |    ✅     |      ❌      |
-| [`returnFilter`](./filters-and-stack-traces.md#return-filters)                             |    -     | Only record the calls whose return value matches                         |           ❌           |    ❌     |      ✅      |
-| [`javaStackTrace`](./filters-and-stack-traces.md#stack-traces) ¹                           | `false`  | Record the Java stack of the call                                        |           ✅           |    ❌     |      ❌      |
-| [`nativeStackTrace`](./filters-and-stack-traces.md#stack-traces) ²                         | `false`  | Record the native stack of the call                                      |           ✅           |    ❌     |      ❌      |
-| [`maxStackFrames`](./filters-and-stack-traces.md#stack-traces)                             |   `5`    | Frames to record per stack, at least `0`                                 |           ✅           |    ❌     |      ❌      |
-| [`installEarly`](./startup-and-stability.md#installearly-true) ³                           | `false`  | Android: install the hook without waiting for `targetReady`              |           ✅           |    ❌     |      ❌      |
-| **How much to show**                                                                       |          |                                                                          |                        |           |              |
-| [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) |  `1000`  | Characters of a text, or bytes of a buffer, at least `1`                 |           ✅           |    ✅     |      ✅      |
-| [`maxItems`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  |  `100`   | Elements of a list or map, at least `1`                                  |           ✅           |    ✅     |      ✅      |
-| [`maxDepth`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  |   `10`   | Levels of nested values, at least `1`                                    |           ✅           |    ✅     |      ✅      |
-| **How to decode**                                                                          |          |                                                                          |                        |           |              |
-| [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)               | `"auto"` | Show buffers as text or hex                                              |           ✅           |   ❌ ⁴    |     ❌ ⁴     |
-| [`decoder`](./decoders.md#decoder-override-the-default-decoder)                            |    -     | Use this decoder instead of the one frooky picks                         |           ❌           |    ✅     |      ✅      |
-| [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                        |   `in`   | Decode the argument on entry (`in`), on return (`out`) or both (`inout`) |           ❌           |    ✅     |      ❌      |
-| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data)                          |    -     | Decode only the part of the argument that holds the data                 |           ❌           |    ✅     |      ❌      |
-| [`errno`](./decoders-native.md#errno) ⁵                                                    | `false`  | Add the C error code of a failed call                                    |           ❌           |    ❌     |      ✅      |
-| **What to change**                                                                         |          |                                                                          |                        |           |              |
-| [`set`](./set-values.md) ⁶                                                                 |    -     | Give the app this value instead                                          |           ❌           |    ✅     |      ✅      |
+| Setting                                                                                    | Default  | What it does                                                             | File, collection, hook | `types` | Parameter | Return value |
+| ------------------------------------------------------------------------------------------ | :------: | ------------------------------------------------------------------------ | :--------------------: | :-----: | :-------: | :----------: |
+| **What to capture**                                                                        |          |                                                                          |                        |         |           |              |
+| [`callerFilter`](./filters-and-stack-traces.md#caller-filters)                             |    -     | Only record the calls of matching callers                                |           ✅           |   ❌    |    ❌     |      ❌      |
+| [`argFilter`](./filters-and-stack-traces.md#argument-filters)                              |    -     | Only record the calls whose argument matches                             |           ❌           |   ❌    |    ✅     |      ❌      |
+| [`returnFilter`](./filters-and-stack-traces.md#return-filters)                             |    -     | Only record the calls whose return value matches                         |           ❌           |   ❌    |    ❌     |      ✅      |
+| [`javaStackTrace`](./filters-and-stack-traces.md#stack-traces) ¹                           | `false`  | Record the Java stack of the call                                        |           ✅           |   ❌    |    ❌     |      ❌      |
+| [`nativeStackTrace`](./filters-and-stack-traces.md#stack-traces) ²                         | `false`  | Record the native stack of the call                                      |           ✅           |   ❌    |    ❌     |      ❌      |
+| [`maxStackFrames`](./filters-and-stack-traces.md#stack-traces)                             |   `5`    | Frames to record per stack, at least `0`                                 |           ✅           |   ❌    |    ❌     |      ❌      |
+| [`installEarly`](./startup-and-stability.md#installearly-true) ³                           | `false`  | Android: install the hook without waiting for `targetReady`              |           ✅           |   ❌    |    ❌     |      ❌      |
+| **How much to show**                                                                       |          |                                                                          |                        |         |           |              |
+| [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) |  `1000`  | Characters of a text, or bytes of a buffer, at least `1`                 |           ✅           |   ✅    |    ✅     |      ✅      |
+| [`maxItems`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  |  `100`   | Elements of a list or map, at least `1`                                  |           ✅           |   ✅    |    ✅     |      ✅      |
+| [`maxDepth`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  |   `10`   | Levels of nested values, at least `1`                                    |           ✅           |   ✅    |    ✅     |      ✅      |
+| **How to decode**                                                                          |          |                                                                          |                        |         |           |              |
+| [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)               | `"auto"` | Show buffers as text or hex                                              |           ✅           |   ✅    |    ✅     |      ✅      |
+| [`decoder`](./decoders.md#decoder-override-the-default-decoder)                            |    -     | Use this decoder instead of the one frooky picks                         |           ❌           |   ✅    |    ✅     |      ✅      |
+| [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                        |   `in`   | Decode the argument on entry (`in`), on return (`out`) or both (`inout`) |           ❌           |   ❌    |    ✅     |      ❌      |
+| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data)                          |    -     | Decode only the part of the argument that holds the data                 |           ❌           |  ✅ ⁴   |    ✅     |      ❌      |
+| [`errno`](./decoders-native.md#errno) ⁵                                                    | `false`  | Add the C error code of a failed call                                    |           ❌           |   ❌    |    ❌     |      ✅      |
+| **What to change**                                                                         |          |                                                                          |                        |         |           |              |
+| [`set`](./set-values.md) ⁶                                                                 |    -     | Give the app this value instead                                          |           ❌           |   ❌    |    ✅     |      ✅      |
 
-¹ Android only. ² No effect on Java hooks. ³ Android native hooks only. ⁴ Use `decoder` for a single value. ⁵ Native hooks only. ⁶ Not on Swift hooks.
+¹ Android only. ² No effect on Java hooks. ³ Android native hooks only. ⁴ C types only, with numbers. ⁵ Native hooks only. ⁶ Not on Swift hooks.
 
 ## Multiple Hooks on the Same Method or Function
 

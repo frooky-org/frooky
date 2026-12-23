@@ -12,8 +12,8 @@ metadata: # optional, changes nothing about the hooks
   description: Records which keys the app creates and which ciphers use them.
 settings: # optional, defaults for every hook of the file
   maxStackFrames: 3
-types: # optional, native hooks: what unknown C type names stand for, and the fields of structs
-  MyHandle: "void *"
+types: # optional, Java and native hooks: how all values of a class or a C type are decoded
+  com.example.Session: { decoder: { fields: [token, user] } }
 hookCollections: # required
   - javaClass: javax.crypto.Cipher
     hooks:
@@ -75,7 +75,7 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 
 ## Settings
 
-`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. The closest level wins, and a level only needs the fields it changes. frooky rejects a setting in a place where it can't work.
+`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. The closest level wins, and a level only needs the fields it changes. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth` and `byteFormat`, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work.
 
 | Setting            | Default | What it does                                                             | File, collection, hook | Parameter | Return value |
 | ------------------ | :-----: | ------------------------------------------------------------------------ | :--------------------: | :-------: | :----------: |
@@ -89,7 +89,7 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 | `maxLength`        | `1000`  | Characters of a text, or bytes of a buffer                               |           ✅           |    ✅     |      ✅      |
 | `maxItems`         |  `100`  | Elements of a list or map                                                |           ✅           |    ✅     |      ✅      |
 | `maxDepth`         |  `10`   | Levels of nested values                                                  |           ✅           |    ✅     |      ✅      |
-| `byteFormat`       | `auto`  | Show all buffers as text (`string`) or `hex`. `auto`: text if printable  |           ✅           |    ❌     |      ❌      |
+| `byteFormat`       | `auto`  | Show all buffers as text (`string`) or `hex`. `auto`: text if printable  |           ✅           |    ✅     |      ✅      |
 | `decoder`          |    -    | Use this decoder instead of the one frooky picks. Wins over `byteFormat` |           ❌           |    ✅     |      ✅      |
 | `direction`        |  `in`   | Decode the argument on entry (`in`), on return (`out`) or both (`inout`) |           ❌           |    ✅     |      ❌      |
 | `slice`            |    -    | Decode only the part of the argument that holds the data                 |           ❌           |    ✅     |      ❌      |
@@ -102,21 +102,27 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 
 ## Decoders
 
-frooky picks a decoder by the type of a value. `decoder` on a parameter or a return value overrides it:
+The first of these decides how a value is shown, in every kind of hook: its own `decoder`, an entry in `types`, the types that frooky knows (e.g. `Cipher`, `Intent`, `struct stat`), and a rule (a list by its elements, an object of Android by its `toString()`, an object of the app by its fields). Most values need no decoder. A decoder that doesn't fit is left out with a warning, and the next one decides. A `decoder` counts for one value, `types` for every value of the type in the file, also inside other values. Keys of a map are never changed. See [How frooky Picks a Decoder](https://github.com/frooky-org/frooky/blob/main/docs/decoder-resolution.md).
 
-| Decoder                                                                           | Java | Native | Objective-C | Swift (preview) | Shows                                                              |
-| --------------------------------------------------------------------------------- | :--: | :----: | :---------: | :-------------: | ------------------------------------------------------------------ |
-| `string`                                                                          |  ✅  |   ✅   |     ✅      |       ✅        | Bytes as text                                                      |
-| `hex`                                                                             |  ✅  |   ✅   |     ✅      |       ✅        | Bytes or a number as hex                                           |
-| `base64`                                                                          |  ✅  |   ✅   |     ✅      |       ✅        | Base64 text or bytes as the bytes it encodes                       |
-| `constant`                                                                        |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the name of its constant                             |
-| `bitmask`                                                                         |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the names of the constants whose bits are set        |
-| `hashCode`                                                                        |  ✅  |   ⚠️   |     ✅      |       ✅        | An object as its class, with the `hashCode` of the events about it |
-| `getters`                                                                         |  ✅  |   ❌   |     ❌      |       ❌        | An object through its public `get*()` and `is*()` methods          |
-| `fd`, `sockaddr`, `utf16`, `nullTerminatedArray`                                  |  ❌  |   ✅   |  C values   |       ❌        | See [native.md](./native.md)                                       |
-| `openFlags`, `mmapProt`, `mmapFlags`, `dlopenFlags`, `socketDomain`, `socketType` |  ❌  |   ✅   |  C values   |       ❌        | The flags of these system calls by name                            |
+| Decoder                                                                           | Java | Native | Objective-C | Swift (preview) | Shows                                                                                  |
+| --------------------------------------------------------------------------------- | :--: | :----: | :---------: | :-------------: | -------------------------------------------------------------------------------------- |
+| `string`                                                                          |  ✅  |   ✅   |     ✅      |       ✅        | Bytes as text                                                                          |
+| `hex`                                                                             |  ✅  |   ✅   |     ✅      |       ✅        | Bytes or a number as hex                                                               |
+| `base64`                                                                          |  ✅  |   ✅   |     ✅      |       ✅        | Base64 text or bytes as the bytes it encodes                                           |
+| `constant`                                                                        |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the name of its constant                                                 |
+| `bitmask`                                                                         |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the names of the constants whose bits are set                            |
+| `hashCode`                                                                        |  ✅  |   ⚠️   |     ✅      |       ✅        | An object as its class, with the `hashCode` of the events about it                     |
+| `sha256`                                                                          |  ✅  |   ✅   |     ✅      |       ✅        | A checksum in place of the bytes, which frooky calculates, to find a known key or file |
+| `{ fields: [a, [b, name]] }`                                                      |  ✅  |   ✅   |   Structs   |       ✅        | These fields of an object or a struct. `fields`: all                                   |
+| `elements`                                                                        |  ✅  |   ✅   |     ✅      |       ✅        | Each element of a list, an array or a map                                              |
+| `{ getters: [getA, "is*"] }`                                                      |  ✅  |   ❌   |     ❌      |       ❌        | What these methods return. `getters`: all `get*()` and `is*()`                         |
+| `certificate`                                                                     |  ✅  |   ❌   |     ❌      |       ❌        | The X.509 certificate in a `byte[]`                                                    |
+| `fd`, `sockaddr`, `utf16`, `nullTerminatedArray`                                  |  ❌  |   ✅   |  C values   |       ❌        | See [native.md](./native.md)                                                           |
+| `openFlags`, `mmapProt`, `mmapFlags`, `dlopenFlags`, `socketDomain`, `socketType` |  ❌  |   ✅   |  C values   |       ❌        | The flags of these system calls by name                                                |
 
 ⚠️ In a native hook, `hashCode` works on references to objects, e.g. a `jobject` or an `id`.
+
+A field or a getter can have settings of its own, like a parameter: `{ fields: [token, [key, { decoder: hex }]] }`.
 
 `constant` and `bitmask` take their names from one of these sources:
 
@@ -204,12 +210,12 @@ Stack traces are off by default. Set them on the hook that needs them, with `max
     - [getInstance, { javaStackTrace: true, maxStackFrames: 3 }]
 ```
 
-|              | `javaStackTrace`                                  | `nativeStackTrace`                                               |
-| ------------ | ------------------------------------------------- | ---------------------------------------------------------------- |
-| Java hooks   | The hooked method and its callers                 | No frames                                                        |
-| Native hooks | Android: the Java frames that led to the JNI call | The direct caller first, without the hooked function             |
-| iOS hooks    | No frames                                         | The same. Objective-C and Swift methods show up by their symbols |
-| Format       | `<class>.<method> (<file>:<line>)`                | `<symbol>+<offset> (<module>:<address>)`                         |
+|              | `javaStackTrace`                                  | `nativeStackTrace`                                                  |
+| ------------ | ------------------------------------------------- | ------------------------------------------------------------------- |
+| Java hooks   | The hooked method and its callers                 | No frames                                                           |
+| Native hooks | Android: the Java frames that led to the JNI call | The direct caller first, without the hooked function                |
+| iOS hooks    | No frames                                         | The same. Objective-C and Swift methods show up by their symbols    |
+| Format       | `<class>.<method> (<file>:<line>)`                | `<symbol>+<offset> (<module>:<address>)`, on iOS without the offset |
 
 If frooky can't walk the stack safely, e.g. in a signal handler, the event has `"stackTrace": { "skipped": "<reason>" }`.
 

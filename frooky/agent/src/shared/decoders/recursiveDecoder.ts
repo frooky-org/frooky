@@ -1,7 +1,7 @@
 import { Decoder } from "./baseDecoder";
 import type { DecodedValue } from "./decodedValue";
 import type { DecoderArgValues } from "./decoderArgs";
-import type { DecoderSettings } from "../frookySettings";
+import type { DecoderSettings, DecodingLimits } from "../frookySettings";
 
 export const MAX_DEPTH_MARKER = "[max depth reached]";
 export const MAX_ITEMS_PER_VALUE_MARKER = "[max items per value reached]";
@@ -27,7 +27,7 @@ export function childSettings(settings: DecoderSettings): DecoderSettings {
   return { ...settings, maxDepth: settings.maxDepth - 1 };
 }
 
-export function expansionLimit(settings: DecoderSettings): string | null {
+export function expansionLimit(settings: Pick<DecodingLimits, "maxDepth" | "maxItems">): string | null {
   if (settings.maxDepth <= 0) return MAX_DEPTH_MARKER;
   if (itemsLeft < settings.maxItems) return MAX_ITEMS_PER_VALUE_MARKER;
   itemsLeft -= settings.maxItems;

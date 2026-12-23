@@ -1,0 +1,51 @@
+metadata:
+  name: "Decoders (Native): Types with Settings"
+  description: |
+    An entry of `types` can have a decoder and limits, which then apply to every value of the type, also to the
+    values of a known function. A struct that frooky knows only needs the settings.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/11_types_with_settings.yaml
+# See:    docs/decoders-native.md#own-type-names
+# Docs:   https://www.man7.org/linux/man-pages/man3/stat.3type.html
+
+types:
+  # The type that the name stands for, and how its values are decoded
+  enum log_level: [int, { decoder: { constant: { DEBUG: 3, INFO: 4, WARN: 5 } } }]
+
+  # Only these fields of a struct that frooky knows, one of them with another name
+  struct stat: { decoder: { fields: [[st_mode, mode, { decoder: hex }], st_size] } }
+
+hookCollections:
+  - module: libreceiveFundamentalValue.so
+    hooks:
+      # int set_log_level(enum log_level level)
+      - symbol: set_log_level
+        params:
+          - [enum log_level, level]
+
+  - module: libreceiveStruct.so
+    hooks:
+      # int file_status(const char *path, struct stat *out)
+      - symbol: file_status
+        params:
+          - ["const char *", path]
+          - [struct stat *, out, { direction: out }]
+        returns: int
+
+  # int stat(const char *path, struct stat *buf), which file_status() calls. frooky knows its parameters.
+  # Docs: https://www.man7.org/linux/man-pages/man2/stat.2.html
+  - module: libc.so
+    settings:
+      callerFilter: { equals: libreceiveStruct.so }
+    hooks:
+      - stat
+
+# Expected events:
+#   set_log_level: argsIn [{type: enum log_level, name: level, value: "WARN"}]
+#   file_status:   argsIn [{type: "const char *", name: path, value: "/dev/null"}],
+#                  argsOut [{type: "struct stat *", name: out, value: {mode: "0x21b6", st_size: "0"}}], returnValue {type: int, value: 0}
+#   stat:          the same, with the names of the parameters that frooky knows: path and buf

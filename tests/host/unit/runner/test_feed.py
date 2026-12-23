@@ -65,10 +65,10 @@ class TestLog:
     def test_colors_decoder_messages_per_hook_call(self):
         feed, buffer = make_feed(width=200, color=True)
 
-        feed.log("debug", "Decoded [call 1] com.example.Foo.bar param #0 'key' (java.lang.String, JavaPrimitiveDecoder): \"a\"")
-        feed.log("debug", "Decoded [call 2] com.example.Foo.bar param #0 'key' (java.lang.String, JavaPrimitiveDecoder): \"b\"")
-        feed.log("debug", "Decoded 'length: count' of [call 1] libc.so!write param #1 'buf' (size_t, NativeValueDecoder): 8")
-        feed.log("debug", "Decoded [call 1] com.example.Foo.bar return value (int, JavaPrimitiveDecoder): 1")
+        feed.log("debug", "Decoded [call 1] com.example.Foo.bar param #0 'key' (java.lang.String, by type): \"a\"")
+        feed.log("debug", "Decoded [call 2] com.example.Foo.bar param #0 'key' (java.lang.String, by type): \"b\"")
+        feed.log("debug", "Decoded 'length: count' of [call 1] libc.so!write param #1 'buf' (size_t, by type): 8")
+        feed.log("debug", "Decoded [call 1] com.example.Foo.bar return value (int, by type): 1")
 
         lines = buffer.getvalue().splitlines()
         message_colors = [re.findall(r"38;5;(\d+)m", line)[-1] for line in lines]

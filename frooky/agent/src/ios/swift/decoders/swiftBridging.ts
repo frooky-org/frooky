@@ -15,19 +15,16 @@ import {
   ValueInstance,
   writeValue,
 } from "frida-swift-bridge/abi";
+import { isInApp } from "../../appBundle";
 
 // `isSwiftObject()` only accepts a `CallResult`, not the `unknown` values of hook callbacks.
 export function isSwiftBridgeObject(value: unknown): value is SwiftObject {
   return isSwiftObject(value as CallResult);
 }
 
-// These can become objects too, but C structs then show less (an NSValue) than by their fields.
-// The fields of a struct or enum that the bridge hands over as an object, any other value as it is.
-export function valueFieldsOf(value: unknown): unknown {
-  return isSwiftBridgeObject(value) && value.$kind === "value" ? value.$fields : value;
-}
-
-const DECODED_AS_SWIFT = /^(__C|CoreFoundation|CoreGraphics|Swift)\./;
+// These can become objects too, but C structs then show less (an NSValue) than by their fields, and the text of a
+// Notification has those of the objects in it, which can be ones of the app.
+const DECODED_AS_SWIFT = /^((__C|CoreFoundation|CoreGraphics|Swift)\.|Foundation\.Notification$)/;
 const bridgingByType = new Map<string, boolean>();
 
 // The descriptor of `Swift._ObjectiveCBridgeable`.
@@ -86,7 +83,9 @@ export function typeBridgesToObjc(typeName: string): boolean {
   if (result === undefined) {
     try {
       const type = Swift.type(typeName);
-      result = type !== null && conformsToObjcBridgeable(metadataOf(type));
+      const metadata = type && metadataOf(type);
+      // A type of the app would convert its values with code of the app.
+      result = metadata !== null && !isInApp(metadata.description.handle) && conformsToObjcBridgeable(metadata);
     } catch {
       result = false;
     }
@@ -97,7 +96,7 @@ export function typeBridgesToObjc(typeName: string): boolean {
 
 // Uses libswiftCore's C-ABI `_bridgeAnythingToObjectiveC` (+1 return) instead of `$call("_bridgeToObjectiveC")`,
 // which emits an executable JIT trampoline that faults when `Process.codeSigningPolicy === "required"`.
-export function bridgedObject<T>(value: SwiftValueObject, use: (object: NativePointer) => T): T | undefined {
+function withObjectOf<T>(value: SwiftValueObject, use: (object: NativePointer) => T): T | undefined {
   if (!ObjC.available || !typeBridgesToObjc(value.$type.name)) return undefined;
   try {
     const bridgeFn = getBridgeAnythingFn();
@@ -194,9 +193,11 @@ export function instanceFromJSNoJit(metadata: Metadata, value: SwiftValue): Valu
   return ValueInstance.adopt(metadata, storage);
 }
 
-export function bridgedSnapshotFields<T>(typeName: string, fields: Record<string, unknown>, use: (object: NativePointer) => T): T | undefined {
-  if (!ObjC.available || !typeBridgesToObjc(typeName)) return undefined;
-  return withReconstructedSwiftStruct(typeName, fields, (value) => bridgedObject(value, use));
+// The object of Objective-C that a value converts to. Undefined if there is none.
+export function withBridgedObject<T>(value: unknown, type: string, use: (object: NativePointer) => T): T | undefined {
+  if (isSwiftBridgeObject(value)) return value.$kind === "value" ? withObjectOf(value, use) : undefined;
+  if (value === null || typeof value !== "object") return undefined;
+  return withReconstructedSwiftStruct(type, value as Record<string, unknown>, (struct) => withObjectOf(struct, use));
 }
 
 // The bridge copies a struct whose fields are only `String`s and primitives (e.g. `Foundation.URLQueryItem`) out into

@@ -1,0 +1,42 @@
+import Java from "frida-java-bridge";
+import { classConstants } from "./javaConstants";
+
+const names = (constants: Record<string, unknown>) => Object.keys(constants).sort();
+
+describe("classConstants()", () => {
+  it("has the static final fields of the type whose name matches the pattern", () => {
+    expect(classConstants("javax.crypto.Cipher", "*_MODE", "int")).toEqual({ ENCRYPT_MODE: 1, DECRYPT_MODE: 2, WRAP_MODE: 3, UNWRAP_MODE: 4 });
+    expect(names(classConstants("javax.crypto.Cipher", "*_KEY", "int"))).toEqual(["PRIVATE_KEY", "PUBLIC_KEY", "SECRET_KEY"]);
+    // `opmode` is a field of each Cipher.
+    expect(names(classConstants("javax.crypto.Cipher", "*", "int"))).not.toContain("opmode");
+    expect(classConstants("java.lang.Long", "MAX_VALUE", "long")).toEqual({ MAX_VALUE: "9223372036854775807" });
+  });
+
+  it("finds a nested class that is written with a dot", () => {
+    expect(classConstants("android.os.Build.VERSION_CODES", "N", "int")).toEqual({ N: 24 });
+  });
+
+  it("reads the fields of a class only once", () => {
+    expect(classConstants("android.view.MotionEvent", "ACTION_*", "int")).toBe(classConstants("android.view.MotionEvent", "ACTION_*", "int"));
+  });
+
+  it("finds a class through the class loader of another one", () => {
+    const className = "frooky.test.ConstantsHolder";
+    const factory = Java.ClassFactory.get(Java.use("java.lang.ClassLoader").getSystemClassLoader());
+    factory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+    factory.registerClass({ name: className, fields: { value: "int" } });
+
+    expect(() => classConstants(className, "*", "int")).toThrow(/ClassNotFoundException/);
+    expect(() => classConstants(className, "*", "int", className)).toThrow(
+      "'frooky.test.ConstantsHolder' has no static final int field matching '*'",
+    );
+  });
+
+  it("says which fields it didn't find", () => {
+    // The ACTION_* constants of an Intent are texts.
+    expect(() => classConstants("android.content.Intent", "ACTION_*", "int")).toThrow(
+      "'android.content.Intent' has no static final int field matching 'ACTION_*'",
+    );
+    expect(() => classConstants("com.example.Missing", "FLAG_*", "int", "com.example.Other")).toThrow("Class 'com.example.Missing' not found");
+  });
+});

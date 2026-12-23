@@ -1,7 +1,8 @@
 import type { Hook } from "../shared/hook/hook";
-import { canCompileCModule } from "../shared/testSupport";
 import { unrecordableHooks } from "./appImports";
+import { cModuleUnavailableReason } from "../shared/gum/cModule";
 
+const canCompileCModule = cModuleUnavailableReason() === undefined;
 const hookOf = (module: string, name: string) => ({ name, address: Process.getModuleByName(module).getExportByName(name) }) as unknown as Hook;
 
 describe("unrecordableHooks()", () => {

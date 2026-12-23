@@ -1,10 +1,10 @@
-import type { FrookySettings, JavaDecoderName } from "../frookySettings";
+import type { FrookySettings } from "../frookySettings";
 import type { JavaHookDeclaration } from "../hook/hookDeclaration";
 import type { InputParam } from "./inputDecodableTypes";
 import { normalizeInputParams, normalizeInputMethodReturn } from "./inputDecodableTypes";
 import type { JavaValueType } from "./inputJavaNames";
 import { toFridaTypeName, toJavaCallerFilter } from "./inputJavaNames";
-import type { InputMethodReturn, InputSettings, JavaConstants } from "./inputSettings";
+import type { InputJavaDecoder, InputMethodReturn, InputSettings } from "./inputSettings";
 import { mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
@@ -32,12 +32,12 @@ export interface InputJavaHookDetails {
    * Parameters of the overload to hook, in order. Their types select the overload. Without `params`, all overloads are
    * hooked.
    */
-  params?: InputParam<JavaValueType, JavaDecoderName, JavaConstants>[];
+  params?: InputParam<JavaValueType, InputJavaDecoder>[];
 
   /**
    * How the return value is decoded. The return type is resolved via reflection; no type is declared.
    */
-  returns?: InputMethodReturn<JavaDecoderName, JavaConstants>;
+  returns?: InputMethodReturn<InputJavaDecoder>;
 
   /** Settings for this method. Override the collection's settings. */
   settings?: InputSettings;

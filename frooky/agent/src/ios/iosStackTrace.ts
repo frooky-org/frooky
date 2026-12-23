@@ -1,4 +1,4 @@
-import { nativeStackFrames } from "../gum/nativeStackTrace";
+import { nativeStackFrames } from "../shared/gum/nativeStackTrace";
 import type { HookSettings } from "../shared/frookySettings";
 import type { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
 

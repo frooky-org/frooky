@@ -1,20 +1,9 @@
-import { nativeHookKind } from "../native/nativeHookKind";
 import type { HookKindDefinition } from "../shared/hook/hookKind";
-import { KNOWN_FUNCTIONS } from "./androidKnownFunctions.generated";
-import { KNOWN_STRUCTS } from "./androidKnownStructs.generated";
-import { AndroidNativeDecoderResolver } from "./androidNativeDecoderResolver";
+import { nativeHookKind } from "../shared/native/nativeHookKind";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { javaHookKind } from "./java/javaHookKind";
-import { javaReference } from "./java/javaReference";
+import { ANDROID_NATIVE_REGISTRY } from "./native/decoders/androidNativeRegistry";
 
 export function androidHookKinds(): HookKindDefinition[] {
-  return [
-    javaHookKind(),
-    nativeHookKind(AndroidStackTrace, "android", {
-      knownFunctions: KNOWN_FUNCTIONS,
-      knownStructs: KNOWN_STRUCTS[Process.arch],
-      decoderResolver: AndroidNativeDecoderResolver,
-      buildJavaReference: javaReference,
-    }),
-  ];
+  return [javaHookKind(), nativeHookKind(AndroidStackTrace, "android", ANDROID_NATIVE_REGISTRY)];
 }

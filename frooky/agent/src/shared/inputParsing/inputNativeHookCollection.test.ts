@@ -130,14 +130,13 @@ describe("inputNativeHookCollection", () => {
         expect(hook.params![1].settings).toEqual({
           ...DEFAULT_DECODER_SETTINGS,
           maxItems: 7,
-          decoder: "bitmask",
-          decoderOptions: { constants: { A: 1 } },
+          decoder: { bitmask: { A: 1 } },
         });
         expect(hook.returns!.settings).toEqual({
           ...DEFAULT_DECODER_SETTINGS,
           maxItems: 9,
-          decoder: "constant",
-          decoderOptions: { constants: { OK: 0 } },
+          ownLimits: { maxItems: 9 },
+          decoder: { constant: { OK: 0 } },
         });
         expect(warnSpy).not.toHaveBeenCalled();
       } finally {
@@ -147,11 +146,11 @@ describe("inputNativeHookCollection", () => {
   });
 
   it("takes a map with constants named like the keys of other forms, and no enum, which the host replaces", () => {
-    const optionsOf = (constant: { enum: string } | Record<string, number>) =>
+    const decoderWith = (constant: { enum: string } | Record<string, number>) =>
       normalizeNativeHook({ symbol: "f", params: [["int", { decoder: { constant } }]] }, "libapp.so", DEFAULT_FROOKY_SETTINGS).params![0].settings
-        .decoderOptions;
-    expect(optionsOf({ enum: 1, class: 2 })).toEqual({ constants: { enum: 1, class: 2 } });
-    expect(() => optionsOf({ enum: "LAPolicy" })).toThrow("the host didn't replace the enum 'LAPolicy'");
+        .decoder;
+    expect(decoderWith({ enum: 1, class: 2 })).toEqual({ constant: { enum: 1, class: 2 } });
+    expect(() => decoderWith({ enum: "LAPolicy" })).toThrow("the host didn't replace the enum 'LAPolicy'");
   });
 
   describe("normalizeModuleOffset()", () => {

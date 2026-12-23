@@ -1,62 +1,38 @@
-import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
-import { planArgSlots } from "../../gum/nativeFloatArgs";
-import { parseNativeFridaType } from "../../native/decoders/nativeFridaType";
-import { importedCKindOf } from "../importedCTypes";
+import type { NativeArgSlot } from "../../shared/gum/nativeFloatArgs";
+import { planArgSlots } from "../../shared/gum/nativeFloatArgs";
+import type { InputStructField, InputTypeDefinitions } from "../../shared/inputParsing/inputStructTypes";
+import type { NativeRegistry } from "../../shared/native/decoders/nativeRegistry";
+import type { TypeShape } from "../../shared/native/nativeTypes";
+import { CTypes } from "../../shared/native/nativeTypes";
+import { CORE_FOUNDATION_TYPE, coreFoundation, isObject } from "../native/decoders/coreFoundation";
+import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
+import { objcObjects } from "./decoders/objcObjects";
+import type { StructLayout, ValueLayout } from "./objcTypeEncoding";
 
 export type ObjcValueKind =
   | { kind: "object" | "objectPointer" | "class" | "selector" | "block" | "unsupported" }
   | { kind: "c"; cType: string; floatType?: "float" | "double" };
 
-// Foundation and CoreGraphics C type aliases on 64-bit iOS.
-const C_TYPE_ALIASES: Record<string, string> = {
-  // C bool on arm64.
-  BOOL: "bool",
-  Boolean: "uint8",
-  NSInteger: "long",
-  NSUInteger: "unsigned long",
-  CGFloat: "double",
-  NSTimeInterval: "double",
-  CFTimeInterval: "double",
-  CFIndex: "long",
-  OSStatus: "int32",
-  unichar: "uint16",
-  UniChar: "uint16",
-  SInt8: "int8",
-  UInt8: "uint8",
-  SInt16: "int16",
-  UInt16: "uint16",
-  SInt32: "int32",
-  UInt32: "uint32",
-  SInt64: "int64",
-  UInt64: "uint64",
-  NSStringEncoding: "unsigned long",
-};
+const C_TYPES = new CTypes(IOS_NATIVE_REGISTRY);
 
 export function normalizeObjcType(type: string): string {
   return type
     .replace(/\b(const|__strong|__weak|__unsafe_unretained|__autoreleasing|_Nullable|_Nonnull|__nullable|__nonnull|nullable|nonnull)\b/g, "")
     .replace(/\s*<\s*/g, "<")
     .replace(/\s*>/g, ">")
-    .replace(/\s*(\*+)\s*/g, " $1")
+    .replace(/\s*\*[\s*]*/g, (stars) => ` ${stars.replace(/\s/g, "")}`)
     .replace(/\s+/g, " ")
     .trim();
 }
 
-// The integer type of a C enum or option set of Apple's.
-export function enumCType(name: string): string | undefined {
-  const kind = importedCKindOf(`__C.${name}`);
-  return kind?.includes("int") ? kind : undefined;
+// Undefined for the name of a class.
+function cTypeOf(base: string, stars: string, cTypes: CTypes): string | undefined {
+  if (cTypes.shapeOf(base).kind === "unknown" && !/^(struct|union|enum) /.test(base)) return undefined;
+  const cType = cTypes.resolve(base);
+  return stars ? `${cType} ${stars}` : cType;
 }
 
-function cTypeOf(base: string, stars: string): string | undefined {
-  const cBase = C_TYPE_ALIASES[base] ?? enumCType(base) ?? base;
-  if (cBase === "void" || parseNativeFridaType(cBase) !== undefined || /^(struct|union|enum) /.test(cBase)) {
-    return stars ? `${cBase} ${stars}` : cBase;
-  }
-  return undefined;
-}
-
-export function objcValueKind(type: string): ObjcValueKind {
+export function objcValueKind(type: string, cTypes: CTypes = C_TYPES): ObjcValueKind {
   const normalized = normalizeObjcType(type);
   if (normalized === "Class") return { kind: "class" };
   if (normalized === "SEL") return { kind: "selector" };
@@ -64,19 +40,19 @@ export function objcValueKind(type: string): ObjcValueKind {
   if (/^(struct|union) [^*]*$/.test(normalized) || ["array", "bitfield", "unknown"].includes(normalized)) return { kind: "unsupported" };
 
   const [, base, stars = ""] = /^(.*?)(?: (\*+))?$/.exec(normalized)!;
-  const cType = cTypeOf(base, stars);
+  const isAnyObject = base === "id" || base === "instancetype" || base.startsWith("id<");
+  const cType = isAnyObject ? undefined : cTypeOf(base, stars, cTypes);
   if (cType !== undefined) {
     const floatType = cType === "float" || cType === "double" ? cType : undefined;
     return floatType ? { kind: "c", cType, floatType } : { kind: "c", cType };
   }
 
-  const isObjectName = base === "id" || base === "instancetype" || base.startsWith("id<") || /^[A-Za-z_]\w*(<.*>)?$/.test(base);
-  if (isObjectName) {
-    const depth = stars.length + (base === "id" || base === "instancetype" || base.startsWith("id<") ? 1 : 0);
+  if (isAnyObject || /^[A-Za-z_]\w*(<.*>)?$/.test(base)) {
+    const depth = stars.length + (isAnyObject ? 1 : 0);
     if (depth === 1) return { kind: "object" };
     if (depth === 2) return { kind: "objectPointer" };
   }
-  // Fall back to raw C decoding for typedefs (e.g. SecKeyRef) and enums (e.g. NSComparisonResult).
+  // E.g. an enum of the app, which is shown as its raw value.
   return { kind: "c", cType: normalized };
 }
 
@@ -91,7 +67,68 @@ export function planMethodArgSlots(encodedArgTypes: readonly string[]): NativeAr
   return planArgSlots(["void *", "void *", ...encodedArgTypes.map(argCType)].map((type) => ({ type }))).slice(2);
 }
 
-export function argSlotType(type: string): string {
-  const valueKind = objcValueKind(type);
+export function argSlotType(type: string, cTypes?: CTypes): string {
+  const valueKind = objcValueKind(type, cTypes);
   return valueKind.kind === "c" && valueKind.floatType ? valueKind.floatType : "void *";
+}
+
+const isCoreFoundation = (type: string): boolean => CORE_FOUNDATION_TYPE.test(type);
+
+const OBJC_HOOK_REGISTRY: NativeRegistry = {
+  ...IOS_NATIVE_REGISTRY,
+  objects: {
+    ...objcObjects,
+    isType: (type) => objcObjects.isType(type) || isCoreFoundation(type),
+    classNamedBy: (declared) => (isCoreFoundation(declared) ? coreFoundation : objcObjects).classNamedBy!(declared),
+    isObject: (value, type) => !isCoreFoundation(type) || isObject(value),
+  },
+};
+
+// The types in an Objective-C hook: those of C, objects by the name of their class, and the structs that the method takes or
+// returns by value, of which its type encoding has the layout.
+export class ObjcTypes extends CTypes {
+  readonly cTypes: CTypes;
+  private readonly encodedStructs = new Map<string, TypeShape>();
+  private namelessStructs = 0;
+
+  constructor(definitions?: InputTypeDefinitions, byValue?: { type: string; layout: StructLayout }) {
+    super(OBJC_HOOK_REGISTRY, definitions);
+    this.cTypes = new CTypes(IOS_NATIVE_REGISTRY, definitions);
+    if (byValue) this.addStruct(byValue.type, byValue.layout);
+  }
+
+  protected override findShape(type: string): TypeShape {
+    switch (objcValueKind(type, this.cTypes).kind) {
+      case "object":
+      case "class":
+      case "selector":
+        return { kind: "object" };
+      case "objectPointer":
+        return { kind: "pointer", pointee: "id" };
+      case "block":
+        return { kind: "pointer" };
+      default: {
+        const shape = super.findShape(type);
+        return shape.kind === "struct" ? shape : (this.encodedStructs.get(type) ?? shape);
+      }
+    }
+  }
+
+  private addStruct(type: string, { size, fields }: StructLayout): void {
+    const definition = {
+      size,
+      fields: fields.map(({ name, offset, layout }, i): InputStructField => [this.typeOf(layout), name ?? String(i), { offset }]),
+    };
+    const isNameless = fields.some(({ name }) => name === undefined);
+    this.encodedStructs.set(type, { kind: "struct", name: type, definition, author: "registry", isNameless });
+  }
+
+  private typeOf(layout: ValueLayout): string {
+    if (layout.kind === "scalar") return layout.type;
+    if (layout.kind === "array") return `${this.typeOf(layout.element)}[${layout.count}]`;
+    // Several structs without a name can be in one, all as `struct ?`.
+    const type = layout.name === "?" ? `struct ?${this.namelessStructs++}` : `struct ${layout.name}`;
+    this.addStruct(type, layout);
+    return type;
+  }
 }

@@ -1,6 +1,6 @@
 import { FrookyAgent } from "../src/FrookyAgent";
-import { moduleRegistry } from "../src/gum/moduleRegistry";
-import { moduleExports } from "../src/native/hook/nativeAddressResolver";
+import { moduleRegistry } from "../src/shared/gum/moduleRegistry";
+import { moduleExports } from "../src/shared/native/hook/nativeAddressResolver";
 import type { PlatformSpec } from "../src/shared/entryPoint";
 import type { InputFrookyConfig } from "../src/shared/frookyConfig";
 import type { Hook } from "../src/shared/hook/hook";

@@ -15,6 +15,7 @@ A hook file should be clear by reading it, without the docs: clarity and simplic
 - **Short and long form have the same values in the same order.** The long form names them (`method`, `symbol`, `type`, `name`, `params`, `returns`, `settings`); the short form leaves the keys out, and a last `{…}` is always the settings: `[SSL_write, {…}]`, `[int, fd, {…}]`.
 - **Settings are defaults,** file → collection → hook → parameter, and the closest wins. They have the same names everywhere. A setting in a place where it can't work is rejected with a message that says where it belongs.
 - **A value describes itself:** nothing is inherited into its `decoder`.
+- **One form for one thing:** a parameter, a field of a struct, a field or a getter in `fields` and `getters`, and an entry of `types` are written alike: what it is, its name, and `{ settings }` at the end.
 - **A name with a `/` is not a built-in decoder:** `decoder: acme/jwt` is reserved for decoders that frooky doesn't include (`AGENTS.md`, "Rules"). Don't give a decoder, a preset or a key of `decoder: { ... }` a name with another character than letters and digits.
 - **frooky checks whether a file is well-formed, not whether it makes sense.** A common mistake gets a hint with the right form (`frooky/runner/hook_file_hints.py`), not new syntax.
 - **`set` stays slim, and what a hook file names is looked up on the host:** see "Decisions" in `frooky/agent/AGENTS.md`.
@@ -27,6 +28,7 @@ A hook file should be clear by reading it, without the docs: clarity and simplic
 | Metadata fields                                                                 | `frooky/agent/src/shared/frookyMetadata.ts`                                      |
 | Normalized settings (`DecoderSettings`, `HookSettings`)                         | `frooky/agent/src/shared/frookySettings.ts`, with defaults in `defaultValues.ts` |
 | Settings, `decoder` and hook shorthands in YAML                                 | `frooky/agent/src/shared/inputParsing/inputSettings.ts`                          |
+| `types`: classes and C type names, and structs                                  | `frooky/agent/src/shared/inputParsing/inputTypes.ts`, `inputStructTypes.ts`      |
 | Java hook declarations                                                          | `frooky/agent/src/shared/inputParsing/inputJavaHookCollection.ts`                |
 | Java type and class names, Java `callerFilter` conditions                       | `frooky/agent/src/shared/inputParsing/inputJavaNames.ts`                         |
 | Native hook declarations                                                        | `frooky/agent/src/shared/inputParsing/inputNativeHookCollection.ts`              |
@@ -51,7 +53,7 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/f
 - Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `scripts/generateJsonSchema.ts`). If the schema's error for a common mistake doesn't say what to write instead, add a hint to `frooky/runner/hook_file_hints.py`.
 - Settings & normalization: `frooky/agent/src/FrookyAgent.ts`, `frooky/agent/src/shared/hook/hookKind.ts` and `frooky/agent/src/shared/inputParsing/input*HookCollection.ts`.
 - Java: `frooky/agent/src/android/java/javaHookKind.ts`, `frooky/agent/src/android/java/hook/javaBlockedMethods.ts` and `javaHookManager.ts`.
-- Native: `frooky/agent/src/native/nativeHookKind.ts`, `frooky/agent/src/native/hook/nativeHookChecks.ts` and `nativeHookManager.ts`.
+- Native: `frooky/agent/src/shared/native/nativeHookKind.ts`, `frooky/agent/src/shared/native/hook/nativeHookChecks.ts` and `nativeHookManager.ts`.
 - If the change affects emitted events, update the event types in `src/shared/event/`, the host's pretty printer `frooky/pp_hook_event.py`, and `docs/output.md`.
 
 ## 4. Docs and examples

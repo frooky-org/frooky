@@ -1,10 +1,7 @@
 import Java from "frida-java-bridge";
-import type { ByteFormat } from "../../../shared/frookySettings";
-import { logger } from "../../../shared/logger";
-import { formatBytes, readBytesLimited } from "../../../shared/bytes";
 import { formatHashCode } from "../../../shared/utils";
 import { classFactoryOf } from "../javaClassFactories";
-import { identityHashCode } from "../jni";
+import { identityHashCode, JAVA_OBJECT } from "../jni";
 
 const classCache = new Map<string, Java.Wrapper>();
 
@@ -12,6 +9,20 @@ export function useJavaClass(className: string): Java.Wrapper {
   let javaClass = classCache.get(className);
   if (!javaClass) {
     javaClass = Java.use(className);
+    classCache.set(className, javaClass);
+  }
+  return javaClass;
+}
+
+export function useClassOf(instance: Java.Wrapper, className: string): Java.Wrapper {
+  let javaClass = classCache.get(className);
+  if (!javaClass) {
+    try {
+      javaClass = Java.use(className);
+    } catch {
+      const loader = Java.cast(instance, useJavaClass(JAVA_OBJECT)).getClass().getClassLoader();
+      javaClass = classFactoryOf(loader).use(className);
+    }
     classCache.set(className, javaClass);
   }
   return javaClass;
@@ -25,10 +36,12 @@ export function borrowAs(object: Java.Wrapper | NativePointer, className: string
   return (Java.classFactory as unknown as CastWithOwnership).cast(object, useJavaClass(className), false);
 }
 
-// Use System.identityHashCode() instead of hashCode() to avoid running app code or changing on mutation.
-export function javaIdentityHashCode(instance: Java.Wrapper): string {
-  const handle = objectHandle(instance);
-  return formatHashCode(handle ? identityHashCode(handle) : useJavaClass("java.lang.System").identityHashCode(instance));
+type ArrayType = { fromJni(handle: NativePointer, env: Java.Env, owned: boolean): Java.Wrapper };
+
+// Only valid as long as `reference`, see borrowAs().
+export function wrapPrimitiveArray(reference: NativePointer, type: string): Java.Wrapper {
+  const classFactory = Java.classFactory as unknown as { _getType(typeName: string): ArrayType };
+  return classFactory._getType(type).fromJni(reference, Java.vm.getEnv(), false);
 }
 
 // The JNI reference of a wrapped object, which arrays don't have.
@@ -37,40 +50,12 @@ export function objectHandle(value: Java.Wrapper): NativePointer | undefined {
   return handle instanceof NativePointer ? handle : undefined;
 }
 
-export function useClassOf(instance: Java.Wrapper, className: string): Java.Wrapper {
-  let javaClass = classCache.get(className);
-  if (!javaClass) {
-    try {
-      javaClass = Java.use(className);
-    } catch {
-      const loader = Java.cast(instance, useJavaClass("java.lang.Object")).getClass().getClassLoader();
-      javaClass = classFactoryOf(loader).use(className);
-    }
-    classCache.set(className, javaClass);
-  }
-  return javaClass;
-}
+export const handleOf = (value: Java.Wrapper | NativePointer): NativePointer => (value instanceof NativePointer ? value : value.$h);
 
-export function decodeFields(what: string, fields: Record<string, () => unknown>): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-  for (const [name, read] of Object.entries(fields)) {
-    try {
-      const value = read();
-      result[name] = value === undefined ? null : value;
-    } catch (e) {
-      logger.debug(`Unable to read ${what}.${name}: ${e}`);
-      result[name] = null;
-    }
-  }
-  return result;
-}
-
-export function formatJavaBytes(bytes: Java.Wrapper | null, maxLength: number, byteFormat: ByteFormat = "auto"): string | null {
-  if (bytes == null) return null;
-  const [data, truncated] = readBytesLimited(bytes as unknown as ArrayLike<number>, maxLength);
-  return formatBytes(data, byteFormat, truncated);
-}
-
-export function javaBytesToHex(bytes: Java.Wrapper | null, maxLength: number): string | null {
-  return formatJavaBytes(bytes, maxLength, "hex");
+// Use System.identityHashCode() instead of hashCode() to avoid running app code or changing on mutation.
+export function javaIdentityHashCode(instance: Java.Wrapper | NativePointer): string {
+  const handle = instance instanceof NativePointer ? instance : objectHandle(instance);
+  if (handle) return formatHashCode(identityHashCode(handle));
+  if (Array.isArray(instance)) throw new Error("Frida only passes the elements of an array of objects, not the array itself");
+  return formatHashCode(useJavaClass("java.lang.System").identityHashCode(instance));
 }

@@ -1,15 +1,15 @@
 metadata:
   name: "Decoders (Android): Crypto Types"
   description: |
-    Keys, parameter specs, Cipher, Mac, Signature, MessageDigest, certificates and app signatures have
-    decoders that show what an app encrypts, signs or trusts.
+    frooky knows keys, parameter specs, Cipher, Mac, Signature, MessageDigest, certificates and app signatures, and
+    shows what an app encrypts, signs or trusts.
   version: 1
   author: frooky dev
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/05_crypto_types.yaml
-# See:    docs/decoders-java.md#how-frooky-picks-a-decoder
+# See:    docs/decoders-java.md#known-classes
 # To see the objects an app uses, hook the APIs themselves, e.g. Cipher.init() (../api_examples.yaml).
 
 hookCollections:
@@ -34,26 +34,28 @@ hookCollections:
       - receiveMessageDigest
       # Docs: https://developer.android.com/reference/java/security/cert/X509Certificate
       - receiveCertificate
-      # decoded like an X509Certificate
+      # the certificate that signed the app
       # Docs: https://developer.android.com/reference/android/content/pm/Signature
       - receiveAppSignature
       # the Cipher, Signature or Mac a biometric prompt unlocks
       # Docs: https://developer.android.com/reference/android/hardware/biometrics/BiometricPrompt.CryptoObject
       - receiveCryptoObject
-      # the same of AndroidX Biometric
+      # the same of AndroidX Biometric, whose classes are part of the app: by its fields
       # Docs: https://developer.android.com/reference/androidx/biometric/BiometricPrompt.CryptoObject
       - receiveAndroidXCryptoObject
 
 # Expected values (argsIn[0].value):
-#   receiveKey:           {type: javax.crypto.spec.SecretKeySpec, value: {algorithm: "AES", format: "RAW", encoded: "0x000102030405060708090a0b0c0d0e0f"}}
-#   receiveParameterSpec: {type: javax.crypto.spec.GCMParameterSpec, value: [{name: IV, value: "0x000102030405060708090a0b"}, {name: TLen, value: 128}]}
-#   receiveKeySpec:       {type: javax.crypto.spec.PBEKeySpec, value: iterationCount 1000, keyLength 256, password "s3cr3t", salt "0x0a0b"}
-#   receiveCipher:        {algorithm: "AES/GCM/NoPadding", initialized: true, opmode: "ENCRYPT_MODE", provider: "AndroidOpenSSL", iv: "0x000102030405060708090a0b", blockSize: 16}
-#   receiveMac:           {algorithm: "HmacSHA256", initialized: false, provider: null, macLength: null}
-#   receiveSignature:     {algorithm: "SHA256withECDSA", state: "SIGN", provider: "AndroidOpenSSL"}
-#   receiveMessageDigest: {algorithm: "SHA-256", provider: "AndroidOpenSSL", digestLength: 32}
-#   receiveCertificate:   {subject: "C=US,O=Android,CN=Android Debug", issuer: (the same), serialNumber: "0x1", notBefore, notAfter,
-#                          signatureAlgorithm: "SHA256withRSA", publicKeyAlgorithm: "RSA", subjectAlternativeNames: null, sha256: "<fingerprint>"}
-#   receiveAppSignature:  the same fields as receiveCertificate, it is the same certificate
-#   receiveCryptoObject:  [{name: cipher, value: <the Cipher as above>}, {name: mac, value: null}, {name: signature, value: null}, ...]
-#   receiveAndroidXCryptoObject: [{name: cipher, value: <the Cipher as above>}, {name: signature, value: null}, ...]
+#   receiveKey:           {type: javax.crypto.spec.SecretKeySpec, value: {algorithm: "AES", encoded: "0x000102030405060708090a0b0c0d0e0f", format: "RAW"}}
+#   receiveParameterSpec: {type: javax.crypto.spec.GCMParameterSpec, value: {IV: "0x000102030405060708090a0b", TLen: 128}}
+#   receiveKeySpec:       {type: javax.crypto.spec.PBEKeySpec, value: {iterationCount: 1000, keyLength: 256, password: "s3cr3t", salt: "0x0a0b"}}
+#   receiveCipher:        {algorithm: "AES/GCM/NoPadding", initialized: true, opmode: "ENCRYPT_MODE", provider: "AndroidOpenSSL",
+#                          spi: {type: com.android.org.conscrypt.OpenSSLAeadCipherAES.GCM, value: {iv: "0x000102030405060708090a0b", blockSize: 16}}}
+#   receiveMac:           {algorithm: "HmacSHA256", initialized: false, provider: null, spi: null}
+#   receiveSignature:     {type: java.security.Signature.Delegate, value: {algorithm: "SHA256withECDSA", state: "SIGN", provider: "AndroidOpenSSL"}}
+#   receiveMessageDigest: {type: java.security.MessageDigest.Delegate, value: {algorithm: "SHA-256", provider: "AndroidOpenSSL"}}
+#   receiveCertificate:   {type: com.android.org.conscrypt.OpenSSLX509Certificate, value: {subject: "C=US, O=Android, CN=Android Debug", issuer: (the same),
+#                          serialNumber: "0x01", notBefore: "<time>", notAfter: "<time>", signatureAlgorithm: "SHA256withRSA",
+#                          publicKey: {type: ..., value: {algorithm: "RSA", format: "X.509", encoded: "0x3082..."}}, subjectAlternativeNames: null, sha256: "<fingerprint>"}}
+#   receiveAppSignature:  {certificate: <the same fields as receiveCertificate, it is the same certificate>}
+#   receiveCryptoObject:  {crypto: {type: javax.crypto.Cipher, value: <the Cipher as above>}}
+#   receiveAndroidXCryptoObject: {mCipher: <the Cipher as above>, mIdentityCredential: null, mKeyAgreement: null, mMac: null, ..., mSignature: null}

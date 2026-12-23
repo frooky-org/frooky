@@ -1,6 +1,6 @@
-import type { DecodingLimits, NativeDecoderName, Slice, WithoutBareConstants } from "../frookySettings";
-import type { NativeTypeName, NativeValueType, ValueName } from "./inputDecodableTypes";
-import type { EnumConstants, InputDecoder } from "./inputSettings";
+import type { Slice } from "../frookySettings";
+import type { NativeValueType, ValueName } from "./inputDecodableTypes";
+import type { InputNativeDecoding } from "./inputSettings";
 
 /**
  * How a field of a struct is decoded, and where it is. Every field is optional; missing limits are those of the value
@@ -8,12 +8,7 @@ import type { EnumConstants, InputDecoder } from "./inputSettings";
  *
  * @public
  */
-export interface InputStructFieldSettings extends Partial<DecodingLimits> {
-  /**
-   * The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`.
-   */
-  decoder?: InputDecoder<WithoutBareConstants<NativeDecoderName>, EnumConstants>;
-
+export interface InputStructFieldSettings extends InputNativeDecoding {
   /**
    * The part of an array or a buffer that holds the data, e.g. `{ length: key_len }`. A name is that of another field
    * of the same struct.
@@ -56,11 +51,11 @@ export type InputStructField = [NativeValueType, ValueName] | [NativeValueType, 
 
 /**
  * A C struct: its fields in the order of its declaration. A parameter, a return value or a field with a pointer to it
- * is decoded as an object of its fields.
+ * is decoded as an object of its fields, or as its `decoder` says, e.g. `{ fields: [fd] }` for some of them.
  *
  * @public
  */
-export interface InputStructType {
+export interface InputStructType extends InputNativeDecoding {
   /**
    * The fields, in the order of the declaration in C.
    *
@@ -88,18 +83,8 @@ export interface InputStructType {
  */
 export type InputCStruct = string;
 
-/**
- * The `types` of a hook file: what a type name stands for, a C type or a struct, with its `fields` or as C text.
- *
- * @public
- */
-// Both are strings in TypeScript, and two patterns in the JSON schema.
-// oxlint-disable-next-line typescript/no-duplicate-type-constituents
-export type InputTypeDefinitions = Record<NativeTypeName, NativeValueType | InputCStruct | InputStructType>;
-
-export function isStructType(definition: NativeValueType | InputStructType | undefined): definition is InputStructType {
-  return typeof definition === "object" && definition !== null;
-}
+// What the names of C types stand for, without settings.
+export type InputTypeDefinitions = Record<string, string | InputStructType>;
 
 export function structFieldParts(field: InputStructField): { type: string; name: string; settings: InputStructFieldSettings } {
   if (Array.isArray(field)) return { type: field[0], name: field[1], settings: field[2] ?? {} };

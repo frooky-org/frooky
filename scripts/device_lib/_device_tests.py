@@ -16,14 +16,13 @@ from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT
 
 INTEGRATION_TESTS_DIR = ROOT / "tests" / "host" / "integration"
 APPIUM_BASE_SYSTEM_PORT = 8210
-# The files that `./src/FrookyAgent.*.test.ts` in the test scripts of package.json stands for: frida-test takes no patterns.
-FROOKY_AGENT_TEST_PATHS = sorted(f"./src/{path.name}" for path in (AGENT_DIR / "src").glob("FrookyAgent.*.test.ts"))
+FROOKY_AGENT_TEST_PATH = "./src/FrookyAgent.test.ts"
 # What depends on the device: some FrookyAgent tests install real hooks.
-DEVICE_AGENT_TEST_PATHS = ["./src/gum", "./src/native", *FROOKY_AGENT_TEST_PATHS]
+DEVICE_AGENT_TEST_PATHS = ["./src/shared/gum", "./src/shared/native", FROOKY_AGENT_TEST_PATH]
 ANDROID_ONLY_TEST_PATHS = ["./src/android", *DEVICE_AGENT_TEST_PATHS]
 IOS_ONLY_TEST_PATHS = ["./src/ios", *DEVICE_AGENT_TEST_PATHS]
-ANDROID_AGENT_TEST_PATHS = ["./src/android", "./src/shared", *DEVICE_AGENT_TEST_PATHS]
-IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", *DEVICE_AGENT_TEST_PATHS]
+ANDROID_AGENT_TEST_PATHS = ["./src/android", "./src/shared", FROOKY_AGENT_TEST_PATH]
+IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", FROOKY_AGENT_TEST_PATH]
 FRIDA_TEST_VALUE_FLAGS = {
     "-D",
     "--device",

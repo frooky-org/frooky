@@ -1,6 +1,7 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
+import { TypedValue } from "../../../shared/decoders/decodedValue";
 import type { JavaHook } from "./javaHook";
 import { JavaHookEvent } from "./javaHookEvent";
 
@@ -57,10 +58,11 @@ describe("JavaHookEvent.toJsonText()", () => {
   it("writes the types inside a value as in Java, but doesn't change data of the app", () => {
     const decoded = {
       type: "android.os.Bundle",
+      originalValue: new TypedValue("[B", "0x01"),
       value: {
-        roles: { type: "[Ljava.lang.String;", value: ["[B", "a$B"] },
-        list: { type: "java.util.Arrays$ArrayList", value: [{ type: "[B", value: "0x00" }] },
-        columns: { type: "android.content.ContentValues", value: { type: "[B", value: "a$B" } },
+        roles: new TypedValue("[Ljava.lang.String;", ["[B", "a$B"]),
+        list: new TypedValue("java.util.Arrays$ArrayList", [new TypedValue("[B", "0x00")]),
+        fields: new TypedValue("com.example.Column", { type: "[B", value: "a$B" }),
         big: uint64("0xffffffffffffffff"),
       },
     };
@@ -68,10 +70,11 @@ describe("JavaHookEvent.toJsonText()", () => {
 
     expect(returnValue).toEqual({
       type: "android.os.Bundle",
+      originalValue: { type: "byte[]", value: "0x01" },
       value: {
         roles: { type: "java.lang.String[]", value: ["[B", "a$B"] },
         list: { type: "java.util.Arrays.ArrayList", value: [{ type: "byte[]", value: "0x00" }] },
-        columns: { type: "android.content.ContentValues", value: { type: "[B", value: "a$B" } },
+        fields: { type: "com.example.Column", value: { type: "[B", value: "a$B" } },
         big: "18446744073709551615",
       },
     });

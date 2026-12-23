@@ -1,4 +1,4 @@
-import { moduleRegistry } from "../gum/moduleRegistry";
+import { moduleRegistry } from "../shared/gum/moduleRegistry";
 
 // On a device, dyld names the app's binary without /private and its embedded frameworks with it.
 function appBundleOf(path: string): string | undefined {

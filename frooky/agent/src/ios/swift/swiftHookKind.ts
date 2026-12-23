@@ -17,9 +17,11 @@ export function swiftHookKind(): HookKindDefinition {
       callerFilter: true,
       installEarly: false,
     },
-    normalizeCollection: (collection, settings) => {
+    normalizeCollection: (collection, settings, types) => {
       const swiftType = swiftTypeOf(collection);
-      return collection.hooks.map((hook) => normalizeSwiftHook(swiftType, hook, settings));
+      return collection.hooks
+        .map((hook) => normalizeSwiftHook(swiftType, hook, settings))
+        .map((hook) => (Object.keys(types.settings).length > 0 ? { ...hook, settingsByType: types.settings } : hook));
     },
     createManager: (frookyAgent) => new SwiftHookManager(IosStackTrace, frookyAgent),
     describeTarget: (hook) => describeSwiftTarget(hook.swiftType, hook.method),

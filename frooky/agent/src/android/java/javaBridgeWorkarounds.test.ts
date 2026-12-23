@@ -1,9 +1,7 @@
 import Java from "frida-java-bridge";
 import type { CallCounts } from "../../shared/hook/retiredCalls";
 import { getApi, getArtMethodSpec } from "frida-java-bridge/lib/android.js";
-import { registerTestClass } from "./decoders/registerTestClass";
 import { countCalls, RetiredReplacements } from "./hook/retiredReplacements";
-import { HANG_TIMEOUT_MS, waitUntil } from "../../shared/testSupport";
 import { sleepMilliseconds } from "../../shared/utils";
 import {
   compileFaultInRange,
@@ -16,6 +14,19 @@ import {
   revertJavaHook,
   waitForRunningGc,
 } from "./javaBridgeWorkarounds";
+
+// Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
+function registerTestClass(spec: Java.ClassSpec): Java.Wrapper {
+  const { loader } = Java.classFactory;
+  Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+  const testClass = Java.registerClass(spec);
+  (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+  return testClass;
+}
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  while (!condition()) await sleepMilliseconds(5);
+}
 
 const kAccNative = 0x0100;
 const kAccPreCompiled = 0x00800000;
@@ -182,15 +193,13 @@ describe("waitForRunningGc()", () => {
         const kill = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("kill"), "int", ["int", "int"]);
         const SIGUSR1 = 10;
         let lastSignal = 0;
-        await waitUntil(
-          () => gcState.readInt() !== 0,
-          "a GC to run into a listener",
-          () => {
-            if (Date.now() - lastSignal < 500) return;
+        await waitUntil(() => {
+          if (Date.now() - lastSignal > 500) {
             lastSignal = Date.now();
             kill(Process.id, SIGUSR1);
-          },
-        );
+          }
+          return gcState.readInt() !== 0;
+        });
         // held until gcGo
         expect(gcState.readInt()).toBe(1);
 
@@ -203,7 +212,7 @@ describe("waitForRunningGc()", () => {
         listeners.forEach((listener) => listener.detach());
       }
     },
-    HANG_TIMEOUT_MS + 5000,
+    35_000,
   );
 });
 

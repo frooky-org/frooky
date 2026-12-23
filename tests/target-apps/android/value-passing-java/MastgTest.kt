@@ -69,8 +69,13 @@ class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, Stri
         override fun iterator(): Iterator<Map.Entry<String, String>> = entries.iterator()
 }
 
-// Decoded with `decoder: getters`: getName(), getAge() and isAdmin().
+// An object of the app, with the fields and getters of a Kotlin class.
 class UserProfile(val name: String, val age: Int, val isAdmin: Boolean)
+
+// Holds another object of the app, a value without a getter and a getter without a field, for `types` in a hook file.
+class Session(val token: String, val user: UserProfile, private val createdAt: Long) {
+        fun isExpired(): Boolean = System.currentTimeMillis() - createdAt > 3_600_000
+}
 
 // HIGH has a body, which makes it a subclass of Level, and overrides toString().
 enum class Level {
@@ -236,6 +241,7 @@ class MastgTest(private val context: Context) {
         fun receiveLevel(arg: Level): Level = arg
         fun receivePassword(arg: CharArray): CharArray = arg
         fun receiveProfile(arg: UserProfile): UserProfile = arg
+        fun receiveSession(arg: Session): Session = arg
         fun receivePersistableBundle(arg: PersistableBundle): PersistableBundle = arg
         fun receiveLocation(arg: Location): Location = arg
         fun receiveWebResourceRequest(arg: WebResourceRequest): WebResourceRequest = arg
@@ -475,6 +481,7 @@ class MastgTest(private val context: Context) {
                 receiveLevel(Level.HIGH)
                 receivePassword("s3cr3t".toCharArray())
                 receiveProfile(UserProfile("alice", 42, true))
+                receiveSession(Session("eyJhbGciOiJIUzI1NiJ9", UserProfile("alice", 42, true), 0))
                 r.add(Status.PASS, "more java types")
 
                 receivePersistableBundle(PersistableBundle().apply { putString("user", "alice") })

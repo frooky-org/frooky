@@ -1,16 +1,16 @@
 import ObjC from "frida-objc-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
-import { moduleRegistry } from "../../../gum/moduleRegistry";
-import type { FunctionHook, NativeFiltering } from "../../../gum/functionListeners";
-import { FunctionListeners } from "../../../gum/functionListeners";
-import type { HookedCodeRange } from "../../../gum/hookedCodeIndex";
-import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
-import type { NativeArgSlot } from "../../../gum/nativeFloatArgs";
-import { collectArgs, planFloatRetTypeSlot, readFloatArgBits, writeArgSlot, writeFloatRegister } from "../../../gum/nativeFloatArgs";
-import { NativeCallerFilter, onlyMatchingCallers } from "../../../gum/nativeCallerFilter";
-import { detectUnsafeContext } from "../../../gum/unsafeContext";
+import { moduleRegistry } from "../../../shared/gum/moduleRegistry";
+import type { FunctionHook, NativeFiltering } from "../../../shared/gum/functionListeners";
+import { FunctionListeners } from "../../../shared/gum/functionListeners";
+import type { HookedCodeRange } from "../../../shared/gum/hookedCodeIndex";
+import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../shared/gum/hookedCodeIndex";
+import type { NativeArgSlot } from "../../../shared/gum/nativeFloatArgs";
+import { collectArgs, planFloatRetTypeSlot, readFloatArgBits, writeArgSlot, writeFloatRegister } from "../../../shared/gum/nativeFloatArgs";
+import { NativeCallerFilter, onlyMatchingCallers } from "../../../shared/gum/nativeCallerFilter";
+import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
-import type { Decodable, Param } from "../../../shared/decoders/decodable";
+import type { Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
@@ -19,6 +19,7 @@ import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/
 import { HookManager } from "../../../shared/hook/hookManager";
 import { parseObjcMethodName } from "../../../shared/inputParsing/inputObjcHookCollection";
 import { logger } from "../../../shared/logger";
+import type { CTypes } from "../../../shared/native/nativeTypes";
 import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
 import { addressHashCode, errorMessage, fromSource, plural } from "../../../shared/utils";
@@ -31,12 +32,11 @@ import { ObjcUnsupportedDecoder } from "../decoders/objcUnsupportedDecoder";
 import { loadedObjcClassNames, objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
-import { ObjcStructDecoder } from "../decoders/objcStructDecoder";
 import type { ArgPlace, StructPlace } from "../objcStructs";
 import { argCountOf, planArgPlaces, readReturnedStruct, readsRegisters, readStructArg, returnsInMemory } from "../objcStructs";
 import type { StructLayout } from "../objcTypeEncoding";
 import { parseObjcMethodEncoding } from "../objcTypeEncoding";
-import { argSlotType } from "../objcTypes";
+import { argSlotType, ObjcTypes } from "../objcTypes";
 import type { ObjcHook } from "./objcHook";
 import { describeObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -116,6 +116,8 @@ type ObjcHookCall = {
   outArgDecoders: ParamDecoder<NativePointer>[];
   // The address at which the caller wants a large struct.
   returnedStruct?: NativePointer;
+  // What the method itself returned, which can be the length of an `out` param.
+  returned?: NativePointer;
   stackTrace: HookStackTrace;
   decodeMs: number;
   // Only of a hook that sets the return value: what the method returned, and what the caller gets instead.
@@ -123,8 +125,8 @@ type ObjcHookCall = {
   setReturnValue?: ObjcSetValue;
 };
 
-function inFloatRegister(type: string): boolean {
-  return argSlotType(type) !== "void *";
+function inFloatRegister(type: string, types?: CTypes): boolean {
+  return argSlotType(type, types) !== "void *";
 }
 
 // Each objc_copyClassNamesForImage call scans the entire Objective-C class table, so beyond two images a single
@@ -156,10 +158,6 @@ function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean 
   const superCls: NativePointer = api.class_getSuperclass(cls);
   if (superCls.isNull()) return true;
   return !method.equals(api.class_getInstanceMethod(superCls, sel));
-}
-
-function structDecoder(decodable: Decodable, layout: StructLayout | undefined): Decoder<NativePointer> | undefined {
-  return layout && decodable.settings.decoder === undefined ? new ObjcStructDecoder(decodable, layout) : undefined;
 }
 
 const UNSWIZZLABLE =
@@ -234,11 +232,11 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         },
         hooksFor: (index, classes) => {
           const hooks = classes.flatMap((objcClass) => this.resolveMethods(objcClass, declarations[index]));
-          if (hooks.length === 0) logger.warn(`No class matching '${className}' implements ${declarations[index].method}${fromSource(source)}`);
           if (!pattern && !includeSubclasses) this.warnAboutOverridingSubclasses(classes, hooks, source);
           this.warnAboutSharedImplementations(classes, hooks, ownMethodsCache, source);
-          return hooks.length > 0 ? hooks : null;
+          return hooks;
         },
+        warnNoHooks: (index) => logger.warn(`No class matching '${className}' implements ${declarations[index].method}${fromSource(source)}`),
         install: (hooks) => this.registerHooks(hooks, source),
         laterHooks,
       });
@@ -341,27 +339,35 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const method: ObjC.ObjectMethod = objcClass[methodName];
     const signature = parseObjcMethodEncoding(method.types);
     const objcClassName = objcClass.$className;
-    const { decoderSettings } = declaration;
+    const { decoderSettings, types } = declaration;
+    // The Interceptor path knows Apple's arm64 registers only.
+    const structLayouts = Process.arch === "arm64" ? signature.structLayouts : undefined;
+    const ofValue = (structLayout: StructLayout | undefined) => ({
+      declaringClass: objcClassName,
+      ...(types && { types: types.definitions, settingsByType: types.settings }),
+      ...(structLayout && { structLayout }),
+    });
+    const { cTypes } = new ObjcTypes(types?.definitions);
+    // A struct by value is read as what it is, also if the hook file declares another type for it.
+    const typeOfParam = (declared: string, i: number) =>
+      structLayouts?.args[i] && !["struct", "unknown"].includes(cTypes.shapeOf(declared).kind) ? signature.argTypes[i] : declared;
 
-    let params: Param[];
+    const undeclared = signature.argTypes.map((type): Param => ({ type, direction: "in", settings: decoderSettings }));
     if (declaration.params) {
       if (declaration.params.length !== signature.argTypes.length) {
         throw new Error(
           `${plural(declaration.params.length, "param")} declared, but the method takes ${signature.argTypes.length} (without self and _cmd)`,
         );
       }
-      params = declaration.params.map((param) => ({ ...param, declaringClass: objcClassName }));
       const kind = methodName[0] === "+" ? "+" : "-";
-      params.forEach((param, i) => {
+      declaration.params.forEach((param, i) => {
         const encodedType = signature.argTypes[i];
-        if (inFloatRegister(param.type) === inFloatRegister(encodedType)) return;
+        if (inFloatRegister(param.type, cTypes) === inFloatRegister(encodedType)) return;
         const register = inFloatRegister(encodedType) ? "a floating-point" : "a general-purpose";
         logger.warn(
           `Param ${i + 1}${param.name ? ` '${param.name}'` : ""} of ${kind}[${objcClassName} ${methodName.slice(2)}] is declared as '${param.type}', but the method takes '${encodedType}', which is passed in ${register} register: frooky reads it from there and decodes it as '${param.type}'`,
         );
       });
-    } else {
-      params = signature.argTypes.map((type) => ({ type, direction: "in", declaringClass: objcClassName, settings: decoderSettings }));
     }
 
     return {
@@ -371,15 +377,18 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       address: method.implementation,
       methodHandle: method.handle,
       classHandle: methodName[0] === "+" ? ObjC.api.object_getClass(objcClass.handle) : objcClass.handle,
-      params,
+      params: (declaration.params ?? undeclared).map((param, i) => ({
+        ...param,
+        type: typeOfParam(param.type, i),
+        ...ofValue(structLayouts?.args[i]),
+      })),
       encodedArgTypes: signature.argTypes,
       encodedReturnType: signature.returnType,
       structCallTypes: signature.structCallTypes,
-      // The Interceptor path knows Apple's arm64 registers only.
-      structLayouts: Process.arch === "arm64" ? signature.structLayouts : undefined,
+      structLayouts,
       // A method without a return value keeps its `returnFilter`, so that installing the hook fails with the reason.
       ...((signature.returnType !== "void" || declaration.returns?.returnFilter) && {
-        returns: { type: signature.returnType, declaringClass: objcClassName, settings: declaration.returns ?? decoderSettings },
+        returns: { type: signature.returnType, ...ofValue(structLayouts?.returns), settings: declaration.returns ?? decoderSettings },
       }),
       hookSettings: declaration.hookSettings,
       decoderSettings,
@@ -514,17 +523,10 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private planCalls(hook: ObjcHook, target: string): ObjcCallPlan {
-    const { args: argLayouts, returns: returnLayout } = hook.structLayouts ?? { args: [] };
-    const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
-    const withStructs = (decoders: ParamDecoder<NativePointer>[]) =>
-      decoders.map((argDecoder) => {
-        const { argIndex, decoder } = argDecoder;
-        return { ...argDecoder, decoder: structDecoder(hook.params[argIndex], argLayouts[argIndex]) ?? decoder };
-      });
-    const inArgDecoders = withStructs(argDecoders.in);
-    const outArgDecoders = withStructs(argDecoders.out);
-    const retTypeDecoder = hook.returns && (structDecoder(hook.returns, returnLayout) ?? this.resolveRetTypeDecoder(hook.returns));
-    const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, hook.encodedReturnType === "void");
+    const returnLayout = hook.structLayouts?.returns;
+    const { in: inArgDecoders, out: outArgDecoders } = this.resolveArgDecoders(hook.params, hook.returns);
+    const retTypeDecoder = hook.returns && this.resolveRetTypeDecoder(hook.returns);
+    const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, retTypeDecoder, hook.encodedReturnType === "void");
     // Registers follow the type encoding. Those of the arguments after a value of unknown layout, e.g. a union, aren't known.
     const argPlaces = planArgPlaces(hook.encodedArgTypes, hook.structLayouts?.args);
     const inKnownRegisters = (argDecoder: ParamDecoder<NativePointer>) =>
@@ -718,6 +720,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     if (!retTypeDecoder) return undefined;
     const decodeStart = Date.now();
     const decodedRetValue = this.decodeReturnValue(retTypeDecoder, returnValue, call.logTarget, matchesReturnFilter);
+    // Copied, as replace() changes the object that Frida passes.
+    if (call.outArgDecoders.length > 0) call.returned = new NativePointer(returnValue);
     call.decodeMs += Date.now() - decodeStart;
     return decodedRetValue;
   }
@@ -730,7 +734,6 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   ): void {
     const { outArgDecoders } = call;
     const decodeStart = Date.now();
-    // Before the `out` parameters, as one with `length: $ret` reads it.
     let decodedRetValue = returnValue;
     if (retTypeDecoder && decodedRetValue && setReturnBits !== undefined) {
       const what = this.returnValueTarget(call.logTarget);
@@ -739,7 +742,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
     if (outArgDecoders.length > 0) {
       try {
-        decodedArgs.out = this.decodeArgs(call.args, outArgDecoders, call.logTarget, decodedRetValue);
+        decodedArgs.out = this.decodeArgs(call.args, outArgDecoders, call.logTarget, call.returned);
       } catch (e) {
         this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
         return;

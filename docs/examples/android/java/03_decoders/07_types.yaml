@@ -1,0 +1,41 @@
+metadata:
+  name: "Decoders (Android): Decode a Class with types"
+  description: |
+    `types` says how all values of a class are shown, wherever they are: here the Session that a method gets, and the
+    UserProfile in it. Without it, frooky shows an object of the app by all its fields.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/07_types.yaml
+# See:    docs/decoders-java.md#own-classes
+
+types:
+  # class Session(val token: String, val user: UserProfile, private val createdAt: Long) { fun isExpired(): Boolean }
+  org.owasp.mastestapp.Session:
+    decoder: { fields: [token, user], getters: [isExpired] }
+    maxLength: 10
+
+  # class UserProfile(val name: String, val age: Int, val isAdmin: Boolean), with another name for a field
+  org.owasp.mastestapp.UserProfile:
+    decoder: { fields: [name, [isAdmin, admin]] }
+
+  # An interface: every Map by its entries, also a Map of the app, whose code this runs
+  java.util.Map: { decoder: elements }
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      - receiveSession
+      # the `decoder` of a parameter or a return value wins over `types`
+      - method: receiveProfile
+        returns: { decoder: hashCode }
+      # class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, String>>
+      - receiveHeaders
+
+# Expected values:
+#   receiveSession: argsIn[0].value   {token: "eyJhbGciOi...", user: {name: "alice", admin: true}, expired: true}
+#   receiveProfile: argsIn[0].value   {name: "alice", admin: true}
+#                   returnValue.value "org.owasp.mastestapp.UserProfile", with hashCode "75da55a" (another one in every run)
+#   receiveHeaders: argsIn[0].value   {Accept: {type: java.lang.String, value: "application/json"}}
