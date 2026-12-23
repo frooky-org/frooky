@@ -118,7 +118,7 @@ build: $(BUILD_DIR) $(DIST_DIR)
 			--platform "$(PLATFORM)" \
 			--stage-dir "$(GADGET_STAGE)" \
 			$(if $(FRIDA_VERSION),--frida-version "$(FRIDA_VERSION)")) && \
-		printf 'FROOKY_GADGET_LDFLAGS = -Wl,-needed_library,"%s"\n' "$$STAGED" >> "$(CLONE_DIR)/Local.xcconfig" && \
+		printf 'FROOKY_GADGET_LDFLAGS = -Wl,-needed_library,"%s"\nINFOPLIST_KEY_UIApplicationExitsOnSuspend = YES\n' "$$STAGED" >> "$(CLONE_DIR)/Local.xcconfig" && \
 		if [ "$(GADGET_ADDRESS)" != "127.0.0.1" ] && [ "$(GADGET_ADDRESS)" != "localhost" ] && [ "$(GADGET_ADDRESS)" != "::1" ]; then \
 			printf 'INFOPLIST_KEY_NSLocalNetworkUsageDescription = Frida Gadget local network listener\n' >> "$(CLONE_DIR)/Local.xcconfig"; \
 		fi && \
@@ -200,10 +200,13 @@ install:
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make install TARGET_APP=<name>"; exit 1; }
 	@[ -d "$(APP_DST)" ] || { echo "ERROR: $(APP_DST) not found. Run 'make build TARGET_APP=$(TARGET_APP) PLATFORM=$(PLATFORM)' first."; exit 1; }
 	@if [ "$(PLATFORM)" = "simulator" ]; then \
-		xcrun simctl terminate "$(SIM_UDID)" "$(APP_ID)" >/dev/null 2>&1 || true; \
+		for app in $(ALL_APPS); do \
+			xcrun simctl terminate "$(SIM_UDID)" "$$(echo "$$app" | tr - _).frooky.target.app" >/dev/null 2>&1 || true; \
+		done; \
 		xcrun simctl install "$(SIM_UDID)" "$(APP_DST)"; \
 	else \
 		UDID=$$(python3 "$(PREPARE_SCRIPT)" resolve-device-udid $(if $(DEVICE_UDID),--device-udid "$(DEVICE_UDID)")) && \
+		python3 "$(PREPARE_SCRIPT)" terminate-running-apps --device-udid "$$UDID" && \
 		xcrun devicectl device install app --device "$$UDID" "$(APP_DST)"; \
 	fi
 
@@ -216,9 +219,11 @@ install-all:
 uninstall:
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make uninstall TARGET_APP=<name>"; exit 1; }
 	@if [ "$(PLATFORM)" = "simulator" ]; then \
+		xcrun simctl terminate "$(SIM_UDID)" "$(APP_ID)" >/dev/null 2>&1 || true; \
 		xcrun simctl uninstall "$(SIM_UDID)" "$(APP_ID)"; \
 	else \
 		UDID=$$(python3 "$(PREPARE_SCRIPT)" resolve-device-udid $(if $(DEVICE_UDID),--device-udid "$(DEVICE_UDID)")) && \
+		python3 "$(PREPARE_SCRIPT)" terminate-running-apps --device-udid "$$UDID" && \
 		xcrun devicectl device uninstall app --device "$$UDID" "$(APP_ID)"; \
 	fi
 

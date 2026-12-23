@@ -229,6 +229,23 @@ def _wait_for_ios_active_bundle(driver: WebDriver, bundle_id: str, timeout: floa
     return False
 
 
+def _close_gadget_port(driver: WebDriver, device: Device, gadget_target: str, bundles_to_stop: list[str]) -> str | None:
+    from selenium.common.exceptions import WebDriverException
+
+    if device.frida_mode != "gadget" or not device.frida_host or wait_for_tcp_closed(device.frida_host):
+        return None
+    holder = frida_gadget_bundle_id(device.frida_host, target=gadget_target) if device.platform == "ios" else None
+    if holder:
+        with contextlib.suppress(WebDriverException):
+            driver.terminate_app(holder)
+        if holder not in bundles_to_stop:
+            bundles_to_stop.append(holder)
+        if wait_for_tcp_closed(device.frida_host):
+            return None
+    held_by = f" (held by {holder})" if holder else ""
+    return f"Frida Gadget port {device.frida_host} stayed open{held_by} after terminating {', '.join(bundles_to_stop)}"
+
+
 def _restart_app(driver: WebDriver, device: Device, bundle_id: str, retries: int) -> None:
     from selenium.common.exceptions import WebDriverException
 
@@ -245,8 +262,8 @@ def _restart_app(driver: WebDriver, device: Device, bundle_id: str, retries: int
             with contextlib.suppress(WebDriverException):
                 driver.terminate_app(candidate)
 
-        if device.frida_mode == "gadget" and device.frida_host and not wait_for_tcp_closed(device.frida_host):
-            last_error = f"Frida Gadget port {device.frida_host} stayed open after terminating {', '.join(bundles_to_stop)}"
+        if port_error := _close_gadget_port(driver, device, gadget_target, bundles_to_stop):
+            last_error = port_error
             continue
 
         try:

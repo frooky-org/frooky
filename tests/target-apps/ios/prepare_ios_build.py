@@ -192,6 +192,31 @@ def resolve_device_udid(cli_udid: str | None = None) -> str:
     raise BuildError("No connected physical iOS device found; plug in an iOS device or pass DEVICE_UDID=<udid>")
 
 
+def terminate_running_apps(cli_udid: str | None = None) -> None:
+    udid = resolve_device_udid(cli_udid)
+    with tempfile.TemporaryDirectory(prefix="frooky-devicectl-") as tmp_dir:
+        tmp_json = Path(tmp_dir) / "processes.json"
+        res = subprocess.run(
+            ["xcrun", "devicectl", "device", "info", "processes", "--device", udid, "--json-output", str(tmp_json)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode != 0 or not tmp_json.is_file():
+            return
+        data = json.loads(tmp_json.read_text(encoding="utf-8"))
+    for proc in data.get("result", {}).get("runningProcesses", []):
+        exe = str(proc.get("executable") or "")
+        pid = proc.get("processIdentifier")
+        if exe.endswith("/MASTestApp") and isinstance(pid, int):
+            subprocess.run(
+                ["xcrun", "devicectl", "device", "process", "signal", "--device", udid, "--pid", str(pid), "--signal", "SIGKILL"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+
 def _resolve_gum_graft(platform: str, gum_graft: bool | None) -> bool:
     use_graft = (platform == "device") if gum_graft is None else gum_graft
     if platform == "simulator" and use_graft:
@@ -573,6 +598,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_udid = sub.add_parser("resolve-device-udid", help="Print the target physical iOS device UDID")
     p_udid.add_argument("--device-udid")
 
+    p_term = sub.add_parser("terminate-running-apps", help="Terminate running MASTestApp processes on a physical iOS device")
+    p_term.add_argument("--device-udid")
+
     p_stage = sub.add_parser("stage-gadget", help="Download, verify, and stage FridaGadget.dylib for linking")
     p_stage.add_argument("--platform", choices=("simulator", "device"), required=True)
     p_stage.add_argument("--stage-dir", type=Path, required=True)
@@ -625,6 +653,8 @@ def main() -> int:
             print(resolve_team_id(args.team_id))
         elif args.command == "resolve-device-udid":
             print(resolve_device_udid(args.device_udid))
+        elif args.command == "terminate-running-apps":
+            terminate_running_apps(args.device_udid)
         elif args.command == "stage-gadget":
             print(stage_gadget(args.platform, args.stage_dir, args.frida_version))
         elif args.command == "build-sdk":

@@ -198,6 +198,32 @@ class TestAppiumRestartGadget:
         assert len(driver.activated) == 2
         assert gadget_id.call_count == 2
 
+    def test_terminates_non_target_app_holding_gadget_port(self):
+        device = _device.Device(
+            id="ios-phone",
+            platform="ios",
+            kind="device",
+            frida_mode="gadget",
+            frida_host="192.168.1.50:27042",
+        )
+        driver = FakeDriver("frida_test.target.app")
+
+        with (
+            patch("appium.webdriver.Remote", return_value=driver),
+            patch.object(_appium, "wait_for_tcp_closed", side_effect=[False, True]) as wait_closed,
+            patch.object(_appium, "wait_for_frida_gadget", return_value=True),
+            patch.object(
+                _appium,
+                "frida_gadget_bundle_id",
+                side_effect=["frida_test.target.app", "value_passing.frooky.target.app"],
+            ),
+        ):
+            _appium.appium_restart_app("http://host.docker.internal:4723", device, "value_passing.frooky.target.app")
+
+        assert "frida_test.target.app" in driver.terminated
+        assert driver.activated == ["value_passing.frooky.target.app"]
+        assert wait_closed.call_count == 2
+
     def test_reports_errors_of_the_appium_client_as_runtime_errors(self):
         device = _device.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
 

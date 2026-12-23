@@ -117,6 +117,32 @@ class TestConfigAndTeamId:
             assert ios_build.resolve_team_id("<APPLE_TEAM_ID>") == "AB12CD34EF"
             assert ios_build.resolve_device_udid("<IOS_DEVICE_UDID>") == "00008110-0011223344556677"
 
+    def test_terminates_running_mastestapp_processes_on_device(self):
+        processes_payload = {
+            "result": {
+                "runningProcesses": [
+                    {"executable": "file:///Applications/SpringBoard.app/SpringBoard", "processIdentifier": 60},
+                    {"executable": "file:///private/var/containers/Bundle/Application/1/value-passing.app/MASTestApp", "processIdentifier": 1201},
+                    {"executable": "file:///private/var/containers/Bundle/Application/2/frida-test-target-device.app/MASTestApp", "processIdentifier": 1202},
+                ]
+            }
+        }
+        signaled: list[str] = []
+
+        def fake_run(cmd, **kwargs):
+            if cmd[:4] == ["xcrun", "devicectl", "device", "info"]:
+                Path(cmd[-1]).write_text(json.dumps(processes_payload), encoding="utf-8")
+                return MagicMock(returncode=0)
+            if cmd[:4] == ["xcrun", "devicectl", "device", "process"]:
+                signaled.append(cmd[cmd.index("--pid") + 1])
+                return MagicMock(returncode=0)
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with patch("subprocess.run", side_effect=fake_run):
+            ios_build.terminate_running_apps("00008110-0011223344556677")
+
+        assert signaled == ["1201", "1202"]
+
     def test_prefers_xcode_last_selected_team_id_over_keychain_cert_ou(self):
         def fake_run(cmd, **kwargs):
             if cmd[0] == "defaults":
@@ -214,6 +240,7 @@ class TestFinalizeApp:
 
         waiting = dry_run("self-terminating", 1)
         assert '--on-load "wait"' in waiting
+        assert "INFOPLIST_KEY_UIApplicationExitsOnSuspend = YES" in waiting
         assert "/self-terminating/SelfCheck.m; do" in waiting
         assert "SelfCheck.m" not in dry_run("self-terminating", 0)
         assert '--on-load "resume"' in dry_run("value-passing", 1)

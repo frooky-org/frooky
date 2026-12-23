@@ -360,7 +360,7 @@ def _app_bundle_id(target_app, platform=None):
 
 
 def _ios_target_bundle_ids(*extra):
-    bundles = [f"{path.name.replace('-', '_')}.frooky.target.app" for path in sorted(IOS_TARGET_APPS_DIR.iterdir()) if path.is_dir() and path.name not in ("dist", "__pycache__") and not path.name.startswith(".")]
+    bundles = [f"{path.name.replace('-', '_')}.frooky.target.app" for path in sorted(IOS_TARGET_APPS_DIR.iterdir()) if path.is_dir() and (path / "MastgTest.swift").is_file()]
     if IOS_APP_BUNDLE_ID:
         bundles.append(IOS_APP_BUNDLE_ID)
     bundles.extend(app for app in extra if app)
@@ -545,9 +545,11 @@ def _stop_apps(driver, platform, previous_app, app_bundle_id):
             _wait_for(lambda app=app: _android_pid(app) is None, f"{app} to stop", APP_START_TIMEOUT)
 
     if platform == "ios" and IOS_FRIDA_HOST and apps and not _poll_until(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), GADGET_CLOSE_TIMEOUT):
-        for app in apps:
+        holder = _on_device_app_id("ios", "")
+        for app in dict.fromkeys([*apps, *([holder] if holder else [])]):
             driver.terminate_app(app)
-        _wait_for(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), f"Frida Gadget at {IOS_FRIDA_HOST} to close", GADGET_CLOSE_TIMEOUT)
+        held_by = f" (held by {holder})" if holder else ""
+        _wait_for(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), f"Frida Gadget at {IOS_FRIDA_HOST}{held_by} to close", GADGET_CLOSE_TIMEOUT)
 
 
 def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id):
