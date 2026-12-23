@@ -59,17 +59,18 @@ An instance is shown by the text of its `description` or `debugDescription` if i
 
 ## Decoders for Swift Values
 
-| Decoder    | Fits                                                                                                                                                                                                     |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `string`   | A `Data`, a `String`, a `Character` or a number as text, a type that is a class in Objective-C too, e.g. `URL`, by its text, and an instance of a class by its `description`, or its name if it has none |
-| `hex`      | A `Data`, the UTF-8 bytes of a `String` or a `Character`, a number or an `OptionSet` by its bits                                                                                                         |
-| `base64`   | A `String`, a `Character` or a `Data` with base64 text                                                                                                                                                   |
-| `sha256`   | A `Data` or a `String`                                                                                                                                                                                   |
-| `constant` | A Swift integer, an imported C enum or the `rawValue` of a struct, e.g. `{ constant: { open: 1 } }`                                                                                                      |
-| `bitmask`  | A Swift integer, an imported C option set or the `rawValue` of an `OptionSet`, e.g. `{ bitmask: { read: 1 } }`                                                                                           |
-| `fields`   | A struct or an instance of a class: its stored fields, or those that you name, e.g. `{ fields: [token] }`. Reading a field runs no code                                                                  |
-| `elements` | A collection. It is shown by its elements without a decoder too                                                                                                                                          |
-| `hashCode` | An instance of a class: its class, with the `hashCode` of the events about it                                                                                                                            |
+| Decoder    | Fits                                                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `string`   | A `Data`, a `String`, a `Character` or a number as text, a type that is a class in Objective-C too, e.g. `URL`, by its text, and an instance of a class by its `description`, or its name if it has none            |
+| `hex`      | A `Data`, the UTF-8 bytes of a `String` or a `Character`, a number or an `OptionSet` by its bits                                                                                                                    |
+| `base64`   | A `String`, a `Character` or a `Data` with base64 text                                                                                                                                                              |
+| `sha256`   | A `Data` or a `String`                                                                                                                                                                                              |
+| `constant` | A Swift integer, an imported C enum or the `rawValue` of a struct, e.g. `{ constant: { open: 1 } }`                                                                                                                 |
+| `bitmask`  | A Swift integer, an imported C option set or the `rawValue` of an `OptionSet`, e.g. `{ bitmask: { read: 1 } }`                                                                                                      |
+| `fields`   | A struct or an instance of a class: its stored fields, or those that you name, e.g. `{ fields: [token] }`. Reading a field runs no code                                                                             |
+| `call`     | A type that is a class in Objective-C too, e.g. `{ call: [host, path] }` for a `URL`, and methods marked with `@objc`. **It runs code of the app**, see [the warning](./decoders.md#call-call-methods-of-an-object) |
+| `elements` | A collection. It is shown by its elements without a decoder too                                                                                                                                                     |
+| `hashCode` | An instance of a class: its class, with the `hashCode` of the events about it                                                                                                                                       |
 
 - **Any other combination,** e.g. `string` on a struct or `hashCode` on a `String`, doesn't fit: frooky logs a warning and shows the value as without a decoder.
 - **On a collection,** a decoder for one value applies to its elements: `hex` on an `[Int32]` shows each number as hex.

@@ -75,7 +75,7 @@ export interface InputDecoding<TDecoder> extends Partial<BaseDecoderSettings> {
 }
 
 /**
- * How the values of a Java class, a field or a getter are decoded.
+ * How the values of a Java class, a field or the result of a method are decoded.
  *
  * @public
  */
@@ -89,6 +89,13 @@ export interface InputJavaDecoding extends InputDecoding<InputJavaDecoder> {}
 export interface InputNativeDecoding extends InputDecoding<InputNativeDecoder> {}
 
 /**
+ * How the values of an Objective-C class, a field or the result of a method are decoded.
+ *
+ * @public
+ */
+export interface InputObjcDecoding extends InputDecoding<InputObjcDecoder> {}
+
+/**
  * How the values of a Swift type or a field of one are decoded.
  *
  * @public
@@ -96,8 +103,8 @@ export interface InputNativeDecoding extends InputDecoding<InputNativeDecoder> {
 export interface InputSwiftDecoding extends InputDecoding<InputSwiftDecoder> {}
 
 /**
- * A field or a getter to show: its name, another name for it in the event, and settings if it needs them, e.g. `token`,
- * `[isAdmin, admin]`, `[getIV, { decoder: hex }]` or `[getIV, iv, { decoder: hex }]`.
+ * A field to show or a method to call: its name, another name for it in the event, and settings if it needs them, e.g.
+ * `token`, `[isAdmin, admin]`, `[getIV, { decoder: hex }]` or `[getIV, iv, { decoder: hex }]`.
  *
  * @public
  */
@@ -113,7 +120,15 @@ export type InputStructMember =
   MemberName | [MemberName, MemberLabel] | [MemberName, InputNativeDecoding] | [MemberName, MemberLabel, InputNativeDecoding];
 
 /**
- * A field of a struct or a class of Swift to show: its name, another name for it in the event, and settings if it needs
+ * A field of an object or a struct to show, or a method of an object to call: its name, another name for it in the event,
+ * and settings if it needs them, e.g. `_token`, `[HTTPMethod, method]` or `[_key, key, { decoder: hex }]`.
+ *
+ * @public
+ */
+export type InputObjcMember = MemberName | [MemberName, MemberLabel] | [MemberName, InputObjcDecoding] | [MemberName, MemberLabel, InputObjcDecoding];
+
+/**
+ * A field of a struct or a class of Swift to show, or a method to call: its name, another name for it in the event, and settings if it needs
  * them, e.g. `token`, `[isAdmin, admin]` or `[token, { decoder: hex }]`.
  *
  * @public
@@ -122,7 +137,7 @@ export type InputSwiftMember =
   MemberName | [MemberName, MemberLabel] | [MemberName, InputSwiftDecoding] | [MemberName, MemberLabel, InputSwiftDecoding];
 
 /**
- * Java hooks: the decoders `fields` and `getters` with the fields and the getters to show. Both can be combined.
+ * Java hooks: the fields of an object to show, and the methods to call. Both can be combined.
  *
  * @minProperties 1
  * @public
@@ -133,19 +148,21 @@ export interface InputJavaMembersDecoder {
    *
    * @minItems 1
    */
-  fields?: InputJavaMember[];
+  fields?: InputJavaMember[] | MemberName;
 
   /**
-   * Shows what these methods of the object return, e.g. `[getName, "is*"]`: methods without parameters, which frooky
-   * calls. A pattern only selects public methods whose name starts with `get`, `is` or `has`.
+   * Calls these methods of the object and shows what they return, e.g. `[getName, isAdmin]`. Only methods without
+   * arguments can be called. **Use it with care:** it runs code of the app, which can change what the app does. If a field
+   * has the value too, use `fields`. A pattern such as
+   * `"get*"` only selects public methods whose name starts with `get`, `is` or `has`.
    *
    * @minItems 1
    */
-  getters?: InputJavaMember[];
+  call?: InputJavaMember[] | MemberName;
 }
 
 /**
- * Native and Objective-C hooks: the decoder `fields` with the fields of a struct to show.
+ * Native hooks: the decoder `fields` with the fields of a struct to show.
  *
  * @public
  */
@@ -155,21 +172,57 @@ export interface InputStructFieldsDecoder {
    *
    * @minItems 1
    */
-  fields: InputStructMember[];
+  fields: InputStructMember[] | MemberName;
 }
 
 /**
- * Swift hooks: the decoder `fields` with the fields of a struct or a class instance to show.
+ * Objective-C hooks: the fields of an object or a struct to show, and the methods of an object to call. Both can be combined.
  *
+ * @minProperties 1
  * @public
  */
-export interface InputSwiftFieldsDecoder {
+export interface InputObjcMembersDecoder {
+  /**
+   * Shows these fields, e.g. `[_token, [_userId, userId]]`. Reading a field runs no code.
+   *
+   * @minItems 1
+   */
+  fields?: InputObjcMember[] | MemberName;
+
+  /**
+   * Calls these methods of the object and shows what they return, e.g. `[HTTPMethod, URL]`. Only methods without
+   * arguments can be called. **Use it with care:** it runs code of the app, which can change what the app does. If a field
+   * has the value too, use `fields`. A pattern only selects
+   * the properties of the class.
+   *
+   * @minItems 1
+   */
+  call?: InputObjcMember[] | MemberName;
+}
+
+/**
+ * Swift hooks: the fields of a struct or a class instance to show, and the methods to call. Both can be combined.
+ *
+ * @minProperties 1
+ * @public
+ */
+export interface InputSwiftMembersDecoder {
   /**
    * Shows these fields, also private ones, e.g. `[token, [isAdmin, admin]]`. Reading a field runs no code.
    *
    * @minItems 1
    */
-  fields: InputSwiftMember[];
+  fields?: InputSwiftMember[] | MemberName;
+
+  /**
+   * Calls these methods of the object and shows what they return, e.g. `[host]` of a `URL`. Only methods without
+   * arguments can be called. **Use it with care:** it runs code of the app, which can change what the app does. If a field
+   * has the value too, use `fields`. Only methods that
+   * Objective-C can call too: those of a type that is a class there, and those marked with `@objc`.
+   *
+   * @minItems 1
+   */
+  call?: InputSwiftMember[] | MemberName;
 }
 
 /**
@@ -190,13 +243,13 @@ export type InputNativeDecoder =
   WithoutBareConstants<NativeDecoderName> | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputStructFieldsDecoder;
 
 /**
- * A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`, or
- * `{ fields: [st_size] }` for a pointer to a struct.
+ * A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`,
+ * `{ fields: [_token] }` or `{ call: [HTTPMethod] }`.
  *
  * @public
  */
 export type InputObjcDecoder<TDecoder extends ObjcDecoderName = ObjcDecoderName> =
-  TDecoder | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputStructFieldsDecoder;
+  TDecoder | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputObjcMembersDecoder;
 
 /**
  * A decoder of a Swift hook: its name, or its name with options, e.g. `{ constant: { open: 1 } }` or `{ fields: [token] }`.
@@ -204,7 +257,7 @@ export type InputObjcDecoder<TDecoder extends ObjcDecoderName = ObjcDecoderName>
  * @public
  */
 export type InputSwiftDecoder<TDecoder extends SwiftDecoderName = SwiftDecoderName> =
-  TDecoder | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputSwiftFieldsDecoder;
+  TDecoder | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputSwiftMembersDecoder;
 
 /**
  * What the settings of a parameter and of a return value have in common.

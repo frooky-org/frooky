@@ -108,6 +108,50 @@ describe("objcDecoderResolver()", () => {
     });
   });
 
+  describe("decoder: call", () => {
+    const url = () => ObjC.classes.NSURL.URLWithString_(nsString("https://example.org:8443/api?id=7"));
+    function request(): ObjC.Object {
+      const object = ObjC.classes.NSMutableURLRequest.requestWithURL_(url());
+      object.setHTTPMethod_(nsString("POST"));
+      object.setValue_forHTTPHeaderField_(nsString("Bearer abc123"), nsString("Authorization"));
+      return object;
+    }
+    const callOn = (object: ObjC.Object, call: unknown, type = "id") => decode(type, object, { decoder: { call } });
+
+    it("shows what methods without arguments return, by the type that a property declares", () => {
+      expect(callOn(request(), ["HTTPMethod", "URL", "allHTTPHeaderFields", "timeoutInterval"], "NSURLRequest *")).toEqual({
+        ...{ HTTPMethod: "POST", URL: "https://example.org:8443/api?id=7", timeoutInterval: 60 },
+        allHTTPHeaderFields: { Authorization: { type: "NSString", value: "Bearer abc123" } },
+      });
+      expect(callOn(url(), ["scheme", ["host", "server"], "port", "fragment"])).toEqual({
+        ...{ scheme: "https", server: "example.org", port: 8443, fragment: null },
+      });
+    });
+
+    it("reads numbers, booleans and structs", () => {
+      const value = ObjC.classes.NSNumber.numberWithDouble_(-1.5);
+      expect(callOn(value, ["doubleValue", "floatValue", "intValue", "boolValue"])).toEqual({
+        ...{ doubleValue: -1.5, floatValue: -1.5, intValue: -1, boolValue: true },
+      });
+      const range = ObjC.classes.NSValue.valueWithRange_([3, 4] as never);
+      expect(callOn(range, ["rangeValue"])).toEqual({ rangeValue: { location: "3", length: "4" } });
+    });
+
+    it("selects the properties with a pattern, and applies to every object of a class in types", () => {
+      expect(callOn(request(), "HTTPMeth*")).toEqual({ HTTPMethod: "POST" });
+      const types: InputTypes = { NSURL: { decoder: { call: "host" } } };
+      expect(decode("NSURLRequest *", request(), { types, decoder: { call: "URL" } })).toEqual({ URL: { host: "example.org" } });
+    });
+
+    it("warns about a method that is missing, needs arguments, returns nothing or manages memory", () => {
+      const object = url();
+      for (const name of ["nope", "isEqual:", "removeAllCachedResourceValues", "release", "dealloc"]) {
+        expect(callOn(object, name)).toEqual(decode("id", object));
+        expect(String(warnSpy.mock.calls.at(-1))).toContain(`no method '${name}' without arguments`);
+      }
+    });
+  });
+
   describe("objects without a description of their own", () => {
     const call = (name: string, returnType: NativeFunctionReturnType, argTypes: NativeFunctionArgumentType[]) =>
       new NativeFunction(Module.getGlobalExportByName(name), returnType, argTypes) as (...args: any[]) => any;

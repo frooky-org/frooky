@@ -522,10 +522,17 @@
       "type": "object",
       "properties": {
         "fields": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/InputStructMember"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InputStructMember"
+              }
+            },
+            {
+              "$ref": "#/definitions/MemberName"
+            }
+          ],
           "description": "Shows these fields of the struct, e.g. `[fd, [len, length]]`.",
           "minItems": 1
         }
@@ -534,7 +541,7 @@
         "fields"
       ],
       "additionalProperties": false,
-      "description": "Native and Objective-C hooks: the decoder `fields` with the fields of a struct to show."
+      "description": "Native hooks: the decoder `fields` with the fields of a struct to show."
     },
     "InputStructMember": {
       "anyOf": [
@@ -593,7 +600,7 @@
     },
     "MemberLabel": {
       "type": "string",
-      "description": "The name that a field or a getter has in the event instead of its own, e.g. `admin` for `isAdmin()`.",
+      "description": "The name that a field or the result of a method has in the event instead of its own, e.g. `admin` for `isAdmin`.",
       "minLength": 1
     },
     "InputNativeDecoding": {
@@ -822,6 +829,9 @@
           "$ref": "#/definitions/InputNativeDecoding"
         },
         {
+          "$ref": "#/definitions/InputObjcDecoding"
+        },
+        {
           "$ref": "#/definitions/InputSwiftDecoding"
         }
       ],
@@ -855,7 +865,7 @@
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
         }
       },
-      "description": "How the values of a Java class, a field or a getter are decoded."
+      "description": "How the values of a Java class, a field or the result of a method are decoded."
     },
     "InputJavaDecoder": {
       "anyOf": [
@@ -886,7 +896,6 @@
         "bitmask",
         "fields",
         "elements",
-        "getters",
         "certificate"
       ],
       "description": "Decoders of Java hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-java.md."
@@ -967,24 +976,38 @@
       "type": "object",
       "properties": {
         "fields": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/InputJavaMember"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InputJavaMember"
+              }
+            },
+            {
+              "$ref": "#/definitions/MemberName"
+            }
+          ],
           "description": "Shows these fields of the object, also private ones, e.g. `[token, [mUserId, userId]]`. Reading a field runs no code.",
           "minItems": 1
         },
-        "getters": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/InputJavaMember"
-          },
-          "description": "Shows what these methods of the object return, e.g. `[getName, \"is*\"]`: methods without parameters, which frooky calls. A pattern only selects public methods whose name starts with `get`, `is` or `has`.",
+        "call": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InputJavaMember"
+              }
+            },
+            {
+              "$ref": "#/definitions/MemberName"
+            }
+          ],
+          "description": "Calls these methods of the object and shows what they return, e.g. `[getName, isAdmin]`. Only methods without arguments can be called. **Use it with care:** it runs code of the app, which can change what the app does. If a field has the value too, use `fields`. A pattern such as `\"get*\"` only selects public methods whose name starts with `get`, `is` or `has`.",
           "minItems": 1
         }
       },
       "additionalProperties": false,
-      "description": "Java hooks: the decoders `fields` and `getters` with the fields and the getters to show. Both can be combined.",
+      "description": "Java hooks: the fields of an object to show, and the methods to call. Both can be combined.",
       "minProperties": 1
     },
     "InputJavaMember": {
@@ -1035,7 +1058,171 @@
           "maxItems": 3
         }
       ],
-      "description": "A field or a getter to show: its name, another name for it in the event, and settings if it needs them, e.g. `token`, `[isAdmin, admin]`, `[getIV, { decoder: hex }]` or `[getIV, iv, { decoder: hex }]`."
+      "description": "A field to show or a method to call: its name, another name for it in the event, and settings if it needs them, e.g. `token`, `[isAdmin, admin]`, `[getIV, { decoder: hex }]` or `[getIV, iv, { decoder: hex }]`."
+    },
+    "InputObjcDecoding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "byteFormat": {
+          "$ref": "#/definitions/ByteFormat",
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
+        "maxDepth": {
+          "type": "integer",
+          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+          "minimum": 1
+        },
+        "maxItems": {
+          "type": "integer",
+          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "decoder": {
+          "$ref": "#/definitions/InputObjcDecoder",
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+        }
+      },
+      "description": "How the values of an Objective-C class, a field or the result of a method are decoded."
+    },
+    "InputObjcDecoder": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ObjcDecoderName"
+        },
+        {
+          "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputObjcMembersDecoder"
+        }
+      ],
+      "description": "A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`, `{ fields: [_token] }` or `{ call: [HTTPMethod] }`."
+    },
+    "ObjcDecoderName": {
+      "$ref": "#/definitions/NativeDecoderName",
+      "description": "Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g. `int` or `char *`. See docs/decoders.md and docs/decoders-objc.md."
+    },
+    "NativeDecoderName": {
+      "type": "string",
+      "enum": [
+        "string",
+        "base64",
+        "hex",
+        "sha256",
+        "hashCode",
+        "constant",
+        "bitmask",
+        "fields",
+        "elements",
+        "utf16",
+        "fd",
+        "sockaddr",
+        "nullTerminatedArray",
+        "openFlags",
+        "mmapProt",
+        "mmapFlags",
+        "dlopenFlags",
+        "socketType",
+        "socketDomain"
+      ],
+      "description": "Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
+    },
+    "InputObjcMembersDecoder": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InputObjcMember"
+              }
+            },
+            {
+              "$ref": "#/definitions/MemberName"
+            }
+          ],
+          "description": "Shows these fields, e.g. `[_token, [_userId, userId]]`. Reading a field runs no code.",
+          "minItems": 1
+        },
+        "call": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InputObjcMember"
+              }
+            },
+            {
+              "$ref": "#/definitions/MemberName"
+            }
+          ],
+          "description": "Calls these methods of the object and shows what they return, e.g. `[HTTPMethod, URL]`. Only methods without arguments can be called. **Use it with care:** it runs code of the app, which can change what the app does. If a field has the value too, use `fields`. A pattern only selects the properties of the class.",
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "description": "Objective-C hooks: the fields of an object or a struct to show, and the methods of an object to call. Both can be combined.",
+      "minProperties": 1
+    },
+    "InputObjcMember": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MemberName"
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/MemberLabel"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/InputObjcDecoding"
+            }
+          ],
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "items": [
+            {
+              "$ref": "#/definitions/MemberName"
+            },
+            {
+              "$ref": "#/definitions/MemberLabel"
+            },
+            {
+              "$ref": "#/definitions/InputObjcDecoding"
+            }
+          ],
+          "maxItems": 3
+        }
+      ],
+      "description": "A field of an object or a struct to show, or a method of an object to call: its name, another name for it in the event, and settings if it needs them, e.g. `_token`, `[HTTPMethod, method]` or `[_key, key, { decoder: hex }]`."
     },
     "InputSwiftDecoding": {
       "type": "object",
@@ -1079,7 +1266,7 @@
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
         },
         {
-          "$ref": "#/definitions/InputSwiftFieldsDecoder"
+          "$ref": "#/definitions/InputSwiftMembersDecoder"
         }
       ],
       "description": "A decoder of a Swift hook: its name, or its name with options, e.g. `{ constant: { open: 1 } }` or `{ fields: [token] }`."
@@ -1088,23 +1275,43 @@
       "$ref": "#/definitions/SharedDecoderName",
       "description": "Decoders of Swift hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-swift.md."
     },
-    "InputSwiftFieldsDecoder": {
+    "InputSwiftMembersDecoder": {
       "type": "object",
       "properties": {
         "fields": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/InputSwiftMember"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InputSwiftMember"
+              }
+            },
+            {
+              "$ref": "#/definitions/MemberName"
+            }
+          ],
           "description": "Shows these fields, also private ones, e.g. `[token, [isAdmin, admin]]`. Reading a field runs no code.",
+          "minItems": 1
+        },
+        "call": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InputSwiftMember"
+              }
+            },
+            {
+              "$ref": "#/definitions/MemberName"
+            }
+          ],
+          "description": "Calls these methods of the object and shows what they return, e.g. `[host]` of a `URL`. Only methods without arguments can be called. **Use it with care:** it runs code of the app, which can change what the app does. If a field has the value too, use `fields`. Only methods that Objective-C can call too: those of a type that is a class there, and those marked with `@objc`.",
           "minItems": 1
         }
       },
-      "required": [
-        "fields"
-      ],
       "additionalProperties": false,
-      "description": "Swift hooks: the decoder `fields` with the fields of a struct or a class instance to show."
+      "description": "Swift hooks: the fields of a struct or a class instance to show, and the methods to call. Both can be combined.",
+      "minProperties": 1
     },
     "InputSwiftMember": {
       "anyOf": [
@@ -1154,7 +1361,7 @@
           "maxItems": 3
         }
       ],
-      "description": "A field of a struct or a class of Swift to show: its name, another name for it in the event, and settings if it needs them, e.g. `token`, `[isAdmin, admin]` or `[token, { decoder: hex }]`."
+      "description": "A field of a struct or a class of Swift to show, or a method to call: its name, another name for it in the event, and settings if it needs them, e.g. `token`, `[isAdmin, admin]` or `[token, { decoder: hex }]`."
     },
     "InputJavaHookCollection": {
       "type": "object",
@@ -2180,52 +2387,6 @@
       "additionalProperties": false,
       "description": "How a parameter is decoded. Every field is optional; missing limits are inherited."
     },
-    "InputObjcDecoder": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/ObjcDecoderName"
-        },
-        {
-          "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
-        },
-        {
-          "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
-        },
-        {
-          "$ref": "#/definitions/InputStructFieldsDecoder"
-        }
-      ],
-      "description": "A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`, or `{ fields: [st_size] }` for a pointer to a struct."
-    },
-    "ObjcDecoderName": {
-      "$ref": "#/definitions/NativeDecoderName",
-      "description": "Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g. `int` or `char *`. See docs/decoders.md and docs/decoders-objc.md."
-    },
-    "NativeDecoderName": {
-      "type": "string",
-      "enum": [
-        "string",
-        "base64",
-        "hex",
-        "sha256",
-        "hashCode",
-        "constant",
-        "bitmask",
-        "fields",
-        "elements",
-        "utf16",
-        "fd",
-        "sockaddr",
-        "nullTerminatedArray",
-        "openFlags",
-        "mmapProt",
-        "mmapFlags",
-        "dlopenFlags",
-        "socketType",
-        "socketDomain"
-      ],
-      "description": "Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
-    },
     "InputValueObject_ObjcValueType_InputParamSettings_InputObjcDecoder": {
       "type": "object",
       "properties": {
@@ -2318,10 +2479,10 @@
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
         },
         {
-          "$ref": "#/definitions/InputStructFieldsDecoder"
+          "$ref": "#/definitions/InputObjcMembersDecoder"
         }
       ],
-      "description": "A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`, or `{ fields: [st_size] }` for a pointer to a struct."
+      "description": "A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`, `{ fields: [_token] }` or `{ call: [HTTPMethod] }`."
     },
     "WithoutBareConstants_ObjcDecoderName": {
       "$ref": "#/definitions/Exclude_ObjcDecoderName_constant_bitmask",
@@ -2652,7 +2813,7 @@
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
         },
         {
-          "$ref": "#/definitions/InputSwiftFieldsDecoder"
+          "$ref": "#/definitions/InputSwiftMembersDecoder"
         }
       ],
       "description": "A decoder of a Swift hook: its name, or its name with options, e.g. `{ constant: { open: 1 } }` or `{ fields: [token] }`."

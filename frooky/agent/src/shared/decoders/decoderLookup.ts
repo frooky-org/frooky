@@ -26,7 +26,7 @@ function logChoice(message: string): void {
 
 function onlyReadsFields(decoder: NonNullable<ValueSettings["decoder"]>): boolean {
   const { name, options } = decoderParts(decoder);
-  return name === "hashCode" || name === "field" || (name === "fields" && !(options as MembersOptions | undefined)?.getters);
+  return name === "hashCode" || name === "field" || (name === "fields" && !(options as MembersOptions | undefined)?.call);
 }
 
 // Decides how a value and the values in it are decoded: docs/decoder-resolution.md.

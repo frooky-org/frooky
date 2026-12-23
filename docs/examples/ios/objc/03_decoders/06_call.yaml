@@ -1,0 +1,27 @@
+metadata:
+  name: "Decoders (iOS, Objective-C): Call Methods"
+  description: |
+    `call` shows what methods without arguments return, here the parts of a URL. It runs code in the app: use it with care,
+    and prefer `fields` if a field has the value.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/06_call.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/06_call.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#call-call-methods-of-an-object
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      # Docs: https://developer.apple.com/documentation/foundation/nsurl
+      - method: "-receiveURL:"
+        params:
+          - ["NSURL *", url, { decoder: { call: [scheme, [host, server], path] } }]
+        # one method needs no list
+        returns: { decoder: { call: lastPathComponent } }
+
+# Expected events:
+#   -receiveURL: argsIn [{type: NSURL *, name: url, value: {scheme: "https", server: "mas.owasp.org", path: "/MASTG"}}],
+#                returnValue {type: id, value: {lastPathComponent: "MASTG"}}

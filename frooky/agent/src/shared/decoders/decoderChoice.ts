@@ -3,8 +3,8 @@ import type { ConstantValues, DecoderChoice } from "../frookySettings";
 export function decoderParts(choice: DecoderChoice): { name: string; options?: unknown } {
   if (typeof choice === "string") return { name: choice };
   const [[name, options]] = Object.entries(choice);
-  // One decoder can have both `fields` and `getters`.
-  return { name, options: name === "fields" || name === "getters" ? choice : options };
+  // One decoder can have both `fields` and `call`.
+  return { name, options: name === "fields" || name === "call" ? choice : options };
 }
 
 export function decoderName(choice: DecoderChoice | undefined): string | undefined {

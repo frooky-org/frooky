@@ -1,11 +1,13 @@
+import ObjC from "frida-objc-bridge";
 import { MetadataKind } from "frida-swift-bridge/abi";
+import type { ValueLookup } from "../../../shared/decoders/decoderTypes";
 import { OBJECT_LIMITS, Placeholder } from "../../../shared/decoders/valueReader";
 import type { Content, Member, ValueReader } from "../../../shared/decoders/valueReader";
 import { isObject } from "../../objc/decoders/objcClassInfo";
 import { importedCKindOf } from "../../native/decoders/importedCTypes";
-import { objcObjects, typeOfObject } from "../../objc/decoders/objcObjects";
+import { objcObjects, typeOfClass, typeOfObject } from "../../objc/decoders/objcObjects";
 import { matchesSwiftType } from "../swiftTypeNames";
-import { isSwiftBridgeObject } from "./swiftBridging";
+import { isSwiftBridgeObject, retainAutorelease, typeBridgesToObjc, withBridgedObject } from "./swiftBridging";
 import { contentOf, REFERENCE, valueOfType } from "./swiftContents";
 import { AnyValue } from "./swiftMemoryReaders";
 import type { SwiftHookValue } from "./swiftValues";
@@ -24,6 +26,18 @@ function fieldIn({ name, readAt }: StoredField, value: unknown): unknown {
   return typeof value === "object" ? (value as Record<string, unknown>)[name] : value;
 }
 
+// The type of the object that a value is in Objective-C, whose methods can be called: those that only Swift knows need new machine
+// code, which iOS forbids without a jailbreak.
+function objcTypeOf(type: string): string | undefined {
+  if (objcObjects.isType(type)) return type;
+  const name = baseTypeOf(type);
+  const metadata = metadataOfType(name);
+  if (metadata?.kind === MetadataKind.Class) return typeOfClass(metadata.handle);
+  // E.g. NSURL for Foundation.URL.
+  const bridged = typeBridgesToObjc(name) ? ObjC.classes[name.replace(/^.*\./, "NS")] : undefined;
+  return bridged && typeOfClass(bridged.handle);
+}
+
 // The value of a field as its type takes it.
 export function valueOfField(field: StoredField, owner: unknown): unknown {
   const value = valueOfType(fieldIn(field, owner), field.type);
@@ -34,7 +48,8 @@ export function valueOfField(field: StoredField, owner: unknown): unknown {
 
 // An Objective-C object in a Swift hook is read as in an Objective-C hook.
 export class SwiftReader implements ValueReader<SwiftHookValue> {
-  constructor(private readonly objcFieldsOf: (type: string) => Member<any>[]) {}
+  // `objc` decodes the values of an Objective-C object.
+  constructor(private readonly objc: () => ValueLookup<NativePointer>) {}
 
   // A struct is data.
   objectLimits(type: string): { fields: number; levels: number } {
@@ -91,11 +106,41 @@ export class SwiftReader implements ValueReader<SwiftHookValue> {
   }
 
   fields(type: string): Member<unknown>[] {
-    if (objcObjects.isType(type)) return this.objcFieldsOf(type);
+    if (objcObjects.isType(type))
+      return this.objc()
+        .reader.fields(type)
+        .map((field) => ({ lookup: this.objc(), ...field }));
     const name = baseTypeOf(type);
     const isShownByFields = [contentOf(name)?.shows].flat().includes("fields");
     if (!isShownByFields) return [];
     return storedFieldsOf(name).map((field) => ({ name: field.name, type: field.type, read: (value) => valueOfField(field, value) }));
+  }
+
+  methods(type: string): Member<unknown>[] {
+    const objcType = objcTypeOf(type);
+    return objcType === undefined ? [] : this.objc().reader.methods!(objcType).map((method) => this.methodOf(type, method));
+  }
+
+  methodNamed(type: string, name: string): Member<unknown> | undefined {
+    const objcType = objcTypeOf(type);
+    const method = objcType === undefined ? undefined : this.objc().reader.methodNamed!(objcType, name);
+    return method && this.methodOf(type, method);
+  }
+
+  private methodOf(type: string, method: Member<NativePointer>): Member<unknown> {
+    const name = baseTypeOf(type);
+    if (objcObjects.isType(type) || isClassType(name))
+      return { lookup: this.objc(), ...method, read: (value) => method.read(addressOfInstance(value)) };
+    const returnsObject = this.objc().reader.runtimeType!(method.type) !== undefined;
+    const read = (value: unknown) => {
+      const result = withBridgedObject(value, name, (object) => {
+        const returned = method.read(object) as NativePointer;
+        return returnsObject ? retainAutorelease(returned) : returned;
+      });
+      if (result === undefined) throw new Error("it can't be converted to an object of Objective-C");
+      return result;
+    };
+    return { lookup: this.objc(), ...method, read };
   }
 
   isSliceable(): boolean {

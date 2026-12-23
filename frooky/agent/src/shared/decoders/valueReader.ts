@@ -32,6 +32,7 @@ export interface Content<T> {
 export interface Member<T> {
   name: string;
   type: string;
+  // What a registry shows it as, e.g. `name` for getName().
   label?: string;
   // A wildcard doesn't select it.
   onlyByFullName?: boolean;
@@ -64,8 +65,10 @@ export interface ValueReader<T> {
   isRedefined?(type: string): boolean;
   content(type: string, settings: InheritedLimits & ValueSettings): Content<T>;
   fields(type: string): Member<T>[];
-  getters?(type: string): Member<T>[];
-  defaultGetters?: readonly string[];
+  // Those without arguments that `call` can call. A list in the hook file can also name one that isn't in this list, if only
+  // some are, e.g. the properties of an Objective-C class.
+  methods?(type: string): Member<T>[];
+  methodNamed?(type: string, name: string): Member<T> | undefined;
   runsAppCode?(type: string, declaredBy: string): boolean;
   isSame?(object: T, value: T): boolean;
   namedConstants?(context: DecoderContext<T>, asBits: boolean): Record<string, number> | undefined;

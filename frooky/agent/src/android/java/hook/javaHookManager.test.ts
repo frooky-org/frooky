@@ -1351,7 +1351,7 @@ describe("JavaHookManager", () => {
       }
     });
 
-    it("decodes Android framework Bundle.putString with declaringClass and Uri.parse getters", async () => {
+    it("decodes Android framework Bundle.putString with declaringClass and calls the getters of Uri.parse()", async () => {
       const events: JavaHookEvent[] = [];
       const agent = { addEventToLog: (event: JavaHookEvent) => events.push(event) } as unknown as FrookyAgent;
       const manager = createTestHookManager(stackTrace, agent);
@@ -1360,7 +1360,7 @@ describe("JavaHookManager", () => {
         {
           ...javaHook("android.net.Uri", "parse"),
           params: normalizeInputParams(["java.lang.String"], DEFAULT_DECODER_SETTINGS),
-          returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "getters" },
+          returns: { ...DEFAULT_DECODER_SETTINGS, decoder: { call: ["get*", "is*"] } },
         },
       ];
       const hooks = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((resolved) => resolved as JavaHook[]);
@@ -1380,7 +1380,7 @@ describe("JavaHookManager", () => {
       expect(bundleEvent?.argsIn?.map((arg) => arg.value)).toEqual(["frooky_unit_user", "alice"]);
 
       const uriEvent = events.find((e) => e.javaClass === "android.net.Uri" && e.argsIn?.[0]?.value === "https://example.org/frooky-unit");
-      expect(uriEvent?.returnValue?.value).toMatchObject({ host: "example.org", scheme: "https" });
+      expect(uriEvent?.returnValue?.value).toMatchObject({ getHost: "example.org", getScheme: "https" });
     });
   });
 });

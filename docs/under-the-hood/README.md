@@ -466,7 +466,7 @@ The first level that names a fitting decoder wins and ends the lookup. The color
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Which decoder a value gets | `shared/decoders/`: `decoderLookup.ts`, `rules.ts`                                                                                                                      |
 | How a value is read        | `shared/decoders/valueReader.ts` is the interface. One reader per language: `javaReader.ts`, `nativeReader.ts` (C and Objective-C) and `swiftReader.ts`                 |
-| Decoders of all languages  | `shared/decoders/`: `decoders.ts` (`string`, `hex`, `constant`, ...), `membersDecoder.ts` (`fields`, `getters`), `elementsDecoder.ts` (`elements`)                      |
+| Decoders of all languages  | `shared/decoders/`: `decoders.ts` (`string`, `hex`, `constant`, ...), `membersDecoder.ts` (`fields`, `call`), `elementsDecoder.ts` (`elements`)                         |
 | Decoders of one language   | Java: one file each, e.g. `javaByteBufferDecoder.ts`, `javaCursorDecoder.ts`. C: `nativeDecoders.ts`, e.g. `fd`, `sockaddr` or `utf16`. Objective-C and Swift have none |
 
 - **Views:** the reader says in which ways a value can be read: as a list, a map, text, bytes, a number, by its fields, and so on (`Content`). A decoder takes the view it needs, e.g. `hex` the bytes, so it is the same code for a `byte[]` and a `void *`. A value without this view isn't one that the decoder fits.

@@ -201,10 +201,10 @@ describe("types of the hook file for Java classes", () => {
   const warnings = recordedWarnings();
 
   it("decide how every value of a class is shown, wherever it is", () => {
-    const types = { "java.net.URI": { decoder: { getters: ["getHost"] } } };
+    const types = { "java.net.URI": { decoder: { call: ["getHost"] } } };
 
-    expect(valueOf("java.net.URI", uri(), { types })).toEqual({ host: "example.org" });
-    expect(valueOf("java.util.List", javaList(uri()), { types }).value).toEqual([typed("java.net.URI", { host: "example.org" })]);
+    expect(valueOf("java.net.URI", uri(), { types })).toEqual({ getHost: "example.org" });
+    expect(valueOf("java.util.List", javaList(uri()), { types }).value).toEqual([typed("java.net.URI", { getHost: "example.org" })]);
     expect(valueOf("java.net.URI", uri(), { types, decoder: "string" })).toBe("https://example.org/path");
   });
 

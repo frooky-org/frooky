@@ -91,6 +91,12 @@ export class CTypes {
   // Those that another language reads.
   readonly foreignFieldsOfObject: (type: string) => Member<NativePointer>[] = () => [];
 
+  // Without arguments. The first ones are those that a wildcard can choose from.
+  readonly methodsOfObject: (type: string) => Member<NativePointer>[] = () => [];
+  methodOfObject(_type: string, _name: string): Member<NativePointer> | undefined {
+    return undefined;
+  }
+
   protected findShape(type: string): TypeShape {
     if (this.registry.objects?.isType(this.resolve(type))) return { kind: "object" };
     const { name, declarator } = typeParts(type);

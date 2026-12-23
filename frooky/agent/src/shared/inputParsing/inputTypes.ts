@@ -2,7 +2,7 @@ import type { SettingsByType, ValueSettings } from "../decoders/decoderTypes";
 import type { Slice } from "../frookySettings";
 import type { NativeValueType } from "./inputDecodableTypes";
 import { toJavaTypeName } from "./inputJavaNames";
-import type { InputJavaDecoding, InputNativeDecoding, InputSwiftDecoding } from "./inputSettings";
+import type { InputJavaDecoding, InputNativeDecoding, InputObjcDecoding, InputSwiftDecoding } from "./inputSettings";
 import { assertNoSdkEnum } from "./inputSettings";
 import type { InputCStruct, InputStructType, InputTypeDefinitions } from "./inputStructTypes";
 
@@ -22,7 +22,7 @@ export interface InputNativeTypeSettings extends InputNativeDecoding {
  *
  * @public
  */
-export type InputTypeDecoding = InputJavaDecoding | InputNativeDecoding | InputSwiftDecoding;
+export type InputTypeDecoding = InputJavaDecoding | InputNativeDecoding | InputObjcDecoding | InputSwiftDecoding;
 
 /**
  * The name of a type:

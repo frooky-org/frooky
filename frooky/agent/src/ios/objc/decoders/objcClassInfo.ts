@@ -46,24 +46,28 @@ export function isObject(address: NativePointer): boolean {
   return dladdr(address, imageInfo) !== 0;
 }
 
-// Undefined for a class, which has a class of its own (the metaclass).
-export function classInfo(handle: NativePointer): ClassInfo | undefined {
-  const key = (ObjC.api.object_getClass(handle) as NativePointer).toString();
+export function infoOfClass(objcClass: NativePointer): ClassInfo {
+  const key = objcClass.toString();
   let info = infoByAddress.get(key);
   if (info === undefined) {
-    const object = new ObjC.Object(handle);
-    if (object.$kind !== "instance") return undefined;
     const ancestors: string[] = [];
-    for (let cls: ObjC.Object | null = object.$class; cls !== null; cls = cls.$superClass) ancestors.push(cls.$className);
-    const className = object.$className;
-    info = { handle: object.$class.handle, className, publicName: ancestors.find((name) => !isPrivateClassName(name)) ?? className, ancestors };
+    for (let cls = objcClass; !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) ancestors.push(nameOfClass(cls));
+    const [className] = ancestors;
+    info = { handle: objcClass, className, publicName: ancestors.find((name) => !isPrivateClassName(name)) ?? className, ancestors };
     infoByAddress.set(key, info);
     infoByName.set(className, info);
   }
   return info;
 }
 
-// Of a class that classInfo() has seen.
+// Undefined for a class, which has a class of its own (the metaclass).
+export function classInfo(handle: NativePointer): ClassInfo | undefined {
+  const ownClass: NativePointer = ObjC.api.object_getClass(handle);
+  if (!infoByAddress.has(ownClass.toString()) && new ObjC.Object(handle).$kind !== "instance") return undefined;
+  return infoOfClass(ownClass);
+}
+
+// Of a class that infoOfClass() has seen.
 export const classInfoByName = (className: string): ClassInfo | undefined => infoByName.get(className);
 
 export const nameOfClass = (cls: NativePointer): string => ObjC.api.class_getName(cls).readUtf8String()!;

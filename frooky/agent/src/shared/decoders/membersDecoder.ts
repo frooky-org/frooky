@@ -10,10 +10,14 @@ import { Placeholder } from "./valueReader";
 // `token`, `[token, name]`, `[token, { settings }]` or `[token, name, { settings }]`, like a parameter.
 export type MemberChoice = string | readonly [name: string, ...rest: (string | ValueSettings)[]];
 
+type MemberChoices = string | readonly MemberChoice[];
+
 export interface MembersOptions {
-  fields?: readonly MemberChoice[];
-  getters?: readonly MemberChoice[];
+  fields?: MemberChoices;
+  call?: MemberChoices;
 }
+
+const listOf = (choices: MemberChoices): readonly MemberChoice[] => (typeof choices === "string" ? [choices] : choices);
 
 const MAX_NAMES_IN_MESSAGE = 20;
 
@@ -26,14 +30,15 @@ function matching(members: Member<any>[], name: string): Member<any>[] {
 function describeMissing(kind: string, name: string, members: Member<any>[]): string {
   const names = members.slice(0, MAX_NAMES_IN_MESSAGE).map((member) => member.name);
   if (members.length > names.length) names.push("...");
-  return `no ${kind} '${name}'${names.length > 0 ? `, only ${names.join(", ")}` : ""}`;
+  const what = kind === "method" ? `method '${name}' without arguments` : `${kind} '${name}'`;
+  return `no ${what}${names.length > 0 ? `, only ${names.join(", ")}` : ""}`;
 }
 
 // Of an object whose fields nobody has chosen: most of the empty ones only say that the class has them.
 export const allSetFields = (context: DecoderContext<any>): Decode<any> => membersDecoder(context, { fields: ["*"] }, true);
 
-// The first choice that names a member wins, so `[[getIV, { settings }], "get*"]` gives one getter other settings.
-export function membersDecoder(context: DecoderContext<any>, { fields = [], getters = [] }: MembersOptions, withoutNull = false): Decode<any> {
+// The first choice that names a member wins, so `[[getIV, { settings }], "get*"]` gives one method other settings.
+export function membersDecoder(context: DecoderContext<any>, { fields = [], call = [] }: MembersOptions, withoutNull = false): Decode<any> {
   const { type, author, owner, settings, lookup } = context;
   const { reader } = lookup;
   const shown = new Map<string, { label: string; read: (object: unknown) => unknown }>();
@@ -50,28 +55,43 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], gett
       return decode(value, member.slice?.(object));
     };
   };
-  const add = (kind: "field" | "getter", choices: readonly MemberChoice[], membersOf: (type: string) => Member<any>[]) => {
+  const add = (
+    kind: "field" | "method",
+    choices: MemberChoices,
+    membersOf: (type: string) => Member<any>[],
+    memberNamed?: (type: string, name: string) => Member<any> | undefined,
+  ) => {
     if (choices.length === 0) return;
     const ofOwner = membersOf(owner);
     const members = ofOwner.length > 0 ? ofOwner : membersOf(type);
-    for (const choice of choices) {
+    for (const choice of listOf(choices)) {
       const [name, ...rest] = typeof choice === "string" ? [choice] : choice;
       const label = rest.find((item) => typeof item === "string");
       const chosen = rest.find((item) => typeof item === "object");
-      const found = matching(members, name);
+      let found = matching(members, name);
+      if (found.length === 0 && !name.includes("*")) found = [memberNamed?.(type, name) ?? []].flat();
       if (found.length === 0) missing.push(describeMissing(kind, name, members));
       for (const member of found) {
-        if (!shown.has(member.name)) shown.set(member.name, { label: label ?? member.label ?? member.name, read: readerOf(member, chosen) });
+        const key = `${kind} ${member.name}`;
+        // The hook file finds a value under the name that it has written.
+        const shownAs = label ?? (author === "registry" ? member.label : undefined) ?? member.name;
+        if (!shown.has(key)) shown.set(key, { label: shownAs, read: readerOf(member, chosen) });
       }
     }
   };
   add("field", fields, (name) => reader.fields(name));
-  add("getter", getters, (name) => reader.getters?.(name) ?? []);
+  add(
+    "method",
+    call,
+    (name) => reader.methods?.(name) ?? [],
+    (name, method) => reader.methodNamed?.(name, method),
+  );
   if (shown.size === 0) throw new Error(`it has ${missing.join(" and ")}`);
   // Not every version of the platform has all members of a type that frooky knows.
   if (missing.length > 0 && author === "hookFile") lookup.warnOnce(`${lookup.describe(type)} has ${missing.join(" and ")}`);
 
-  const members = [...shown.values()];
+  // A field and a method can have the same name, of which the first one is shown.
+  const members = [...shown.values()].filter(({ label }, i, all) => all.findIndex((other) => other.label === label) === i);
   const readAll = (object: unknown) => {
     const values: Record<string, unknown> = {};
     const errors: unknown[] = [];

@@ -131,6 +131,15 @@ STRUCTS: dict[str, Any] = {
 }
 
 
+def test_resolve_enums_replaces_an_enum_in_what_a_called_method_returns() -> None:
+    decoder = {"fields": "_token", "call": ["URL", ["cachePolicy", {"decoder": {"constant": {"enum": "LAPolicy"}}}]]}
+    config = config_of({"objcClass": "A"}, {"method": "-f:", "params": [["id", "request", {"decoder": decoder}]]})
+    resolved = resolve_enums(config)["hookCollections"][0]["hooks"][0]["params"][0][2]["decoder"]
+    assert resolved["fields"] == "_token"
+    assert resolved["call"][0] == "URL"
+    assert resolved["call"][1][1]["decoder"]["constant"][BIOMETRICS] == 1
+
+
 def test_resolve_enums_replaces_an_enum_in_the_fields_of_a_struct() -> None:
     fields = resolve_enums(copy.deepcopy(STRUCTS))["types"]["struct request"]["fields"]
     assert fields[0][2]["decoder"]["constant"][BIOMETRICS] == 1

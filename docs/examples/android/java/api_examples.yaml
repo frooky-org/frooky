@@ -214,14 +214,14 @@ hookCollections:
           - [java.lang.String, keystoreAlias]
           - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
 
-  # `decoder: getters` with some of the getters: the parts of a parsed Uri.
+  # `call`: what methods of an object return, here the parts of a parsed Uri.
   # Docs: https://developer.android.com/reference/android/net/Uri#parse(java.lang.String)
   - javaClass: android.net.Uri
     hooks:
       - method: parse
         params:
           - [java.lang.String, uriString]
-        returns: { decoder: { getters: [getScheme, getHost, getPath, getQuery] } }
+        returns: { decoder: { call: [getScheme, getHost, getPath, getQuery] } }
 
   # `maxDepth` and `maxItems` limit nested and long values: the extras of the Intent a broadcast is sent with.
   # Docs: https://developer.android.com/reference/android/content/ContextWrapper#sendBroadcast(android.content.Intent)

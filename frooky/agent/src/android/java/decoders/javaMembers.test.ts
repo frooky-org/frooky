@@ -1,8 +1,10 @@
 import Java from "frida-java-bridge";
+import { logger } from "../../../shared/logger";
+import type { DecoderChoice } from "../../../shared/frookySettings";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
-import { javaFields, javaGetters } from "./javaMembers";
+import { javaFields, javaMethods } from "./javaMembers";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {
   const decoder = JavaDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } });
@@ -33,9 +35,9 @@ function inAppMethod<T>(run: () => T): T {
   return result!;
 }
 
-const labelsOf = (className: string) => new Map(javaGetters(className).map(({ name, label }) => [name, label]));
+const labelsOf = (className: string) => new Map(javaMethods(className).map(({ name, label }) => [name, label]));
 const wildcardNames = (className: string) =>
-  javaGetters(className)
+  javaMethods(className)
     .filter(({ onlyByFullName }) => !onlyByFullName)
     .map(({ name }) => name);
 
@@ -56,8 +58,8 @@ describe("the fields of a Java object", () => {
   });
 });
 
-describe("the getters of a Java object", () => {
-  it("are named without get and is, and keep IV and has", () => {
+describe("the methods of a Java object", () => {
+  it("are named without get and is in a registry, and keep IV and has", () => {
     expect(labelsOf("javax.crypto.spec.IvParameterSpec").get("getIV")).toBe("IV");
     const location = labelsOf("android.location.Location");
     expect(location.get("getLatitude")).toBe("latitude");
@@ -66,11 +68,11 @@ describe("the getters of a Java object", () => {
   });
 
   it("have no parameters and return a value", () => {
-    const names = javaGetters("java.net.URI").map(({ name }) => name);
+    const names = javaMethods("java.net.URI").map(({ name }) => name);
 
     expect(names).toContain("getHost");
     expect(names).not.toContain("resolve");
-    expect(javaGetters("java.nio.ByteBuffer").filter(({ name }) => name === "position")).toHaveLength(1);
+    expect(javaMethods("java.nio.ByteBuffer").filter(({ name }) => name === "position")).toHaveLength(1);
   });
 
   it("are only selected by a wildcard if they return what the object holds", () => {
@@ -86,40 +88,40 @@ describe("the getters of a Java object", () => {
     const file = Java.use("java.io.File").createTempFile("frooky", ".tmp");
     const buffer = Java.use("java.nio.ByteBuffer").allocate(16);
 
-    const decoded = valueOf("java.io.File", file, { decoder: { getters: ["*"] } });
-    valueOf("java.nio.ByteBuffer", buffer, { decoder: { getters: ["*"] } });
+    const decoded = valueOf("java.io.File", file, { decoder: { call: ["*"] } });
+    valueOf("java.nio.ByteBuffer", buffer, { decoder: { call: ["*"] } });
 
-    expect(decoded.name).toMatch(/^frooky.*\.tmp$/);
+    expect(decoded.getName).toMatch(/^frooky.*\.tmp$/);
     expect(file.exists()).toBe(true);
     expect(Java.cast(buffer, Java.use("java.nio.Buffer")).position()).toBe(0);
     file.delete();
   });
 });
 
-describe("decoder: fields and getters", () => {
+describe("decoder: fields and call", () => {
   const uri = () => Java.use("java.net.URI").create("https://example.org/path?query");
   const spec = () => Java.use("javax.crypto.spec.IvParameterSpec").$new(javaBytes(1, 2));
 
   it("shows the named members in their order, with another name and settings of their own", () => {
-    const decoder = { fields: [["iv", "bytes", { byteFormat: "hex" }]], getters: [["getIV", { decoder: "sha256" }]] };
+    const decoder = { fields: [["iv", "bytes", { byteFormat: "hex" }]], call: [["getIV", { decoder: "sha256" }]] };
 
     expect(JSON.stringify(valueOf("javax.crypto.spec.IvParameterSpec", spec(), { decoder }))).toBe(
-      '{"bytes":"0x0102","IV":"a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222"}',
+      '{"bytes":"0x0102","getIV":"a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222"}',
     );
-    expect(JSON.stringify(valueOf("java.net.URI", uri(), { decoder: { getters: ["getScheme", ["getHost", "server"]] } }))).toBe(
-      '{"scheme":"https","server":"example.org"}',
+    expect(JSON.stringify(valueOf("java.net.URI", uri(), { decoder: { call: ["getScheme", ["getHost", "server"]] } }))).toBe(
+      '{"getScheme":"https","server":"example.org"}',
     );
   });
 
-  it("shows all fields, or all get*() and is*() methods, without names", () => {
-    expect(valueOf("java.net.URI", uri(), { decoder: "getters" })).toMatchObject({ host: "example.org", scheme: "https", absolute: true });
+  it("shows all fields without names, and all get*() and is*() methods with patterns", () => {
+    expect(valueOf("java.net.URI", uri(), { decoder: { call: ["get*", "is*"] } })).toMatchObject({ getHost: "example.org", isAbsolute: true });
     expect(valueOf("java.net.URI", uri(), { decoder: "fields" })).toMatchObject({ host: "example.org", scheme: "https" });
   });
 
   it("selects members with a wildcard, of which the first choice counts", () => {
-    const decoder = { getters: [["getHost", "server"], "getH*", "getPor*"] };
+    const decoder = { call: [["getHost", "server"], "getH*", "getPor*"] };
 
-    expect(valueOf("java.net.URI", uri(), { decoder })).toEqual({ server: "example.org", port: -1 });
+    expect(valueOf("java.net.URI", uri(), { decoder })).toEqual({ server: "example.org", getPort: -1 });
   });
 
   it("reads a method that is no getter, or isn't public, if it is named", () => {
@@ -127,10 +129,10 @@ describe("decoder: fields and getters", () => {
     const key = Java.use("javax.crypto.spec.SecretKeySpec").$new(javaBytes(...new Array(16).fill(1)), "AES");
     cipher.init.overload("int", "java.security.Key").call(cipher, 1, key);
 
-    const decoder = { fields: [["spi", { decoder: { getters: [["engineGetBlockSize", "blockSize"]] } }]] };
+    const decoder = { fields: [["spi", { decoder: { call: [["engineGetBlockSize", "blockSize"]] } }]] };
 
     expect(valueOf("javax.crypto.Cipher", cipher, { decoder })).toEqual({ spi: { blockSize: 16 } });
-    expect(valueOf("java.lang.String", "x", { decoder: { getters: ["length"] } })).toBe("x");
+    expect(valueOf("java.lang.String", "x", { decoder: { call: ["length"] } })).toBe("x");
   });
 
   it("shows null for a getter that throws, and for a field with the object itself", () => {
@@ -139,10 +141,28 @@ describe("decoder: fields and getters", () => {
 
     // getDigests() throws if the spec has none.
     expect(
-      valueOf("android.security.keystore.KeyGenParameterSpec", builder.build(), { decoder: { getters: ["getKeystoreAlias", "getDigests"] } }),
-    ).toEqual({ keystoreAlias: "alias", digests: null });
+      valueOf("android.security.keystore.KeyGenParameterSpec", builder.build(), { decoder: { call: ["getKeystoreAlias", "getDigests"] } }),
+    ).toEqual({ getKeystoreAlias: "alias", getDigests: null });
     // The cause of an exception without one is the exception.
     expect(valueOf("java.lang.Exception", error, { decoder: { fields: ["cause"] } })).toEqual({ cause: null });
+  });
+
+  it("takes one name without a list, and shows a field and a method of the same name if one gets another name", () => {
+    const decode = (decoder: DecoderChoice) => valueOf("java.net.URI", uri(), { decoder });
+
+    expect(decode({ call: "getHost" })).toEqual({ getHost: "example.org" });
+    expect(decode({ fields: "host", call: [["getHost", "host"]] })).toEqual({ host: "example.org" });
+    expect(decode({ fields: [["host", "field"]], call: "getHost" })).toEqual({ field: "example.org", getHost: "example.org" });
+  });
+
+  it("warns about a method that is missing or needs arguments, and names the others", () => {
+    const warn = spyOn(logger, "warn");
+    try {
+      expect(valueOf("java.net.URI", uri(), { decoder: { call: ["getHost", "resolve"] } })).toEqual({ getHost: "example.org" });
+      expect(String(warn.mock.calls[0])).toContain("no method 'resolve' without arguments, only ");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("applies to the elements of a list and the values of a map", () => {
@@ -150,10 +170,10 @@ describe("decoder: fields and getters", () => {
     list.add(uri());
     const map = Java.use("java.util.HashMap").$new();
     map.put("home", uri());
-    const decoder = { getters: ["getHost"] };
+    const decoder = { call: ["getHost"] };
 
-    expect(valueOf("java.util.ArrayList", list, { decoder })).toEqual([typed("java.net.URI", { host: "example.org" })]);
-    expect(valueOf("java.util.Map", map, { decoder })).toEqual({ home: typed("java.net.URI", { host: "example.org" }) });
+    expect(valueOf("java.util.ArrayList", list, { decoder })).toEqual([typed("java.net.URI", { getHost: "example.org" })]);
+    expect(valueOf("java.util.Map", map, { decoder })).toEqual({ home: typed("java.net.URI", { getHost: "example.org" }) });
   });
 
   it("doesn't call the getters that only a subclass of a class known to frooky declares", () => {

@@ -1,5 +1,6 @@
 import type { Decodable } from "../../../shared/decoders/decodable";
 import { DecoderLookup } from "../../../shared/decoders/decoderLookup";
+import type { ValueLookup } from "../../../shared/decoders/decoderTypes";
 import type { Member } from "../../../shared/decoders/valueReader";
 import { Placeholder } from "../../../shared/decoders/valueReader";
 import { logger } from "../../../shared/logger";
@@ -13,12 +14,11 @@ import { baseTypeOf, isClassType, isObjcClassName, storedFieldsOfClass } from ".
 
 // An object of one language can have fields of the other one, so each language reads its own fields in both kinds of hooks.
 
-export const swiftReader = (decodable: Decodable): SwiftReader => new SwiftReader((type) => objcFieldsOf(type, decodable));
-
-// The fields of an Objective-C object, by the type that typeOfObject() gives, for a Swift hook.
-function objcFieldsOf(type: string, decodable: Decodable): Member<any>[] {
-  const lookup = nativeLookup(decodable, new ObjcTypes(decodable.types, undefined, (objcClass) => swiftFieldsOf(objcClass, decodable)));
-  return lookup.reader.fields(type).map((field) => ({ lookup, ...field }));
+export function swiftReader(decodable: Decodable): SwiftReader {
+  let lookup: ValueLookup<NativePointer> | undefined;
+  return new SwiftReader(
+    () => (lookup ??= nativeLookup(decodable, new ObjcTypes(decodable.types, undefined, (objcClass) => swiftFieldsOf(objcClass, decodable)))),
+  );
 }
 
 const isObjectType = (type: string): boolean => isClassType(baseTypeOf(type)) || isObjcClassName(baseTypeOf(type));

@@ -70,14 +70,14 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 
 - **An object is shown by its own `toString()`**, unless frooky knows more about its class, also an object of the app, e.g. of a Kotlin `data class`. `decoder: fields` shows the fields of any object, e.g. if the text hides a password.
 - **An object without a `toString()` is shown by its fields**, also the private ones, two objects deep. Name those that matter: `decoder: { fields: [token, [isAdmin, admin]] }`, where `[isAdmin, admin]` gives a field another name. Reading a field runs no code. If a name is wrong, the warning lists the fields that the class has.
-- **What only a method tells:** `decoder: { getters: [isExpired] }`, also together with `fields`. A pattern such as `"get*"` works in both. Getters run code of the app, so prefer `fields`.
+- **What only a method tells:** `decoder: { call: [isExpired] }`, also together with `fields`. The event has it as `isExpired`. Only methods without arguments. **`call` runs code of the app and can change what it does,** so use it only if no field has the value, name the methods instead of a pattern such as `"get*"`, and say so in a comment of the hook file.
 - **A list or a map of the app**, e.g. Gson's `LinkedTreeMap`, is shown by its fields too. `decoder: elements` shows its elements.
 - **A class that several hooks pass around** gets an entry in `types` at the top of the file. It applies to every value of the class and its subclasses, also inside other values:
 
   ```yaml
   types:
     com.example.Session:
-      decoder: { fields: [token, user], getters: [isExpired] }
+      decoder: { fields: [token, user], call: [isExpired] }
       maxLength: 20
 
   hookCollections:

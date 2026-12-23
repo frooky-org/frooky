@@ -11,6 +11,8 @@ import type { FieldLayout } from "../../shared/native/nativeStructs";
 import type { Member } from "../../shared/decoders/valueReader";
 import type { ObjcField } from "./decoders/objcFields";
 import { fieldsOfClass } from "./decoders/objcFields";
+import type { ObjcMethod } from "./decoders/objcMethods";
+import { methodOfClass, propertiesOfClass } from "./decoders/objcMethods";
 import { classOfType, objcObjects } from "./decoders/objcObjects";
 import type { StructLayout, ValueLayout } from "./objcTypeEncoding";
 import { layoutFromEncoding } from "./objcTypeEncoding";
@@ -140,6 +142,22 @@ export class ObjcTypes extends CTypes {
     const objcClass = classOfType(type);
     return objcClass ? this.swiftFieldsOf(objcClass) : [];
   });
+
+  override readonly methodsOfObject = cached((type) => {
+    const objcClass = classOfType(type);
+    return objcClass ? propertiesOfClass(objcClass).flatMap((method) => this.memberOf(method) ?? []) : [];
+  });
+
+  override methodOfObject(type: string, name: string): Member<NativePointer> | undefined {
+    const objcClass = classOfType(type);
+    const method = objcClass && methodOfClass(objcClass, name);
+    return method && this.memberOf(method);
+  }
+
+  private memberOf({ name, encoding, call }: ObjcMethod): Member<NativePointer> | undefined {
+    const type = this.typeOfField(encoding);
+    return type === undefined ? undefined : { name, type, read: call };
+  }
 
   private typeOfField(encoding: string): string | undefined {
     const [, coreFoundationName] = /^\^\{__((?:CF|Sec)\w+)=.*\}$/.exec(encoding) ?? [];

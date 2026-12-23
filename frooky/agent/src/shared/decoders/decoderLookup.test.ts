@@ -89,9 +89,8 @@ const reader: ValueReader<any> = {
         return fields[name];
       },
     })),
-  getters: (type) =>
+  methods: (type) =>
     ["Animal", "Puppy"].includes(type) ? [{ name: "speak", type: "text", label: "voice", read: ({ fields }) => fields.voice }] : [],
-  defaultGetters: ["*"],
   runsAppCode: (type, declaredBy) => type === "Puppy" && declaredBy !== "Dog",
   isSliceable: (type) => type === "int[]",
   objectLimits: () => ({ fields: 3, levels: 2 }),
@@ -232,16 +231,16 @@ describe("the decoder of a value", () => {
     });
 
     it("isn't one that runs code of the app, unless a hook file names it", () => {
-      const types: SettingsByType = { Animal: { decoder: "getters" } };
+      const types: SettingsByType = { Animal: { decoder: { call: "*" } } };
 
       expect(valueOf("Dog", rex, { known: types })).toEqual({ voice: "woof" });
       expect(valueOf("Puppy", bit, { known: types })).toMatchObject({ age: 1 });
-      expect(valueOf("Puppy", bit, { types })).toEqual({ voice: "yip" });
+      expect(valueOf("Puppy", bit, { types })).toEqual({ speak: "yip" });
 
-      const ownerSpeaks = { Dog: { decoder: { fields: [["owner", { decoder: "getters" }]] } } };
+      const ownerSpeaks = { Dog: { decoder: { fields: [["owner", { decoder: { call: "*" } }]] } } };
       const pet = new Thing("Dog", { owner: bit });
       expect(valueOf("Dog", pet, { known: ownerSpeaks })).toMatchObject({ owner: { type: "Puppy" } });
-      expect(valueOf("Dog", pet, { types: ownerSpeaks })).toEqual({ owner: { voice: "yip" } });
+      expect(valueOf("Dog", pet, { types: ownerSpeaks })).toEqual({ owner: { speak: "yip" } });
     });
 
     it("shows two levels of fields, and no object with many or without fields", () => {
@@ -360,12 +359,12 @@ describe("the decoder of a value", () => {
     });
   });
 
-  describe("fields and getters", () => {
+  describe("fields and call", () => {
     it("shows the chosen ones, with another name and settings if they have them", () => {
-      const decoder = { fields: [["name", "called", { decoder: "shout" }], "a*"], getters: [["speak", { maxLength: 2 }]] };
+      const decoder = { fields: [["name", "called", { decoder: "shout" }], "a*"], call: [["speak", { maxLength: 2 }]] };
 
-      expect(valueOf("Dog", rex, { types: { Animal: { decoder } } })).toEqual({ called: "REX!", age: 3, voice: "wo" });
-      expect(valueOf("Dog", rex, { types: { Animal: { decoder: { getters: [["speak", "says"]] } } } })).toEqual({ says: "woof" });
+      expect(valueOf("Dog", rex, { types: { Animal: { decoder } } })).toEqual({ called: "REX!", age: 3, speak: "wo" });
+      expect(valueOf("Dog", rex, { types: { Animal: { decoder: { call: [["speak", "says"]] } } } })).toEqual({ says: "woof" });
     });
 
     it("leaves out one that is missing, with a warning", () => {

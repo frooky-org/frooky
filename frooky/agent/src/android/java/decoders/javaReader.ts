@@ -23,7 +23,7 @@ import {
 import { hasOwnText, runsAppCode, typeNames } from "./javaAppCode";
 import { javaBits, javaFloatBits } from "./javaBits";
 import { classConstants } from "./javaConstants";
-import { javaFields, javaGetters } from "./javaMembers";
+import { javaFields, javaMethods } from "./javaMembers";
 import { decodePrimitiveArray } from "./javaPrimitiveArrays";
 import { CONTENTS, toText } from "./javaContents";
 import { borrowAs, handleOf, javaIdentityHashCode, objectHandle, useClassOf, wrapPrimitiveArray } from "./javaValues";
@@ -173,8 +173,7 @@ export const javaReader: ValueReader<any> = {
     return box ? numberContent(box.primitive, box.unbox) : objectContent(type);
   },
   fields: (type) => membersOf(type, javaFields),
-  getters: (type) => membersOf(type, javaGetters),
-  defaultGetters: ["get*", "is*"],
+  methods: (type) => membersOf(type, javaMethods),
   runsAppCode: (type, declaredBy) => isObject(type) && runsAppCode(type, declaredBy),
   isSame: (object, value) => value instanceof NativePointer && isSameObject(handleOf(object), value),
   namedConstants: ({ options, type, lookup: { declaringClass } }, asBits) => {

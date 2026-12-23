@@ -121,6 +121,18 @@ describe("swiftFieldsOf()", () => {
       expect(decodeInSwift(BOX, memory)).toBe(memory.toString());
     });
 
+    it("calls the methods that Objective-C can call too", () => {
+      const text = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("https://example.org/a"));
+      const url = ObjC.classes.NSURL.URLWithString_(text);
+
+      expect(decodeInSwift("__C.NSURL", url.handle, { decoder: { call: ["host", "scheme"] } })).toEqual({ host: "example.org", scheme: "https" });
+      expect(decodeInSwift(SESSION, newSession().handle, { decoder: { fields: ["logins"], call: "isProxy" } })).toEqual({
+        logins: "0",
+        isProxy: false,
+      });
+      expect(decodeInSwift(BOX, newBox(), { decoder: { call: "echo" } })).toEqual({ value: "7" });
+    });
+
     it("checks an object that a field doesn't keep alive", () => {
       const type = `Swift.Unmanaged<${BOX}>`;
       const unmanaged = (object: NativePointer) => decodeInSwift(type, valueAt(metadataOf(Swift.type(type)!), Memory.alloc(8).writePointer(object)));

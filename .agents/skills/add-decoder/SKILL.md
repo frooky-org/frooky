@@ -40,7 +40,7 @@ Make the smallest change that gives the output you want. Most classes and struct
 
 - **Look at the output without an entry first.** An object is shown by its own `toString()`, or by its fields if it has none. Most classes need nothing else.
 - **An entry is what a user would write into `types`.** Try it there first, with a real app.
-- **Prefer `fields` to `getters`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source.
+- **Prefer `fields` to `call`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source. A `call` follows the rule in `frooky/agent/AGENTS.md`: only methods without side effects, checked in the source and named one by one.
 - **Name what matters** and give it a readable name (`["mExtras", "extras"]`), rather than to show all of a class with many members.
 - **`decoder: "fields"`** if its `toString()` leaves out what matters, changes the object or asks another process, `decoder: "string"` if frooky shows its fields but the text says it better, and `decoder: "hashCode"` for an object that an app works with and that holds no data, e.g. a `Looper`.
 - It also applies to subclasses and implementations. For a class of the app, only `fields` and `hashCode` apply, as they run no code of it (`withoutAppCode()` in `decoderLookup.ts`).

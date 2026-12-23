@@ -91,10 +91,13 @@ def _missing_constants(collection: Any, err) -> list[str]:
 
 def _decoder_hints(err) -> list[str]:
     path, value = list(err.absolute_path), err.instance
-    if path[-2:-1] == ["decoder"] and path[-1] in ("fields", "getters") and isinstance(value, str):
-        return [f"'{path[-1]}' takes a list, e.g. {path[-1]}: [{_yaml(value)}]"]
+    if path[-1] == "decoder" and value in ("call", "getters"):
+        renamed = "" if value == "call" else "'getters' is called 'call'. "
+        return [f"{renamed}'call' needs the methods to call, e.g. {{ call: [getName, isAdmin] }}"]
+    if path[-1] == "decoder" and err.validator == "additionalProperties" and "getters" in value:
+        return ["'getters' is called 'call', e.g. { call: [getName, isAdmin] }"]
     if path[-1] == "decoder" and err.validator == "additionalProperties" and len(value) > 1:
-        return [f"a value has one decoder, not {' and '.join(f"'{name}'" for name in value)}. Only 'fields' and 'getters' of a Java hook can be combined"]
+        return [f"a value has one decoder, not {' and '.join(f"'{name}'" for name in value)}. Only 'fields' and 'call' can be combined"]
     return []
 
 
@@ -108,8 +111,8 @@ def _types_hints(err) -> list[str]:
         return [f"'{value}' is a pointer: name the type that it points to, e.g. {_yaml(value.split('*')[0].strip())}"]
     if len(path) == 4 and path[2] == "fields" and isinstance(value, str):
         return [f"a field of a C struct has a type and a name, e.g. [int, {_yaml(value)}]. The fields of a Java class are a decoder, i.e. {{ decoder: {{ fields: [{_yaml(value)}] }} }}"]
-    if len(path) == 2 and err.validator == "additionalProperties" and "getters" in value:
-        return ["'getters' is a decoder, i.e. { decoder: { getters: [...] } }"]
+    if len(path) == 2 and err.validator == "additionalProperties" and "call" in value:
+        return ["'call' is a decoder, i.e. { decoder: { call: [...] } }"]
     return []
 
 
@@ -156,7 +159,7 @@ def _returns_hints(collection: dict[str, Any], err) -> list[str]:
         settings = _first_setting(value.get("settings", value), "{ decoder: hex }")
         return [f"a native hook needs the type of the return value, e.g. returns: [int, {settings}]"]
     if isinstance(value, str):
-        if value in ("string", "base64", "hex", "sha256", "hashCode", "constant", "bitmask", "fields", "getters", "elements", "certificate"):
+        if value in ("string", "base64", "hex", "sha256", "hashCode", "constant", "bitmask", "fields", "elements", "certificate"):
             return [f"a decoder is a setting, i.e. returns: {{ decoder: {value} }}"]
         settings = "{ decoder: hex }"
     elif isinstance(value, list):

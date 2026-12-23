@@ -20,7 +20,7 @@ hookCollections:
     hooks:
       # 1. the `decoder` of the return value, 2. for the argument, which has none, `types`
       - method: receiveProfile
-        returns: { decoder: getters }
+        returns: { decoder: { call: ["get*", "is*"] } }
 
       # 3. a class that frooky knows: a LabeledIntent, here declared as Parcelable, extends Intent
       # Docs: https://developer.android.com/reference/android/content/pm/LabeledIntent
@@ -30,7 +30,7 @@ hookCollections:
       - receiveAny
 
 # Expected values:
-#   receiveProfile:    returnValue.value {age: 42, name: "alice", admin: true}, argsIn[0].value {name: "alice"}
+#   receiveProfile:    returnValue.value {getAge: 42, getName: "alice", isAdmin: true}, argsIn[0].value {name: "alice"}
 #   receiveParcelable: argsIn[0].value   {type: android.content.pm.LabeledIntent, value: {action: "android.intent.action.SEND", data: null, ...}}
 #   receiveAny:        argsIn[0].value   {type: java.util.TreeMap, value: {a: {type: java.lang.String, value: "1"}, b: {type: java.lang.String, value: "2"}}}
 # Expected log:

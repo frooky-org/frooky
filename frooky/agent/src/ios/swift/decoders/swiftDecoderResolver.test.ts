@@ -317,6 +317,16 @@ describe("SwiftDecoderResolver", () => {
     });
   });
 
+  describe("decoder: call", () => {
+    it("calls the methods of the Objective-C class that a type converts to", () => {
+      expect(decodeAppValue("url", { decoder: { call: ["host", ["path", "where"], "port"] } }).value).toEqual({
+        ...{ host: "mas.owasp.org", where: "/MASTG", port: null },
+      });
+      expect(decodeAppValue("url", { decoder: { call: "nope" } }).value).toBe("https://mas.owasp.org/MASTG/");
+      expect(warnings()[0]).toContain("it has no method 'nope' without arguments");
+    });
+  });
+
   describe("decoder: fields", () => {
     it("shows the chosen fields of a struct or a class instance, with other names and settings if they have them", () => {
       const labeled = { mixed: { ratio: 0.5, count: int64(8) }, name: "hi" };

@@ -1,12 +1,12 @@
 import Java from "frida-java-bridge";
 import { decoderParts } from "../../../shared/decoders/decoderChoice";
-import type { MembersOptions } from "../../../shared/decoders/membersDecoder";
+import type { MemberChoice, MembersOptions } from "../../../shared/decoders/membersDecoder";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { toJavaTypeName } from "../../../shared/inputParsing/inputJavaNames";
 import { useDeclaredClass } from "../javaClassFactories";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
-import { javaFields, javaGetters } from "./javaMembers";
+import { javaFields, javaMethods } from "./javaMembers";
 import { JAVA_REGISTRY } from "./javaRegistry";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {
@@ -81,12 +81,14 @@ describe("the classes that frooky knows", () => {
         }
         names.push([name, toJavaTypeName(className)]);
         const options = decoder && decoderParts(decoder).options;
-        const { fields = [], getters = [] } = (typeof options === "object" ? options : {}) as MembersOptions;
+        const { fields = [], call = [] } = (typeof options === "object" ? options : {}) as MembersOptions;
         for (const [members, choices] of [
           [javaFields(className), fields],
-          [javaGetters(className), getters],
+          [javaMethods(className), call],
         ] as const) {
-          const names = choices.map((choice) => (typeof choice === "string" ? choice : choice[0])).filter((choice) => !choice.includes("*"));
+          const names = (choices as readonly MemberChoice[])
+            .map((choice) => (typeof choice === "string" ? choice : choice[0]))
+            .filter((choice) => !choice.includes("*"));
           missing.push(...names.filter((member) => !members.some((found) => found.name === member)).map((member) => `${name}.${member}`));
         }
       }

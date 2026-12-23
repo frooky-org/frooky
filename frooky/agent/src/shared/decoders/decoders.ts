@@ -82,7 +82,7 @@ const DECODERS: Record<string, DecoderFactory> = {
     context.options === undefined && context.author === "registry"
       ? allSetFields(context)
       : membersDecoder(context, context.options ?? { fields: ["*"] }),
-  getters: (context) => membersDecoder(context, context.options ?? { getters: context.lookup.reader.defaultGetters ?? ["*"] }),
+  call: (context) => membersDecoder(context, context.options),
   // Only for the registries: a hook file can't name it.
   field: fieldDecoder,
 };

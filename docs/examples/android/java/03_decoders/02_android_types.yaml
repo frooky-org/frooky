@@ -27,10 +27,10 @@ hookCollections:
       # Docs: https://developer.android.com/reference/android/location/Location
       - receiveLocation
       # The request of a WebView is shown by its getters. This one is a class of the app, so frooky only reads its fields,
-      # unless the hook file says to call its getters.
+      # unless the hook file says to call its methods.
       # Docs: https://developer.android.com/reference/android/webkit/WebResourceRequest
       - method: receiveWebResourceRequest
-        returns: { decoder: { getters: ["get*", "is*", "has*"] } }
+        returns: { decoder: { call: ["get*", "is*", "has*"] } }
 
 # Expected values (argsIn[0].value):
 #   receiveBundle:            {age: {type: java.lang.Integer, value: 42}, user: {type: java.lang.String, value: "alice"}, roles: {type: "java.lang.String[]", value: ["admin", "dev"]}}
@@ -43,5 +43,5 @@ hookCollections:
 #   receiveLocation:          {provider: "gps", latitude: 47.3769, longitude: 8.5417, time: "1970-01-01T00:00:00.000Z", hasAccuracy: true, accuracy: 5,
 #                              hasAltitude: false, altitude: 0, ..., mock: false}
 #   receiveWebResourceRequest: argsIn[0].value   {type: org.owasp.mastestapp.ApiRequest, value: {url: "https://example.org/api"}}
-#                              returnValue.value {method: "POST", requestHeaders: {type: ..., value: {Authorization: {type: java.lang.String, value: "Bearer abc123"}}},
-#                                                 url: {type: android.net.Uri.StringUri, value: "https://example.org/api"}, forMainFrame: false, redirect: false, hasGesture: false}
+#                              returnValue.value {getMethod: "POST", getRequestHeaders: {type: ..., value: {Authorization: {type: java.lang.String, value: "Bearer abc123"}}},
+#                                                 getUrl: {type: android.net.Uri.StringUri, value: "https://example.org/api"}, isForMainFrame: false, isRedirect: false, hasGesture: false}

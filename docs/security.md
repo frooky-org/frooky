@@ -28,7 +28,7 @@ A [user script](./cli.md#custom-scripts) runs inside the app with all of Frida's
 
 ## The App Is Not Trusted
 
-The analyzed app shares its process with the frooky agent, so it can detect frooky, change what the agent records or sends, and run code that frooky doesn't record: methods and functions that frooky's decoders call, e.g. a getter with [`decoder: getters`](./decoders-java.md#getters) or a `-description` on iOS, run without their hooks. frooky can show you what an app does, not prove what it doesn't do.
+The analyzed app shares its process with the frooky agent, so it can detect frooky, change what the agent records or sends, and run code that frooky doesn't record: methods and functions that frooky's decoders call, e.g. a method that a hook file names with [`call`](./decoders.md#call-call-methods-of-an-object) or a `-description` on iOS, run without their hooks. frooky can show you what an app does, not prove what it doesn't do.
 
 The agent limits what values of the app can make it do:
 

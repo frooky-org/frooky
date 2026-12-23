@@ -231,8 +231,8 @@ class TestLoadHookConfigs:
     @pytest.mark.parametrize(
         "types",
         [
-            {"com.example.Session": {"decoder": {"fields": ["token", ["isAdmin", "admin"], ["iv", {"decoder": "hex"}], ["key", "secret", {"maxLength": 3}]], "getters": ["get*"]}, "maxLength": 20}},
-            {"Session": {"decoder": "getters"}, "com.example.Api.Client": {"maxDepth": 2}, "ClipData$Item": {"decoder": "fields"}, "byte[]": {"decoder": "hex"}},
+            {"com.example.Session": {"decoder": {"fields": ["token", ["isAdmin", "admin"], ["iv", {"decoder": "hex"}], ["key", "secret", {"maxLength": 3}]], "call": ["get*"]}, "maxLength": 20}},
+            {"Session": {"decoder": {"call": "getName"}}, "com.example.Api.Client": {"maxDepth": 2}, "ClipData$Item": {"decoder": "fields"}, "byte[]": {"decoder": "hex"}},
             {"uuid_t": ["unsigned char *", {"decoder": "hex", "slice": {"length": 16}}], "GLenum": ["unsigned int", {"decoder": {"constant": {"GL_LINES": 1}}}]},
             {"struct point": {"fields": [["int", "x"], ["int", "y"]], "decoder": {"fields": [["y", "top"]]}, "maxDepth": 2}, "struct stat": {"decoder": {"fields": ["st_size"]}}},
             {"NSData": {"decoder": "hex"}, "int": {"decoder": "fd"}, "struct sockaddr": {"decoder": "hex"}, "LAPolicy": {"decoder": {"constant": {"enum": "LAPolicy"}}}},
@@ -248,9 +248,11 @@ class TestLoadHookConfigs:
             ({"com.example.*": {"decoder": "fields"}}, ": 'com.example.*' is a pattern, which 'types' doesn't take: name each class, or a class or an interface that all of them extend or implement"),
             ({"GLfloat *": "float *"}, ": 'GLfloat *' is a pointer: name the type that it points to, e.g. GLfloat"),
             ({"a.B": {"fields": ["token"]}}, ".a.B.fields[0]: a field of a C struct has a type and a name, e.g. [int, token]. The fields of a Java class are a decoder, i.e. { decoder: { fields: [token] } }"),
-            ({"a.B": {"getters": ["getName"]}}, ".a.B: 'getters' is a decoder, i.e. { decoder: { getters: [...] } }"),
-            ({"a.B": {"decoder": {"fields": "token"}}}, ".a.B.decoder.fields: 'fields' takes a list, e.g. fields: [token]"),
-            ({"a.B": {"decoder": {"fields": ["token"], "constant": {"A": 1}}}}, ".a.B.decoder: a value has one decoder, not 'fields' and 'constant'. Only 'fields' and 'getters' of a Java hook can be combined"),
+            ({"a.B": {"call": ["getName"]}}, ".a.B: 'call' is a decoder, i.e. { decoder: { call: [...] } }"),
+            ({"a.B": {"decoder": "call"}}, ".a.B.decoder: 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
+            ({"a.B": {"decoder": "getters"}}, ".a.B.decoder: 'getters' is called 'call'. 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
+            ({"a.B": {"decoder": {"getters": ["getName"]}}}, ".a.B.decoder: 'getters' is called 'call', e.g. { call: [getName, isAdmin] }"),
+            ({"a.B": {"decoder": {"fields": ["token"], "constant": {"A": 1}}}}, ".a.B.decoder: a value has one decoder, not 'fields' and 'constant'. Only 'fields' and 'call' can be combined"),
             ({"Mode": ["int", {"decoder": "constant"}]}, ".Mode[1].decoder: 'constant' needs the names and values here, e.g. { constant: { AF_INET: 2 } }, or on iOS an enum of Apple's, e.g. { constant: { enum: LAPolicy } }"),
             ({"NSData *": {"decoder": "hex"}}, ": 'NSData *' is a pointer: name the type that it points to, e.g. NSData"),
         ],
@@ -265,7 +267,7 @@ class TestLoadHookConfigs:
             validate_hook_config({"types": {"a.B": {"decoder": "nope"}}, "hookCollections": [{"javaClass": "a.B", "hooks": ["f"]}]})
         message = str(error.value)
         assert message.startswith("types.a.B.decoder: 'nope' is not one of ['string', ")
-        assert [message.count(f"'{name}'") for name in ("nope", "string", "getters", "sockaddr")] == [1, 1, 1, 1]
+        assert [message.count(f"'{name}'") for name in ("nope", "string", "certificate", "sockaddr")] == [1, 1, 1, 1]
 
     def test_accepts_the_constants_of_a_decoder_next_to_its_name(self):
         def config(target, decoder):
@@ -321,9 +323,9 @@ class TestLoadHookConfigs:
         with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "bar", "returns": {"decoder": "fd"}}]}]})
         with pytest.raises(ValueError, match="decoder"):
-            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "params": [["const char *", "path", {"decoder": "getters"}]]}]}]})
+            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "params": [["const char *", "path", {"decoder": {"call": ["getName"]}}]]}]}]})
         with pytest.raises(ValueError, match="decoder"):
-            validate_hook_config({"hookCollections": [{"objcClass": "NSData", "hooks": [{"method": "-bytes", "returns": {"decoder": "getters"}}]}]})
+            validate_hook_config({"hookCollections": [{"objcClass": "NSData", "hooks": [{"method": "-bytes", "returns": {"decoder": "certificate"}}]}]})
         with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [{"method": "bar", "returns": {"decoder": "fd"}}]}]})
         with pytest.raises(ValueError, match="params"):
@@ -694,7 +696,7 @@ class TestForms:
         named = [definition for name, definition in definitions.items() if "DecoderName" in name and "enum" in definition]
         with_options = [definition for name, definition in definitions.items() if name.startswith(("InputConstantDecoder_", "InputBitmaskDecoder_"))]
         names = {name for definition in named for name in definition["enum"]} | {name for definition in with_options for name in definition["properties"]}
-        assert {"hex", "getters", "openFlags", "constant", "bitmask"} <= names
+        assert {"hex", "certificate", "openFlags", "constant", "bitmask"} <= names
         assert [name for name in names if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name)] == []
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])

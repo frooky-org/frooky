@@ -61,15 +61,15 @@ Frida can change a process in ways that crash or hang it, which makes the result
 
 How:
 
-| Problem                                                  | Approach                                                                                                                                        |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| The class or library isn't loaded yet                    | Wait for it, and hook it when [it loads](./startup-and-stability.md#early-hooking)                                                              |
-| Walking the stack would crash or hang the app            | [Leave out the unsafe frames](./filters-and-stack-traces.md#skipped-stack-traces), and record the reason                                        |
-| The hook itself would break the app                      | [Skip the hook](./startup-and-stability.md#blocked-functions) if the function or method is known for it                                         |
-| The hook's own code calls the hooked method              | Run the method without the hook                                                                                                                 |
-| The value is large, nested or contains itself            | [Limit](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) how much is decoded                                        |
-| Reading a value would change the app or run its code     | [Read it in another way](./decoders-java.md#decoding-doesnt-change-the-app), e.g. a field instead of a getter, unless the hook file asks for it |
-| An iPhone without a jailbreak doesn't allow code changes | Use [other ways to hook](./ios.md#why-an-iphone-without-a-jailbreak-is-different) where they exist                                              |
+| Problem                                                  | Approach                                                                                                                                                                                     |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The class or library isn't loaded yet                    | Wait for it, and hook it when [it loads](./startup-and-stability.md#early-hooking)                                                                                                           |
+| Walking the stack would crash or hang the app            | [Leave out the unsafe frames](./filters-and-stack-traces.md#skipped-stack-traces), and record the reason                                                                                     |
+| The hook itself would break the app                      | [Skip the hook](./startup-and-stability.md#blocked-functions) if the function or method is known for it                                                                                      |
+| The hook's own code calls the hooked method              | Run the method without the hook                                                                                                                                                              |
+| The value is large, nested or contains itself            | [Limit](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) how much is decoded                                                                                     |
+| Reading a value would change the app or run its code     | [Read it in another way](./decoders.md#decoding-doesnt-change-the-app), e.g. a field instead of a method. Only the user can ask for a [`call`](./decoders.md#call-call-methods-of-an-object) |
+| An iPhone without a jailbreak doesn't allow code changes | Use [other ways to hook](./ios.md#why-an-iphone-without-a-jailbreak-is-different) where they exist                                                                                           |
 
 What frooky can't solve, it should report: a hook that isn't found, waits or is skipped is logged.
 

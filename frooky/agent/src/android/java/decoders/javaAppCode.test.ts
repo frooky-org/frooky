@@ -168,7 +168,7 @@ describe("decoding an object of the app", () => {
 
   it("calls methods of the app if the hook file names a decoder that needs them", () => {
     expect(valueOf("java.lang.Object", spy("Plain"), { decoder: "string" })).toBe("plain");
-    expect(valueOf("java.lang.Object", spy("Plain"), { decoder: { getters: ["getSecret"] } })).toEqual({ secret: "s" });
+    expect(valueOf("java.lang.Object", spy("Plain"), { decoder: { call: ["getSecret"] } })).toEqual({ getSecret: "s" });
     expect(valueOf("java.util.List", spy("Items"), { decoder: "elements" })).toEqual([{ type: "java.lang.String", value: "item" }]);
     expect(calls).toContain("Items.get");
   });

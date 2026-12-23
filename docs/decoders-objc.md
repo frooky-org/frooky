@@ -70,16 +70,17 @@ An object whose class has no `-description` of its own is shown by its fields, a
 
 ## Decoders for Objects
 
-| Decoder               | Fits                                                                                               |
-| --------------------- | -------------------------------------------------------------------------------------------------- |
-| `string`              | An `NSData` as text, an `NSURL` by its absolute string, and any other object by its `-description` |
-| `hex`                 | An `NSData`, the UTF-8 bytes of an `NSString`, and an `NSNumber` by the bits of its type           |
-| `base64`              | An `NSString` or an `NSData`, and any other object by its `-description`                           |
-| `sha256`              | An `NSData` or an `NSString`                                                                       |
-| `constant`, `bitmask` | An `NSNumber`                                                                                      |
-| `fields`              | Any object with [fields](#fields-of-an-object) that frooky can read                                |
-| `elements`            | A collection. It is shown by its elements without a decoder too                                    |
-| `hashCode`            | Any object with an address of its own: its class, with the `hashCode` of the events about it       |
+| Decoder               | Fits                                                                                                                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `string`              | An `NSData` as text, an `NSURL` by its absolute string, and any other object by its `-description`                                                                                 |
+| `hex`                 | An `NSData`, the UTF-8 bytes of an `NSString`, and an `NSNumber` by the bits of its type                                                                                           |
+| `base64`              | An `NSString` or an `NSData`, and any other object by its `-description`                                                                                                           |
+| `sha256`              | An `NSData` or an `NSString`                                                                                                                                                       |
+| `constant`, `bitmask` | An `NSNumber`                                                                                                                                                                      |
+| `fields`              | Any object with [fields](#fields-of-an-object) that frooky can read                                                                                                                |
+| `elements`            | A collection. It is shown by its elements without a decoder too                                                                                                                    |
+| `hashCode`            | Any object with an address of its own: its class, with the `hashCode` of the events about it                                                                                       |
+| `call`                | An object: what the methods that you name return, e.g. `{ call: [HTTPMethod, URL] }`. **It runs code of the app**, see [the warning](./decoders.md#call-call-methods-of-an-object) |
 
 On a collection, `hex`, `sha256`, `constant` and `bitmask` apply to its elements: `hex` on an `NSDictionary` shows the bytes of its values. `string` and `base64` take the `-description` of the whole collection, so use [`types`](#own-classes) to decode each text in it, e.g. `NSString: { decoder: base64 }`. [Shared Decoders](./decoders.md#shared-decoders) describes each of them.
 

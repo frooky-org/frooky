@@ -164,21 +164,3 @@ export function readReturnedStruct(layout: StructLayout, context: CpuContext, x0
   if (floats) return floatRegisters(context, 0, floats);
   return argWords([x0, (context as Arm64CpuContext).x1], 0, 2);
 }
-
-// Writes a struct that Frida gives as the nested array of its fields back into memory.
-export function writeStruct(layout: StructLayout, value: unknown[]): NativePointer {
-  const memory = Memory.alloc(layout.size);
-  const write = (field: ValueLayout, fieldValue: unknown, address: NativePointer): void => {
-    if (field.kind === "struct") field.fields.forEach((inner, i) => write(inner.layout, (fieldValue as unknown[])[i], address.add(inner.offset)));
-    else if (field.kind === "array") {
-      for (let i = 0; i < field.count; i++) write(field.element, (fieldValue as unknown[])[i], address.add(i * field.element.size));
-    } else if (field.fridaType === "pointer") address.writePointer(fieldValue as NativePointer);
-    else if (field.fridaType === "double") address.writeDouble(fieldValue as number);
-    else if (field.fridaType === "float") address.writeFloat(fieldValue as number);
-    else if (field.size === 4) address.writeU32((fieldValue as number) >>> 0);
-    else if (field.size === 2) address.writeU16((fieldValue as number) & 0xffff);
-    else address.writeU8((fieldValue as number) & 0xff);
-  };
-  write(layout, value, memory);
-  return memory;
-}

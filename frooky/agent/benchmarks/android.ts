@@ -343,7 +343,7 @@ function javaCases(): BenchmarkCase[] {
         name: "hook with the getters of a Currency",
         calls: "recorded",
         prepareCalls: indexOfElement(Java.retain(Java.use("java.util.Currency").getInstance("CHF"))),
-        ...hook({}, { params: [["java.lang.Object", "value", { decoder: "getters" }]] }),
+        ...hook({}, { params: [["java.lang.Object", "value", { decoder: { call: ["get*", "is*"] } }]] }),
       },
       { name: "hook, javaStackTrace", calls: "recorded", prepareCalls, ...hook({ javaStackTrace: true }) },
       { name: "hook, deep stack", calls: "recorded", prepareCalls: callDeep, ...hook() },

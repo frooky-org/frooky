@@ -4,7 +4,7 @@ import type { Content } from "../../../shared/decoders/valueReader";
 import type { NativeObjects } from "../../../shared/native/decoders/nativeRegistry";
 import { addressHashCode } from "../../../shared/utils";
 import type { ClassInfo } from "./objcClassInfo";
-import { classInfo, classInfoByName, hasClass, isObject, isTaggedPointer, nameOfClass } from "./objcClassInfo";
+import { classInfo, classInfoByName, infoOfClass, hasClass, isObject, isTaggedPointer, nameOfClass } from "./objcClassInfo";
 import { CONTENTS, description } from "./objcContents";
 import { OBJC_REGISTRY } from "./objcRegistry";
 
@@ -19,6 +19,8 @@ export function typeOfObject(object: NativePointer): string {
   const info = classInfo(object);
   return info ? `@"${info.className}"` : "Class";
 }
+
+export const typeOfClass = (objcClass: NativePointer): string => `@"${infoOfClass(objcClass).className}"`;
 
 function infoOf(type: string): ClassInfo | undefined {
   const [, className] = OBJECT_OF_CLASS.exec(type) ?? [];

@@ -57,7 +57,7 @@ const fieldMember: MemberFactory = (classRef, id) => {
   };
 };
 
-const getterMember: MemberFactory = (classRef, id) => {
+const methodMember: MemberFactory = (classRef, id) => {
   const env = Java.vm.getEnv();
   const method = env.toReflectedMethod(classRef, id, 0);
   const type: string = env.getClassName(methodOf.type.call(method));
@@ -109,4 +109,4 @@ function membersOf(className: string, kind: "f" | "m", create: MemberFactory): M
 }
 
 export const javaFields = cached((className) => membersOf(className, "f", fieldMember));
-export const javaGetters = cached((className) => membersOf(className, "m", getterMember));
+export const javaMethods = cached((className) => membersOf(className, "m", methodMember));

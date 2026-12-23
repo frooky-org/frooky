@@ -309,11 +309,13 @@ Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-desc
 
 A field declared in Swift has no type encoding. Its type is in the metadata of the class, so `swiftFieldsOf()` lists these fields and reads them with the [reader of Swift hooks](./swift.md#decoders), except an object, which is shown as anywhere else in the hook. Swift hooks build on the Objective-C code and not the other way around, so `iosHookKinds()` hands this function to the Objective-C hooks. A class with Swift's own root class instead of `NSObject` always has a `-description`, which only gives the name of the class unless it is a `CustomStringConvertible` or `CustomDebugStringConvertible`, so `hasOwnDescription()` asks the Swift runtime for that.
 
+`decoder: call` sends the messages that a hook file names (`objcMethods.ts`). The type encoding of the method says how to read what it returns, and the property of the same name, if there is one, the class of an object. A pattern only selects properties, as any other name, e.g. `invalidate`, doesn't say that the method only gives a value.
+
 See [Decoders for Objective-C Hooks](../decoders-objc.md).
 
 **Sources:**
 
-- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/objcFields.ts), [`swiftFields.ts`](../../frooky/agent/src/ios/swift/decoders/swiftFields.ts)
+- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/objcFields.ts), [`swiftFields.ts`](../../frooky/agent/src/ios/swift/decoders/swiftFields.ts), [`objcMethods.ts`](../../frooky/agent/src/ios/objc/decoders/objcMethods.ts)
 - [`objcContents.ts`](../../frooky/agent/src/ios/objc/decoders/objcContents.ts) (`CONTENTS`: one entry per class above, which also applies to its subclasses), [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/objcRegistry.ts)
 - [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`classInfo()`)
 

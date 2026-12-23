@@ -1,16 +1,16 @@
 metadata:
-  name: "Decoders (Android): Fields, Getters and Elements"
+  name: "Decoders (Android): Fields, Calls and Elements"
   description: |
-    `fields` shows the fields of an object that you name, `getters` what its methods return, and `elements` the elements
-    of a list or the entries of a map. Reading a field runs no code; `getters` and `elements` run code of the app if
-    the object is one of the app.
+    `fields` shows the fields of an object that you name, `call` what its methods return, and `elements` the elements
+    of a list or the entries of a map. Reading a field runs no code; `call` and `elements` run code of the app if the
+    object is one of the app, which can change what the app does.
   version: 1
   author: frooky dev
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
-# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/08_fields_and_getters.yaml
-# See:    docs/decoders.md#fields-choose-the-fields-to-show, docs/decoders-java.md#getters
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/08_fields_and_call.yaml
+# See:    docs/decoders.md#fields-choose-the-fields-to-show, docs/decoders.md#call-call-methods-of-an-object
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
@@ -20,17 +20,17 @@ hookCollections:
         params:
           # some fields: `token` with another name, and `user` with settings of its own
           - [org.owasp.mastestapp.Session, session, { decoder: { fields: [[token, jwt], [user, { decoder: { fields: [name] } }]] } }]
-        # every is*() method, and one getter with a limit of its own
-        returns: { decoder: { getters: ["is*", [getToken, { maxLength: 5 }]] } }
+        # every is*() method, and one method with a limit of its own
+        returns: { decoder: { call: ["is*", [getToken, { maxLength: 5 }]] } }
 
       # both together
       - method: receiveProfile
-        returns: { decoder: { fields: [name], getters: [isAdmin] } }
+        returns: { decoder: { fields: [name], call: [isAdmin] } }
 
       # all get*() and is*() methods
       - method: receiveProfile
         params:
-          - [org.owasp.mastestapp.UserProfile, profile, { decoder: getters }]
+          - [org.owasp.mastestapp.UserProfile, profile, { decoder: { call: ["get*", "is*"] } }]
 
       # a Map of the app, which frooky otherwise shows by its toString()
       # class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, String>>
@@ -40,8 +40,8 @@ hookCollections:
 
 # Expected values:
 #   receiveSession: argsIn[0].value   {jwt: "eyJhbGciOiJIUzI1NiJ9", user: {name: "alice"}}
-#                   returnValue.value {expired: true, token: "eyJhb..."}
-#   receiveProfile: returnValue.value {name: "alice", admin: true}, and in a second event
-#                   argsIn[0].value   {age: 42, name: "alice", admin: true}
+#                   returnValue.value {isExpired: true, getToken: "eyJhb..."}
+#   receiveProfile: returnValue.value {name: "alice", isAdmin: true}, and in a second event
+#                   argsIn[0].value   {getAge: 42, getName: "alice", isAdmin: true}
 #   receiveHeaders: argsIn[0].value   {Accept: {type: java.lang.String, value: "application/json"}}
 #                   returnValue.value "{Accept=application/json}"

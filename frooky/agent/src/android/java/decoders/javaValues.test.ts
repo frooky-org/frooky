@@ -76,11 +76,11 @@ describe("an object whose superclass only another class loader has", () => {
     expect(valueOf()).toEqual({ type: "junit.framework.ComparisonFailure", value: { message: "message", cause: null } });
   });
 
-  it("is shown by its fields and getters, also those of the superclasses", () => {
+  it("is shown by its fields and methods, also those of the superclasses", () => {
     const fields = valueOf({ decoder: { fields: ["fExpected", "detailMessage"] } });
-    const getters = valueOf({ decoder: { getters: ["getLocalizedMessage"] } });
+    const called = valueOf({ decoder: { call: ["getLocalizedMessage"] } });
 
     expect(fields).toEqual({ fExpected: "expected", detailMessage: "message" });
-    expect(Object.keys(getters)).toEqual(["localizedMessage"]);
+    expect(Object.keys(called)).toEqual(["getLocalizedMessage"]);
   });
 });

@@ -10,9 +10,8 @@ How frooky shows the parameters and return values of Java and Kotlin methods. [D
 - [Fields of an Object](#fields-of-an-object)
 - [Own Classes](#own-classes)
 - [Java-Only Decoders](#java-only-decoders)
-  - [`getters`](#getters)
+  - [`call` in Java Hooks](#call-in-java-hooks)
   - [`certificate`](#certificate)
-- [Decoding Doesn't Change the App](#decoding-doesnt-change-the-app)
 - [Return Values](#return-values)
 
 <!-- /TOC -->
@@ -125,7 +124,7 @@ class Session(val token: String, val user: UserProfile, private val createdAt: L
 ```yaml
 types:
   org.owasp.mastestapp.Session:
-    decoder: { fields: [token, user], getters: [isExpired] }
+    decoder: { fields: [token, user], call: [isExpired] }
     maxLength: 10
   org.owasp.mastestapp.UserProfile:
     decoder: { fields: [name, [isAdmin, admin]] }
@@ -163,31 +162,15 @@ See [`07_types.yaml`](./examples/android/java/03_decoders/07_types.yaml).
 
 Java hooks have the [shared decoders](./decoders.md#shared-decoders), and these two.
 
-### `getters`
+### `call` in Java Hooks
 
-`getters` shows what methods of an object return. Each entry is written as in [`fields`](./decoders.md#fields-choose-the-fields-to-show), and both can be combined:
+[`call`](./decoders.md#call-call-methods-of-an-object) shows what methods of an object return. **It runs code of the app: read [the warning](./decoders.md#call-call-methods-of-an-object) first.** This is what is special in Java:
 
-```yaml
-javaClass: org.owasp.mastestapp.MastgTest
-hooks:
-  - method: receiveProfile
-    returns: { decoder: { fields: [name], getters: [isAdmin] } }      # { "name": "alice", "admin": true }
-  - method: receiveSession
-    returns: { decoder: { getters: ["is*", [getToken, { maxLength: 5 }]] } }   # { "expired": true, "token": "eyJhb..." }
-```
+- **A pattern** such as `"is*"` selects the public methods whose name matches and starts with `get`, `is` or `has`. `{ call: ["get*", "is*"] }` calls all getters.
+- **It leaves out** those that change an object by their name: `getAnd*()`, e.g. of an `AtomicInteger`, `hasNext*()`, and the `get()` of a buffer, which moves its position. You can still name them.
+- **A Kotlin property** has a method: `val token` is `getToken`, and `val isAdmin` is `isAdmin`. It is also a private field, so `fields: [token]` shows it without running code.
 
-| Form               | Calls                                                                                                                         |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `getName`          | The method `getName()`, also a private one, or one with another name such as `size`. A method with parameters can't be called |
-| `"is*"`            | All public methods whose name matches and starts with `get`, `is` or `has`                                                    |
-| `decoder: getters` | The same as `{ getters: ["get*", "is*"] }`                                                                                    |
-
-- **Names:** `getName()` is shown as `name` and `isAdmin()` as `admin`. Write `[getName, user]` for another name.
-- **It runs code** of the object's class, e.g. of the app, on the thread of the call. A getter of the app can do anything, so prefer `fields` if they have the value too.
-- **A wildcard leaves out** the methods that change an object by their name: `getAnd*()`, e.g. of an `AtomicInteger`, `hasNext*()`, and the `get()` of a buffer, which moves its position.
-- **A getter that throws** is shown as `null`.
-
-See [`08_fields_and_getters.yaml`](./examples/android/java/03_decoders/08_fields_and_getters.yaml).
+See [`08_fields_and_call.yaml`](./examples/android/java/03_decoders/08_fields_and_call.yaml).
 
 ### `certificate`
 
@@ -201,18 +184,6 @@ hooks:
 ```
 
 See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
-
-## Decoding Doesn't Change the App
-
-What frooky shows on its own changes no object:
-
-- **Classes of the app:** frooky reads their fields and calls no method of them, except a `toString()`, which by convention only returns a text. A getter or an iterator of the app isn't called. If a `toString()` of the app does more, choose [`decoder: fields`](./decoders.md#fields-choose-the-fields-to-show) for its class in [`types`](#own-classes).
-- **Classes of Android:** frooky only calls methods that return what the object holds, and reads the field where the method does more. For example, the provider of a `Cipher` comes from its field, as `getProvider()` chooses one, which can break the `init()` of the app, and a `BluetoothDevice` is shown by its fields, as its `toString()` asks the Bluetooth service.
-- **What can only be read once** isn't read: the elements of an `Iterator`, or the bytes of an `InputStream`.
-- **A received `Bundle`** isn't unpacked, as that needs the class loader that the app sets later. frooky unpacks a copy, without the classes of the app: such a value is `"[not unpacked yet]"`.
-- **A cursor** isn't moved, and its query isn't run: the rows are `"[not read yet]"` until the app reads one.
-
-Only a decoder that a hook file chooses runs other code of the app: `getters` and `elements`.
 
 ## Return Values
 

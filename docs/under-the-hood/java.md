@@ -234,12 +234,12 @@ flowchart LR
 - **Types of an object** (`typeNames()`): its class and its superclasses, then their interfaces, each before those that it extends, and `java.lang.Object`. The first one with an entry in `types` or in the [registry](./README.md#registries) (`JAVA_REGISTRY`) decides, e.g. `Intent` for a `LabeledIntent`.
 - **The rules for an object without an entry** (`viewOf()`), in this order: an enum by its name, a `Map` by its entries and an `Iterable` by its elements (`CONTENTS` in `javaContents.ts`), an object with a `toString()` of its own by this text, and any other by its fields.
 - **Name of the class:** `RuntimeClassName` ([`jni.ts`](../../frooky/agent/src/android/java/jni.ts)) only looks it up if the object isn't of the class of the last one. Like the text of a `java.lang.String` and the identity hash code of an event, it calls JNI directly, as the Java bridge takes 3 to 10 times as long.
-- **Fields and getters** (`javaMembers.ts`) are read by the IDs that the bridge has of a class. Android hides private fields of its classes from the reflection of an app, but not from these.
+- **Fields and methods** (`javaMembers.ts`) are read by the IDs that the bridge has of a class. Android hides private fields of its classes from the reflection of an app, but not from these.
 - **References:** JNI references to the values of an object are freed after they are read (`inLocalFrame()`), as a thread can only have a limited number of them.
 
 ### Decoding Without Side Effects
 
-A decoder must not change what the app does. What it reads on its own changes no object, and of the app's code it only runs a `toString()`, see [Decoding Doesn't Change the App](../decoders-java.md#decoding-doesnt-change-the-app). Three parts of the code ensure that:
+A decoder must not change what the app does. What it reads on its own changes no object, and of the app's code it only runs a `toString()`, see [Decoding Doesn't Change the App](../decoders.md#decoding-doesnt-change-the-app). Three parts of the code ensure that:
 
 - **`runsAppCode()`** (`javaAppCode.ts`) says whether a method can run code of the app. A class is one of the app if its class loader isn't the one of Android or of the WebView; Kotlin's standard library counts as known. An object of a class of the app that extends one of Android is only read by its methods if the app overrides none of them. A decoder that would run code of the app is left out, unless the hook file names it.
 - **`hasOwnText()`** (`javaAppCode.ts`) says whether a class has a `toString()` of its own, i.e. not only the one of `java.lang.Object`. A `Proxy` has none: its `toString()` calls the `InvocationHandler` of the app.
@@ -312,7 +312,7 @@ Besides the [shared caches](./README.md#caching):
 | `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `JavaHookManager.prepareFactory()`   |
 | Decoder of a Java object                                    | class, per parameter or return value | `DecoderLookup.decoderOf()`          |
 | Name of the class of a decoder's last object                | decoder, with a JNI reference to it  | `RuntimeClassName`                   |
-| Superclasses, interfaces, fields and getters of a class     | class                                | `javaAppCode.ts`, `javaMembers.ts`   |
+| Superclasses, interfaces, fields and methods of a class     | class                                | `javaAppCode.ts`, `javaMembers.ts`   |
 | Whether the methods of a class can run code of the app      | class                                | `runsAppCode()`, `hasOwnText()`      |
 | Class wrappers of the bridge                                | class                                | `useJavaClass()`                     |
 | Constants of a class for `constant` and `bitmask`           | class, pattern and type              | `classConstants()`                   |

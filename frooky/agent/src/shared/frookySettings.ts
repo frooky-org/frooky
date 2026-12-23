@@ -185,7 +185,7 @@ export type ByteFormat = "auto" | "hex" | "string";
 export type MemberName = string;
 
 /**
- * The name that a field or a getter has in the event instead of its own, e.g. `admin` for `isAdmin()`.
+ * The name that a field or the result of a method has in the event instead of its own, e.g. `admin` for `isAdmin`.
  *
  * @minLength 1
  * @public
@@ -204,7 +204,7 @@ export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "hashCo
  *
  * @public
  */
-export type JavaDecoderName = SharedDecoderName | "getters" | "certificate";
+export type JavaDecoderName = SharedDecoderName | "certificate";
 
 /**
  * Decoders of native hooks that decode an integer bitmask with built-in constants, like `decoder: bitmask`.

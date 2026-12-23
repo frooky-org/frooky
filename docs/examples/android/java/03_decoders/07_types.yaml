@@ -14,7 +14,7 @@ metadata:
 types:
   # class Session(val token: String, val user: UserProfile, private val createdAt: Long) { fun isExpired(): Boolean }
   org.owasp.mastestapp.Session:
-    decoder: { fields: [token, user], getters: [isExpired] }
+    decoder: { fields: [token, user], call: [isExpired] }
     maxLength: 10
 
   # class UserProfile(val name: String, val age: Int, val isAdmin: Boolean), with another name for a field
@@ -35,7 +35,7 @@ hookCollections:
       - receiveHeaders
 
 # Expected values:
-#   receiveSession: argsIn[0].value   {token: "eyJhbGciOi...", user: {name: "alice", admin: true}, expired: true}
+#   receiveSession: argsIn[0].value   {token: "eyJhbGciOi...", user: {name: "alice", admin: true}, isExpired: true}
 #   receiveProfile: argsIn[0].value   {name: "alice", admin: true}
 #                   returnValue.value "org.owasp.mastestapp.UserProfile", with hashCode "75da55a" (another one in every run)
 #   receiveHeaders: argsIn[0].value   {Accept: {type: java.lang.String, value: "application/json"}}

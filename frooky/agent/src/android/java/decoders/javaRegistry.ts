@@ -8,6 +8,8 @@ const all = (classes: string[], settings: ValueSettings): Record<string, ValueSe
 
 const isoDate: DecoderFactory = ({ content: { number } }) => number && ((value) => new Date(Number(number(value))).toISOString());
 
+const GETTERS = { call: ["get*", "is*"] };
+
 // The classes and interfaces of Android, Java and Kotlin for which the rules aren't good enough: a list or a map is shown by
 // its elements, an object with a toString() of its own by this text, any other by its fields. An entry has the settings of
 // `types` in a hook file. It also applies to the classes that extend or implement it, and the closest one wins. A getter must
@@ -16,16 +18,12 @@ const isoDate: DecoderFactory = ({ content: { number } }) => number && ((value) 
 export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; decoders: Readonly<Record<string, DecoderFactory>> } = {
   types: {
     // Bytes of keys, IVs and salts can look like text.
-    "java.security.Key": { decoder: { getters: ["getAlgorithm", "getFormat", "getEncoded"] }, byteFormat: "hex" },
-    "java.security.spec.KeySpec": { decoder: "getters", byteFormat: "hex" },
-    "java.security.spec.AlgorithmParameterSpec": { decoder: "getters", byteFormat: "hex" },
+    "java.security.Key": { decoder: { call: ["getAlgorithm", "getFormat", "getEncoded"] }, byteFormat: "hex" },
+    "java.security.spec.KeySpec": { decoder: GETTERS, byteFormat: "hex" },
+    "java.security.spec.AlgorithmParameterSpec": { decoder: GETTERS, byteFormat: "hex" },
     "android.security.keystore.KeyGenParameterSpec": {
       decoder: {
-        getters: [
-          ["getPurposes", { decoder: { bitmask: { class: "android.security.keystore.KeyProperties", fields: "PURPOSE_*" } } }],
-          "get*",
-          "is*",
-        ],
+        call: [["getPurposes", { decoder: { bitmask: { class: "android.security.keystore.KeyProperties", fields: "PURPOSE_*" } } }], "get*", "is*"],
       },
       byteFormat: "hex",
     },
@@ -43,7 +41,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
     },
     "javax.crypto.CipherSpi": {
       decoder: {
-        getters: [
+        call: [
           ["engineGetIV", "iv"],
           ["engineGetBlockSize", "blockSize"],
         ],
@@ -51,7 +49,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
       byteFormat: "hex",
     },
     "javax.crypto.Mac": { decoder: { fields: ["algorithm", "initialized", ["provider", { decoder: { field: "name" } }], "spi"] } },
-    "javax.crypto.MacSpi": { decoder: { getters: [["engineGetMacLength", "macLength"]] } },
+    "javax.crypto.MacSpi": { decoder: { call: [["engineGetMacLength", "macLength"]] } },
     "java.security.MessageDigest": { decoder: { fields: ["algorithm", ["provider", { decoder: { field: "name" } }]] } },
     "java.security.Signature": {
       decoder: {
@@ -63,10 +61,10 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
       },
     },
     "java.security.Provider": { decoder: { field: "name" } },
-    "java.security.cert.Certificate": { decoder: { getters: ["getType", "getPublicKey", ["getEncoded", "sha256", { decoder: "sha256" }]] } },
+    "java.security.cert.Certificate": { decoder: { call: ["getType", "getPublicKey", ["getEncoded", "sha256", { decoder: "sha256" }]] } },
     "java.security.cert.X509Certificate": {
       decoder: {
-        getters: [
+        call: [
           ["getSubjectX500Principal", "subject"],
           ["getIssuerX500Principal", "issuer"],
           ["getSerialNumber", { decoder: "hex" }],
@@ -79,7 +77,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
         ],
       },
     },
-    "android.content.pm.Signature": { decoder: { getters: [["toByteArray", "certificate", { decoder: "certificate" }]] } },
+    "android.content.pm.Signature": { decoder: { call: [["toByteArray", "certificate", { decoder: "certificate" }]] } },
 
     // Fields, as getExtras() marks the Bundle of the app as copied.
     "android.content.Intent": {
@@ -128,7 +126,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
     },
     "android.location.Location": {
       decoder: {
-        getters: [
+        call: [
           "getProvider",
           "getLatitude",
           "getLongitude",
@@ -147,7 +145,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
     },
     "android.app.job.JobParameters": {
       decoder: {
-        getters: [
+        call: [
           "getJobId",
           "getExtras",
           "getTransientExtras",
@@ -164,7 +162,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
     "android.hardware.biometrics.CryptoObject": { decoder: { fields: [["mCrypto", "crypto"]] } },
     "android.telephony.SmsMessage": {
       decoder: {
-        getters: [
+        call: [
           "getOriginatingAddress",
           "getServiceCenterAddress",
           "getMessageBody",
@@ -176,7 +174,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
         ],
       },
     },
-    "android.webkit.WebResourceRequest": { decoder: { getters: ["get*", "is*", "has*"] } },
+    "android.webkit.WebResourceRequest": { decoder: { call: ["get*", "is*", "has*"] } },
     "android.app.SharedPreferencesImpl": {
       decoder: {
         fields: [
@@ -204,9 +202,9 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
       },
     },
     "dalvik.system.BaseDexClassLoader": { decoder: { fields: [["pathList", { decoder: "string" }]] } },
-    "java.util.Map.Entry": { decoder: { getters: ["getKey", "getValue"] } },
+    "java.util.Map.Entry": { decoder: { call: ["getKey", "getValue"] } },
     "java.lang.Throwable": { decoder: { fields: [["detailMessage", "message"], "cause"] } },
-    "java.lang.ref.Reference": { decoder: { getters: [["get", "referent"]] } },
+    "java.lang.ref.Reference": { decoder: { call: [["get", "referent"]] } },
 
     // These need code of their own.
     "android.database.sqlite.SQLiteCursor": { decoder: { cursor } },
@@ -222,7 +220,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
     "android.content.ContextWrapper": { decoder: { field: "mBase" } },
     "android.app.ContextImpl": {
       decoder: {
-        getters: ["getPackageName", "getUserId"],
+        call: ["getPackageName", "getUserId"],
         fields: [["mFlags", "flags", { decoder: { bitmask: { class: "android.content.Context", fields: "CONTEXT_*" } } }]],
       },
     },
@@ -269,7 +267,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, ValueSettings>>; de
         "java.security.KeyPair",
         "javax.net.ssl.SSLParameters",
       ],
-      { decoder: "getters" },
+      { decoder: GETTERS },
     ),
 
     // Their text leaves out or hides what matters.

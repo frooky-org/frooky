@@ -39,6 +39,10 @@ let allocateArrayFn: NativeFunction<[NativePointer, NativePointer], [number | UI
 
 let objcRelease: NativeFunction<void, [NativePointerValue]> | undefined;
 
+// What a method returns can belong to its object, so it would be freed with it.
+export const retainAutorelease = (object: NativePointer): NativePointer =>
+  new NativeFunction(Module.getGlobalExportByName("objc_retainAutorelease"), "pointer", ["pointer"])(object);
+
 function releaseObject(object: NativePointer): void {
   objcRelease ??= new NativeFunction(Module.getGlobalExportByName("objc_release"), "void", ["pointer"]);
   objcRelease(object);

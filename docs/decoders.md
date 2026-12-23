@@ -27,12 +27,14 @@ This page covers the settings and decoders that all hooks share. [How frooky Pic
   - [`hex`: Decode Bytes and Numbers as Hex](#hex-decode-bytes-and-numbers-as-hex)
   - [`sha256`: Show a Checksum of Bytes](#sha256-show-a-checksum-of-bytes)
   - [`fields`: Choose the Fields to Show](#fields-choose-the-fields-to-show)
+  - [`call`: Call Methods of an Object](#call-call-methods-of-an-object)
   - [`elements`: Show Each Element](#elements-show-each-element)
   - [`constant` and `bitmask`: Decode Named Constants](#constant-and-bitmask-decode-named-constants)
     - [A Map of Constants](#a-map-of-constants)
     - [Java Hooks: The Constants of a Class](#java-hooks-the-constants-of-a-class)
     - [iOS Hooks: Apple's Enums](#ios-hooks-apples-enums)
   - [`hashCode`: Follow an Object](#hashcode-follow-an-object)
+- [Decoding Doesn't Change the App](#decoding-doesnt-change-the-app)
 - [Decoders for Return Types](#decoders-for-return-types)
 
 <!-- /TOC -->
@@ -267,7 +269,7 @@ The name of a decoder has only letters and digits, e.g. `hex` or `openFlags`. A 
 types:
   # a Java class or interface: its settings
   com.example.Session:
-    decoder: { fields: [token, user], getters: [isExpired] }
+    decoder: { fields: [token, user], call: [isExpired] }
     maxLength: 20
   # a name in C: the type that it stands for, with settings if it needs them
   GLfloat: float
@@ -351,24 +353,24 @@ Examples: [Java](./examples/android/java/04_decoder_settings/05_byte_format.yaml
 
 These decoders can be selected with `decoder`, on a parameter, a return value (see [Decoders for Return Types](#decoders-for-return-types)) and in `types`.
 
-| Decoder                                                               | Java |   Native   |    ObjC    | Swift (preview) | Shows                                                                |
-| --------------------------------------------------------------------- | :--: | :--------: | :--------: | :-------------: | -------------------------------------------------------------------- |
-| [`string`](#string-decode-bytes-as-text)                              |  ✅  |     ✅     |     ✅     |       ✅        | Bytes as text, and any object by its text                            |
-| [`base64`](#base64-decode-base64-text)                                |  ✅  |     ✅     |     ✅     |       ✅        | Base64 text or bytes as the bytes it encodes                         |
-| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         |  ✅  |     ✅     |     ✅     |       ✅        | Bytes or a number as hex                                             |
-| [`sha256`](#sha256-show-a-checksum-of-bytes)                          |  ✅  |     ✅     |     ✅     |       ✅        | A checksum in place of the bytes                                     |
-| [`constant`](#constant-and-bitmask-decode-named-constants)            |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the name of its constant                               |
-| [`bitmask`](#constant-and-bitmask-decode-named-constants)             |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set          |
-| [`fields`](#fields-choose-the-fields-to-show)                         |  ✅  | ✅ structs |     ✅     |       ✅        | The fields of an object or a struct that you name                    |
-| [`elements`](#elements-show-each-element)                             |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                            |
-| [`hashCode`](#hashcode-follow-an-object)                              |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it   |
-| [`getters`](./decoders-java.md#getters)                               |  ✅  |     ❌     |     ❌     |       ❌        | What methods of an object return, e.g. `getName()` and `isAdmin()`   |
-| [`certificate`](./decoders-java.md#certificate)                       |  ✅  |     ❌     |     ❌     |       ❌        | The X.509 certificate in a `byte[]`                                  |
-| [`utf16`](./decoders-native.md#utf-16-strings)                        |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                         |
-| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer        |
-| [`fd`](./decoders-native.md#file-descriptors)                         |  ❌  |     ✅     | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to    |
-| [`sockaddr`](./decoders-native.md#socket-addresses)                   |  ❌  |     ✅     | ✅ C types |       ❌        | A `struct sockaddr *` as its IP address and port, or its path        |
-| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |  ❌  |     ✅     | ✅ C types |       ❌        | `constant` and `bitmask` with the constants of system calls built in |
+| Decoder                                                               | Java |   Native   |    ObjC    | Swift (preview) | Shows                                                                          |
+| --------------------------------------------------------------------- | :--: | :--------: | :--------: | :-------------: | ------------------------------------------------------------------------------ |
+| [`string`](#string-decode-bytes-as-text)                              |  ✅  |     ✅     |     ✅     |       ✅        | Bytes as text, and any object by its text                                      |
+| [`base64`](#base64-decode-base64-text)                                |  ✅  |     ✅     |     ✅     |       ✅        | Base64 text or bytes as the bytes it encodes                                   |
+| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         |  ✅  |     ✅     |     ✅     |       ✅        | Bytes or a number as hex                                                       |
+| [`sha256`](#sha256-show-a-checksum-of-bytes)                          |  ✅  |     ✅     |     ✅     |       ✅        | A checksum in place of the bytes                                               |
+| [`constant`](#constant-and-bitmask-decode-named-constants)            |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the name of its constant                                         |
+| [`bitmask`](#constant-and-bitmask-decode-named-constants)             |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set                    |
+| [`fields`](#fields-choose-the-fields-to-show)                         |  ✅  | ✅ structs |     ✅     |       ✅        | The fields of an object or a struct that you name                              |
+| [`elements`](#elements-show-each-element)                             |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                                      |
+| [`hashCode`](#hashcode-follow-an-object)                              |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it             |
+| [`call`](#call-call-methods-of-an-object)                             |  ✅  |     ❌     |     ✅     |     ⚠️ some     | What methods of an object return, e.g. `isExpired()`. **Runs code of the app** |
+| [`certificate`](./decoders-java.md#certificate)                       |  ✅  |     ❌     |     ❌     |       ❌        | The X.509 certificate in a `byte[]`                                            |
+| [`utf16`](./decoders-native.md#utf-16-strings)                        |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                                   |
+| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer                  |
+| [`fd`](./decoders-native.md#file-descriptors)                         |  ❌  |     ✅     | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to              |
+| [`sockaddr`](./decoders-native.md#socket-addresses)                   |  ❌  |     ✅     | ✅ C types |       ❌        | A `struct sockaddr *` as its IP address and port, or its path                  |
+| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |  ❌  |     ✅     | ✅ C types |       ❌        | `constant` and `bitmask` with the constants of system calls built in           |
 
 ## Shared Decoders
 
@@ -479,15 +481,63 @@ hooks:
 | `[mKey, key, { decoder: hex }]` | Both                                                                                                |
 | `"m*"`                          | All fields whose name matches. `*` matches any characters                                           |
 
+- **One field** needs no list: `{ fields: token }`. It is shown as `{ "token": ... }` too.
 - **`decoder: fields`** shows all of them, also those that are `null`. Without it, an object that is shown by its fields leaves these out.
 - **A field that is named twice** is shown once, as the first one says: `[[key, { decoder: hex }], "*"]` shows all fields, and `key` as hex.
 - **A field that doesn't exist** is left out with a warning, which lists the fields of the value. So a wrong name tells you the right ones.
-- **Java:** also private and inherited fields. Reading a field runs no code. `fields` can be combined with [`getters`](./decoders-java.md#getters).
+- **Java:** also private and inherited fields. Reading a field runs no code. `fields` can be combined with [`call`](#call-call-methods-of-an-object).
 - **Objective-C:** the [instance variables](./decoders-objc.md#fields-of-an-object) of an object, e.g. `_token`, also those of its superclasses and those declared in Swift.
 - **Native and Objective-C:** the fields of a [struct](./decoders-native.md#structs) of `types` or of one that frooky knows, and of a struct that an Objective-C method gets by value.
 - **Swift:** the stored fields of a struct or a class, also those of its superclasses.
 
-Examples: [Java](./examples/android/java/03_decoders/08_fields_and_getters.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml)
+Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml)
+
+### `call`: Call Methods of an Object
+
+Calls the methods that you name and shows what they return. It is for what no field has, e.g. a value that the object calculates:
+
+```yaml
+javaClass: org.owasp.mastestapp.MastgTest
+hooks:
+  - method: receiveSession
+    returns: { decoder: { fields: [user], call: [isExpired, [getToken, jwt, { maxLength: 5 }]] } }
+```
+
+```json
+{ "user": { "age": 42, "isAdmin": true, "name": "alice" }, "isExpired": true, "jwt": "eyJhb..." }
+```
+
+> [!WARNING]
+> **`call` can change what the app does.** frooky runs the method in the app, on the thread of the hooked call and before the app goes on. A method that looks harmless can create a file, open a connection, count something, wait for a lock or throw. **Use it with care:**
+>
+> - Prefer [`fields`](#fields-choose-the-fields-to-show) if a field has the value: reading it runs no code.
+> - Name the methods, and look at what they do. A pattern such as `"get*"` also calls those that you don't know.
+> - If the app behaves differently with frooky than without it, remove `call` first.
+
+**Only methods without arguments** can be called. frooky doesn't know what to pass to any other, so it leaves such a method out with a warning.
+
+| Form                                        | Calls                                                                     |
+| ------------------------------------------- | ------------------------------------------------------------------------- |
+| `call: getToken`                            | This method. The event has it as `{ "getToken": ... }`                    |
+| `call: [getToken, isExpired]`               | Both                                                                      |
+| `[getToken, jwt]` in the list               | The method, shown under another name: `call: [[getToken, jwt]]`           |
+| `[getKey, { decoder: hex }]`                | The method, with [settings](#fields-choose-the-fields-to-show) of its own |
+| `[getUser, { decoder: { call: getName } }]` | A method of what the first one returns                                    |
+| `"get*"`                                    | Several methods, see below                                                |
+
+| Hooks           | What can be called                                                                                                                                                                                              | A pattern selects                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Java            | Every method without arguments, also a private one                                                                                                                                                              | Public methods that start with `get`, `is` or `has`, see [Java](./decoders-java.md#call-in-java-hooks) |
+| Objective-C     | Every method without arguments, e.g. `HTTPMethod` of an `NSURLRequest`, except those that manage memory, e.g. `release`                                                                                         | The properties of the class                                                                            |
+| Swift (preview) | What Objective-C can call too: the methods of a type that is a class there, e.g. `host` of a `URL`, and those marked with `@objc`. Others would need new code in the app, which iOS forbids without a jailbreak | The properties of the class in Objective-C                                                             |
+| Native          | Nothing, as a struct has no methods                                                                                                                                                                             | -                                                                                                      |
+
+- **The name in the event** is the one that you write: `getToken`, not `token`.
+- **A method that doesn't exist** or needs arguments is left out with a warning, which lists methods that you can call.
+- **A Java method that throws** is shown as `null`. **An Objective-C method that raises an exception can end the app.**
+- **A field and a method with the same name** need another name for one of them: `{ fields: [[isAdmin, field]], call: isAdmin }`.
+
+Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [Objective-C](./examples/ios/objc/03_decoders/06_call.yaml), [Swift](./examples/ios/swift/03_decoders/07_call.yaml)
 
 ### `elements`: Show Each Element
 
@@ -656,6 +706,36 @@ The two events, without their other fields and arguments:
 [Output](./output.md#hashcode) says what a `hashCode` is in each kind of hook, and how long it identifies an object.
 
 Examples: [Java](./examples/android/java/03_decoders/06_hash_code.yaml), [native](./examples/android/native/03_decoders/07_hash_code.yaml), [Objective-C](./examples/ios/objc/03_decoders/04_hash_code.yaml), [Swift](./examples/ios/swift/03_decoders/05_hash_code.yaml)
+
+## Decoding Doesn't Change the App
+
+frooky should show what an app does, not change it. A decoder runs inside the app, between two of its steps, so this isn't given: a method that only seems to return a value can also create a file, start a request or move a position. Then the app would behave differently with frooky than without it, and the events would show something that never happens otherwise.
+
+**So there are two kinds of decoding:**
+
+|                        | What frooky shows on its own      | What you ask for with [`call`](#call-call-methods-of-an-object) or [`elements`](#elements-show-each-element) |
+| ---------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Can change the app** | It shouldn't, see the rules below | **Yes.** frooky doesn't know what the methods of an app do                                                   |
+| **Who is responsible** | The developers of frooky          | You: choose the methods with care                                                                            |
+
+**The rules for what frooky shows on its own:**
+
+1. **It reads fields** where it can. Reading memory runs no code.
+2. **It only calls methods of the platform** that return what the object already holds. The developers of frooky check this in the source or the documentation of the platform. This is done with care, but it is no proof.
+3. **It uses code of its own where a call would change something.** Such a decoder reads the fields behind the method, works on a copy, or brings the object back to its state.
+4. **It runs one kind of method of the app:** the text of an object, i.e. `toString()` in Java, `-description` in Objective-C and `description` in Swift. By convention, it only returns a text. If the one of your app does more, choose `decoder: fields` for its class in [`types`](#types-decode-all-values-of-a-type).
+
+| Object                          | The simple way would                                                                                 | What frooky does                                                                                         |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `Cipher`                        | Choose a provider: `getProvider()` does so before `init()`, which can then reject the key of the app | Reads the field                                                                                          |
+| `BluetoothDevice`               | Ask the Bluetooth service: `toString()` does                                                         | Shows its fields                                                                                         |
+| `Context`                       | Create a folder: `getCacheDir()` does if it is missing                                               | Only calls `getPackageName()` and `getUserId()`, on the context of Android and not on a class of the app |
+| `ByteBuffer`                    | Move its position: `get()` does                                                                      | Reads a duplicate                                                                                        |
+| A received `Bundle`             | Unpack it with the wrong class loader, as the app sets it later                                      | Unpacks a copy, without the classes of the app: such a value is `"[not unpacked yet]"`                   |
+| A cursor                        | Run its query and move it                                                                            | Shows the rows that are loaded, or `"[not read yet]"`                                                    |
+| An `Iterator`, an `InputStream` | Use up what can only be read once                                                                    | Doesn't read it                                                                                          |
+
+The hook itself, i.e. that a call takes longer, can't be avoided, see [Performance](./performance.md). To change a value on purpose, use [`set`](./set-values.md).
 
 ## Decoders for Return Types
 

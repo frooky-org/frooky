@@ -136,6 +136,14 @@ export class NativeReader implements ValueReader<NativePointer> {
     });
   }
 
+  methods(type: string): Member<NativePointer>[] {
+    return this.types.shapeOf(type).kind === "object" ? this.types.methodsOfObject(type) : [];
+  }
+
+  methodNamed(type: string, name: string): Member<NativePointer> | undefined {
+    return this.types.shapeOf(type).kind === "object" ? this.types.methodOfObject(type, name) : undefined;
+  }
+
   // A struct only has the fields that are declared, so `maxDepth` is enough.
   objectLimits(type: string): { fields: number; levels: number } {
     return this.types.shapeOf(type).kind === "object" ? OBJECT_LIMITS : { fields: Infinity, levels: Infinity };

@@ -1,0 +1,25 @@
+metadata:
+  name: "Decoders (iOS, Swift, preview): Call Methods"
+  description: |
+    `call` shows what methods without arguments return, here those that a URLRequest has in Objective-C, as NSURLRequest. It
+    runs code in the app: use it with care, and prefer `fields` if a field has the value.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/07_call.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/07_call.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#call-call-methods-of-an-object
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/urlrequest
+  - swiftStruct: Foundation.URLRequest
+    hooks:
+      # Docs: https://developer.apple.com/documentation/foundation/nsurlrequest
+      - method: init(url:cachePolicy:timeoutInterval:)
+        returns: { decoder: { call: [HTTPMethod, URL, [timeoutInterval, timeout]] } }
+
+# Expected events:
+#   init(url:cachePolicy:timeoutInterval:): returnValue {type: Foundation.URLRequest,
+#                                           value: {HTTPMethod: "GET", URL: "https://mas.owasp.org/api?api_key=s3cr3t", timeout: 30}}
