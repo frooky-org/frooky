@@ -29,5 +29,5 @@ hookCollections:
 
 # Expected events:
 #   Java_..._loginJNI:        argsIn [..., {type: jstring, name: user, value: "admin"},
-#                             {type: jbyteArray, name: password, value: "s3cr3t"}], returnValue {type: jboolean, value: 1}
+#                             {type: jbyteArray, name: password, value: "s3cr3t"}], returnValue {type: jboolean, value: true}
 #   Java_..._sessionTokenJNI: returnValue {type: jstring, value: "d19802a73e79906be3081611b9fbdd6a3f72e2090f096c11efa9078e116011bc"}

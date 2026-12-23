@@ -150,7 +150,7 @@ describe("the types of JNI", () => {
   it("are those of jni.h", () => {
     expect(valueOf("jint", ptr("0xffffffff"))).toBe(-1);
     expect(valueOf("jlong", ptr(5))).toBe("5");
-    expect(valueOf("jboolean", ptr(1))).toBe(1);
+    expect([ptr(1), ptr(0)].map((value) => valueOf("jboolean", value))).toEqual([true, false]);
     expect(valueOf("jfloat", ptr("0x3fc00000"))).toBe(1.5);
     expect(valueOf("const jchar *", Memory.allocUtf16String("Grüße 📱"))).toBe("Grüße 📱");
     expect(valueOf("jbyte *", Memory.alloc(2).writeByteArray([0x00, 0xff]), { slice: { length: 2 } })).toBe("0x00ff");

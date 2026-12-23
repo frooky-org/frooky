@@ -25,7 +25,7 @@ export const ANDROID_NATIVE_REGISTRY: NativeRegistry = {
     // ICU
     UChar: "char16_t",
     // jni.h
-    jboolean: "uint8_t",
+    jboolean: "bool",
     jbyte: "int8_t",
     jchar: "char16_t",
     jdouble: "double",

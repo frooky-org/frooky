@@ -134,13 +134,14 @@ A call that an exception leaves has an `exception` instead of a `returnValue`. T
 { "objcClass": "MastgObjcErrors", "method": "requireToken:", "exception": "MastgTokenError: no token" }
 ```
 
-| Hook        | `exception`                                                                                 | `out` parameters | Example                                                                               |
-| ----------- | ------------------------------------------------------------------------------------------- | :--------------: | ------------------------------------------------------------------------------------- |
-| Java        | The class and the message, e.g. `java.lang.ClassNotFoundException: com.example.Missing`     |        ❌        | [Java](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml)    |
-| Objective-C | The name and the reason, e.g. `NSInvalidArgumentException: 'not-a-port' is no port`         |        ❌        | [Objective-C](./examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml) |
-| Swift       | The thrown error, described as an `NSError`, or its address if it can't be bridged          |        ✅        | [Swift](./examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml)      |
-| Native      | None: a function with `returns` or `out` parameters that an exception leaves isn't recorded |        -         | -                                                                                     |
+| Hook        | `exception`                                                                             | `out` parameters | Example                                                                               |
+| ----------- | --------------------------------------------------------------------------------------- | :--------------: | ------------------------------------------------------------------------------------- |
+| Java        | The class and the message, e.g. `java.lang.ClassNotFoundException: com.example.Missing` |        ❌        | [Java](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml)    |
+| Objective-C | The name and the reason, e.g. `NSInvalidArgumentException: 'not-a-port' is no port`     |        ❌        | [Objective-C](./examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml) |
+| Swift       | The thrown error, described as an `NSError`, or its address if it can't be bridged      |        ✅        | [Swift](./examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml)      |
+| Native      | None, see below                                                                         |        -         | -                                                                                     |
 
+- **On Android, a C++ exception that leaves a hooked native function ends the app** (`abort`), as it can't pass a hook of Frida's Interceptor. Only hook functions that don't throw, also not in a function that they call. On iOS the app goes on, but a function with `returns` or `out` parameters isn't recorded.
 - **An event of an Objective-C hook can come some milliseconds later**, also its `timestamp`: frooky isn't told when an exception has left a method, so it looks where the thread is.
 - **A method that catches an exception itself can lack its `returnValue`** in the iOS Simulator and on a jailbroken iPhone, as Frida doesn't see it return.
 - **If nothing catches an Objective-C exception, it ends the app**, and the last events can be lost.
