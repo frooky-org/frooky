@@ -89,7 +89,7 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 | `maxLength`        |  `1000`   | Characters of a text, or bytes of a buffer                                   |           ✅           |    ✅     |      ✅      |
 | `maxItems`         |   `100`   | Elements of a list or map                                                    |           ✅           |    ✅     |      ✅      |
 | `maxDepth`         |   `10`    | Levels of nested values                                                      |           ✅           |    ✅     |      ✅      |
-| `maxBytesRead`     | `1048576` | Bytes to read for `sha256`. A larger value is shown without it               |           ✅           |    ✅     |      ✅      |
+| `maxBytesRead`     | `1048576` | Bytes to read for a decoder that needs the whole value (e.g. `sha256`)       |           ✅           |    ✅     |      ✅      |
 | `byteFormat`       |  `auto`   | Show all buffers as text (`string`) or `hex`. `auto`: text if printable      |           ✅           |    ✅     |      ✅      |
 | `decoder`          |     -     | Use this decoder instead of the one frooky picks. Wins over `byteFormat`     |           ❌           |    ✅     |      ✅      |
 | `direction`        |   `in`    | Decode the argument on entry (`in`), on return (`out`) or both (`inout`)     |           ❌           |    ✅     |      ❌      |
