@@ -17,6 +17,8 @@ const LOCAL = 1;
 const GLOBAL = 2;
 const WEAK = 3;
 const MAX_TABLE_ENTRIES = 51200;
+// The kernel maps no memory below it (`mmap_min_addr`).
+const LOWEST_ADDRESS = 32768;
 const POINTER = Process.pointerSize;
 
 type EntryLayout = { serialBits: number; size: number };
@@ -80,8 +82,11 @@ function slotInTable({ entries, serialBits, size }: ReferenceTable, reference: N
   return entry.readU32() === serial ? entry.add(size === 8 ? 4 : 4 + 4 * serial) : undefined;
 }
 
-// The garbage collector fills memory that it moves objects to when it is first used, and until then, Frida can't read it.
+// The garbage collector fills memory that it moves objects to when it is first used, and until then, Frida can't read it or
+// reads zeros.
 function readAddress(address: NativePointer): number | "moving" {
+  // E.g. a small number. Finding the range of an address takes milliseconds.
+  if (address.compare(LOWEST_ADDRESS) < 0) throw new Error("no address");
   try {
     return address.readU32();
   } catch (e) {
@@ -202,8 +207,9 @@ function holdsObject({ address, isOfClass }: Slot, classOfClasses: number, wante
   const objectClass = readAddress(ptr(object));
   if (objectClass === "moving") return true;
   if (isOfClass) return objectClass === classOfClasses && (wantedClass ?? classOfClasses) === classOfClasses;
+  if (objectClass === 0) return true;
   if (wantedClass !== undefined) return objectClass === wantedClass;
-  return objectClass !== 0 && readAddress(ptr(objectClass)) === classOfClasses;
+  return readAddress(ptr(objectClass)) === classOfClasses;
 }
 
 // `jniName`: the class that the object must have, e.g. `java/lang/String`, for a final class. No exception may be pending. A

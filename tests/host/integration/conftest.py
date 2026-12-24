@@ -540,9 +540,12 @@ def _stop_apps(driver, platform, previous_app, app_bundle_id):
         apps = list(dict.fromkeys(app for app in (previous_app, app_bundle_id) if app))
 
     for app in apps:
-        driver.terminate_app(app)
-        if platform == "android":
-            _wait_for(lambda app=app: _android_pid(app) is None, f"{app} to stop", APP_START_TIMEOUT)
+        if platform == "ios":
+            driver.terminate_app(app)
+            continue
+        # terminate_app of Appium reads all of `dumpsys activity processes`, during which the adb connection of a CI emulator can drop.
+        _adb("shell", "am", "force-stop", app)
+        _wait_for(lambda app=app: _android_pid(app) is None, f"{app} to stop", APP_START_TIMEOUT)
 
     if platform == "ios" and IOS_FRIDA_HOST and apps and not _poll_until(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), GADGET_CLOSE_TIMEOUT):
         holder = _on_device_app_id("ios", "")
@@ -560,7 +563,7 @@ def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_i
         try:
             _stop_apps(driver, platform, previous_app, app_bundle_id)
             if platform == "android":
-                # terminate_app runs over adb, so only a call proxied to UiAutomator2 shows that its instrumentation
+                # The app is stopped over adb, so only a call proxied to UiAutomator2 shows that its instrumentation
                 # still runs; it dies with every adb reconnect.
                 driver.execute_script("mobile: deviceInfo")
         except (WebDriverException, urllib3.exceptions.HTTPError):

@@ -69,6 +69,17 @@ describe("isJavaReference()", () => {
     });
   });
 
+  it("accepts each of many new references during a garbage collection", () => {
+    const runtime = Java.use("dalvik.system.VMRuntime").getRuntime();
+    for (let round = 0; round < 10; round++) {
+      inLocalFrame(() => {
+        const strings = [...Array(2000).keys()].map((i) => jniEnv().newStringUtf(`text ${i}`));
+        runtime.requestConcurrentGC();
+        expect(strings.filter((string) => !isJavaReference(string, STRING) || !isJavaReference(string))).toEqual([]);
+      });
+    }
+  });
+
   it("accepts objects of the app, arrays and classes", () => {
     inLocalFrame(() => {
       const objects = [Java.use("java.util.ArrayList").$new().$h, jniEnv().newByteArray(0), jniEnv().findClass("java/util/ArrayList")];
