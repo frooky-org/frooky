@@ -15,5 +15,6 @@
     "allowImportingTsExtensions": true,
     "types": ["node", "frida-gum", "frida-java-bridge", "frida-test"]
   },
-  "include": ["./**/*"]
+  "include": ["./**/*"],
+  "exclude": ["node_modules", "dist", "src/build-*"]
 }

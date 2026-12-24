@@ -43,9 +43,9 @@ hookCollections:
 
   # The random bytes an app gets, e.g. for keys. frooky doesn't know this function, as another library can have one of the
   # same name, so the hook declares it. An Android app can have two libraries with the name libcrypto.so, the one of the
-  # system and the one of Java's crypto (Conscrypt): the wildcard hooks both
+  # system and the one of Java's crypto (Conscrypt): frooky hooks both
   # Docs: https://docs.openssl.org/master/man3/RAND_bytes/
-  - module: libcrypto*.so
+  - module: libcrypto.so
     hooks:
       - symbol: RAND_bytes
         params:
@@ -56,7 +56,7 @@ hookCollections:
   # An encryption with its plaintext and ciphertext, as Android's Java crypto calls it. `key` and `iv` have no length, so
   # they are shown as addresses
   # Docs: https://docs.openssl.org/master/man3/EVP_EncryptInit/
-  - module: libcrypto*.so
+  - module: libcrypto.so
     hooks:
       - EVP_CipherInit_ex
       - EVP_CipherUpdate

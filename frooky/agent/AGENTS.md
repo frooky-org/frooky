@@ -1,6 +1,6 @@
 # Agent (TypeScript) notes
 
-This is the Frida agent that runs inside the target process. It is compiled with `frida-compile` through `build.js` (`node build.js <android|ios>`), once per platform into `dist/agent-<platform>.js`. It copies `src/<platform>` into `src/build/`, which imports `src/shared` and `src/FrookyAgent.ts` through `../`. The Android build never includes `src/ios` and the iOS build never includes `src/android`.
+This is the Frida agent that runs inside the target process. It is compiled with `frida-compile` through `build.js` (`node build.js <android|ios>`), once per platform into `dist/agent-<platform>.js`. It copies `src/<platform>` into `src/build-<platform>/`, which imports `src/shared` and `src/FrookyAgent.ts` through `../`. The Android build never includes `src/ios` and the iOS build never includes `src/android`.
 
 ## Layout
 

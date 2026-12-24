@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from device_lib._appium import appium_restart_app
 from device_lib._device import DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, ROOT, Device
@@ -77,8 +78,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
             android_by_server.setdefault(device.adb_server, []).append(device)
     ios_devices = [d for d in selected if d.platform == "ios"]
 
-    ok_all = not unreachable
-    for server, devices in android_by_server.items():
+    def prepare_android(server: str | None, devices: list[Device]) -> bool:
         if server:
             print(f"adb server {server}: {', '.join(f'{d.id} ({d.serial})' for d in devices)}", flush=True)
         cmd = [sys.executable, "-m", "device_lib._prepare_android"]
@@ -86,16 +86,22 @@ def cmd_prepare(args: argparse.Namespace) -> int:
             cmd += ["-s", device.serial]
         if args.frida_version:
             cmd += ["--frida-version", args.frida_version]
-        if subprocess.run(cmd, env=devices[0].env(), cwd=ROOT / "scripts").returncode != 0:
-            ok_all = False
+        return subprocess.run(cmd, env=devices[0].env(), cwd=ROOT / "scripts").returncode == 0
 
-    for device in ios_devices:
+    def prepare_ios(device: Device) -> bool:
         try:
             print(f"ok    {device.id}: {_prepare_ios_device(args, device)}", flush=True)
         except RuntimeError as err:
             print(f"FAIL  {device.id}: {err}", file=sys.stderr, flush=True)
-            ok_all = False
-    return 0 if ok_all else 1
+            return False
+        return True
+
+    with ThreadPoolExecutor() as pool:
+        android = [pool.submit(prepare_android, server, devices) for server, devices in android_by_server.items()]
+        # Not in parallel: they can share an Appium server.
+        ios_ready = [prepare_ios(device) for device in ios_devices]
+        ready = [*(result.result() for result in android), *ios_ready]
+    return 0 if all(ready) and not unreachable else 1
 
 
 def cmd_restart(args: argparse.Namespace) -> int:

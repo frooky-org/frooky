@@ -932,9 +932,9 @@ class TestConfiguredDeviceRuns:
             patch("subprocess.run", return_value=MagicMock(returncode=0)) as run,
         ):
             assert devices_cli.cmd_prepare(parse_args("prepare")) == 0
-        assert [(call.args[0][3:], call.kwargs["env"]["ADB_SERVER_SOCKET"]) for call in run.call_args_list] == [
-            (["-s", "emulator-5554", "-s", "emulator-5556"], "tcp:192.0.2.20:5037"),
-            (["-s", "R5CT10"], "tcp:192.0.2.20:5038"),
+        assert sorted((call.kwargs["env"]["ADB_SERVER_SOCKET"], call.args[0][3:]) for call in run.call_args_list) == [
+            ("tcp:192.0.2.20:5037", ["-s", "emulator-5554", "-s", "emulator-5556"]),
+            ("tcp:192.0.2.20:5038", ["-s", "R5CT10"]),
         ]
 
     def test_install_runs_on_android_devices_at_the_same_time(self, tmp_path, capsys):

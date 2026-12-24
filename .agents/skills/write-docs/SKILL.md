@@ -88,7 +88,7 @@ Say what to do before why. Leave internals, e.g. class names of the agent, to Un
 ## After a change
 
 1. **Renamed or moved a heading or page?** Search the whole repository for the old name, not only `docs/`: `git grep -n "<page>\|<anchor>"`. Examples, skills, code comments and the JSON schema refer to the docs.
-2. **Changed behavior?** Update every page that states it, including the matching part of `docs/under-the-hood/` and the `# Expected` comments of the examples.
+2. **Changed behavior?** Update every page that states it, including the matching part of `docs/under-the-hood/` and the `# Expected` comments of the examples. Take the events of all changed examples from one run per app (`device-testing` skill, "Run many hook files at once").
 3. **New option, setting or page?** Add it to the tables in `docs/cli.md`, `docs/hook-files.md` or `docs/README.md`.
 4. **Check.** CI runs the same checks (`verify-host.yml`):
 

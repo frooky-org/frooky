@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boots an available iPhone simulator (any iOS simulator if there is no iPhone) of the iOS version in
 # $IOS_SIMULATOR_VERSION, e.g. 27.2, or of the newest iOS runtime without it, and waits until it has booted. Prints its
-# UDID to $GITHUB_OUTPUT as `udid` when run in a workflow.
+# UDID to $GITHUB_OUTPUT as `udid` when run in a workflow. --no-wait returns while it still boots.
 set -euo pipefail
 
 version="${IOS_SIMULATOR_VERSION:-}"
@@ -19,6 +19,9 @@ fi
 
 echo "Booting simulator $udid"
 xcrun simctl boot "$udid" || true
+if [ "${1:-}" = "--no-wait" ]; then
+  exit 0
+fi
 xcrun simctl bootstatus "$udid" -b
 # On the runners, bootstatus can end before the simulator's system app runs (Status=4294967295), and the first app
 # launch then waits minutes for it. Launching Settings once moves that wait here, out of the timeouts of the tests.

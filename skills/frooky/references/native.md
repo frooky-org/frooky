@@ -26,8 +26,9 @@ hookCollections:
 ## Modules
 
 - **`module` is the file name, never a path.**
-  - Android: `libc.so`, `libssl.so`, `libcrypto*.so` (an app can have two of this name, and an exact name hooks only one), or the app's own `lib<name>.so`.
+  - Android: `libc.so`, `libssl.so`, `libcrypto.so`, or the app's own `lib<name>.so`.
   - iOS: a dylib such as `libcommonCrypto.dylib`, a framework binary such as `Security`, or the app's main binary, e.g. `MyApp`.
+- **Several modules can have the same name,** e.g. the `libcrypto.so` of Android and one that the app ships. A hook with a `symbol` hooks the function in all of them, also in those that load later. An `offset` only fits one build, so it hooks one module, and frooky logs which.
 - **A `*` in `module` matches any characters**, e.g. `libssl*.so` or `libsystem_*.dylib`. A broad pattern such as `lib*.so` searches every matching module and takes time.
 - **frooky only hooks a function that the module defines itself.** A hook on `malloc` in `libfoo.so` is skipped with a warning. To record the calls of a module, hook the function where it is defined, with a filter:
 

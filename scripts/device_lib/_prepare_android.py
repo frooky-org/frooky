@@ -12,8 +12,10 @@ import re
 import shlex
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import frida
@@ -31,6 +33,7 @@ RELEASE_URL = "https://github.com/frida/frida/releases/download/{version}/frida-
 ABI_TO_ARCH = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "armeabi": "arm", "x86_64": "x86_64", "x86": "x86"}
 START_TIMEOUT = 10
 FRIDA_TIMEOUT = 30
+DOWNLOAD_LOCK = threading.Lock()
 
 
 class PrepareError(Exception):
@@ -170,23 +173,25 @@ def published_sha256(version: str, asset: str) -> str | None:
 
 def download(version: str, arch: str) -> Path:
     path = CACHE_DIR / f"frida-server-{version}-android-{arch}"
-    if not path.exists():
-        asset = f"frida-server-{version}-android-{arch}.xz"
-        url = RELEASE_URL.format(version=version, arch=arch)
-        print(f"    downloading {url}", flush=True)
-        with urllib.request.urlopen(url, timeout=120) as response:
-            compressed = response.read()
-        expected = published_sha256(version, asset)
-        actual = hashlib.sha256(compressed).hexdigest()
-        if expected is None:
-            print(f"    WARNING: GitHub publishes no SHA-256 for {asset}, an old release: not verified", flush=True)
-        elif actual != expected:
-            raise PrepareError(f"{asset} has SHA-256 {actual}, but GitHub publishes {expected}")
-        data = lzma.decompress(compressed)
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(data)
-        tmp.replace(path)
+    with DOWNLOAD_LOCK:
+        if not path.exists():
+            asset = f"frida-server-{version}-android-{arch}.xz"
+            url = RELEASE_URL.format(version=version, arch=arch)
+            print(f"    downloading {url}", flush=True)
+            with urllib.request.urlopen(url, timeout=120) as response:
+                compressed = response.read()
+            expected = published_sha256(version, asset)
+            actual = hashlib.sha256(compressed).hexdigest()
+            if expected is None:
+                print(f"    WARNING: GitHub publishes no SHA-256 for {asset}, an old release: not verified", flush=True)
+            elif actual != expected:
+                raise PrepareError(f"{asset} has SHA-256 {actual}, but GitHub publishes {expected}")
+            data = lzma.decompress(compressed)
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            # The process of another adb server can download the same file.
+            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+            tmp.write_bytes(data)
+            tmp.replace(path)
     return path
 
 
@@ -204,19 +209,18 @@ def newest_compatible_version(host_version: str) -> str:
 
 
 def prepare(serial: str, version: str) -> bool:
-    print(f"===== {serial} =====", flush=True)
     device = Device(serial)
     try:
-        print(f"  ok    {device.check_connection()}", flush=True)
-        print(f"  ok    {device.ensure_root()}", flush=True)
-        print(f"  ok    {device.ensure_permissive()}", flush=True)
+        print(f"  ok    {serial}: {device.check_connection()}", flush=True)
+        print(f"  ok    {serial}: {device.ensure_root()}", flush=True)
+        print(f"  ok    {serial}: {device.ensure_permissive()}", flush=True)
         path, message = device.ensure_installed(version)
-        print(f"  ok    {message}", flush=True)
-        print(f"  ok    {device.ensure_running(version, path)}", flush=True)
-        print(f"  ok    {device.check_frida()}", flush=True)
+        print(f"  ok    {serial}: {message}", flush=True)
+        print(f"  ok    {serial}: {device.ensure_running(version, path)}", flush=True)
+        print(f"  ok    {serial}: {device.check_frida()}", flush=True)
         return True
     except (PrepareError, subprocess.TimeoutExpired, frida.InvalidArgumentError, frida.TransportError, frida.ServerNotRunningError, OSError) as error:
-        print(f"  FAIL  {error}", flush=True)
+        print(f"  FAIL  {serial}: {error}", flush=True)
         return False
 
 
@@ -234,7 +238,8 @@ def main() -> None:
     if not VERSION_PATTERN.match(version):
         sys.exit(f"Not a frida version: {version!r}, expected e.g. 17.31.0")
     print(f"frida-server {version} (host frida {frida.__version__})")
-    results = {serial: prepare(serial, version) for serial in serials}
+    with ThreadPoolExecutor(max_workers=len(serials)) as pool:
+        results = dict(zip(serials, pool.map(lambda serial: prepare(serial, version), serials), strict=True))
     print("===== Summary =====")
     for serial, ok in results.items():
         print(f"{'ready ' if ok else 'FAILED'}  {serial}")

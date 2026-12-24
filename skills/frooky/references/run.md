@@ -34,7 +34,21 @@ frooky [device] <app> [options] <hook file>...
 | `--validate`                                     | Check the hook files and exit, without a device and an app                                                                         |
 | `-v`, `-vv`                                      | Info and debug logs, e.g. why the session ended and which decoders frooky picked                                                   |
 
-Several hook files can be passed at once. Use `-f` unless the app must already be in a certain state: attaching misses everything that happened before.
+Use `-f` unless the app must already be in a certain state: attaching misses everything that happened before.
+
+## Several Hook Files in One Run
+
+**Run all hook files for an app together, not one after the other.** Most of a run is starting the app and using it, so ten hook files take about as long as one, and all of them see the same session:
+
+```bash
+frooky -U -f com.example.app hooks/*.yaml
+```
+
+- **Each event names the hook files that recorded it** in `hookFiles`, by the `id` of their `metadata`. Give every hook file an `id`, and split the output afterwards, see [Events](#events). A call that several files record in the same way is one event with all their names.
+- **`session-end` counts the events per hook and hook file,** so it shows which hook file recorded nothing.
+- **Each hook file keeps its own `settings`, `types` and filters.** They don't affect the other files.
+- **Run alone:** hook files with `set` and scripts (`-l`), which change what the app does, and a hook file that crashes the app. If a combined run crashes, run one half of the hook files, then the half of the one that fails.
+- **Different apps, or the same app on two devices, can run at the same time.** Give each run its own output file with `-o`. Never start one app twice on a device: `-f` restarts it, which ends the other run.
 
 ## Validate
 

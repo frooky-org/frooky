@@ -11,11 +11,8 @@ import { loadYaml } from "./setIntegers.js";
 
 const VALID_PLATFORMS = ["android", "ios"];
 
-// the bridges each platform's agent bundles, recorded in version.json
-const PLATFORM_BRIDGES = {
-  android: ["frida-java-bridge"],
-  ios: ["frida-objc-bridge", "frida-swift-bridge"],
-};
+// Of both platforms, as version.json describes both agents.
+const BRIDGES = ["frida-java-bridge", "frida-objc-bridge", "frida-swift-bridge"];
 const VALID_TARGETS = ["frooky", "frida"];
 
 function parseConfig(argv) {
@@ -44,7 +41,8 @@ function parseConfig(argv) {
   const platform = positionals[0];
   const target = args.target;
   const distDir = path.join(rootDir, "dist");
-  const buildDir = path.join(rootDir, "src", "build");
+  // Next to `src/shared`, which the copied sources import through `../`.
+  const buildDir = path.join(rootDir, "src", `build-${platform}`);
 
   return {
     rootDir,
@@ -117,19 +115,17 @@ function validateConfig(config) {
 
 function saveCompiledFridaVersion(config) {
   try {
-    const packagePaths = Object.fromEntries(
-      ["frida", ...PLATFORM_BRIDGES[config.platform]].map((name) => [name, join(config.rootDir, "node_modules", name, "package.json")]),
-    );
+    const packagePaths = Object.fromEntries(["frida", ...BRIDGES].map((name) => [name, join(config.rootDir, "node_modules", name, "package.json")]));
 
     const versionInfo = Object.fromEntries(
       Object.entries(packagePaths).map(([name, pkgPath]) => [name, JSON.parse(fs.readFileSync(pkgPath, "utf8")).version]),
     );
     versionInfo.buildtime = new Date().toISOString();
-    // shared by the agents of all platforms, so the bridges of the other platform's last build stay listed
-    const previous = fs.existsSync(config.versionPath) ? JSON.parse(fs.readFileSync(config.versionPath, "utf8")) : {};
-    Object.assign(versionInfo, { ...previous, ...versionInfo });
 
-    fs.writeFileSync(config.versionPath, JSON.stringify(versionInfo, null, 2));
+    // Atomic, as the builds of both agents can write it at the same time.
+    const temporaryPath = `${config.versionPath}.${config.platform}`;
+    fs.writeFileSync(temporaryPath, JSON.stringify(versionInfo, null, 2));
+    fs.renameSync(temporaryPath, config.versionPath);
 
     if (config.verbose) {
       console.log(`Frida version written to ${config.versionPath}`);

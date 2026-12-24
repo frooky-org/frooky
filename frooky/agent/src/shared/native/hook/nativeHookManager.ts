@@ -65,6 +65,8 @@ type ModulePatternHook = {
   stopped: boolean;
 };
 
+type LoadedModule = { module: Module; exports: ModuleExports };
+
 type NativeHookCall = {
   logTarget: string;
   argsIn: DecodedValue[];
@@ -121,6 +123,10 @@ function copyArgs(args: InvocationArguments, count: number): NativePointer[] {
   return copy;
 }
 
+function otherModulesOfSameName(moduleName: string, module: Module): Module[] {
+  return [...moduleRegistry.modules()].filter((other) => other.name === moduleName && !other.base.equals(module.base));
+}
+
 export class NativeHookManager extends HookManager<NativeHookDeclaration, NativeHook, NativePointer> {
   public readonly hookIndex = new HookedCodeIndex<NativeHook>("native");
   private readonly installedHooks = new Map<NativeHook, InstalledNativeHook>();
@@ -175,8 +181,12 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       const loadedModule = Process.findModuleByName(moduleName);
       if (loadedModule) {
         logger.debug(`Module '${moduleName}' already loaded.`);
-        const exports = moduleExports(loadedModule, true);
-        for (const i of hookIndices) results[i] = this.resolveInLoadedModule(declarations[i], loadedModule, exports);
+        const modules = [loadedModule, ...otherModulesOfSameName(moduleName, loadedModule)].map((module) => ({
+          module,
+          exports: moduleExports(module, true),
+        }));
+        for (const i of hookIndices) results[i] = this.resolveInLoadedModules(declarations[i], modules);
+        this.watchForSameName(moduleName, hookIndices, declarations, source, laterHooks);
         continue;
       }
       let loaded = false;
@@ -187,6 +197,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
           laterHooks && !laterHooks.wanted(i) ? null : this.installWhileLoading(declarations[i], module, exports, source),
         );
         this.warnAboutUnhookedLoad(module, moduleResults.filter((result) => result instanceof Promise).length, source);
+        this.watchForSameName(moduleName, hookIndices, declarations, source, laterHooks);
         return moduleResults;
       });
       cancelWhenAllRemoved(hookIndices, laterHooks, cancel);
@@ -310,10 +321,55 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     }
   }
 
-  private resolveInLoadedModule(declaration: NativeHookDeclaration, module: Module, exports: ModuleExports): Resolution<NativeHook[] | null> {
-    const hooks = resolveNativeHook(declaration, module, exports);
+  private resolveInLoadedModules(declaration: NativeHookDeclaration, modules: LoadedModule[]): Resolution<NativeHook[] | null> {
+    const [first, ...others] = modules;
+    let hooks: NativeHook[] | null = null;
+    if (others.length > 0 && declaration.symbol !== undefined) {
+      hooks = modules.flatMap(({ module, exports }) => resolveNativeHook(declaration, module, exports, (problem) => logger.debug(problem)) ?? []);
+      logger.debug(`${plural(modules.length, "module")} with the name '${first.module.name}': '${declaration.symbol}' found ${hooks.length} times.`);
+    } else if (others.length > 0) {
+      logger.warn(
+        `${plural(modules.length, "module")} with the name '${first.module.name}' are loaded. An offset only fits one of them: ${describeNativeTarget(declaration.module, declaration)} is hooked in ${first.module.path}`,
+      );
+    }
+    if (!hooks || hooks.length === 0) hooks = resolveNativeHook(declaration, first.module, first.exports);
     if (!hooks || declaration.hookSettings.installEarly || this.frookyAgent.isTargetReady) return hooks;
     return this.targetReady().then(() => hooks);
+  }
+
+  // An app can ship a library with the name of a loaded one, e.g. libcrypto.so.
+  private watchForSameName(
+    moduleName: string,
+    indices: number[],
+    declarations: NativeHookDeclaration[],
+    source?: string,
+    laterHooks?: LaterHooks<NativeHook[]>,
+  ): void {
+    const symbolIndices = indices.filter((i) => declarations[i].symbol !== undefined);
+    if (!laterHooks || symbolIndices.length === 0) return;
+    const stop = this.moduleWatcher.whenEachLoaded(
+      (module) => module.name === moduleName,
+      (module) => {
+        const exports = moduleExports(module, false);
+        let waitingForTargetReady = 0;
+        for (const i of symbolIndices) {
+          if (!laterHooks.wanted(i)) continue;
+          const hooks = resolveNativeHook(declarations[i], module, exports, (problem) => logger.debug(problem));
+          if (!hooks) continue;
+          const install = () => {
+            if (laterHooks.wanted(i)) laterHooks.installed(i, hooks, this.registerHooks(hooks, source));
+          };
+          if (declarations[i].hookSettings.installEarly || this.frookyAgent.isTargetReady) {
+            install();
+          } else {
+            waitingForTargetReady += hooks.length;
+            void this.targetReady().then(install);
+          }
+        }
+        this.warnAboutUnhookedLoad(module, waitingForTargetReady, source);
+      },
+    );
+    cancelWhenAllRemoved(symbolIndices, laterHooks, stop);
   }
 
   private installWhileLoading(

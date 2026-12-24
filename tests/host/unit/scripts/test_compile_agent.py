@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 
@@ -16,31 +16,35 @@ main = compile_agent_script.main
 AGENT_DIR = SCRIPT.parents[1] / "frooky" / "agent"
 
 
+@pytest.fixture
+def commands(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/npm")
+    with patch("subprocess.run") as run, patch("subprocess.Popen") as popen:
+        popen.return_value.wait.return_value = 0
+        yield run, popen
+
+
 class TestCompileAgent:
-    @patch("shutil.which", return_value="/usr/bin/npm")
-    @patch("subprocess.run")
-    def test_compile_agent_dev(self, mock_run, _mock_which):
-        compile_agent("dev")
-        assert mock_run.call_count == 3
-        mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=AGENT_DIR, check=True)
-        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:dev:android"], cwd=AGENT_DIR, check=True)
-        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:dev:ios"], cwd=AGENT_DIR, check=True)
+    @pytest.mark.parametrize("mode", ["dev", "prod"])
+    def test_installs_the_dependencies_and_builds_both_agents(self, commands, mode):
+        run, popen = commands
+        compile_agent(mode)
+        run.assert_called_once_with(["/usr/bin/npm", "ci"], cwd=AGENT_DIR, check=True)
+        assert popen.call_args_list == [call(["/usr/bin/npm", "run", f"build:{mode}:{platform}"], cwd=AGENT_DIR) for platform in ("android", "ios")]
 
-    @patch("shutil.which", return_value="/usr/bin/npm")
-    @patch("subprocess.run")
-    def test_compile_agent_prod(self, mock_run, _mock_which):
-        compile_agent("prod")
-        assert mock_run.call_count == 3
-        mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=AGENT_DIR, check=True)
-        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:prod:android"], cwd=AGENT_DIR, check=True)
-        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:prod:ios"], cwd=AGENT_DIR, check=True)
+    def test_names_every_agent_whose_build_failed(self, commands):
+        _, popen = commands
+        popen.return_value.wait.return_value = 1
+        with pytest.raises(SystemExit, match="failed for android, ios"):
+            compile_agent("dev")
+        assert popen.return_value.wait.call_count == 2
 
-    @patch("shutil.which", return_value=r"C:\Program Files\nodejs\npm.CMD")
-    @patch("subprocess.run")
-    def test_compile_agent_runs_npm_found_in_path(self, mock_run, mock_which):
+    def test_runs_the_npm_found_in_path(self, commands, monkeypatch):
+        run, popen = commands
+        npm = r"C:\Program Files\nodejs\npm.CMD"
+        monkeypatch.setattr("shutil.which", lambda _name: npm)
         compile_agent("dev")
-        mock_which.assert_called_once_with("npm")
-        assert [call.args[0][0] for call in mock_run.call_args_list] == [r"C:\Program Files\nodejs\npm.CMD"] * 3
+        assert {used.args[0][0] for used in [*run.call_args_list, *popen.call_args_list]} == {npm}
 
     @patch("shutil.which", return_value=None)
     def test_compile_agent_missing_npm(self, _mock_which):

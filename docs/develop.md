@@ -221,7 +221,7 @@ uv run scripts/benchmark.py tables --measure results
 | Workflow                                  | Runs                                                                                                         |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `verify-host.yml`                         | Every push: wheel, host unit tests, the static checks, generated schemas, standalone agent with all examples |
-| `test-android.yml`                        | Agent and integration tests on emulators with Android 15 and 16                                              |
+| `test-android.yml`                        | Agent and integration tests at the same time, on emulators with Android 15 and 16                            |
 | `test-agent-ios.yml`, `test-host-ios.yml` | Agent and integration tests in an iOS Simulator on a macOS runner                                            |
 | `build-target-apps-*.yml`                 | The target apps, cached until their sources or the upstream base app change                                  |
 

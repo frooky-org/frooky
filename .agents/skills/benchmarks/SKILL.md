@@ -12,7 +12,7 @@ What each benchmark measures, and how `benchmark.py tables` fills the pages, is 
 - **Ask first.** A run needs its devices and its machine alone, some for many minutes, and the user may be using them. Say which devices it takes and for how long.
 - **Nothing else on that machine or device** while it runs, or the numbers are wrong: no tests, builds or other benchmarks.
 - **All devices** (`-a`), not only the local emulator. Report each device that wasn't reachable.
-- **Before and after** a change come from the same script, options and devices, one after the other. Compare only the times of one device.
+- **Before and after** a change come from the same script, options and devices, one after the other. Benchmarks are the exception to "Run in Parallel" in `AGENTS.md`: only run them at the same time on different physical devices, e.g. on two phones, and run nothing else there. Emulators and simulators share the CPU of their computer, so run those of one computer one after the other. Compare only the times of one device.
 
 ## Commands
 

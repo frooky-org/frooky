@@ -72,6 +72,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Start booting the simulator
+        run: bash .github/scripts/ios/boot-simulator.sh --no-wait
+
       # the apps of build-target-apps-ios.yml, cached on macOS
       - name: Restore iOS target apps
         uses: actions/cache/restore@v6.1.0
@@ -101,7 +104,7 @@ jobs:
       - name: Setup Host Test Environment
         uses: ./.github/actions/setup-host-test-env
 
-      - name: Boot simulator
+      - name: Wait for the simulator
         timeout-minutes: 15
         id: simulator
         run: bash .github/scripts/ios/boot-simulator.sh

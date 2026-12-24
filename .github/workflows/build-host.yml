@@ -28,11 +28,7 @@ jobs:
           cache-dependency-path: "./frooky/agent/package-lock.json"
 
       - name: Build frooky agents
-        working-directory: frooky/agent
-        run: |
-          npm ci
-          npm run build:prod:android
-          npm run build:prod:ios
+        run: python3 scripts/compile_agent.py --prod
 
       - name: Upload frooky agent artifact
         uses: actions/upload-artifact@v7.0.2

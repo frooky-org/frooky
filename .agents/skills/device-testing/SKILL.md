@@ -5,7 +5,7 @@ description: Use when running or debugging frooky tests that need an Android emu
 
 # Testing against a device
 
-Device runs are the slowest checks: start them in the background and run `uv run scripts/format_and_lint.py` and the host unit tests (`uv run pytest tests/host/unit`) meanwhile, but never two runs on the same device (see "Run in Parallel, Don't Block" in `AGENTS.md`).
+Device runs are the slowest checks: [bundle the hook files of an app into one run](#5-run-many-hook-files-at-once), start the runs in the background on all devices at once, and run `uv run scripts/format_and_lint.py` and the host unit tests (`uv run pytest tests/host/unit`) meanwhile, but never two runs on the same device (see "Run in Parallel, Don't Block" in `AGENTS.md`).
 
 **Run a finished change on all devices** (`-a`): the x86_64 and ARM64 Android emulators, the iOS Simulator and the iPhone, not only the local emulator. Phones are ARM64, and stack traces, thread suspension and hook code differ there. The user may be using a device, so say which devices a long run takes, and name each device that wasn't reachable.
 
@@ -87,6 +87,45 @@ uv run frooky -U -f <package> -e -vv hooks.yaml   # Android (-e prints events, -
 uv run scripts/devices.py restart -d ios-simulator
 uv run frooky -H host.docker.internal:27042 -n Gadget -e -vv hooks.yaml
 ```
+
+## 5. Run many hook files at once
+
+Never start frooky once per hook file. To check examples, take `# Expected` events from a real run or try several hook files, pass all files of an app to one run, and split its output by `hookFiles`. What needs a run of its own is in `AGENTS.md`, "Run in Parallel, Don't Block".
+
+This function spawns an Android target app, waits for the hooks, taps "Start", waits for the end of `mastgTest()` and stops frooky:
+
+```bash
+record() {  # record <device id> <package> <output folder> <hook file>...
+  local id=$1 app=$2 out=$3; shift 3
+  mkdir -p "$out"; adb -s "$id" logcat -c
+  uv run frooky -D "$id" -f "$app" -o "$out/events.ndjson" "$@" > "$out/frooky.log" 2>&1 & local frooky=$!
+  timeout 60 bash -c "until grep -q 'Hooks ready' '$out/frooky.log'; do sleep 0.3; done"
+  local start; start=$(adb -s "$id" exec-out uiautomator dump /dev/tty | grep -oE 'text="Start"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+,[0-9]+' | tr ',\n' '  ')
+  adb -s "$id" shell input tap $(awk '{print ($1+$3)/2, ($2+$4)/2}' <<< "$start")
+  timeout 60 adb -s "$id" logcat -m 1 -e 'mastgTest finished' -s frooky-target > /dev/null
+  kill -INT "$frooky"; wait "$frooky"
+}
+
+# two apps on two emulators at the same time, each with all its hook files; $OUT is a folder outside of the repository
+record emulator-5554 value_passing_java.frooky.target.app "$OUT/java" docs/examples/android/java/0[1-7]_*/*.yaml &
+record emulator-5556 value_passing_native.frooky.target.app "$OUT/native" docs/examples/android/native/0[1-7]_*/*.yaml &
+wait
+```
+
+`hookFiles` has the `id` of a hook file's `metadata`, or its path as given if it has none:
+
+```bash
+F=docs/examples/android/java/03_decoders/07_types.yaml
+jq -c --arg f "$F" 'select(.type == "call" and (.hookFiles | index($f))) | {method, symbol, argsIn, argsOut, returnValue}' "$OUT/java/events.ndjson"   # events of one hook file
+jq -r 'select(.type == "call") | .hookFiles[]' "$OUT/java/events.ndjson" | sort | uniq -c                                                            # events per hook file
+jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0) | [.hookFile, .method // .symbol, .state, .filtered]' "$OUT/java/events.ndjson"   # hooks without an event
+```
+
+- **Never start a second run or a test on the same app of a device while one is running:** it restarts the app, and both results are wrong. Add the hook files to the bundle, or take another device.
+- A call that several hook files record in the same way is one event with all their names, so count by `hookFiles` and not by lines.
+- A hook without events is often an overload or a wildcard match that the app doesn't call. Look at `state` and `filtered` before you look for a bug.
+- If a bundle ends early or a hook file seems to disturb another one, run the two halves of the bundle at the same time on two devices, and go on with the half that fails.
+- On iOS, pass several hook files to `run_frooky()` in a test (`tests/host/integration/AGENTS.md`), or to `frooky` as in [Manual end-to-end check](#4-manual-end-to-end-check).
 
 ## Troubleshooting
 

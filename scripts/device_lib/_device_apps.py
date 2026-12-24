@@ -69,14 +69,20 @@ def _install_android_apps(device: Device, apks: dict[str, tuple[Path, str]], *, 
 
 def _delete_android_app(device: Device, app: str) -> bool:
     if _android_installed_apk_path(device, app) is None:
-        print(f"  ok    {app} not installed", flush=True)
+        _report(f"  ok    {device.id}: {app} not installed")
         return True
     result = _adb(device, "uninstall", package_id(app), timeout=INSTALL_TIMEOUT)
     if result.returncode != 0:
-        print(f"  FAIL  {app}: delete failed\n{(result.stdout + result.stderr).strip()}", flush=True)
+        _report(f"  FAIL  {device.id}: {app}: delete failed\n{(result.stdout + result.stderr).strip()}")
         return False
-    print(f"  ok    {app} deleted", flush=True)
+    _report(f"  ok    {device.id}: {app} deleted")
     return True
+
+
+def _delete_android_apps(device: Device, apps: list[str]) -> bool:
+    # A list, so that a failure doesn't skip the other apps.
+    deleted = [_delete_android_app(device, app) for app in apps]
+    return all(deleted)
 
 
 def _make_ios(target: str, app: str, make_vars: list[str], capture: bool = False) -> subprocess.CompletedProcess[str]:
@@ -260,9 +266,9 @@ def cmd_delete(args: argparse.Namespace) -> int:
 
     results: dict[str, bool] = {device.id: False for device in unreachable}
     if android_devices and android_apps:
-        for device in android_devices:
-            print(f"===== {device.id} =====", flush=True)
-            results[device.id] = all(_delete_android_app(device, app) for app in android_apps)
+        with ThreadPoolExecutor(max_workers=len(android_devices)) as pool:
+            deleted = pool.map(lambda device: _delete_android_apps(device, android_apps), android_devices)
+            results.update(zip((device.id for device in android_devices), deleted, strict=True))
 
     if ios_devices and ios_apps:
         results.update(_delete_ios_devices(ios_devices, ios_apps))

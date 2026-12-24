@@ -55,6 +55,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Start booting the simulator
+        run: bash .github/scripts/ios/boot-simulator.sh --no-wait
+
       - name: Set up Node.js
         uses: actions/setup-node@v7.2.0
         with:
@@ -75,7 +78,7 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
 
-      - name: Boot simulator
+      - name: Wait for the simulator
         timeout-minutes: 15
         run: bash .github/scripts/ios/boot-simulator.sh
 

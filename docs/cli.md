@@ -5,11 +5,12 @@ frooky [device] <app> [options] <hook file>...
 frooky --validate <hook file>...
 ```
 
-frooky takes the same short options as Frida to choose the device and the app, and any number of hook files. `frooky -h` shows the options in the groups below.
+frooky takes the same short options as Frida to choose the device and the app, and any number of [hook files](#several-hook-files). `frooky -h` shows the options in the groups below.
 
 <!-- TOC -->
 
 - [Options](#options)
+- [Several Hook Files](#several-hook-files)
 - [While frooky Runs](#while-frooky-runs)
   - [If Nothing Is Recorded](#if-nothing-is-recorded)
 - [Watch Mode](#watch-mode)
@@ -77,6 +78,19 @@ frooky takes the same short options as Frida to choose the device and the app, a
 | `-vv`, `-v -v`    | Debug logs as well, e.g. every decoded value                                             |
 | `-h`, `--help`    | Show the options                                                                         |
 | `--version`       | Show the version of frooky                                                               |
+
+## Several Hook Files
+
+Run all hook files for an app together: starting the app takes most of the time of a run, so many hook files take about as long as one.
+
+```bash
+frooky -U -f com.example.app hooks/*.yaml
+```
+
+- **Each event names its hook files** in [`hookFiles`](./output.md#hookfiles), so the output can be split by hook file, and [`session-end`](./output.md#session-end) counts the events of each hook.
+- **Each hook file keeps its own `settings` and `types`.** They don't change what the other files record.
+- **Hook files that [set values](./set-values.md) and [custom scripts](#custom-scripts)** change what the app does, and so what the other hook files record: run them on their own.
+- **Don't start a second run on the same app and device:** `-f` restarts the app, which ends the first run.
 
 ## While frooky Runs
 

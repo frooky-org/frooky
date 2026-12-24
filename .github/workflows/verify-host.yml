@@ -48,40 +48,19 @@ jobs:
         working-directory: frooky/agent
         run: npm ci
 
-      # each step is one check of scripts/format_and_lint.py, which runs all of them at once on a developer's machine
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          # the uv of .devcontainer/Dockerfile
+          version: "0.14.0"
+          enable-cache: true
+          python-version: "3.14"
 
-      # the whole agent project: both entry points, the *.test.ts files and scripts/, which the agent build doesn't
-      # compile
-      - name: Type check agent
-        run: python3 scripts/format_and_lint.py typecheck
+      - name: Install Python dependencies
+        run: uv sync --locked
 
-      # the remaining checks run after a failed one, so a single run reports all of them
-      - name: Lint agent (oxlint)
-        if: ${{ !cancelled() }}
-        run: python3 scripts/format_and_lint.py oxlint
-
-      - name: Check formatting (Prettier)
-        if: ${{ !cancelled() }}
-        run: python3 scripts/format_and_lint.py prettier
-
-      - name: Lint Markdown (markdownlint)
-        if: ${{ !cancelled() }}
-        run: python3 scripts/format_and_lint.py markdownlint
-
-      - name: Check links and tables of contents of the docs
-        if: ${{ !cancelled() }}
-        run: python3 scripts/format_and_lint.py docs
-
-      # the schemas are generated from the hook-file types, so a difference means they weren't regenerated after a
-      # change to the types
-      - name: Check generated schemas
-        if: ${{ !cancelled() }}
-        run: python3 scripts/format_and_lint.py schema
-
-      # rules of AGENTS.md that no other tool checks
-      - name: Check em dashes, JSDoc comments and the age of the SDK tables
-        if: ${{ !cancelled() }}
-        run: python3 scripts/format_and_lint.py em-dashes jsdoc sdk-tables
+      - name: Run the static checks
+        run: python3 scripts/format_and_lint.py
 
       # the standalone agents of `npm run build:watch:android` and `build:watch:ios`, without watching, with the example
       # hook files embedded
@@ -89,8 +68,10 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: frooky/agent
         run: |
-          find ../../docs/examples/android -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js android -t frida
-          find ../../docs/examples/ios -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js ios -t frida
+          build() { find "../../docs/examples/$1" -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js "$1" -t frida; }
+          build android & android=$!
+          build ios & ios=$!
+          wait "$android" && wait "$ios"
 
   verify-host:
     name: Verify host

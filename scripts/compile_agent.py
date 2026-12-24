@@ -22,8 +22,10 @@ def compile_agent(mode: str) -> None:
         sys.exit("Error: 'npm' not found in PATH. Node.js and npm are required to compile the agent.")
 
     subprocess.run([npm, "ci"], cwd=AGENT_DIR, check=True)
-    for platform in PLATFORMS:
-        subprocess.run([npm, "run", f"build:{mode}:{platform}"], cwd=AGENT_DIR, check=True)
+    builds = {platform: subprocess.Popen([npm, "run", f"build:{mode}:{platform}"], cwd=AGENT_DIR) for platform in PLATFORMS}
+    exit_codes = {platform: build.wait() for platform, build in builds.items()}
+    if failed := [platform for platform, exit_code in exit_codes.items() if exit_code != 0]:
+        sys.exit(f"Error: the agent build failed for {', '.join(failed)}")
 
 
 def main() -> None:

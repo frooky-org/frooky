@@ -8,6 +8,7 @@ Native hooks work on Android and iOS. The examples use Android's libraries. On i
 
 - [Structure](#structure)
 - [Basic Usage](#basic-usage)
+  - [Modules With the Same Name](#modules-with-the-same-name)
   - [Known Functions](#known-functions)
   - [Functions From Other Libraries](#functions-from-other-libraries)
 - [Symbol Wildcards](#symbol-wildcards)
@@ -59,6 +60,13 @@ This hooks these two functions of [OpenSSL](https://docs.openssl.org/master/man3
 SSL *SSL_new(SSL_CTX *ctx);
 void SSL_free(SSL *ssl);
 ```
+
+### Modules With the Same Name
+
+An app can load several modules with the same file name. On Android, for example, the system and Java's crypto (Conscrypt) each have their own `libcrypto.so`, and an app can ship a third one.
+
+- **A hook with a `symbol`** hooks the function in each of them that has it, also in one that loads later.
+- **A hook with an [`offset`](#hooking-functions-without-a-symbol)** hooks only one module, as an offset only fits one build. frooky warns if there are several, and names the path of the one it hooked.
 
 ### Known Functions
 
@@ -147,7 +155,6 @@ hooks:
 ```
 
 - The pattern matches the module's file name, not its path.
-- **Two loaded modules can have the same name**, and an exact name hooks only one of them. An Android app can have the `libcrypto.so` of the system and the one of Conscrypt, which Java's crypto uses: `libcrypto*.so` hooks both.
 - A matching module that doesn't export the function is skipped without a warning. The hook waits until a matching module with the function loads.
 - `offset` needs an exact module name: an offset only fits one build of one library.
 - A function that several loaded modules export is hooked once, e.g. `CC_SHA256` on iOS, which `libSystem.B.dylib` re-exports from `libcommonCrypto.dylib`.

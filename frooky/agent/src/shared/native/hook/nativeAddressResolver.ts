@@ -92,7 +92,12 @@ export function loadedModuleFunctions(modulePattern: string, symbol: string): Ma
   return new Map(modules.filter((module) => found.has(module)).map((module) => [module, found.get(module)!]));
 }
 
-export function resolveNativeHook(declaration: NativeHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] | null {
+export function resolveNativeHook(
+  declaration: NativeHookDeclaration,
+  module: Module,
+  exports: ModuleExports,
+  report: (problem: string) => void = (problem) => logger.warn(problem),
+): NativeHook[] | null {
   const target = describeNativeTarget(declaration.module, declaration);
   try {
     if (declaration.symbol?.includes("*")) return resolveSymbolPattern(declaration, module, exports);
@@ -101,7 +106,7 @@ export function resolveNativeHook(declaration: NativeHookDeclaration, module: Mo
     logger.debug(`Address of function ${target} found: ${address}.`);
     return [toNativeHook(declaration, module, address)];
   } catch (e) {
-    logger.warn(errorMessage(e));
+    report(errorMessage(e));
     return null;
   }
 }

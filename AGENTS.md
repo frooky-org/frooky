@@ -69,15 +69,23 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 
 ## Run in Parallel, Don't Block
 
-Run commands that don't depend on each other at the same time, and run anything slow (device tests, benchmarks, target app builds) in the background while you go on with work it doesn't depend on. Only wait for a result that the next step needs. Parallel means the same tests, not fewer: check the exit code of each command.
+**Parallel is the default:** before you run a second command, ask what else can run at the same time, and give a reason to yourself for everything that runs alone. This holds for commands, tests, scripts, CI workflows and the steps of a skill. Parallel means the same tests, not fewer: check the exit code of each command.
 
-- **Together:** `scripts/format_and_lint.py` already runs its checks at the same time and reports each one. Start it and the host unit tests next to an agent test run on a device.
-- **All devices at once:** `scripts/devices.py test-agent -a` and `test-integration -a` already run in parallel where it's safe. Use them instead of one call per device.
-- **One after the other:**
-  - Android and iOS agent builds, standalone ones too: they share `frooky/agent/src/build/`, and in parallel `agent-ios.js` can silently contain the Android agent. Don't run `scripts/format_and_lint.py` or `npm run typecheck` during a build either.
+- **Stability comes first.** Only run things at the same time that share nothing: no app, device, output file, build folder or port. If you aren't sure, or a parallel run fails and the same run alone passes, run them one after the other. A result that isn't reliable costs more time than waiting, so never add retries, longer timeouts or skipped tests to make a parallel run pass.
+- **Bundle hook files: one run per app, never one run per hook file.** `frooky` takes any number of hook files, and most of a run is starting the app and installing the hooks. All 35 examples of an app take 5 seconds in one run, as long as a single one of them. Each event names its hook files in `hookFiles`, and `session-end` counts the events of each hook, so split the output per file afterwards. The commands are in the `device-testing` skill, "Run many hook files at once". Only these need a run of their own:
+  - hook files with [`set`](docs/set-values.md) and `-l` scripts, which change what the app does and so the events of the others
+  - examples that crash or end the app, and options that hold for the whole run (`-m`, `--runtime`, spawn or attach)
+  - a benchmark, and the one hook file that you suspect when a bundle fails: halve the bundle to find it
+- **Use every device:** different apps, or two halves of the hook files, on two emulators at once. `scripts/devices.py test-agent -a`, `test-integration -a`, `prepare`, `install` and `delete` already work on all devices in parallel where it's safe: use them instead of one call per device.
+- **Checks together:** start `scripts/format_and_lint.py`, which runs its checks at the same time, the host unit tests, and a test run on each device in one go. Builds of the Android and the iOS agent can run at the same time, also next to the checks.
+- **Never block on something slow:** run device tests, benchmarks and target app builds in the background, and go on with work that doesn't depend on them. Wait only for a result that the next step needs, and for a state (`Hooks ready` in the log, `mastgTest finished` in logcat), never for a fixed time.
+- **In new code too:** a script that does the same for several devices, files or platforms does it in a `ThreadPoolExecutor`, with the name of the device in each line. A CI workflow has a job for each part that doesn't need the result of another one, and starts what takes long, e.g. the boot of a simulator, first.
+- **Measure a change that is meant to save time.** Building the target apps at the same time doesn't: Gradle and Xcode already use every core for one app.
+- **One after the other, as they disturb each other:**
   - `npm ci` and `scripts/compile_agent.py` (which runs it) before anything that uses `node_modules`, and generators or `npm run format` before the checks of their output.
-  - Test runs on the same device: each restarts the target app and kills the other's. Integration tests on several Android devices of one adb server too, so leave out `-j`.
-  - Benchmarks and stress runs: nothing else on that machine or device, or the numbers are wrong (`benchmarks` skill).
+  - Two builds of the agent of one platform, standalone ones too: they write the same `dist/agent-<platform>.js`.
+  - **Never several tests or frooky runs on the same app of one device at the same time:** each restarts the app and kills the other's, so the results of both are wrong. Bundle them into one run instead, or use another device. Two test suites on one device wait for each other too, also with different apps, as only one app is in the foreground. Integration tests on several Android devices of one adb server too, so leave out `-j`.
+  - Benchmarks and stress runs: only at the same time on different physical devices, never on two emulators or simulators of one computer, and with nothing else running there, or the numbers are wrong (`benchmarks` skill).
 - While a check runs, don't edit the files it reads: work on docs or another component, or run it again afterwards.
 
 ## Target Apps

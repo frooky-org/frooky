@@ -1,5 +1,3 @@
-# The agent tests and the host's integration tests, one after the other on the same emulator: starting one takes longer
-# than the agent tests.
 name: Test Android
 
 on:
@@ -62,11 +60,12 @@ jobs:
     uses: ./.github/workflows/build-target-apps-android.yml
 
   test-android:
-    name: Test Android (API ${{ matrix.api-level }})
+    name: Test Android (API ${{ matrix.api-level }}, ${{ matrix.suite }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
+        suite: [agent, integration]
         api-level: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '[35, 36]' || inputs.api-levels && format('[{0}]', inputs.api-levels) || '[29, 31, 32, 33, 34, 35, 36]') }}
     needs:
       - build-host
@@ -94,12 +93,14 @@ jobs:
           cache-dependency-path: "./frooky/agent/package-lock.json"
 
       - name: Install agent dependencies
+        if: matrix.suite == 'agent'
         working-directory: frooky/agent
         run: npm ci
 
       # npm's download cache: `npm install -g` and `appium driver install` still resolve the versions, but take the
       # packages from here; a folder of its own, as setup-node caches ~/.npm
       - name: Cache Appium packages
+        if: matrix.suite == 'integration'
         uses: actions/cache@v6.1.0
         with:
           path: ~/.npm-appium
@@ -107,6 +108,7 @@ jobs:
 
       # before the emulator starts, so the booted emulator doesn't wait for it
       - name: Install Appium
+        if: matrix.suite == 'integration'
         env:
           NPM_CONFIG_CACHE: /home/runner/.npm-appium
         run: bash .github/scripts/android/install-appium.sh
@@ -149,17 +151,17 @@ jobs:
             GITHUB_TOKEN="${{ github.token }}" python scripts/devices.py prepare --platform android --frida-version "${{ steps.frida.outputs.version }}"
             bash .github/scripts/android/settle-emulator.sh
             python scripts/devices.py install --platform android
-            bash .github/scripts/android/run-tests.sh
+            bash .github/scripts/android/run-${{ matrix.suite }}-tests.sh
 
       - name: Summarize agent test results
-        if: always()
+        if: always() && matrix.suite == 'agent'
         # an environment variable, not ${{ }} in the script: a manual run sets the API levels
         env:
           API_LEVEL: ${{ matrix.api-level }}
         run: python3 .github/scripts/summarize-test-results.py frida-test frooky/agent/test-results-agent-android.json "Agent tests (Android API $API_LEVEL)"
 
       - name: Summarize integration test results
-        if: always()
+        if: always() && matrix.suite == 'integration'
         env:
           API_LEVEL: ${{ matrix.api-level }}
         run: python3 .github/scripts/summarize-test-results.py pytest test-results-android.json "Host integration tests (Android API $API_LEVEL)"
@@ -168,7 +170,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: test-results-android-api${{ matrix.api-level }}
+          name: test-results-android-api${{ matrix.api-level }}-${{ matrix.suite }}
           path: |
             frooky/agent/test-results-agent-android.json
             frooky/agent/logcat-agent-android.txt

@@ -412,6 +412,75 @@ describe("NativeHookManager", () => {
       for (const hooks of results) expect(hooks).toHaveLength(1);
     });
 
+    itOnAndroid("hooks a function in every loaded module of the name, and an offset only in one", async () => {
+      const paths = ["/system/lib64/libcrypto.so", "/apex/com.android.conscrypt/lib64/libcrypto.so"];
+      const modules = paths.map((path) => Module.load(path));
+      expect(modules.map((module) => module.path)).toEqual(paths);
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        const [hooks, missing] = await resultsOf(
+          await manager.resolveHooks([nativeHook("libcrypto.so", "RAND_bytes"), nativeHook("libcrypto.so", "no_such_function")]),
+        );
+
+        expect(hooks!.map((hook) => hook.address.toString()).sort()).toEqual(
+          modules.map((module) => module.getExportByName("RAND_bytes").toString()).sort(),
+        );
+        expect(missing).toBeNull();
+        expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
+          "Skipping hook for 'no_such_function'. This symbol does not exist in module 'libcrypto.so'.",
+        ]);
+
+        const first = Process.getModuleByName("libcrypto.so");
+        const offset = first.getExportByName("RAND_bytes").sub(first.base).toString();
+        const [byOffset] = await resultsOf(await manager.resolveHooks([nativeOffsetHook("libcrypto.so", offset)]));
+        expect(byOffset!.map((hook) => hook.module.path)).toEqual([first.path]);
+        expect(String(warnSpy.mock.calls[1][0])).toContain(`An offset only fits one of them: libcrypto.so+${offset} is hooked in ${first.path}`);
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    itOnAndroid("hooks a library that loads later with the name of a loaded one, until its declaration is removed", async () => {
+      const name = "libuuid_copy.so";
+      const packageName = String.fromCharCode(...new Uint8Array(File.readAllBytes("/proc/self/cmdline"))).split("\0")[0];
+      const directories = ["first", "second", "third"].map((directory) => `/data/data/${packageName}/${directory}-${Process.id}`);
+      const makeDirectory = new NativeFunction(Module.getGlobalExportByName("mkdir"), "int", ["pointer", "int"]);
+      const remove = new NativeFunction(Module.getGlobalExportByName("remove"), "int", ["pointer"]);
+      const load = (directory: string) => Module.load(`${directory}/${name}`);
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const later = removableLaterHooks();
+      try {
+        const code = File.readAllBytes("/system/lib64/libext2_uuid.so");
+        for (const directory of directories) {
+          makeDirectory(Memory.allocUtf8String(directory), 0o700);
+          File.writeAllBytes(`${directory}/${name}`, code);
+        }
+        const first = load(directories[0]);
+
+        const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(name, "uuid_generate")], undefined, later));
+        expect(hooks!.map((hook) => hook.module.base)).toEqual([first.base]);
+        expect(later.added).toHaveLength(0);
+
+        // No await: it is hooked while it loads.
+        const second = load(directories[1]);
+        expect(second.base.equals(first.base)).toBe(false);
+        expect(later.added.flat().map((hook) => hook.address)).toEqual([second.getExportByName("uuid_generate")]);
+        expect(manager.hookIndex.isInHookedCode(second.base)).toBe(true);
+
+        later.remove();
+        const third = load(directories[2]);
+        expect(later.added).toHaveLength(1);
+        expect(manager.hookIndex.isInHookedCode(third.base)).toBe(false);
+        manager.unregisterHooks(later.added.flat());
+      } finally {
+        for (const directory of directories) {
+          remove(Memory.allocUtf8String(`${directory}/${name}`));
+          remove(Memory.allocUtf8String(directory));
+        }
+      }
+    });
+
     itOnAndroid("installs the hooks of a module that loads later while it loads", async () => {
       // a system library the test app doesn't load by itself (checked on Android 15)
       const moduleName = "libcrypto_utils.so";

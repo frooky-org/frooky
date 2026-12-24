@@ -3,6 +3,7 @@ node_modules/
 
 # Packaging/build outputs
 build/
+build-*/
 dist/
 
 # the report of the Swift ABI probe, `npm run probe:ios*`

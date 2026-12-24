@@ -123,8 +123,9 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 ### 5. Check the Result
 
 1. **Validate the file with `frooky --validate`, then run it.** `waiting` means the class or module isn't loaded, and `not found` means the method or symbol is wrong.
-2. **Read `output.ndjson`.** Every event should answer the question you started with, and no relevant call should be missing.
-3. **Look at the hook statistics if the app is slow** (key `s`). They show which hook records or filters the most calls.
+2. **Test several hook files for the same app in one run**, not one by one: `frooky -U -f <package> hooks/*.yaml`. `hookFiles` in each event says which file recorded it, see [run.md](./references/run.md#several-hook-files-in-one-run).
+3. **Read `output.ndjson`.** Every event should answer the question you started with, and no relevant call should be missing.
+4. **Look at the hook statistics if the app is slow** (key `s`). They show which hook records or filters the most calls.
 
 ## Reference
 

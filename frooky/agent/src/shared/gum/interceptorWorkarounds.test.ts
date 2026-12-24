@@ -56,7 +56,9 @@ describe("letExceptionsPassHooks()", () => {
       },
     ]);
     const hooks = (await resolution) as NativeHook[];
-    expect(manager.registerHooks(hooks)).toBe(1);
+    // Several modules of Android have a libc++.so of their own.
+    expect(hooks.length).toBeGreaterThan(0);
+    expect(manager.registerHooks(hooks)).toBe(hooks.length);
     try {
       await sleepMilliseconds(100);
       catchBadAlloc();
