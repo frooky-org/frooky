@@ -88,6 +88,8 @@ A registry is the list of what frooky knows about the types of one language on o
 
 ## Where to Change Something
 
+What every decoder has to meet, e.g. that it doesn't change the app and respects the limits, is in the [requirements](../../.agents/skills/add-decoder/SKILL.md#requirements).
+
 | You want to                                              | Edit                                                                                                               |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Show a type of one app in another way                    | Nothing in frooky: [`types`](../decoders.md#types-decode-all-values-of-a-type) in the hook file                    |

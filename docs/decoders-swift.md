@@ -100,7 +100,7 @@ An instance is shown by the text of its `description` or `debugDescription` if i
 - **On an `Optional`,** a generic parameter or `Any`, a decoder gets the value inside it.
 - **An Objective-C object** has the [decoders of Objective-C hooks](./decoders-objc.md#decoders-for-objects).
 
-[Shared Decoders](./decoders.md#shared-decoders) describes each decoder.
+[Built-in Decoders](./decoders.md#built-in-decoders) describes each decoder.
 
 **An `OptionSet` written in Swift,** e.g. `JSONEncoder.OutputFormatting` or one of the app's own, is a struct with an integer named `rawValue`. Its names have to come from the hook file:
 

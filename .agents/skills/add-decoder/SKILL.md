@@ -32,27 +32,61 @@ Make the smallest change that gives the output you want. Most classes and struct
 | A new way to show any value, e.g. another hash                | A `DecoderFactory` in `DECODERS` (`src/shared/decoders/decoders.ts`)                                                                                                                |
 | A class of Apple's or a Swift type                            | See [Objective-C and Swift decoders](#objective-c-and-swift-decoders)                                                                                                               |
 
-## The Two Rules
+## Requirements
 
-1. **A built-in decoder never changes what the app does or the state of its objects.** It runs no code of the app except its `toString()` or `description`, unless a hook file chooses it. [Decoding Doesn't Change the App](../../../docs/decoders.md#decoding-doesnt-change-the-app) explains this to users: keep it true.
-   - **Read a field** where there is one.
-   - **`call` in a registry** only names methods of the platform that return what the object holds. Not allowed are:
-     - I/O, or a call of another process
-     - a lazy initialization (`Cipher.getProvider()`)
-     - a mark on the object (`Intent.getExtras()`)
-     - a moved position (`ByteBuffer.get()`, `Cursor.moveToNext()`)
-   - **Check every method that a `call` names:** read its source in the oldest and the newest version of Android that frooky supports. For iOS, whose source isn't public, the documentation has to say that it is a plain property.
-   - **Name the methods:** a pattern such as `"get*"` is only for a class that is nothing but data, e.g. a `KeySpec`, as a new version of Android can add a method.
-   - **Never call a method that the app can have replaced** in a subclass. `withoutAppCode()` ensures that in Java. The registries of Objective-C and Swift have no `call`: the first one needs such a check in their resolver.
-   - **Where a call would change something, write a decoder in code** (`javaCursorDecoder.ts`, `javaByteBufferDecoder.ts`) that reads the fields behind it, works on a copy or restores the state.
-   - **Test that the object is the same** after decoding.
-2. **What is only true for one language is in the code of this language.** The shared code (`src/shared/decoders/`) knows no language: each language extends `BaseDecoderResolver`. If the shared code would need an `if` for a language, add a method that the language overrides.
+Every decoder meets all of these, also one that is only an entry in a registry:
+
+1. **It doesn't change the app:** neither its control flow nor the state of its objects, see [below](#no-change-of-the-app).
+2. **It never crashes or blocks the app.** It doesn't wait for a lock or another thread, e.g. the main thread. On iOS, check a pointer with `hasClass()` (`objcClassInfo.ts`) before using it as an object: a wrong one can end the app instead of throwing.
+3. **It is fast,** as it runs on every call, on the thread of the app. Look up classes, methods and constants once per type, and go to Java or Objective-C as rarely as possible on each call.
+4. **All decoder settings apply:** `maxItems`, `maxLength`, `maxBytesRead`, `maxDepth` and `byteFormat`, `slice` for a value with parts, and `types` for the values inside. Stop reading at the limit, instead of reading everything and cutting the result.
+5. **The event says what is missing:** `...` after a cut text, `"[truncated at N]"` after the last element, or a text such as `"[not read yet]"`.
+6. **It throws if it can't decode a value.** frooky then logs one warning and uses the next decoder. Don't return a guess or a text such as "error".
+7. **It keeps nothing alive:** free the JNI references that it creates, and keep no object of the app after the call.
+8. **It shows a value like every other language does,** e.g. bytes, large integers, `null` and `hashCode`: "How values are shown" in `frooky/agent/AGENTS.md`.
+9. **What is only true for one language is in the code of this language.** The shared code (`src/shared/decoders/`) knows no language: each language extends `BaseDecoderResolver`. If the shared code would need an `if` for a language, add a method that the language overrides.
+10. **It is tested with frida-test against real objects,** see [Tests](#tests).
+
+### No change of the app
+
+A built-in decoder runs no code of the app except its `toString()` or `description`, unless a hook file chooses it. [Decoding Doesn't Change the App](../../../docs/decoders.md#decoding-doesnt-change-the-app) explains this to users: keep it true.
+
+- **Read a field** where there is one.
+- **`call` in a registry** only names methods of the platform that return what the object holds. Not allowed are:
+  - I/O, or a call of another process
+  - a lazy initialization (`Cipher.getProvider()`)
+  - a mark on the object (`Intent.getExtras()`)
+  - a moved position (`ByteBuffer.get()`, `Cursor.moveToNext()`)
+- **Check every method that a `call` names:** read its source in the oldest and the newest version of Android that frooky supports. For iOS, whose source isn't public, the documentation has to say that it is a plain property.
+- **Name the methods:** a pattern such as `"get*"` is only for a class that is nothing but data, e.g. a `KeySpec`, as a new version of Android can add a method.
+- **Never call a method that the app can have replaced** in a subclass. `withoutAppCode()` ensures that in Java. The registries of Objective-C and Swift have no `call`: the first one needs such a check in their resolver.
+- **Where a call would change something, write a decoder in code** (`javaCursorDecoder.ts`, `javaByteBufferDecoder.ts`) that reads the fields behind it, works on a copy or restores the state.
+
+### Tests
+
+Write the tests next to the code (`*.test.ts`). frida-test runs them inside an app on the device, so they decode real objects of the platform: create them as an app does, e.g. with `Java.use("java.nio.ByteBuffer").wrap(...)`, and never replace them by a mock or a plain JavaScript object. `javaByteBufferDecoder.test.ts` is an example. Test:
+
+- **The exact output,** with `toEqual()`.
+- **The object after decoding:** its state is the same as before, e.g. the position of a buffer.
+- **The settings:** a small `maxItems`, `maxLength` or `maxDepth` takes effect, and the event says so.
+- **Special values:** an empty one, `null` inside it, and one that can't be decoded.
+
+While you work, run only the affected tests:
+
+```bash
+cd frooky/agent
+npm run frida-test:android -- -U ./src/android/java/decoders/javaByteBufferDecoder.test.ts   # -D <serial> for one of several devices
+cd ../..
+uv run scripts/devices.py test-agent -d <ios-id> -g "<title of the tests>"                   # Simulator or iPhone
+```
+
+**Run iOS code that reads memory or objects on an iPhone too:** it can end the app there although all tests pass in the Simulator.
 
 ## An entry in the Java registry
 
 - **Look at the output without an entry first.** An object is shown by its own `toString()`, or by its fields if it has none. Most classes need nothing else.
 - **An entry is what a user would write into `types`.** Try it there first, with a real app.
-- **Prefer `fields` to `call`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source. A `call` follows [the first rule](#the-two-rules): only methods without side effects, checked in the source and named one by one.
+- **Prefer `fields` to `call`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source. A `call` follows [No change of the app](#no-change-of-the-app): only methods without side effects, checked in the source and named one by one.
 - **Name what matters** and give it a readable name (`["mExtras", "extras"]`), rather than to show all of a class with many members.
 - **`decoder: "fields"`** if its `toString()` leaves out what matters, changes the object or asks another process, `decoder: "string"` if frooky shows its fields but the text says it better, and `decoder: "hashCode"` for an object that an app works with and that holds no data, e.g. a `Looper`.
 - It also applies to subclasses and implementations. For a class of the app, only `fields` and `hashCode` apply, as they run no code of it (`withoutAppCode()` in `baseDecoderResolver.ts`).
@@ -66,8 +100,7 @@ It has a file of its own in `decoders/` (`java<Name>Decoder.ts`, `native<Name>De
 
 - **Use the functions of the entry, not the type:** `entry.bytes`, `entry.text`, `entry.number`. Then the decoder also works for the values of the other language, and frooky applies it to the elements of a list on its own.
 - **Decode values inside the value with the resolver:** `elementDecoder()`, `listDecoder()`, `mapDecoder()` (`elementsDecoder.ts`) or `resolver.decoderOf()`. They respect `types`, `maxItems` and `maxDepth`.
-- **Limits:** `settings.maxLength` for text and bytes (`...` at the end), `settings.maxBytesRead` where a part of the bytes is no use (`allBytes()`), `settings.maxItems` for elements (`"[truncated at N]"`).
-- **Throw if a value can't be decoded.** frooky then logs one warning and uses the next decoder. Don't catch it to return a text such as "error".
+- **Limits:** `settings.maxLength` for text and bytes, `settings.maxBytesRead` where a part of the bytes is no use (`allBytes()`), `settings.maxItems` for elements.
 - **Java:** call methods with `JavaMethod` and read fields with `JavaField` (`jni.ts`), which take 1/3 to 1/10 of the time of the bridge. `borrowAs()` (`javaBridgeWorkarounds.ts`) gives a wrapper without the global reference that `Java.cast()` creates, whose deletion makes the threads of the app wait. Free the references to many values with `inLocalFrame()`.
 - **C:** read memory with the functions of `nativeMemory.ts`. An address that can't be read throws, which is fine.
 - **A `slice`** arrives as the second argument of the function. The functions of the entry apply it; a decoder that doesn't take it sets `sliceRoles = []`.
@@ -97,7 +130,7 @@ Their tests need an iOS device or the Simulator (`device-testing` skill).
 ## Finish
 
 1. Build the agent of the platform, both at the same time if you need both: `cd frooky/agent && npm run build:dev:android` for a Java decoder, `npm run build:dev:ios` for an Objective-C or Swift one, and both for a native or a shared one.
-2. Test on a device (see the `device-testing` skill), on all devices at once, in the background while you do step 3: `npm run test:android -- -U` on Android, and `uv run scripts/devices.py test-agent -d <ios-id>` on the iOS Simulator or an iPhone (`npm run test:ios:simulator` on a Mac). A native decoder runs on both. If no device of a platform is available, say that the new tests were not run there.
+2. Run all agent tests on a device (see the `device-testing` skill), on all devices at once, in the background while you do step 3: `npm run test:android -- -U` on Android, and `uv run scripts/devices.py test-agent -d <ios-id>` on the iOS Simulator or an iPhone (`npm run test:ios:simulator` on a Mac). A native decoder runs on both. If no device of a platform is available, say that the new tests were not run there.
 3. If user-visible output changed, update the page of the kind: `docs/decoders-java.md` ("Known Classes" and the table before it), `docs/decoders-native.md`, `docs/decoders-objc.md` or `docs/decoders-swift.md`.
-   - **A decoder with a name** gets a row in "Built-in Decoders" of `docs/decoders.md` and a chapter: under "Shared Decoders" there if more than one kind has it, else on the page of the kind.
+   - **A decoder with a name** gets a row in "Built-in Decoders" of `docs/decoders.md` and a chapter: below this table if more than one kind has it, else on the page of the kind.
    - **Examples:** add it to the `03_decoders/` examples of its kind in `docs/examples/`, with its `# Expected` events from a real run, one run for all changed examples (`device-testing` skill, "Run many hook files at once").

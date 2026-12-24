@@ -181,7 +181,7 @@ See [`07_types.yaml`](./examples/android/java/03_decoders/07_types.yaml).
 
 ## Decoders for Java Values
 
-Java hooks have the [shared decoders](./decoders.md#shared-decoders), of which `call` has rules of its own. See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
+Java hooks have the [built-in decoders](./decoders.md#built-in-decoders), of which `call` has rules of its own. See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
 
 ### `call` in Java Hooks
 
