@@ -125,8 +125,6 @@ metadata:
 - **An `id` is unique in a run:** frooky rejects two hook files with the same one.
 - **Describe what doesn't depend on the app,** e.g. the weakness (CWE) that the hooks look for. What a call means in one app is decided by whoever reads the events, see [Non-Goals](./design-goals.md#non-goals).
 
-Example: [`11_metadata`](./examples/android/java/11_metadata/)
-
 ### YAML Rules
 
 | Rule                                      | Example                             | Otherwise                                                  |

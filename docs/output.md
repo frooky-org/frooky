@@ -108,8 +108,6 @@ Empty fields are left out: `argsIn` and `argsOut` without arguments, the `return
 
 An event has several hook files if their hooks record the call in exactly the same way. A hook that shows the call differently, e.g. with another parameter name or decoder, has its own event, and a hook file whose filter drops the call isn't listed. See [Multiple Hooks on the Same Method or Function](./hook-files.md#multiple-hooks-on-the-same-method-or-function).
 
-Example: [`11_metadata`](./examples/android/java/11_metadata/), three hook files on `Cipher.getInstance`.
-
 ### `hashCode`
 
 Events with the same `hashCode` are about the same object or function.
@@ -314,7 +312,7 @@ Arguments without a name in `params` are named by their label, and generic param
 
 ## Session Records
 
-These records make the output readable without the hook files and the terminal, e.g. for a tool that checks the events against rules. The examples are shortened records of one run of the hook files in [`11_metadata`](./examples/android/java/11_metadata/).
+These records make the output readable without the hook files and the terminal, e.g. for a tool that checks the events against rules. The examples are shortened records of one run.
 
 ### `session-start`
 
@@ -347,7 +345,7 @@ These records make the output readable without the hook files and the terminal, 
   "hookFiles": [
     {
       "id": "crypto-ecb-mode",
-      "path": "docs/examples/android/java/11_metadata/02_ecb_mode.yaml",
+      "path": "hooks/ecb_mode.yaml",
       "sha256": "ed7df8354f46254f3890c66f53e7bbe9732d8b4fb6ec594dcdad7420240f4717",
       "metadata": {
         "id": "crypto-ecb-mode",
@@ -360,10 +358,10 @@ These records make the output readable without the hook files and the terminal, 
       }
     },
     {
-      "id": "docs/examples/android/java/11_metadata/03_without_id.yaml",
-      "path": "docs/examples/android/java/11_metadata/03_without_id.yaml",
+      "id": "hooks/message_digest.yaml",
+      "path": "hooks/message_digest.yaml",
       "sha256": "53f9c9919e53091264da2a830455c355d230f539ef50153bd5f165ba027f1ff8",
-      "metadata": { "name": "A Hook File Without an Id (Android)", "platform": "Android", "version": 1 }
+      "metadata": { "name": "Message Digests (Android)", "platform": "Android", "version": 1 }
     }
   ]
 }

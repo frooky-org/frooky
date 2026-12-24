@@ -101,7 +101,7 @@ These rules hold for `docs/examples/`, the YAML in the pages of `docs/`, and the
 
 For the files in `docs/examples/<platform>/<kind>/<topic>/`:
 
-- **Every hook-file feature has an example,** with a `# Docs:` link to the upstream API.
+- **Every hook-file feature has an example,** with a `# Docs:` link to the upstream API. Only `metadata` has none, as `docs/hook-files.md` shows all of it.
 - **It runs against a target app and documents its events** in `# Expected` comments, taken from a real run. Keep them true when the output changes, those of iOS too. Add a method or function to the target app when an example needs one (`target-apps` skill), and update the `offset:` hooks after a native target app changed (`update-native-offsets` skill).
 - **Never mention the setup of the author** ("on this Mac"), as the repository is public: name only the platform, e.g. `(iOS device)` or `(iOS Simulator)`.
 - **How they are tested:** the host unit tests check that every example is a valid hook file, and `test_examples.py` that its hooks are found in the target apps. Behavioral tests have their own inline YAML and never read an example.
