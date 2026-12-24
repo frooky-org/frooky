@@ -78,17 +78,18 @@ Without a terminal, e.g. in a script or an agent's shell, there is no status bar
 
 ## If Something Is Wrong
 
-| You see                           | Why                                                               | What to do                                                                                                   |
-| --------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `not found`                       | The class has no such method, or the module no such symbol        | The warning names it. Check the name and the overload against the documentation                              |
-| `waiting`                         | The class or module isn't loaded yet                              | Use the part of the app that loads it. If it stays, the name of the class or module is wrong                 |
-| A warning that a hook is skipped  | An unknown type, a blocked function, or a setting that can't work | The warning says what to change                                                                              |
-| Hooks, but no events              | The app didn't call the method, or a filter dropped the calls     | Spawn with `-f`. Hook the other overloads. The `Filtered` column of `s` counts dropped calls                 |
-| Hooks, but no events on an iPhone | Without a jailbreak, some calls can't be seen                     | See [Missing Events](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#missing-events)              |
-| Too many events                   | The platform calls the API too                                    | Add a `callerFilter` or an `argFilter`, see [settings.md](./settings.md)                                     |
-| Unreadable values                 | Bytes, numbers of flags, addresses                                | `decoder`, `direction`, `slice`, see [settings.md](./settings.md)                                            |
-| The app is slow or hangs          | A hook on a method that is called very often                      | `s` shows the hook with the most events or filtered calls. Filter it, or hook a call that happens less often |
-| The app ends itself or crashes    | A check of the app, or a hook on a low-level function             | `-v` logs the call that ended the app and its stack trace. Remove stack traces from low-level hooks          |
+| You see                                  | Why                                                                                  | What to do                                                                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not found`                              | The class has no such method, or the module no such symbol                           | The warning names it. Check the name and the overload against the documentation                                                                |
+| `waiting`                                | The class or module isn't loaded yet                                                 | Use the part of the app that loads it. If it stays, the name of the class or module is wrong                                                   |
+| A warning that a hook is skipped         | An unknown type, a blocked function, or a setting that can't work                    | The warning says what to change                                                                                                                |
+| Hooks, but no events                     | The app didn't call the method, or a filter dropped the calls                        | Spawn with `-f`. Hook the other overloads. The `Filtered` column of `s` counts dropped calls                                                   |
+| Hooks, but no events on an iPhone        | Without a jailbreak, some calls can't be seen                                        | See [Missing Events](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#missing-events)                                                |
+| The app ends on an iPhone when it throws | Without a jailbreak, an exception can't leave a function with a native or Swift hook | Hook the function that catches it, see [What Crashes the App](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#what-crashes-the-app) |
+| Too many events                          | The platform calls the API too                                                       | Add a `callerFilter` or an `argFilter`, see [settings.md](./settings.md)                                                                       |
+| Unreadable values                        | Bytes, numbers of flags, addresses                                                   | `decoder`, `direction`, `slice`, see [settings.md](./settings.md)                                                                              |
+| The app is slow or hangs                 | A hook on a method that is called very often                                         | `s` shows the hook with the most events or filtered calls. Filter it, or hook a call that happens less often                                   |
+| The app ends itself or crashes           | A check of the app, or a hook on a low-level function                                | `-v` logs the call that ended the app and its stack trace. Remove stack traces from low-level hooks                                            |
 
 ## Events
 

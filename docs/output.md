@@ -144,7 +144,7 @@ A call that an exception leaves has an `exception` instead of a `returnValue`. T
 - **A native hook needs `returns` or an `out` parameter** to record an exception. With neither, the call is recorded when the function is entered.
 - **The event of a native or Objective-C hook can come some milliseconds later**, also its `timestamp`: frooky isn't told when an exception has left a function, so it looks where the thread is.
 - **A function that catches an exception itself can lack its `returnValue`** in the iOS Simulator and on a jailbroken iPhone, as Frida doesn't see it return.
-- **On an iPhone without a jailbreak**, only Objective-C exceptions are recorded, not those of C++.
+- **On an iPhone without a jailbreak**, only Objective-C hooks record exceptions. One that leaves a function with a native or Swift hook [ends the app](./ios.md#what-crashes-the-app).
 - **If nothing catches the exception, it ends the app**, and the last events of native and Objective-C hooks can be lost.
 
 ### Numbers and Null

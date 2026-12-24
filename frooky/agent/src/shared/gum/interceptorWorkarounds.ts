@@ -215,24 +215,32 @@ function findCaller(own: NativePointer, wanted: NativePointer[], { entrySize, on
   const sp = own.add(SP_OFFSET).readPointer();
   let lowest = sp;
   let innermost: Required<Caller> | undefined;
+  const contexts: NativePointer[] = [];
   // From the innermost call on. Below the first entry of the array is other memory.
   for (let entry = own.sub(entrySize); ; entry = entry.sub(entrySize)) {
     const entrySp = tryRead(entry.add(SP_OFFSET));
-    if (!entrySp || entrySp.compare(lowest) < 0) return innermost;
+    if (!entrySp || entrySp.compare(lowest) < 0) break;
     lowest = entrySp;
     const functionContext = tryRead(entry);
     const address = functionContext && tryRead(functionContext.add(onLeave));
-    if (!address) return innermost;
+    if (!address) break;
+    contexts.push(functionContext);
     if (innermost ? innermost.address.equals(address) : wanted.some((other) => other.equals(address))) {
       const caller = { address, returnAddress: entry.add(RETURN_ADDRESS_OFFSET).readPointer(), sp: entrySp };
       innermost ??= caller;
       // Only a recursive function has more than one call that returns to the same address.
       if (isUnwinderAt(sp, innermost.sp, caller)) return caller;
-    } else if (!innermost) {
-      const inPrologue = wanted.map((other) => callInPrologue(functionContext, other)).find((caller) => caller !== undefined);
-      if (inPrologue) return inPrologue;
     }
   }
+  if (innermost) return innermost;
+  // Last, as the code of the hooked functions is next to each other.
+  for (const context of contexts) {
+    for (const address of wanted) {
+      const caller = callInPrologue(context, address);
+      if (caller) return caller;
+    }
+  }
+  return undefined;
 }
 
 function tryRead(address: NativePointer): NativePointer | undefined {
@@ -252,6 +260,15 @@ function isUnwinderAt(from: NativePointer, to: NativePointer, { address, sp }: {
   return false;
 }
 
+// Undefined for data, e.g. what the code of a hook has at its end.
+function tryParse(address: NativePointer): Instruction | undefined {
+  try {
+    return Instruction.parse(address);
+  } catch {
+    return undefined;
+  }
+}
+
 const isCall = ({ mnemonic }: Instruction): boolean => ["call", "bl", "blr"].includes(mnemonic);
 
 // A call among the overwritten instructions returns to the copy of them. It belongs after the same call of the function.
@@ -262,7 +279,8 @@ function callInPrologue(context: NativePointer, address: NativePointer): Caller 
   let calls = 0;
   let at = copy;
   while (at.compare(address) < 0) {
-    const instruction = Instruction.parse(at);
+    const instruction = tryParse(at);
+    if (!instruction) return undefined;
     if (isCall(instruction)) calls++;
     at = instruction.next;
   }

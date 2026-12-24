@@ -116,7 +116,13 @@ Where frooky normally uses compiled C code, it needs a replacement here:
 
 ### What Crashes the App
 
-iOS ends the app without an error message if something creates machine code:
+**An exception that leaves a function with a native hook ends the app,** also if the app would have caught it. Without a jailbreak, Frida can't tell the unwinder of iOS where a hooked function returns to. This was measured with an Objective-C exception, and C++ exceptions use the same unwinder.
+
+- **Don't hook a function that throws, or one that an exception passes on its way.** Hook the function that catches it, or one further up.
+- **Swift hooks work in the same way,** so don't use them on such functions either. The errors of Swift (`throws`) are no exceptions and do no harm.
+- **Objective-C hooks aren't affected** if the method is [swizzled](./under-the-hood/objc.md#swizzling), as nearly all are. They record the [exception](./output.md#exceptions).
+
+iOS also ends the app without an error message if something creates machine code:
 
 - **Your own scripts (`-l`):** `new CModule(...)` ends the app immediately. So do functions that compile C code themselves, such as `ObjC.choose()`, and code you write into memory, as soon as it runs. frooky can't prevent this. `NativeCallback`, `NativeFunction` and `Interceptor.attach()` work, the latter with the same [missing calls](#missing-events) as a hook.
 - **A wrong Gadget setting:** Frida Gadget needs `"code_signing": "required"` in `FridaGadget.config`, see [Frida Gadget With `gum-graft`](#frida-gadget-with-gum-graft). Its default is `"optional"`, and frooky then can't know that it has to avoid creating code.
