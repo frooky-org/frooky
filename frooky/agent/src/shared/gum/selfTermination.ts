@@ -159,7 +159,7 @@ function captureStack(stackTrace: PlatformStackTrace, returnAddress: NativePoint
     .map(formatNativeFrame);
   if (unsafeContext === "before-ready") return { javaStackTrace: [], nativeStackTrace, skipped: unsafeContext };
   const settings = { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true, maxStackFrames: MAX_FRAMES };
-  return { ...stackTrace.build(settings, { unsafeContext, filterCallers: false }), nativeStackTrace };
+  return { ...stackTrace.build(settings, { unsafeContext, isJavaHook: false }), nativeStackTrace };
 }
 
 export function watchSelfTermination(options: SelfTerminationOptions): { detach(): void } {

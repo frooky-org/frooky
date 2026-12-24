@@ -302,6 +302,10 @@ describe("SwiftDecoderResolver", () => {
       ]).toEqual(["frooky", "frooky", "frooky", "0x00ff", "fro...", null, "frooky"]);
     });
 
+    it("base64 doesn't fit a number", () => {
+      expect(decode("Swift.Int", int64(255), { decoder: "base64" })).toBe(255);
+    });
+
     it("shows the hash of all bytes of a String or Data", () => {
       const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
       expect(decode("Swift.String", "abc", { decoder: "sha256", maxLength: 1 })).toBe(hash);

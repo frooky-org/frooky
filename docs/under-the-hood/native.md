@@ -513,9 +513,11 @@ A hooked function returns to a trampoline of Frida instead of its caller. When t
 2. **Otherwise `findCaller()` looks for the address** in the running calls that Frida keeps for this thread. It is the trampoline of a hooked function, or on x86_64 a call in the first instructions of a function, which Frida has moved.
 3. **`describe()` answers with unwind information** of its own (`.eh_frame`), which leads on to the real caller.
 
+This also shows which hooked functions an exception is about to leave. `cppExceptionOnStack()` finds the exception among the values of the unwinder on the stack, and reads its type and `what()`. As a backtrace asks for the same addresses, the call is only recorded once it has ended, in the same way as for [Objective-C](./objc.md#exceptions).
+
 The stack of the app isn't changed, and functions that the exception doesn't leave still return to their hook. Frida has no function to read its running calls, so two hooked functions of frooky show at startup where it keeps what is needed. If a new version of Frida changes this, frooky logs a warning and the app ends as described. Not tested: libraries built with the older C++ runtime of GCC (`libgcc`).
 
-**Source:** [`interceptorWorkarounds.ts`](../../frooky/agent/src/shared/gum/interceptorWorkarounds.ts)
+**Source:** [`interceptorWorkarounds.ts`](../../frooky/agent/src/shared/gum/interceptorWorkarounds.ts), [`cppException.ts`](../../frooky/agent/src/shared/native/cppException.ts), [`unwoundCalls.ts`](../../frooky/agent/src/shared/hook/unwoundCalls.ts)
 
 ## Stack Traces
 

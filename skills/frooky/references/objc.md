@@ -24,9 +24,10 @@ hookCollections:
 
 ## Classes and Methods
 
-- **A method is its selector as in Apple's documentation, in quotes:** `"-setObject:forKey:"` for an instance method, `"+URLWithString:"` for a class method. Without `-` or `+`, frooky hooks both if the class implements both. Use the Objective-C page of Apple's documentation (`?language=objc`), also for an app written in Swift.
+- **A method is its selector as in Apple's documentation, in quotes:** `"-setObject:forKey:"` for an instance method, `"+URLWithString:"` for a class method. Without `-` or `+`, frooky hooks both if the class implements both, and an inherited instance method before a class method. Use the Objective-C page of Apple's documentation (`?language=objc`), also for an app written in Swift.
 - **A `*` in `objcClass` or in the selector matches any characters**, e.g. `NSURLSession*` with `"-dataTask*"`. A selector pattern only matches the methods a class implements itself.
-- **frooky hooks the method of the class itself.** A subclass that implements the method again isn't hooked.
+- **An inherited method is found by its selector too.** frooky then records only the calls on the named class and its subclasses.
+- **A subclass that implements the method again isn't hooked.**
 - **Class clusters need `includeSubclasses: true`.** For `NSData`, `NSString`, `NSArray` or `NSURLSession`, the public class is a facade, and the objects an app uses are private subclasses (e.g. `__NSCFData`) that implement most methods themselves. frooky warns if loaded subclasses implement a hooked method and the setting is missing. Don't use it for a class with many subclasses, e.g. `NSObject`.
 - **A Swift class derived from `NSObject` is an Objective-C class too**, named `<Module>.<Class>`, e.g. `MyApp.Session`, with its `@objc` methods. This also works in a stripped app. Only calls through the Objective-C runtime are recorded, e.g. from `NotificationCenter` or a selector: Swift code calls the Swift implementation directly, unless the method is `@objc dynamic`.
 

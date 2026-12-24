@@ -130,6 +130,15 @@ class TestDescribeTarget:
 
         assert describe_target(device, _options(attach_pid=7), 7, spawned=False) == {"identifier": "com.example.shop", "name": "Shop", "pid": 7, "spawned": False, "version": "2.4"}
 
+    def test_of_an_app_with_frida_gadget_is_what_the_agent_says(self):
+        device = MagicMock()
+        gadget = MagicMock(identifier="re.frida.Gadget", pid=7, parameters={})
+        gadget.name = "Gadget"
+        device.enumerate_applications.return_value = [gadget]
+        app = {"identifier": "com.example.shop", "name": "Shop", "version": "2.4"}
+
+        assert describe_target(device, _options(attach_name="Gadget"), 7, spawned=False, describe_app=lambda: app) == {**app, "pid": 7, "spawned": False}
+
     def test_keeps_what_the_options_say_when_the_device_does_not_list_the_app(self):
         device = MagicMock()
         device.enumerate_applications.side_effect = RuntimeError("not supported")

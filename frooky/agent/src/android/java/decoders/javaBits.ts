@@ -3,7 +3,7 @@ const LOW_63_BITS = int64("0x7fffffffffffffff");
 
 export function javaBits(value: unknown, type: string): UInt64 | undefined {
   if (type === "char" && typeof value === "string" && value.length === 1) return uint64(value.charCodeAt(0));
-  const n = Number(String(value));
+  const n = typeof value === "boolean" ? Number(value) : Number(String(value));
   if (!Number.isInteger(n)) return undefined;
   switch (type) {
     case "byte":

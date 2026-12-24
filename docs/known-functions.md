@@ -82,6 +82,8 @@ Module: `Security`
 
 Some values are shown as addresses: structs that aren't [known](./decoders-native.md#known-structs), and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./hook-files.md#optional-arguments), such as `mode` of `open`, aren't recorded.
 
+The bytes of keys and salts, e.g. `key` of `CCCrypt`, are always shown as hex, as they can look like text.
+
 On iOS, Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders-objc.md).
 
 Structs of the C library are decoded as their fields, e.g. `buf` of `stat` and `uname` after the call, the `struct pollfd` array of `poll` and the list that `getaddrinfo` returns in `res`, see [Known Structs](./decoders-native.md#known-structs).

@@ -23,12 +23,13 @@ export const EMPTY_STACK_TRACE: HookStackTrace = Object.freeze({
 export interface StackTraceRequest {
   ctx?: CpuContext;
   unsafeContext?: UnsafeContext;
-  filterCallers: boolean;
+  // Then the first Java frame is the hooked method itself, and `callerFilter` searches the Java stack.
+  isJavaHook: boolean;
 }
 
 export interface PlatformStackTrace {
   prepare?(): void;
-  // Throws FilterMismatchError if filterCallers is set and callerFilter does not match.
+  // Throws FilterMismatchError if the `callerFilter` of a Java hook does not match.
   build(settings: HookSettings, request: StackTraceRequest): HookStackTrace;
 }
 

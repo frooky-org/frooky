@@ -85,10 +85,10 @@ A lookup that found its class and has no pattern and no `includeSubclasses` stop
 
 ### Resolve the Method
 
-For each class found, `resolveMethods()` finds the methods the class **implements itself**, not the ones it inherits:
+For each class found, `resolveMethods()` finds the methods the class **implements itself**, or for the class that the hook file names, one it inherits:
 
 1. The method is split into its kind and selector (`parseObjcMethodName()`): `- setObject:forKey:` is an instance method, `+ defaultManager` a class method, `init` either.
-2. **A selector** is registered (`sel_registerName()`) and looked up as an instance method on the class and as a class method on its metaclass. A class implements it itself if `class_getInstanceMethod()` returns another method than for its superclass (`implementsOwnSelector()`).
+2. **A selector** is registered (`sel_registerName()`) and looked up as an instance method on the class and as a class method on its metaclass. The class that implements it is the last one, from the class up, for which `class_getInstanceMethod()` returns the same method (`declaringClassOf()`). The hook of an inherited method checks the class of the object on every call (`isReceiverOf()`).
 3. **A selector pattern**, e.g. `set*`, is matched against the class's own methods (`$ownMethods`).
 4. For each method, `resolveMethod()` reads its type encoding (`method.types`) and parses it (`parseObjcMethodEncoding()`) into a return type and the types of the explicit arguments, without `self` and `_cmd`. Without `params`, the parameters are built from these types, with the decoder settings of the declaration. With `params`, there must be one per argument, else the method is skipped with a warning. The declared types are then the ones the values are decoded as. A method returning `void` gets no return value.
 
@@ -343,15 +343,15 @@ A method that returns `void` is recorded on leave too, as only then it's known w
 
 ### Exceptions
 
-Frida runs no `onLeave` for a call that an exception leaves. A swizzle doesn't get control back either: the exception unwinds its JavaScript frames with the others. So `ObjcExceptions` keeps the running calls of all hooked methods with their stack pointer, and finds out itself which of them have ended:
+Frida runs no `onLeave` for a call that an exception leaves. A swizzle doesn't get control back either: the exception unwinds its JavaScript frames with the others. So `UnwoundCalls` keeps the running calls of all hooked methods with their stack pointer, and finds out itself which of them have ended. Native hooks use it too:
 
-1. **On `@throw`, before the stack is unwound,** it reads the exception and marks the running calls of this thread. It is told by a hook of `objc_exception_throw()`. Without a jailbreak, an iPhone has no such hook, so there it uses [`objc_setExceptionPreprocessor()`](https://github.com/apple-oss-distributions/objc4/blob/main/runtime/objc-exception.h), and runs the preprocessor of Foundation after its own.
+1. **On `@throw`, before the stack is unwound,** it reads the exception and the `out` parameters, and marks the running calls of this thread. It is told by a hook of `__cxa_throw()`, which C++ and `@throw` call. Without a jailbreak, an iPhone has no such hook, so there it uses [`objc_setExceptionPreprocessor()`](https://github.com/apple-oss-distributions/objc4/blob/main/runtime/objc-exception.h), and runs the preprocessor of Foundation after its own. C++ has nothing like it.
 2. **A marked call has ended once its thread is above it on the stack,** as the stack grows down. frooky compares the stack pointers when the thread calls the next hooked method, and every 10 ms for up to a second from the JavaScript thread.
 3. **A call that returns loses its mark.** Its method caught the exception, so it is recorded as usual.
 
 A method with the `@catch` needs one more step with the Interceptor. To unwind a stack, Frida gives the frames their return addresses back, so such a method returns past the Interceptor, without `onLeave`. A hook of `__cxa_begin_catch()` shows that the exception stops below this call, and `__cxa_rethrow()` that it goes on, e.g. after a `@finally`. The call is then recorded once it has ended, without `exception` and without a return value.
 
-**Source:** [`objcExceptions.ts`](../../frooky/agent/src/ios/objc/hook/objcExceptions.ts)
+**Source:** [`unwoundCalls.ts`](../../frooky/agent/src/shared/hook/unwoundCalls.ts), [`iosExceptions.ts`](../../frooky/agent/src/ios/iosExceptions.ts)
 
 ## Stack Traces
 

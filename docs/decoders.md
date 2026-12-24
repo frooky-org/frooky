@@ -376,14 +376,14 @@ These decoders can be selected with `decoder`, on a parameter, a return value (s
 
 ### `string`: Decode Bytes as Text
 
-Decodes bytes as UTF-8, or as ASCII with `.` for non-printable bytes if they aren't valid UTF-8.
+Decodes bytes as UTF-8, or as ASCII with `.` for non-printable bytes if they aren't valid UTF-8. A number or a boolean is shown as text, e.g. `"255"` or `"true"`.
 
-| Hook        | Decodes                                                                                                                                                                                                                                                      |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Java        | A `byte[]`. Any other object by its `toString()`                                                                                                                                                                                                             |
-| Native      | The bytes that a pointer points to, up to the NUL terminator. With a `length` in a `slice`, NUL bytes don't end the text. `char *`, and `unsigned char *` without a `length`, are decoded this way by default. On Android also a `jstring` or a `jbyteArray` |
-| Objective-C | An `NSData`. An `NSURL` by its absolute string, an `NSDate` by its time, and any other object by its `-description`                                                                                                                                          |
-| Swift       | A `Foundation.Data`, a `[UInt8]`, a `String`, a `Character` or a number. A type that is a class in Objective-C too, e.g. `URL`, by its text, and an instance of a class by its `description`                                                                 |
+| Hook        | Decodes                                                                                                                                                                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Java        | A `byte[]` or a number. Any other object by its `toString()`                                                                                                                                                                                                                           |
+| Native      | The bytes that a pointer points to, up to the NUL terminator. With a `length` in a `slice`, NUL bytes don't end the text. `char *`, and `unsigned char *` without a `length`, are decoded this way by default. On Android also a `jstring` or a `jbyteArray`. A number passed by value |
+| Objective-C | An `NSData`. An `NSURL` by its absolute string, an `NSDate` by its time, and any other object by its `-description`                                                                                                                                                                    |
+| Swift       | A `Foundation.Data`, a `[UInt8]`, a `String`, a `Character` or a number. A type that is a class in Objective-C too, e.g. `URL`, by its text, and an instance of a class by its `description`                                                                                           |
 
 ```yaml
 module: libreceiveFundamentalReference.so
@@ -398,7 +398,7 @@ This decodes `buf` as `"Hello frooky"`.
 
 ### `base64`: Decode Base64 Text
 
-Decodes standard and URL-safe base64, with or without padding. Whitespace is ignored. The result is shown as text if it is printable UTF-8, otherwise as hex. A value that isn't base64 is decoded as without a `decoder`, with a warning.
+Decodes standard and URL-safe base64, with or without padding. Whitespace is ignored. The result is shown as text if it is printable UTF-8, otherwise as hex. A value that isn't base64, e.g. a number, is decoded as without a `decoder`, with a warning.
 
 | Hook        | Decodes                                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -419,7 +419,7 @@ This decodes `"SGVsbG8gZnJvb2t5"` as `"Hello frooky"`, and the base64 of binary 
 
 ### `hex`: Decode Bytes and Numbers as Hex
 
-Decodes bytes as one hex string, e.g. `"0x48656c6c6f"`, and a number by the bits of its type: `-1` is `"0xffffffff"` as an `int` and `"0xff"` as a `byte`. A `float` or `double` is shown as its IEEE 754 bits, e.g. `1.5` as a `float` is `"0x3fc00000"`.
+Decodes bytes as one hex string, e.g. `"0x48656c6c6f"`, and a number by the bits of its type: `-1` is `"0xffffffff"` as an `int` and `"0xff"` as a `byte`. A `float` or `double` is shown as its IEEE 754 bits, e.g. `1.5` as a `float` is `"0x3fc00000"`. `true` is `"0x1"`.
 
 | Hook        | Decodes                                                                                                                                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

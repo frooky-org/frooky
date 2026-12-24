@@ -128,23 +128,24 @@ An argument or return value decoded with [`decoder: hashCode`](./decoders.md#has
 
 ### Exceptions
 
-A call that an exception leaves has an `exception` instead of a `returnValue`. The app gets the exception as without the hook. A method that catches one itself returns as usual, so its event has no `exception`.
+A call that an exception leaves has an `exception` instead of a `returnValue`. The app gets the exception as without the hook. A method that catches one itself returns as usual, so its event has no `exception`. `argsOut` has the `out` parameters as they were when the exception was thrown.
 
 ```json
 { "objcClass": "MastgObjcErrors", "method": "requireToken:", "exception": "MastgTokenError: no token" }
 ```
 
-| Hook        | `exception`                                                                             | `out` parameters | Example                                                                               |
-| ----------- | --------------------------------------------------------------------------------------- | :--------------: | ------------------------------------------------------------------------------------- |
-| Java        | The class and the message, e.g. `java.lang.ClassNotFoundException: com.example.Missing` |        ❌        | [Java](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml)    |
-| Objective-C | The name and the reason, e.g. `NSInvalidArgumentException: 'not-a-port' is no port`     |        ❌        | [Objective-C](./examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml) |
-| Swift       | The thrown error, described as an `NSError`, or its address if it can't be bridged      |        ✅        | [Swift](./examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml)      |
-| Native      | None, see below                                                                         |        -         | -                                                                                     |
+| Hook        | `exception`                                                                                                                 | Example                                                                                |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Java        | The class and the message, e.g. `java.lang.ClassNotFoundException: com.example.Missing`                                     | [Java](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml)     |
+| Objective-C | The name and the reason, e.g. `NSInvalidArgumentException: 'not-a-port' is no port`                                         | [Objective-C](./examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml)  |
+| Swift       | The thrown error, described as an `NSError`, or its address if it can't be bridged                                          | [Swift](./examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml)       |
+| Native      | The type, and for a `std::exception` what it says, e.g. `std::invalid_argument: no port`. An Objective-C exception as above | [Native](./examples/android/native/02_parameters_and_return_values/04_exceptions.yaml) |
 
-- **A C++ exception passes hooked native functions** as it would without the hooks. If it leaves a function whose hook has `returns` or `out` parameters, the call isn't recorded. See [`04_exceptions.yaml`](./examples/android/native/02_parameters_and_return_values/04_exceptions.yaml).
-- **An event of an Objective-C hook can come some milliseconds later**, also its `timestamp`: frooky isn't told when an exception has left a method, so it looks where the thread is.
-- **A method that catches an exception itself can lack its `returnValue`** in the iOS Simulator and on a jailbroken iPhone, as Frida doesn't see it return.
-- **If nothing catches an Objective-C exception, it ends the app**, and the last events can be lost.
+- **A native hook needs `returns` or an `out` parameter** to record an exception. With neither, the call is recorded when the function is entered.
+- **The event of a native or Objective-C hook can come some milliseconds later**, also its `timestamp`: frooky isn't told when an exception has left a function, so it looks where the thread is.
+- **A function that catches an exception itself can lack its `returnValue`** in the iOS Simulator and on a jailbroken iPhone, as Frida doesn't see it return.
+- **On an iPhone without a jailbreak**, only Objective-C exceptions are recorded, not those of C++.
+- **If nothing catches the exception, it ends the app**, and the last events of native and Objective-C hooks can be lost.
 
 ### Numbers and Null
 
@@ -244,11 +245,12 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values alway
 
 ## Objective-C Events (iOS)
 
-| Field        | Description                                     |
-| ------------ | ----------------------------------------------- |
-| `objcClass`  | The class that implements the hooked method     |
-| `method`     | The selector, e.g. `setObject:forKey:`          |
-| `methodType` | `instance` (`-` method) or `class` (`+` method) |
+| Field            | Description                                                                                                             |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `objcClass`      | The class that implements the hooked method, or the named class if it inherits it                                       |
+| `declaringClass` | The superclass that implements the method. Only for an [inherited method](./objc-hook-declaration.md#inherited-methods) |
+| `method`         | The selector, e.g. `setObject:forKey:`                                                                                  |
+| `methodType`     | `instance` (`-` method) or `class` (`+` method)                                                                         |
 
 ```json
 {
@@ -270,13 +272,14 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values alway
 
 ## Swift Events (iOS, Preview)
 
-| Field        | Description                                                                                                                                               |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `swiftType`  | The full name of the type, e.g. `CryptoKit.Insecure.MD5`, with the type arguments of the call, e.g. `CryptoKit.HMAC<CryptoKit.SHA256>`                    |
-| `swiftKind`  | `class`, `struct` or `enum`                                                                                                                               |
-| `method`     | The method with its argument labels, e.g. `authenticate(user:password:)` or `init()`                                                                      |
-| `methodType` | `instance`, or `static` for `static` and `class` methods                                                                                                  |
-| `symbol`     | The mangled symbol without its leading `_`, which can [declare a hook](./swift-hook-declaration.md#mangled-symbols). Only if the binary's symbols name it |
+| Field            | Description                                                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `swiftType`      | The full name of the type, e.g. `CryptoKit.Insecure.MD5`, with the type arguments of the call, e.g. `CryptoKit.HMAC<CryptoKit.SHA256>`                    |
+| `declaringClass` | The superclass that implements the method. Only for an [inherited method](./swift-hook-declaration.md#inherited-methods)                                  |
+| `swiftKind`      | `class`, `struct` or `enum`                                                                                                                               |
+| `method`         | The method with its argument labels, e.g. `authenticate(user:password:)` or `init()`                                                                      |
+| `methodType`     | `instance`, or `static` for `static` and `class` methods                                                                                                  |
+| `symbol`         | The mangled symbol without its leading `_`, which can [declare a hook](./swift-hook-declaration.md#mangled-symbols). Only if the binary's symbols name it |
 
 Arguments without a name in `params` are named by their label, and generic parameters have the concrete type of the call.
 
@@ -309,7 +312,7 @@ These records make the output readable without the hook files and the terminal, 
 | `frida`     | The versions of Frida: `host`, `device` and the one the `agent` was built with                                                                                 |
 | `runtime`   | `qjs` or `v8`, see [JavaScript Runtime](./cli.md#javascript-runtime-quickjs-or-v8)                                                                             |
 | `device`    | `name`, `platform` (`Android` or `iOS`), and what the device reports: `os` (its version) and `arch`                                                            |
-| `target`    | `pid`, `spawned`, and what is known of the app: `identifier`, `name`, `version` and `build`                                                                    |
+| `target`    | `pid`, `spawned`, and what is known of the app: `identifier`, `name`, `version` and `build`, also with Frida Gadget                                            |
 | `hookFiles` | Each hook file: the `id` that [`hookFiles`](#hookfiles) of an event refers to, the `path` as given, the `sha256` of the file, and its `metadata` if it has any |
 
 ```json

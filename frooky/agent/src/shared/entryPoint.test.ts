@@ -9,6 +9,7 @@ function makeSpec(overrides: Partial<PlatformSpec> = {}): PlatformSpec {
   return {
     platform: "ios",
     assertAvailable: () => {},
+    describeApp: () => ({ identifier: "org.example.app" }),
     hookKinds: () => [],
     stackTrace: fakeStackTrace,
     readiness: () => ImmediateReadiness,

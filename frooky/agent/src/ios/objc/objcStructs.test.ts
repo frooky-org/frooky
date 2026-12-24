@@ -182,7 +182,7 @@ describe("structs by value in Objective-C methods", () => {
         const { event, got, result } = await call(test, index, mechanism);
 
         expect((event.argsIn ?? []).map((arg) => arg.value)).toEqual(test.decoded);
-        expect(event.returnValue?.value).toEqual(test.decodedReturn);
+        expect(event.returnValue?.value).toEqual(test.decodedReturn ?? null);
         // The method and its caller get what they would without the hook.
         expect(JSON.stringify(got)).toBe(JSON.stringify(test.values));
         expect(JSON.stringify(result)).toBe(JSON.stringify(test.returned));

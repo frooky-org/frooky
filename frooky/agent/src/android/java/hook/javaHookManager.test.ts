@@ -1173,6 +1173,27 @@ describe("JavaHookManager", () => {
       }
       expect(errors).toBe(0);
     });
+
+    it("records the `out` parameters of the call", async () => {
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const params = normalizeInputParams([["[B", "output", { direction: "out" }]], DEFAULT_DECODER_SETTINGS);
+      const declaration = { ...javaHook("java.util.zip.Inflater", "inflate"), params };
+      const [hooks] = (await resultsOf(await manager.resolveHooks([declaration]))) as JavaHook[][];
+      const inflater = Java.use("java.util.zip.Inflater").$new();
+      inflater.setInput(Java.array("byte", [0x66, 0x6f, 0x6f]));
+
+      try {
+        manager.registerHooks(hooks);
+        expect(() => inflater.inflate(Java.array("byte", [0x68, 0x69]))).toThrow("DataFormatException");
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+
+      const [event] = (agent.addEventToLog as unknown as Mock).mock.calls.map(([recorded]) => recorded as JavaHookEvent);
+      expect(event.exception).toContain("java.util.zip.DataFormatException");
+      expect(event.argsOut).toEqual([{ type: "[B", name: "output", value: "hi" }]);
+    });
   });
 
   describe("calls made by hook code", () => {
@@ -1300,7 +1321,6 @@ describe("JavaHookManager", () => {
       expect([...stacks.values()]).not.toContain(undefined);
       const events = recorded.filter(({ method }) => method === "getStackTraceString");
       expect(events).toHaveLength(1);
-      expect(events[0].stackTrace!.javaStackTrace[0]).toMatch(/^android\.util\.Log\.getStackTraceString \(/);
     });
 
     // a new class loader's ClassFactory converts values with types that haven't been used yet

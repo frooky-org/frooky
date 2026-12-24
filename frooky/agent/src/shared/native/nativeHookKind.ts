@@ -15,6 +15,7 @@ export function nativeHookKind(
   stackTrace: PlatformStackTrace,
   platform: TargetPlatform,
   registry: NativeRegistry = EMPTY_NATIVE_REGISTRY,
+  watchExceptions?: () => void,
 ): HookKindDefinition {
   const isAndroid = platform === "android";
   return defineHookKind({
@@ -38,7 +39,7 @@ export function nativeHookKind(
       return skipHooksWithUnknownTypes(declarations, module, new CTypes(registry, types.definitions));
     },
     finalizeHook: (hook) => finalizeNativeHook(hook, platform),
-    createManager: (frookyAgent) => new NativeHookManager(stackTrace, frookyAgent, registry),
+    createManager: (frookyAgent) => new NativeHookManager(stackTrace, frookyAgent, registry, watchExceptions),
     describeTarget: (hook) => describeNativeTarget(hook.module, hook),
     lookupKey: (hook) => hook.module,
     describeLookup: (hook) => `Module ${describeLookupName(hook.module)}`,

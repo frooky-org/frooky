@@ -282,12 +282,3 @@ export function utf8EncodeLimited(text: string, limit: number): [bytes: Uint8Arr
   }
   return [new Uint8Array(out), truncated];
 }
-
-// oxlint-disable-next-line no-control-regex
-const NON_ASCII = /[^\x00-\x7f]/;
-
-export function truncateUtf8String(text: string, maxLength: number): string {
-  if (text.length <= maxLength && !NON_ASCII.test(text)) return text;
-  const [bytes, truncated] = utf8EncodeLimited(text, maxLength);
-  return truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : text;
-}

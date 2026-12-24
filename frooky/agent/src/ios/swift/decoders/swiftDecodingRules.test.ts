@@ -149,14 +149,15 @@ describe("ruleFor()", () => {
       ]);
     });
 
-    it("decodes a String kept in its two words and one on the heap, up to maxLength bytes, and a Character", () => {
+    it("decodes a String kept in its two words and one on the heap, up to maxLength characters, and a Character", () => {
       expect([
         decode("Swift.String", "frooky"),
         decode("Swift.String", "Welcome OWASP MASCon"),
         decode("Swift.String", "Welcome OWASP MASCon", { maxLength: 7 }),
         decode("Swift.Character", { _str: "A" }),
+        decode("Swift.String", "üüü", { maxLength: 2 }),
         decode("Swift.Character", { _str: "ü" }, { maxLength: 1 }),
-      ]).toEqual(["frooky", "Welcome OWASP MASCon", "Welcome...", "A", "..."]);
+      ]).toEqual(["frooky", "Welcome OWASP MASCon", "Welcome...", "A", "üü...", "ü"]);
     });
 
     it("decodes an Optional as its value and nil as null, also an Optional of an Optional", () => {

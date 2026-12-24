@@ -590,7 +590,7 @@ A recorded call goes through the same steps for every hook kind. Only the hooks 
 4. **On leave:** the return value is decoded first, as an `out` argument with `slice: { length: $ret }` needs it, and checked against the `returnFilter`, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`. A native or synchronous non-throwing Swift hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
 5. **Event:** `addEventToLog()` creates the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values, the stack trace and the time, pushes it to the event cache, or to the [call group](#several-hooks-on-one-method-or-function) of a function with several hooks, and counts it and its decoding time on the hook for the [hook statistics](../cli.md#hook-statistics).
 
-A failing decoder drops the call with an error log, but never the app's call: the original function or method still runs and returns its value. What a Java, Objective-C or Swift method throws is recorded in the event's `exception` field. For Objective-C, frooky has to find out itself that a call was left, see [Exceptions](./objc.md#exceptions).
+A failing decoder drops the call with an error log, but never the app's call: the original function or method still runs and returns its value. What a function or method throws is recorded in the event's `exception` field. For native functions and Objective-C, frooky has to find out itself that a call was left, see [Exceptions](./objc.md#exceptions).
 
 **Sources:**
 

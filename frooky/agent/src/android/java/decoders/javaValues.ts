@@ -135,7 +135,7 @@ export function numberEntry(type: string, read = (value: any): any => value): Ty
     decoder: "number",
     number: type === "long" ? (value) => exactInteger(read(value)) : isFloat ? (value) => finiteOrText(read(value)) : read,
     text: (value) => String(read(value)),
-    ...(type !== "boolean" && { bits: (value) => bitsOf(read(value), type)! }),
+    bits: (value) => bitsOf(read(value), type)!,
   };
 }
 

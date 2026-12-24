@@ -9,9 +9,13 @@ import type { PlatformStackTrace } from "./platformStackTrace";
 import type { UserScriptBridge } from "./userScript";
 import { runUserScript } from "./userScript";
 
+// As Frida describes an app that it lists.
+export type AppInfo = { identifier: string; name?: string; version?: string; build?: string };
+
 export type PlatformSpec = {
   platform: TargetPlatform;
   assertAvailable: () => void;
+  describeApp: () => AppInfo;
   hookKinds: () => HookKindDefinition[];
   stackTrace: PlatformStackTrace;
   readiness: () => Readiness;
@@ -59,6 +63,9 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
         });
       }
       frookyAgent.reportCrashes((crash) => send({ frooky: "crash", ...crash }));
+    },
+    describeApp() {
+      return spec.describeApp();
     },
     loadFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
       return initializedFrookyAgent()

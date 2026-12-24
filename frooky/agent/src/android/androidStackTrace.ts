@@ -11,6 +11,7 @@ import { captureThrowable, stackMethods, stackTraceText } from "./java/jni";
 // The stack as `Throwable.printStackTrace()` writes it, one `<class>.<method>(<file>:<line>)` per frame, innermost first.
 // Reading it as one text takes one call into Java, its elements take several calls for each frame.
 type JavaStack = { throwable: NativePointer; frames: string[] };
+type FrameRange = { first: number; count: number };
 
 const FRAME_SEPARATOR = "\n\tat ";
 const FRAME_WITH_LINE = /^([^(]+)\((?:Unknown Source|(.*)):(\d+)\)$/s;
@@ -70,7 +71,7 @@ export function areStacksRead(upTo: number): boolean {
 
 // Reads the frames only when the event is sent, as their text takes much longer than capturing the stack. Meanwhile the
 // Java code that writes it runs without the JavaScript lock, and the app's thread doesn't wait for it.
-function readLater(throwable: NativePointer, limit: number, rest: Omit<HookStackTrace, "javaStackTrace">): HookStackTrace {
+function readLater(throwable: NativePointer, range: FrameRange, rest: Omit<HookStackTrace, "javaStackTrace">): HookStackTrace {
   const stackNumber = ++lastStackNumber;
   unreadStacks.add(stackNumber);
   const discard = () => {
@@ -83,7 +84,7 @@ function readLater(throwable: NativePointer, limit: number, rest: Omit<HookStack
         // A hook on a method that reads the stack would otherwise create another event for every event it sends.
         const tid = enterHookCode();
         try {
-          frames = withJavaVm(() => formatJavaFrames(readJavaStack(throwable), limit)) ?? [];
+          frames = withJavaVm(() => formatJavaFrames(readJavaStack(throwable), range)) ?? [];
         } finally {
           if (tid !== undefined) leaveHookCode(tid);
         }
@@ -99,16 +100,16 @@ function readLater(throwable: NativePointer, limit: number, rest: Omit<HookStack
   return stackTrace;
 }
 
-export function formatJavaFrames({ throwable, frames }: JavaStack, limit: number): string[] {
+export function formatJavaFrames({ throwable, frames }: JavaStack, { first, count }: FrameRange): string[] {
   let elements: Java.Wrapper[] | undefined;
-  return frames.slice(0, limit).map((frame, i) => {
+  return frames.slice(first, first + count).map((frame, i) => {
     const [, method, fileName = "", line] = FRAME_WITH_LINE.exec(frame) ?? [];
     if (line !== undefined) return `${method} (${fileName}:${line})`;
     let formatted = elementFrameCache.get(frame);
     if (formatted === undefined) {
       Java.vm.perform(() => {
         elements ??= Java.cast(throwable, Java.use("java.lang.Throwable")).getStackTrace() as Java.Wrapper[];
-        formatted = formatStackTraceElement(elements[i]);
+        formatted = formatStackTraceElement(elements[first + i]);
       });
       if (elementFrameCache.size >= MAX_CACHED_FRAMES) elementFrameCache.clear();
       elementFrameCache.set(frame, formatted!);
@@ -150,7 +151,7 @@ export const AndroidStackTrace: PlatformStackTrace = {
   build(settings: HookSettings, request: StackTraceRequest): HookStackTrace {
     const { maxStackFrames: limit, nativeStackTrace, javaStackTrace, callerFilter } = settings;
     const { ctx, unsafeContext } = request;
-    const filterCallers = request.filterCallers && callerFilter !== null;
+    const filterCallers = request.isJavaHook && callerFilter !== null;
     const wantsNativeFrames = nativeStackTrace && ctx !== undefined && limit > 0;
     const wantsJavaFrames = javaStackTrace && limit > 0;
 
@@ -173,14 +174,16 @@ export const AndroidStackTrace: PlatformStackTrace = {
     const throwable = canWalkJava && (wantsJavaFrames || filterCallers) ? captureJavaStack() : undefined;
     const skipped = wantsJavaFrames && javaBlocked ? { skipped: unsafeContext } : undefined;
     const nativeFrames = () => (wantsNativeFrames && ctx ? nativeStackFrames(ctx, limit, linkerBusy) : []);
+    // Without the hooked method, as in the native stack of every other hook.
+    const callers: FrameRange = { first: request.isJavaHook ? 1 : 0, count: limit };
     let isReadLater = false;
     try {
       if (filterCallers && !(throwable && passesCallerFilter(throwable, callerFilter))) throw FilterMismatchError.INSTANCE;
       const rest = { nativeStackTrace: nativeFrames(), ...skipped };
       if (!throwable || !wantsJavaFrames) return { javaStackTrace: [], ...rest };
       isReadLater = unreadStacks.size < MAX_UNREAD_STACKS;
-      if (isReadLater) return readLater(throwable, limit, rest);
-      return { javaStackTrace: withJavaVm(() => formatJavaFrames(readJavaStack(throwable), limit)) ?? [], ...rest };
+      if (isReadLater) return readLater(throwable, callers, rest);
+      return { javaStackTrace: withJavaVm(() => formatJavaFrames(readJavaStack(throwable), callers)) ?? [], ...rest };
     } finally {
       if (throwable && !isReadLater) release(throwable);
     }

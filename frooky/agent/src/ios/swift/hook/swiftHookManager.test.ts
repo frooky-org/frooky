@@ -1,3 +1,4 @@
+import ObjC from "frida-objc-bridge";
 import Swift from "frida-swift-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
@@ -15,7 +16,7 @@ import type { ArgFilter, CallerFilter } from "../../../shared/frookySettings";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { addressHashCode, sleepMilliseconds } from "../../../shared/utils";
-import type { SwiftHookEvent } from "./swiftHookEvent";
+import { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import { attachToPlainFunction } from "../swiftBridgeWorkarounds";
 import { IosStackTrace } from "../../iosStackTrace";
@@ -542,6 +543,27 @@ describe("SwiftHookManager", () => {
       ]);
       expect(events[0].methodType).toBe("instance");
       expect(typeof events[0].hashCode).toBe("string");
+    });
+
+    it("records an inherited method only for instances of the named class", async () => {
+      const [parent, child] = ["MastgObjcTest", "MastgObjcChild"].map((name) => ObjC.classes[name].alloc().init());
+      const events = await eventsOf(swiftHook("class", `${TARGET_APP}.MastgObjcChild`, "receiveInt"), () => {
+        parent.receiveInt_(1);
+        child.receiveInt_(2);
+      });
+
+      const { swiftType, declaringClass, argsIn, hashCode } = events[0];
+      expect([swiftType, declaringClass, argsIn![0].value, hashCode]).toEqual([
+        `${TARGET_APP}.MastgObjcChild`,
+        `${TARGET_APP}.MastgObjcTest`,
+        2,
+        addressHashCode(child.handle),
+      ]);
+    });
+
+    it("names the types of the parameters in the record of a hook", async () => {
+      const { hooks } = await resolve(swiftHook("class", SERVICE, "format"));
+      expect(new Set(hooks!.map((hook) => String(SwiftHookEvent.targetOf(hook).params)))).toEqual(new Set(["Swift.Int", "Swift.String"]));
     });
 
     it("gives a class instance decoded with `decoder: hashCode` the hash of its address, as the events about it have", async () => {
@@ -1480,7 +1502,7 @@ describe("SwiftHookManager", () => {
           ["timeoutInterval", 30],
         ]);
         expect(String(request?.returnValue?.value)).toMatch(/api_key=s3cr3t/);
-        expect(valuesOf(header ? [header] : [])).toEqual([[["Bearer frooky-token", "Authorization"], undefined]]);
+        expect(valuesOf(header ? [header] : [])).toEqual([[["Bearer frooky-token", "Authorization"], null]]);
       },
       RECORD_TEST_TIMEOUT_MS,
     );

@@ -50,7 +50,9 @@ class TestValuePassingNative:
         run_frooky(hook_file, TARGET_APP)
 
         assert [event["argsIn"][0]["value"] for event in find_matched_events({"symbol": "parse_port"})] == ["8080", "not-a-port"]
-        assert [event["returnValue"]["value"] for event in find_matched_events({"symbol": "read_config"})] == [8080]
+        returned, thrown = find_matched_events({"symbol": "read_config"})
+        assert returned["returnValue"]["value"] == 8080
+        assert (thrown["exception"], "returnValue" in thrown) == ("std::invalid_argument: no port: not-a-port", False)
         assert [event["returnValue"]["value"] for event in find_matched_events({"symbol": "port_or_default"})] == [8080, 443]
         assert [event["argsIn"][0]["value"] for event in find_matched_events({"symbol": "count_down"})] == [3, 2, 1, 0]
         assert [event["returnValue"]["value"] for event in find_matched_events({"symbol": "Java_org_owasp_mastestapp_MastgTest_catchErrorsJNI"})] == [8524]

@@ -114,6 +114,7 @@ describe("the named decoders on Java values", () => {
     expect(valueOf("byte", -1, { decoder: "hex" })).toBe("0xff");
     expect(valueOf("long", int64("-2"), { decoder: "hex" })).toBe("0xfffffffffffffffe");
     expect(valueOf("float", 1.5, { decoder: "hex" })).toBe("0x3fc00000");
+    expect(valueOf("boolean", true, { decoder: "hex" })).toBe("0x1");
     expect(valueOf("java.math.BigInteger", Java.use("java.math.BigInteger").$new("65535"), { decoder: "hex" })).toBe("0xffff");
     expect(valueOf("[I", Java.array("int", [1, -1]), { decoder: "hex" })).toEqual(["0x1", "0xffffffff"]);
     expect(valueOf("[C", Java.array("char", ["a"]), { decoder: "hex" })).toEqual(["0x61"]);
@@ -127,6 +128,11 @@ describe("the named decoders on Java values", () => {
     expect(valueOf("[C", Java.array("char", "AP8=".split("")), { decoder: "base64" })).toBe("0x00ff");
     expect(valueOf("java.lang.StringBuilder", Java.use("java.lang.StringBuilder").$new("aGVsbG8="), { decoder: "base64" })).toBe("hello");
     expect(valueOf("java.lang.String", "aGVsbG8=", { decoder: "base64", maxLength: 2 })).toBe("he...");
+  });
+
+  it("base64: doesn't fit a number", () => {
+    expect(valueOf("int", 255, { decoder: "base64" })).toBe(255);
+    expect(warnings()[0]).toContain("base64");
   });
 
   it("sha256: shows the hash of all bytes", () => {
@@ -222,10 +228,10 @@ describe("a decoder that doesn't fit a Java value", () => {
   const warnings = recordedWarnings();
 
   it("is left out with one warning, which names the value", () => {
-    expect(valueOf("boolean", true, { decoder: "hex", name: "enabled" })).toBe(true);
+    expect(valueOf("boolean", true, { decoder: "base64", name: "enabled" })).toBe(true);
     expect(valueOf("java.net.URI", uri(), { decoder: { fields: ["hostname"] }, name: "home" })).toBe("https://example.org/path");
-    const [hex, fields] = warnings();
-    expect(hex).toBe("Decoder 'hex' doesn't fit boolean 'enabled'");
+    const [base64, fields] = warnings();
+    expect(base64).toBe("Decoder 'base64' doesn't fit boolean 'enabled'");
     expect(fields).toMatch(/^Decoder 'fields' doesn't fit java\.net\.URI 'home': Error: it has no field 'hostname', only authority, /);
   });
 

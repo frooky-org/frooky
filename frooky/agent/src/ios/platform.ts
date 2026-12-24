@@ -3,6 +3,7 @@ import type { PlatformSpec } from "../shared/entryPoint";
 import { ImmediateReadiness } from "../shared/platform";
 import type { UserScriptBridge } from "../shared/userScript";
 import { unrecordableHooks } from "./appImports";
+import { describeApp } from "./appBundle";
 import { iosHookKinds } from "./iosHookKinds";
 import { IosStackTrace } from "./iosStackTrace";
 
@@ -14,6 +15,7 @@ export const iosPlatform: PlatformSpec = {
   assertAvailable() {
     if (!ObjC.available) throw new Error(IOS_NOT_AVAILABLE);
   },
+  describeApp,
   hookKinds: iosHookKinds,
   stackTrace: IosStackTrace,
   readiness: () => ImmediateReadiness,

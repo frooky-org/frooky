@@ -22,6 +22,7 @@ const addressText = (value: NativePointer): string => value.toString();
 const numberRule = (type: FridaFundamentalType): TypeEntry<NativePointer> => ({
   decoder: "number",
   number: (value) => numberInRegister(value, type),
+  text: (value) => String(numberInRegister(value, type)),
   bits: (value) => bitsInRegister(value, type),
 });
 

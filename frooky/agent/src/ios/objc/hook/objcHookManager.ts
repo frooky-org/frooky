@@ -12,10 +12,13 @@ import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable, Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { RunningCall } from "../../../shared/hook/unwoundCalls";
+import { unwoundCalls } from "../../../shared/hook/unwoundCalls";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { HookManager } from "../../../shared/hook/hookManager";
 import { parseObjcMethodName } from "../../../shared/inputParsing/inputObjcHookCollection";
@@ -27,6 +30,8 @@ import { addressHashCode, errorMessage, fromSource, plural } from "../../../shar
 import type { NamePattern } from "../../../shared/namePattern";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
+import { unwatchExceptions, watchExceptions } from "../../iosExceptions";
+import { infoOfClass, nameOfClass } from "../decoders/objcClassInfo";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
 import { ObjcUnsupportedDecoder } from "../decoders/objcUnsupportedDecoder";
@@ -38,8 +43,6 @@ import { argCountOf, planArgPlaces, readReturnedStruct, readsRegisters, readStru
 import type { StructLayout } from "../objcBridgeWorkarounds";
 import { loadedObjcClassNames, parseObjcMethodEncoding } from "../objcBridgeWorkarounds";
 import { argSlotType, ObjcTypes } from "../objcTypes";
-import { objcExceptions } from "./objcExceptions";
-import type { RunningCall } from "./objcExceptions";
 import type { ObjcHook } from "./objcHook";
 import { describeObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -115,6 +118,8 @@ type ObjcHookCall = {
   // Saved for `out` params because InvocationArguments is only valid during onEnter.
   args: NativePointer[];
   argsIn: DecodedValue[];
+  // Only of a call that an exception can leave.
+  argsOut?: DecodedValue[];
   outArgDecoders: ParamDecoder<NativePointer>[];
   // The address at which the caller wants a large struct.
   returnedStruct?: NativePointer;
@@ -155,13 +160,28 @@ export function loadedClassesMatching(
   return classes;
 }
 
-function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean {
-  const api = ObjC.api;
-  const method: NativePointer = api.class_getInstanceMethod(cls, sel);
-  if (method.isNull()) return false;
-  const superCls: NativePointer = api.class_getSuperclass(cls);
-  if (superCls.isNull()) return true;
-  return !method.equals(api.class_getInstanceMethod(superCls, sel));
+// The class that has the method itself: `objcClass` or a superclass of it, or the metaclass for a class method.
+function declaringClassOf(objcClass: ObjC.Object, methodName: string): { handle: NativePointer; isOwn: boolean } | undefined {
+  const { class_getInstanceMethod, class_getSuperclass, object_getClass, sel_registerName } = ObjC.api;
+  const selector: NativePointer = sel_registerName(Memory.allocUtf8String(methodName.slice(2)));
+  const cls: NativePointer = methodName[0] === "+" ? object_getClass(objcClass.handle) : objcClass.handle;
+  const method: NativePointer = class_getInstanceMethod(cls, selector);
+  if (method.isNull()) return undefined;
+  let handle = cls;
+  for (;;) {
+    const superclass: NativePointer = class_getSuperclass(handle);
+    if (superclass.isNull() || !method.equals(class_getInstanceMethod(superclass, selector))) return { handle, isOwn: handle.equals(cls) };
+    handle = superclass;
+  }
+}
+
+// An inherited method also runs for the other subclasses of the class that implements it.
+function isReceiverOf(hook: ObjcHook, self: NativePointer): boolean {
+  if (hook.declaringClass === undefined) return true;
+  const ownClass: NativePointer = hook.methodType === "class" ? self : ObjC.api.object_getClass(self);
+  if (infoOfClass(ownClass).ancestors.includes(hook.objcClass)) return true;
+  countFilteredCall(hook);
+  return false;
 }
 
 const UNSWIZZLABLE =
@@ -326,10 +346,11 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         return (!kind || name[0] === kind) && pattern.test(ownSelector);
       });
     } else {
-      const sel = ObjC.api.sel_registerName(Memory.allocUtf8String(selector));
-      methodNames = [];
-      if ((!kind || kind === "-") && implementsOwnSelector(objcClass.handle, sel)) methodNames.push(`- ${selector}`);
-      if ((!kind || kind === "+") && implementsOwnSelector(ObjC.api.object_getClass(objcClass.handle), sel)) methodNames.push(`+ ${selector}`);
+      const candidates = [kind ?? ["-", "+"]].flat().map((prefix) => `${prefix} ${selector}`);
+      const ownMethods = candidates.filter((name) => declaringClassOf(objcClass, name)?.isOwn);
+      // Only of the named class, as the subclasses and the classes that a pattern matches would inherit the same method.
+      const inherits = ownMethods.length === 0 && objcClass.$className === declaration.objcClass;
+      methodNames = inherits ? candidates.filter((name) => declaringClassOf(objcClass, name)).slice(0, 1) : ownMethods;
     }
 
     const hooks: ObjcHook[] = [];
@@ -347,6 +368,13 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const method: ObjC.ObjectMethod = objcClass[methodName];
     const signature = parseObjcMethodEncoding(method.types);
     const objcClassName = objcClass.$className;
+    const { handle: classHandle, isOwn } = declaringClassOf(objcClass, methodName)!;
+    const declaringClass = isOwn ? undefined : nameOfClass(classHandle);
+    if (declaringClass) {
+      logger.info(
+        `'${objcClassName}' inherits '${declaration.method}' from '${declaringClass}'. Only the calls on '${objcClassName}' and its subclasses are recorded.`,
+      );
+    }
     const { decoderSettings, types } = declaration;
     // The Interceptor path knows Apple's arm64 registers only.
     const structLayouts = Process.arch === "arm64" ? signature.structLayouts : undefined;
@@ -380,11 +408,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
     return {
       objcClass: objcClassName,
+      ...(declaringClass && { declaringClass }),
       selector: methodName.slice(2),
       methodType: methodName[0] === "+" ? "class" : "instance",
       address: method.implementation,
       methodHandle: method.handle,
-      classHandle: methodName[0] === "+" ? ObjC.api.object_getClass(objcClass.handle) : objcClass.handle,
+      classHandle,
       params: (declaration.params ?? undeclared).map((param, i) => ({
         ...param,
         type: typeOfParam(param.type, i),
@@ -447,7 +476,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   // Restores swizzled methods and waits for callbacks to drain before the agent unloads and frees them.
   override async prepareDetach(): Promise<void> {
-    objcExceptions.unwatch();
+    unwatchExceptions();
     if (!(await this.swizzler.restoreAll(DETACH_RELEASE_TIMEOUT_MS))) {
       logger.warn(
         `${plural(this.swizzler.retiredCount, "restored Objective-C method")} still in use after ${DETACH_RELEASE_TIMEOUT_MS} ms, the app may crash when frooky detaches`,
@@ -478,7 +507,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       throw e;
     }
     this.installedHooks.set(hook, installedHook);
-    objcExceptions.watch();
+    watchExceptions();
     const callback = installedHook.swizzled && hook.methodHandle ? this.swizzler.callbackAt(hook.methodHandle) : undefined;
     const range: HookedCodeRange = callback
       ? { start: callback, size: SWIZZLE_CALLBACK_ENTRY_BYTES }
@@ -602,12 +631,14 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         }
       },
       leaveSwizzled: this.leaveSwizzled.bind(this, plan),
+      thrownSwizzled: this.decodeThrown.bind(this, plan),
       endedSwizzled: this.recordEnded.bind(this, plan),
     };
   }
 
   private enter(plan: ObjcCallPlan, context: InvocationContext, args: InvocationArguments): ObjcHookCall | undefined {
     const { hook, argSlots, inRegisterDecoders } = plan;
+    if (!isReceiverOf(hook, args[0])) return undefined;
     let methodArgs: NativePointer[] = [];
     if (plan.needsArgs) {
       methodArgs = collectArgs(args, context.context, argSlots);
@@ -624,7 +655,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       ? this.stackTrace.build(hook.hookSettings, {
           ctx: context.context,
           unsafeContext: detectUnsafeContext(context.context),
-          filterCallers: false,
+          isJavaHook: false,
         })
       : EMPTY_STACK_TRACE;
     const call: ObjcHookCall = {
@@ -637,8 +668,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       stackTrace,
       decodeMs,
     };
-    call.running = { sp: context.context.sp, ended: (exception) => this.recordEnded(plan, call, exception) };
-    objcExceptions.enter(call.running);
+    call.running = {
+      sp: context.context.sp,
+      thrown: () => this.decodeThrown(plan, call),
+      ended: (exception) => this.recordEnded(plan, call, exception),
+    };
+    unwoundCalls.enter(call.running);
     return call;
   }
 
@@ -653,7 +688,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private leave(plan: ObjcCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: ObjcHookCall): void {
-    if (!objcExceptions.leave(call.running!)) return;
+    if (!unwoundCalls.leave(call.running!)) return;
     const { floatRetSlot, returnLayout } = plan;
     let value: NativePointer = floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue;
     if (returnLayout) value = call.returnedStruct ?? readReturnedStruct(returnLayout, context.context, returnValue);
@@ -678,6 +713,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     buildStackTrace: () => HookStackTrace,
   ): ObjcHookCall | undefined {
     const { inArgDecoders, outArgDecoders } = plan;
+    if (!isReceiverOf(plan.hook, self)) return undefined;
     const logTarget = this.callLogTarget(plan.target);
     const decodeStart = Date.now();
     const argsIn = inArgDecoders.length > 0 ? this.decodeArgs(args, inArgDecoders, logTarget) : [];
@@ -732,12 +768,22 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     return decodedRetValue;
   }
 
-  // Without the return value, which frooky didn't see, and the `out` arguments, which the method may not have written.
+  private decodeThrown({ target }: ObjcCallPlan, call: ObjcHookCall): void {
+    if (call.outArgDecoders.length === 0) return;
+    try {
+      call.argsOut = this.decodeArgs(call.args, call.outArgDecoders, call.logTarget);
+    } catch (e) {
+      logger.debug(`Failed to decode the 'out' parameters of ${target}, which threw: ${errorMessage(e)}`);
+    }
+  }
+
+  // Without the return value, which frooky didn't see. The `out` arguments are those when the exception was thrown, so a method
+  // that caught it has none.
   private recordEnded(plan: ObjcCallPlan, call: ObjcHookCall, exception?: string): void {
     const { hook } = plan;
     if (!this.installedHooks.has(hook)) return;
     if (plan.matchesReturnFilter) countFilteredCall(hook);
-    else this.addEvent(hook, call, { in: call.argsIn, out: [] }, undefined, call.decodeMs, exception);
+    else this.addEvent(hook, call, { in: call.argsIn, out: (exception !== undefined && call.argsOut) || [] }, undefined, call.decodeMs, exception);
   }
 
   private record(
@@ -774,6 +820,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     exception?: string,
   ): void {
     const hashCode = hook.methodType === "instance" ? addressHashCode(self) : undefined;
-    this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, hashCode, decodedArgs, returnValue, stackTrace, exception), hook, decodeMs);
+    const returned = hook.encodedReturnType === "void" && exception === undefined ? VOID_RETURN_VALUE : returnValue;
+    this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, hashCode, decodedArgs, returned, stackTrace, exception), hook, decodeMs);
   }
 }

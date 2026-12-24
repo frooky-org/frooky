@@ -1,13 +1,19 @@
 import ObjC from "frida-objc-bridge";
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
-import { onCallGroupClosed, openCallGroupOfThread } from "../../../shared/event/callGroup";
-import type { AgentContext } from "../../../shared/hook/agentContext";
-import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { addressHashCode, sleepMilliseconds } from "../../../shared/utils";
-import type { ObjcHook } from "./objcHook";
-import type { ObjcHookEvent } from "./objcHookEvent";
-import type { ObjcHookMechanism } from "./objcHookManager";
-import { ObjcHookManager } from "./objcHookManager";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
+import { onCallGroupClosed, openCallGroupOfThread } from "../shared/event/callGroup";
+import type { AgentContext } from "../shared/hook/agentContext";
+import type { InputParam } from "../shared/inputParsing/inputDecodableTypes";
+import { normalizeInputParams, normalizeInputReturn } from "../shared/inputParsing/inputDecodableTypes";
+import type { NativeHook } from "../shared/native/hook/nativeHook";
+import type { NativeHookEvent } from "../shared/native/hook/nativeHookEvent";
+import { NativeHookManager } from "../shared/native/hook/nativeHookManager";
+import { watchExceptions } from "./iosExceptions";
+import type { PlatformStackTrace } from "../shared/platformStackTrace";
+import { addressHashCode, sleepMilliseconds } from "../shared/utils";
+import type { ObjcHook } from "./objc/hook/objcHook";
+import type { ObjcHookEvent } from "./objc/hook/objcHookEvent";
+import type { ObjcHookMechanism } from "./objc/hook/objcHookManager";
+import { ObjcHookManager } from "./objc/hook/objcHookManager";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
@@ -49,7 +55,7 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
     let manager: ObjcHookManager;
     let hooks: ObjcHook[];
 
-    async function hook(...methods: [objcClass: string, method: string][]): Promise<void> {
+    async function hook(...methods: [objcClass: string, method: string, params?: InputParam[]][]): Promise<void> {
       events = [];
       manager = new ObjcHookManager(
         stackTrace,
@@ -64,9 +70,10 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
           mechanism,
         },
       );
-      const declarations = methods.map(([objcClass, method]) => ({
+      const declarations = methods.map(([objcClass, method, params]) => ({
         objcClass,
         method,
+        ...(params && { params: normalizeInputParams(params) }),
         hookSettings: DEFAULT_HOOK_SETTINGS,
         decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
       }));
@@ -117,6 +124,15 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       expect(event.exception).toMatch(/^NSUnknownKeyException: \[<NSObject 0x[0-9a-f]+> valueForUndefinedKey:\]/);
     });
 
+    it("keeps the `out` parameters, as they were when it was thrown", async () => {
+      await hook(["NSObject", "-valueForKey:", [["NSString *", "key", { direction: "out" }]]]);
+
+      operationOf(ObjC.classes.NSObject.new(), "valueForKey:", nsString("missing")).start();
+      await until(() => events.length >= 1);
+
+      expect(events[0].argsOut).toEqual([{ type: "NSString *", name: "key", value: "missing" }]);
+    });
+
     it("is in one event if several hook files record the call, with all of them", async () => {
       await hook(["NSException", "-raise"], ["NSException", "-raise"]);
       const groups: ObjcHookEvent[][] = [];
@@ -142,3 +158,70 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
     });
   });
 }
+
+const throwBadAlloc = Module.getGlobalExportByName("_ZSt17__throw_bad_allocv");
+
+// Calls std::istream::peek(), which catches what the buffer of its stream throws.
+function catchBadAlloc(): void {
+  const cin = Module.getGlobalExportByName("_ZNSt3__13cinE");
+  const ios = cin.add(Number(cin.readPointer().sub(24).readS64()));
+  const [state, buffer] = [ios.add(32), ios.add(40)];
+  const functions = Memory.alloc(32 * 8);
+  for (let i = 0; i < 32; i++) functions.add(i * 8).writePointer(throwBadAlloc);
+  const throwingBuffer = Memory.alloc(128).writePointer(functions);
+  const ownBuffer = buffer.readPointer();
+  const peek = new NativeFunction(Module.getGlobalExportByName("_ZNSt3__113basic_istreamIcNS_11char_traitsIcEEE4peekEv"), "int", ["pointer"]);
+  try {
+    buffer.writePointer(throwingBuffer);
+    peek(cin);
+  } finally {
+    buffer.writePointer(ownBuffer);
+    state.writeU32(0);
+  }
+}
+
+// Without a jailbreak, the functions of iOS can't be hooked.
+const itWithInterceptor = Process.codeSigningPolicy === "required" ? it.skip : it;
+
+describe("an exception that leaves a hooked C function", () => {
+  async function eventsOf(address: NativePointer, start: () => void): Promise<NativeHookEvent[]> {
+    const events: NativeHookEvent[] = [];
+    const agent = { targetReady: Promise.resolve(), addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
+    const manager = new NativeHookManager(stackTrace, agent, undefined, watchExceptions);
+    const { name: module, base } = Process.getModuleByAddress(address);
+    const declaration = {
+      module,
+      offset: address.strip().sub(base).toString(),
+      params: normalizeInputParams([["void *", "first", { direction: "out" }]]),
+      returns: normalizeInputReturn("pointer"),
+      hookSettings: DEFAULT_HOOK_SETTINGS,
+      decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
+    };
+    const [resolution] = await manager.resolveHooks([declaration]);
+    const hooks = (await resolution) as NativeHook[];
+    expect(manager.registerHooks(hooks)).toBe(1);
+    try {
+      await sleepMilliseconds(100);
+      start();
+      await until(() => events.length > 0);
+    } finally {
+      manager.unregisterHooks(hooks);
+    }
+    return events;
+  }
+
+  itWithInterceptor("is in its event, for an exception of Objective-C", async () => {
+    const operation = operationOf(newException("FrookyError", "why"), "raise", nsString("unused"));
+    const events = await eventsOf(Module.getGlobalExportByName("objc_exception_throw"), () => operation.start());
+
+    expect(events.map(({ exception, argsOut, returnValue }) => [exception, argsOut?.length, returnValue])).toEqual([
+      ["FrookyError: why", 1, undefined],
+    ]);
+  });
+
+  itWithInterceptor("is in its event, for an exception of C++", async () => {
+    const events = await eventsOf(throwBadAlloc, catchBadAlloc);
+
+    expect(events.map(({ exception }) => exception)).toEqual(["std::bad_alloc: std::bad_alloc"]);
+  });
+});

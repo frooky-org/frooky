@@ -7,6 +7,8 @@ export type ObjcMethodType = "instance" | "class";
 
 export interface ObjcHook extends Hook {
   objcClass: string;
+  // The superclass that implements the method, if `objcClass` only inherits it.
+  declaringClass?: string;
   selector: string;
   methodType: ObjcMethodType;
   address: NativePointer;

@@ -1,14 +1,17 @@
 import Swift from "frida-swift-bridge";
 import {
+  ClassMetadata,
   ContextDescriptor,
   ContextDescriptorKind,
   enumerateTypeContextDescriptors,
+  metadataOf,
   swiftClasses,
   swiftEnums,
   swiftStructs,
 } from "frida-swift-bridge/abi";
 import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import type { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
+import { nameOfClass } from "../objc/decoders/objcClassInfo";
 import { compileNamePattern } from "../../shared/namePattern";
 import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes.generated";
 
@@ -114,6 +117,23 @@ function resolverFiltersFor(declaredName: string): string[] {
   const base = declaredName.replace(/\./g, "*.");
   return [base, `*.${base}`, `*:${base}`];
 }
+
+function classMetadataNamed(name: string): ClassMetadata | undefined {
+  const type = Swift.type(name);
+  return type ? new ClassMetadata(metadataOf(type).handle) : undefined;
+}
+
+// Undefined for a class without a superclass that is a Swift class too.
+export function superclassOf(entry: TypeEntry): TypeEntry | undefined {
+  const superclass = classMetadataNamed(entry.qualifiedName)?.superclass;
+  if (!superclass?.isTypeMetadata) return undefined;
+  const { description } = superclass;
+  const module = moduleRegistry.findByAddress(description.handle.strip());
+  return module ? toTypeEntry(description, "class", module) : undefined;
+}
+
+// By which the Objective-C runtime knows the class.
+export const objcNameOf = ({ qualifiedName }: TypeEntry): string => nameOfClass(classMetadataNamed(qualifiedName)!.handle);
 
 // Matches qualified names or dot-separated suffixes (e.g. MD5 matches CryptoKit.Insecure.MD5).
 export function findSwiftTypes(kind: SwiftTypeKind, declaredName: string, addedModules?: readonly Module[]): Map<string, TypeEntry> {

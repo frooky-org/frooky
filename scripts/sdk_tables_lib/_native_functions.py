@@ -45,7 +45,7 @@ DECODED_TYPES = {
 OBJECT_TYPE = re.compile(r"^(CF|Sec)\w+Ref$")
 # Clang prints an attribute by the name of its macro, e.g. `CF_RETURNS_RETAINED CFTypeRef *`.
 QUALIFIERS = re.compile(r"\b(_Nonnull|_Nullable|_Null_unspecified|_Nullable_result|__restrict|restrict|volatile|CF_[A-Z_]+)\b")
-PARAM_SETTINGS = ("decoder", "direction", "slice")
+PARAM_SETTINGS = ("decoder", "byteFormat", "direction", "slice")
 RETURN_SETTINGS = ("decoder", "errno")
 CONSTANT_PREFIX = "frooky_constant_"
 

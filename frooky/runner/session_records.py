@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,9 @@ from .. import __version__ as frooky_version
 from .banner import agent_frida_version
 from .event_lines import serialize_event
 from .options import RunnerOptions
+
+# What Frida Gadget names the app it is in.
+GADGET_IDENTIFIER = "re.frida.Gadget"
 
 PLATFORM_NAMES = {"android": "Android", "ios": "iOS"}
 
@@ -81,7 +85,7 @@ def _application(device: frida.Device, identifier: str | None, pid: int | None) 
     return _application(device, running.identifier, pid) if running else None
 
 
-def describe_target(device: frida.Device, options: RunnerOptions, pid: int | None, spawned: bool) -> dict:
+def describe_target(device: frida.Device, options: RunnerOptions, pid: int | None, spawned: bool, describe_app: Callable[[], dict] = dict) -> dict:
     fields: dict[str, Any] = {"identifier": options.spawn or options.attach_identifier, "name": options.attach_name, "pid": pid if isinstance(pid, int) else None, "spawned": spawned}
     # Best effort: not every device lists the app.
     try:
@@ -92,6 +96,9 @@ def describe_target(device: frida.Device, options: RunnerOptions, pid: int | Non
             fields["name"] = fields["name"] or _text(app.name)
             fields["version"] = _text(parameters.get("version"))
             fields["build"] = _text(parameters.get("build"))
+        if fields["identifier"] == GADGET_IDENTIFIER:
+            described = describe_app()
+            fields |= {key: _text(described.get(key)) for key in ("identifier", "name", "version", "build")}
     except Exception:
         pass
     return {key: value for key, value in fields.items() if value is not None}

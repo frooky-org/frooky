@@ -33,6 +33,10 @@ export class SwiftHookEvent extends HookEvent {
     return this.hook.swiftKind;
   }
 
+  get declaringClass(): string | undefined {
+    return this.hook.inheritedFrom?.declaringClass;
+  }
+
   get method(): string {
     return formatSwiftMethodSelector(this.hook.methodName, this.hook.argLabels);
   }
@@ -52,6 +56,7 @@ export class SwiftHookEvent extends HookEvent {
   protected targetFields(): Record<string, unknown> {
     return {
       swiftType: this.swiftType,
+      declaringClass: this.declaringClass,
       swiftKind: this.swiftKind,
       method: this.method,
       methodType: this.methodType,
@@ -59,8 +64,9 @@ export class SwiftHookEvent extends HookEvent {
     };
   }
 
+  // With the types of the parameters, which tell the overloads of a method apart.
   static targetOf(hook: SwiftHook): Record<string, unknown> {
-    return new SwiftHookEvent(hook, hook.swiftType, undefined).targetFields();
+    return { ...new SwiftHookEvent(hook, hook.swiftType, undefined).targetFields(), params: hook.signature.argTypeNames };
   }
 
   describeTarget(): string {

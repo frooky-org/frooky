@@ -1,6 +1,7 @@
 import type { SwiftObject } from "frida-swift-bridge";
 import { dynamicTypeOf, MetadataKind, metadataOf } from "frida-swift-bridge/abi";
-import { truncateUtf8String, utf8EncodeLimited } from "../../../shared/bytes";
+import { utf8EncodeLimited } from "../../../shared/bytes";
+import { truncateString } from "../../../shared/utils";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { hasClass } from "../../objc/decoders/objcClassInfo";
 import { entryOfObject, typeOfObject } from "../../objc/decoders/objcObjects";
@@ -80,7 +81,7 @@ type Read<TName extends "list" | "map" | "text" | "bytes"> = NonNullable<TypeEnt
 
 const textEntry = (textOf: (value: unknown) => string): TypeEntry<unknown> => ({
   decoder: "string",
-  text: (value, limit) => truncateUtf8String(textOf(value), limit),
+  text: (value, limit) => truncateString(textOf(value), limit),
   bytes: (value, limit) => utf8EncodeLimited(textOf(value), limit),
 });
 

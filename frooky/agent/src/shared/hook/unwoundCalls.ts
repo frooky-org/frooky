@@ -1,0 +1,145 @@
+import { closeCallGroup, openCallGroup } from "../event/callGroup";
+import { stackBounds } from "../gum/unsafeContext";
+import { setTimeoutOnJsThread } from "../jsThread";
+import { logger } from "../logger";
+import { enterHookCode, leaveHookCode } from "./hookCodeGuard";
+
+// Frida runs a hook when a function returns, but not when an exception leaves it. So frooky keeps the running calls of
+// hooked functions, and each platform tells it of an exception before the stack is unwound. The stack grows down: once its
+// thread is above a call on the stack again, the call has ended.
+
+export type RunningCall = {
+  // The stack pointer when the function was called.
+  sp: NativePointer;
+  // Runs when the exception is thrown, as what the `out` parameters point to can be gone once frooky sees that the call ended.
+  thrown?(): void;
+  // Runs instead of the hook's `leave`. Without an exception, the function caught it.
+  ended(exception?: string): void;
+};
+
+type Throw = { threadId: ThreadId; stackEnd: NativePointer; exception: string; isCaught: boolean };
+
+const CHECK_INTERVAL_MS = 10;
+// Then only the next hooked call of the thread shows where it is.
+const MAX_CHECKS = 100;
+
+export class UnwoundCalls {
+  private readonly running = new Set<RunningCall>();
+  private readonly thrown = new Map<RunningCall, Throw>();
+  private checksLeft = 0;
+  private isCheckScheduled = false;
+
+  enter(call: RunningCall): void {
+    if (this.thrown.size > 0) this.endBelow(call.sp);
+    this.running.add(call);
+  }
+
+  // False if `ended` ran.
+  leave(call: RunningCall): boolean {
+    if (this.thrown.size > 0) {
+      this.thrown.delete(call);
+      this.end(([other, { stackEnd }]) => call.sp.compare(other.sp) > 0 && call.sp.compare(stackEnd) < 0);
+    }
+    return this.running.delete(call);
+  }
+
+  private endBelow(sp: NativePointer): void {
+    this.end(([call, { stackEnd }]) => sp.compare(call.sp) >= 0 && sp.compare(stackEnd) < 0);
+  }
+
+  private end(hasEnded: (entry: [RunningCall, Throw]) => boolean): void {
+    // The calls with the same stack pointer are those of several hooks of one method.
+    const endedBySp = new Map<string, [RunningCall, Throw][]>();
+    for (const entry of [...this.thrown].filter(hasEnded)) {
+      const sp = entry[0].sp.toString();
+      endedBySp.set(sp, [...(endedBySp.get(sp) ?? []), entry]);
+    }
+    const tid = Process.getCurrentThreadId();
+    // The innermost first, as they would have returned.
+    for (const entries of [...endedBySp.values()].sort(([[a]], [[b]]) => a.sp.compare(b.sp))) {
+      const grouped = openCallGroup(tid);
+      for (const [call, { exception, isCaught }] of entries) {
+        this.thrown.delete(call);
+        this.running.delete(call);
+        call.ended(isCaught ? undefined : exception);
+      }
+      if (grouped) closeCallGroup(tid);
+    }
+  }
+
+  // The calls above `sp` get the exception only if it is thrown again, e.g. at the end of a `@finally`.
+  onCatch(sp: NativePointer, isCaught: boolean): void {
+    if (this.thrown.size === 0) return;
+    if (isCaught) this.endBelow(sp);
+    for (const [call, thrown] of this.thrown) {
+      if (sp.compare(call.sp) < 0 && thrown.threadId === Process.getCurrentThreadId()) thrown.isCaught = isCaught;
+    }
+  }
+
+  // For a platform that sees every `throw`: the exception can leave all calls below which it is thrown.
+  onThrow(sp: NativePointer, exceptionText: () => string | undefined): void {
+    this.addThrow(exceptionText, (stackEnd) => this.callsBetween(sp, stackEnd));
+  }
+
+  // For a platform that only sees which calls an exception is about to leave.
+  onUnwind(callSp: NativePointer, exceptionText: () => string | undefined): void {
+    this.addThrow(exceptionText, () => [...this.running].filter((call) => call.sp.equals(callSp) && !this.thrown.has(call)));
+  }
+
+  private addThrow(exceptionText: () => string | undefined, findCalls: (stackEnd: NativePointer) => RunningCall[]): void {
+    if (this.running.size === 0) return;
+    // An exception in what frooky calls itself, e.g. `description`, leaves no call of the app.
+    const tid = enterHookCode();
+    if (tid === undefined) return;
+    try {
+      const stack = stackBounds();
+      if (!stack) return;
+      const calls = findCalls(stack.high);
+      const exception = calls.length > 0 ? exceptionText() : undefined;
+      if (exception === undefined) return;
+      for (const call of calls) {
+        this.thrown.set(call, { threadId: tid, stackEnd: stack.high, exception, isCaught: false });
+        call.thrown?.();
+      }
+      this.checksLeft = MAX_CHECKS;
+      this.scheduleCheck();
+    } catch (e) {
+      logger.warn(`Failed to read an exception: ${e}`);
+    } finally {
+      leaveHookCode(tid);
+    }
+  }
+
+  // Each running call is deeper on the stack than the one before. One that isn't has ended in a way that frooky didn't see,
+  // e.g. by `longjmp()`.
+  private callsBetween(sp: NativePointer, stackEnd: NativePointer): RunningCall[] {
+    const calls: RunningCall[] = [];
+    for (const call of this.running) {
+      if (call.sp.compare(sp) < 0 || call.sp.compare(stackEnd) >= 0) continue;
+      while (calls.length > 0 && calls[calls.length - 1].sp.compare(call.sp) < 0) this.running.delete(calls.pop()!);
+      calls.push(call);
+    }
+    return calls;
+  }
+
+  private scheduleCheck(): void {
+    if (this.isCheckScheduled) return;
+    this.isCheckScheduled = true;
+    setTimeoutOnJsThread(() => {
+      this.isCheckScheduled = false;
+      this.checkThreads();
+      if (this.thrown.size > 0 && --this.checksLeft > 0) this.scheduleCheck();
+    }, CHECK_INTERVAL_MS);
+  }
+
+  private checkThreads(): void {
+    if (this.thrown.size === 0) return;
+    const stackPointers = new Map(Process.enumerateThreads().map(({ id, context }) => [id, context.sp]));
+    this.end(([call, { threadId, stackEnd }]) => {
+      const sp = stackPointers.get(threadId);
+      return sp === undefined || (sp.compare(call.sp) >= 0 && sp.compare(stackEnd) < 0);
+    });
+  }
+}
+
+export const unwoundCalls = new UnwoundCalls();

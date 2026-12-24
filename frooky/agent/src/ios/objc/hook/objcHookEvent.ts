@@ -26,6 +26,10 @@ export class ObjcHookEvent extends HookEvent {
     return this.hook.objcClass;
   }
 
+  get declaringClass(): string | undefined {
+    return this.hook.declaringClass;
+  }
+
   get method(): string {
     return this.hook.selector;
   }
@@ -35,7 +39,7 @@ export class ObjcHookEvent extends HookEvent {
   }
 
   protected targetFields(): Record<string, unknown> {
-    return { objcClass: this.objcClass, method: this.method, methodType: this.methodType };
+    return { objcClass: this.objcClass, declaringClass: this.declaringClass, method: this.method, methodType: this.methodType };
   }
 
   static targetOf(hook: ObjcHook): Record<string, unknown> {

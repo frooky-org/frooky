@@ -28,7 +28,7 @@ async function stackTracesInHook(settings: HookSettings): Promise<HookStackTrace
     onEnter() {
       const ctx = this.context;
       stackTraces ??= [undefined, "before-ready" as const, "linker-busy" as const].map((unsafeContext) =>
-        IosStackTrace.build(settings, { ctx, unsafeContext, filterCallers: false }),
+        IosStackTrace.build(settings, { ctx, unsafeContext, isJavaHook: false }),
       );
     },
   });
@@ -67,16 +67,16 @@ describe("IosStackTrace", () => {
     const ctx = {} as CpuContext;
     const empty = { javaStackTrace: [], nativeStackTrace: [] };
 
-    expect(IosStackTrace.build({ ...tracing, nativeStackTrace: false }, { ctx, filterCallers: false })).toEqual(empty);
-    expect(IosStackTrace.build(tracing, { filterCallers: false })).toEqual(empty);
-    expect(IosStackTrace.build({ ...tracing, maxStackFrames: 0 }, { ctx, filterCallers: false })).toEqual(empty);
+    expect(IosStackTrace.build({ ...tracing, nativeStackTrace: false }, { ctx, isJavaHook: false })).toEqual(empty);
+    expect(IosStackTrace.build(tracing, { isJavaHook: false })).toEqual(empty);
+    expect(IosStackTrace.build({ ...tracing, maxStackFrames: 0 }, { ctx, isJavaHook: false })).toEqual(empty);
   });
 
   it("skips the frames on a signal stack or with little stack left, which symbolizing could overflow", () => {
     const ctx = {} as CpuContext;
 
     for (const unsafeContext of ["signal-stack", "low-stack"] as const) {
-      expect(IosStackTrace.build(tracing, { ctx, unsafeContext, filterCallers: false })).toEqual({
+      expect(IosStackTrace.build(tracing, { ctx, unsafeContext, isJavaHook: false })).toEqual({
         javaStackTrace: [],
         nativeStackTrace: [],
         skipped: unsafeContext,

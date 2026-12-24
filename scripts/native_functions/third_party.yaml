@@ -83,20 +83,20 @@ libraries:
           returns: {},
         }
       EVP_PKEY_decrypt: *pkeyCrypt
-      EVP_PKEY_derive: { params: [ctx, [key, { direction: out, slice: { length: keylen } }], [keylen, { direction: out }]], returns: {} }
+      EVP_PKEY_derive: { params: [ctx, [key, { byteFormat: hex, direction: out, slice: { length: keylen } }], [keylen, { direction: out }]], returns: {} }
       EVP_PBE_scrypt:
         {
           params:
             [
               [pass, { slice: { length: passlen } }],
               passlen,
-              [salt, { slice: { length: saltlen } }],
+              [salt, { byteFormat: hex, slice: { length: saltlen } }],
               saltlen,
               N,
               r,
               p,
               maxmem,
-              [key, { direction: out, slice: { length: keylen } }],
+              [key, { byteFormat: hex, direction: out, slice: { length: keylen } }],
               keylen,
             ],
           returns: {},

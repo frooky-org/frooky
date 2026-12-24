@@ -39,6 +39,7 @@ hookCollections:
   | `pass*`                        | Every overload of every matching method  |
 
 - **Initializers are `init(...)`**, and instance, `static`, `class` and `final` methods can be hooked.
+- **An inherited instance method of a Swift class is found by its name too.** frooky then records only the calls on instances of the named class.
 - **A mangled symbol hooks exactly one method**, e.g. `$s10Foundation3URLV6stringACSgSSh_tcfC`. `swift demangle <symbol>` on a Mac shows the method.
 
 ## Parameters and Return Values

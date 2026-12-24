@@ -1,3 +1,4 @@
+import ObjC from "frida-objc-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import type { FunctionHook } from "../../../shared/gum/functionListeners";
 import { FunctionListeners } from "../../../shared/gum/functionListeners";
@@ -7,6 +8,7 @@ import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable, Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
@@ -19,6 +21,7 @@ import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platfor
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
 import { addressHashCode, fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
+import { infoOfClass } from "../../objc/decoders/objcClassInfo";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import type { SwiftHookValue } from "../decoders/swiftValues";
 import { isSwiftBridgeObject, UNOBSERVABLE_RESULT, unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
@@ -51,14 +54,18 @@ import {
   retainSymbolCaches,
 } from "../swiftMethodSymbols";
 import type { TypeEntry } from "../swiftRuntimeTypes";
-import { findSwiftTypes } from "../swiftRuntimeTypes";
+import { findSwiftTypes, objcNameOf, superclassOf } from "../swiftRuntimeTypes";
 import { matchesSwiftType } from "../swiftTypeNames";
 import type { SwiftHook } from "./swiftHook";
 import { attachSwiftHook, describeSwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { warnSetNotSupported } from "../../../shared/hook/setValue";
 
-const SWIFT_SELF_REGISTER = "x20";
+const selfOf = (context: CpuContext): NativePointer | undefined => (context as unknown as Record<string, NativePointer | undefined>).x20;
+
+const isInstanceOf = (object: NativePointer | undefined, className: string): boolean =>
+  object !== undefined && !object.isNull() && infoOfClass(ObjC.api.object_getClass(object)).ancestors.includes(className);
+
 const YIELD_AFTER_MS = 15;
 
 function groupPriority(declarations: SwiftHookDeclaration[], indices: number[]): number {
@@ -290,7 +297,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             }
             return found;
           },
-          hooksFor: (index, entries) => entries.flatMap((entry) => this.resolveMethods(entry, declarations[index])),
+          hooksFor: (index, entries) => entries.flatMap((entry) => this.resolveMethodHooks(entry, declarations[index])),
           warnNoHooks: (index, entries) => {
             const { method } = declarations[index];
             const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(entries);
@@ -326,6 +333,27 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       return method ? [method] : [];
     }
     return findTypeMethods(entry.module, entry.qualifiedName);
+  }
+
+  private resolveMethodHooks(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftHook[] {
+    const { swiftKind, swiftType, method } = declaration;
+    const hooks = this.resolveMethods(entry, declaration);
+    // Like in Java, a pattern only matches the methods that the class has itself. An initializer isn't inherited.
+    if (hooks.length > 0 || swiftKind !== "class" || `${swiftType}${method}`.includes("*") || isMangledSwiftSymbol(method)) return hooks;
+    for (let superclass = superclassOf(entry); superclass; superclass = superclassOf(superclass)) {
+      const inherited = this.resolveMethods(superclass, declaration).filter((hook) => hook.methodName !== "init");
+      if (inherited.length === 0) continue;
+      const [className, declaringClass] = [entry.qualifiedName, superclass.qualifiedName];
+      const instanceMethods = inherited.filter((hook) => hook.methodType === "instance");
+      if (instanceMethods.length === 0) {
+        logger.warn(`Skipping '${method}': '${className}' inherits this static method from '${declaringClass}': hook it there.`);
+        return [];
+      }
+      logger.info(`'${className}' inherits '${method}' from '${declaringClass}'. Only the calls on instances of '${className}' are recorded.`);
+      const inheritedFrom = { declaringClass, receiverClass: objcNameOf(entry) };
+      return instanceMethods.map((hook) => ({ ...hook, swiftType: className, inheritedFrom }));
+    }
+    return [];
   }
 
   private resolveMethods(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftHook[] {
@@ -530,8 +558,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const pendingInnerInit = hook.allocatingAddress ? new Set<number>() : undefined;
 
     const buildHooks = (isAllocatingEntry: boolean): Pick<InstalledSwiftHook, "enter" | "leave" | "dropsCall"> => {
-      const isFiltered = ({ returnAddress }: InvocationContext) =>
-        installedHook.callerFilter !== undefined && !installedHook.callerFilter.matches(returnAddress);
+      const isFiltered = ({ returnAddress, context }: InvocationContext) =>
+        (installedHook.callerFilter !== undefined && !installedHook.callerFilter.matches(returnAddress)) ||
+        (hook.inheritedFrom !== undefined && !isInstanceOf(selfOf(context), hook.inheritedFrom.receiverClass));
       // `enter` has to see an `init` that `__allocating_init` called, whoever its caller is.
       const dropsCall = (context: InvocationContext) => isFiltered(context) && (isAllocatingEntry || !pendingInnerInit?.has(context.threadId));
 
@@ -545,8 +574,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         if (tid === undefined) return undefined;
         try {
           // Class instance methods pass the instance reference in x20 on arm64; class initializers derive hashCode from the returned instance.
-          const registers = context.context as unknown as Record<string, NativePointer | undefined>;
-          const self = hook.swiftKind === "class" && hook.methodType === "instance" && !classInit ? registers[SWIFT_SELF_REGISTER] : undefined;
+          const self = hook.swiftKind === "class" && hook.methodType === "instance" && !classInit ? selfOf(context.context) : undefined;
           const logTarget = hookManager.callLogTarget(target);
           const decodeStart = Date.now();
           const specialized = installedHook.specialize?.(context);
@@ -557,7 +585,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             ? hookManager.stackTrace.build(hook.hookSettings, {
                 ctx: context.context,
                 unsafeContext: detectUnsafeContext(context.context),
-                filterCallers: false,
+                isJavaHook: false,
               })
             : EMPTY_STACK_TRACE;
           const call: SwiftHookCall = {
@@ -633,6 +661,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     }
     const decodeStart = Date.now();
     let decodedRetValue: DecodedValue | undefined;
+    if (returnsVoid(hook.signature) && exception === undefined) decodedRetValue = VOID_RETURN_VALUE;
     if (retTypeDecoder && hasReturnValue) {
       try {
         decodedRetValue = this.decodeReturnValue(retTypeDecoder, returnValue, call.logTarget, matchesReturnFilter);

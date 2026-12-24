@@ -185,8 +185,8 @@ settings:
 
 |              | `javaStackTrace`                                                                                     | `nativeStackTrace`                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Java hooks   | The hooked method and its callers                                                                    | No frames                                                           |
-| Native hooks | Android: the Java frames that led to the JNI call. None on a native thread without Java on its stack | The direct caller first. The hooked function isn't included         |
+| Java hooks   | The direct caller first. The hooked method isn't included                                            | No frames                                                           |
+| Native hooks | Android: the Java frames that led to the JNI call. None on a native thread without Java on its stack | The same for the hooked function                                    |
 | iOS hooks    | No frames                                                                                            | The same. Objective-C and Swift methods show up by their symbols    |
 | Format       | `<class>.<method> (<file>:<line>)`                                                                   | `<symbol>+<offset> (<module>:<address>)`, on iOS without the offset |
 

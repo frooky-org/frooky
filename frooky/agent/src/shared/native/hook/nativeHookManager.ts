@@ -3,7 +3,6 @@ import type { FunctionHook, NativeFiltering } from "../../gum/functionListeners"
 import { FunctionListeners } from "../../gum/functionListeners";
 import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../gum/hookedCodeIndex";
 import { moduleRegistry } from "../../gum/moduleRegistry";
-import { letExceptionsPassHooks } from "../../gum/interceptorWorkarounds";
 import { NativeCallerFilter, onlyMatchingCallers } from "../../gum/nativeCallerFilter";
 import { compileFilteredListener } from "../../gum/nativeFilteredListener";
 import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
@@ -22,17 +21,21 @@ import { detectUnsafeContext } from "../../gum/unsafeContext";
 import type { Decoder } from "../../decoders/baseDecoder";
 import type { Decodable } from "../../decoders/decodable";
 import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../../decoders/decodedValue";
+import { VOID_RETURN_VALUE } from "../../decoders/decodedValue";
 import type { ArgMatcher } from "../../hook/argFilter";
+import { countFilteredCall } from "../../hook/hook";
 import { guardHookCode } from "../../hook/hookCodeGuard";
 import type { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../hook/hookDeclaration";
 import type { LaterHooks, ParamDecoder, Resolution, Waiting } from "../../hook/hookManager";
 import { HookManager } from "../../hook/hookManager";
+import type { RunningCall } from "../../hook/unwoundCalls";
+import { unwoundCalls } from "../../hook/unwoundCalls";
 import { cancelWhenAllRemoved } from "../../hook/watchLookup";
 import { describeNativeTarget } from "../../inputParsing/inputNativeHookCollection";
 import { logger } from "../../logger";
 import type { HookStackTrace, PlatformStackTrace } from "../../platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../platformStackTrace";
-import { addressHashCode, fromSource, plural } from "../../utils";
+import { addressHashCode, errorMessage, fromSource, plural } from "../../utils";
 import type { NamePattern } from "../../namePattern";
 import { compileNamePattern } from "../../namePattern";
 import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
@@ -69,6 +72,8 @@ type NativeHookCall = {
   savedArgs?: NativePointer[];
   stackTrace: HookStackTrace;
   decodeMs: number;
+  // Only of a hook that records when the function returns.
+  running?: RunningCall;
   // Only of a hook that sets a value after the call: what the function itself returned and wrote.
   result?: { args: DecodedArgs; returned: NativePointer; returnValue?: DecodedReturnValue };
 };
@@ -131,6 +136,8 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     platformStackTrace: PlatformStackTrace,
     frookyAgent: AgentContext,
     private readonly registry: NativeRegistry = EMPTY_NATIVE_REGISTRY,
+    // Tells `unwoundCalls` of the exceptions of the app.
+    private readonly watchExceptions: () => void = () => {},
   ) {
     super(platformStackTrace, frookyAgent);
   }
@@ -148,7 +155,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     logger.info(
       `Resolving ${plural(declarations.length, "native hook")} in ${plural(new Set(declarations.map((h) => h.module)).size, "module")}${fromSource(source)}`,
     );
-    letExceptionsPassHooks();
+    this.watchExceptions();
     const earlyCount = declarations.filter((declaration) => declaration.hookSettings.installEarly).length;
     if (earlyCount > 0 && !this.frookyAgent.isTargetReady) {
       logger.info(`Early hooking: installing ${plural(earlyCount, "native hook")} with 'installEarly: true' before targetReady${fromSource(source)}`);
@@ -436,7 +443,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       argDecoders,
       retTypeDecoder,
       matchesReturnFilter: this.compileReturnFilter(returns?.settings, retTypeDecoder, returnsVoid),
-      voidReturnValue: returnsVoid ? { type: "void", value: null } : undefined,
+      voidReturnValue: returnsVoid ? VOID_RETURN_VALUE : undefined,
       readErrno: returns?.errno ? errnoReader(cTypeOf(returns), this.registry.constants) : undefined,
       argSlots,
       takesFridaArgs: areFridaArgs(argSlots),
@@ -476,8 +483,14 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     };
   }
 
-  private record({ hook, hashCode }: NativeCallPlan, call: NativeHookCall, args: DecodedArgs, returnValue: DecodedReturnValue | undefined): void {
-    this.frookyAgent.addEventToLog(new NativeHookEvent(hook, hashCode, args, returnValue, call.stackTrace), hook, call.decodeMs);
+  private record(
+    { hook, hashCode }: NativeCallPlan,
+    call: NativeHookCall,
+    args: DecodedArgs,
+    returnValue: DecodedReturnValue | undefined,
+    exception?: string,
+  ): void {
+    this.frookyAgent.addEventToLog(new NativeHookEvent(hook, hashCode, args, returnValue, call.stackTrace, exception), hook, call.decodeMs);
   }
 
   private enter(plan: NativeCallPlan, context: InvocationContext, args: InvocationArguments): NativeHookCall | undefined {
@@ -501,14 +514,37 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       ? this.stackTrace.build(hook.hookSettings, {
           ctx: context.context,
           unsafeContext: detectUnsafeContext(context.context),
-          filterCallers: false,
+          isJavaHook: false,
         })
       : EMPTY_STACK_TRACE;
 
     const call: NativeHookCall = { logTarget, argsIn, savedArgs, stackTrace, decodeMs };
+    if (plan.recordsOnLeave) this.watchEnd(plan, call, context.context.sp);
     if (plan.recordsOnLeave || changesArgs) return call;
     this.record(plan, call, { in: argsIn, out: [] }, plan.voidReturnValue);
     return undefined;
+  }
+
+  // An exception can leave the function, and then `leave` doesn't run.
+  private watchEnd(plan: NativeCallPlan, call: NativeHookCall, sp: NativePointer): void {
+    let argsOut: DecodedValue[] = [];
+    call.running = {
+      sp,
+      thrown: () => {
+        try {
+          argsOut = this.decodeArgs(call.savedArgs ?? [], plan.argDecoders.out, call.logTarget);
+        } catch (e) {
+          logger.debug(`Failed to decode the 'out' parameters of ${plan.target}, which threw: ${errorMessage(e)}`);
+        }
+      },
+      ended: (exception) => {
+        if (!this.installedHooks.has(plan.hook)) return;
+        if (plan.matchesReturnFilter) countFilteredCall(plan.hook);
+        else if (exception === undefined) this.record(plan, call, { in: call.argsIn, out: [] }, plan.voidReturnValue);
+        else this.record(plan, call, { in: call.argsIn, out: argsOut }, undefined, exception);
+      },
+    };
+    unwoundCalls.enter(call.running);
   }
 
   private changeArgs(plan: NativeCallPlan, context: InvocationContext, args: InvocationArguments, call: NativeHookCall): void {
@@ -527,6 +563,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   }
 
   private leave(plan: NativeCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: NativeHookCall, errno: number): void {
+    if (!unwoundCalls.leave(call.running!)) return;
     const { argDecoders, retTypeDecoder, matchesReturnFilter, floatRetSlot, readErrno } = plan;
     const decodeStart = Date.now();
     const floatRetBits = floatRetSlot && context.context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context.context, floatRetSlot) : null;

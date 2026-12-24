@@ -415,7 +415,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     let stackTrace: HookStackTrace;
     try {
       const unsafeContext = installedHook.needsStackTrace ? detectUnsafe() : undefined;
-      stackTrace = this.stackTrace.build(hook.hookSettings, { unsafeContext, filterCallers: true });
+      stackTrace = this.stackTrace.build(hook.hookSettings, { unsafeContext, isJavaHook: true });
     } catch (e) {
       this.reportHookError(hook, e, `Failed to build the stack trace of ${target}`);
       return null;
@@ -480,9 +480,16 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         countFilteredCall(hook);
         return undefined;
       }
+      const outStart = Date.now();
+      try {
+        decodedArgs.out = this.decodeArgs(args, outArgDecoders, logTarget);
+      } catch (e) {
+        this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
+        return undefined;
+      }
       const hashCode = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
       const event = new JavaHookEvent(hook, hashCode, decodedArgs, undefined, call.stackTrace, exception);
-      this.frookyAgent.addEventToLog(event, hook, call.decodeMs);
+      this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - outStart);
       return undefined;
     }
     const decodeStart = Date.now();

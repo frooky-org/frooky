@@ -10,6 +10,7 @@ How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-serve
 - [Basic Usage](#basic-usage)
 - [Instance and Class Methods](#instance-and-class-methods)
 - [Class and Selector Wildcards](#class-and-selector-wildcards)
+- [Inherited Methods](#inherited-methods)
 - [Subclasses and Class Clusters](#subclasses-and-class-clusters)
 - [Parameters and Return Values](#parameters-and-return-values)
 - [Swift Classes](#swift-classes)
@@ -73,7 +74,24 @@ hooks:
 ```
 
 - A class pattern matches every loaded class of a module (the app, a framework or a dynamic library) whose name matches, and keeps matching classes that load later (see [Classes That Load Later](#classes-that-load-later)). Classes registered at run time (`objc_allocateClassPair`) belong to no module: only their exact name finds them. Enumerating all classes takes a moment in a large app.
-- A selector pattern only matches the methods each class implements itself, not inherited ones.
+- A selector pattern only matches the methods each class implements itself, not [inherited ones](#inherited-methods).
+
+## Inherited Methods
+
+A selector also finds a method that the class doesn't implement itself but inherits from a superclass:
+
+```yaml
+objcClass: NSMutableURLRequest
+hooks:
+  - "-valueForHTTPHeaderField:" # implemented by NSURLRequest
+```
+
+frooky hooks the method of the superclass and records only the calls on the named class and its subclasses. The other calls count as filtered in the [hook statistics](./cli.md#hook-statistics).
+
+- The event names the hooked class as `objcClass` and the superclass as `declaringClass`, see [Output](./output.md#objective-c-events-ios).
+- The hook still runs for every call of the method, so a hook of a method of `NSObject`, e.g. `-init`, slows the app down even if few calls are recorded.
+- Without `-` or `+`, frooky takes the instance method if the class inherits both.
+- Class patterns and `includeSubclasses` only find methods that a class implements itself, besides those of the named class.
 
 ## Subclasses and Class Clusters
 
@@ -131,7 +149,7 @@ iOS has no point like [`targetReady`](./startup-and-stability.md#targetready) on
 
 ## Limitations
 
-- frooky hooks the methods a class implements itself, not the ones it inherits. For the subclasses that implement a method again, e.g. those of class clusters, see [Subclasses and Class Clusters](#subclasses-and-class-clusters).
+- A hook doesn't cover the subclasses that implement the method again, e.g. those of class clusters, see [Subclasses and Class Clusters](#subclasses-and-class-clusters).
 - frooky hooks a method's implementation (IMP), its code. Methods that share one implementation, e.g. because the linker of a release build folds methods of the same machine code into one, are all recorded by its hook, as calls of the hooked method. frooky warns about the methods of the same class that share a hooked implementation.
 - A union, a bit field, a vector or a C++ class passed or returned by value isn't decoded, nor are the arguments after it, e.g. `[id not decoded]`. Structs such as `CGRect` are, see [Structs](./decoders-objc.md#structs).
 - Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded.

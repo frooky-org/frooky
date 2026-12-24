@@ -1,8 +1,8 @@
 metadata:
   name: "Parameters and Return Values (Native): C++ Exceptions"
   description: |
-    An exception passes the hooked functions on its way to the one that catches it, as without the hooks. A function
-    that it leaves doesn't return, so a hook with `returns` or an `out` parameter records nothing.
+    A call that an exception leaves has `exception`, the type and what it says, instead of a `returnValue`. The app gets
+    and catches the exception as without the hooks.
   version: 1
   author: frooky dev
   platform: Android
@@ -19,6 +19,7 @@ hookCollections:
       - symbol: parse_port
         params:
           - ["const char *", text]
+        returns: int
       # catches the exception of parse_port and returns 443
       - symbol: port_or_default
         params:
@@ -26,7 +27,7 @@ hookCollections:
         returns: int
 
 # Expected events:
-#   parse_port:      argsIn "8080"
+#   parse_port:      argsIn "8080", returnValue {type: int, value: 8080}
 #   port_or_default: argsIn "8080", returnValue {type: int, value: 8080}
-#   parse_port:      argsIn "not-a-port"
+#   parse_port:      argsIn "not-a-port", exception "std::invalid_argument: no port: not-a-port", no returnValue
 #   port_or_default: argsIn "not-a-port", returnValue {type: int, value: 443}

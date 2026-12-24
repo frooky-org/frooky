@@ -586,6 +586,41 @@ describe("ObjcHookManager", () => {
       }
     });
 
+    it("records an inherited method only for the named class and its subclasses", async () => {
+      const inheriting = InheritingClass.alloc().init();
+      try {
+        const declaration = { ...objcHook("-add:to:"), objcClass: inheriting.$className };
+        const events = await eventsOf(declaration, () => {
+          instance.add_to_(1, 2);
+          inheriting.add_to_(3, 4);
+        });
+
+        const calls = events.map((event) => [event.objcClass, event.declaringClass, event.returnValue?.value]);
+        expect(new Set(calls.map(String))).toEqual(new Set([[inheriting.$className, CLASS_NAME, 7].join()]));
+      } finally {
+        inheriting.release();
+      }
+    });
+
+    it("records an inherited class method only for the named class", async () => {
+      const declaration = { ...objcHook("+version"), objcClass: InheritingClass.$className };
+      const events = await eventsOf(declaration, () => {
+        TestClass.version();
+        InheritingClass.version();
+      });
+
+      expect(new Set(events.map((event) => event.objcClass))).toEqual(new Set([InheritingClass.$className]));
+      expect(events[0].declaringClass).toBe(CLASS_NAME);
+    });
+
+    it("shows the return value of a method that returns nothing as void", async () => {
+      const events = await eventsOf({ ...objcHook("-setBool:forKey:"), objcClass: "NSUserDefaults" }, () =>
+        ObjC.classes.NSUserDefaults.standardUserDefaults().setBool_forKey_(true, nsString("frooky")),
+      );
+
+      expect(events[0].returnValue).toEqual({ type: "void", value: null });
+    });
+
     it("gives an object decoded with `decoder: hashCode` the hashCode of the events about it", async () => {
       const params = normalizeInputParams([["id", "value", { decoder: "hashCode" }]]);
       const events = await eventsOf(objcHook("-echo:", { params }), () => instance.echo_(instance));

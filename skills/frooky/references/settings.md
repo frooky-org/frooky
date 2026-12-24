@@ -210,12 +210,12 @@ Stack traces are off by default. Set them on the hook that needs them, with `max
     - [getInstance, { javaStackTrace: true, maxStackFrames: 3 }]
 ```
 
-|              | `javaStackTrace`                                  | `nativeStackTrace`                                                  |
-| ------------ | ------------------------------------------------- | ------------------------------------------------------------------- |
-| Java hooks   | The hooked method and its callers                 | No frames                                                           |
-| Native hooks | Android: the Java frames that led to the JNI call | The direct caller first, without the hooked function                |
-| iOS hooks    | No frames                                         | The same. Objective-C and Swift methods show up by their symbols    |
-| Format       | `<class>.<method> (<file>:<line>)`                | `<symbol>+<offset> (<module>:<address>)`, on iOS without the offset |
+|              | `javaStackTrace`                                   | `nativeStackTrace`                                                  |
+| ------------ | -------------------------------------------------- | ------------------------------------------------------------------- |
+| Java hooks   | The direct caller first, without the hooked method | No frames                                                           |
+| Native hooks | Android: the Java frames that led to the JNI call  | The direct caller first, without the hooked function                |
+| iOS hooks    | No frames                                          | The same. Objective-C and Swift methods show up by their symbols    |
+| Format       | `<class>.<method> (<file>:<line>)`                 | `<symbol>+<offset> (<module>:<address>)`, on iOS without the offset |
 
 If frooky can't walk the stack safely, e.g. in a signal handler, the event has `"stackTrace": { "skipped": "<reason>" }`.
 

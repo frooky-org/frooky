@@ -274,7 +274,7 @@ To show such a struct in another way, write only its settings into `types`. A st
 
 ```yaml
 types:
-  struct stat: { decoder: { fields: [[st_mode, mode, { decoder: hex }], st_size] } }    # { "mode": "0x21b6", "st_size": "0" }
+  struct stat: { decoder: { fields: [[st_mode, mode, { decoder: hex }], st_size] } }    # { "mode": "0x21b6", "st_size": 0 }
 ```
 
 Examples: Android [`08_structs.yaml`](./examples/android/native/03_decoders/08_structs.yaml) and [`09_known_structs.yaml`](./examples/android/native/03_decoders/09_known_structs.yaml), iOS [`08_structs.yaml`](./examples/ios/native/03_decoders/08_structs.yaml) and [`09_known_structs.yaml`](./examples/ios/native/03_decoders/09_known_structs.yaml).

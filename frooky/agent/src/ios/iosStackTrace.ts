@@ -2,7 +2,7 @@ import { nativeStackFrames } from "../shared/gum/nativeStackTrace";
 import type { HookSettings } from "../shared/frookySettings";
 import type { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
 
-// Objective-C and Swift methods appear as native frames; callerFilter matches the direct caller itself, so filterCallers is unset.
+// Objective-C and Swift methods appear as native frames; callerFilter matches the direct caller itself, before it asks for a stack trace.
 export const IosStackTrace: PlatformStackTrace = {
   build(settings: HookSettings, request: StackTraceRequest): HookStackTrace {
     const { maxStackFrames: limit, nativeStackTrace } = settings;

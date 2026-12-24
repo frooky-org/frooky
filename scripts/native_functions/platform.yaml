@@ -4,7 +4,7 @@
 # The types and the values of the constants come from the headers of the NDK and the iOS SDK, which
 # scripts/generate_android_sdk_tables.py and scripts/generate_ios_sdk_tables.py read. This file only has what headers
 # don't say: which functions, the names of their parameters, and their meaning, with the settings of a hook file
-# (`decoder`, `direction`, `slice`). Only add public functions, as their signature can't change.
+# (`decoder`, `byteFormat`, `direction`, `slice`). Bytes of keys and salts can look like text, so they are always hex. Only add public functions, as their signature can't change.
 #
 # A library has:
 #   modules:       the file that exports it on each platform
@@ -312,7 +312,7 @@ libraries:
               [op, { decoder: { constant: ccOperation } }],
               [alg, { decoder: { constant: ccAlgorithm } }],
               [options, { decoder: { bitmask: ccOptions } }],
-              [key, { slice: { length: keyLength } }],
+              [key, { byteFormat: hex, slice: { length: keyLength } }],
               keyLength,
               iv,
               [dataIn, { slice: { length: dataInLength } }],
@@ -330,7 +330,7 @@ libraries:
               [op, { decoder: { constant: ccOperation } }],
               [alg, { decoder: { constant: ccAlgorithm } }],
               [options, { decoder: { bitmask: ccOptions } }],
-              [key, { slice: { length: keyLength } }],
+              [key, { byteFormat: hex, slice: { length: keyLength } }],
               keyLength,
               iv,
               cryptorRef,
@@ -346,7 +346,7 @@ libraries:
               [alg, { decoder: { constant: ccAlgorithm } }],
               [padding, { decoder: { constant: ccPadding } }],
               iv,
-              [key, { slice: { length: keyLength } }],
+              [key, { byteFormat: hex, slice: { length: keyLength } }],
               keyLength,
               tweak,
               tweakLength,
@@ -377,11 +377,11 @@ libraries:
       CCHmac:
         {
           params:
-            [[algorithm, { decoder: { constant: ccHmac } }], [key, { slice: { length: keyLength } }], keyLength, [data, { slice: { length: dataLength } }], dataLength, macOut],
+            [[algorithm, { decoder: { constant: ccHmac } }], [key, { byteFormat: hex, slice: { length: keyLength } }], keyLength, [data, { slice: { length: dataLength } }], dataLength, macOut],
           returns: {},
         }
       CCHmacInit:
-        { params: [ctx, [algorithm, { decoder: { constant: ccHmac } }], [key, { slice: { length: keyLength } }], keyLength], returns: {} }
+        { params: [ctx, [algorithm, { decoder: { constant: ccHmac } }], [key, { byteFormat: hex, slice: { length: keyLength } }], keyLength], returns: {} }
       CCHmacUpdate: { params: [ctx, [data, { slice: { length: dataLength } }], dataLength], returns: {} }
       CC_MD5: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 16 } }]], returns: { address: true } }
       CC_SHA1: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 20 } }]], returns: { address: true } }
@@ -396,11 +396,11 @@ libraries:
               [algorithm, { decoder: { constant: ccKdf } }],
               [password, { slice: { length: passwordLen } }],
               passwordLen,
-              [salt, { slice: { length: saltLen } }],
+              [salt, { byteFormat: hex, slice: { length: saltLen } }],
               saltLen,
               [prf, { decoder: { constant: ccPrf } }],
               rounds,
-              [derivedKey, { direction: out, slice: { length: derivedKeyLen } }],
+              [derivedKey, { byteFormat: hex, direction: out, slice: { length: derivedKeyLen } }],
               derivedKeyLen,
             ],
           returns: *ccStatus,

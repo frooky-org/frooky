@@ -15,6 +15,7 @@ How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-serve
 - [Methods and Overloads](#methods-and-overloads)
 - [Mangled Symbols](#mangled-symbols)
 - [Parameters and Return Values](#parameters-and-return-values)
+- [Inherited Methods](#inherited-methods)
 - [Stripped Apps](#stripped-apps)
 - [Limitations](#limitations)
 
@@ -146,6 +147,13 @@ The types only select the overloads, and don't change how a value is decoded. If
 - `async` methods are recorded when they complete. On an iPhone without a jailbreak, some calls are [recorded without their result](./ios.md#missing-events).
 
 [Decoders for Swift Hooks](./decoders-swift.md) lists the types that frooky decodes.
+
+## Inherited Methods
+
+A method name also finds an instance method that a class doesn't have itself but inherits from another Swift class. frooky hooks it there and records only the calls on instances of the named class and its subclasses. The event names the hooked class as `swiftType` and the superclass as `declaringClass`.
+
+- Patterns only match the methods that a class has itself.
+- An inherited `static` or `class` method is skipped with a warning that names the superclass: hook it there.
 
 ## Stripped Apps
 

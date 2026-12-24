@@ -17,6 +17,8 @@ import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
 
 export interface SwiftHook extends Hook {
   swiftType: string;
+  // The superclass that implements the method, if `swiftType` only inherits it, and `swiftType` as Objective-C names it.
+  inheritedFrom?: { declaringClass: string; receiverClass: string };
   swiftKind: SwiftTypeKind;
   methodName: string;
   methodType: MethodType;

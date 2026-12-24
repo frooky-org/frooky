@@ -327,6 +327,14 @@ describe("values of C", () => {
       expect(warnings()).toEqual([]);
     });
 
+    it("string and hex show a number, and base64 doesn't fit one", () => {
+      expect([valueOf("int", ptr(255), { decoder: "string" }), valueOf("bool", ptr(1), { decoder: "string" })]).toEqual(["255", "true"]);
+      expect([valueOf("int", ptr(255), { decoder: "hex" }), valueOf("bool", ptr(1), { decoder: "hex" })]).toEqual(["0xff", "0x1"]);
+      expect(warnings()).toEqual([]);
+      expect(valueOf("int", ptr(255), { decoder: "base64" })).toBe(255);
+      expect(warnings()[0]).toContain("base64");
+    });
+
     it("string, hex and base64 read what the pointers behind a pointer point to", () => {
       expect(valueOf("char **", pointersAt(text("hi")), { decoder: "hex" })).toBe("0x6869");
       expect(valueOf("void **", pointersAt(text("SGVsbG8=")), { decoder: "base64" })).toBe("Hello");
@@ -373,9 +381,9 @@ describe("values of C", () => {
     });
 
     it("are left out with a warning if they fit nothing", () => {
-      expect(valueOf("int", ptr(7), { name: "n", decoder: "string" })).toBe(7);
+      expect(valueOf("int", ptr(7), { name: "n", decoder: "base64" })).toBe(7);
       expect(valueOf("SSL *", ptr(0x10), { name: "ssl", decoder: "hashCode" })).toBe("0x10");
-      expect(warnings()).toEqual(["Decoder 'string' doesn't fit int 'n'", "Decoder 'hashCode' doesn't fit SSL * 'ssl'"]);
+      expect(warnings()).toEqual(["Decoder 'base64' doesn't fit int 'n'", "Decoder 'hashCode' doesn't fit SSL * 'ssl'"]);
     });
   });
 

@@ -1,6 +1,8 @@
 import { setTimeoutOnJsThread } from "../jsThread";
 import { logger } from "../logger";
 import { CURRENT_PLATFORM } from "../platform";
+import { unwoundCalls } from "../hook/unwoundCalls";
+import { cppExceptionOnStack } from "../native/cppException";
 import { compileCModule } from "./cModule";
 
 // Numbered workarounds for frida-gum's Interceptor; remove each section once fixed upstream.
@@ -23,7 +25,8 @@ export const KEEP_LAST_LISTENER = Process.codeSigningPolicy === "required";
 //     instructions of a function, which Gum moves.
 //   Workaround: `letExceptionsPassHooks()` hooks `dl_iterate_phdr()`, which every copy calls for each return address on the
 //     stack, to get the module that has it. If none has it and it is one that the Interceptor put there, the unwinder gets a
-//     module made by frooky. Its unwind information has one rule: the caller is at the address that belongs there.
+//     module made by frooky. Its unwind information has one rule: the caller is at the address that belongs there. frooky also
+//     learns that way which hooked functions an exception leaves (`unwoundCalls`).
 //   Upstream PR: do the same in the unwind broker on Android, with the call stack that Gum has already.
 const UNWINDING_SOURCE = `
 #include <glib.h>
@@ -100,7 +103,8 @@ const SP_OFFSET = 2 * 8;
 // instructions of the function, which the hook has overwritten.
 type Layout = { entrySize: number; onLeave: number; onInvoke: number; prologue: number; prologueLength: number; functionAddress: number };
 
-type Caller = { address: NativePointer; returnAddress: NativePointer };
+// `sp` is the one when the function was called, for a hooked function that is running.
+type Caller = { address: NativePointer; returnAddress: NativePointer; sp?: NativePointer };
 type Description = { base: number; header: NativePointer };
 
 const isArm64 = Process.arch === "arm64";
@@ -186,6 +190,8 @@ function find(context: NativePointer, data: NativePointer, header: NativePointer
   try {
     const caller = layout && findCaller(context.sub(CONTEXT_OFFSET), wantedAddresses(data), layout);
     if (!caller) return 0;
+    const { sp } = caller;
+    if (sp) unwoundCalls.onUnwind(sp, () => cppExceptionOnStack(context.sub(CONTEXT_OFFSET).add(SP_OFFSET).readPointer(), sp));
     const description = describe(caller);
     header.writePointer(description.header);
     start.writePointer(caller.address.sub(RANGE / 2));
@@ -208,7 +214,7 @@ const wantedAddresses = (data: NativePointer): NativePointer[] =>
 function findCaller(own: NativePointer, wanted: NativePointer[], { entrySize, onLeave }: Layout): Caller | undefined {
   const sp = own.add(SP_OFFSET).readPointer();
   let lowest = sp;
-  let innermost: (Caller & { sp: NativePointer }) | undefined;
+  let innermost: Required<Caller> | undefined;
   // From the innermost call on. Below the first entry of the array is other memory.
   for (let entry = own.sub(entrySize); ; entry = entry.sub(entrySize)) {
     const entrySp = tryRead(entry.add(SP_OFFSET));

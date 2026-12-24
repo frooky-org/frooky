@@ -315,14 +315,15 @@ class FrookyRunner:
         log_level = self.options.agent_log_level
         self._call_agent("init_frooky_agent", log_level, self.options.keep_empty_fields, log_level != "warn", self.options.frida_types)
 
-    def _write_session_start(self, device: frida.Device | None = None) -> None:
+    def _write_session_start(self) -> None:
         self._session_start_written = True
+        device = self.device
         self.output.append(
             session_start(
                 self.options,
                 self._hook_files,
                 device and describe_device(device, self.platform),
-                device and describe_target_record(device, self.options, self._end.pid, self.spawned_pid is not None),
+                device and describe_target_record(device, self.options, self._end.pid, self.spawned_pid is not None, lambda: self._call_agent("describe_app")),
                 self.device_frida_version,
             )
         )
@@ -339,7 +340,6 @@ class FrookyRunner:
 
     def _start_session(self, hook_configs: list[dict]) -> None:
         device, session, platform = self._connect()
-        self._write_session_start(device)
         self._key_listener.start()
         self._print_header(device)
         self._print_swift_preview_notice(hook_configs)
@@ -350,6 +350,7 @@ class FrookyRunner:
                 f"Launched {self.options.spawn} in the iOS Simulator via simctl and attached (not suspended; first startup calls may be missed)",
             )
         self._load_agent(session, platform)
+        self._write_session_start()
 
         # The agent replaces a hook file by its name on reload, and names the hook files of an event by it.
         config_ids = [self._hook_file_name(path) for path in self.options.hook_paths]

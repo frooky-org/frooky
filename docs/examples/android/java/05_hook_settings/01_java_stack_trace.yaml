@@ -19,9 +19,7 @@ hookCollections:
       - trackEvent
 
 # Expected events, stackTrace.javaStackTrace:
-#   "button_click": ["org.owasp.mastestapp.MastgTest.trackEvent (MastgTest.kt:-2)",
-#                    "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:<line>)",
+#   "button_click": ["org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:<line>)",
 #                    "org.owasp.mastestapp.MainActivityKt.MainScreen$lambda$... (MainActivity.kt:101)"]
-#   "sdk_flush":    ["org.owasp.mastestapp.MastgTest.trackEvent (MastgTest.kt:-2)",
-#                    "org.owasp.mastestapp.ThirdPartySdk.flush (MastgTest.kt:<line>)",
+#   "sdk_flush":    ["org.owasp.mastestapp.ThirdPartySdk.flush (MastgTest.kt:<line>)",
 #                    "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:<line>)"]

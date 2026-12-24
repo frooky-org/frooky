@@ -24,7 +24,8 @@ const hex: DecoderFactory = ({ entry: { bytes, bits }, settings: { maxLength } }
   };
 };
 
-const base64: DecoderFactory = ({ entry: { decoder, text, bytes }, settings: { maxLength } }) => {
+const base64: DecoderFactory = ({ entry: { decoder, number, text, bytes }, settings: { maxLength } }) => {
+  if (number) return undefined;
   const limit = base64ReadLimit(maxLength);
   if (text && (decoder === "string" || !bytes)) {
     return (value, slice) => {

@@ -15,6 +15,8 @@ export interface DecodedReturnValue extends DecodedValue {
   errno?: DecodedErrno | null;
 }
 
+export const VOID_RETURN_VALUE: DecodedReturnValue = Object.freeze({ type: "void", value: null });
+
 export type DecodedArgs = {
   in?: DecodedValue[];
   out?: DecodedValue[];

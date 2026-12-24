@@ -1,0 +1,78 @@
+import { stackBounds } from "../gum/unsafeContext";
+import { sleepMilliseconds } from "../utils";
+import type { RunningCall } from "./unwoundCalls";
+import { UnwoundCalls } from "./unwoundCalls";
+
+describe("UnwoundCalls", () => {
+  // Below what the thread of the tests uses now, so that its calls have ended.
+  const outerSp = stackBounds()!.low.add(0x8000);
+  const innerSp = outerSp.sub(0x100);
+
+  function record(): {
+    calls: UnwoundCalls;
+    ended: [name: string, exception: string | undefined][];
+    enter: (name: string, sp: NativePointer) => RunningCall;
+  } {
+    const calls = new UnwoundCalls();
+    const ended: [string, string | undefined][] = [];
+    const enter = (name: string, sp: NativePointer) => {
+      const call = { sp, ended: (exception?: string) => void ended.push([name, exception]) };
+      calls.enter(call);
+      return call;
+    };
+    return { calls, ended, enter };
+  }
+
+  it("ends the calls that an exception leaves, the innermost first, once their function's caller goes on", () => {
+    const { calls, ended, enter } = record();
+    const catching = enter("catching", outerSp.add(0x100));
+    enter("outer", outerSp);
+    enter("inner", innerSp);
+
+    calls.onUnwind(innerSp, () => "why");
+    calls.onUnwind(outerSp, () => "why");
+    expect(ended).toEqual([]);
+
+    expect(calls.leave(catching)).toBe(true);
+    expect(ended).toEqual([
+      ["inner", "why"],
+      ["outer", "why"],
+    ]);
+  });
+
+  it("ends a call without an exception that caught it itself", async () => {
+    const { calls, ended, enter } = record();
+    enter("outer", outerSp);
+    enter("inner", innerSp);
+
+    calls.onThrow(innerSp.sub(0x10), () => "why");
+    calls.onCatch(innerSp.add(0x10), true);
+    for (let i = 0; i < 100 && ended.length < 2; i++) await sleepMilliseconds(5);
+
+    expect(ended).toEqual([
+      ["inner", "why"],
+      ["outer", undefined],
+    ]);
+  });
+
+  it("leaves a call that returns after all, e.g. as only its stack was read", async () => {
+    const { calls, ended, enter } = record();
+    const call = enter("call", outerSp);
+
+    calls.onUnwind(outerSp, () => undefined);
+    expect(calls.leave(call)).toBe(true);
+    await sleepMilliseconds(30);
+    expect(ended).toEqual([]);
+  });
+
+  it("tells each call when the exception is thrown, once", () => {
+    const { calls } = record();
+    const thrown: string[] = [];
+    calls.enter({ sp: outerSp, thrown: () => thrown.push("outer"), ended: () => {} });
+
+    // The unwinder looks at each call twice.
+    calls.onUnwind(outerSp, () => "why");
+    calls.onUnwind(outerSp, () => "why");
+    expect(thrown).toEqual(["outer"]);
+  });
+});
