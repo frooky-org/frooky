@@ -3,9 +3,19 @@ import type { DecoderChoice } from "../frookySettings";
 import type { ConstantSet } from "./constantNames";
 import { decodeBitmask, decodeConstant } from "./constantNames";
 import { constantsWithValues, decoderParts } from "./decoderChoice";
-import type { DecoderContext, DecoderFactory } from "./decoderTypes";
+import type { DecoderArgValues } from "./decoderArgs";
+import type { DecoderContext, DecoderFactory, TypeEntry } from "./decoderTypes";
 import { elementsDecoder } from "./elementsDecoder";
 import { fieldDecoder, fieldsDecoder, membersDecoder } from "./membersDecoder";
+
+const MAX_BYTES_READ_AT_ONCE = 1024 * 1024;
+
+// For a decoder that a part of the bytes is no use to.
+export function allBytes<T>(bytes: NonNullable<TypeEntry<T>["bytes"]>, value: T, slice?: DecoderArgValues): Uint8Array {
+  const [data, hasMore] = bytes(value, MAX_BYTES_READ_AT_ONCE, slice);
+  if (hasMore) throw new Error("it has more than 1 MB, use a 'slice' for a part of it");
+  return data;
+}
 
 const string: DecoderFactory = ({ entry: { text, bytes }, settings: { maxLength } }) => {
   if (text) return (value, slice) => text(value, maxLength, slice);
@@ -43,7 +53,7 @@ const base64: DecoderFactory = ({ entry: { decoder, number, text, bytes }, setti
 const sha256: DecoderFactory = ({ entry: { bytes } }) =>
   bytes &&
   ((value, slice) => {
-    const [data] = bytes(value, Infinity, slice);
+    const data = allBytes(bytes, value, slice);
     return Checksum.compute("sha256", data.slice().buffer);
   });
 

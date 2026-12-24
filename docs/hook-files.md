@@ -47,12 +47,12 @@ hookCollections:                  # Required. What to hook
 
 The key of a hook collection tells its kind:
 
-| Key                                      | Hooks                        | Platform      | Reference                                                  |
-| ---------------------------------------- | ---------------------------- | ------------- | ---------------------------------------------------------- |
-| `javaClass`                              | Java and Kotlin methods      | Android       | [Java Hook Declaration](./java-hook-declaration.md)        |
-| `module`                                 | Native functions (C and C++) | Android, iOS  | [Native Hook Declaration](./native-hook-declaration.md)    |
-| `objcClass`                              | Objective-C methods          | iOS           | [Objective-C Hook Declaration](./objc-hook-declaration.md) |
-| `swiftClass`, `swiftStruct`, `swiftEnum` | Swift methods                | iOS (preview) | [Swift Hook Declaration](./swift-hook-declaration.md)      |
+| Key         | Hooks                        | Platform      | Reference                                                  |
+| ----------- | ---------------------------- | ------------- | ---------------------------------------------------------- |
+| `javaClass` | Java and Kotlin methods      | Android       | [Java Hook Declaration](./java-hook-declaration.md)        |
+| `module`    | Native functions (C and C++) | Android, iOS  | [Native Hook Declaration](./native-hook-declaration.md)    |
+| `objcClass` | Objective-C methods          | iOS           | [Objective-C Hook Declaration](./objc-hook-declaration.md) |
+| `swiftType` | Swift methods                | iOS (preview) | [Swift Hook Declaration](./swift-hook-declaration.md)      |
 
 **A hook file is for one platform.** Native hooks can be in one file with Java hooks, or with Objective-C and Swift hooks. frooky rejects a file that has hooks of both platforms, or hooks that don't fit the `platform` of its [`metadata`](#metadata).
 

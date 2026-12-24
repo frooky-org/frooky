@@ -1,21 +1,11 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook, swiftTypeOf } from "./inputSwiftHookCollection";
+import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook } from "./inputSwiftHookCollection";
 
 describe("inputSwiftHookCollection", () => {
   describe("isSwiftHookCollection()", () => {
-    it("is true for the class, struct and enum collections only", () => {
-      expect(isSwiftHookCollection({ swiftClass: "MyApp.LoginViewModel", hooks: [] })).toBe(true);
-      expect(isSwiftHookCollection({ swiftStruct: "MastgTest", hooks: [] })).toBe(true);
-      expect(isSwiftHookCollection({ swiftEnum: "MyApp.Direction", hooks: [] })).toBe(true);
+    it("is true for a collection with a Swift type only", () => {
+      expect(isSwiftHookCollection({ swiftType: "MyApp.LoginViewModel", hooks: [] })).toBe(true);
       expect(isSwiftHookCollection({ objcClass: "NSString", hooks: [] })).toBe(false);
-    });
-  });
-
-  describe("swiftTypeOf()", () => {
-    it("takes the kind from the collection's key", () => {
-      expect(swiftTypeOf({ swiftClass: "MyApp.LoginViewModel", hooks: [] })).toEqual({ kind: "class", name: "MyApp.LoginViewModel" });
-      expect(swiftTypeOf({ swiftStruct: "MastgTest", hooks: [] })).toEqual({ kind: "struct", name: "MastgTest" });
-      expect(swiftTypeOf({ swiftEnum: "Direction", hooks: [] })).toEqual({ kind: "enum", name: "Direction" });
     });
   });
 
@@ -26,15 +16,14 @@ describe("inputSwiftHookCollection", () => {
   });
 
   describe("normalizeSwiftHook()", () => {
-    const type = { kind: "struct" as const, name: "MastgTest" };
+    const type = "MastgTest";
     const hookSettings = { ...DEFAULT_HOOK_SETTINGS };
     const decoderSettings = { ...DEFAULT_BASE_DECODER_SETTINGS };
     const settings = { hookSettings, decoderSettings };
 
-    it("keeps the type and its kind on every hook", () => {
+    it("keeps the type on every hook", () => {
       expect(normalizeSwiftHook(type, "passString(_:)", settings)).toEqual({
         swiftType: "MastgTest",
-        swiftKind: "struct",
         method: "passString(_:)",
         hookSettings,
         decoderSettings,

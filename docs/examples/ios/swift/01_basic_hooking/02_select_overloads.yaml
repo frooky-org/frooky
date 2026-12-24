@@ -17,12 +17,12 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/appendingpathcomponent(_:isdirectory:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     hooks:
       - appendingPathComponent(_:isDirectory:)
 
   # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     hooks:
       - method: init(base64Encoded:options:)
         # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])

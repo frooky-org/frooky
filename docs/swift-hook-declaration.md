@@ -24,7 +24,7 @@ How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-serve
 ## Structure
 
 ```yaml
-swiftClass: <type name or pattern>    # or swiftStruct or swiftEnum, exactly one of them
+swiftType: <type name or pattern>     # A class, a struct or an enum
 settings:                             # Optional. Override the file's settings for this collection
   <settings>
 hooks:
@@ -49,13 +49,13 @@ frooky reads the parameter and return types from the method's demangled symbol, 
 ## Basic Usage
 
 ```yaml
-swiftStruct: Foundation.URL
+swiftType: Foundation.URL
 hooks:
   - init(string:)
   - appendingPathComponent
 ```
 
-The key tells the kind of the type: `swiftClass` for a class, `swiftStruct` for a struct, `swiftEnum` for an enum. Events name it in `swiftKind`.
+`swiftType` names a class, a struct or an enum. You don't need to know which: frooky finds out, and each event names the type with its kind, also for a pattern, e.g. `"swiftType": "Foundation.URL", "swiftKind": "struct"`.
 
 See the [examples](./examples/ios/swift/01_basic_hooking/).
 
@@ -64,7 +64,7 @@ See the [examples](./examples/ios/swift/01_basic_hooking/).
 | You write                | Hooks                                                                      |
 | ------------------------ | -------------------------------------------------------------------------- |
 | `MyApp.LoginViewModel`   | The type `LoginViewModel` of the module `MyApp`                            |
-| `LoginViewModel`         | The types of this name in every module                                     |
+| `LoginViewModel`         | The classes, structs and enums of this name in every module                |
 | `CryptoKit.Insecure.MD5` | The type `MD5` nested in `Insecure`. `Insecure.MD5` and `MD5` match it too |
 | `MyApp.*ViewModel`       | Every matching type. `*` matches any characters, also none                 |
 
@@ -91,7 +91,7 @@ Instance, `static`, `class` and `final` methods and initializers can be hooked. 
 Overloads with the same labels are told apart by the types of `params`, or by their [mangled symbols](#mangled-symbols):
 
 ```yaml
-swiftStruct: Foundation.Data
+swiftType: Foundation.Data
 hooks:
   - method: init(base64Encoded:options:)
     # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
@@ -107,7 +107,7 @@ hooks:
 A mangled symbol, e.g. from a disassembler or the `symbol` field of an event, hooks exactly one method:
 
 ```yaml
-swiftStruct: Foundation.URL
+swiftType: Foundation.URL
 hooks:
   - $s10Foundation3URLV6stringACSgSSh_tcfC   # init?(string: String)
 ```
@@ -121,7 +121,7 @@ hooks:
 Without `params`, frooky takes the types from the method's symbol and names the arguments by their labels. With `params`, every argument has its type, without `self`:
 
 ```yaml
-swiftStruct: Foundation.URLQueryItem
+swiftType: Foundation.URLQueryItem
 hooks:
   - method: init(name:value:)
     # init(name: String, value: String?)

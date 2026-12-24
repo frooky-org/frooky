@@ -24,13 +24,13 @@ const objcKind: HookKindMeta<{ objcClass: string; method: string }> = {
   describeLookup: (hook) => `Objective-C class ${describeLookupName(hook.objcClass)}`,
 };
 
-const swiftKind: HookKindMeta<{ swiftType: string; swiftKind: string; method: string }> = {
+const swiftKind: HookKindMeta<{ swiftType: string; method: string }> = {
   kind: "swift",
   name: "Swift",
   hooksMethods: true,
   describeTarget: (hook) => describeSwiftTarget(hook.swiftType, hook.method),
   lookupKey: (hook) => hook.swiftType,
-  describeLookup: (hook) => `Swift ${hook.swiftKind} ${describeLookupName(hook.swiftType)}`,
+  describeLookup: (hook) => `Swift type ${describeLookupName(hook.swiftType)}`,
 };
 
 const nativeKind: HookKindMeta<{ module: string; symbol?: string; offset?: string }> = {
@@ -145,7 +145,7 @@ describe("diffConfig()", () => {
 
   it("keeps the declarations of each kind apart", () => {
     const objcHook = { objcClass: "NSUserDefaults", method: "-setObject:forKey:" };
-    const swiftHook = { swiftType: "MyApp.LoginViewModel", swiftKind: "class", method: "authenticate" };
+    const swiftHook = { swiftType: "MyApp.LoginViewModel", method: "authenticate" };
     const declarationsByKind = new Map<HookKindMeta, unknown[]>([
       [objcKind, [objcHook]],
       [swiftKind, [swiftHook]],

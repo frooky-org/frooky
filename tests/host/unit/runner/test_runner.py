@@ -40,8 +40,8 @@ class TestSwiftPreviewNotice:
     @pytest.mark.parametrize(
         ("platform", "collections", "expected"),
         [
-            ("ios", ["swiftStruct"], True),
-            ("ios", ["objcClass", "swiftClass"], True),
+            ("ios", ["swiftType"], True),
+            ("ios", ["objcClass", "swiftType"], True),
             ("ios", ["objcClass", "module"], False),
             ("android", ["javaClass", "module"], False),
         ],

@@ -60,7 +60,6 @@ export interface SwiftParamDeclaration {
 
 export interface SwiftHookDeclaration {
   swiftType: string;
-  swiftKind: SwiftTypeKind;
   method: string;
   // Without `params`, all overloads are hooked.
   params?: SwiftParamDeclaration[];

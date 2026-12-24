@@ -13,7 +13,7 @@ metadata:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
-  - swiftStruct: Foundation.UUID
+  - swiftType: Foundation.UUID
     settings:
       callerFilter: { startsWith: MASTestApp }
       nativeStackTrace: true

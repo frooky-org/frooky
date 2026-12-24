@@ -1,7 +1,7 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, preview): Classes"
   description: |
-    `swiftClass` hooks the methods of a class. Events of instance methods carry a hashCode of the instance.
+    `swiftType` names a class here. Events of instance methods carry a hashCode of the instance.
   version: 1
   author: frooky dev
   platform: iOS
@@ -13,7 +13,7 @@ metadata:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/jsonencoder
-  - swiftClass: Foundation.JSONEncoder
+  - swiftType: Foundation.JSONEncoder
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/init()
       - init()

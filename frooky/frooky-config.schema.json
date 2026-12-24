@@ -33,13 +33,7 @@
             "$ref": "#/definitions/InputObjcHookCollection"
           },
           {
-            "$ref": "#/definitions/InputSwiftClassHookCollection"
-          },
-          {
-            "$ref": "#/definitions/InputSwiftStructHookCollection"
-          },
-          {
-            "$ref": "#/definitions/InputSwiftEnumHookCollection"
+            "$ref": "#/definitions/InputSwiftHookCollection"
           }
         ]
       },
@@ -2671,22 +2665,12 @@
       "description": "Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g. `int` or `char *`. See docs/decoders.md and docs/decoders-objc.md."
     },
     "InputSwiftHookCollection": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/InputSwiftClassHookCollection"
-        },
-        {
-          "$ref": "#/definitions/InputSwiftStructHookCollection"
-        },
-        {
-          "$ref": "#/definitions/InputSwiftEnumHookCollection"
-        }
-      ],
-      "description": "Collection of hooks on methods of one Swift class, struct or enum."
-    },
-    "InputSwiftClassHookCollection": {
       "type": "object",
       "properties": {
+        "swiftType": {
+          "$ref": "#/definitions/SwiftTypeName",
+          "description": "The class, struct or enum to hook, e.g. `MyApp.LoginViewModel`."
+        },
         "hooks": {
           "type": "array",
           "items": {
@@ -2697,18 +2681,19 @@
         "settings": {
           "$ref": "#/definitions/InputIosHookSettings",
           "description": "Settings for all hooks in this collection."
-        },
-        "swiftClass": {
-          "$ref": "#/definitions/SwiftTypeName",
-          "description": "The class to hook, e.g. `MyApp.LoginViewModel`."
         }
       },
       "required": [
-        "hooks",
-        "swiftClass"
+        "swiftType",
+        "hooks"
       ],
       "additionalProperties": false,
-      "description": "Collection of hooks on methods of one Swift class. Its methods are found in the class's vtable."
+      "description": "Collection of hooks on methods of one Swift class, struct or enum. The methods of a struct or an enum are found by their symbols, so the app's symbols must not be stripped."
+    },
+    "SwiftTypeName": {
+      "type": "string",
+      "description": "The name of a Swift type, optionally qualified with its module, e.g. `LoginViewModel` or `MyApp.LoginViewModel`. A `*` matches any characters of the module-qualified name, e.g. `MyApp.*ViewModel`.",
+      "pattern": "^[A-Za-z_*][A-Za-z0-9_.*]*$"
     },
     "InputSwiftHook": {
       "anyOf": [
@@ -2993,63 +2978,6 @@
         "elements"
       ],
       "description": "Decoders of Swift hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-swift.md."
-    },
-    "SwiftTypeName": {
-      "type": "string",
-      "description": "The name of a Swift type, optionally qualified with its module, e.g. `LoginViewModel` or `MyApp.LoginViewModel`. A `*` matches any characters of the module-qualified name, e.g. `MyApp.*ViewModel`.",
-      "pattern": "^[A-Za-z_*][A-Za-z0-9_.*]*$"
-    },
-    "InputSwiftStructHookCollection": {
-      "type": "object",
-      "properties": {
-        "hooks": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/InputSwiftHook"
-          },
-          "description": "Methods to hook."
-        },
-        "settings": {
-          "$ref": "#/definitions/InputIosHookSettings",
-          "description": "Settings for all hooks in this collection."
-        },
-        "swiftStruct": {
-          "$ref": "#/definitions/SwiftTypeName",
-          "description": "The struct to hook, e.g. `MyApp.Credentials`."
-        }
-      },
-      "required": [
-        "hooks",
-        "swiftStruct"
-      ],
-      "additionalProperties": false,
-      "description": "Collection of hooks on methods of one Swift struct. Its methods are found by their symbols, so the app's symbols must not be stripped."
-    },
-    "InputSwiftEnumHookCollection": {
-      "type": "object",
-      "properties": {
-        "hooks": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/InputSwiftHook"
-          },
-          "description": "Methods to hook."
-        },
-        "settings": {
-          "$ref": "#/definitions/InputIosHookSettings",
-          "description": "Settings for all hooks in this collection."
-        },
-        "swiftEnum": {
-          "$ref": "#/definitions/SwiftTypeName",
-          "description": "The enum to hook, e.g. `MyApp.LoginState`."
-        }
-      },
-      "required": [
-        "hooks",
-        "swiftEnum"
-      ],
-      "additionalProperties": false,
-      "description": "Collection of hooks on methods of one Swift enum. Its methods are found by their symbols, so the app's symbols must not be stripped."
     }
   },
   "allOf": [
@@ -3085,17 +3013,7 @@
                   },
                   {
                     "required": [
-                      "swiftClass"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "swiftStruct"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "swiftEnum"
+                      "swiftType"
                     ]
                   }
                 ]
@@ -3173,17 +3091,7 @@
                   },
                   {
                     "required": [
-                      "swiftClass"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "swiftStruct"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "swiftEnum"
+                      "swiftType"
                     ]
                   }
                 ]
@@ -3226,17 +3134,7 @@
                     },
                     {
                       "required": [
-                        "swiftClass"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "swiftStruct"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "swiftEnum"
+                        "swiftType"
                       ]
                     }
                   ]

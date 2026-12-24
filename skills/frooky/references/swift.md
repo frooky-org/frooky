@@ -2,7 +2,7 @@
 
 Swift hooks are a preview, as they build on `frida-swift-bridge` 4, which is one: some hooks may not install or may record wrong values, and the format can change. If an Objective-C or a native hook shows the same, prefer it.
 
-A `swiftClass`, `swiftStruct` or `swiftEnum` collection hooks methods of one Swift type, or of every type that matches a pattern. frooky reads the types from the method's symbol and names the arguments by their labels, so a method name alone is a complete hook.
+A `swiftType` collection hooks methods of one Swift type, or of every type that matches a pattern. frooky reads the types from the method's symbol and names the arguments by their labels, so a method name alone is a complete hook.
 
 ```yaml
 settings:
@@ -10,13 +10,13 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     hooks:
       - init(string:) # short form
       - [appendingPathComponent, { maxLength: 64 }] # short form with settings, every overload
 
   # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
-  - swiftStruct: Foundation.URLQueryItem
+  - swiftType: Foundation.URLQueryItem
     hooks:
       - method: init(name:value:) # long form
         params:
@@ -26,7 +26,7 @@ hookCollections:
 
 ## Types and Methods
 
-- **The key tells the kind of the type:** `swiftClass` for a class, `swiftStruct` for a struct, `swiftEnum` for an enum. Apple's documentation says which one a type is.
+- **`swiftType` names a class, a struct or an enum.** frooky finds out which one it is, and events have it in `swiftKind`.
 - **A type is named `<Module>.<Type>`**, e.g. `Foundation.URL` or `MyApp.LoginViewModel`. Without the module, the types of this name in every module are hooked. A nested type is named as in Swift, e.g. `CryptoKit.Insecure.MD5`. A `*` matches any characters.
 - **A method is written as in Swift's documentation:**
 

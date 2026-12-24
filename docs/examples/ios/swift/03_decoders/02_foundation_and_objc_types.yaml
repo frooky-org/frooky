@@ -17,32 +17,32 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     hooks:
       - init(string:)
 
   # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     hooks:
       - init(contentsOf:options:)
 
   # Docs: https://developer.apple.com/documentation/foundation/date/init(timeintervalsincenow:)
-  - swiftStruct: Foundation.Date
+  - swiftType: Foundation.Date
     hooks:
       - init(timeIntervalSinceNow:)
 
   # Docs: https://developer.apple.com/documentation/foundation/calendar/range(of:in:for:)
-  - swiftStruct: Foundation.Calendar
+  - swiftType: Foundation.Calendar
     hooks:
       - range(of:in:for:)
 
   # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
-  - swiftStruct: Foundation.URLQueryItem
+  - swiftType: Foundation.URLQueryItem
     hooks:
       - init(name:value:)
 
   # An Objective-C class (NSDecimalNumber): the app's own method, as no Apple API the app calls takes one.
-  - swiftStruct: MastgTest
+  - swiftType: MastgTest
     hooks:
       - passDecimalNumber
 

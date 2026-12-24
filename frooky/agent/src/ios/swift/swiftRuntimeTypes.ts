@@ -5,9 +5,7 @@ import {
   ContextDescriptorKind,
   enumerateTypeContextDescriptors,
   metadataOf,
-  swiftClasses,
-  swiftEnums,
-  swiftStructs,
+  swiftTypes,
 } from "frida-swift-bridge/abi";
 import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import type { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
@@ -48,17 +46,6 @@ function toTypeEntry(descriptor: ContextDescriptor, kind: SwiftTypeKind, module:
   if (!qualifiedName) return undefined;
   const names = typeNameSuffixes(qualifiedName);
   return { kind, qualifiedName, names, module };
-}
-
-function swiftDescriptorsOfKind(kind: SwiftTypeKind, filter: string): Generator<ContextDescriptor> {
-  switch (kind) {
-    case "class":
-      return swiftClasses(filter);
-    case "struct":
-      return swiftStructs(filter);
-    case "enum":
-      return swiftEnums(filter);
-  }
 }
 
 // A binary doesn't record which public structs of a library are `@frozen`, so without this list the bridge passes
@@ -136,7 +123,7 @@ export function superclassOf(entry: TypeEntry): TypeEntry | undefined {
 export const objcNameOf = ({ qualifiedName }: TypeEntry): string => nameOfClass(classMetadataNamed(qualifiedName)!.handle);
 
 // Matches qualified names or dot-separated suffixes (e.g. MD5 matches CryptoKit.Insecure.MD5).
-export function findSwiftTypes(kind: SwiftTypeKind, declaredName: string, addedModules?: readonly Module[]): Map<string, TypeEntry> {
+export function findSwiftTypes(declaredName: string, addedModules?: readonly Module[]): Map<string, TypeEntry> {
   const found = new Map<string, TypeEntry>();
   const isPattern = declaredName.includes("*");
   const matches = isPattern
@@ -149,7 +136,7 @@ export function findSwiftTypes(kind: SwiftTypeKind, declaredName: string, addedM
   if (addedModules) {
     for (const module of addedModules) {
       for (const entry of entriesInModule(module)) {
-        if (entry.kind === kind && matches(entry.names)) found.set(entry.qualifiedName, entry);
+        if (matches(entry.names)) found.set(entry.qualifiedName, entry);
       }
     }
     return found;
@@ -158,10 +145,12 @@ export function findSwiftTypes(kind: SwiftTypeKind, declaredName: string, addedM
   seedFrozenSdkTypes();
   const seenHandles = new Set<string>();
   for (const filter of resolverFiltersFor(declaredName)) {
-    for (const descriptor of swiftDescriptorsOfKind(kind, filter)) {
+    for (const descriptor of swiftTypes(filter)) {
       const handleKey = descriptor.handle.toString();
       if (seenHandles.has(handleKey)) continue;
       seenHandles.add(handleKey);
+      const kind = descriptorKind(descriptor);
+      if (!kind) continue;
       const qualifiedName = descriptor.fullTypeName;
       if (!qualifiedName || found.has(qualifiedName)) continue;
       const names = typeNameSuffixes(qualifiedName);

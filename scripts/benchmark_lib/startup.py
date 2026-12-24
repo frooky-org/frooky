@@ -31,7 +31,7 @@ HOOK_FILES: dict[str, dict[str, str]] = {
     "ios": {
         "1 Objective-C method": "  - { objcClass: NSURL, hooks: ['-absoluteString'] }\n",
         "`-*` of `NSURL`, `CC*`": "  - { objcClass: NSURL, hooks: ['-*'] }\n  - { module: libcommonCrypto.dylib, hooks: ['CC*'] }\n",
-        "1 Swift method (preview)": "  - { swiftStruct: Foundation.URL, hooks: ['init(string:)'] }\n",
+        "1 Swift method (preview)": "  - { swiftType: Foundation.URL, hooks: ['init(string:)'] }\n",
     },
 }
 WITHOUT_FROOKY = "Without frooky"

@@ -55,7 +55,7 @@ let testLog = Logger(subsystem: "frooky-target", category: "mastgTest")
     @objc dynamic override func receiveString(_ value: String) -> String { value.uppercased() }
 }
 
-// A Swift class for frooky's swiftClass hooks. Its methods are in its vtable, as it isn't `final`.
+// A Swift class for frooky's Swift hooks. Its methods are in its vtable, as it isn't `final`.
 class MastgSwiftService {
     let name: String
 
@@ -93,7 +93,7 @@ enum MastgLicense {
     static func isValid(_ code: Int) -> Bool { code % 97 == 1 }
 }
 
-// A top-level Swift enum with methods for frooky's swiftEnum hooks
+// A top-level Swift enum with methods for frooky's Swift hooks
 enum MastgDirection: String {
     case north = "NORTH"
     case east = "EAST"

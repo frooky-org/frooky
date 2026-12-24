@@ -17,18 +17,18 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     hooks:
       - init(string:)
 
   # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     hooks:
       - base64EncodedString(options:)
 
   # The collection's filter overrides the file's: the app's calls don't match.
   # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
-  - swiftStruct: Foundation.UUID
+  - swiftType: Foundation.UUID
     settings:
       callerFilter: { equals: OtherFramework }
     hooks:

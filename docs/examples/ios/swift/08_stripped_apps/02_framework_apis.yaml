@@ -13,12 +13,12 @@ metadata:
 # SDK:    tests/target-apps/ios/MastgSDK, built and embedded into the app by the Makefile.
 
 hookCollections:
-  - swiftClass: MastgSDK.MastgAnalytics
+  - swiftType: MastgSDK.MastgAnalytics
     hooks:
       - init(apiKey:)
       - track(event:properties:)
 
-  - swiftEnum: MastgSDK.MastgTokenVault
+  - swiftType: MastgSDK.MastgTokenVault
     hooks:
       - store(token:account:)
 

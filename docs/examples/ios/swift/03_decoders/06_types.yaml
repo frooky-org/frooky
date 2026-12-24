@@ -22,7 +22,7 @@ settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - method: init(contentsOf:options:)
@@ -32,7 +32,7 @@ hookCollections:
         # the decoder of the return value wins
         returns: { decoder: string }
 
-  - swiftClass: Foundation.JSONEncoder
+  - swiftType: Foundation.JSONEncoder
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/init()
       - init()

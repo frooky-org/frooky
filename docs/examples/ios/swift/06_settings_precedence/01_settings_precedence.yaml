@@ -19,14 +19,14 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     settings:
       maxLength: 6
     hooks:
       - init(string:)
 
   # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
-  - swiftStruct: Foundation.URLQueryItem
+  - swiftType: Foundation.URLQueryItem
     hooks:
       - method: init(name:value:)
         settings:
@@ -37,7 +37,7 @@ hookCollections:
           - ["String?", secret, { maxLength: 3 }]
 
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
-  - swiftStruct: Foundation.TimeZone
+  - swiftType: Foundation.TimeZone
     hooks:
       - [init(identifier:), { maxLength: 6 }]
 

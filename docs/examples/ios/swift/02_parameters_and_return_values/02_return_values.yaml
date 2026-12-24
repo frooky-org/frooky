@@ -12,7 +12,7 @@ metadata:
 # See:    docs/swift-hook-declaration.md#parameters-and-return-values
 
 hookCollections:
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
@@ -32,7 +32,7 @@ hookCollections:
 
   # builds a file path, e.g. of a key file
   # Docs: https://developer.apple.com/documentation/foundation/url/appendingpathcomponent(_:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:

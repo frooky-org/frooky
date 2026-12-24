@@ -91,12 +91,6 @@ function flattenStringEnums(node: JsonSchemaNode) {
   Object.assign(node, { type: "string", enum: [...names] }, description && { description });
 }
 
-// Flatten nested union variants (e.g. InputSwiftHookCollection) into top-level anyOf entries.
-jsonSchema.properties.hookCollections.items.anyOf = jsonSchema.properties.hookCollections.items.anyOf.flatMap((variant) => {
-  const { anyOf, properties } = resolveRef(variant);
-  return anyOf && !properties ? anyOf : [variant];
-});
-
 // Reject unknown properties while leaving open maps (e.g. the constants of `decoder: { constant: ... }`, which have no `properties`) intact.
 function rejectUnknownProperties(node: JsonSchemaNode) {
   if (node.properties) node.additionalProperties = false;
@@ -117,7 +111,7 @@ for (const visit of [inlineConstrainedRefs, flattenStringEnums, rejectUnknownPro
 
 // What depends on the platform of the file: the one in `metadata`, or that of its collections. A collection with `module` fits both.
 const JAVA_KEYS = ["javaClass"];
-const IOS_KEYS = ["objcClass", "swiftClass", "swiftStruct", "swiftEnum"];
+const IOS_KEYS = ["objcClass", "swiftType"];
 const hasOneOf = (keys: string[]) => ({ type: "object", anyOf: keys.map((key) => ({ required: [key] })) });
 const isWrittenFor = (platform: string) => ({
   required: ["metadata"],

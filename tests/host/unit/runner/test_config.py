@@ -96,7 +96,7 @@ class TestLoadHookConfigs:
             json.dumps(config)
 
     def test_validates_the_hook_files_of_the_skill_for_users(self):
-        collection_keys = {"javaClass", "module", "objcClass", "swiftClass", "swiftStruct", "swiftEnum"}
+        collection_keys = {"javaClass", "module", "objcClass", "swiftType"}
         pages = sorted((Path(__file__).parents[4] / "skills" / "frooky").rglob("*.md"))
         validated = 0
         for page in pages:
@@ -204,7 +204,7 @@ class TestLoadHookConfigs:
             with pytest.raises(ValueError, match="callerFilter"):
                 validate_hook_config(config)
 
-    @pytest.mark.parametrize("collection", [{"javaClass": "a.B"}, {"module": "a.so"}, {"objcClass": "A"}, {"swiftClass": "a.B"}])
+    @pytest.mark.parametrize("collection", [{"javaClass": "a.B"}, {"module": "a.so"}, {"objcClass": "A"}, {"swiftType": "a.B"}])
     def test_accepts_limits_at_every_level_and_a_decoder_only_on_values(self, collection):
         name, value = ("symbol", {"type": "int"}) if "module" in collection else ("method", {})
 
@@ -326,9 +326,9 @@ class TestLoadHookConfigs:
         with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "params": [["const char *", "path", {"decoder": {"call": ["getName"]}}]]}]}]})
         with pytest.raises(ValueError, match="decoder"):
-            validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [{"method": "bar", "returns": {"decoder": "fd"}}]}]})
+            validate_hook_config({"hookCollections": [{"swiftType": "Foo", "hooks": [{"method": "bar", "returns": {"decoder": "fd"}}]}]})
         with pytest.raises(ValueError, match="params"):
-            validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [{"method": "bar(_:)", "params": [{"name": "value"}]}]}]})
+            validate_hook_config({"hookCollections": [{"swiftType": "Foo", "hooks": [{"method": "bar(_:)", "params": [{"name": "value"}]}]}]})
         with pytest.raises(ValueError, match="errno"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "unlink", "params": [["const char *", "path", {"errno": True}]]}]}]})
         with pytest.raises(ValueError, match="errno"):
@@ -570,7 +570,7 @@ class TestForms:
 
     @pytest.mark.parametrize("settings", [{"byteFormat": "hex"}, {}])
     def test_accepts_the_short_and_long_forms_of_a_hook(self, settings):
-        for collection, key in ((self.NATIVE, "symbol"), (self.JAVA, "method"), ({"swiftClass": "A.B"}, "method")):
+        for collection, key in ((self.NATIVE, "symbol"), (self.JAVA, "method"), ({"swiftType": "A.B"}, "method")):
             for hook in ("f", ["f", settings], {key: "f"}, {key: "f", "settings": settings}):
                 self.validate(collection, hook)
 
@@ -610,9 +610,9 @@ class TestForms:
         ("platform", "keys", "message"),
         [
             (None, ["javaClass", "module", "objcClass"], r"^hookCollections\[2\]: 'objcClass' is only for iOS, and 'javaClass' in the same file only for Android\. Write a hook file for each platform$"),
-            (None, ["swiftStruct", "javaClass"], r"^hookCollections\[0\]: 'swiftStruct' is only for iOS, and 'javaClass'"),
+            (None, ["swiftType", "javaClass"], r"^hookCollections\[0\]: 'swiftType' is only for iOS, and 'javaClass'"),
             ("iOS", ["module", "javaClass"], r"^hookCollections\[1\]: 'javaClass' is only for Android, but 'metadata' says 'platform: iOS'$"),
-            ("Android", ["swiftClass"], r"^hookCollections\[0\]: 'swiftClass' is only for iOS, but 'metadata' says 'platform: Android'$"),
+            ("Android", ["swiftType"], r"^hookCollections\[0\]: 'swiftType' is only for iOS, but 'metadata' says 'platform: Android'$"),
         ],
     )
     def test_rejects_hooks_of_two_platforms_in_one_file(self, platform, keys, message):
@@ -620,7 +620,12 @@ class TestForms:
         with pytest.raises(ValueError, match=message):
             validate_hook_config({**config, "metadata": {"platform": platform}} if platform else config)
 
-    @pytest.mark.parametrize("keys", [["javaClass", "module"], ["module", "objcClass", "swiftClass", "swiftEnum"], ["module"]])
+    @pytest.mark.parametrize("key", ["swiftClass", "swiftStruct", "swiftEnum"])
+    def test_names_the_key_of_every_swift_type(self, key):
+        with pytest.raises(ValueError, match=rf"^hookCollections\[0\]: '{key}' is called 'swiftType', for a class, a struct or an enum, i\.e\. swiftType: Foundation\.URL$"):
+            validate_hook_config({"hookCollections": [{key: "Foundation.URL", "hooks": ["f"]}]})
+
+    @pytest.mark.parametrize("keys", [["javaClass", "module"], ["module", "objcClass", "swiftType"], ["module"]])
     def test_accepts_native_hooks_with_those_of_either_platform(self, keys):
         validate_hook_config({"hookCollections": [{key: "Foo", "hooks": ["f"]} for key in keys]})
 
@@ -632,7 +637,7 @@ class TestForms:
             ("javaClass", "nativeStackTrace", "'nativeStackTrace' isn't for Java hooks, use 'javaStackTrace' here"),
             ("objcClass", "installEarly", "'installEarly' is only for native hooks on Android"),
             ("objcClass", "javaStackTrace", "'javaStackTrace' is only for Android, use 'nativeStackTrace' here"),
-            ("swiftClass", "javaStackTrace", "'javaStackTrace' is only for Android, use 'nativeStackTrace' here"),
+            ("swiftType", "javaStackTrace", "'javaStackTrace' is only for Android, use 'nativeStackTrace' here"),
         ],
     )
     def test_rejects_a_setting_that_a_kind_of_hook_cannot_use(self, key, setting, message, in_hook):
@@ -768,7 +773,7 @@ class TestForms:
             assert ";" not in str(error.value)
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
-    @pytest.mark.parametrize("collection", [{"module": "Security"}, {"objcClass": "Foo"}, {"swiftClass": "Foo"}])
+    @pytest.mark.parametrize("collection", [{"module": "Security"}, {"objcClass": "Foo"}, {"swiftType": "Foo"}])
     def test_accepts_a_map_and_an_enum_in_native_and_ios_hooks(self, collection, decoder):
         native = "module" in collection
         key = "symbol" if native else "method"
@@ -780,7 +785,7 @@ class TestForms:
             with pytest.raises(ValueError, match=rf"'{decoder}' needs an enum of Apple's here, as 'returns' has no type"):
                 self.validate(collection, {key: "f", "returns": {"decoder": decoder}})
 
-    @pytest.mark.parametrize("collection", [{"javaClass": "Foo"}, {"module": "libc.so"}, {"objcClass": "Foo"}, {"swiftClass": "Foo"}])
+    @pytest.mark.parametrize("collection", [{"javaClass": "Foo"}, {"module": "libc.so"}, {"objcClass": "Foo"}, {"swiftType": "Foo"}])
     def test_accepts_the_shared_decoders_in_every_kind_of_hook(self, collection):
         native = "module" in collection
         for decoder in ("string", "base64", "hex", "sha256", "hashCode", "fields", "elements", {"constant": {"ONE": 1}}, {"bitmask": {"ONE": 1}}, {"fields": ["size", ["mode", "m", {"decoder": "hex"}]]}):

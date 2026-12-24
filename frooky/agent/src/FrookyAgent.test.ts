@@ -272,7 +272,7 @@ describe("FrookyAgent", () => {
         makeConfig({
           hookCollections: [
             { objcClass: "NSUserDefaults", hooks: ["setObject:forKey:"] },
-            { swiftStruct: "MastgTest", hooks: ["run"] },
+            { swiftType: "MastgTest", hooks: ["run"] },
           ],
         }),
       );

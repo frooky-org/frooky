@@ -11,11 +11,11 @@ import { createInstallExports, functionCases } from "./installHarness";
 import { IOS_FUNCTIONS, OBJC_CLASSES, SWIFT_TYPES } from "./installTargets";
 
 const descriptionOf = (count: number) => OBJC_CLASSES.slice(0, count).map((objcClass) => ({ objcClass, hooks: ["-description"] }));
-const hashOf = (count: number) => SWIFT_TYPES.slice(0, count).map((type) => ({ swiftStruct: `Foundation.${type}`, hooks: ["hash(into:)"] }));
+const hashOf = (count: number) => SWIFT_TYPES.slice(0, count).map((type) => ({ swiftType: `Foundation.${type}`, hooks: ["hash(into:)"] }));
 
-function findTypes({ objcClass, includeSubclasses, swiftStruct }: Record<string, unknown>, matchesNothing: boolean): ReturnType<FindTypes> {
-  if (swiftStruct) {
-    const types = findSwiftTypes("struct", matchesNothing ? "*" : (swiftStruct as string));
+function findTypes({ objcClass, includeSubclasses, swiftType }: Record<string, unknown>, matchesNothing: boolean): ReturnType<FindTypes> {
+  if (swiftType) {
+    const types = findSwiftTypes(matchesNothing ? "*" : (swiftType as string));
     if (matchesNothing) return types.size;
     return [...types.values()].map(({ module, qualifiedName }) => ({ countMembers: () => findTypeMethods(module, qualifiedName).length }));
   }
@@ -36,7 +36,7 @@ const cases: InstallCase[] = [
 
   { name: "native: CC* of libcommonCrypto.dylib", hookCollections: [{ module: "libcommonCrypto.dylib", hooks: ["CC*"] }] },
   { name: "objc: -* of NSURL", hookCollections: [{ objcClass: "NSURL", hooks: ["-*"] }] },
-  { name: "swift: * of Foundation.URL", hookCollections: [{ swiftStruct: "Foundation.URL", hooks: ["*"] }] },
+  { name: "swift: * of Foundation.URL", hookCollections: [{ swiftType: "Foundation.URL", hooks: ["*"] }] },
 
   { name: "native: 1 function in lib*.dylib", hookCollections: [{ module: "lib*.dylib", hooks: ["CC_SHA256"] }] },
   { name: "native: library pattern without a match", hookCollections: [{ module: "libfrookymissing*.dylib", hooks: ["*"] }], matchesNothing: true },
@@ -47,11 +47,11 @@ const cases: InstallCase[] = [
     name: "objc: 1 method of NSData and its subclasses",
     hookCollections: [{ objcClass: "NSData", includeSubclasses: true, hooks: ["-writeToFile:atomically:"] }],
   },
-  { name: "swift: 1 method in Foundation.URL*", hookCollections: [{ swiftStruct: "Foundation.URL*", hooks: ["hash(into:)"] }] },
-  { name: "swift: * in Foundation.URL*", hookCollections: [{ swiftStruct: "Foundation.URL*", hooks: ["*"] }] },
+  { name: "swift: 1 method in Foundation.URL*", hookCollections: [{ swiftType: "Foundation.URL*", hooks: ["hash(into:)"] }] },
+  { name: "swift: * in Foundation.URL*", hookCollections: [{ swiftType: "Foundation.URL*", hooks: ["*"] }] },
   {
     name: "swift: type pattern without a match",
-    hookCollections: [{ swiftStruct: "Foundation.FrookyMissing*", hooks: ["*"] }],
+    hookCollections: [{ swiftType: "Foundation.FrookyMissing*", hooks: ["*"] }],
     matchesNothing: true,
   },
 ];

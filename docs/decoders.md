@@ -344,7 +344,7 @@ settings:
   byteFormat: hex
 
 hookCollections:
-  - swiftClass: Foundation.JSONEncoder
+  - swiftType: Foundation.JSONEncoder
     hooks:
       - encode(_:)
 ```
@@ -447,6 +447,7 @@ Shows a checksum in place of the bytes: the SHA-256 of all bytes that `hex` woul
 
 - If the data comes in several calls, each event has the checksum of its part.
 - If the buffer is larger than its data, add a `slice`, or the bytes after the data count too.
+- A value of more than 1 MB is shown as without the decoder, with a warning: the checksum of a part would be a wrong one. Choose the part yourself with a `slice`.
 
 ```yaml
 javaClass: java.security.MessageDigest
@@ -571,6 +572,7 @@ hooks:
 
 - **The type is shown as always:** an entry in [`types`](#types-decode-all-values-of-a-type) for it also counts here.
 - **Bytes that don't hold the type:** if they can't be read as it, e.g. as they are no certificate or fewer than a struct has, they are shown as without the decoder, with one warning. The app doesn't notice.
+- **`maxLength` cuts what is shown, not what is read:** a certificate can only be read as a whole. One of more than 1 MB is shown as without the decoder.
 - **A wrong C type shows wrong values** if there are enough bytes for it, as every value is possible in C.
 - **In a native hook,** you can also declare the parameter with the type, e.g. `[struct timeval *, timeout]`.
 

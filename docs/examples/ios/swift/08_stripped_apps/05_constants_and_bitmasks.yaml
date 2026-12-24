@@ -19,14 +19,14 @@ settings:
 hookCollections:
   # An enum: is a request answered from the cache?
   # Docs: https://developer.apple.com/documentation/foundation/nsurlrequest/cachepolicy-swift.enum
-  - swiftStruct: Foundation.URLRequest
+  - swiftType: Foundation.URLRequest
     hooks:
       # init(url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60.0)
       - init(url:cachePolicy:timeoutInterval:)
 
   # Options that can be combined: how is Base64 text split into lines?
   # Docs: https://developer.apple.com/documentation/foundation/nsdata/base64encodingoptions
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     hooks:
       # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
       - base64EncodedString(options:)

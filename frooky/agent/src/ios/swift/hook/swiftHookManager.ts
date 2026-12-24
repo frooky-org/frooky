@@ -252,7 +252,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     laterHooks?: LaterHooks<SwiftHook[]>,
   ): Promise<Resolution<SwiftHook[] | null>[]> {
     logger.info(
-      `Resolving ${plural(declarations.length, "Swift hook")} in ${plural(new Set(declarations.map((h) => `${h.swiftKind} ${h.swiftType}`)).size, "type")}${fromSource(source)}`,
+      `Resolving ${plural(declarations.length, "Swift hook")} in ${plural(new Set(declarations.map((h) => h.swiftType)).size, "type")}${fromSource(source)}`,
     );
 
     if (!(await ensureSwiftAvailable())) {
@@ -262,11 +262,10 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
     const indicesByType = new Map<string, number[]>();
     declarations.forEach((declaration, i) => {
-      const key = `${declaration.swiftKind} ${declaration.swiftType}`;
-      let list = indicesByType.get(key);
+      let list = indicesByType.get(declaration.swiftType);
       if (!list) {
         list = [];
-        indicesByType.set(key, list);
+        indicesByType.set(declaration.swiftType, list);
       }
       list.push(i);
     });
@@ -279,7 +278,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       let yieldedBeforeWildcards = false;
       for (let g = 0; g < groups.length; g++) {
         const indices = groups[g];
-        const { swiftKind, swiftType } = declarations[indices[0]];
+        const { swiftType } = declarations[indices[0]];
         if (laterHooks && !yieldedBeforeWildcards && swiftType.includes("*")) {
           yieldedBeforeWildcards = true;
           await new Promise<void>((resolve) => setTimeoutOnJsThread(resolve, 0));
@@ -289,10 +288,10 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           indices,
           isPattern: swiftType.includes("*"),
           find: (addedModules) => {
-            const found = findSwiftTypes(swiftKind, swiftType, addedModules);
+            const found = findSwiftTypes(swiftType, addedModules);
             if (!addedModules && found.size === 0) {
               logger.warn(
-                `No loaded Swift ${swiftKind} matches '${swiftType}'${fromSource(source)}: its hooks wait until a module that has it loads. Check its name if the app has loaded it already.`,
+                `No loaded Swift type matches '${swiftType}'${fromSource(source)}: its hooks wait until a module that has it loads. Check its name if the app has loaded it already.`,
               );
             }
             return found;
@@ -301,7 +300,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           warnNoHooks: (index, entries) => {
             const { method } = declarations[index];
             const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(entries);
-            logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
+            logger.warn(`No hookable method of Swift type '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
           },
           install: (hooks) => this.registerHooks(hooks, source),
           laterHooks,
@@ -336,10 +335,10 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   }
 
   private resolveMethodHooks(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftHook[] {
-    const { swiftKind, swiftType, method } = declaration;
+    const { swiftType, method } = declaration;
     const hooks = this.resolveMethods(entry, declaration);
     // Like in Java, a pattern only matches the methods that the class has itself. An initializer isn't inherited.
-    if (hooks.length > 0 || swiftKind !== "class" || `${swiftType}${method}`.includes("*") || isMangledSwiftSymbol(method)) return hooks;
+    if (hooks.length > 0 || entry.kind !== "class" || `${swiftType}${method}`.includes("*") || isMangledSwiftSymbol(method)) return hooks;
     for (let superclass = superclassOf(entry); superclass; superclass = superclassOf(superclass)) {
       const inherited = this.resolveMethods(superclass, declaration).filter((hook) => hook.methodName !== "init");
       if (inherited.length === 0) continue;
@@ -401,7 +400,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     });
     return {
       swiftType: typeName,
-      swiftKind: declaration.swiftKind,
+      swiftKind: entry.kind,
       methodName: signature.methodName,
       methodType: method.isStatic ? "static" : "instance",
       methodSymbol: method.name,

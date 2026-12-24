@@ -16,7 +16,7 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/urlcomponents/init(string:)
-  - swiftStruct: Foundation.URLComponents
+  - swiftType: Foundation.URLComponents
     hooks:
       - method: init(string:)
         # init?(string: String)
@@ -24,7 +24,7 @@ hookCollections:
           - [String, { decoder: hex }]
 
   # Docs: https://developer.apple.com/documentation/foundation/timezone/secondsfromgmt(for:)
-  - swiftStruct: Foundation.TimeZone
+  - swiftType: Foundation.TimeZone
     hooks:
       - method: secondsFromGMT(for:)
         # func secondsFromGMT(for date: Date = Date()) -> Int
@@ -32,7 +32,7 @@ hookCollections:
         returns:
           decoder: { constant: { CET: 3600, CEST: 7200 } }
 
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - method: init(contentsOf:options:)
@@ -55,7 +55,7 @@ hookCollections:
                 bitmask: { lineLength64Characters: 1, lineLength76Characters: 2, endLineWithCarriageReturn: 16, endLineWithLineFeed: 32 }
 
   # Docs: https://developer.apple.com/documentation/foundation/urlrequest/init(url:cachepolicy:timeoutinterval:)
-  - swiftStruct: Foundation.URLRequest
+  - swiftType: Foundation.URLRequest
     hooks:
       - method: init(url:cachePolicy:timeoutInterval:)
         # init(url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60.0)

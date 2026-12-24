@@ -17,13 +17,13 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     hooks:
       - base64EncodedString
 
   # appendingPathComponent(_:) and appendingPathComponent(_:isDirectory:)
   # Docs: https://developer.apple.com/documentation/foundation/url/appendingpathcomponent(_:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     hooks:
       - appendingPathComponent
 

@@ -38,7 +38,7 @@ frooky -U -f com.example.app hooks.yaml -l my.js  # both together
 | `Interceptor.attach(base.add(0x1234), ...)`                                           | `- offset: 0x1234`, see [Hooking Functions Without a Symbol](./native-hook-declaration.md#hooking-functions-without-a-symbol)        |
 | `ObjC.classes.NSUserDefaults["- setObject:forKey:"]`                                  | `objcClass: NSUserDefaults` with `hooks: ["-setObject:forKey:"]`                                                                     |
 | `frida-trace -m "-[NSURL *]"`                                                         | `objcClass: NSURL` with `hooks: ["-*"]`, see [Objective-C Hook Declaration](./objc-hook-declaration.md#class-and-selector-wildcards) |
-| Swift methods with `frida-swift-bridge`                                               | `swiftClass`, `swiftStruct` or `swiftEnum` (preview), see [Swift Hook Declaration](./swift-hook-declaration.md)                      |
+| Swift methods with `frida-swift-bridge`                                               | `swiftType` (preview), see [Swift Hook Declaration](./swift-hook-declaration.md)                                                     |
 
 ## Values and Stack Traces
 

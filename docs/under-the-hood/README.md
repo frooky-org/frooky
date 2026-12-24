@@ -4,14 +4,14 @@ These pages explain how frooky works internally: what happens to a hook from the
 
 This page covers what all hook kinds share. Each kind of hook has a page of its own, with the same sections: overview, life of a hook, filters, decoders, stack traces and caching. [Additional Performance Measurements](./performance.md) has the measured times of each step.
 
-| Page                                        |   Platforms   | Hooks                                                                                  |
-| ------------------------------------------- | :-----------: | -------------------------------------------------------------------------------------- |
-| This page                                   | Android, iOS  | What all hooks share: the agent, the app's startup, reloads, events, scripts           |
-| [Native Hooks](./native.md)                 | Android, iOS  | Functions of native libraries by symbol or offset (`module`)                           |
-| [Java Hooks](./java.md)                     |    Android    | Methods of Java and Kotlin classes (`javaClass`)                                       |
-| [Objective-C Hooks](./objc.md)              |      iOS      | Methods of Objective-C classes (`objcClass`)                                           |
-| [Swift Hooks](./swift.md)                   | iOS (preview) | Methods of Swift classes, structs and enums (`swiftClass`, `swiftStruct`, `swiftEnum`) |
-| [Swift Calling Convention](../swift-abi.md) | iOS (preview) | Developer notes: where Swift passes its values, and how frooky measures it             |
+| Page                                        |   Platforms   | Hooks                                                                        |
+| ------------------------------------------- | :-----------: | ---------------------------------------------------------------------------- |
+| This page                                   | Android, iOS  | What all hooks share: the agent, the app's startup, reloads, events, scripts |
+| [Native Hooks](./native.md)                 | Android, iOS  | Functions of native libraries by symbol or offset (`module`)                 |
+| [Java Hooks](./java.md)                     |    Android    | Methods of Java and Kotlin classes (`javaClass`)                             |
+| [Objective-C Hooks](./objc.md)              |      iOS      | Methods of Objective-C classes (`objcClass`)                                 |
+| [Swift Hooks](./swift.md)                   | iOS (preview) | Methods of Swift classes, structs and enums (`swiftType`)                    |
+| [Swift Calling Convention](../swift-abi.md) | iOS (preview) | Developer notes: where Swift passes its values, and how frooky measures it   |
 
 <!-- TOC -->
 
@@ -110,10 +110,10 @@ The RPC exports of both agents are the same: `loadUserScript` (see [User Scripts
 
 `FrookyAgent` is the same on both platforms. The platform's entry point passes it all hook kinds of that platform (`HookKindDefinition`), each with its collection predicate, collection normalizer, hook manager factory, target/lookup descriptions and supported settings:
 
-| Platform | Hook kinds                                                    | Hook managers                                              |     Stack trace     |
-| -------- | ------------------------------------------------------------- | ---------------------------------------------------------- | :-----------------: |
-| Android  | `javaClass`, `module`                                         | `JavaHookManager`, `NativeHookManager`                     | `AndroidStackTrace` |
-| iOS      | `objcClass`, `swiftClass`/`swiftStruct`/`swiftEnum`, `module` | `ObjcHookManager`, `SwiftHookManager`, `NativeHookManager` |   `IosStackTrace`   |
+| Platform | Hook kinds                         | Hook managers                                              |     Stack trace     |
+| -------- | ---------------------------------- | ---------------------------------------------------------- | :-----------------: |
+| Android  | `javaClass`, `module`              | `JavaHookManager`, `NativeHookManager`                     | `AndroidStackTrace` |
+| iOS      | `objcClass`, `swiftType`, `module` | `ObjcHookManager`, `SwiftHookManager`, `NativeHookManager` |   `IosStackTrace`   |
 
 A hook collection of a kind the platform doesn't have, e.g. an `objcClass` collection on Android, is skipped with a warning (`Skipping the Objective-C hook collections of ...`). A `metadata.platform` that differs from the device is only a warning: the hook file is still loaded.
 

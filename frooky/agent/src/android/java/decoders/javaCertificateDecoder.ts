@@ -1,4 +1,5 @@
 import type { TypedValue } from "../../../shared/decoders/decodedValue";
+import { allBytes } from "../../../shared/decoders/decoders";
 import type { DecoderFactory } from "../../../shared/decoders/decoderTypes";
 import { wrapPrimitiveArray } from "../javaBridgeWorkarounds";
 import { javaReference } from "../javaReference";
@@ -14,7 +15,7 @@ export const certificate: DecoderFactory = ({ entry: { bytes }, resolver, settin
   const decode = resolver.decoderOf(CERTIFICATE, {}, limits);
   return (value, slice) =>
     inLocalFrame(() => {
-      const encoded = javaReference(bytes(value, Infinity, slice)[0]);
+      const encoded = javaReference(allBytes(bytes, value, slice));
       const factory = useJavaClass("java.security.cert.CertificateFactory").getInstance("X.509");
       const stream = useJavaClass("java.io.ByteArrayInputStream").$new(wrapPrimitiveArray(encoded, "[B"));
       try {

@@ -16,7 +16,7 @@ HOOK_FILE = textwrap.dedent("""\
 
 SWIFT_HOOK_FILE = textwrap.dedent("""\
     hookCollections:
-      - swiftStruct: MastgTest
+      - swiftType: MastgTest
         hooks:
           - passString(_:)
     """)

@@ -17,7 +17,7 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
-  - swiftStruct: Foundation.URLQueryItem
+  - swiftType: Foundation.URLQueryItem
     hooks:
       - method: init(name:value:)
         # init(name: String, value: String?)
@@ -31,7 +31,7 @@ hookCollections:
           - ["String?", secret, { maxLength: 3 }]
 
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     hooks:
       - init(string:)
       - method: init(string:)
@@ -44,10 +44,10 @@ hookCollections:
 
   # An identical declaration is hooked once.
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
-  - swiftStruct: Foundation.TimeZone
+  - swiftType: Foundation.TimeZone
     hooks:
       - init(identifier:)
-  - swiftStruct: Foundation.TimeZone
+  - swiftType: Foundation.TimeZone
     hooks:
       - init(identifier:)
 

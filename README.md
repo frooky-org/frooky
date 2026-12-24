@@ -99,12 +99,12 @@ frooky hooks 64-bit apps on Android and iOS, and is tested on these targets:
 
 Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbroken iPhone with `frida-server`, should work, but aren't tested. [Tested Environments](./docs/develop.md#tested-environments) has the exact versions.
 
-| Language             | Platforms    | Hook collection                          | Documentation                                                                      |
-| -------------------- | ------------ | ---------------------------------------- | ---------------------------------------------------------------------------------- |
-| **Java / Kotlin**    | Android      | `javaClass`                              | [Hooks](./docs/java-hook-declaration.md) · [Decoders](./docs/decoders-java.md)     |
-| **Native (C / C++)** | Android, iOS | `module`                                 | [Hooks](./docs/native-hook-declaration.md) · [Decoders](./docs/decoders-native.md) |
-| **Objective-C**      | iOS          | `objcClass`                              | [Hooks](./docs/objc-hook-declaration.md) · [Decoders](./docs/decoders-objc.md)     |
-| **Swift** ¹          | iOS          | `swiftClass`, `swiftStruct`, `swiftEnum` | [Hooks](./docs/swift-hook-declaration.md) · [Decoders](./docs/decoders-swift.md)   |
+| Language             | Platforms    | Hook collection | Documentation                                                                      |
+| -------------------- | ------------ | --------------- | ---------------------------------------------------------------------------------- |
+| **Java / Kotlin**    | Android      | `javaClass`     | [Hooks](./docs/java-hook-declaration.md) · [Decoders](./docs/decoders-java.md)     |
+| **Native (C / C++)** | Android, iOS | `module`        | [Hooks](./docs/native-hook-declaration.md) · [Decoders](./docs/decoders-native.md) |
+| **Objective-C**      | iOS          | `objcClass`     | [Hooks](./docs/objc-hook-declaration.md) · [Decoders](./docs/decoders-objc.md)     |
+| **Swift** ¹          | iOS          | `swiftType`     | [Hooks](./docs/swift-hook-declaration.md) · [Decoders](./docs/decoders-swift.md)   |
 
 <sub>¹ Swift hooks are a preview, as [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) 4 is one. Some may not install or may record wrong values, they can be slow and their format may change in future updates.</sub>
 

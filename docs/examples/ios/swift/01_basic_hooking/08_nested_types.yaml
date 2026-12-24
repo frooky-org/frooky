@@ -13,7 +13,7 @@ metadata:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/cryptokit/insecure/md5
-  - swiftStruct: Insecure.MD5
+  - swiftType: Insecure.MD5
     hooks:
       - init()
       - finalize

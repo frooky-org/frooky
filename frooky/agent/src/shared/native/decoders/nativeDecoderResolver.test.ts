@@ -327,6 +327,20 @@ describe("values of C", () => {
       expect(warnings()).toEqual([]);
     });
 
+    it("sha256 reads at most 1 MB, and shows a larger value as without it", () => {
+      const limit = 1024 * 1024;
+      const zeros = Memory.alloc(limit + 1);
+      const decoder = "sha256" as const;
+      const ofLimit = Checksum.compute("sha256", new ArrayBuffer(limit));
+      expect(valueOf("void *", zeros, { decoder }, { length: limit })).toBe(ofLimit);
+      expect(warnings()).toEqual([]);
+
+      expect(valueOf("void *", zeros, { decoder, maxLength: 2 }, { length: limit + 1 })).toBe(
+        valueOf("void *", zeros, { maxLength: 2 }, { length: limit + 1 }),
+      );
+      expect(warnings()).toEqual(["Decoder 'sha256' failed on void *: Error: it has more than 1 MB, use a 'slice' for a part of it"]);
+    });
+
     it("string and hex show a number, and base64 doesn't fit one", () => {
       expect([valueOf("int", ptr(255), { decoder: "string" }), valueOf("bool", ptr(1), { decoder: "string" })]).toEqual(["255", "true"]);
       expect([valueOf("int", ptr(255), { decoder: "hex" }), valueOf("bool", ptr(1), { decoder: "hex" })]).toEqual(["0xff", "0x1"]);

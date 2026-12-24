@@ -53,6 +53,14 @@ describe("bytes as a certificate", () => {
     expect(valueOf("[B", javaBytes(0, 1), { decoder: as })).toBe("0x0001");
   });
 
+  it("are shown as without the decoder if they have more than 1 MB, of which a slice can still be one", () => {
+    const large = Java.use("java.util.Arrays")
+      .copyOf.overload("[B", "int")
+      .call(Java.use("java.util.Arrays"), der, 1024 * 1024 + 1);
+    expect(valueOf("[B", large, { decoder: as, maxLength: 2 })).toBe("0x3082...");
+    expect(valueOf("[B", large, { slice: { length: der.length }, decoder: as })).toMatchObject({ sha256: TEST_CERTIFICATE_SHA256 });
+  });
+
   it("are shown as the hook file says for the class", () => {
     const types: InputTypes = { "java.security.cert.X509Certificate": { decoder: { call: ["getVersion"] } } };
     expect(valueOf("[B", der, { types, decoder: as })).toEqual({ getVersion: 3 });

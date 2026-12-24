@@ -20,18 +20,18 @@ settings:
 hookCollections:
   # an Optional<String> argument
   # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
-  - swiftStruct: Foundation.URLQueryItem
+  - swiftType: Foundation.URLQueryItem
     hooks:
       - init(name:value:)
 
   # a generic method of a generic struct
   # Docs: https://developer.apple.com/documentation/cryptokit/hmac/authenticationcode(for:using:)
-  - swiftStruct: CryptoKit.HMAC
+  - swiftType: CryptoKit.HMAC
     hooks:
       - authenticationCode(for:using:)
 
   # No Apple API the app calls takes these types: the app's own methods.
-  - swiftStruct: MastgTest
+  - swiftType: MastgTest
     hooks:
       # echoUser(_ user: (name: String, isAdmin: Bool))
       - echoUser

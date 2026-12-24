@@ -15,7 +15,7 @@ hookCollections:
   # Foundation.URL and Foundation.URLComponents
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   # Docs: https://developer.apple.com/documentation/foundation/urlcomponents/init(string:)
-  - swiftStruct: Foundation.URL*
+  - swiftType: Foundation.URL*
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:

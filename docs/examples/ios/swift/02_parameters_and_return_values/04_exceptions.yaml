@@ -14,7 +14,7 @@ metadata:
 hookCollections:
   # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
   # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:

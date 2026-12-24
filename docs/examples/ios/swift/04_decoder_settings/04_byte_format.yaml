@@ -17,20 +17,20 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       - init(contentsOf:options:)
 
   # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
-  - swiftClass: Foundation.JSONEncoder
+  - swiftType: Foundation.JSONEncoder
     hooks:
       - encode(_:)
 
   # Override file-level `byteFormat: hex` back to `auto` on one hook
   # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/open(_:using:)
-  - swiftEnum: CryptoKit.AES.GCM
+  - swiftType: CryptoKit.AES.GCM
     hooks:
       - [open(_:using:), { byteFormat: auto }]
 

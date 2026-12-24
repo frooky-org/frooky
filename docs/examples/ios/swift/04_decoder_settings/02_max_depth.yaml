@@ -13,7 +13,7 @@ metadata:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
-  - swiftClass: Foundation.JSONEncoder
+  - swiftType: Foundation.JSONEncoder
     hooks:
       - method: encode(_:)
         # func encode<T>(_ value: T) throws -> Data where T : Encodable
@@ -21,7 +21,7 @@ hookCollections:
           - [T, value, { maxDepth: 1, maxItems: 2, maxLength: 2 }]
 
   # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
-  - swiftStruct: CryptoKit.SymmetricKey
+  - swiftType: CryptoKit.SymmetricKey
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:

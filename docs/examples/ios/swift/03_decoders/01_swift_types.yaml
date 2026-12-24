@@ -18,17 +18,17 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/calendar/date(byadding:value:to:wrappingcomponents:)
-  - swiftStruct: Foundation.Calendar
+  - swiftType: Foundation.Calendar
     hooks:
       - date(byAdding:value:to:wrappingComponents:)
 
   # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
-  - swiftStruct: CryptoKit.SymmetricKey
+  - swiftType: CryptoKit.SymmetricKey
     hooks:
       - init(size:)
 
   # No Apple API the app calls takes these types: the app's own methods.
-  - swiftStruct: MastgTest
+  - swiftType: MastgTest
     hooks:
       - passInt8
       - passInt32

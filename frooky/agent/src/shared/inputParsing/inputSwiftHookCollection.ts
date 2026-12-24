@@ -1,5 +1,5 @@
 import type { BaseDecoderSettings, FrookySettings, SwiftDecoderName, WithoutBareConstants } from "../frookySettings";
-import type { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
+import type { SwiftHookDeclaration, SwiftParamDeclaration } from "../hook/hookDeclaration";
 import type { InputParam, SwiftValueType } from "./inputDecodableTypes";
 import { inputValueParts, normalizeInputMethodReturn } from "./inputDecodableTypes";
 import type { InputMethodReturn, InputIosHookSettings, InputSwiftDecoder } from "./inputSettings";
@@ -65,11 +65,15 @@ export interface InputSwiftHookDetails {
 export type InputSwiftHook = SwiftMethodName | [SwiftMethodName, InputIosHookSettings] | InputSwiftHookDetails;
 
 /**
- * Fields of every Swift hook collection.
+ * Collection of hooks on methods of one Swift class, struct or enum. The methods of a struct or an enum are found by
+ * their symbols, so the app's symbols must not be stripped.
  *
  * @public
  */
-export interface InputSwiftHookCollectionBase {
+export interface InputSwiftHookCollection {
+  /** The class, struct or enum to hook, e.g. `MyApp.LoginViewModel`. */
+  swiftType: SwiftTypeName;
+
   /** Methods to hook. */
   hooks: InputSwiftHook[];
 
@@ -77,53 +81,8 @@ export interface InputSwiftHookCollectionBase {
   settings?: InputIosHookSettings;
 }
 
-/**
- * Collection of hooks on methods of one Swift class. Its methods are found in the class's vtable.
- *
- * @public
- */
-export interface InputSwiftClassHookCollection extends InputSwiftHookCollectionBase {
-  /** The class to hook, e.g. `MyApp.LoginViewModel`. */
-  swiftClass: SwiftTypeName;
-}
-
-/**
- * Collection of hooks on methods of one Swift struct. Its methods are found by their symbols, so the app's symbols
- * must not be stripped.
- *
- * @public
- */
-export interface InputSwiftStructHookCollection extends InputSwiftHookCollectionBase {
-  /** The struct to hook, e.g. `MyApp.Credentials`. */
-  swiftStruct: SwiftTypeName;
-}
-
-/**
- * Collection of hooks on methods of one Swift enum. Its methods are found by their symbols, so the app's symbols must
- * not be stripped.
- *
- * @public
- */
-export interface InputSwiftEnumHookCollection extends InputSwiftHookCollectionBase {
-  /** The enum to hook, e.g. `MyApp.LoginState`. */
-  swiftEnum: SwiftTypeName;
-}
-
-/**
- * Collection of hooks on methods of one Swift class, struct or enum.
- *
- * @public
- */
-export type InputSwiftHookCollection = InputSwiftClassHookCollection | InputSwiftStructHookCollection | InputSwiftEnumHookCollection;
-
 export function isSwiftHookCollection(hookCollection: object): hookCollection is InputSwiftHookCollection {
-  return "swiftClass" in hookCollection || "swiftStruct" in hookCollection || "swiftEnum" in hookCollection;
-}
-
-export function swiftTypeOf(hookCollection: InputSwiftHookCollection): { kind: SwiftTypeKind; name: string } {
-  if ("swiftClass" in hookCollection) return { kind: "class", name: hookCollection.swiftClass };
-  if ("swiftStruct" in hookCollection) return { kind: "struct", name: hookCollection.swiftStruct };
-  return { kind: "enum", name: hookCollection.swiftEnum };
+  return "swiftType" in hookCollection;
 }
 
 export function describeSwiftTarget(swiftType: string, method: string): string {
@@ -149,16 +108,11 @@ function normalizeSwiftMethod(method: string): string {
   return trimmed.startsWith("_$") ? trimmed.slice(1) : trimmed;
 }
 
-export function normalizeSwiftHook(
-  swiftType: { kind: SwiftTypeKind; name: string },
-  inputHook: InputSwiftHook,
-  inheritedSettings: FrookySettings,
-): SwiftHookDeclaration {
+export function normalizeSwiftHook(swiftType: string, inputHook: InputSwiftHook, inheritedSettings: FrookySettings): SwiftHookDeclaration {
   const { method, params, returns, settings } = toHookDetails<InputSwiftHookDetails>(inputHook, (method) => ({ method }));
   const { hookSettings, decoderSettings } = mergeSettings(inheritedSettings, settings);
   return {
-    swiftType: swiftType.name,
-    swiftKind: swiftType.kind,
+    swiftType,
     method: normalizeSwiftMethod(method),
     ...(params && { params: normalizeInputSwiftParams(params, decoderSettings) }),
     ...(returns && { returns: normalizeInputMethodReturn(returns, decoderSettings) }),

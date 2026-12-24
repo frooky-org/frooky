@@ -13,7 +13,7 @@ metadata:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
-  - swiftStruct: Foundation.URLQueryItem
+  - swiftType: Foundation.URLQueryItem
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
@@ -24,7 +24,7 @@ hookCollections:
           - ["String?", secret, { maxLength: 3 }]
 
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
-  - swiftStruct: Foundation.TimeZone
+  - swiftType: Foundation.TimeZone
     hooks:
       # init?(identifier: String): skipped, as the hook declares 2 params
       - method: init(identifier:)
@@ -34,7 +34,7 @@ hookCollections:
 
   # sets a header, e.g. Authorization with a bearer token
   # Docs: https://developer.apple.com/documentation/foundation/urlrequest/setvalue(_:forhttpheaderfield:)
-  - swiftStruct: Foundation.URLRequest
+  - swiftType: Foundation.URLRequest
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:

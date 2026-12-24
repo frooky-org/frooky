@@ -1,6 +1,6 @@
 # Under the Hood: Swift Hooks (iOS, Preview)
 
-How frooky hooks methods of Swift classes, structs and enums (`swiftClass:`, `swiftStruct:` and `swiftEnum:` collections) on iOS. Swift hooks are a preview, because version 4 of `frida-swift-bridge`, which they build on, is itself a preview. What all hook kinds share, e.g. reloading, events and user scripts, is in [Under the Hood](./README.md). How to write Swift hooks is in [Swift Hook Declaration](../swift-hook-declaration.md); the calling convention and how it was measured are in [Swift Calling Convention](../swift-abi.md).
+How frooky hooks methods of Swift classes, structs and enums (`swiftType:` collections) on iOS. Swift hooks are a preview, because version 4 of `frida-swift-bridge`, which they build on, is itself a preview. What all hook kinds share, e.g. reloading, events and user scripts, is in [Under the Hood](./README.md). How to write Swift hooks is in [Swift Hook Declaration](../swift-hook-declaration.md); the calling convention and how it was measured are in [Swift Calling Convention](../swift-abi.md).
 
 <!-- TOC -->
 
@@ -22,7 +22,7 @@ How frooky hooks methods of Swift classes, structs and enums (`swiftClass:`, `sw
 
 ## Overview
 
-`SwiftHookManager` resolves and installs Swift hooks. A Swift hook declaration names a type, by its kind (`swiftClass`, `swiftStruct` or `swiftEnum`) and its name or a pattern, and a method, by its name, its name with argument labels, or its mangled symbol. It installs one hook per method (overload) it resolves to.
+`SwiftHookManager` resolves and installs Swift hooks. A Swift hook declaration names a type, by its name or a pattern, and a method, by its name, its name with argument labels, or its mangled symbol. It installs one hook per method (overload) it resolves to.
 
 Swift has no runtime like Objective-C's that names methods and their types, and no type encodings. frooky finds types and methods from the metadata and symbol tables of the loaded modules, and builds against the v4 preview of [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) to lower the Swift calling convention and read runtime values:
 
@@ -96,10 +96,10 @@ The rest is frooky's own code, built on the public interfaces of the bridge:
 
 ### Resolve the Type
 
-`SwiftHookManager.resolveHooks()` groups the declarations by their kind and type and looks each one up once. The lookup uses a **type index** of the loaded Swift modules (`Swift.images()` and `Swift.enumerateTypes()`), reading each module once (`indexModules()`): every resolution pass first adds the modules loaded since the last one (`refreshTypeIndex()`), and a lookup that waits adds the modules each module load brings.
+`SwiftHookManager.resolveHooks()` groups the declarations by their type and looks each one up once. The lookup uses a **type index** of the loaded Swift modules (`Swift.images()` and `Swift.enumerateTypes()`), reading each module once (`indexModules()`): every resolution pass first adds the modules loaded since the last one (`refreshTypeIndex()`), and a lookup that waits adds the modules each module load brings.
 
-- Each type is indexed under its qualified name and each shorter name down to its own (`typeNameSuffixes()`): `CryptoKit.Insecure.MD5`, `Insecure.MD5` and `MD5`. A name finds the types of its kind that have it, e.g. `MD5` the types of that name in every module.
-- A pattern, e.g. `MyApp.*ViewModel`, is matched against all these names of every type of the kind.
+- Each type is indexed under its qualified name and each shorter name down to its own (`typeNameSuffixes()`): `CryptoKit.Insecure.MD5`, `Insecure.MD5` and `MD5`. A name finds the classes, structs and enums that have it, e.g. `MD5` the types of that name in every module.
+- A pattern, e.g. `MyApp.*ViewModel`, is matched against all these names of every type.
 - A type in an extension or a private one has no descriptor chain that names what encloses it, so it is indexed by its module and own name only, e.g. `MyApp.Bar`.
 
 The lookup goes through `lookUpTypes()`, as for [Objective-C classes](./objc.md#resolve-the-class), which looks the type up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios-no-targetready)):

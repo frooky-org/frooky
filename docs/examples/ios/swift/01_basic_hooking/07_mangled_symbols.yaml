@@ -18,13 +18,13 @@ settings:
 hookCollections:
   # init?(string: String)
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     hooks:
       - $s10Foundation3URLV6stringACSgSSh_tcfC
 
   # init(size: SymmetricKeySize), with the leading `_` of the Mach-O symbol table
   # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
-  - swiftStruct: CryptoKit.SymmetricKey
+  - swiftType: CryptoKit.SymmetricKey
     hooks:
       - _$s9CryptoKit12SymmetricKeyV4sizeAcA0cD4SizeV_tcfC
 

@@ -13,7 +13,7 @@ class TestStrippedApp:
         hook_file = textwrap.dedent("""\
             hookCollections:
               # Foundation exports its methods
-              - swiftStruct: Foundation.URL
+              - swiftType: Foundation.URL
                 hooks:
                   - init(string:)
               # the Objective-C runtime names the methods of an Objective-C class, also one written in Swift
@@ -22,7 +22,7 @@ class TestStrippedApp:
                   - "-receiveString:"
               # the app's own Swift class: found by its type metadata, which heap allocation keeps in a release build,
               # but its methods have no symbols
-              - swiftClass: MastgSwiftService
+              - swiftType: MastgSwiftService
                 hooks:
                   - greet
               - module: libcommonCrypto.dylib
@@ -50,14 +50,14 @@ class TestStrippedApp:
 
         # Collapse terminal line wraps before substring checks.
         output = " ".join((tmp_path / FROOKY_LOG).read_text(encoding="utf8", errors="replace").split())
-        assert "No hookable method of Swift class 'MastgSwiftService' matches greet: " in output, output
+        assert "No hookable method of Swift type 'MastgSwiftService' matches greet: " in output, output
         assert "has no Swift symbols, as a build for release strips them" in output, output
 
     def test_hooks_of_an_embedded_frameworks_api_and_of_an_objc_method_of_a_swift_class_work(self, run_frooky, find_matched_events):
         hook_file = textwrap.dedent("""\
             hookCollections:
               # the framework exports its public API, also when the app is stripped
-              - swiftClass: MastgSDK.MastgAnalytics
+              - swiftType: MastgSDK.MastgAnalytics
                 hooks:
                   - init(apiKey:)
                   - track(event:properties:)

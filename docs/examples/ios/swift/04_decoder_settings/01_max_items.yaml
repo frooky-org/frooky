@@ -18,14 +18,14 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     settings:
       maxLength: 8
     hooks:
       - init(string:)
 
   # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     settings:
       maxLength: 6
     hooks:

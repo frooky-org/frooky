@@ -26,9 +26,9 @@ const config = {
   hookCollections: [
     { objcClass: "NSURL", hooks: ["-initWithString:"], settings: { nativeStackTrace: true } },
     { module: "libsystem_c.dylib", hooks: ["atoi"] },
-    { swiftClass: "MastgSwiftService", hooks: ["greet"] },
-    { swiftStruct: "MastgTest", hooks: ["passString"], settings: { maxItems: 5 } },
-    { swiftEnum: "MastgDirection", hooks: ["named(_:)"] },
+    { swiftType: "MastgSwiftService", hooks: ["greet"] },
+    { swiftType: "MastgTest", hooks: ["passString"], settings: { maxItems: 5 } },
+    { swiftType: "MastgDirection", hooks: ["named(_:)"] },
     { objcClass: "NSUserDefaults", hooks: ["-setObject:forKey:"] },
   ],
 } as InputFrookyConfig;
@@ -58,8 +58,8 @@ describe("iosHookKinds()", () => {
     expect(kinds[0].describeLookup({ objcClass: "NSURL*" })).toBe("Objective-C class matching 'NSURL*'");
 
     expect(kinds[1].createManager(agent)).toBeInstanceOf(SwiftHookManager);
-    expect(kinds[1].describeTarget({ swiftType: "MastgTest", swiftKind: "struct", method: "passString" })).toBe("MastgTest.passString");
-    expect(kinds[1].describeLookup({ swiftType: "Mastg*", swiftKind: "struct", method: "passString" })).toBe("Swift struct matching 'Mastg*'");
+    expect(kinds[1].describeTarget({ swiftType: "MastgTest", method: "passString" })).toBe("MastgTest.passString");
+    expect(kinds[1].describeLookup({ swiftType: "Mastg*", method: "passString" })).toBe("Swift type matching 'Mastg*'");
 
     expect(kinds[2].createManager(agent)).toBeInstanceOf(NativeHookManager);
   });
@@ -70,7 +70,7 @@ describe("iosHookKinds()", () => {
       settings: { javaStackTrace: true, installEarly: true, nativeStackTrace: true },
       hookCollections: [
         { objcClass: "NSURL", hooks: ["-initWithString:", "+URLWithString:"] },
-        { swiftStruct: "MastgTest", hooks: ["passString", "passBool"] },
+        { swiftType: "MastgTest", hooks: ["passString", "passBool"] },
       ],
     };
     const mergedSettings = mergeSettings(settings, unsupportedConfig.settings);
@@ -99,7 +99,7 @@ describe("iosHookKinds()", () => {
             types,
             hookCollections: [
               { objcClass: "NSURL", hooks: ["-path"] },
-              { swiftStruct: "MastgTest", hooks: ["passString"] },
+              { swiftType: "MastgTest", hooks: ["passString"] },
               { module: "libGLESv2.dylib", hooks: [{ symbol: "glEnable", params: ["GLenum"] }] },
             ],
           },
@@ -124,14 +124,14 @@ describe("iosHookKinds()", () => {
     ]);
   });
 
-  it("normalizes Swift class, struct and enum collections in order with collection settings over file settings", () => {
+  it("normalizes Swift collections in order with collection settings over file settings", () => {
     const [, swiftKind] = iosHookKinds();
     const hooks = normalizeKindHooks<SwiftHookDeclaration, any>(swiftKind, config, settings, "ios.yaml");
 
-    expect(hooks.map((hook) => [hook.swiftKind, hook.swiftType, hook.method, hook.decoderSettings.maxItems])).toEqual([
-      ["class", "MastgSwiftService", "greet", DEFAULT_BASE_DECODER_SETTINGS.maxItems],
-      ["struct", "MastgTest", "passString", 5],
-      ["enum", "MastgDirection", "named(_:)", DEFAULT_BASE_DECODER_SETTINGS.maxItems],
+    expect(hooks.map((hook) => [hook.swiftType, hook.method, hook.decoderSettings.maxItems])).toEqual([
+      ["MastgSwiftService", "greet", DEFAULT_BASE_DECODER_SETTINGS.maxItems],
+      ["MastgTest", "passString", 5],
+      ["MastgDirection", "named(_:)", DEFAULT_BASE_DECODER_SETTINGS.maxItems],
     ]);
   });
 });

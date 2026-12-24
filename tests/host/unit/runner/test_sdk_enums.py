@@ -37,7 +37,7 @@ OBJC = config_of(
     {"method": "-f:", "params": [["LAPolicy", "policy", {"decoder": "constant", "argFilter": {"min": 1}}]], "returns": {"decoder": {"constant": {"enum": "LAPolicy"}}}},
     {"method": "-g:", "returns": {"settings": {"decoder": {"constant": {"enum": "LAPolicy"}}}}},
 )
-SWIFT = config_of({"swiftStruct": "Foundation.Data"}, {"method": "f", "params": ["TextAlignment", "LAPolicy", {"type": "Data.ReadingOptions", "settings": {"maxItems": 1}}, ["Data.WritingOptions?", {"decoder": "bitmask"}], ["Foundation.URLRequest.CachePolicy", {"decoder": "constant"}]], "returns": {"maxLength": 3}})
+SWIFT = config_of({"swiftType": "Foundation.Data"}, {"method": "f", "params": ["TextAlignment", "LAPolicy", {"type": "Data.ReadingOptions", "settings": {"maxItems": 1}}, ["Data.WritingOptions?", {"decoder": "bitmask"}], ["Foundation.URLRequest.CachePolicy", {"decoder": "constant"}]], "returns": {"maxLength": 3}})
 JAVA = config_of({"javaClass": "a.B"}, {"method": "f", "params": [["int", {"decoder": "constant"}]], "returns": {"decoder": {"bitmask": {"fields": "FLAG_*"}}}})
 
 
@@ -61,7 +61,7 @@ def test_enum_of_type_leaves_out_names_that_a_type_of_the_app_or_of_swiftui_can_
 def test_resolve_enums_names_the_values_of_apples_types_by_default() -> None:
     params = ["LAPolicy", ["LAPolicy", "policy"], ["Data.WritingOptions", "options", {"maxItems": 3}], {"type": "LAPolicy", "name": "p"}]
     others = ["TextAlignment", ["NSInteger", "x"], ["LAPolicy", {"decoder": "hex"}]]
-    config = resolve_enums(config_of({"swiftClass": "A"}, {"method": "f", "params": [*params, *others]}))
+    config = resolve_enums(config_of({"swiftType": "A"}, {"method": "f", "params": [*params, *others]}))
 
     resolved = config["hookCollections"][0]["hooks"][0]["params"]
     assert [param[:-1] for param in resolved[:3]] == [["LAPolicy"], ["LAPolicy", "policy"], ["Data.WritingOptions", "options"]]
@@ -87,14 +87,14 @@ def test_resolve_enums_leaves_a_type_that_the_hook_file_says_something_about() -
         for config in (
             config_of({"module": "libapp.so"}, {"symbol": "f", "params": policy, "returns": "LAPolicy"}),
             config_of({"objcClass": "LAContext"}, {"method": "-canEvaluatePolicy:", "params": policy}),
-            config_of({"swiftClass": "A"}, {"method": "f", "params": policy}),
+            config_of({"swiftType": "A"}, {"method": "f", "params": policy}),
         ):
             assert resolve_enums({"types": types, **copy.deepcopy(config)}) == {"types": types, **config}
 
 
 def test_resolve_enums_finds_an_entry_for_the_type_in_another_spelling() -> None:
     types = {"LAPolicy": {"decoder": "hex"}, "NSURLRequestCachePolicy": {"decoder": "hex"}}
-    config = config_of({"swiftClass": "A"}, {"method": "f", "params": [["LAPolicy?", "policy"], "URLRequest.CachePolicy"]})
+    config = config_of({"swiftType": "A"}, {"method": "f", "params": [["LAPolicy?", "policy"], "URLRequest.CachePolicy"]})
     assert resolve_enums({"types": types, **copy.deepcopy(config)}) == {"types": types, **config}
 
 

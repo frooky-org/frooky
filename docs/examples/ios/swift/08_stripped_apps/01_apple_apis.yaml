@@ -17,12 +17,12 @@ settings:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
-  - swiftStruct: Foundation.URL
+  - swiftType: Foundation.URL
     hooks:
       - init(string:)
 
   # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/open(_:using:)
-  - swiftEnum: CryptoKit.AES.GCM
+  - swiftType: CryptoKit.AES.GCM
     hooks:
       - method: open(_:using:)
         # static func open(_ sealedBox: AES.GCM.SealedBox, using key: SymmetricKey) throws -> Data

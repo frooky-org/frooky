@@ -25,9 +25,9 @@ describe("COLLECTION_KINDS", () => {
 
     expect(identify({ javaClass: "com.example.Foo", hooks: [] })).toBe("java");
     expect(identify({ objcClass: "NSUserDefaults", hooks: [] })).toBe("objc");
-    expect(identify({ swiftClass: "MyApp.Service", hooks: [] })).toBe("swift");
-    expect(identify({ swiftStruct: "MyApp.Model", hooks: [] })).toBe("swift");
-    expect(identify({ swiftEnum: "MyApp.State", hooks: [] })).toBe("swift");
+    expect(identify({ swiftType: "MyApp.Service", hooks: [] })).toBe("swift");
+    expect(identify({ swiftType: "MyApp.Model", hooks: [] })).toBe("swift");
+    expect(identify({ swiftType: "MyApp.State", hooks: [] })).toBe("swift");
     expect(identify({ module: "libc.so", hooks: [] })).toBe("native");
     expect(identify({})).toBeUndefined();
   });

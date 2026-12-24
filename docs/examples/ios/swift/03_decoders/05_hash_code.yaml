@@ -15,7 +15,7 @@ metadata:
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/jsonencoder
-  - swiftClass: Foundation.JSONEncoder
+  - swiftType: Foundation.JSONEncoder
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/init()
       - method: init()

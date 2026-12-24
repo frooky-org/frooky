@@ -221,7 +221,7 @@ function swiftCases(target: NativePointer): BenchmarkCase[] {
   const prepareCalls = callThroughLfind(target, ptr(42));
   const hook = (settings: InputSettings = {}, declaration: object = {}) => ({
     prepareCalls,
-    config: { hookCollections: [{ swiftEnum: "MASTestApp.MastgAbiCatalog", hooks: [{ method: "passInt(_:)", settings, ...declaration }] }] },
+    config: { hookCollections: [{ swiftType: "MASTestApp.MastgAbiCatalog", hooks: [{ method: "passInt(_:)", settings, ...declaration }] }] },
   });
   const argFilter = (equals: number) => ({ params: [["Int", "value", { argFilter: { equals } }]] });
   const otherInt = argFilter(1);
@@ -291,31 +291,29 @@ function swiftValueCases(module: Module): BenchmarkCase[] {
   const array = (element: Metadata) => metadataFor("Swift.Array", [element]);
   const optional = (wrapped: Metadata) => metadataFor("Swift.Optional", [wrapped]);
   const texts = (size: number) => Array.from({ length: size }, (_, i) => `frooky-value-${i}`);
-  const values: [label: string, kind: string, type: string, method: string, words: () => Words][] = [
-    ["a String", "swiftEnum", "MastgAbiCatalog", "passString", () => swiftWords(string, "frooky-secret-42")],
-    ...[10, 100, 1000].map((length): [string, string, string, string, () => Words] => [
+  const values: [label: string, type: string, method: string, words: () => Words][] = [
+    ["a String", "MastgAbiCatalog", "passString", () => swiftWords(string, "frooky-secret-42")],
+    ...[10, 100, 1000].map((length): [string, string, string, () => Words] => [
       `a String of ${length} characters`,
-      "swiftEnum",
       "MastgAbiCatalog",
       "passString",
       () => swiftWords(string, "x".repeat(length)),
     ]),
-    ["an Int?", "swiftEnum", "MastgAbiCatalog", "passOptionalInt", () => swiftWords(optional(int), { some: 42 })],
-    ["a String?", "swiftEnum", "MastgAbiCatalog", "passOptionalString", () => swiftWords(optional(string), { some: "frooky-secret-42" })],
-    ["a Data of 16 bytes", "swiftEnum", "MastgAbiCatalog", "passData", () => dataWords(16)],
-    ["a Data of 1000 bytes", "swiftEnum", "MastgAbiCatalog", "passData", () => dataWords(1000)],
-    ["a [String] of 2", "swiftEnum", "MastgAbiCatalog", "passStringArray", () => swiftWords(array(string), ["frooky", "secret"])],
-    ...[1, 10, 100].map((size): [string, string, string, string, () => Words] => [
+    ["an Int?", "MastgAbiCatalog", "passOptionalInt", () => swiftWords(optional(int), { some: 42 })],
+    ["a String?", "MastgAbiCatalog", "passOptionalString", () => swiftWords(optional(string), { some: "frooky-secret-42" })],
+    ["a Data of 16 bytes", "MastgAbiCatalog", "passData", () => dataWords(16)],
+    ["a Data of 1000 bytes", "MastgAbiCatalog", "passData", () => dataWords(1000)],
+    ["a [String] of 2", "MastgAbiCatalog", "passStringArray", () => swiftWords(array(string), ["frooky", "secret"])],
+    ...[1, 10, 100].map((size): [string, string, string, () => Words] => [
       `a [String] of ${size}`,
-      "swiftEnum",
       "MastgAbiCatalog",
       "passStringArray",
       () => swiftWords(array(string), texts(size)),
     ]),
-    ["an [Int8] of 16", "swiftStruct", "MastgTest", "passInt8Array", () => swiftWords(array(int8), Array(16).fill(42))],
+    ["an [Int8] of 16", "MastgTest", "passInt8Array", () => swiftWords(array(int8), Array(16).fill(42))],
   ];
   const symbols = module.enumerateSymbols().filter(({ name, address }) => name.includes("pass") && !address.isNull());
-  return values.map(([label, kind, type, method, words]) => {
+  return values.map(([label, type, method, words]) => {
     const target = symbols.find(({ name }) => Swift.demangle(name)?.startsWith(`static MASTestApp.${type}.${method}(`));
     if (!target) throw new Error(`no symbol of ${type}.${method}`);
     return {
@@ -323,8 +321,8 @@ function swiftValueCases(module: Module): BenchmarkCase[] {
       calls: "recorded",
       prepareCalls: callThroughCFArray(target.address, words),
       runOnThread: runOnNewThread,
-      config: { hookCollections: [{ [kind]: `MASTestApp.${type}`, hooks: [{ method }] }] },
-    } as unknown as BenchmarkCase;
+      config: { hookCollections: [{ swiftType: `MASTestApp.${type}`, hooks: [{ method }] }] },
+    };
   });
 }
 
@@ -361,7 +359,7 @@ function passedValueCases(module: Module): BenchmarkCase[] {
         },
       }),
       runOnThread: runOnNewThread,
-      config: { hookCollections: [{ swiftEnum: "MASTestApp.MastgAbiCatalog", hooks: [{ method }] }] },
+      config: { hookCollections: [{ swiftType: "MASTestApp.MastgAbiCatalog", hooks: [{ method }] }] },
     };
   });
 }
@@ -505,7 +503,7 @@ function swiftEndToEndCases(module: Module): BenchmarkCase[] {
       },
     },
     (settings, declaration) => ({
-      hookCollections: [{ swiftEnum: "MASTestApp.MastgBenchmark", hooks: [{ method: "receive", settings, ...declaration }] }],
+      hookCollections: [{ swiftType: "MASTestApp.MastgBenchmark", hooks: [{ method: "receive", settings, ...declaration }] }],
     }),
     [
       { name: "simple hook", decodes: { params: [], returns: false } },
@@ -547,7 +545,7 @@ const stressCases = (): StressCase[] => [
       hookCollections: [
         { objcClass: "NSURL", hooks: ["-*"] },
         { objcClass: "MastgObjcTest", hooks: ["-*"] },
-        { swiftEnum: "MASTestApp.MastgAbiCatalog", hooks: ["pass*"] },
+        { swiftType: "MASTestApp.MastgAbiCatalog", hooks: ["pass*"] },
       ],
     },
   },

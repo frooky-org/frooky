@@ -19,7 +19,7 @@ _VALUE_SETTINGS = {
 _OTHER_FILTER = {"argFilter": "returnFilter", "returnFilter": "argFilter"}
 
 
-_COLLECTION_PLATFORMS = {"javaClass": "Android", "objcClass": "iOS", "swiftClass": "iOS", "swiftStruct": "iOS", "swiftEnum": "iOS"}
+_COLLECTION_PLATFORMS = {"javaClass": "Android", "objcClass": "iOS", "swiftType": "iOS"}
 _INSTALL_EARLY = "'installEarly' is only for native hooks on Android"
 # The settings that hooks of a platform can't use. On iOS, that is also true for native hooks.
 _UNUSABLE_SETTINGS = {
@@ -237,6 +237,11 @@ def _returns_hints(collection: dict[str, Any], err) -> list[str]:
     return [f"frooky finds the return type of a method itself, so 'returns' only has settings, e.g. returns: {settings}"]
 
 
+def _swift_type_hints(collection: dict[str, Any]) -> list[str]:
+    key = next((key for key in ("swiftClass", "swiftStruct", "swiftEnum") if key in collection), None)
+    return [f"'{key}' is called 'swiftType', for a class, a struct or an enum, i.e. swiftType: {_yaml(collection[key])}"] if key else []
+
+
 def _hook_name_hints(collection: dict[str, Any], err) -> list[str]:
     path, hook = list(err.absolute_path), err.instance
     # A hook, or its name in the short form with settings.
@@ -283,7 +288,7 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
         or _filter_hints(err)
         or _types_hints(err)
         or _decoder_hints(err)
-        or (in_collection and (_platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err)))
+        or (in_collection and (_swift_type_hints(collection) or _platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err)))
         or _system_constants_hints(collection, err)
         or _missing_constants(collection, err)
         or _misplaced_settings(schema, config, err)

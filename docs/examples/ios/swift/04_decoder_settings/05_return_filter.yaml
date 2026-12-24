@@ -17,7 +17,7 @@ settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     hooks:
       # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)

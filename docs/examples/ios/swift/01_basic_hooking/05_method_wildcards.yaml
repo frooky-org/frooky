@@ -14,7 +14,7 @@ metadata:
 hookCollections:
   # base64EncodedString(options:) and base64EncodedData(options:)
   # Docs: https://developer.apple.com/documentation/foundation/data
-  - swiftStruct: Foundation.Data
+  - swiftType: Foundation.Data
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:

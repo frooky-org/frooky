@@ -13,7 +13,7 @@ metadata:
 # Needs:  the app's own symbols, which a Debug build keeps and an App Store build strips.
 
 hookCollections:
-  - swiftStruct: MastgTest
+  - swiftType: MastgTest
     hooks:
       # increment(_ counter: inout Int), called with 41
       - increment
