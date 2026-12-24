@@ -9,7 +9,7 @@ How frooky shows the parameters and return values of Java and Kotlin methods. [D
 - [Other Objects](#other-objects)
 - [Fields of an Object](#fields-of-an-object)
 - [Own Classes](#own-classes)
-- [Java-Only Decoders](#java-only-decoders)
+- [Decoders for Java Values](#decoders-for-java-values)
   - [`call` in Java Hooks](#call-in-java-hooks)
   - [`certificate`](#certificate)
 - [Return Values](#return-values)
@@ -46,8 +46,10 @@ frooky knows these classes and interfaces. An entry also applies to the classes 
 | `java.security.Signature`, `MessageDigest`, `SecureRandom`                                                                                                                                                                     | `algorithm` and `provider`, and the `state` of a `Signature` (`UNINITIALIZED`, `SIGN`, `VERIFY`)                                                                              |
 | `java.security.Key`                                                                                                                                                                                                            | `algorithm`, `format` and the `encoded` key as hex (`null` for a key of the Android Keystore)                                                                                 |
 | `KeySpec` and `AlgorithmParameterSpec` of `java.security.spec`, `KeyInfo` and `KeyProtection` of the Keystore                                                                                                                  | Their getters, e.g. IV and tag length of a `GCMParameterSpec`, with bytes as hex                                                                                              |
+| `java.security.KeyPair`                                                                                                                                                                                                        | The `public` and the `private` key                                                                                                                                            |
 | `java.security.cert.X509Certificate`                                                                                                                                                                                           | Subject, issuer, serial number, validity, algorithm, public key, subject alternative names and SHA-256 fingerprint                                                            |
 | `android.content.pm.Signature`                                                                                                                                                                                                 | The `certificate` that signed the app, with the same fields                                                                                                                   |
+| `SigningInfo` and `InstallSourceInfo` of `android.content.pm`                                                                                                                                                                  | Their getters, e.g. the certificates that signed an app, and the app that installed it                                                                                        |
 | `android.hardware.biometrics.BiometricPrompt.CryptoObject`                                                                                                                                                                     | The `Cipher`, `Signature` or `Mac` that it wraps                                                                                                                              |
 | **Android**                                                                                                                                                                                                                    |                                                                                                                                                                               |
 | `android.content.Intent`                                                                                                                                                                                                       | Action, data, type, extras, flags by name, component, package, categories, ...                                                                                                |
@@ -55,6 +57,7 @@ frooky knows these classes and interfaces. An entry also applies to the classes 
 | `android.content.ClipData`                                                                                                                                                                                                     | Its description, and text, HTML text, URI and `Intent` of each item                                                                                                           |
 | `android.content.SharedPreferences` and its `Editor`                                                                                                                                                                           | The `file` with its `entries`, and the values that the `Editor` has `modified`                                                                                                |
 | `SQLiteDatabase`, `SQLiteStatement` and `SQLiteCursor` of `android.database.sqlite`                                                                                                                                            | The `path`, the `sql` with its `args`, and of a cursor the position and the rows that the app has loaded so far                                                               |
+| `android.app.job.JobParameters`                                                                                                                                                                                                | Job ID, extras, `ClipData`, the URIs that triggered the job, and whether it is expedited or started by the user                                                               |
 | `android.location.Location`                                                                                                                                                                                                    | Provider, coordinates, time, accuracy, altitude, speed, bearing, and whether it is mocked                                                                                     |
 | `android.telephony.SmsMessage`                                                                                                                                                                                                 | Addresses, text, time, status and the raw message as hex                                                                                                                      |
 | `android.webkit.WebResourceRequest`                                                                                                                                                                                            | URL, method, request headers, and whether it is for the main frame, a redirect or a gesture                                                                                   |
@@ -65,9 +68,13 @@ frooky knows these classes and interfaces. An entry also applies to the classes 
 | `java.util.Map.Entry`                                                                                                                                                                                                          | `key` and `value`                                                                                                                                                             |
 | `java.net.URLConnection`                                                                                                                                                                                                       | Its `url`                                                                                                                                                                     |
 | `org.json.JSONObject`, `org.json.JSONArray`                                                                                                                                                                                    | Their content, like a map and a list                                                                                                                                          |
+| `javax.net.ssl.SSLParameters`                                                                                                                                                                                                  | Its getters, e.g. protocols and cipher suites                                                                                                                                 |
+| `java.util.TimeZone`                                                                                                                                                                                                           | Its ID, e.g. `"Europe/Zurich"`                                                                                                                                                |
 | `java.lang.ref.WeakReference`, `SoftReference`                                                                                                                                                                                 | The object that they refer to (`referent`)                                                                                                                                    |
 | **As their fields**                                                                                                                                                                                                            |                                                                                                                                                                               |
 | `java.net.HttpCookie`, `java.net.NetworkInterface`, `android.content.pm.PackageInfo`, `android.telephony.SubscriptionInfo`, `android.net.http.SslError`, `java.security.KeyStore.Entry`, `java.security.cert.TrustAnchor`, ... | All fields, as their `toString()` leaves out what matters, e.g. whether a cookie is `secure`                                                                                  |
+| `android.app.Notification`, `android.app.job.JobInfo`, `android.nfc.NdefRecord`, `android.os.Message`, `android.os.ParcelFileDescriptor`, `java.util.concurrent.CompletableFuture`, ...                                        | All fields, for the same reason                                                                                                                                               |
+| `android.bluetooth.BluetoothDevice`, `android.content.res.Configuration`, `android.view.Display`                                                                                                                               | All fields, as their `toString()` changes the object or asks another process                                                                                                  |
 | **As text**                                                                                                                                                                                                                    |                                                                                                                                                                               |
 | `java.lang.Class`, `java.nio.file.Path`, `android.view.View`, `android.content.pm.ApplicationInfo`, ...                                                                                                                        | Their `toString()`                                                                                                                                                            |
 | **As [`hashCode`](./decoders.md#hashcode-follow-an-object)**                                                                                                                                                                   |                                                                                                                                                                               |
@@ -108,7 +115,7 @@ class Session(val token: String, val user: UserProfile, private val createdAt: L
 ```json
 {
   "type": "org.owasp.mastestapp.Session",
-  "value": { "createdAt": "0", "token": "eyJhbGciOiJIUzI1NiJ9", "user": { "age": 42, "isAdmin": true, "name": "alice" } }
+  "value": { "createdAt": 0, "token": "eyJhbGciOiJIUzI1NiJ9", "user": { "age": 42, "isAdmin": true, "name": "alice" } }
 }
 ```
 
@@ -138,7 +145,7 @@ hookCollections:
 ```json
 {
   "type": "org.owasp.mastestapp.Session",
-  "value": { "token": "eyJhbGciOi...", "user": { "name": "alice", "admin": true }, "expired": true }
+  "value": { "token": "eyJhbGciOi...", "user": { "name": "alice", "admin": true }, "isExpired": true }
 }
 ```
 
@@ -158,9 +165,9 @@ types:
 
 See [`07_types.yaml`](./examples/android/java/03_decoders/07_types.yaml).
 
-## Java-Only Decoders
+## Decoders for Java Values
 
-Java hooks have the [shared decoders](./decoders.md#shared-decoders), and these two.
+Java hooks have the [shared decoders](./decoders.md#shared-decoders), of which `call` has rules of its own, and `certificate`, which no other hooks have.
 
 ### `call` in Java Hooks
 

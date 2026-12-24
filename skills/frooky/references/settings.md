@@ -12,7 +12,7 @@ metadata: # optional, changes nothing about the hooks
   description: Records which keys the app creates and which ciphers use them.
 settings: # optional, defaults for every hook of the file
   maxStackFrames: 3
-types: # optional, Java and native hooks: how all values of a class or a C type are decoded
+types: # optional: how all values of a class or a type are decoded, in every kind of hook
   com.example.Session: { decoder: { fields: [token, user] } }
 hookCollections: # required
   - javaClass: javax.crypto.Cipher

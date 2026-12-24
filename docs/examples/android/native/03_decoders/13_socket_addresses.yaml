@@ -1,0 +1,39 @@
+metadata:
+  name: "Decoders (Native): Socket Addresses"
+  description: |
+    A `struct sockaddr *` is shown as its IP address and port, or as the path of a Unix socket. `decoder: sockaddr`
+    does the same for a pointer of another type, e.g. a `void *`.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/receiveFundamentalValue.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/13_socket_addresses.yaml
+# See:    docs/decoders-native.md#socket-addresses
+
+hookCollections:
+  # int connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen)
+  # Docs: https://www.man7.org/linux/man-pages/man2/connect.2.html
+  - module: libc.so
+    hooks:
+      # By its type, without a decoder. The socket only has a peer after the call, so `sockfd` is decoded on return
+      - symbol: connect
+        params:
+          - [int, sockfd, { decoder: fd, direction: out }]
+          - ["const struct sockaddr *", addr, { argFilter: { startsWith: "127.0.0.1:" } }]
+
+      # By the decoder, as a `void *` doesn't say what it points to
+      - symbol: connect
+        params:
+          - [int, sockfd]
+          - ["const void *", addr, { decoder: sockaddr, slice: { length: addrlen }, argFilter: { startsWith: "127.0.0.1:" } }]
+          - [socklen_t, addrlen]
+
+# Expected events:
+#   connect, by its type:    argsIn [{type: "const struct sockaddr *", name: addr, value: "127.0.0.1:9"}],
+#                            argsOut [{type: int, name: sockfd, value: {fd: <n>, path: "socket:[<inode>]", family: AF_INET,
+#                            socketType: SOCK_DGRAM, local: "127.0.0.1:<port>", peer: "127.0.0.1:9"}}],
+#                            returnValue {type: int, value: 0}
+#   connect, by the decoder: argsIn [{type: int, name: sockfd, value: <n>}, {type: "const void *", name: addr, value: "127.0.0.1:9"},
+#                            {type: socklen_t, name: addrlen, value: 16}], returnValue {type: int, value: 0}
+#   `connect` is a known function, so its return value is recorded without `returns`.

@@ -351,6 +351,8 @@ hooks:
       - [socklen_t, addrlen]
 ```
 
+See [`13_socket_addresses.yaml`](./examples/android/native/03_decoders/13_socket_addresses.yaml).
+
 ## Constant Presets
 
 These presets of [`constant` and `bitmask`](./decoders.md#constant-and-bitmask-decode-named-constants) have the constants of system calls built in:

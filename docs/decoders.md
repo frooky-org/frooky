@@ -459,6 +459,8 @@ hooks:
 
 This decodes the bytes of `"Hello frooky"` as `"8d038d384e5cd7101da9bba52fa14464634bbe28f52f2b018ea03d074014f49a"`.
 
+Examples: [Java](./examples/android/java/03_decoders/03_custom_decoders.yaml), [native](./examples/android/native/03_decoders/12_java_strings_and_byte_arrays.yaml)
+
 ### `fields`: Choose the Fields to Show
 
 Shows the fields of a Java or Objective-C object, a C struct or a Swift value that you name, in this order. It fits a value with many fields, or one that frooky shows in another way:
@@ -566,6 +568,8 @@ hooks:
 ```
 
 This shows a map of the app as `{ "Accept": { "type": "java.lang.String", "value": "application/json" } }`.
+
+See [`08_fields_and_call.yaml`](./examples/android/java/03_decoders/08_fields_and_call.yaml).
 
 ### `constant` and `bitmask`: Decode Named Constants
 

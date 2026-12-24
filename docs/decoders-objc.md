@@ -64,7 +64,7 @@ An object whose class has no `-description` of its own is shown by its fields, a
 - **A field that is `nil` or NULL** is left out, unless you choose the fields with a `decoder`.
 - **Reading a field runs no code.** The objects in the fields are shown like any other, so one of them can have a `-description`.
 - **An object in an object in an object** is only shown by its class and a number that identifies it, e.g. `Session@1dfddb1`, as is one with more than 50 fields or none that frooky can read.
-- **A class written in Swift** is shown the same way: `{ "type": "MyApp.Session", "value": { "token": "eyJhbGciOiJIUzI1NiJ9", "logins": "1" } }`. The values in its fields are decoded as in a [Swift hook](./decoders-swift.md) (preview), and a type of Swift in [`types`](./decoders.md#types-decode-all-values-of-a-type), e.g. `Swift.Int`, applies to them. A Swift class with a `description` or `debugDescription` is shown by this text, as in a Swift hook.
+- **A class written in Swift** is shown the same way: `{ "type": "MyApp.Session", "value": { "token": "eyJhbGciOiJIUzI1NiJ9", "logins": 1 } }`. The values in its fields are decoded as in a [Swift hook](./decoders-swift.md) (preview), and a type of Swift in [`types`](./decoders.md#types-decode-all-values-of-a-type), e.g. `Swift.Int`, applies to them. A Swift class with a `description` or `debugDescription` is shown by this text, as in a Swift hook.
 - **frooky leaves out** unions, bit fields and C++ classes.
 
 [`decoder: { fields: [...] }`](./decoders.md#fields-choose-the-fields-to-show) shows the fields that you name, also of an object with a `-description`. `decoder: string` shows the `-description` of every object.
@@ -115,7 +115,7 @@ A struct passed or returned by value is decoded field by field:
 
 ```json
 { "type": "struct CGRect", "value": { "origin": { "x": 1, "y": 2 }, "size": { "width": 3, "height": 4 } } }
-{ "type": "struct _NSRange", "value": { "location": "7", "length": "5" } }
+{ "type": "struct _NSRange", "value": { "location": 7, "length": 5 } }
 ```
 
 - A method's type encoding has the types of the fields, but not their names. frooky knows the names of `NSRange`, `CGPoint`, `CGSize`, `CGRect`, `CGVector`, `CGAffineTransform`, `CATransform3D`, `UIEdgeInsets`, `NSDirectionalEdgeInsets`, `UIOffset` and `CLLocationCoordinate2D`. Any other struct is a list of its values in their order, e.g. `[1, 2.5]`.
