@@ -237,7 +237,15 @@ uv run scripts/benchmark.py tables --measure results
 
 ## Releases
 
-> [!NOTE]
-> Releases are disabled: `release.yml` only runs when started by hand, and then fails its version check.
+Publishing a GitHub release runs `publish.yml`, a draft doesn't:
 
-Once enabled, a GitHub release for a tag such as `v0.5.0` runs `release.yml`. It builds the agent and the wheel from the tag, checks the version and that the wheel has the agent, and publishes to PyPI with [trusted publishing](https://docs.pypi.org/trusted-publishers/) after a reviewer of the `pypi` environment approves. Don't upload from your own computer: its `frooky/agent/dist/` may hold another agent.
+| Release                            | Tag, e.g.   | "Set as a pre-release" | Who gets it                                          |
+| ---------------------------------- | ----------- | :--------------------: | ---------------------------------------------------- |
+| Stable                             | `v0.13.0`   |           ❌           | Everyone, with `pip install -U frooky`               |
+| Preview (`a1`, `b1` or `rc1`, ...) | `v0.13.0b1` |           ✅           | Who asks for it, with `pip install frooky==0.13.0b1` |
+
+The workflow stops if the tag and the box don't fit. A version can't be uploaded to PyPI twice, so the next preview is `b2`.
+
+1. **Build:** the agent and the wheel, from the tag.
+2. **Test:** this wheel on emulators with all supported Android versions, then the host unit tests on Linux. The iOS tests aren't included: look at the last run of their workflows before you publish.
+3. **Publish:** the same wheel, to PyPI with [trusted publishing](https://docs.pypi.org/trusted-publishers/) after a reviewer of the `pypi` environment approves. Don't upload from your own computer: its `frooky/agent/dist/` may hold another agent.
