@@ -225,13 +225,13 @@ uv run scripts/benchmark.py tables --measure results
 | Workflow                                  | Runs                                                                                                         |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `verify-host.yml`                         | Every push: wheel, host unit tests, the static checks, generated schemas, standalone agent with all examples |
-| `test-android.yml`                        | Agent and integration tests at the same time, on emulators with Android 15 and 16                            |
+| `test-android.yml`                        | Agent and integration tests at the same time, on emulators with API 35 and API 36                            |
 | `test-agent-ios.yml`, `test-host-ios.yml` | Agent and integration tests in an iOS Simulator on a macOS runner                                            |
 | `build-target-apps-*.yml`                 | The target apps, cached until their sources or the upstream base app change                                  |
 
 - **The device workflows run only when a file their tests use changes,** as listed in their `paths:`. Add a file there when a test starts to depend on it.
 - **The static checks** run locally too: `uv run scripts/format_and_lint.py`. A failed check prints its output and the command it ran.
-- **More configurations** by hand (**Actions → Run workflow**): the host tests on Linux, macOS and Windows with Python 3.12 and 3.14, or Android API levels such as `29, 36`.
+- **More configurations** by hand (**Actions → Run workflow**): the host tests on Linux, macOS and Windows with Python 3.12 and 3.14, or other Android versions than API 35 and API 36.
 - **The iOS jobs pin** macOS 26, Xcode 26.6 and the iOS 26.5 Simulator. Change them together.
 - **Security:** no secrets, read-only tokens, actions pinned to exact versions (Dependabot updates them). Pass values to `run:` scripts through `env:`, not as `${{ }}`.
 
@@ -247,5 +247,5 @@ Publishing a GitHub release runs `publish.yml`, a draft doesn't:
 The workflow stops if the tag and the box don't fit. A version can't be uploaded to PyPI twice, so the next preview is `b2`.
 
 1. **Build:** the agent and the wheel, from the tag.
-2. **Test:** this wheel on emulators with all supported Android versions, then the host unit tests on Linux. The iOS tests aren't included: look at the last run of their workflows before you publish.
+2. **Test:** this wheel on emulators with API 35 and API 36, then the host unit tests on Linux. The iOS tests aren't included: look at the last run of their workflows before you publish.
 3. **Publish:** the same wheel, to PyPI with [trusted publishing](https://docs.pypi.org/trusted-publishers/) after a reviewer of the `pypi` environment approves. Don't upload from your own computer: its `frooky/agent/dist/` may hold another agent.
