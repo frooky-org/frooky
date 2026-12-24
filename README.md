@@ -3,9 +3,9 @@
 ```text
    ___    ____                                Frooky v0.13.0b1
   / __\  / _  |    _     _    _  _   _   _
- / _\   | (_) |  / _ \ / _ \ | / /  | | | |   Frida host:   v17.32.1
-/ /     / / | | | (_) | (_) ||  <   | |_| |   Frida device: v17.32.1
-\/     /_/  |_|  \___/ \___/ |_|\_\  \__, |   Frida agent:  v17.32.1
+ / _\   | (_) |  / _ \ / _ \ | / /  | | | |   Frida host:   v17.32.3
+/ /     / / | | | (_) | (_) ||  <   | |_| |   Frida device: v17.32.3
+\/     /_/  |_|  \___/ \___/ |_|\_\  \__, |   Frida agent:  v17.32.3
                                      |___/
                                               Device:  iPhone 18
   .------.      .-------.      .------.       Target:  org.owasp.mastestapp (spawned)

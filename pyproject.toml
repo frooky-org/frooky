@@ -28,7 +28,7 @@ classifiers = [
 ]
 
 dependencies = [
-  "frida>=17.32.1",
+  "frida>=17.32.3",
   "jsonschema>=4.26.0",
   "pyyaml>=6.0.5",
   "rich>=15.0.0",
