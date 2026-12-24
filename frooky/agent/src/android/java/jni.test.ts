@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { dexClassNames, identityHashCode, inLocalFrame, JavaMethod, readJavaString, RuntimeClassName } from "./jni";
+import { dexClassNames, identityHashCode, inLocalFrame, JavaMethod, readJavaString, RuntimeClassName, visitArray, visitElements } from "./jni";
 
 const asObject = (value: Java.Wrapper): Java.Wrapper => Java.cast(value, Java.use("java.lang.Object"));
 const arrayOf = (elementClass: Java.Wrapper): Java.Wrapper => Java.use("java.lang.reflect.Array").newInstance(elementClass, 1);
@@ -9,6 +9,27 @@ describe("identityHashCode()", () => {
     const System = Java.use("java.lang.System");
     for (const object of [Java.use("java.lang.Object").$new(), Java.use("java.math.BigInteger").$new("42")]) {
       expect(identityHashCode(object.$h)).toBe(System.identityHashCode(object));
+    }
+  });
+});
+
+describe("visitElements() and visitArray()", () => {
+  // The references of the elements are freed in groups of 32.
+  it("give each element once and in its order, also of long lists", () => {
+    const toArray = new JavaMethod("java.util.ArrayList", "toArray", "()[Ljava/lang/Object;");
+    const names = (count: number) => Array.from({ length: count }, (_, i) => `element ${i}`);
+
+    for (const size of [0, 1, 31, 32, 33, 64, 100]) {
+      const list = Java.use("java.util.ArrayList").$new();
+      for (const name of names(size)) list.add(Java.use("java.lang.String").$new(name));
+      for (const limit of [1, 32, 33, 100, Infinity]) {
+        const visited: string[] = [];
+        const hasMore = visitElements(list.$h, limit, (element) => visited.push(readJavaString(element, Infinity)));
+        expect([size, limit, visited, hasMore]).toEqual([size, limit, names(Math.min(size, limit)), size > limit]);
+      }
+      const visited: string[] = [];
+      inLocalFrame(() => visitArray(toArray.call(list.$h), 0, size, (element) => visited.push(readJavaString(element, Infinity))));
+      expect(visited).toEqual(names(size));
     }
   });
 });
