@@ -19,16 +19,16 @@ What a `set` does to the app is your responsibility, see [Danger Zone](#danger-z
 `set` in the settings of a parameter or of `returns` replaces that value. The call still runs, and the event keeps both values:
 
 ```yaml
-javaClass: org.owasp.mastestapp.MastgTest
+javaClass: java.util.Random
 hooks:
-  - method: receiveInt
+  - method: nextInt
     params:
-      - [int, arg, { set: 7 }]
+      - [int, bound, { set: 7 }]
     returns: { set: 0 }
 ```
 
 ```json
-{ "type": "int", "name": "arg", "originalValue": 2147483647, "value": 7 }
+{ "type": "int", "name": "bound", "originalValue": 100, "value": 7 }
 ```
 
 [`value`](./output.md#common-event-fields) is what the app got, as in every event, and `originalValue` what the caller passed. Only a value that frooky changed has an `originalValue`.

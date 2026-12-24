@@ -13,35 +13,48 @@ metadata:
 # See:    docs/decoders.md#fields-choose-the-fields-to-show, docs/decoders.md#call-call-methods-of-an-object
 
 hookCollections:
+  # `fields`: `versionName` with another name, and `applicationInfo` with settings of its own.
+  # ApplicationPackageManager is the class behind the abstract PackageManager.
+  # Docs: https://developer.android.com/reference/android/content/pm/PackageManager#getPackageInfo(java.lang.String,%20int)
+  - javaClass: android.app.ApplicationPackageManager
+    hooks:
+      - method: getPackageInfo
+        params:
+          - [java.lang.String, packageName, { argFilter: { equals: value_passing_java.frooky.target.app } }]
+          - [int, flags]
+        returns: { decoder: { fields: [packageName, [versionName, version], [applicationInfo, { decoder: { fields: [targetSdkVersion] } }]] } }
+
+  # `fields` and `call` together: a File has its path in a field, but only methods tell whether it exists, and its size
+  # Docs: https://developer.android.com/reference/java/io/FileOutputStream#FileOutputStream(java.io.File,%20boolean)
+  - javaClass: java.io.FileOutputStream
+    hooks:
+      - method: $init
+        params:
+          - [java.io.File, file, { argFilter: { contains: session.txt }, decoder: { fields: [path], call: [exists, [length, size]] } }]
+          - [boolean, append]
+
+  # `call`: every is*() method, and one method with another name and a limit of its own
+  # Docs: https://developer.android.com/reference/android/net/Uri#parse(java.lang.String)
+  - javaClass: android.net.Uri
+    hooks:
+      - method: parse
+        params:
+          - [java.lang.String, uriString, { argFilter: { contains: token } }]
+        returns: { decoder: { call: ["is*", getHost, [getQuery, query, { maxLength: 5 }]] } }
+
+  # `elements`: a Map of the app, which frooky otherwise shows by its toString()
+  # class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, String>>
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
-      # class Session(val token: String, val user: UserProfile, private val createdAt: Long) { fun isExpired(): Boolean }
-      - method: receiveSession
-        params:
-          # some fields: `token` with another name, and `user` with settings of its own
-          - [org.owasp.mastestapp.Session, session, { decoder: { fields: [[token, jwt], [user, { decoder: { fields: [name] } }]] } }]
-        # every is*() method, and one method with a limit of its own
-        returns: { decoder: { call: ["is*", [getToken, { maxLength: 5 }]] } }
-
-      # both together
-      - method: receiveProfile
-        returns: { decoder: { fields: [name], call: [isAdmin] } }
-
-      # all get*() and is*() methods
-      - method: receiveProfile
-        params:
-          - [org.owasp.mastestapp.UserProfile, profile, { decoder: { call: ["get*", "is*"] } }]
-
-      # a Map of the app, which frooky otherwise shows by its toString()
-      # class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, String>>
       - method: receiveHeaders
         params:
           - [org.owasp.mastestapp.Headers, headers, { decoder: elements }]
 
 # Expected values:
-#   receiveSession: argsIn[0].value   {jwt: "eyJhbGciOiJIUzI1NiJ9", user: {name: "alice"}}
-#                   returnValue.value {isExpired: true, getToken: "eyJhb..."}
-#   receiveProfile: returnValue.value {name: "alice", isAdmin: true}, and in a second event
-#                   argsIn[0].value   {getAge: 42, getName: "alice", isAdmin: true}
-#   receiveHeaders: argsIn[0].value   {Accept: {type: java.lang.String, value: "application/json"}}
-#                   returnValue.value "{Accept=application/json}"
+#   getPackageInfo:   returnValue.value {packageName: "value_passing_java.frooky.target.app", version: "1.0", applicationInfo: {targetSdkVersion: 37}},
+#                     the same in two events
+#   FileOutputStream: argsIn[0].value   {path: "/data/user/0/value_passing_java.frooky.target.app/files/session.txt", exists: false, size: 0},
+#                     and in a second event {path: the same, exists: true, size: 12}
+#   Uri.parse:        returnValue.value {isAbsolute: true, isHierarchical: true, isOpaque: false, isRelative: false, getHost: "mas.owasp.org", query: "token..."}
+#   receiveHeaders:   argsIn[0].value   {Accept: {type: java.lang.String, value: "application/json"}}
+#                     returnValue.value "{Accept=application/json}"

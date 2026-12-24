@@ -21,6 +21,8 @@ import java.math.BigInteger
 import android.webkit.WebResourceRequest
 import androidx.biometric.BiometricPrompt as AndroidXBiometricPrompt
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.security.Key
 import java.security.KeyPairGenerator
@@ -462,7 +464,7 @@ class MastgTest(private val context: Context) {
                         put("score", 42)
                 })
                 receiveClipData(ClipData.newPlainText("label", "copied secret"))
-                receiveIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org")).putExtra("token", "abc123"))
+                receiveIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/")).putExtra("token", "abc123"))
                 Intent.parseUri("intent:#Intent;action=android.intent.action.VIEW;end", Intent.URI_INTENT_SCHEME)
                 r.add(Status.PASS, "android types")
 
@@ -491,8 +493,14 @@ class MastgTest(private val context: Context) {
                         accuracy = 5f
                         time = 0
                 })
-                receiveWebResourceRequest(ApiRequest("https://example.org/api"))
+                receiveWebResourceRequest(ApiRequest("https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/"))
                 r.add(Status.PASS, "more android types")
+
+                // a file that doesn't exist yet, and then one with 12 bytes
+                val sessionFile = File(context.filesDir, "session.txt").apply { delete() }
+                repeat(2) { FileOutputStream(sessionFile, false).use { it.write("Hello frooky".toByteArray()) } }
+                Uri.parse("https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/?token=abc123")
+                r.add(Status.PASS, "files and links")
 
                 r.add(Status.PASS, useCryptoTypes())
 

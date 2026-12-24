@@ -52,6 +52,7 @@ For the examples in `docs/examples/android/java/`, the app also has:
 - `trackEvent`, called both directly and through `ThirdPartySdk`, for stack traces and stack trace filters
 - `CloudBackup.upload` and `LocalBackup.upload`, two classes with the same method, for class wildcards
 - `Headers`, which inherits `put` from `java.util.HashMap`. The app calls `put` on a `Headers` and on a plain `LinkedHashMap`, for hooks on inherited methods
+- `session.txt`, a file that the app deletes and then writes twice, and `Uri.parse` with a link that has a query, for `fields` and `call` on objects of Android
 - `parsePort`, called with a number and with text that makes it throw a `NumberFormatException`, for hooks on methods that throw
 
 For the integration tests, `mastgTest()` logs `mastgTest started` when it starts and `mastgTest finished` once it has made all its calls, with the logcat tag `frooky-target`. The tests wait for these lines to know that the tap on "Start" arrived and that every hooked call has happened.

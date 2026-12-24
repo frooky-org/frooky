@@ -237,9 +237,9 @@ hooks:
 **Java, Objective-C and Swift hooks** know the type from the app. `returns` only takes settings, and is optional:
 
 ```yaml
-javaClass: org.owasp.mastestapp.MastgTest
+javaClass: android.util.Base64
 hooks:
-  - method: receiveBase64
+  - method: encodeToString
     returns: { decoder: base64 }      # long form: { settings: { decoder: base64 } }
 ```
 
@@ -267,21 +267,21 @@ settings:
   maxLength: 10
 
 hookCollections:
-  - javaClass: org.owasp.mastestapp.MastgTest
+  - javaClass: android.net.Uri
     settings:
       maxStackFrames: 2
       maxLength: 15
     hooks:
-      - method: receiveString
+      - method: decode
         settings:
           maxStackFrames: 3
           maxLength: 20
         params:
-          - [java.lang.String, arg, { maxLength: 25 }]
+          - [java.lang.String, s, { maxLength: 25 }]
         returns: { maxLength: 30 }
 ```
 
-An event of `receiveString` has 3 Java stack frames: `maxStackFrames` comes from the hook, `javaStackTrace` from the file. The argument has up to 25 characters, the return value up to 30.
+An event of `decode` has up to 3 Java stack frames: `maxStackFrames` comes from the hook, `javaStackTrace` from the file. The argument has up to 25 characters, the return value up to 30.
 
 A setting that doesn't apply to a kind of hook, e.g. `javaStackTrace` on iOS, has no effect there, so a file with several kinds can set them all.
 

@@ -107,17 +107,18 @@ hooks:
 
 **Java in-place mutation (`direction: inout`):**
 
-`toggleCase(data: ByteArray)` of the Java target app flips the case of every letter of `data` in place:
+[`Arrays.fill(char[], char)`](<https://developer.android.com/reference/java/util/Arrays#fill(char[],%20char)>) overwrites every character of `a`, e.g. of a password that the app no longer needs:
 
 ```yaml
-javaClass: org.owasp.mastestapp.MastgTest
+javaClass: java.util.Arrays
 hooks:
-  - method: toggleCase
+  - method: fill
     params:
-      - ["byte[]", data, { direction: inout, decoder: string }]
+      - ["char[]", a, { direction: inout }]
+      - [char, val]
 ```
 
-The event records `data` both on entry (`"frooky"` in `argsIn`) and on return (`"FROOKY"` in `argsOut`).
+The event records `a` both on entry (`"secret"` in `argsIn`) and on return (`"000000"` in `argsOut`).
 
 See [`02_output_parameters.yaml` (Java)](./examples/android/java/02_parameters_and_return_values/02_output_parameters.yaml) and [`02_output_parameters.yaml` (native)](./examples/android/native/02_parameters_and_return_values/02_output_parameters.yaml).
 
@@ -408,11 +409,12 @@ Decodes standard and URL-safe base64, with or without padding. Whitespace is ign
 | Swift       | A `Swift.String`, `Swift.Character`, `Foundation.Data` or `[UInt8]`                                                      |
 
 ```yaml
-javaClass: org.owasp.mastestapp.MastgTest
+javaClass: android.util.Base64
 hooks:
-  - method: receiveBase64
+  - method: decode
     params:
-      - [java.lang.String, encoded, { decoder: base64 }]
+      - [java.lang.String, str, { decoder: base64 }]
+      - [int, flags]
 ```
 
 This decodes `"SGVsbG8gZnJvb2t5"` as `"Hello frooky"`, and the base64 of binary data as e.g. `"0x000102030405"`.
@@ -429,14 +431,14 @@ Decodes bytes as one hex string, e.g. `"0x48656c6c6f"`, and a number by the bits
 | Swift       | A `Foundation.Data`, `[UInt8]`, `Swift.String`, `Swift.Character` or a number                                                                                                                                |
 
 ```yaml
-javaClass: org.owasp.mastestapp.MastgTest
+javaClass: java.io.FileOutputStream
 hooks:
-  - method: receiveByteArray
+  - method: write
     params:
-      - ["byte[]", bytes, { decoder: hex }]
+      - ["byte[]", b, { decoder: hex }]
 ```
 
-This decodes `bytes` as `"0x010203"`.
+This decodes the bytes of `"Hello frooky"` as `"0x48656c6c6f2066726f6f6b79"`.
 
 Examples for `string`, `base64` and `hex`: [Java](./examples/android/java/03_decoders/03_custom_decoders.yaml), [native](./examples/android/native/03_decoders/01_strings_and_buffers.yaml), [Objective-C](./examples/ios/objc/03_decoders/02_custom_decoders.yaml), [Swift](./examples/ios/swift/03_decoders/03_custom_decoders.yaml)
 
@@ -448,35 +450,37 @@ Shows a checksum in place of the bytes: the SHA-256 of all bytes that `hex` woul
 - If the buffer is larger than its data, add a `slice`, or the bytes after the data count too.
 
 ```yaml
-javaClass: org.owasp.mastestapp.MastgTest
+javaClass: java.security.MessageDigest
 hooks:
-  - method: receiveTextBytes
+  - method: update
     params:
-      - ["byte[]", bytes, { decoder: sha256 }]
+      - ["byte[]", input, { decoder: sha256 }]
 ```
 
-This decodes `bytes` as `"8d038d384e5cd7101da9bba52fa14464634bbe28f52f2b018ea03d074014f49a"`.
+This decodes the bytes of `"Hello frooky"` as `"8d038d384e5cd7101da9bba52fa14464634bbe28f52f2b018ea03d074014f49a"`.
 
 ### `fields`: Choose the Fields to Show
 
 Shows the fields of a Java or Objective-C object, a C struct or a Swift value that you name, in this order. It fits a value with many fields, or one that frooky shows in another way:
 
 ```yaml
-javaClass: org.owasp.mastestapp.MastgTest
+javaClass: android.app.ApplicationPackageManager   # the class behind the abstract PackageManager
 hooks:
-  - method: receiveSession
+  - method: getPackageInfo
     params:
-      - [org.owasp.mastestapp.Session, session, { decoder: { fields: [[token, jwt], [user, { decoder: { fields: [name] } }]] } }]
+      - [java.lang.String, packageName]
+      - [int, flags]
+    returns: { decoder: { fields: [packageName, [versionName, version], [applicationInfo, { decoder: { fields: [targetSdkVersion] } }]] } }
 ```
 
 ```json
-{ "type": "org.owasp.mastestapp.Session", "name": "session", "value": { "jwt": "eyJhbGciOiJIUzI1NiJ9", "user": { "name": "alice" } } }
+{ "type": "android.content.pm.PackageInfo", "value": { "packageName": "value_passing_java.frooky.target.app", "version": "1.0", "applicationInfo": { "targetSdkVersion": 37 } } }
 ```
 
 | Form                            | Shows                                                                                               |
 | ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `token`                         | The field `token`                                                                                   |
-| `[token, jwt]`                  | The field `token` under another name                                                                |
+| `versionName`                   | The field `versionName`                                                                             |
+| `[versionName, version]`        | The field `versionName` under another name                                                          |
 | `[key, { decoder: hex }]`       | The field with settings of its own: `decoder`, `maxLength`, `maxItems`, `maxDepth` and `byteFormat` |
 | `[mKey, key, { decoder: hex }]` | Both                                                                                                |
 | `"m*"`                          | All fields whose name matches. `*` matches any characters                                           |
@@ -497,15 +501,19 @@ Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [
 Calls the methods that you name and shows what they return. It is for what no field has, e.g. a value that the object calculates:
 
 ```yaml
-javaClass: org.owasp.mastestapp.MastgTest
+javaClass: java.io.FileOutputStream
 hooks:
-  - method: receiveSession
-    returns: { decoder: { fields: [user], call: [isExpired, [getToken, jwt, { maxLength: 5 }]] } }
+  - method: $init
+    params:
+      - [java.io.File, file, { decoder: { fields: [path], call: [exists, [length, size]] } }]
+      - [boolean, append]
 ```
 
 ```json
-{ "user": { "age": 42, "isAdmin": true, "name": "alice" }, "isExpired": true, "jwt": "eyJhb..." }
+{ "type": "java.io.File", "name": "file", "value": { "path": "/data/user/0/value_passing_java.frooky.target.app/files/session.txt", "exists": true, "size": 12 } }
 ```
+
+`exists` and `length` tell whether the app overwrites a file, and how large it was. A `File` has only its `path` in a field.
 
 > [!WARNING]
 > **`call` can change what the app does.** frooky runs the method in the app, on the thread of the hooked call and before the app goes on. A method that looks harmless can create a file, open a connection, count something, wait for a lock or throw. **Use it with care:**
@@ -516,14 +524,14 @@ hooks:
 
 **Only methods without arguments** can be called. frooky doesn't know what to pass to any other, so it leaves such a method out with a warning.
 
-| Form                                        | Calls                                                                     |
-| ------------------------------------------- | ------------------------------------------------------------------------- |
-| `call: getToken`                            | This method. The event has it as `{ "getToken": ... }`                    |
-| `call: [getToken, isExpired]`               | Both                                                                      |
-| `[getToken, jwt]` in the list               | The method, shown under another name: `call: [[getToken, jwt]]`           |
-| `[getKey, { decoder: hex }]`                | The method, with [settings](#fields-choose-the-fields-to-show) of its own |
-| `[getUser, { decoder: { call: getName } }]` | A method of what the first one returns                                    |
-| `"get*"`                                    | Several methods, see below                                                |
+| Form                                             | Calls                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------- |
+| `call: exists`                                   | This method. The event has it as `{ "exists": ... }`                      |
+| `call: [exists, length]`                         | Both                                                                      |
+| `[length, size]` in the list                     | The method, shown under another name: `call: [[length, size]]`            |
+| `[getKey, { decoder: hex }]`                     | The method, with [settings](#fields-choose-the-fields-to-show) of its own |
+| `[getParentFile, { decoder: { call: exists } }]` | A method of what the first one returns                                    |
+| `"get*"`                                         | Several methods, see below                                                |
 
 | Hooks           | What can be called                                                                                                                                                                                              | A pattern selects                                                                                      |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -532,7 +540,7 @@ hooks:
 | Swift (preview) | What Objective-C can call too: the methods of a type that is a class there, e.g. `host` of a `URL`, and those marked with `@objc`. Others would need new code in the app, which iOS forbids without a jailbreak | The properties of the class in Objective-C                                                             |
 | Native          | Nothing, as a struct has no methods                                                                                                                                                                             | -                                                                                                      |
 
-- **The name in the event** is the one that you write: `getToken`, not `token`.
+- **The name in the event** is the one that you write: `getHost`, not `host`.
 - **A method that doesn't exist** or needs arguments is left out with a warning, which lists methods that you can call.
 - **A Java method that throws** is shown as `null`. **An Objective-C method that raises an exception can end the app.**
 - **A field and a method with the same name** need another name for one of them: `{ fields: [[isAdmin, field]], call: isAdmin }`.

@@ -37,11 +37,11 @@ hookCollections:
 #   receiveContentValues:     {name: {type: java.lang.String, value: "alice"}, score: {type: java.lang.Integer, value: 42}}
 #   receiveClipData:          {description: {label: {type: java.lang.String, value: "label"}, mimeTypes: [{type: java.lang.String, value: "text/plain"}]},
 #                              items: [{type: android.content.ClipData.Item, value: {text: {type: java.lang.String, value: "copied secret"}, htmlText: null, uri: null, intent: null}}]}
-#   receiveIntent:            {action: "android.intent.action.VIEW", data: {type: android.net.Uri.StringUri, value: "https://example.org"}, type: null,
+#   receiveIntent:            {action: "android.intent.action.VIEW", data: {type: android.net.Uri.StringUri, value: "https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/"}, type: null,
 #                              extras: {token: {type: java.lang.String, value: "abc123"}}, flags: [], component: null, package: null, ...}
 #   receivePersistableBundle: {user: {type: java.lang.String, value: "alice"}}
 #   receiveLocation:          {provider: "gps", latitude: 47.3769, longitude: 8.5417, time: "1970-01-01T00:00:00.000Z", hasAccuracy: true, accuracy: 5,
 #                              hasAltitude: false, altitude: 0, ..., mock: false}
-#   receiveWebResourceRequest: argsIn[0].value   {type: org.owasp.mastestapp.ApiRequest, value: {url: "https://example.org/api"}}
+#   receiveWebResourceRequest: argsIn[0].value   {type: org.owasp.mastestapp.ApiRequest, value: {url: "https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/"}}
 #                              returnValue.value {getMethod: "POST", getRequestHeaders: {type: ..., value: {Authorization: {type: java.lang.String, value: "Bearer abc123"}}},
-#                                                 getUrl: {type: android.net.Uri.StringUri, value: "https://example.org/api"}, isForMainFrame: false, isRedirect: false, hasGesture: false}
+#                                                 getUrl: {type: android.net.Uri.StringUri, value: "https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/"}, isForMainFrame: false, isRedirect: false, hasGesture: false}

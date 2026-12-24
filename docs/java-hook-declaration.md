@@ -131,21 +131,21 @@ The parameter types must match the method's exactly, written as [Java types](#ja
 A method name also finds a method the class doesn't declare itself but inherits from a superclass:
 
 ```yaml
-javaClass: org.owasp.mastestapp.Headers   # class Headers : LinkedHashMap<String, String>()
+javaClass: android.app.Activity
 hooks:
-  - put                                   # declared by java.util.HashMap
+  - getSharedPreferences   # declared by android.content.ContextWrapper
 ```
 
-An inherited method exists once, in the class that declares it, so frooky hooks it there and records only the calls on instances of the hooked class and its subclasses. A `put` on any other `HashMap` isn't recorded.
+An inherited method exists once, in the class that declares it, so frooky hooks it there and records only the calls on instances of the hooked class and its subclasses. A `getSharedPreferences` of a `Service`, which inherits the same method, isn't recorded.
 
 - The event names the hooked class as `javaClass` and the class that declares the method as `declaringClass`, see [Output](./output.md#java-events).
-- frooky logs which class the method is inherited from. The [hook statistics](./cli.md#hook-statistics) list the hook under the hooked class, e.g. `org.owasp.mastestapp.Headers.put`, and count the calls on other objects as filtered.
+- frooky logs which class the method is inherited from. The [hook statistics](./cli.md#hook-statistics) list the hook under the hooked class, e.g. `android.app.Activity.getSharedPreferences`, and count the calls on other objects as filtered.
 - The hook still runs for every call of the method in the process, so a hook on a method of a widely used class, e.g. `hashCode` or `toString` of `java.lang.Object`, slows the app down even if few calls are recorded. `getClass` of `java.lang.Object` is [blocked](./startup-and-stability.md#blocked-functions).
 - A method the class overrides is its own: it is hooked in the class, and calls of the superclass's method on other objects never reach the hook.
 - An inherited static method has no instance to tell its calls apart by, so frooky skips the hook with a warning that names the declaring class. Hook the method there.
-- With `params`, write the types as the declaring class declares them, e.g. `put(java.lang.Object, java.lang.Object)`. The overload can come from another superclass than the method's other overloads, e.g. `read(byte[])` of `java.io.BufferedInputStream`, which `java.io.FilterInputStream` declares.
+- With `params`, write the types as the declaring class declares them, e.g. `put(java.lang.Object, java.lang.Object)` for a map of the app that extends `java.util.HashMap`. The overload can come from another superclass than the method's other overloads, e.g. `read(byte[])` of `java.io.BufferedInputStream`, which `java.io.FilterInputStream` declares.
 - Without `params`, frooky hooks the overloads of the nearest class that declares the method name, not the ones only a class further up has.
-- To record the calls on every object, hook the declaring class itself, e.g. `javaClass: java.util.HashMap`.
+- To record the calls on every object, hook the declaring class itself, e.g. `javaClass: android.content.ContextWrapper`.
 
 See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
 
