@@ -51,5 +51,7 @@ Each offset hook names its function in a comment next to it. Keep that so the ne
 
    Without a dSYM, the linker's output before stripping has the symbols too: `build/derived-data-simulator/Build/Intermediates.noindex/MASTestApp.build/Release-iphonesimulator/MASTestApp.build/Objects-normal/arm64/Binary/MASTestApp`.
 
+   Without a Mac, e.g. from the devcontainer, read it from the running app with Frida: start the release app (`uv run scripts/devices.py restart -d ios-simulator --bundle-id value_passing_release.frooky.target.app`) and search `__text` of `MASTestApp` with `Instruction.parse()` for the code of `code % 97 == 1`. It starts with `mov x8, #0xa8e9`, has `mov w9, #0x61` (97) and ends with `cset w0, eq` and `ret`. The offset is its address minus `module.base`. On an iPhone it is another one.
+
 3. Write the offset as a YAML number, e.g. `offset: 0x4a2c`, remove the `TODO` comment above it, and keep the function named in the comment.
 4. Run the example against the app in the Simulator: `frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml`, press "Start", and check the event: `code` `"9701"` and `returnValue` `true`.

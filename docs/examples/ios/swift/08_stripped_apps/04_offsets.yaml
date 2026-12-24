@@ -10,16 +10,16 @@ metadata:
 # Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml   (iOS device)
 #         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml      (iOS Simulator)
 # See:    docs/native-hook-declaration.md#hooking-functions-without-a-symbol
-# The offset is valid for one build only: see the update-native-offsets skill.
+# The offset is valid for one build only, here the one for the iOS Simulator: see the update-native-offsets skill.
 
 hookCollections:
   - module: MASTestApp
     hooks:
       # static MastgLicense.isValid(_ code: Int) -> Bool
-      - offset: 0x1cec
+      - offset: 0x1d44
         params:
           - [long, code]
         returns: bool
 
 # Expected events:
-#   offset 0x1cec: argsIn [{type: long, name: code, value: 9701}], returnValue {type: bool, value: true}
+#   offset 0x1d44: argsIn [{type: long, name: code, value: 9701}], returnValue {type: bool, value: true}
