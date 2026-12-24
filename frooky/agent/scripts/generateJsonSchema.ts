@@ -115,7 +115,38 @@ for (const visit of [inlineConstrainedRefs, flattenStringEnums, rejectUnknownPro
   [jsonSchema, ...Object.values(definitions)].forEach((root) => visitNodes(root, visit));
 }
 
-const formatted = JSON.stringify(jsonSchema, null, 2) + "\n";
+// What depends on the platform of the file: the one in `metadata`, or that of its collections. A collection with `module` fits both.
+const JAVA_KEYS = ["javaClass"];
+const IOS_KEYS = ["objcClass", "swiftClass", "swiftStruct", "swiftEnum"];
+const hasOneOf = (keys: string[]) => ({ type: "object", anyOf: keys.map((key) => ({ required: [key] })) });
+const isWrittenFor = (platform: string) => ({
+  required: ["metadata"],
+  properties: { metadata: { required: ["platform"], properties: { platform: { const: platform } } } },
+});
+const contains = (keys: string[]) => ({ properties: { hookCollections: { contains: hasOneOf(keys) } } });
+const everyCollection = (constraint: object) => ({ properties: { hookCollections: { items: constraint } } });
+const withoutAndroidSettings = { not: hasOneOf(["javaStackTrace", "installEarly"]) };
+
+// oxlint-disable-next-line unicorn/no-thenable -- A keyword of JSON schema, not a promise.
+const rule = (condition: object, constraint: object) => ({ if: condition, then: everyCollection(constraint) });
+
+const platformRules = [
+  rule(isWrittenFor("Android"), { not: hasOneOf(IOS_KEYS) }),
+  rule(isWrittenFor("iOS"), { not: hasOneOf(JAVA_KEYS) }),
+  rule(contains(JAVA_KEYS), { not: hasOneOf(IOS_KEYS) }),
+  // A hook is an object with `settings`, or an array with its name and its settings.
+  rule(
+    { anyOf: [isWrittenFor("iOS"), contains(IOS_KEYS)] },
+    {
+      properties: {
+        settings: withoutAndroidSettings,
+        hooks: { items: { properties: { settings: withoutAndroidSettings }, items: withoutAndroidSettings } },
+      },
+    },
+  ),
+];
+
+const formatted = JSON.stringify({ ...jsonSchema, allOf: platformRules }, null, 2) + "\n";
 const outPaths = [docsOutPath, packageOutPath];
 if (process.argv.includes("--check")) {
   const outdated = outPaths.filter((outPath) => !existsSync(outPath) || readFileSync(outPath, "utf8") !== formatted);

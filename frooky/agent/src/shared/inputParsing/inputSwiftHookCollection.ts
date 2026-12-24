@@ -2,7 +2,7 @@ import type { BaseDecoderSettings, FrookySettings, SwiftDecoderName, WithoutBare
 import type { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
 import type { InputParam, SwiftValueType } from "./inputDecodableTypes";
 import { inputValueParts, normalizeInputMethodReturn } from "./inputDecodableTypes";
-import type { InputMethodReturn, InputSettings, InputSwiftDecoder } from "./inputSettings";
+import type { InputMethodReturn, InputIosHookSettings, InputSwiftDecoder } from "./inputSettings";
 import { mergeSettings, normalizeValueSettings, toHookDetails } from "./inputSettings";
 
 /**
@@ -54,7 +54,7 @@ export interface InputSwiftHookDetails {
   returns?: InputMethodReturn<InputSwiftDecoder<WithoutBareConstants<SwiftDecoderName>>>;
 
   /** Settings for this method. Override the collection's settings. */
-  settings?: InputSettings;
+  settings?: InputIosHookSettings;
 }
 
 /**
@@ -62,7 +62,7 @@ export interface InputSwiftHookDetails {
  *
  * @public
  */
-export type InputSwiftHook = SwiftMethodName | [SwiftMethodName, InputSettings] | InputSwiftHookDetails;
+export type InputSwiftHook = SwiftMethodName | [SwiftMethodName, InputIosHookSettings] | InputSwiftHookDetails;
 
 /**
  * Fields of every Swift hook collection.
@@ -74,7 +74,7 @@ export interface InputSwiftHookCollectionBase {
   hooks: InputSwiftHook[];
 
   /** Settings for all hooks in this collection. */
-  settings?: InputSettings;
+  settings?: InputIosHookSettings;
 }
 
 /**

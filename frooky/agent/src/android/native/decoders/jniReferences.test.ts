@@ -138,6 +138,24 @@ describe("JNI references", () => {
     });
   });
 
+  it("shows a value that is no reference as its address, with one warning", () => {
+    const warnSpy = spyOn(logger, "warn");
+    const cString = Memory.allocUtf8String("http://example.com");
+    const integer = Java.use("java.lang.Integer").$new(42);
+    try {
+      for (const value of [ptr(42), cString, integer.$h]) {
+        for (const type of ["jstring", "jbyteArray"]) expect(decoderFor(type).decode(value).value).toBe(value.toString());
+      }
+      for (const value of [ptr(42), cString]) expect(decoderFor("jobject", "hashCode").decode(value).value).toBe(value.toString());
+      expect(decoderFor("jstring", "hex").decode(cString).value).toBe(cString.toString());
+      const messages = warnSpy.mock.calls.map(([message]) => String(message));
+      expect(messages[0]).toContain("0x2a is no reference to a String");
+      expect(messages[1]).toContain("0x2a is no reference to a byte[]");
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it("decodes what a pointer to a JNI reference points to", () => {
     const value = Java.use("java.lang.Object").$new();
     const out = Memory.alloc(Process.pointerSize);

@@ -141,7 +141,7 @@ A function the module doesn't export is hooked by its offset from the module's b
   - A libc function called from inside libc, e.g. `open` from `fopen`, has `libc.so` as its caller. Hook the function the app calls, and the fortified variants such as `__open_2`.
 - **Stack traces:** `nativeStackTrace`, and on Android also `javaStackTrace`.
 - **Android, spawned app:** native hooks are installed at `targetReady`. Most apps load their libraries after it, and frooky hooks them while they load. `installEarly: true` installs them at spawn, for code that runs before the app's own. Give frequent libc functions a `callerFilter` that names the app's modules then, not one with `not`.
-- **iOS:** hooks are installed right away, and `installEarly` has no effect.
+- **iOS:** hooks are installed right away, and there is no `installEarly`.
 
 ## Low-Level and Blocked Functions
 

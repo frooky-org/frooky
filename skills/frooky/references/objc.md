@@ -47,7 +47,7 @@ hookCollections:
 
 - **Loaded classes are hooked right away**, in a suspended app before it is resumed. A class that loads later is `waiting` and is hooked shortly after its module loads, so the first calls can be missed.
 - **`callerFilter`** compares the module that sends the message, e.g. `{ startsWith: MyApp }` for the app's own code. A call from inside a framework has that framework as its caller, so a method the app only reaches through a framework isn't recorded with this filter.
-- **Stack traces:** only `nativeStackTrace`. It names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`. `javaStackTrace` and `installEarly` have no effect.
+- **Stack traces:** only `nativeStackTrace`. It names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`. `javaStackTrace` and `installEarly` are only for Android.
 - **An iPhone without a jailbreak** has limits: `callerFilter` is slower, and some of Apple's methods can't be hooked, see [frooky on iOS](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#limits-without-a-jailbreak).
 
 More: [Objective-C Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/objc-hook-declaration.md), [Decoders for Objective-C Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders-objc.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/objc).

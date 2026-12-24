@@ -3,6 +3,7 @@ import type { InputFrookyConfig } from "../../shared/frookyConfig";
 import type { FrookySettings } from "../../shared/frookySettings";
 import { normalizeKindHooks } from "../../shared/hook/hookKind";
 import type { InputJavaHookCollection } from "../../shared/inputParsing/inputJavaHookCollection";
+import { mergeSettings } from "../../shared/inputParsing/inputSettings";
 import { logger } from "../../shared/logger";
 import { javaHookKind } from "./javaHookKind";
 
@@ -79,16 +80,18 @@ describe("javaHookKind()", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("resets installEarly and nativeStackTrace on Java hooks without a warning", () => {
+  it("resets installEarly and nativeStackTrace of the file on Java hooks without a warning", () => {
     const kind = javaHookKind();
     const config: InputFrookyConfig = {
       hookCollections: [
-        { javaClass: "java.lang.Object", settings: { installEarly: true, nativeStackTrace: true }, hooks: ["$init"] },
-        { javaClass: "com.example.Foo", settings: { installEarly: true, nativeStackTrace: true, javaStackTrace: true }, hooks: ["bar", "baz"] },
+        { javaClass: "java.lang.Object", hooks: ["$init"] },
+        { javaClass: "com.example.Foo", hooks: ["bar", "baz"] },
       ],
     };
 
-    const hooks = normalizeKindHooks(kind, config, defaultSettings, "hooks.yaml");
+    const settings = mergeSettings(defaultSettings, { installEarly: true, nativeStackTrace: true, javaStackTrace: true });
+
+    const hooks = normalizeKindHooks(kind, config, settings, "hooks.yaml");
 
     expect(hooks.map((hook) => [hook.method, hook.hookSettings])).toEqual([
       ["bar", { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true }],

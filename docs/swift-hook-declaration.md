@@ -166,5 +166,5 @@ In a stripped app, e.g. a release build, the app's own Swift methods have no sym
 ## Limitations
 
 - A method with a signature or type layout that `frida-swift-bridge` doesn't support is skipped with a warning, e.g. one with a same-type `where` clause. [Swift Calling Convention](./swift-abi.md#abi-matrix) lists what is supported.
-- `javaStackTrace` and `installEarly` have no effect. `callerFilter` compares the module of the direct caller.
+- `javaStackTrace` and `installEarly` are only for Android. `callerFilter` compares the module of the direct caller.
 - On an iPhone without a jailbreak, the app must be prepared with `gum-graft`, and some calls are missing, see [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).

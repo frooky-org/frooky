@@ -153,6 +153,6 @@ iOS has no point like [`targetReady`](./startup-and-stability.md#targetready) on
 - frooky hooks a method's implementation (IMP), its code. Methods that share one implementation, e.g. because the linker of a release build folds methods of the same machine code into one, are all recorded by its hook, as calls of the hooked method. frooky warns about the methods of the same class that share a hooked implementation.
 - A union, a bit field, a vector or a C++ class passed or returned by value isn't decoded, nor are the arguments after it, e.g. `[id not decoded]`. Structs such as `CGRect` are, see [Structs](./decoders-objc.md#structs).
 - Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded.
-- `javaStackTrace` and `installEarly` have no effect; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.
+- `javaStackTrace` and `installEarly` are only for Android; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.
 - `callerFilter` matches the direct caller's module.
 - On an iPhone without a jailbreak, Apple's methods that take or return a union, a bit field, a vector or a C++ class by value, or get a small struct on the stack, can't be hooked, and `callerFilter` is slower; see [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).

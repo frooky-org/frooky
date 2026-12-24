@@ -4,7 +4,7 @@ import type { InputParam } from "./inputDecodableTypes";
 import { normalizeInputParams, normalizeInputMethodReturn } from "./inputDecodableTypes";
 import type { JavaValueType } from "./inputJavaNames";
 import { toFridaTypeName, toJavaCallerFilter } from "./inputJavaNames";
-import type { InputJavaDecoder, InputMethodReturn, InputSettings } from "./inputSettings";
+import type { InputJavaDecoder, InputMethodReturn, InputJavaHookSettings } from "./inputSettings";
 import { mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
@@ -40,7 +40,7 @@ export interface InputJavaHookDetails {
   returns?: InputMethodReturn<InputJavaDecoder>;
 
   /** Settings for this method. Override the collection's settings. */
-  settings?: InputSettings;
+  settings?: InputJavaHookSettings;
 }
 
 /**
@@ -49,7 +49,7 @@ export interface InputJavaHookDetails {
  *
  * @public
  */
-export type InputJavaHook = JavaMethodName | [JavaMethodName, InputSettings] | InputJavaHookDetails;
+export type InputJavaHook = JavaMethodName | [JavaMethodName, InputJavaHookSettings] | InputJavaHookDetails;
 
 /**
  * Collection of hooks on methods of one Java class.
@@ -80,7 +80,7 @@ export interface InputJavaHookCollection {
   hooks: InputJavaHook[];
 
   /** Settings for all hooks in this collection. */
-  settings?: InputSettings;
+  settings?: InputJavaHookSettings;
 }
 
 export function isJavaHookCollection(hookCollection: object): hookCollection is InputJavaHookCollection {

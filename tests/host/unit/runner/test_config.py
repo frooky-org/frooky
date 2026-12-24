@@ -607,6 +607,52 @@ class TestForms:
         assert ";" not in str(error.value)
 
     @pytest.mark.parametrize(
+        ("platform", "keys", "message"),
+        [
+            (None, ["javaClass", "module", "objcClass"], r"^hookCollections\[2\]: 'objcClass' is only for iOS, and 'javaClass' in the same file only for Android\. Write a hook file for each platform$"),
+            (None, ["swiftStruct", "javaClass"], r"^hookCollections\[0\]: 'swiftStruct' is only for iOS, and 'javaClass'"),
+            ("iOS", ["module", "javaClass"], r"^hookCollections\[1\]: 'javaClass' is only for Android, but 'metadata' says 'platform: iOS'$"),
+            ("Android", ["swiftClass"], r"^hookCollections\[0\]: 'swiftClass' is only for iOS, but 'metadata' says 'platform: Android'$"),
+        ],
+    )
+    def test_rejects_hooks_of_two_platforms_in_one_file(self, platform, keys, message):
+        config = {"hookCollections": [{key: "Foo", "hooks": ["f"]} for key in keys]}
+        with pytest.raises(ValueError, match=message):
+            validate_hook_config({**config, "metadata": {"platform": platform}} if platform else config)
+
+    @pytest.mark.parametrize("keys", [["javaClass", "module"], ["module", "objcClass", "swiftClass", "swiftEnum"], ["module"]])
+    def test_accepts_native_hooks_with_those_of_either_platform(self, keys):
+        validate_hook_config({"hookCollections": [{key: "Foo", "hooks": ["f"]} for key in keys]})
+
+    @pytest.mark.parametrize("in_hook", [None, lambda settings: ["f", settings], lambda settings: {"method": "f", "settings": settings}])
+    @pytest.mark.parametrize(
+        ("key", "setting", "message"),
+        [
+            ("javaClass", "installEarly", "'installEarly' is only for native hooks on Android"),
+            ("javaClass", "nativeStackTrace", "'nativeStackTrace' isn't for Java hooks, use 'javaStackTrace' here"),
+            ("objcClass", "installEarly", "'installEarly' is only for native hooks on Android"),
+            ("objcClass", "javaStackTrace", "'javaStackTrace' is only for Android, use 'nativeStackTrace' here"),
+            ("swiftClass", "javaStackTrace", "'javaStackTrace' is only for Android, use 'nativeStackTrace' here"),
+        ],
+    )
+    def test_rejects_a_setting_that_a_kind_of_hook_cannot_use(self, key, setting, message, in_hook):
+        collection = {key: "Foo", "hooks": [in_hook({setting: True})]} if in_hook else {key: "Foo", "hooks": ["f"], "settings": {setting: True}}
+        with pytest.raises(ValueError, match=rf"^hookCollections\[0\][^ ]*: {message}$"):
+            validate_hook_config({"hookCollections": [collection]})
+        # As a default of the file, it is for the hooks that can use it.
+        validate_hook_config({"settings": {setting: True}, "hookCollections": [{key: "Foo", "hooks": ["f"]}]})
+
+    @pytest.mark.parametrize("setting", ["installEarly", "javaStackTrace"])
+    def test_rejects_the_settings_of_android_on_native_hooks_of_ios(self, setting):
+        for native in ({"settings": {setting: True}, "hooks": ["f"]}, {"hooks": [["f", {setting: True}]]}, {"hooks": [{"symbol": "f", "settings": {setting: True}}]}):
+            collections = [{"module": "Foo", **native}]
+            validate_hook_config({"hookCollections": collections})
+            validate_hook_config({"hookCollections": [*collections, {"javaClass": "Foo", "hooks": ["f"]}]})
+            for config in ({"metadata": {"platform": "iOS"}, "hookCollections": collections}, {"hookCollections": [*collections, {"objcClass": "Foo", "hooks": ["f"]}]}):
+                with pytest.raises(ValueError, match=rf"^hookCollections\[0\][^ ]*: '{setting}' is only for"):
+                    validate_hook_config(config)
+
+    @pytest.mark.parametrize(
         ("params", "hint"),
         [
             (["int", "fd", {"decoder": "fd"}], "i.e. params: [[int, fd, { decoder: ... }]]"),

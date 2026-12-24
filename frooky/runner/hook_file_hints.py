@@ -19,6 +19,15 @@ _VALUE_SETTINGS = {
 _OTHER_FILTER = {"argFilter": "returnFilter", "returnFilter": "argFilter"}
 
 
+_COLLECTION_PLATFORMS = {"javaClass": "Android", "objcClass": "iOS", "swiftClass": "iOS", "swiftStruct": "iOS", "swiftEnum": "iOS"}
+_INSTALL_EARLY = "'installEarly' is only for native hooks on Android"
+# The settings that hooks of a platform can't use. On iOS, that is also true for native hooks.
+_UNUSABLE_SETTINGS = {
+    "Android": {"installEarly": _INSTALL_EARLY, "nativeStackTrace": "'nativeStackTrace' isn't for Java hooks, use 'javaStackTrace' here"},
+    "iOS": {"installEarly": _INSTALL_EARLY, "javaStackTrace": "'javaStackTrace' is only for Android, use 'nativeStackTrace' here"},
+}
+
+
 def resolve_ref(schema: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
     while "$ref" in node:
         node = schema["definitions"][node["$ref"].removeprefix("#/definitions/")]
@@ -40,6 +49,28 @@ def _params_without_brackets(config: Any, err) -> str | None:
         values = [value if re.fullmatch(r"[\w.]+", value) else f'"{value}"' for value in before]
         return f"a parameter with a name or settings needs its own brackets, i.e. params: [[{', '.join(values)}, {settings}]]"
     return f"a parameter with a name or settings needs its own brackets, e.g. [int, fd, {settings}]"
+
+
+def _platform_of(collection: dict[str, Any]) -> str | None:
+    """None for native hooks, which both platforms have."""
+    return next((platform for key, platform in _COLLECTION_PLATFORMS.items() if key in collection), None)
+
+
+def _platform_hints(config: Any, collection: dict[str, Any], err) -> list[str]:
+    if err.validator not in ("not", "additionalProperties") or not isinstance(err.instance, dict):
+        return []
+    platform = _platform_of(collection)
+    if err.validator == "not" and len(err.absolute_path) == 2:
+        key = next(key for key in _COLLECTION_PLATFORMS if key in collection)
+        metadata = config.get("metadata")
+        declared = metadata.get("platform", platform) if isinstance(metadata, dict) else platform
+        if declared != platform:
+            return [f"'{key}' is only for {platform}, but 'metadata' says 'platform: {declared}'"]
+        other = next(key for each in config["hookCollections"] if isinstance(each, dict) for key in _COLLECTION_PLATFORMS if key in each and _COLLECTION_PLATFORMS[key] != platform)
+        return [f"'{key}' is only for {platform}, and '{other}' in the same file only for {_COLLECTION_PLATFORMS[other]}. Write a hook file for each platform"]
+    # The schema only restricts the settings of native hooks in a file for iOS.
+    unusable = _UNUSABLE_SETTINGS[platform or "iOS"] if platform or err.validator == "not" else {}
+    return [hint for key, hint in unusable.items() if key in err.instance]
 
 
 def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:
@@ -220,4 +251,4 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
     path = list(err.absolute_path)
     collection = config["hookCollections"][path[1]] if path[0] == "hookCollections" and len(path) > 1 else {}
     in_collection = isinstance(collection, dict) and bool(collection)
-    return _metadata_hints(err) or _filter_hints(err) or _types_hints(err) or _decoder_hints(err) or (in_collection and (_returns_hints(collection, err) or _hook_name_hints(collection, err))) or _missing_constants(collection, err) or _misplaced_settings(schema, config, err)
+    return _metadata_hints(err) or _filter_hints(err) or _types_hints(err) or _decoder_hints(err) or (in_collection and (_platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err))) or _missing_constants(collection, err) or _misplaced_settings(schema, config, err)

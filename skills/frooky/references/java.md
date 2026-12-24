@@ -92,7 +92,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 
 ## Timing and Filters
 
-- **Framework classes**, e.g. `javax.crypto.Cipher`, are hooked before a spawned app is resumed. **The app's own classes** are hooked at `targetReady`, just before its code runs. `installEarly` has no effect on Java hooks.
+- **Framework classes**, e.g. `javax.crypto.Cipher`, are hooked before a spawned app is resumed. **The app's own classes** are hooked at `targetReady`, just before its code runs. `installEarly` is only for native hooks.
 - **`callerFilter`** matches `<class>.<method>` anywhere on the Java stack, except the hooked method itself, e.g. `{ startsWith: org.owasp.mastestapp. }` for the app's own code, also if it calls the method through a library. It reads the Java stack on every call.
 - **Stack traces:** only `javaStackTrace`.
 

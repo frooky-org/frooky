@@ -54,6 +54,8 @@ The key of a hook collection tells its kind:
 | `objcClass`                              | Objective-C methods          | iOS           | [Objective-C Hook Declaration](./objc-hook-declaration.md) |
 | `swiftClass`, `swiftStruct`, `swiftEnum` | Swift methods                | iOS (preview) | [Swift Hook Declaration](./swift-hook-declaration.md)      |
 
+**A hook file is for one platform.** Native hooks can be in one file with Java hooks, or with Objective-C and Swift hooks. frooky rejects a file that has hooks of both platforms, or hooks that don't fit the `platform` of its [`metadata`](#metadata).
+
 Every hook has a short form and a long form. Start with the short form, and use the long one when you need more:
 
 ```yaml
@@ -98,7 +100,7 @@ Editors can use the schema for autocompletion, e.g. VS Code with the [YAML exten
 | `id`          | Text of letters, digits, `.`, `_` and `-`     | Names the hook file in the output, see below                                                                  |
 | `name`        | Text                                          | A title                                                                                                       |
 | `description` | Text                                          | What the hooks record                                                                                         |
-| `platform`    | `Android` or `iOS`                            | frooky warns if the device has another platform                                                               |
+| `platform`    | `Android` or `iOS`                            | The hooks have to fit it, and frooky warns if the device has another one                                      |
 | `tags`        | List of texts                                 | Free labels, e.g. `MASVS-CRYPTO-1` or `CWE-327`                                                               |
 | `version`     | Whole number                                  | The version of the hook file                                                                                  |
 | `author`      | Text                                          | Who wrote it                                                                                                  |
@@ -283,7 +285,7 @@ hookCollections:
 
 An event of `decode` has up to 3 Java stack frames: `maxStackFrames` comes from the hook, `javaStackTrace` from the file. The argument has up to 25 characters, the return value up to 30.
 
-A setting that doesn't apply to a kind of hook, e.g. `javaStackTrace` on iOS, has no effect there, so a file with several kinds can set them all.
+The `settings` of the file are for the hooks that can use them, so a file with several kinds of hooks can set them all. In a hook collection or a hook, frooky rejects a setting that this kind of hook can't use, e.g. `installEarly` for Java hooks or `javaStackTrace` for Objective-C hooks.
 
 Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./examples/android/native/06_settings_precedence/), [Objective-C](./examples/ios/objc/06_settings_precedence/), [Swift](./examples/ios/swift/06_settings_precedence/)
 
@@ -314,7 +316,7 @@ frooky rejects a setting in a place where it can't work, and says where it belon
 | **What to change**                                                                         |          |                                                                          |                        |         |           |              |
 | [`set`](./set-values.md) ⁶                                                                 |    -     | Give the app this value instead                                          |           ❌           |   ❌    |    ✅     |      ✅      |
 
-¹ Android only. ² No effect on Java hooks. ³ Android native hooks only. ⁴ C types only, with numbers. ⁵ Native hooks only. ⁶ Not on Swift hooks.
+¹ Android only. ² Not for Java hooks. ³ Android native hooks only. ⁴ C types only, with numbers. ⁵ Native hooks only. ⁶ Not on Swift hooks.
 
 ## Multiple Hooks on the Same Method or Function
 

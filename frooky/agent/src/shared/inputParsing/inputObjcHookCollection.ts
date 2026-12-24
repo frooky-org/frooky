@@ -2,7 +2,7 @@ import type { FrookySettings, ObjcDecoderName, WithoutBareConstants } from "../f
 import type { ObjcHookDeclaration } from "../hook/hookDeclaration";
 import type { InputParam, ObjcValueType } from "./inputDecodableTypes";
 import { normalizeInputParams, normalizeInputMethodReturn } from "./inputDecodableTypes";
-import type { InputMethodReturn, InputObjcDecoder, InputSettings } from "./inputSettings";
+import type { InputMethodReturn, InputObjcDecoder, InputIosHookSettings } from "./inputSettings";
 import { mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
@@ -39,7 +39,7 @@ export interface InputObjcHookDetails {
   returns?: InputMethodReturn<InputObjcDecoder<WithoutBareConstants<ObjcDecoderName>>>;
 
   /** Settings for this method. Override the collection's settings. */
-  settings?: InputSettings;
+  settings?: InputIosHookSettings;
 }
 
 /**
@@ -47,7 +47,7 @@ export interface InputObjcHookDetails {
  *
  * @public
  */
-export type InputObjcHook = ObjcMethodName | [ObjcMethodName, InputSettings] | InputObjcHookDetails;
+export type InputObjcHook = ObjcMethodName | [ObjcMethodName, InputIosHookSettings] | InputObjcHookDetails;
 
 /**
  * Collection of hooks on methods of one Objective-C class.
@@ -76,7 +76,7 @@ export interface InputObjcHookCollection {
   hooks: InputObjcHook[];
 
   /** Settings for all hooks in this collection. */
-  settings?: InputSettings;
+  settings?: InputIosHookSettings;
 }
 
 export function isObjcHookCollection(hookCollection: object): hookCollection is InputObjcHookCollection {

@@ -71,7 +71,7 @@ You need it for what runs before `targetReady`:
 - **The app's component factory** (`android:appComponentFactory` in the manifest), the earliest code of an app, and the libraries it loads. frooky warns if a library you hook was loaded that early, so you don't have to check first.
 - **The startup of the runtime and the framework**, e.g. the files they open for the app.
 
-It only matters when spawning, and has no effect on Java hooks. When you use it:
+It only matters when spawning, and only native hooks have it. When you use it:
 
 - **Give frequent libc functions a `callerFilter`**, e.g. `open`, `read` or `malloc`. Otherwise the hooks also run on the threads of the runtime and the linker, which can deadlock the app. A `not` filter isn't enough, as it lets code outside any module through. frooky warns about both.
 - **Expect no Java frames** before `targetReady`, see [Skipped Stack Traces](./filters-and-stack-traces.md#skipped-stack-traces).
@@ -81,7 +81,7 @@ See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/0
 
 ### Early Hooking on iOS
 
-iOS has no `targetReady`, and `installEarly` has no effect. frooky installs every hook as soon as its class, type or module is loaded:
+iOS has neither `targetReady` nor `installEarly`. frooky installs every hook as soon as its class, type or module is loaded:
 
 - **Already loaded**, e.g. the app's main executable and the frameworks it links: right away, before a suspended app is resumed.
 - **Loaded later:** native hooks while the module loads, before its initializers run. Objective-C and Swift hooks follow shortly after, so they can miss the first calls.

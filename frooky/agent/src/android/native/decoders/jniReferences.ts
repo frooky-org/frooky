@@ -5,6 +5,7 @@ import { isSetBytes, setBytes, setNotSupported } from "../../../shared/hook/setV
 import { toJavaTypeName } from "../../../shared/inputParsing/inputJavaNames";
 import type { NativeObjects } from "../../../shared/native/decoders/nativeRegistry";
 import { formatHashCode, truncateString } from "../../../shared/utils";
+import { isJavaReference } from "../../java/artReferences";
 import { javaReference } from "../../java/javaReference";
 import { identityHashCode, isExceptionPending, readByteArray, readJavaString, RuntimeClassName } from "../../java/jni";
 
@@ -20,11 +21,23 @@ const CONTENT: Record<string, TypeEntry<NativePointer>> = {
   jbyteArray: { decoder: "bytes", bytes: readByteArray },
 };
 
-// ART ends the app if frooky reads an object while an exception is pending.
-function whileNoExceptionIsPending<A extends unknown[], R>(read: (...args: A) => R): (...args: A) => R {
-  return (...args) => {
+const CLASSES: Record<string, { jniName: string; name: string } | undefined> = {
+  jstring: { jniName: "java/lang/String", name: "a String" },
+  jbyteArray: { jniName: "[B", name: "a byte[]" },
+};
+
+// The value is only declared to be a reference, and ART ends the app if frooky reads another one.
+function checkReference(value: NativePointer, type?: string): void {
+  const wanted = type === undefined ? undefined : CLASSES[type];
+  if (!isJavaReference(value, wanted?.jniName)) throw new Error(`${value} is no reference to ${wanted?.name ?? "a Java object"}`);
+}
+
+// ART also ends the app if frooky reads an object while an exception is pending.
+function checked<A extends unknown[], R>(type: string, read: (value: NativePointer, ...args: A) => R): (value: NativePointer, ...args: A) => R {
+  return (value, ...args) => {
     if (isExceptionPending()) throw new Error("a Java exception is pending");
-    return read(...args);
+    checkReference(value, type);
+    return read(value, ...args);
   };
 }
 
@@ -34,11 +47,14 @@ function ruleFor(type: string): ReturnType<NativeObjects["ruleFor"]> {
   const { decoder = "reference", text, bytes } = CONTENT[type] ?? {};
   return {
     decoder,
-    ...(text && { text: whileNoExceptionIsPending(text) }),
-    ...(bytes && { bytes: whileNoExceptionIsPending(bytes) }),
+    ...(text && { text: checked(type, text) }),
+    ...(bytes && { bytes: checked(type, bytes) }),
     reference: address,
-    identity: (value) =>
-      isExceptionPending() ? address(value) : new ObjectId(toJavaTypeName(className.of(value)), formatHashCode(identityHashCode(value))),
+    identity: (value) => {
+      if (isExceptionPending()) return address(value);
+      checkReference(value);
+      return new ObjectId(toJavaTypeName(className.of(value)), formatHashCode(identityHashCode(value)));
+    },
   };
 }
 

@@ -55,7 +55,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 | Installed when spawning | Framework classes right away, app classes at `targetReady` | Android: at `targetReady`, or earlier with `installEarly`; iOS: right away | Right away, or shortly after the class loads | Right away, or about 50 ms after the module loads                           |
 | Reference               | [java.md](./references/java.md)                            | [native.md](./references/native.md)                                        | [objc.md](./references/objc.md)              | [swift.md](./references/swift.md)                                           |
 
-`targetReady` is the point in the startup of a spawned Android app just before the app's own code runs. A setting that a hook kind doesn't have, e.g. `javaStackTrace` on iOS, has no effect there.
+`targetReady` is the point in the startup of a spawned Android app just before the app's own code runs. frooky rejects a setting that a hook kind doesn't have, e.g. `javaStackTrace` on an `objcClass`; in the `settings` of the file, it has no effect on these hooks.
 
 ## Rules
 
@@ -71,11 +71,11 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 6. **Know what `params` does for your hook kind (table above).** In Java and Swift it narrows the hook to one overload, so check that you don't lose overloads you need.
 7. **Spawn with `-f` to record the startup. Only Android has a setting for it.**
    - **Android:** hooks wait for `targetReady`. That is early enough for most apps. `installEarly: true` installs native hooks before it, for a component factory or the startup of the runtime; give frequent libc functions a `callerFilter` then. Java hooks have no such setting.
-   - **iOS:** there is no `targetReady`, and `installEarly` does nothing. What is already loaded is hooked right away; Objective-C and Swift hooks on code that loads later can miss the first calls. Only a jailbroken iPhone starts the app suspended.
+   - **iOS:** there is no `targetReady`, and no `installEarly`. What is already loaded is hooked right away; Objective-C and Swift hooks on code that loads later can miss the first calls. Only a jailbroken iPhone starts the app suspended.
 
 ### 2. Format for Readability
 
-1. **One file per question.** Give it `metadata` with an `id`, `name`, `platform` and a `description` that says what the events show. The `id` names the file in every event (`hookFiles`), so several files can run together. For a file that looks for one risk, add `tags`, `severity` and `references`.
+1. **One file per question.** Give it `metadata` with an `id`, `name`, `platform` and a `description` that says what the events show. The `id` names the file in every event (`hookFiles`), so several files can run together. A file is for one platform: frooky rejects one with hooks for Android and iOS. For a file that looks for one risk, add `tags`, `severity` and `references`.
 2. **Order collections by the flow of the app.** For example key generation, then `init`, then `doFinal`.
 3. **Link the documentation of each hooked API.** Put a `# Docs: <url>` comment above a collection that hooks a public API (Android, iOS, libc, OpenSSL), so a reader can check the signature. The app's own classes need none.
 4. **Add the optional information that makes the output readable, above all parameter names.**

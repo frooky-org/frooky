@@ -30,6 +30,20 @@ import type {
 export interface InputSettings extends Partial<HookSettings>, Partial<BaseDecoderSettings> {}
 
 /**
+ * Settings of a Java hook or a collection of them. Every field is optional; missing fields are inherited.
+ *
+ * @public
+ */
+export interface InputJavaHookSettings extends Omit<InputSettings, "nativeStackTrace" | "installEarly"> {}
+
+/**
+ * Settings of an Objective-C or Swift hook or a collection of them. Every field is optional; missing fields are inherited.
+ *
+ * @public
+ */
+export interface InputIosHookSettings extends Omit<InputSettings, "javaStackTrace" | "installEarly"> {}
+
+/**
  * The decoder `constant` with its constants.
  *
  * @public

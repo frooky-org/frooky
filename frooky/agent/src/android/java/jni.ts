@@ -16,6 +16,8 @@ type JniFunctions = {
   getStringRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
   getByteArrayRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
   getLongArrayRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
+  newWeakGlobalRef: NativeFunction<NativePointer, [NativePointer, NativePointer]>;
+  deleteWeakGlobalRef: NativeFunction<void, [NativePointer, NativePointer]>;
   exceptionCheck: NativeFunction<number, [NativePointer]>;
 };
 
@@ -62,6 +64,8 @@ function jniFunctions(env: JniEnv): JniFunctions {
     getByteArrayRegion: jniFunction(200, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
     getLongArrayRegion: jniFunction(204, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
     getStringRegion: jniFunction(220, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
+    newWeakGlobalRef: jniFunction(226, "pointer", ["pointer", "pointer"]),
+    deleteWeakGlobalRef: jniFunction(227, "void", ["pointer", "pointer"]),
     exceptionCheck: jniFunction(228, "uint8", ["pointer"]),
   } as unknown as JniFunctions);
 }
@@ -291,6 +295,17 @@ export function inLocalFrame<T>(fn: () => T): T {
     return fn();
   } finally {
     env.popLocalFrame(NULL);
+  }
+}
+
+export function withWeakReference<T>(object: NativePointer, use: (reference: NativePointer) => T): T {
+  const env: JniEnv = Java.vm.getEnv();
+  const { newWeakGlobalRef, deleteWeakGlobalRef } = jniFunctions(env);
+  const reference = newWeakGlobalRef(env.handle, object);
+  try {
+    return use(reference);
+  } finally {
+    deleteWeakGlobalRef(env.handle, reference);
   }
 }
 

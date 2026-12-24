@@ -2,6 +2,7 @@ import type { Param } from "../decoders/decodable";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import type { ArgFilter, FrookySettings, HookSettings } from "../frookySettings";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
+import { mergeSettings } from "../inputParsing/inputSettings";
 import { logger } from "../logger";
 import type { SupportedHookSettings } from "./hookKind";
 import {
@@ -128,10 +129,10 @@ describe("the hooks of a kind", () => {
       {
         hookCollections: [
           { module: "libc.so", hooks: ["atoi"] },
-          { objcClass: "NSURL", settings: { javaStackTrace: true, installEarly: true }, hooks: ["-init", "-path"] },
+          { objcClass: "NSURL", hooks: ["-init", "-path"] },
         ],
       },
-      defaultSettings,
+      mergeSettings(defaultSettings, { javaStackTrace: true, installEarly: true }),
       "ios.yaml",
     );
 

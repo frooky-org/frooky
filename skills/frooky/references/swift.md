@@ -66,7 +66,7 @@ In a stripped app, e.g. a release build, the app's own Swift methods have no sym
 
 - **Loaded types are hooked right away.** A type that loads later is `waiting`, and is hooked about 50 ms after its module has loaded, so the first calls are missed.
 - **`callerFilter`** compares the module of the direct caller, e.g. `{ startsWith: MyApp }`. Apple's frameworks call their own APIs too, so hooks on them usually need this filter.
-- **Stack traces:** only `nativeStackTrace`. `javaStackTrace` and `installEarly` have no effect.
+- **Stack traces:** only `nativeStackTrace`. `javaStackTrace` and `installEarly` are only for Android.
 - **An iPhone without a jailbreak** needs an app that was prepared with `gum-graft`, and some calls are missing, see [frooky on iOS](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#limits-without-a-jailbreak).
 
 More: [Swift Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/swift-hook-declaration.md), [Decoders for Swift Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders-swift.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/swift).
