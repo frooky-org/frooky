@@ -41,5 +41,5 @@ hookCollections:
 
 # Expected events:
 #   URL init(string:):  only "https://mas.owasp.org/?token=abc"
-#   Calendar date(...): argsIn [..., {type: Swift.Int, name: value, value: "7"}, ...]
+#   Calendar date(...): argsIn [..., {type: Swift.Int, name: value, value: 7}, ...]
 #   URLQueryItem init:  none (the app's only item is api_key)

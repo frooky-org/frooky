@@ -151,21 +151,21 @@ hookCollections:
 #                              returnValue {type: Foundation.Date, value: "<now + 60 s as ISO 8601>"}
 #   Calendar date(byAdding:value:to:wrappingComponents:):
 #                              argsIn [{type: Foundation.Calendar.Component, name: byAdding, value: "day"},
-#                                      {type: Swift.Int, name: value, value: "7"},
+#                                      {type: Swift.Int, name: value, value: 7},
 #                                      {type: Foundation.Date, name: to, value: "2001-01-01T00:00:00.000Z"},
 #                                      {type: Swift.Bool, name: wrappingComponents, value: false}],
 #                              returnValue {type: Swift.Optional<Foundation.Date>, value: "2001-01-08T00:00:00.000Z"}
 #   Calendar range(of:in:for:): argsIn [{type: Foundation.Calendar.Component, name: of, value: "day"},
 #                                      {type: Foundation.Calendar.Component, name: in, value: "month"},
 #                                      {type: Foundation.Date, name: for, value: "2001-01-01T00:00:00.000Z"}],
-#                              returnValue {type: Swift.Optional<Swift.Range<Swift.Int>>, value: {lowerBound: "1", upperBound: "32"}}
+#                              returnValue {type: Swift.Optional<Swift.Range<Swift.Int>>, value: {lowerBound: 1, upperBound: 32}}
 #   TimeZone init(identifier:): argsIn [{type: Swift.String, name: identifier, value: "Europe/Zurich"}],
 #                              returnValue {type: Swift.Optional<Foundation.TimeZone>, value: the NSTimeZone's description, "Europe/Zurich ..."}
 #   UUID init(uuidString:):    argsIn [{type: Swift.String, name: uuidString, value: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"}],
 #                              returnValue {type: Swift.Optional<Foundation.UUID>, value: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"}
 #   MD5 init(), finalize():    one event each, returnValue {type: CryptoKit.Insecure.MD5, value: {...}} and
 #                              {type: CryptoKit.Insecure.MD5Digest, value: {...}}, objects of their private fields
-#   SymmetricKey init(size:):  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: "256"}}],
+#   SymmetricKey init(size:):  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: 256}}],
 #                              returnValue {type: CryptoKit.SymmetricKey, value: {...}}, its private fields
 #   AES.GCM open(_:using:):    argsIn [{type: CryptoKit.AES.GCM.SealedBox, value: {...}},
 #                                      {type: CryptoKit.SymmetricKey, name: using, value: {...}}], their private fields

@@ -29,6 +29,6 @@ hookCollections:
           - [double, value, { set: 0.5 }]
 
 # Expected events:
-#   -receiveInt:    argsIn [{type: NSInteger, name: value, originalValue: "2147483647", value: "7"}], returnValue "7"
+#   -receiveInt:    argsIn [{type: NSInteger, name: value, originalValue: 2147483647, value: 7}], returnValue 7
 #   -receiveBool:   argsIn [{type: BOOL, name: value, originalValue: true, value: false}], returnValue false
 #   -receiveDouble: argsIn [{type: double, name: value, originalValue: 3.141592653589793, value: 0.5}], returnValue 0.5

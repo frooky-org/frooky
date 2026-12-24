@@ -208,26 +208,28 @@ def named(c_type: str, value: Any) -> Any:
 
 
 def test_events_name_the_values_of_apples_enums() -> None:
-    assert named("__C.NSURLRequestCachePolicy", "1") == CACHE_POLICY
-    assert named("Swift.Optional<__C.NSURLRequestCachePolicy>", "1") == CACHE_POLICY
+    assert named("__C.NSURLRequestCachePolicy", 1) == CACHE_POLICY
+    assert named("Swift.Optional<__C.NSURLRequestCachePolicy>", 1) == CACHE_POLICY
     assert named("__C.CLAuthorizationStatus", 2) == "kCLAuthorizationStatusDenied"
-    assert named("__C.NSComparisonResult", "-1") == "NSOrderedAscending"
-    assert named("__C.NSDataBase64EncodingOptions", "33") == ["NSDataBase64Encoding64CharacterLineLength", "NSDataBase64EncodingEndLineWithLineFeed"]
-    assert named("__C.NSDataBase64EncodingOptions", "0") == []
-    assert named("__C.NSDataWritingOptions", str(0x30000000 | 0x1 | 1 << 40)) == ["NSDataWritingAtomic", "NSDataWritingFileProtectionCompleteUnlessOpen", "0x10000000000"]
+    assert named("__C.NSComparisonResult", -1) == "NSOrderedAscending"
+    assert named("__C.NSDataBase64EncodingOptions", 33) == ["NSDataBase64Encoding64CharacterLineLength", "NSDataBase64EncodingEndLineWithLineFeed"]
+    assert named("__C.NSDataBase64EncodingOptions", 0) == []
+    assert named("__C.NSDataWritingOptions", 0x30000000 | 0x1 | 1 << 40) == ["NSDataWritingAtomic", "NSDataWritingFileProtectionCompleteUnlessOpen", "0x10000000000"]
+    # An integer beyond 2^53 is text.
+    assert named("__C.NSDataWritingOptions", str(1 | 1 << 60)) == ["NSDataWritingAtomic", "0x1000000000000000"]
 
 
 @pytest.mark.parametrize(
     ("c_type", "value"),
     [
-        ("__C.NSURLRequestCachePolicy", "99"),
+        ("__C.NSURLRequestCachePolicy", 99),
         ("__C.NSURLRequestCachePolicy", "0x1"),
         ("__C.NSURLRequestCachePolicy", CACHE_POLICY),
         ("Swift.Optional<__C.NSURLRequestCachePolicy>", None),
-        ("__C.NSData", "1"),
-        ("NSURLRequestCachePolicy", "1"),
-        ("long long", "1"),
-        ("Swift.Int", "1"),
+        ("__C.NSData", 1),
+        ("NSURLRequestCachePolicy", 1),
+        ("long long", 1),
+        ("Swift.Int", 1),
     ],
 )
 def test_events_keep_every_other_value(c_type: str, value: Any) -> None:
@@ -236,9 +238,9 @@ def test_events_keep_every_other_value(c_type: str, value: Any) -> None:
 
 
 def test_events_are_named_in_every_place_and_keep_their_order_and_the_other_lines() -> None:
-    policy = {"type": "__C.LAPolicy", "value": "1"}
+    policy = {"type": "__C.LAPolicy", "value": 1}
     other = '{"method": "g",  "argsIn": [{"type": "__C.NSData", "value": 1.0}]}'
-    text = "\n".join([other, event_line(("__C.LAPolicy", "1"), ("Swift.String", "\u2028 ü")), event_line(argsOut=[policy], returnValue=policy, time=1.5), "no event __C.", ""])
+    text = "\n".join([other, event_line(("__C.LAPolicy", 1), ("Swift.String", "\u2028 ü")), event_line(argsOut=[policy], returnValue=policy, time=1.5), "no event __C.", ""])
 
     lines = name_enums_in_events(text).split("\n")
 
@@ -257,5 +259,5 @@ def test_flag_names_follow_the_rules_of_the_agent() -> None:
     assert _flag_names(0x7, {"B": 0x6, "A": 0x3}) == ["B", "0x1"]
     assert _flag_names(0, {"NONE": 0, "A": 1}) == ["NONE"]
     assert _flag_names(1, {"NONE": 0, "A": 1, "ALL": -1}) == ["A"]
-    assert _constant_name(2**32 - 1, {"MINUS": -1}, is_text=False) == "MINUS"
-    assert _constant_name(1, {"ONE": 1, "UNO": 1}, is_text=True) == "ONE"
+    assert _constant_name(2**32 - 1, {"MINUS": -1}) == "MINUS"
+    assert _constant_name(1, {"ONE": 1, "UNO": 1}) == "ONE"

@@ -1,5 +1,5 @@
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
-import { truncateString } from "../../../shared/utils";
+import { exactInteger, truncateString } from "../../../shared/utils";
 import { objcMessages } from "../objcBridgeWorkarounds";
 
 // How the objects of a class are read, for its entry in objcRegistry.ts.
@@ -63,9 +63,7 @@ export function numberOf(number: NativePointer): boolean | number | string {
   if ("cCsSiI".includes(type)) return Number(objcMessages.longLongValue(number));
   if ("qlQL".includes(type)) {
     const raw = type === "q" || type === "l" ? objcMessages.longLongValue(number) : objcMessages.unsignedLongLongValue(number);
-    const value = raw.toNumber();
-    // Keep 64-bit integers beyond 2^53 as decimal strings to avoid precision loss.
-    return Number.isSafeInteger(value) ? value : raw.toString();
+    return exactInteger(raw);
   }
   const text = stringText(objcMessages.stringValue(number));
   const value = Number(text);

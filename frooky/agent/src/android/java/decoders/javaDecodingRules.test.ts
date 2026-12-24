@@ -131,7 +131,7 @@ describe("Java primitives and strings", () => {
     expect(valueOf("java.lang.Integer", boxed("Integer", 7))).toBe(7);
     expect(valueOf("java.lang.Object", boxed("Integer", -7))).toEqual(typed("java.lang.Integer", -7));
     expect(valueOf("java.lang.Object", boxed("Boolean", true))).toEqual(typed("java.lang.Boolean", true));
-    expect(valueOf("java.lang.Object", boxed("Long", int64("-5")))).toEqual(typed("java.lang.Long", "-5"));
+    expect(valueOf("java.lang.Object", boxed("Long", int64("-5")))).toEqual(typed("java.lang.Long", -5));
     expect(valueOf("java.lang.Object", boxed("Double", 1.5))).toEqual(typed("java.lang.Double", 1.5));
     expect(valueOf("java.lang.Object", boxed("Character", "x"))).toEqual(typed("java.lang.Character", "x"));
   });
@@ -144,7 +144,7 @@ describe("Java arrays", () => {
     expect(valueOf("[S", array("short", [1000, -3000]))).toEqual([1000, -3000]);
     expect(valueOf("[F", array("float", [1.5, 2.5]))).toEqual([1.5, 2.5]);
     expect(valueOf("[D", array("double", [3.14]))).toEqual([3.14]);
-    expect(valueOf("[J", array("long", [1234567890]))).toEqual(["1234567890"]);
+    expect(valueOf("[J", array("long", [1234567890]))).toEqual([1234567890]);
     expect(valueOf("[I", array("int", []))).toEqual([]);
   });
 

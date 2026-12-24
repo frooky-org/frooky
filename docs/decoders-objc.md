@@ -119,5 +119,4 @@ A struct passed or returned by value is decoded field by field:
 ```
 
 - A method's type encoding has the types of the fields, but not their names. frooky knows the names of `NSRange`, `CGPoint`, `CGSize`, `CGRect`, `CGVector`, `CGAffineTransform`, `CATransform3D`, `UIEdgeInsets`, `NSDirectionalEdgeInsets`, `UIOffset` and `CLLocationCoordinate2D`. Any other struct is a list of its values in their order, e.g. `[1, 2.5]`.
-- 64-bit integers are decimal strings, as for every other C value.
 - Unions, bit fields, vectors and C++ classes by value aren't decoded: they are output as e.g. `[union Value not decoded]`, and so are the arguments after them, as frooky can't tell which registers they took.

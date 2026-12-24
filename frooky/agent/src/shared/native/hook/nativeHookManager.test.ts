@@ -1123,7 +1123,7 @@ describe("NativeHookManager", () => {
         ["unsigned int", "uint32", 4000000000, 4000000000],
         ["const char *", "pointer", text, "frooky"],
         ["unsigned char", "uint8", 200, 200],
-        ["long", "int64", int64("-9000000000"), "-9000000000"],
+        ["long", "int64", int64("-9000000000"), -9000000000],
         ["float", "float", -1.5, -1.5],
         ["int", "int", 42, 42],
       ];

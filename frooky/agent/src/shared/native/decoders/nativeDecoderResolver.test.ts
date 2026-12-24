@@ -107,8 +107,8 @@ describe("values of C", () => {
       ["int", ptr("0x1234567800003039"), 12345],
       ["int", negative(-1), -1],
       ["unsigned int", negative(-1), 4294967295],
-      ["long", ptr("0xffffffff80000000"), "-2147483648"],
-      ["ssize_t", ptr(42), "42"],
+      ["long", ptr("0xffffffff80000000"), -2147483648],
+      ["ssize_t", ptr(42), 42],
       ["size_t", negative(-1), "18446744073709551615"],
       ["int64_t", ptr("0x8000000000000001"), "-9223372036854775807"],
       ["uint64_t", ptr("0x20000000000001"), "9007199254740993"],
@@ -174,7 +174,7 @@ describe("values of C", () => {
         [4, 1],
       ]);
       expect(valueOf("float *", bytesAt(0, 0, 0xc0, 0x3f, 0, 0, 0x10, 0xc0), {}, { length: 2 })).toEqual([1.5, -2.25]);
-      expect(valueOf("int64_t *", pointersAt(negative(-1), ptr("0x20000000000001")), {}, { length: 2 })).toEqual(["-1", "9007199254740993"]);
+      expect(valueOf("int64_t *", pointersAt(negative(-1), ptr("0x20000000000001")), {}, { length: 2 })).toEqual([-1, "9007199254740993"]);
     });
 
     it("can have pointers", () => {
@@ -508,7 +508,7 @@ struct point *get_points(void) { return points; }
           ],
         },
       };
-      expect(valueOf("list *", pointersAt(intsAt(1, 2, 3), pointersAt(ptr(2))), { types })).toEqual({ items: [1, 2], count: "2" });
+      expect(valueOf("list *", pointersAt(intsAt(1, 2, 3), pointersAt(ptr(2))), { types })).toEqual({ items: [1, 2], count: 2 });
       expect(valueOf("list *", pointersAt(intsAt(1, 2, 3), NULL), { types })).toEqual({ items: null, count: null });
       expect(warnings()).toEqual([]);
     });
@@ -519,7 +519,7 @@ struct point *get_points(void) { return points; }
       });
       const memory = intsAt(5, 6, 0, 0);
       expect(valueOf("struct point *", memory, { registry, types: TYPES })).toEqual({ x: 5, y: 6 });
-      expect(valueOf("struct point *", memory, { registry })).toEqual({ only: "25769803781" });
+      expect(valueOf("struct point *", memory, { registry })).toEqual({ only: 25769803781 });
       expect(decoderOf("const struct sockaddr *", { registry }).decoderName).toBe("sockaddr");
       const own: InputTypes = { "struct sockaddr": { fields: [["int", "first"]] } };
       expect(valueOf("struct sockaddr *", memory, { registry, types: own })).toEqual({ first: 5 });

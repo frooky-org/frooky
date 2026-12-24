@@ -3,6 +3,7 @@ import type { FunctionHook, NativeFiltering } from "../../gum/functionListeners"
 import { FunctionListeners } from "../../gum/functionListeners";
 import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../gum/hookedCodeIndex";
 import { moduleRegistry } from "../../gum/moduleRegistry";
+import { letExceptionsPassHooks } from "../../gum/interceptorWorkarounds";
 import { NativeCallerFilter, onlyMatchingCallers } from "../../gum/nativeCallerFilter";
 import { compileFilteredListener } from "../../gum/nativeFilteredListener";
 import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
@@ -147,6 +148,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     logger.info(
       `Resolving ${plural(declarations.length, "native hook")} in ${plural(new Set(declarations.map((h) => h.module)).size, "module")}${fromSource(source)}`,
     );
+    letExceptionsPassHooks();
     const earlyCount = declarations.filter((declaration) => declaration.hookSettings.installEarly).length;
     if (earlyCount > 0 && !this.frookyAgent.isTargetReady) {
       logger.info(`Early hooking: installing ${plural(earlyCount, "native hook")} with 'installEarly: true' before targetReady${fromSource(source)}`);

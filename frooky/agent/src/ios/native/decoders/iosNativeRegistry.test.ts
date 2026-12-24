@@ -73,7 +73,7 @@ describe("IOS_NATIVE_REGISTRY", () => {
     time.writeS64(365 * 86400 + 3661);
     const tm = Memory.alloc(256);
     libc("gmtime_r", "pointer", ["pointer", "pointer"])(time, tm);
-    expect(valueOf("struct tm *", tm)).toMatchObject({ tm_sec: 1, tm_min: 1, tm_hour: 1, tm_mday: 1, tm_mon: 0, tm_year: 71, tm_gmtoff: "0" });
+    expect(valueOf("struct tm *", tm)).toMatchObject({ tm_sec: 1, tm_min: 1, tm_hour: 1, tm_mday: 1, tm_mon: 0, tm_year: 71, tm_gmtoff: 0 });
   });
 
   it("decodes what stat() writes, with the structs in it", () => {
@@ -116,7 +116,7 @@ describe("IOS_NATIVE_REGISTRY", () => {
 
 describe("the C types of Apple", () => {
   it("are those of 64-bit iOS", () => {
-    expect(valueOf("NSInteger", ptr(-1))).toBe("-1");
+    expect(valueOf("NSInteger", ptr(-1))).toBe(-1);
     expect(valueOf("OSStatus", ptr("0xffffffff"))).toBe(-1);
     expect(valueOf("BOOL", ptr(1))).toBe(true);
     expect(valueOf("CGFloat", ptr("0x3ff8000000000000"))).toBe(1.5);
@@ -125,7 +125,7 @@ describe("the C types of Apple", () => {
   });
 
   it("are integers of the size in the SDK for enums and options", () => {
-    expect(valueOf("NSComparisonResult", ptr(-1))).toBe("-1");
+    expect(valueOf("NSComparisonResult", ptr(-1))).toBe(-1);
     expect(valueOf("CLAuthorizationStatus", ptr("0xffffffff"))).toBe(-1);
   });
 });

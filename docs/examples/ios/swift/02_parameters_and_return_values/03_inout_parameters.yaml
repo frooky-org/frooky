@@ -19,4 +19,4 @@ hookCollections:
       - increment
 
 # Expected events:
-#   increment: argsIn [{type: Swift.Int, value: "41"}], argsOut [{type: Swift.Int, value: "42"}], no returnValue
+#   increment: argsIn [{type: Swift.Int, value: 41}], argsOut [{type: Swift.Int, value: 42}], no returnValue

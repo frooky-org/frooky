@@ -34,6 +34,6 @@ hookCollections:
 
 # Expected events:
 #   receiveInt:     argsIn [{type: int, name: arg, originalValue: 2147483647, value: 7}], returnValue {type: int, value: 7}
-#   receiveLong:    argsIn [{type: long, name: arg, originalValue: "9223372036854775807", value: "1234567890123"}]
+#   receiveLong:    argsIn [{type: long, name: arg, originalValue: "9223372036854775807", value: 1234567890123}]
 #   receiveDouble:  argsIn [{type: double, name: arg, originalValue: 3.141592653589793, value: 0.5}]
 #   receiveBoolean: argsIn [{type: boolean, name: arg, originalValue: true, value: false}]

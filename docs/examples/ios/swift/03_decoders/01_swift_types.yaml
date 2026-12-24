@@ -43,13 +43,13 @@ hookCollections:
 
 # Expected events:
 #   Calendar date(...): argsIn [{type: Foundation.Calendar.Component, name: byAdding, value: "day"},
-#                       {type: Swift.Int, name: value, value: "7"}, {type: Foundation.Date, name: to,
+#                       {type: Swift.Int, name: value, value: 7}, {type: Foundation.Date, name: to,
 #                       value: "2001-01-01T00:00:00.000Z"}, {type: Swift.Bool, name: wrappingComponents, value: false}],
 #                       returnValue {type: Swift.Optional<Foundation.Date>, value: "2001-01-08T00:00:00.000Z"}
-#   SymmetricKey init:  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: "256"}}]
+#   SymmetricKey init:  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: 256}}]
 #   passInt8:      127
 #   passInt32:     2147483647
-#   passInt64:     "9223372036854775807" (64-bit integers as decimal strings)
+#   passInt64:     "9223372036854775807" (an integer beyond 2^53 as a string)
 #   passChar:      "A"
 #   passFloat:     3.140000104904175
 #   passDouble:    3.141592653589793

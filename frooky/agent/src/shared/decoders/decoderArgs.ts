@@ -23,7 +23,7 @@ export class SliceError extends Error {}
 // The call gives no count, e.g. as read() returned -1.
 export class MissingCountError extends SliceError {}
 
-// Accepts decimal text, as which a 64-bit integer is decoded.
+// Accepts decimal text, as which an integer beyond 2^53 is decoded.
 export function countArg(args: DecoderArgValues | undefined, role: DecoderArgRole): number | undefined {
   if (!args || !(role in args)) return undefined;
   const value = args[role];

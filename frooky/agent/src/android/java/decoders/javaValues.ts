@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { utf8EncodeLimited } from "../../../shared/bytes";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
-import { formatHashCode, truncateString } from "../../../shared/utils";
+import { exactInteger, formatHashCode, truncateString } from "../../../shared/utils";
 import { borrowAs, wrapPrimitiveArray } from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
 import type { JniReturnType } from "../jni";
@@ -133,7 +133,7 @@ export function numberEntry(type: string, read = (value: any): any => value): Ty
   const bitsOf = isFloat ? javaFloatBits : javaBits;
   return {
     decoder: "number",
-    number: type === "long" ? (value) => String(read(value)) : isFloat ? (value) => finiteOrText(read(value)) : read,
+    number: type === "long" ? (value) => exactInteger(read(value)) : isFloat ? (value) => finiteOrText(read(value)) : read,
     text: (value) => String(read(value)),
     ...(type !== "boolean" && { bits: (value) => bitsOf(read(value), type)! }),
   };

@@ -48,6 +48,6 @@ hookCollections:
 #                              {type: CryptoKit.SymmetricKey, name: using, ...}]
 #   echoUser:  argsIn [{type: "(name: Swift.String, isAdmin: Swift.Bool)", value: {name: "admin", isAdmin: true}}],
 #              returnValue {type: "(name: Swift.String, isAdmin: Swift.Bool)", value: {name: "admin", isAdmin: true}}
-#   transform: argsIn [{type: Swift.Int, value: "21"}, {type: "(Swift.Int) -> Swift.Int", name: with, value: "0x..."}],
-#              returnValue {type: Swift.Int, value: "42"}
-#   area:      argsIn [{type: MASTestApp.MastgShape, name: of, value: {side: "3"}}], returnValue {type: Swift.Int, value: "9"}
+#   transform: argsIn [{type: Swift.Int, value: 21}, {type: "(Swift.Int) -> Swift.Int", name: with, value: "0x..."}],
+#              returnValue {type: Swift.Int, value: 42}
+#   area:      argsIn [{type: MASTestApp.MastgShape, name: of, value: {side: 3}}], returnValue {type: Swift.Int, value: 9}

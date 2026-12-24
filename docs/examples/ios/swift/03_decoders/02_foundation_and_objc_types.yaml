@@ -55,6 +55,6 @@ hookCollections:
 #   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],
 #                          returnValue {type: Foundation.Date, value: "<ISO 8601 timestamp>"}
 #   Calendar range(of:in:for:): argsIn ["day", "month", "2001-01-01T00:00:00.000Z"],
-#                          returnValue {type: Swift.Optional<Swift.Range<Swift.Int>>, value: {lowerBound: "1", upperBound: "32"}}
+#                          returnValue {type: Swift.Optional<Swift.Range<Swift.Int>>, value: {lowerBound: 1, upperBound: 32}}
 #   URLQueryItem init:     returnValue {type: Foundation.URLQueryItem, value: "<_NSSwiftURLQueryItem ...> {name = api_key, value = s3cr3t}"}
 #   passDecimalNumber:     argsIn [{type: __C.NSDecimalNumber, value: "3.141592653589793238462643383"}]

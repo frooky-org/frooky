@@ -30,7 +30,7 @@ hookCollections:
           - [id, observer, { decoder: { fields: [[logins, numberOfLogins]] } }]
 
 # Expected events:
-#   -addObserver:selector:name:object: argsIn [{type: id, name: observer, value: {type: MASTestApp.MastgSession, value: {logins: "0"}}},
+#   -addObserver:selector:name:object: argsIn [{type: id, name: observer, value: {type: MASTestApp.MastgSession, value: {logins: 0}}},
 #                                      {type: SEL, name: selector, value: "didLogIn:"},
 #                                      {type: "NSString *", name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
-#   -removeObserver:                   argsIn [{type: id, name: observer, value: {numberOfLogins: "1"}}]
+#   -removeObserver:                   argsIn [{type: id, name: observer, value: {numberOfLogins: 1}}]

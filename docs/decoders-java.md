@@ -22,7 +22,7 @@ frooky shows an object by its class at runtime, not by the type declared in the 
 
 | Value                                                                | Shown as                                                                                                                                      |
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| A primitive value or its boxed class, e.g. `int` or `Integer`        | The value. A `long` is text, as JSON numbers can't hold every one                                                                             |
+| A primitive value or its boxed class, e.g. `int` or `Integer`        | The value, see [Numbers and Null](./output.md#numbers-and-null) for those that JSON can't hold                                                |
 | `String`, `char[]` and other text, e.g. a `StringBuilder`            | The text                                                                                                                                      |
 | `byte[]`, `java.nio.ByteBuffer`                                      | Text or hex, see [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded). A `ByteBuffer` also has its position and limit |
 | An array, a list, a set or another `java.lang.Iterable`              | Its elements                                                                                                                                  |

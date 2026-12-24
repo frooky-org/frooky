@@ -69,7 +69,7 @@ hookCollections:
 #                                        returnValue "secret-token"
 #   -writeToFile:atomically::           objcClass NSData or a private subclass, path ".../tmp/frooky.txt",
 #                                        useAuxiliaryFile true, returnValue true
-#   -[NSString writeToFile:...]:         path ".../tmp/frooky.txt", enc "4" (UTF-8), returnValue true, error null
+#   -[NSString writeToFile:...]:         path ".../tmp/frooky.txt", enc 4 (UTF-8), returnValue true, error null
 #   -[NSURL initWithString:]:            URLString "https://mas.owasp.org/?token=abc"
 #   -[LAContext canEvaluatePolicy:error:]: policy "LAPolicyDeviceOwnerAuthenticationWithBiometrics", returnValue
 #                                        false in a simulator, with an LAError in `error`

@@ -28,6 +28,7 @@ How frooky hooks functions of native libraries (`module:` collections), on Andro
   - [Structs](#structs)
   - [Platform-Dependent Decoders](#platform-dependent-decoders)
 - [Capture](#capture)
+  - [C++ Exceptions on Android](#c-exceptions-on-android)
 - [Stack Traces](#stack-traces)
   - [Unsafe Calls](#unsafe-calls)
     - [Known Deadlock on iOS](#known-deadlock-on-ios)
@@ -501,6 +502,20 @@ A recorded call of a native hook goes through the [common steps](./README.md#cap
 
 - [`nativeHookManager.ts`](../../frooky/agent/src/shared/native/hook/nativeHookManager.ts) (`createCallbacks()`)
 - [`nativeFloatArgs.ts`](../../frooky/agent/src/shared/gum/nativeFloatArgs.ts) (registers and stack of each argument)
+
+### C++ Exceptions on Android
+
+A hooked function returns to a trampoline of Frida instead of its caller. When the app throws a C++ exception, its C++ runtime walks up the stack by these addresses, finds no unwind information for the trampoline, and ends the app with `abort()`, also if the app would have caught the exception. Frida translates such addresses, but only for its own copy of the C++ runtime. On Android, the libraries of an app bring their own, in themselves or as `libc++_shared.so`.
+
+`letExceptionsPassHooks()` closes this gap for all of them, as each copy asks `dl_iterate_phdr()` which module has an address:
+
+1. **A hook of `dl_iterate_phdr()`** in C does nothing if a module has the address, which is nearly always the case.
+2. **Otherwise `findCaller()` looks for the address** in the running calls that Frida keeps for this thread. It is the trampoline of a hooked function, or on x86_64 a call in the first instructions of a function, which Frida has moved.
+3. **`describe()` answers with unwind information** of its own (`.eh_frame`), which leads on to the real caller.
+
+The stack of the app isn't changed, and functions that the exception doesn't leave still return to their hook. Frida has no function to read its running calls, so two hooked functions of frooky show at startup where it keeps what is needed. If a new version of Frida changes this, frooky logs a warning and the app ends as described. Not tested: libraries built with the older C++ runtime of GCC (`libgcc`).
+
+**Source:** [`interceptorWorkarounds.ts`](../../frooky/agent/src/shared/gum/interceptorWorkarounds.ts)
 
 ## Stack Traces
 

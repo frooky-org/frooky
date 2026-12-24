@@ -105,7 +105,7 @@ describe("ANDROID_NATIVE_REGISTRY", () => {
     time.writeS64(365 * 86400 + 3661);
     const tm = Memory.alloc(256);
     libc("gmtime_r", "pointer", ["pointer", "pointer"])(time, tm);
-    expect(valueOf("struct tm *", tm)).toMatchObject({ tm_sec: 1, tm_min: 1, tm_hour: 1, tm_mday: 1, tm_mon: 0, tm_year: 71, tm_gmtoff: "0" });
+    expect(valueOf("struct tm *", tm)).toMatchObject({ tm_sec: 1, tm_min: 1, tm_hour: 1, tm_mday: 1, tm_mon: 0, tm_year: 71, tm_gmtoff: 0 });
   });
 
   it("decodes what stat() writes, with the structs in it", () => {
@@ -149,7 +149,7 @@ describe("ANDROID_NATIVE_REGISTRY", () => {
 describe("the types of JNI", () => {
   it("are those of jni.h", () => {
     expect(valueOf("jint", ptr("0xffffffff"))).toBe(-1);
-    expect(valueOf("jlong", ptr(5))).toBe("5");
+    expect(valueOf("jlong", ptr(5))).toBe(5);
     expect([ptr(1), ptr(0)].map((value) => valueOf("jboolean", value))).toEqual([true, false]);
     expect(valueOf("jfloat", ptr("0x3fc00000"))).toBe(1.5);
     expect(valueOf("const jchar *", Memory.allocUtf16String("Grüße 📱"))).toBe("Grüße 📱");
@@ -266,7 +266,7 @@ describe("KNOWN_FUNCTIONS of Android", () => {
     close(readEnd);
     close(writeEnd);
     expect(event.argsOut).toEqual([{ type: "void *", name: "buf", value: "frooky" }]);
-    expect(event.returnValue).toEqual({ type: "ssize_t", value: "6", errno: null });
+    expect(event.returnValue).toEqual({ type: "ssize_t", value: 6, errno: null });
   });
 
   it("decodes the address and the errno of connect()", async () => {

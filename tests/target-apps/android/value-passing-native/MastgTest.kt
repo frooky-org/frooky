@@ -90,6 +90,7 @@ class MastgTest(private val context: Context) {
             System.loadLibrary("receiveString")
             System.loadLibrary("receiveStruct")
             System.loadLibrary("receiveJava")
+            System.loadLibrary("throwError")
             System.loadLibrary("loadTime")
         }
     }
@@ -100,6 +101,7 @@ class MastgTest(private val context: Context) {
     external fun receiveStructsJNI(): String
     external fun loginJNI(user: String, password: ByteArray): Boolean
     external fun sessionTokenJNI(): String
+    external fun catchErrorsJNI(): Int
 
     fun mastgTest(): String {
         Log.i(TEST_LOG_TAG, "mastgTest started")
@@ -109,6 +111,7 @@ class MastgTest(private val context: Context) {
         r.add(Status.PASS, "${receiveStringsJNI()}")
         r.add(Status.PASS, "${receiveStructsJNI()}")
         r.add(Status.PASS, "${loginJNI("admin", "s3cr3t".toByteArray())} ${sessionTokenJNI()}")
+        r.add(Status.PASS, "${catchErrorsJNI()}")
 
         Log.i(TEST_LOG_TAG, "mastgTest finished")
         return r.toJson()

@@ -39,4 +39,4 @@ hookCollections:
 # Expected events:
 #   track_event:    only name "button_click"
 #   receive_int:    minValue -2147483648, maxValue 2147483647
-#   receive_ullong: one event, minValue "0", max "18446744073709551615"
+#   receive_ullong: one event, minValue 0, max "18446744073709551615"

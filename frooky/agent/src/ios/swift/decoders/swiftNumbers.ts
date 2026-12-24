@@ -1,5 +1,6 @@
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { finiteOrText } from "../../../shared/native/decoders/nativeMemory";
+import { exactInteger } from "../../../shared/utils";
 import type { ImportedCKind } from "../../native/decoders/importedCTypes";
 import { importedCKindOf } from "../../native/decoders/importedCTypes";
 import { unwrapCGFloat } from "../swiftBridgeWorkarounds";
@@ -40,6 +41,7 @@ const C_TYPES: Record<Exclude<ImportedCKind, "object">, string> = {
 };
 
 const asText = (value: unknown): string => String(value);
+const exact = (value: unknown): number | string => exactInteger(value as number | bigint | Int64 | UInt64);
 
 function bitsOfInteger(value: unknown, size: number): UInt64 {
   const memory = Memory.alloc(8);
@@ -54,14 +56,14 @@ function bitsOfFloat(value: number, size: number): UInt64 {
   return size === 4 ? uint64(memory.writeFloat(value).readU32()) : memory.writeDouble(value).readU64();
 }
 
-// Undefined for a type that is no number. A 64-bit integer is shown as text, as a number in JSON can't hold all of them.
+// Undefined for a type that is no number.
 export function numberEntry(type: string): TypeEntry<unknown> | undefined {
   const cKind = importedCKindOf(type);
   if (cKind) return cKind === "object" ? undefined : numberEntry(C_TYPES[cKind]);
   if (type === "Swift.Bool") return { decoder: "number", number: (value) => value, text: asText, bits: (value) => uint64(Number(value)) };
-  if (type === "Swift.Int128" || type === "Swift.UInt128") return { decoder: "number", number: asText, text: asText };
+  if (type === "Swift.Int128" || type === "Swift.UInt128") return { decoder: "number", number: exact, text: asText };
   const size = INTEGER_SIZES[type];
-  if (size) return { decoder: "number", number: size === 8 ? asText : (value) => value, text: asText, bits: (value) => bitsOfInteger(value, size) };
+  if (size) return { decoder: "number", number: size === 8 ? exact : (value) => value, text: asText, bits: (value) => bitsOfInteger(value, size) };
   const floatSize = FLOAT_SIZES[type];
   if (!floatSize) return undefined;
   return {

@@ -47,5 +47,5 @@ hookCollections:
 # Expected events:
 #   set_log_level: argsIn [{type: enum log_level, name: level, value: "WARN"}]
 #   file_status:   argsIn [{type: "const char *", name: path, value: "/dev/null"}],
-#                  argsOut [{type: "struct stat *", name: out, value: {mode: "0x21b6", st_size: "0"}}], returnValue {type: int, value: 0}
+#                  argsOut [{type: "struct stat *", name: out, value: {mode: "0x21b6", st_size: 0}}], returnValue {type: int, value: 0}
 #   stat:          the same, with the names of the parameters that frooky knows: path and buf

@@ -26,6 +26,35 @@ class TestValuePassingNative:
         assert len(find_matched_events({"module": "libloadTime.so", "symbol": "load_time_constructor"})) == 1
         assert len(find_matched_events({"module": "libloadTime.so", "symbol": "JNI_OnLoad"})) == 1
 
+    def test_a_cpp_exception_passes_hooked_functions(self, run_frooky, find_matched_events):
+        """The C++ runtime of the app aborts the app if it can't unwind the stack past the trampolines of the hooks."""
+        hook_file = textwrap.dedent("""\
+            hookCollections:
+              - module: libthrowError.so
+                hooks:
+                  - symbol: parse_port
+                    params:
+                      - ["char *", text]
+                  - symbol: read_config
+                    returns: int
+                  - symbol: port_or_default
+                    params:
+                      - ["char *", text]
+                    returns: int
+                  - symbol: count_down
+                    params:
+                      - [int, n]
+                  - symbol: Java_org_owasp_mastestapp_MastgTest_catchErrorsJNI
+                    returns: int
+        """)
+        run_frooky(hook_file, TARGET_APP)
+
+        assert [event["argsIn"][0]["value"] for event in find_matched_events({"symbol": "parse_port"})] == ["8080", "not-a-port"]
+        assert [event["returnValue"]["value"] for event in find_matched_events({"symbol": "read_config"})] == [8080]
+        assert [event["returnValue"]["value"] for event in find_matched_events({"symbol": "port_or_default"})] == [8080, 443]
+        assert [event["argsIn"][0]["value"] for event in find_matched_events({"symbol": "count_down"})] == [3, 2, 1, 0]
+        assert [event["returnValue"]["value"] for event in find_matched_events({"symbol": "Java_org_owasp_mastestapp_MastgTest_catchErrorsJNI"})] == [8524]
+
     def test_native_stack_trace_on_another_thread_while_a_library_loads(self, run_frooky_spawn, find_matched_events):
         """While frooky waits for its hooks on a loading library to be committed, another thread's hook still
         captures native frames: the fuzzy backtracer, as the loading thread holds the linker's lock (`linker-busy`)."""

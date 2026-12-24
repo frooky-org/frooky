@@ -127,7 +127,7 @@ Each line of `output.ndjson` is one record. An event is a record of the `type` `
 | `exception`                         | Java, Objective-C and Swift hooks: what was thrown. The event then has no `returnValue`            |
 | `stackTrace`                        | `javaStackTrace`, `nativeStackTrace` or `skipped`, if enabled                                      |
 
-Empty fields are left out, e.g. the `returnValue` of a `void` method. 64-bit integers are decimal strings.
+Empty fields are left out, e.g. the `returnValue` of a `void` method. Integers beyond 2^53 are decimal strings.
 
 ```bash
 jq -c 'select(.type == "call" and .method == "doFinal") | .argsIn' output.ndjson   # the arguments of one method

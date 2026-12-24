@@ -50,7 +50,7 @@ function hexOrNumber(value: Scalar): number {
 // Infinity in Java, C, Objective-C and Swift.
 const INFINITE = /^(-?)(?:inf|Infinity)$/;
 
-// Decoders return 64-bit integers as decimal text.
+// Decoders return integers beyond 2^53 as decimal text.
 function asNumber(value: Scalar): number {
   const infinite = typeof value === "string" ? INFINITE.exec(value) : null;
   if (infinite) return infinite[1] ? -Infinity : Infinity;

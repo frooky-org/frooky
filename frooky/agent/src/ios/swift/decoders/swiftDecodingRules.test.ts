@@ -123,7 +123,7 @@ const decodeAppValue = (type: string, name: keyof typeof APP_VALUES, settings?: 
 
 describe("ruleFor()", () => {
   describe("standard library values", () => {
-    it("decodes integers, 64-bit ones as decimal strings, a Bool, a Double and a Float", () => {
+    it("decodes integers, those beyond 2^53 as decimal strings, a Bool, a Double and a Float", () => {
       expect([
         decode("Swift.Int", int64(-1)),
         decode("Swift.Int64", int64("9223372036854775807")),
@@ -135,7 +135,7 @@ describe("ruleFor()", () => {
         decode("Swift.Bool", true),
         decode("Swift.Double", 3.141592653589793),
         decode("Swift.Float", 2.5),
-      ]).toEqual(["-1", "9223372036854775807", "18446744073709551615", "9946773765235542529", -2147483648, -4, 250, true, 3.141592653589793, 2.5]);
+      ]).toEqual([-1, "9223372036854775807", "18446744073709551615", "9946773765235542529", -2147483648, -4, 250, true, 3.141592653589793, 2.5]);
     });
 
     it("shows a Double or Float without a JSON number as Swift writes it", () => {
@@ -169,7 +169,7 @@ describe("ruleFor()", () => {
         decode("Swift.String?", null, {}, optionalMetadata("Swift.String")),
         decode("Swift.Int??", { some: { some: int64(3) } }, {}, optionalMetadata(optionalInt)),
         decode("Swift.Int??", { some: null }, {}, optionalMetadata(optionalInt)),
-      ]).toEqual(["3", null, "frooky", null, "3", null]);
+      ]).toEqual([3, null, "frooky", null, 3, null]);
     });
 
     it("decodes a tuple by its element types, as an object only if every element has a label", () => {
@@ -180,7 +180,7 @@ describe("ruleFor()", () => {
         decode("(code: Int, ratio: Double)", [int64(-1), 2.5], {}, intDouble),
         decode("(code: Int, Double)", [int64(-1), 2.5], {}, intDouble),
         decode("(name: String, isAdmin: Bool)", ["admin", true], {}, tupleMetadata("Swift.String", "Swift.Bool")),
-      ]).toEqual([["-1", 2.5], { code: "-1", ratio: 2.5 }, ["-1", 2.5], { name: "admin", isAdmin: true }]);
+      ]).toEqual([[-1, 2.5], { code: -1, ratio: 2.5 }, [-1, 2.5], { name: "admin", isAdmin: true }]);
     });
 
     it("decodes an Array element by element, up to maxItems, and an Array in an Array up to maxDepth", () => {
@@ -189,7 +189,7 @@ describe("ruleFor()", () => {
         decode("[String]", ["a", "frooky"], {}, "Swift.Array<Swift.String>"),
         decode("[Character]", [{ _str: "x" }, { _str: "y" }], {}, "Swift.Array<Swift.Character>"),
         decode("[[Int]]", [[int64(1)]], { maxDepth: 1 }, "Swift.Array<Swift.Array<Swift.Int>>"),
-      ]).toEqual([["1", "2", "[truncated at 2]"], ["a", "frooky"], ["x", "y"], [MAX_DEPTH_MARKER]]);
+      ]).toEqual([[1, 2, "[truncated at 2]"], ["a", "frooky"], ["x", "y"], [MAX_DEPTH_MARKER]]);
     });
 
     it("decodes an Array of UInt8 as bytes, as a Data, and one by one with `decoder: elements`", () => {
@@ -216,7 +216,7 @@ describe("ruleFor()", () => {
     });
 
     it("names no type for a number of which only the bridge knows the type", () => {
-      expect([5, 1.5, int64(5), uint64(5)].map((value) => decoderFor("Any").decode(value).value)).toEqual([5, 1.5, "5", "5"]);
+      expect([5, 1.5, int64(5), uint64(5)].map((value) => decoderFor("Any").decode(value).value)).toEqual([5, 1.5, 5, 5]);
       expect(decoderFor("Any", { decoder: "hex" }).decode(255).value).toBe("0xff");
     });
 
@@ -241,7 +241,7 @@ describe("ruleFor()", () => {
     });
 
     it("decodes a Set and a Dictionary", () => {
-      expect([decodeAppValue("Swift.Set<Swift.Int>", "intSet"), decodeAppValue("[String: Int]", "dictionary")]).toEqual([["7"], { port: "8080" }]);
+      expect([decodeAppValue("Swift.Set<Swift.Int>", "intSet"), decodeAppValue("[String: Int]", "dictionary")]).toEqual([[7], { port: 8080 }]);
     });
   });
 
@@ -278,10 +278,10 @@ describe("ruleFor()", () => {
         decode("MASTestApp.MastgLabeled", labeled),
         decode("MASTestApp.MastgLabeled", labeled, { maxDepth: 1 }),
       ]).toEqual([
-        { ratio: 0.5, count: "8" },
+        { ratio: 0.5, count: 8 },
         { a: -3, b: 7 },
         { on: true, level: -2, ratio: 2.5 },
-        { mixed: { ratio: 0.5, count: "8" }, name: "frooky" },
+        { mixed: { ratio: 0.5, count: 8 }, name: "frooky" },
         { mixed: MAX_DEPTH_MARKER, name: "frooky" },
       ]);
     });
@@ -293,14 +293,14 @@ describe("ruleFor()", () => {
         decode("MASTestApp.MastgPayload", { number: int64(5) }),
         decode("MASTestApp.MastgPayload", { ratio: 1.5 }),
         decode("MASTestApp.MastgColor?", { some: "red" }, {}, optionalMetadata("MASTestApp.MastgColor")),
-      ]).toEqual(["blue", "east", { number: "5" }, { ratio: 1.5 }, "red"]);
+      ]).toEqual(["blue", "east", { number: 5 }, { ratio: 1.5 }, "red"]);
     });
 
     it("decodes a class instance by its fields, whether the hook gets it as an object or as this address", () => {
       withAppValue("box", (hookValue) => {
         const { $handle: address } = hookValue as SwiftObject;
         const decoder = decoderFor("MASTestApp.MastgBox");
-        expect([hookValue, address].map((value) => decoder.decode(value).value)).toEqual([{ value: "7" }, { value: "7" }]);
+        expect([hookValue, address].map((value) => decoder.decode(value).value)).toEqual([{ value: 7 }, { value: 7 }]);
       });
     });
 
@@ -314,7 +314,7 @@ describe("ruleFor()", () => {
         expect(decoderFor("[Foundation.URL]").decode(urls).value).toEqual(["https://mas.owasp.org/MASTG/"]);
         expect(decoderFor("(link: Foundation.URL, count: Swift.Int)").decode(pair).value).toEqual({
           link: "https://mas.owasp.org/MASTG/",
-          count: "1",
+          count: 1,
         });
       });
     });
@@ -336,7 +336,7 @@ describe("ruleFor()", () => {
         );
 
         expect(decoderFor("[Any]").decode(values).value).toEqual([
-          { type: "Swift.Int", value: "-1" },
+          { type: "Swift.Int", value: -1 },
           { type: "Swift.String", value: "frooky" },
           { type: "Foundation.Data", value: "0x00ff41" },
           { type: "MASTestApp.MastgPair32", value: { a: -3, b: 7 } },
@@ -348,8 +348,8 @@ describe("ruleFor()", () => {
     it("decodes a C enum, an option set and a typed constant in another value as on their own", () => {
       const nsString = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("key"));
       const cases: [string, (address: NativePointer) => void, unknown][] = [
-        ["NSDataWritingOptions", (address) => address.writeU64(5), "5"],
-        ["NSURLRequestCachePolicy", (address) => address.writeU64(1), "1"],
+        ["NSDataWritingOptions", (address) => address.writeU64(5), 5],
+        ["NSURLRequestCachePolicy", (address) => address.writeU64(1), 1],
         ["NSURLResourceKey", (address) => address.writePointer(nsString.handle), "key"],
       ];
       for (const [name, write, shown] of cases) {
@@ -390,7 +390,7 @@ describe("ruleFor()", () => {
         // `Any` has the class that the value was declared with, here another one than the object has.
         const declared = anyOf(swiftMetadata("Foundation.JSONEncoder"), (address) => address.writePointer((box as SwiftObject).$handle));
         expect(JSON.stringify(decodeOf("[Any]", arrayOf(any, declared)))).toContain("MASTestApp.MastgBox");
-        expect(decoderFor("[Any]").decode(arrayOf(any, declared)).value).toEqual([{ type: "MASTestApp.MastgBox", value: { value: "7" } }]);
+        expect(decoderFor("[Any]").decode(arrayOf(any, declared)).value).toEqual([{ type: "MASTestApp.MastgBox", value: { value: 7 } }]);
       });
     });
 
@@ -426,8 +426,8 @@ describe("ruleFor()", () => {
       );
 
       expect(decoderFor(`[${buffer}]`).decode(buffers).value).toEqual([
-        { _position: null, count: "0" },
-        { _position: "0x1234", count: "6" },
+        { _position: null, count: 0 },
+        { _position: "0x1234", count: 6 },
       ]);
     });
 
@@ -445,12 +445,12 @@ describe("ruleFor()", () => {
   });
 
   describe("imported C types and Objective-C typed constants, read from memory as their hooks read them", () => {
-    it("decodes signed and unsigned imported C integers, 64-bit ones as decimal strings", () => {
+    it("decodes signed and unsigned imported C integers, those beyond 2^53 as decimal strings", () => {
       expect([
         decodeImported("__C.CLAuthorizationStatus", Memory.alloc(4).writeS32(-25300)),
         decodeImported("__C.NSDataWritingOptions", Memory.alloc(8).writeU64(uint64("18446744073709551615"))),
         decodeImported("__C.CFComparisonResult", Memory.alloc(8).writeS64(int64("-1"))),
-      ]).toEqual([-25300, "18446744073709551615", "-1"]);
+      ]).toEqual([-25300, "18446744073709551615", -1]);
     });
 
     it("decodes float and double typed C constants", () => {

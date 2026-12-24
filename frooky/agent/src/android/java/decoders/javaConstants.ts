@@ -1,3 +1,4 @@
+import { exactInteger } from "../../../shared/utils";
 import Java from "frida-java-bridge";
 import { logTypeName } from "../../../shared/logTypeName";
 import { compileNamePattern } from "../../../shared/namePattern";
@@ -16,7 +17,7 @@ const FIELD_READERS: Record<string, (field: Java.Wrapper) => unknown> = {
   boolean: (field) => field.getBoolean(null),
   float: (field) => field.getFloat(null),
   double: (field) => field.getDouble(null),
-  long: (field) => field.getLong(null).toString(),
+  long: (field) => exactInteger(field.getLong(null)),
 };
 
 function useClassVisibleTo(className: string, visibleTo?: string): Java.Wrapper {

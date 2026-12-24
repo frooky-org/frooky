@@ -22,4 +22,4 @@ hookCollections:
         returns: bool
 
 # Expected events:
-#   offset 0x1cec: argsIn [{type: long, name: code, value: "9701"}], returnValue {type: bool, value: true}
+#   offset 0x1cec: argsIn [{type: long, name: code, value: 9701}], returnValue {type: bool, value: true}

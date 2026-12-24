@@ -53,10 +53,10 @@ function constantsOf(context: DecoderContext<any>, asBits: boolean, example: str
 }
 
 const constant: DecoderFactory = (context) => {
-  const { number } = context.entry;
+  const { number, bits } = context.entry;
   if (!number) return undefined;
   const constants = constantsOf(context, false, "decoder: { constant: { AF_INET: 2 } }");
-  return (value) => decodeConstant(number(value) as number | string | boolean, constants);
+  return (value) => decodeConstant(number(value) as number | string | boolean, constants, bits && (() => bits(value)));
 };
 
 export function bitmaskDecoder({ entry: { bits } }: DecoderContext<any>, constants: ConstantSet): Decode<any> | undefined {

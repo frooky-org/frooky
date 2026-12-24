@@ -30,4 +30,4 @@ hookCollections:
 
 # Expected events:
 #   URL init:          "https://mas.owasp.org/?token=abc" and "https://mas.owasp.org/MASTG/"
-#   SymmetricKey init: argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: "256"}}]
+#   SymmetricKey init: argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: 256}}]

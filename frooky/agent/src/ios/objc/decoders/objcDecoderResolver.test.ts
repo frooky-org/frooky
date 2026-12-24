@@ -149,7 +149,7 @@ describe("ObjcDecoderResolver", () => {
         ...{ doubleValue: -1.5, floatValue: -1.5, intValue: -1, boolValue: true },
       });
       const range = ObjC.classes.NSValue.valueWithRange_([3, 4] as never);
-      expect(callOn(range, ["rangeValue"])).toEqual({ rangeValue: { location: "3", length: "4" } });
+      expect(callOn(range, ["rangeValue"])).toEqual({ rangeValue: { location: 3, length: 4 } });
     });
 
     it("selects the properties with a pattern, and applies to every object of a class in types", () => {
@@ -231,8 +231,8 @@ describe("ObjcDecoderResolver", () => {
 
     it("are shown by their fields, also by those of the fields", () => {
       expect(decode("FrookyTestSession *", session())).toEqual({
-        ...{ _token: "eyJ", _userId: "42", _isAdmin: true, _user: { _name: "alice" } },
-        ...{ _any: { type: "NSNumber", value: 7 }, _range: { location: "1", length: "2" }, _point: { x: 3, y: 4 }, _suite: "suite" },
+        ...{ _token: "eyJ", _userId: 42, _isAdmin: true, _user: { _name: "alice" } },
+        ...{ _any: { type: "NSNumber", value: 7 }, _range: { location: 1, length: 2 }, _point: { x: 3, y: 4 }, _suite: "suite" },
       });
       expect(decode("id", session())).toMatchObject({ type: "FrookyTestSession", value: { _token: "eyJ" } });
     });
@@ -241,12 +241,12 @@ describe("ObjcDecoderResolver", () => {
       const fields = { fields: [["_token", "token", { decoder: "hex" }], "_userId"] } as DecoderChoice;
       const object = session();
 
-      expect(decode("FrookyTestSession *", object, { decoder: fields })).toEqual({ token: "0x65794a", _userId: "42" });
+      expect(decode("FrookyTestSession *", object, { decoder: fields })).toEqual({ token: "0x65794a", _userId: 42 });
       expect(decode("id", object, { types: { FrookyTestSession: { decoder: { fields: ["_userId"] } } } })).toMatchObject({
-        value: { _userId: "42" },
+        value: { _userId: 42 },
       });
       expect(decode("id", object, { decoder: "string" })).toMatch(/^<FrookyTestSession: 0x[0-9a-f]+>$/);
-      expect(decode("NSArray *", nsArray(object))).toMatchObject([{ type: "FrookyTestSession", value: { _userId: "42" } }]);
+      expect(decode("NSArray *", nsArray(object))).toMatchObject([{ type: "FrookyTestSession", value: { _userId: 42 } }]);
     });
 
     it("are shown by their class and hash code after two levels, or without fields", () => {
@@ -672,7 +672,7 @@ describe("ObjcDecoderResolver", () => {
   describe("other types", () => {
     it("decodes C types with the native decoders", () => {
       expect(decode("BOOL", ptr(1))).toBe(true);
-      expect(decode("NSInteger", ptr(2147483647))).toBe("2147483647");
+      expect(decode("NSInteger", ptr(2147483647))).toBe(2147483647);
       expect(decode("nullable const char *", Memory.allocUtf8String("frooky"))).toBe("frooky");
       expect(decode("BOOL", ptr(1), { decoder: { constant: { NO: 0, YES: 1 } } })).toBe("YES");
     });
@@ -681,7 +681,7 @@ describe("ObjcDecoderResolver", () => {
       const bool = decoderFor("BOOL").decode(ptr(1));
       expect([bool.type, bool.value]).toEqual(["BOOL", true]);
       const integer = decoderFor("NSInteger").decode(ptr(7));
-      expect([integer.type, integer.value]).toEqual(["NSInteger", "7"]);
+      expect([integer.type, integer.value]).toEqual(["NSInteger", 7]);
     });
 
     it("decodes a selector and a class as their names", () => {
@@ -710,7 +710,7 @@ describe("ObjcDecoderResolver", () => {
       expect([decode("struct CGRect", rect, { encoding: CG_RECT }), decode("CGRect", rect, { encoding: CG_RECT })]).toEqual([value, value]);
       const range = Memory.alloc(16);
       range.writeU64(7).add(8).writeU64(5);
-      expect(decode("struct _NSRange", range, { encoding: "{_NSRange=QQ}" })).toEqual({ location: "7", length: "5" });
+      expect(decode("struct _NSRange", range, { encoding: "{_NSRange=QQ}" })).toEqual({ location: 7, length: 5 });
       expect(decode("struct CGRect", rect, { encoding: CG_RECT, maxDepth: 1 })).toEqual({ origin: MAX_DEPTH_MARKER, size: MAX_DEPTH_MARKER });
     });
 

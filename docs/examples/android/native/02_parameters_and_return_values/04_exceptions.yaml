@@ -1,0 +1,32 @@
+metadata:
+  name: "Parameters and Return Values (Native): C++ Exceptions"
+  description: |
+    An exception passes the hooked functions on its way to the one that catches it, as without the hooks. A function
+    that it leaves doesn't return, so a hook with `returns` or an `out` parameter records nothing.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/throwError.cpp), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/02_parameters_and_return_values/04_exceptions.yaml
+# See:    docs/output.md#exceptions
+
+hookCollections:
+  # Docs: https://en.cppreference.com/w/cpp/language/throw
+  - module: libthrowError.so
+    hooks:
+      # throws for text that is no number, called with "8080" and with "not-a-port"
+      - symbol: parse_port
+        params:
+          - ["const char *", text]
+      # catches the exception of parse_port and returns 443
+      - symbol: port_or_default
+        params:
+          - ["const char *", text]
+        returns: int
+
+# Expected events:
+#   parse_port:      argsIn "8080"
+#   port_or_default: argsIn "8080", returnValue {type: int, value: 8080}
+#   parse_port:      argsIn "not-a-port"
+#   port_or_default: argsIn "not-a-port", returnValue {type: int, value: 443}

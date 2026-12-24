@@ -52,7 +52,7 @@ const CASES: Case[] = [
     returns: "void",
     args: [P, P, P, P, P, RANGE, P, D],
     values: [ptr(1), ptr(2), ptr(3), ptr(4), ptr(5), [ptr(6), ptr(7)], ptr(8), 9.5],
-    decoded: ["1", "2", "3", "4", "5", { location: "6", length: "7" }, "8", 9.5],
+    decoded: [1, 2, 3, 4, 5, { location: 6, length: 7 }, 8, 9.5],
   },
   {
     name: "doubles in registers, and on the stack once four don't fit",
@@ -60,7 +60,7 @@ const CASES: Case[] = [
     returns: "void",
     args: [RECT, D, RECT, D, P],
     values: [RECT_VALUE, 5.5, RECT_VALUE, 6.5, ptr(7)],
-    decoded: [RECT_DECODED, 5.5, RECT_DECODED, 6.5, "7"],
+    decoded: [RECT_DECODED, 5.5, RECT_DECODED, 6.5, 7],
   },
   {
     name: "floats, one per register",
@@ -76,7 +76,7 @@ const CASES: Case[] = [
     returns: "void",
     args: [struct("int8", "int16", "uint16", "int32"), struct(P, "uint8"), struct(D, P), P],
     values: [[-1, -2, 65535, -3], [ptr(4), 1], [5.5, ptr(6)], ptr(7)],
-    decoded: [[-1, -2, 65535, -3], ["4", true], [5.5, "6"], "7"],
+    decoded: [[-1, -2, 65535, -3], [4, true], [5.5, 6], 7],
   },
   {
     name: "a large struct by its address",
@@ -84,7 +84,7 @@ const CASES: Case[] = [
     returns: "void",
     args: [struct(P, P, "int32"), P],
     values: [[ptr(1), ptr(2), -3], ptr(4)],
-    decoded: [["1", "2", -3], "4"],
+    decoded: [[1, 2, -3], 4],
   },
   {
     name: "returned integers",
@@ -94,7 +94,7 @@ const CASES: Case[] = [
     values: [],
     decoded: [],
     returned: [ptr(1), ptr(2)],
-    decodedReturn: { location: "1", length: "2" },
+    decodedReturn: { location: 1, length: 2 },
   },
   {
     name: "returned doubles",
@@ -102,7 +102,7 @@ const CASES: Case[] = [
     returns: RECT,
     args: [P],
     values: [ptr(1)],
-    decoded: ["1"],
+    decoded: [1],
     returned: RECT_VALUE,
     decodedReturn: RECT_DECODED,
   },
@@ -124,7 +124,7 @@ const CASES: Case[] = [
     values: [],
     decoded: [],
     returned: [ptr(1), ptr(2), -3],
-    decodedReturn: ["1", "2", -3],
+    decodedReturn: [1, 2, -3],
   },
 ];
 

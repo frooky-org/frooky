@@ -58,4 +58,4 @@ hookCollections:
 #                          publicKey: {type: ..., value: {algorithm: "RSA", format: "X.509", encoded: "0x3082..."}}, subjectAlternativeNames: null, sha256: "<fingerprint>"}}
 #   receiveAppSignature:  {certificate: <the same fields as receiveCertificate, it is the same certificate>}
 #   receiveCryptoObject:  {crypto: {type: javax.crypto.Cipher, value: <the Cipher as above>}}
-#   receiveAndroidXCryptoObject: {mCipher: <the Cipher as above>, mOperationHandle: "0"}
+#   receiveAndroidXCryptoObject: {mCipher: <the Cipher as above>, mOperationHandle: 0}

@@ -108,7 +108,7 @@ describe("decoder: constant", () => {
     expect(valueOf("long", ptr(2), { decoder: { constant } })).toBe("MODE_B");
     expect(valueOf("long", negative(-1), { decoder: { constant } })).toBe("ERROR");
     for (const type of ["long", "size_t", "int64_t", "uint64_t"])
-      expect([type, valueOf(type, ptr(12), { decoder: { constant } })]).toEqual([type, "12"]);
+      expect([type, valueOf(type, ptr(12), { decoder: { constant } })]).toEqual([type, 12]);
   });
 
   it("takes a boolean as 1 or 0", () => {
@@ -125,7 +125,7 @@ describe("decoder: constant", () => {
     expect(nameOf("unsigned int", { MAX: 0xffffffff }, negative(-1))).toBe("MAX");
     expect(nameOf("int", { TOP_BIT: 0x80000000 }, ptr(0x7fffffff))).toBe(0x7fffffff);
     // A long has 64 bits.
-    expect(nameOf("long", { TOP_BIT: 0x80000000 }, negative(-2147483648))).toBe("-2147483648");
+    expect(nameOf("long", { TOP_BIT: 0x80000000 }, negative(-2147483648))).toBe(-2147483648);
   });
 
   it("without constants is the number, with a warning", () => {

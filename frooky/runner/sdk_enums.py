@@ -127,9 +127,9 @@ def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
     return config
 
 
-def _constant_name(value: int, constants: dict[str, int], is_text: bool) -> str | None:
-    # 32 bits are one number signed and another one unsigned. The agent sends 64-bit integers as text.
-    same = {value} if is_text else {value, value - 2**32, value + 2**32}
+def _constant_name(value: int, constants: dict[str, int]) -> str | None:
+    # 32 bits are one number signed and another one unsigned.
+    same = {value, value - 2**32, value + 2**32}
     return next((name for wanted in sorted(same, key=lambda number: number != value) for name, constant in constants.items() if constant == wanted), None)
 
 
@@ -151,14 +151,14 @@ def _name_value(value: Any) -> bool:
     c_type = re.sub(r"^Swift\.Optional<(.*)>$", r"\1", str(value.get("type")))
     constants = _table()["enums"].get(c_type.removeprefix("__C.")) if c_type.startswith("__C.") else None
     number = value.get("value")
-    is_text = isinstance(number, str)
-    if constants is None or isinstance(number, bool) or not (isinstance(number, int) or (is_text and re.fullmatch(r"-?\d+", number))):
+    # The agent sends an integer beyond 2^53 as text.
+    if constants is None or isinstance(number, bool) or not (isinstance(number, int) or (isinstance(number, str) and re.fullmatch(r"-?\d+", number))):
         return False
     integer = int(number)
     if c_type.removeprefix("__C.") in _table()["options"]:
-        value["value"] = _flag_names(integer % 2 ** (64 if is_text else 32), constants)
+        value["value"] = _flag_names(integer % 2 ** (32 if -(2**31) <= integer < 0 else 64), constants)
         return True
-    name = _constant_name(integer, constants, is_text)
+    name = _constant_name(integer, constants)
     value["value"] = name or number
     return name is not None
 

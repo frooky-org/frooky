@@ -22,7 +22,7 @@ hookCollections:
       - "-requireToken:"
 
 # Expected events:
-#   -parsePort:    argsIn [{type: id, value: {type: NSString, value: "8080"}}], returnValue {type: long long, value: "8080"}
+#   -parsePort:    argsIn [{type: id, value: {type: NSString, value: "8080"}}], returnValue {type: long long, value: 8080}
 #   -parsePort:    argsIn [{..., value: "not-a-port"}], exception "NSInvalidArgumentException: 'not-a-port' is no port",
 #                  no returnValue
 #   -requireToken: argsIn [{..., value: "frooky-token"}]

@@ -527,7 +527,7 @@ describe("SwiftHookManager", () => {
       const events = await eventsOf(swiftHook("class", "MastgBox", "init(value:)"), () => makeBox());
 
       expect(events).toHaveLength(1);
-      expect([events[0].argsIn, typeof events[0].hashCode]).toEqual([[{ type: "Swift.Int", name: "value", value: "7" }], "string"]);
+      expect([events[0].argsIn, typeof events[0].hashCode]).toEqual([[{ type: "Swift.Int", name: "value", value: 7 }], "string"]);
     });
 
     it("records the hashCode of an instance method's self, in x20", async () => {
@@ -557,12 +557,12 @@ describe("SwiftHookManager", () => {
       expect(boxes.map(addressHashCode)).toContain(String(hashCode));
     });
 
-    it("records a class method as static without hashCode, with a 64-bit Int as a decimal string", async () => {
+    it("records a class method as static without hashCode, with an Int as a number", async () => {
       const events = await eventsOf(swiftHook("class", "MastgSwiftService", "version"), (address) => new NativeFunction(address, "int64", [])());
 
       expect(events[0].methodType).toBe("static");
       expect(events[0].hashCode).toBeUndefined();
-      expect(events[0].returnValue).toEqual({ type: "Swift.Int", value: "2" });
+      expect(events[0].returnValue).toEqual({ type: "Swift.Int", value: 2 });
     });
 
     it("lists the other hooks on the same method, and records nothing once they are unregistered", async () => {
@@ -744,7 +744,7 @@ describe("SwiftHookManager", () => {
       const { events, debug } = await filteredEventsOfCaller(SWIFT_APIS, "passMixed", "callPassMixed");
 
       expect(debug).toContain(`Caller filter on ${SWIFT_APIS}.passMixed(_:): checked in JS, via Swift.Interceptor`);
-      expect(valuesOf(events)).toEqual([[[{ ratio: 0.5, count: "8" }], { ratio: 0.5, count: "8" }]]);
+      expect(valuesOf(events)).toEqual([[[{ ratio: 0.5, count: 8 }], { ratio: 0.5, count: 8 }]]);
     });
 
     it("checks the callerFilter on a struct passed by address and returned at the address x8 held", async () => {
@@ -861,7 +861,7 @@ describe("SwiftHookManager", () => {
       const event = events[0];
       expect([event.swiftType, event.swiftKind, event.method, event.methodType]).toEqual([CHECKSUM, "struct", "of(_:)", "static"]);
       expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.String", "frooky"]]);
-      expect(event.returnValue).toEqual({ type: "Swift.Int", value: "3028871706" });
+      expect(event.returnValue).toEqual({ type: "Swift.Int", value: 3028871706 });
     });
 
     it("decodes a Double and a Float, from the floating-point registers", async () => {
@@ -905,7 +905,7 @@ describe("SwiftHookManager", () => {
     it("decodes a struct split into a d and an x register as an object of its fields", async () => {
       const events = await eventsOfCallers(swiftHook("enum", SWIFT_APIS, "passMixed"), ["callPassMixed"], SWIFT_APIS);
 
-      expect(valuesOf(events)).toEqual([[[{ ratio: 0.5, count: "8" }], { ratio: 0.5, count: "8" }]]);
+      expect(valuesOf(events)).toEqual([[[{ ratio: 0.5, count: 8 }], { ratio: 0.5, count: 8 }]]);
       expect(events[0].argsIn![0].type).toBe(`${TARGET_APP}.MastgMixed`);
     });
 
@@ -1128,7 +1128,7 @@ describe("SwiftHookManager", () => {
       const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passClosure"), ["callClosure"]);
 
       expect(String(events[0].argsIn![0].value)).toMatch(/^0x[0-9a-f]+$/);
-      expect(events[0].returnValue?.value).toBe("42");
+      expect(events[0].returnValue?.value).toBe(42);
     });
 
     it("decodes an inout argument the function doesn't change, on entry and on leave", async () => {
@@ -1149,7 +1149,7 @@ describe("SwiftHookManager", () => {
           ["passInt8Array", "callInt8Array", [-2, 127]],
           ["passInt16Array", "callInt16Array", [-4, 32767]],
           ["passInt32Array", "callInt32Array", [-3, 2147483647]],
-          ["passInt64Array", "callInt64Array", ["-1", "9223372036854775807"]],
+          ["passInt64Array", "callInt64Array", [-1, "9223372036854775807"]],
           ["passFloatArray", "callFloatArray", [2.5, -0.5]],
           ["passDoubleArray", "callDoubleArray", [1.5, -2.25]],
           ["passCharArray", "callCharArray", ["x", "é"]],
@@ -1440,7 +1440,7 @@ describe("SwiftHookManager", () => {
           ["to", "Foundation.URL"],
           ["options", "__C.NSDataWritingOptions"],
         ]);
-        expect([String(written?.argsIn![0].value).startsWith("file:///"), written?.argsIn![1].value]).toEqual([true, "0"]);
+        expect([String(written?.argsIn![0].value).startsWith("file:///"), written?.argsIn![1].value]).toEqual([true, 0]);
       },
       RECORD_TEST_TIMEOUT_MS,
     );
@@ -1476,7 +1476,7 @@ describe("SwiftHookManager", () => {
         expect(String(item?.returnValue?.value)).toMatch(/s3cr3t/);
         expect(request?.argsIn?.map((arg) => [arg.name, arg.value])).toEqual([
           ["url", "https://mas.owasp.org/api?api_key=s3cr3t"],
-          ["cachePolicy", "1"],
+          ["cachePolicy", 1],
           ["timeoutInterval", 30],
         ]);
         expect(String(request?.returnValue?.value)).toMatch(/api_key=s3cr3t/);
@@ -1506,7 +1506,7 @@ describe("SwiftHookManager", () => {
           String(firstArg(e)).endsWith("/frooky-read.txt"),
         );
 
-        expect([event?.argsIn?.[1]?.value, event?.returnValue]).toEqual(["0", { type: "Foundation.Data", value: "frooky file" }]);
+        expect([event?.argsIn?.[1]?.value, event?.returnValue]).toEqual([0, { type: "Foundation.Data", value: "frooky file" }]);
       },
       RECORD_TEST_TIMEOUT_MS,
     );
@@ -1604,12 +1604,12 @@ describe("SwiftHookManager", () => {
         const event = await apiEvent(
           swiftHook("struct", "Foundation.Calendar", "date(byAdding:value:to:wrappingComponents:)"),
           "callCalendarAdd",
-          (e) => e.argsIn?.[1]?.value === "7" && e.argsIn?.[2]?.value === "2001-01-01T00:00:00.000Z",
+          (e) => e.argsIn?.[1]?.value === 7 && e.argsIn?.[2]?.value === "2001-01-01T00:00:00.000Z",
         );
 
         expect(event?.argsIn?.map((arg) => [arg.type, arg.name, arg.value])).toEqual([
           ["Foundation.Calendar.Component", "byAdding", "day"],
-          ["Swift.Int", "value", "7"],
+          ["Swift.Int", "value", 7],
           ["Foundation.Date", "to", "2001-01-01T00:00:00.000Z"],
           ["Swift.Bool", "wrappingComponents", false],
         ]);
@@ -1632,7 +1632,7 @@ describe("SwiftHookManager", () => {
           ["in", "month"],
           ["for", "2001-01-01T00:00:00.000Z"],
         ]);
-        expect(event?.returnValue).toEqual({ type: "Swift.Optional<Swift.Range<Swift.Int>>", value: { lowerBound: "1", upperBound: "32" } });
+        expect(event?.returnValue).toEqual({ type: "Swift.Optional<Swift.Range<Swift.Int>>", value: { lowerBound: 1, upperBound: 32 } });
       },
       RECORD_TEST_TIMEOUT_MS,
     );
@@ -1662,7 +1662,7 @@ describe("SwiftHookManager", () => {
         );
 
         expect([event?.argsIn, event?.returnValue]).toEqual([
-          [{ type: "__C.NSDataBase64EncodingOptions", name: "options", value: "33" }],
+          [{ type: "__C.NSDataBase64EncodingOptions", name: "options", value: 33 }],
           { type: "Swift.String", value: "ZnJvb2t5IGtleQ==" },
         ]);
       },

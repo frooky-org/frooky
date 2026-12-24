@@ -31,7 +31,7 @@ const socketDomain: DecoderFactory = (context) => {
 const fd: DecoderFactory = (context) => {
   const { number } = context.entry;
   const constants = systemConstants(context);
-  // 64-bit integers, e.g. a `uintptr_t`, are text.
+  // A `uintptr_t` can be text.
   return number && ((value) => decodeFd(Number(number(value)), constants));
 };
 

@@ -30,6 +30,14 @@ export function stableStringify(value: unknown): string {
   );
 }
 
+// A JSON number is exact up to 2^53, a larger integer is text. By way of its text, as in QuickJS, `Number()` reads a UInt64
+// as signed.
+export function exactInteger(value: Int64 | UInt64 | bigint | number | string): number | string {
+  const text = String(value);
+  const number = Number(text);
+  return Number.isSafeInteger(number) ? number : text;
+}
+
 export function formatHashCode(hashCode: number): string {
   return (hashCode >>> 0).toString(16);
 }

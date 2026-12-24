@@ -63,8 +63,8 @@ describe("decoding a SQLiteCursor", () => {
     expect(valueOf("android.database.Cursor", cursor).value).toMatchObject({
       position: 0,
       rows: [
-        { id: "1", name: "alice" },
-        { id: "2", name: null },
+        { id: 1, name: "alice" },
+        { id: 2, name: null },
       ],
     });
     cursor.close();
@@ -74,7 +74,7 @@ describe("decoding a SQLiteCursor", () => {
     const cursor = query("SELECT * FROM users");
     cursor.moveToNext();
 
-    expect(valueOf("android.database.Cursor", cursor).value.rows[0]).toEqual({ id: "1", name: "alice", score: 1.5, picture: "0x0001" });
+    expect(valueOf("android.database.Cursor", cursor).value.rows[0]).toEqual({ id: 1, name: "alice", score: 1.5, picture: "0x0001" });
     expect(cursor.getPosition()).toBe(0);
     expect(cursor.moveToNext()).toBe(true);
     expect(cursor.moveToNext()).toBe(false);
@@ -85,8 +85,8 @@ describe("decoding a SQLiteCursor", () => {
     const cursor = query("SELECT id, name FROM users");
     cursor.moveToFirst();
 
-    expect(valueOf("android.database.Cursor", cursor, { maxItems: 1, maxLength: 2 }).value.rows).toEqual([{ id: "1" }, "[truncated at 1]"]);
-    expect(valueOf("android.database.Cursor", cursor, { maxLength: 2 }).value.rows[0]).toEqual({ id: "1", name: "al..." });
+    expect(valueOf("android.database.Cursor", cursor, { maxItems: 1, maxLength: 2 }).value.rows).toEqual([{ id: 1 }, "[truncated at 1]"]);
+    expect(valueOf("android.database.Cursor", cursor, { maxLength: 2 }).value.rows[0]).toEqual({ id: 1, name: "al..." });
     cursor.close();
     expect(valueOf("android.database.Cursor", cursor).value.rows).toBe("[not read yet]");
   });

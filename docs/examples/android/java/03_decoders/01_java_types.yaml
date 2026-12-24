@@ -42,7 +42,7 @@ hookCollections:
 # Expected values (argsIn[0].value):
 #   receiveBoolean:               true
 #   receiveChar:                  "A"
-#   receiveLong:                  "9223372036854775807" (a string: JSON numbers can't hold every long)
+#   receiveLong:                  "9223372036854775807" (an integer beyond 2^53 as a string)
 #   receiveDouble:                3.141592653589793
 #   receiveStringArray:           ["a", "b", "c"]
 #   receiveCharArray:             "xyz"
@@ -56,5 +56,5 @@ hookCollections:
 #   receiveSet:                   {type: java.util.LinkedHashSet, value: [... "a", "b", "c"]}
 #   receiveMap:                   {type: java.util.Collections.SingletonMap, value: {key: {type: java.lang.String, value: "value"}}}
 #   receiveMapEntry:              {type: java.util.AbstractMap.SimpleImmutableEntry, value: {key: {type: java.lang.String, value: "token"}, value: {type: java.lang.String, value: "abc123"}}}
-#   receiveSession:               {createdAt: "0", token: "eyJhbGciOiJIUzI1NiJ9", user: {age: 42, isAdmin: true, name: "alice"}}
+#   receiveSession:               {createdAt: 0, token: "eyJhbGciOiJIUzI1NiJ9", user: {age: 42, isAdmin: true, name: "alice"}}
 # A value whose runtime class differs from its declared type is wrapped in {type: <runtime class>, value: ...}.

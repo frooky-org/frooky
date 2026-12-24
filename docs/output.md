@@ -141,7 +141,7 @@ A call that an exception leaves has an `exception` instead of a `returnValue`. T
 | Swift       | The thrown error, described as an `NSError`, or its address if it can't be bridged      |        ✅        | [Swift](./examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml)      |
 | Native      | None, see below                                                                         |        -         | -                                                                                     |
 
-- **On Android, a C++ exception that leaves a hooked native function ends the app** (`abort`), as it can't pass a hook of Frida's Interceptor. Only hook functions that don't throw, also not in a function that they call. On iOS the app goes on, but a function with `returns` or `out` parameters isn't recorded.
+- **A C++ exception passes hooked native functions** as it would without the hooks. If it leaves a function whose hook has `returns` or `out` parameters, the call isn't recorded. See [`04_exceptions.yaml`](./examples/android/native/02_parameters_and_return_values/04_exceptions.yaml).
 - **An event of an Objective-C hook can come some milliseconds later**, also its `timestamp`: frooky isn't told when an exception has left a method, so it looks where the thread is.
 - **A method that catches an exception itself can lack its `returnValue`** in the iOS Simulator and on a jailbroken iPhone, as Frida doesn't see it return.
 - **If nothing catches an Objective-C exception, it ends the app**, and the last events can be lost.
@@ -150,12 +150,15 @@ A call that an exception leaves has an `exception` instead of a `returnValue`. T
 
 JSON has no form for some values, so the original stays recognizable:
 
-| Value                                        | In the event                                                                                                                   |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `null` of Java, `NULL` of C and `nil`        | `null`                                                                                                                         |
-| A `float` or `double` that is no number      | Text, as the language writes it: `"NaN"` in Java, `"nan"` in C, Objective-C and Swift                                          |
-| An infinite `float` or `double`              | Text too: `"Infinity"` and `"-Infinity"` in Java, `"inf"` and `"-inf"` in C, Objective-C and Swift                             |
-| A 64-bit integer, e.g. `long` or `NSInteger` | Decimal text, e.g. `"9223372036854775807"`. As a JSON number, many tools would round it. An `NSNumber` only has it beyond 2^53 |
+| Value                                    | In the event                                                                                       |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `null` of Java, `NULL` of C and `nil`    | `null`                                                                                             |
+| A `float` or `double` that is no number  | Text, as the language writes it: `"NaN"` in Java, `"nan"` in C, Objective-C and Swift              |
+| An infinite `float` or `double`          | Text too: `"Infinity"` and `"-Infinity"` in Java, `"inf"` and `"-inf"` in C, Objective-C and Swift |
+| An integer up to 2^53, also a 64-bit one | A number, e.g. `42`                                                                                |
+| An integer beyond 2^53                   | Decimal text, e.g. `"9223372036854775807"`, as many tools would round the number                   |
+
+A field of a 64-bit type, e.g. a `long`, a `size_t` or a Swift `Int`, can so be a number in one event and text in another. In `jq`, `tonumber` reads both.
 
 ## Java Events
 

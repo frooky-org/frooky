@@ -110,7 +110,7 @@ describe("SwiftDecoderResolver", () => {
       decode("Character?", { some: { _str: "A" } }, {}, optionalMetadata("Swift.Character")),
       decode("Int?", { some: int64(-1) }, {}, optionalMetadata("Swift.Int")),
       decode("[String]", ["a", "b", "c"], { maxItems: 2 }, "Swift.Array<Swift.String>"),
-    ]).toEqual(["abc", "A", "-1", ["a", "b", "[truncated at 2]"]]);
+    ]).toEqual(["abc", "A", -1, ["a", "b", "[truncated at 2]"]]);
   });
 
   it("decodes a generic struct of the standard library, and an Optional of it", () => {
@@ -121,7 +121,7 @@ describe("SwiftDecoderResolver", () => {
       decode("Swift.Range<Swift.Int>", range),
       decode("Swift.Optional<Swift.Range<Swift.Int>>", { some: range }, {}, optionalRange),
       decode("Swift.Optional<Swift.Range<Swift.Int>>", null, {}, optionalRange),
-    ]).toEqual([{ lowerBound: "1", upperBound: "32" }, { lowerBound: "1", upperBound: "32" }, null]);
+    ]).toEqual([{ lowerBound: 1, upperBound: 32 }, { lowerBound: 1, upperBound: 32 }, null]);
   });
 
   describe("an Objective-C object", () => {
@@ -181,8 +181,8 @@ describe("SwiftDecoderResolver", () => {
       const sizes = ["Array", "Array<Int>", "[Int]"].map((name) =>
         decode("[Int]", [int64(1), int64(2)], { types: { [name]: { maxItems: 1 } } }, "Swift.Array<Swift.Int>"),
       );
-      expect(sizes).toEqual(Array(3).fill(["1", "[truncated at 1]"]));
-      expect(decode("[Int]", [int64(1)], { types: { "Array<String>": { maxItems: 0 } } }, "Swift.Array<Swift.Int>")).toEqual(["1"]);
+      expect(sizes).toEqual(Array(3).fill([1, "[truncated at 1]"]));
+      expect(decode("[Int]", [int64(1)], { types: { "Array<String>": { maxItems: 0 } } }, "Swift.Array<Swift.Int>")).toEqual([1]);
     });
 
     it("name the closest type, in any order", () => {
@@ -191,7 +191,7 @@ describe("SwiftDecoderResolver", () => {
         ["[Int]", { decoder: { constant: { ONE: 1 } } }],
       ];
       for (const types of [entries, [...entries].reverse()]) {
-        expect(decode("[Int]", [int64(1), int64(2)], { types: Object.fromEntries(types) }, "Swift.Array<Swift.Int>")).toEqual(["ONE", "2"]);
+        expect(decode("[Int]", [int64(1), int64(2)], { types: Object.fromEntries(types) }, "Swift.Array<Swift.Int>")).toEqual(["ONE", 2]);
       }
     });
 
@@ -206,9 +206,9 @@ describe("SwiftDecoderResolver", () => {
     it("apply to the instances of a class, whatever type is declared for them", () => {
       const types: InputTypes = { MastgBox: { decoder: { fields: ["value"] } } };
 
-      expect(decodeAppValue("box", { types }).value).toEqual({ value: "7" });
+      expect(decodeAppValue("box", { types }).value).toEqual({ value: 7 });
       for (const declared of ["MASTestApp.MastgNamed", "A"]) {
-        expect(decodeAppValue("box", { types }, declared).value).toEqual({ type: "MASTestApp.MastgBox", value: { value: "7" } });
+        expect(decodeAppValue("box", { types }, declared).value).toEqual({ type: "MASTestApp.MastgBox", value: { value: 7 } });
       }
     });
   });
@@ -334,9 +334,9 @@ describe("SwiftDecoderResolver", () => {
       expect(decode("MASTestApp.MastgLabeled", labeled, { decoder: { fields: [["name", "title", { decoder: "hex" }]] } })).toEqual({
         title: "0x6869",
       });
-      expect(decodeAppValue("box", { decoder: "fields" }).value).toEqual({ value: "7" });
+      expect(decodeAppValue("box", { decoder: "fields" }).value).toEqual({ value: 7 });
       expect(decode("MASTestApp.MastgLabeled", labeled, { decoder: { fields: ["size"] } })).toEqual({
-        mixed: { ratio: 0.5, count: "8" },
+        mixed: { ratio: 0.5, count: 8 },
         name: "hi",
       });
       expect(warnings()).toEqual(["Decoder 'fields' doesn't fit MASTestApp.MastgLabeled: Error: it has no field 'size', only mixed, name"]);
@@ -359,7 +359,7 @@ describe("SwiftDecoderResolver", () => {
         decode("Swift.Int32", 3, settings),
         decode("Swift.Int", int64(9), settings),
         decode("Swift.Int?", null, settings, optionalMetadata("Swift.Int")),
-      ]).toEqual(["DECRYPT", "MINUS_ONE", "DECRYPT", "DECRYPT", "ENCRYPT", 3, "9", null]);
+      ]).toEqual(["DECRYPT", "MINUS_ONE", "DECRYPT", "DECRYPT", "ENCRYPT", 3, 9, null]);
     });
 
     it("names the set bits of an integer, and the bits without a name in hex", () => {
@@ -397,12 +397,12 @@ describe("SwiftDecoderResolver", () => {
         decode(`${OUTPUT_FORMATTING}?`, null, bitmask, optional),
         decode(OUTPUT_FORMATTING, { rawValue: uint64(3) }, { types: { "JSONEncoder.OutputFormatting": bitmask } }),
       ]).toEqual([
-        { rawValue: "3" },
+        { rawValue: 3 },
         ["prettyPrinted", "sortedKeys"],
         ["sortedKeys", "0x8"],
         [],
         "sortedKeys",
-        "3",
+        3,
         ["sortedKeys"],
         null,
         ["prettyPrinted", "sortedKeys"],
@@ -410,7 +410,7 @@ describe("SwiftDecoderResolver", () => {
     });
 
     it("don't fit without constants", () => {
-      expect(decode("Swift.Int", int64(1), { decoder: "constant" })).toBe("1");
+      expect(decode("Swift.Int", int64(1), { decoder: "constant" })).toBe(1);
       expect(warnings()[0]).toContain("Decoder 'constant' doesn't fit Swift.Int: Error: it needs its constants");
     });
   });
@@ -445,12 +445,12 @@ describe("swiftFieldsOf()", () => {
   }
 
   it("shows the fields of a Swift class", () => {
-    expect(decodeInObjc(newSession().handle)).toEqual({ type: SESSION, value: { logins: "0" } });
-    expect(decodeInObjc(newBox())).toEqual({ type: BOX, value: { value: "7" } });
+    expect(decodeInObjc(newSession().handle)).toEqual({ type: SESSION, value: { logins: 0 } });
+    expect(decodeInObjc(newBox())).toEqual({ type: BOX, value: { value: 7 } });
   });
 
   it("shows the fields of a Swift object in a collection", () => {
-    const session = { type: SESSION, value: { logins: "0" } };
+    const session = { type: SESSION, value: { logins: 0 } };
     expect(decodeInObjc(ObjC.classes.NSArray.arrayWithObject_(newSession()).handle)).toEqual({ type: "NSArray", value: [session] });
   });
 
@@ -462,7 +462,7 @@ describe("swiftFieldsOf()", () => {
   });
 
   it("shows only the named fields", () => {
-    expect(decodeInObjc(newBox(), { decoder: { fields: ["value"] } })).toEqual({ value: "7" });
+    expect(decodeInObjc(newBox(), { decoder: { fields: ["value"] } })).toEqual({ value: 7 });
   });
 
   it("shows an object in a field as anywhere else in the hook", () => {
@@ -499,11 +499,9 @@ describe("swiftFieldsOf()", () => {
 
     it("shows a Swift object as in an Objective-C hook, also one that Objective-C code passes on", () => {
       const session = newSession();
-      expect(decodeInSwift(SESSION, session.handle)).toEqual({ logins: "0" });
-      expect(decodeInSwift("__C.NSObject", session.handle)).toEqual({ type: SESSION, value: { logins: "0" } });
-      expect(decodeInSwift("__C.NSArray", ObjC.classes.NSArray.arrayWithObject_(session).handle)).toEqual([
-        { type: SESSION, value: { logins: "0" } },
-      ]);
+      expect(decodeInSwift(SESSION, session.handle)).toEqual({ logins: 0 });
+      expect(decodeInSwift("__C.NSObject", session.handle)).toEqual({ type: SESSION, value: { logins: 0 } });
+      expect(decodeInSwift("__C.NSArray", ObjC.classes.NSArray.arrayWithObject_(session).handle)).toEqual([{ type: SESSION, value: { logins: 0 } }]);
     });
 
     it("shows the text of a class that describes itself, also in a field", () => {
@@ -526,17 +524,17 @@ describe("swiftFieldsOf()", () => {
 
       expect(decodeInSwift("__C.NSURL", url.handle, { decoder: { call: ["host", "scheme"] } })).toEqual({ host: "example.org", scheme: "https" });
       expect(decodeInSwift(SESSION, newSession().handle, { decoder: { fields: ["logins"], call: "isProxy" } })).toEqual({
-        logins: "0",
+        logins: 0,
         isProxy: false,
       });
-      expect(decodeInSwift(BOX, newBox(), { decoder: { call: "echo" } })).toEqual({ value: "7" });
+      expect(decodeInSwift(BOX, newBox(), { decoder: { call: "echo" } })).toEqual({ value: 7 });
     });
 
     it("checks an object that a field doesn't keep alive", () => {
       const type = `Swift.Unmanaged<${BOX}>`;
       const unmanaged = (object: NativePointer) => decodeInSwift(type, valueAt(metadataOf(Swift.type(type)!), Memory.alloc(8).writePointer(object)));
       const freed = Memory.alloc(64);
-      expect(unmanaged(newBox())).toEqual({ _value: { value: "7" } });
+      expect(unmanaged(newBox())).toEqual({ _value: { value: 7 } });
       expect(unmanaged(freed)).toEqual({ _value: freed.toString() });
     });
   });

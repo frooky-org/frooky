@@ -744,10 +744,10 @@ describe("ObjcHookManager", () => {
       const token = await eventsOf(appHook("+makeToken:"), () => ObjC.classes.MastgObjcTest.makeToken_(8));
 
       expect([valuesOf(int), valuesOf(bool), valuesOf(double), valuesOf(token)]).toEqual([
-        [["2147483647"], "2147483647"],
+        [[2147483647], 2147483647],
         [[true], true],
         [[3.25], 3.25],
-        [["8"], { type: "NSString", value: "tttttttt" }],
+        [[8], { type: "NSString", value: "tttttttt" }],
       ]);
       expect([int[0].argsIn![0].type, double[0].argsIn![0].type, token[0].methodType]).toEqual(["long long", "double", "class"]);
     });
@@ -976,7 +976,7 @@ describe("ObjcHookManager", () => {
         call: () => nsString("password=hunter2").stringByReplacingCharactersInRange_withString_([9, 7], nsString("*******")).toString(),
         result: "password=*******",
         args: [
-          { location: "9", length: "7" },
+          { location: 9, length: 7 },
           { type: "NSString", value: "*******" },
         ],
       },

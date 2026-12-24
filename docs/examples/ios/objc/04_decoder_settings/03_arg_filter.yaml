@@ -24,4 +24,4 @@ hookCollections:
 
 # Expected events:
 #   -trackEvent: only name "button_click"
-#   -receiveInt: value "2147483647"
+#   -receiveInt: value 2147483647

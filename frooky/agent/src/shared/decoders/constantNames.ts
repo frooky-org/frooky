@@ -67,18 +67,19 @@ function compileConstantSet(set: ConstantSet): CompiledConstantSet {
   return compiled;
 }
 
-export function decodeConstant<T extends number | string | boolean>(value: T, constants: Record<string, number>): T | string {
+// `bitsOf` gives the bits of the value in the size of its type.
+export function decodeConstant<T extends number | string | boolean>(value: T, constants: Record<string, number>, bitsOf?: () => UInt64): T | string {
   let names = nameCache.get(constants);
   if (!names) {
     names = nameByValue(constants);
     nameCache.set(constants, names);
   }
   const number = typeof value === "boolean" ? Number(value) : value;
-  return names.get(String(number)) ?? (typeof number === "number" ? names.get(String(sameBits(number))) : undefined) ?? value;
+  return names.get(String(number)) ?? (typeof number === "number" ? names.get(sameBits(number, bitsOf)) : undefined) ?? value;
 }
 
 // The same 32 bits read unsigned instead of signed or the other way round: 0x80000000 and -2147483648 are one constant.
-const sameBits = (n: number): number => (n < 0 ? n + TWO_POW_32 : n - TWO_POW_32);
+const sameBits = (n: number, bitsOf?: () => UInt64): string => String(n < 0 ? (bitsOf?.() ?? n + TWO_POW_32) : n - TWO_POW_32);
 
 // Matches flags with more bits first so composite flags (e.g. O_SYNC) consume their subset flags.
 export function decodeBitmask(bits: UInt64, set: ConstantSet): string[] {

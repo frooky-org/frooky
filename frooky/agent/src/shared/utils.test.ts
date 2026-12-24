@@ -1,4 +1,4 @@
-import { addEntry, addressHashCode, FilterMismatchError, formatHashCode, sleepMilliseconds, truncateString } from "./utils";
+import { exactInteger, addEntry, addressHashCode, FilterMismatchError, formatHashCode, sleepMilliseconds, truncateString } from "./utils";
 
 describe("addEntry()", () => {
   it("adds `__proto__` as an entry, not as the prototype", () => {
@@ -33,6 +33,17 @@ describe("FilterMismatchError", () => {
     expect(() => {
       throw new FilterMismatchError("boom");
     }).toThrow(new FilterMismatchError("boom"));
+  });
+});
+
+describe("exactInteger()", () => {
+  it("is a number as long as JSON has it exactly, and text beyond", () => {
+    const max = 2 ** 53 - 1;
+    expect([int64(-7), uint64(7), 7n, 7, "7"].map(exactInteger)).toEqual([-7, 7, 7, 7, 7]);
+    expect([int64(String(max)), int64(String(-max)), uint64(String(max))].map(exactInteger)).toEqual([max, -max, max]);
+    const beyond = ["9007199254740992", "9007199254740993", "-9007199254740993", "9223372036854775807"];
+    expect(beyond.map((text) => exactInteger(int64(text)))).toEqual(beyond);
+    expect([uint64("18446744073709551615"), 2n ** 100n].map(exactInteger)).toEqual(["18446744073709551615", String(2n ** 100n)]);
   });
 });
 

@@ -213,7 +213,7 @@ describe("native hooks of iOS", () => {
 
       expect(event.argsIn![0].value).toBeNull();
       // The function returns its argument.
-      expect(event.returnValue).toEqual({ type: "long", originalValue: "0", value: "99" });
+      expect(event.returnValue).toEqual({ type: "long", originalValue: 0, value: 99 });
       expect(result).toBe("99");
     });
 

@@ -43,4 +43,4 @@ hookCollections:
 #   trackEvent:    only name "button_click"
 #   receiveString: welcome "Welcome the first OWASP MASCon 📱❤️"
 #   receiveInt:    two events, value 2147483647 and outside 2147483647
-#   receiveLong:   one event, max "9223372036854775807" (a string: JSON numbers can't hold every long)
+#   receiveLong:   one event, max "9223372036854775807" (an integer beyond 2^53 as a string)

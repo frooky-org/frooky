@@ -1,12 +1,12 @@
 import { stringOfCharCodes } from "../../bytes";
+import { exactInteger } from "../../utils";
 import type { FridaFundamentalType } from "./nativeFridaType";
 import { FUNDAMENTAL_TYPE_SIZES, plainCharType } from "./nativeFridaType";
 
 type ReadBytes = [bytes: Uint8Array, hasMore: boolean];
 
-// A JSON number can't hold 64 bits.
-const signed64 = (address: NativePointer) => address.readS64().toString();
-const unsigned64 = (address: NativePointer) => address.readU64().toString();
+const signed64 = (address: NativePointer) => exactInteger(address.readS64());
+const unsigned64 = (address: NativePointer) => exactInteger(address.readU64());
 const signed8 = (address: NativePointer) => address.readS8();
 const unsigned8 = (address: NativePointer) => address.readU8();
 const signed32 = (address: NativePointer) => address.readS32();
