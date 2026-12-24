@@ -31,7 +31,7 @@ Each folder shows one topic, and each file one feature, with the events it produ
 
 ## Running an Example
 
-The examples and the target apps are in this repository, so clone it first, see [Installation](../../README.md#installation). Start frooky, and press "Start" in the target app once the status bar shows `# Hooks`, see [While frooky Runs](../cli.md#while-frooky-runs).
+The examples and the target apps are in this repository, so clone and build it first, see [Setup](../develop.md#setup). Start frooky, and press "Start" in the target app once the status bar shows `# Hooks`, see [While frooky Runs](../cli.md#while-frooky-runs).
 
 **Android**, with a device or emulator that runs `frida-server`:
 
@@ -53,4 +53,4 @@ For an iPhone or Frida Gadget, see [frooky on iOS](../ios.md).
 
 ## How the Examples Are Tested
 
-The host unit tests check that every example is a valid hook file. The integration tests for [Android](../../tests/host/integration/android/test_examples.py) and [iOS](../../tests/host/integration/ios/test_examples.py) check that their hooks are found in the target apps. What the hooks record is tested by the agent tests.
+The host unit tests check that every example is a valid hook file. The integration tests for [Android](../../tests/host/integration/android/test_examples.py) and [iOS](../../tests/host/integration/ios/test_examples.py) check that their hooks are found in the target apps. The agent tests check what the hooks record.

@@ -1,6 +1,6 @@
 # Value Passing Native
 
-The app implements a native c library which passes various native values to functions which in turn return the same value again.
+The app passes values of many types to C functions through JNI, which return them unchanged.
 
 For the examples in `docs/examples/android/native/`, the libraries also have:
 
@@ -19,8 +19,11 @@ For the examples in `docs/examples/android/native/`, the libraries also have:
 - `queryDatabase()` in `MastgTest.kt`: a query of an in-memory database with a text argument (`"Hello SQLite"`), which Android passes to `sqlite3_bind_text16` of `libsqlite.so`
 - `Java_..._callPlatformApisJNI` in `libplatformApis.so`: calls functions of the C library as other apps do. It writes, reads, renames and deletes a file of the app, sends two datagrams to `127.0.0.1`, resolves `localhost` and starts a program that doesn't exist
 - `encrypt()`, `sendOverTls()` and `useOpenGl()` in `MastgTest.kt`: AES and random bytes in `libcrypto.so`, a TLS connection in memory with a self-signed certificate (`GET /?token=abc123`) in `libssl.so`, and the renderer and clear color in `libGLESv2.so`
-- `startup_step` in `libstartupFactory.so`, `libstartupApplication.so` and `libstartupProvider.so`, built from `cpp/startupStage.c`. Each library calls it and libc's `getenv` from its constructor and from its `JNI_OnLoad`. The app loads them at three stages of its startup (`MastgTest.kt`, `AndroidManifest.xml`): from its component factory `StartupComponentFactory`, which Android creates before `targetReady`, from the static initializer of its `Application` class `StartupApplication`, and from `StartupProvider.onCreate()`. Only a hook with `installEarly: true` records the calls of the factory's library
+- `startup_step` in `libstartupFactory.so`, `libstartupApplication.so` and `libstartupProvider.so`, built from `cpp/startupStage.c`. Each library calls it and libc's `getenv` from its constructor and from its `JNI_OnLoad`. The app loads them at three stages of its startup (`MastgTest.kt`, `AndroidManifest.xml`), and only a hook with `installEarly: true` records the calls of the first one:
+  1. its component factory `StartupComponentFactory`, which Android creates before `targetReady`
+  2. the static initializer of its `Application` class `StartupApplication`
+  3. `StartupProvider.onCreate()`
 
 For the benchmarks in `frooky/agent/benchmarks/`, `receive_request` in `libbenchmark.so` and `Benchmark.receive()` take a number, an object and a buffer, and work for 1 µs. `call_receive_request` and `Benchmark.callReceive()` call them in a loop. Nothing in the app calls them.
 
-For the integration tests, `mastgTest()` logs `mastgTest started` when it starts and `mastgTest finished` once it has made all its calls, with the logcat tag `frooky-target`. The tests wait for these lines to know that the tap on "Start" arrived and that every hooked call has happened.
+The integration tests wait for the lines that `mastgTest()` logs, see [The Log of an App](../../README.md#the-log-of-an-app).

@@ -20,7 +20,7 @@ Development scripts, run from the repository root with `uv run scripts/<name>.py
 
 ## Rules
 
-- **Only the standard library** in `format_and_lint.py`, `sdk_tables_lib/_specifications.py` (which it imports), `target_apps.py` and `device_lib/_ios_host_discovery.py`: CI and the Mac host run them without `.venv`.
+- **Only the standard library** in `format_and_lint.py`, `sdk_tables_lib/_specifications.py` (which it imports), `target_apps.py`, `compile_agent.py` and `device_lib/_ios_host_discovery.py`: CI and the Mac host run them without `.venv`.
 - **Imports name the folder:** `from device_lib._device import Device`. A command runs with `scripts/` as its import path, so a module can't be run as a file, except `_ios_host_discovery.py`, which imports no other module.
 - **Tests** are in `tests/host/unit/scripts/test_<name>.py`. `uv run pytest tests/host/unit/scripts` runs them, and ruff and pyright of `uv run scripts/format_and_lint.py` cover this folder.
 - **A new script** gets a first docstring line that says what it does, a row in the table of `docs/develop.md`, and a line under "Commands" in the root `AGENTS.md` if it is used often.

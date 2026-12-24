@@ -9,6 +9,7 @@ frooky writes every recorded call as an event to `output.ndjson` (`output.json` 
   - [`hookFiles`](#hookfiles)
   - [`hashCode`](#hashcode)
   - [Exceptions](#exceptions)
+  - [Calls Without an Event](#calls-without-an-event)
   - [Numbers and Null](#numbers-and-null)
 - [Java Events](#java-events)
   - [Java Types in Events](#java-types-in-events)
@@ -105,9 +106,7 @@ Empty fields are left out: `argsIn` and `argsOut` without arguments, the `return
 
 `hookFiles` names each hook file by the `id` of its [`metadata`](./hook-files.md#metadata), or by its path as given on the command line if it has none. [`session-start`](#session-start) has the `metadata` of each of them.
 
-- **One event per call and content:** if hooks of several hook files record a call in exactly the same way, frooky writes one event and lists these files.
-- **A hook that shows the call differently has its own event,** e.g. with another parameter name, decoder or stack trace setting.
-- **A hook file whose filter drops the call isn't listed.**
+An event has several hook files if their hooks record the call in exactly the same way. A hook that shows the call differently, e.g. with another parameter name or decoder, has its own event, and a hook file whose filter drops the call isn't listed. See [Multiple Hooks on the Same Method or Function](./hook-files.md#multiple-hooks-on-the-same-method-or-function).
 
 Example: [`11_metadata`](./examples/android/java/11_metadata/), three hook files on `Cipher.getInstance`.
 
@@ -128,7 +127,7 @@ An argument or return value decoded with [`decoder: hashCode`](./decoders.md#has
 
 ### Exceptions
 
-A call that an exception leaves has an `exception` instead of a `returnValue`. The app gets the exception as without the hook. A method that catches one itself returns as usual, so its event has no `exception`. `argsOut` has the `out` parameters as they were when the exception was thrown.
+If a method or function throws, its event has an `exception` instead of a `returnValue`. The app gets the exception as without the hook. A method that catches one itself returns as usual, so its event has no `exception`. `argsOut` has the `out` parameters as they were when the exception was thrown.
 
 ```json
 { "objcClass": "MastgObjcErrors", "method": "requireToken:", "exception": "MastgTokenError: no token" }
@@ -147,9 +146,22 @@ A call that an exception leaves has an `exception` instead of a `returnValue`. T
 - **On an iPhone without a jailbreak**, only Objective-C hooks record exceptions. One that leaves a function with a native or Swift hook [ends the app](./ios.md#what-crashes-the-app).
 - **If nothing catches the exception, it ends the app**, and the last events of native and Objective-C hooks can be lost.
 
+- **Not tested on Android:** C++ exceptions in a library that uses the older C++ runtime of GCC (`libgcc`).
+
+### Calls Without an Event
+
+A call that a filter drops has no event. These calls have none either:
+
+- **The app calls hooks faster than frooky can send the events.** Up to 10,000 events wait in the app's memory. frooky first slows down the threads that record, and then drops new events, with an error in the log: `Dropped 25 events because the event queue reached its limit of 10000`. [Tips for Optimal Performance](./performance.md#tips-for-optimal-performance) says how to record fewer calls.
+- **frooky can't read the call,** e.g. because of an unexpected error in a decoder. The log has the error, and the app's call goes on.
+- **frooky makes the call itself,** e.g. a `toString()` to show an object.
+- **The call never returns,** e.g. `exit()`, unless it is recorded on entry, like a native call without `returns` and `out` parameters.
+- **The app ends** before its last events are sent. `-v` [saves them](./startup-and-stability.md#why-the-session-ended) if the app ends itself.
+- **On an iPhone without a jailbreak,** iOS hides some calls, see [Missing Events](./ios.md#missing-events).
+
 ### Numbers and Null
 
-JSON has no form for some values, so the original stays recognizable:
+JSON can't hold some values, so frooky writes them like this:
 
 | Value                                    | In the event                                                                                       |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -159,7 +171,7 @@ JSON has no form for some values, so the original stays recognizable:
 | An integer up to 2^53, also a 64-bit one | A number, e.g. `42`                                                                                |
 | An integer beyond 2^53                   | Decimal text, e.g. `"9223372036854775807"`, as many tools would round the number                   |
 
-A field of a 64-bit type, e.g. a `long`, a `size_t` or a Swift `Int`, can so be a number in one event and text in another. In `jq`, `tonumber` reads both.
+A field of a 64-bit type, e.g. a `long`, a `size_t` or a Swift `Int`, can therefore be a number in one event and text in another. In `jq`, `tonumber` reads both.
 
 ## Java Events
 
@@ -302,7 +314,7 @@ Arguments without a name in `params` are named by their label, and generic param
 
 ## Session Records
 
-These records make the output readable without the hook files and the terminal, e.g. for a tool that checks the events against rules. frooky passes the `metadata` of a hook file on and doesn't act on it. Shortened records of one run of the three hook files in [`11_metadata`](./examples/android/java/11_metadata/):
+These records make the output readable without the hook files and the terminal, e.g. for a tool that checks the events against rules. The examples are shortened records of one run of the hook files in [`11_metadata`](./examples/android/java/11_metadata/).
 
 ### `session-start`
 
@@ -482,7 +494,7 @@ Tools that read one event per line, e.g. `tail -f` or a log collector, need the 
 With `-e`/`--print-events`, frooky also prints each event as a box, but not the other records. Press `e` while frooky runs to show or hide them.
 
 ```text
-┌─ java (instance) ─────────────────────────────────────────────
+┌─ java (instance) ─────────────────────────────────────────────┐
 │ time:         2026-12-04 07:15:55.688
 │ class:        org.owasp.mastestapp.MastgTest
 │ method:       receiveOverloaded(java.lang.String, int)
@@ -497,7 +509,7 @@ With `-e`/`--print-events`, frooky also prints each event as a box, but not the 
 │ returns:
 │     java.lang.String
 │       'frooky42'
-└───────────────────────────────────────────────────────────────
+└───────────────────────────────────────────────────────────────┘
 ```
 
 - `time` is in the time zone of the computer that runs frooky, while the output file has UTC.

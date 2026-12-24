@@ -5,7 +5,7 @@ description: Use after changing or rebuilding a native target app (e.g. editing 
 
 # Updating native offsets in the examples
 
-Hooks declared with `offset:` only fit one build of a library. Any change to a target app's C code moves its functions, and the examples then hook into data sections, which frooky rejects. No test catches this: `test_examples.py` doesn't run these files.
+Hooks declared with `offset:` only fit one build of a library. Any change to a target app's C code moves its functions, and the examples then hook into data sections, which frooky rejects. The tests only notice a part of this: the Android `test_examples.py` checks `02_hook_by_offset.yaml` on x86_64, and only that the offsets point into code. It doesn't check `01_crash.yaml`, and the iOS test doesn't check `04_offsets.yaml`.
 
 The Android offsets are for the **x86_64** build, the ABI of the CI emulator. The iOS offsets are for the **arm64** slice of the iOS Simulator build, as the macOS runners of CI run it; see [iOS](#ios).
 
@@ -32,7 +32,7 @@ Each offset hook names its function in a comment next to it. Keep that so the ne
    readelf -p .rodata $LIB            # pick an offset at the start of a string
    ```
 
-3. Update every offset and any comment that repeats it (`# Expected`, "0x... lies in .rodata"). Keep the format of each value. A quoted hex string such as `"0x00000000000013C0"` stays a 16-digit uppercase string, because it shows the string form.
+3. Update every offset and any comment that repeats it (`# Expected`, "0x... lies in .rodata"). Keep the format of each value. A quoted hex string such as `"0x00000000000012D0"` stays a 16-digit uppercase string, because it shows the string form.
 4. If a device is available, check that the installed app matches the build by reading the offsets from the running process, e.g. with `Process.getModuleByName(m).getExportByName(s).sub(m.base)`. Then run the examples with `frooky`, all in one run except `09_custom_scripts/01_crash.yaml`, which crashes the app, and confirm the hooks resolve: the status line shows no `not found` beyond the deliberately rejected ones.
 
 ## iOS
@@ -53,5 +53,5 @@ Each offset hook names its function in a comment next to it. Keep that so the ne
 
    Without a Mac, e.g. from the devcontainer, read it from the running app with Frida: start the release app (`uv run scripts/devices.py restart -d ios-simulator --bundle-id value_passing_release.frooky.target.app`) and search `__text` of `MASTestApp` with `Instruction.parse()` for the code of `code % 97 == 1`. It starts with `mov x8, #0xa8e9`, has `mov w9, #0x61` (97) and ends with `cset w0, eq` and `ret`. The offset is its address minus `module.base`. On an iPhone it is another one.
 
-3. Write the offset as a YAML number, e.g. `offset: 0x4a2c`, remove the `TODO` comment above it, and keep the function named in the comment.
-4. Run the example against the app in the Simulator: `frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml`, press "Start", and check the event: `code` `"9701"` and `returnValue` `true`.
+3. Write the offset as a YAML number, e.g. `offset: 0x4a2c`, and keep the function named in the comment.
+4. Run the example against the app in the Simulator: `frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml`, press "Start", and check the event: `code` `9701` and `returnValue` `true`.

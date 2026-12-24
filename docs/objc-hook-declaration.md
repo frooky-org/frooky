@@ -2,7 +2,7 @@
 
 An Objective-C hook collection hooks methods of one Objective-C class, or of every class matching a pattern.
 
-How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-server`) is covered in [frooky on iOS](./ios.md); how it finds the classes and methods, swizzles or intercepts them and decodes their values is in [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md).
+[frooky on iOS](./ios.md) describes how to reach an app, and [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md) how these hooks work.
 
 <!-- TOC -->
 
@@ -32,7 +32,7 @@ hooks:
   - method: <method>                # long form
     params:                         # Optional. One per argument, without self and _cmd
       - <parameter declaration>
-    returns: { <settings> } # Optional
+    returns: { <settings> }         # Optional
     settings:                       # Optional. Override the collection's settings for this hook
       <settings>
 ```
@@ -73,7 +73,8 @@ hooks:
   - "-dataTask*"
 ```
 
-- A class pattern matches every loaded class of a module (the app, a framework or a dynamic library) whose name matches, and keeps matching classes that load later (see [Classes That Load Later](#classes-that-load-later)). Classes registered at run time (`objc_allocateClassPair`) belong to no module: only their exact name finds them. Enumerating all classes takes a moment in a large app.
+- A class pattern matches every loaded class of a module (the app, a framework or a dynamic library) whose name matches, and later also those that [load later](#classes-that-load-later). Enumerating all classes takes a moment in a large app.
+- Classes registered at run time (`objc_allocateClassPair`) belong to no module: only their exact name finds them.
 - A selector pattern only matches the methods each class implements itself, not [inherited ones](#inherited-methods).
 
 ## Inherited Methods
@@ -113,7 +114,7 @@ hooks:
 
 ## Parameters and Return Values
 
-Without `params`, every argument is decoded by its type from the method's type encoding, e.g. `NSString *`, `BOOL` or `NSError **`. Declare `params` to name the arguments, set their decoders or filter calls by their values. There must be one per argument of the method, without the implicit `self` and `_cmd`; otherwise frooky skips the method with a warning.
+Without `params`, every argument is decoded by its type from the method's type encoding, e.g. `id`, `BOOL` or `id *`. Declare `params` to name the arguments, set their decoders or filter calls by their values. There must be one per argument of the method, without the implicit `self` and `_cmd`; otherwise frooky skips the method with a warning.
 
 ```yaml
 objcClass: NSString
@@ -127,7 +128,7 @@ hooks:
 ```
 
 - The declared type is the one the value is decoded as. Use the method's types.
-- Where an argument is passed, in a floating-point or a general-purpose register, always comes from the method's type encoding, and so does how frooky calls a swizzled method. If a declared type would be passed in the other kind of register, e.g. `int` for a `double`, frooky warns and decodes the bits of the real register as the declared type, which gives a wrong value but doesn't change the app's call.
+- Which register an argument is in always comes from the method's type encoding, and so does how frooky calls a swizzled method. If you declare a type that belongs in the other kind of register, e.g. `int` for a `double`, frooky warns and decodes the bits of the real register as the declared type. The value is then wrong, but the app's call doesn't change.
 - C types (`int`, `BOOL`, `NSInteger`, `CGFloat`, `char *`, ...) are decoded like native values, so `slice` and the native decoders work as in [Native Hook Declaration](./native-hook-declaration.md).
 - Objects are decoded by their runtime class, see [Decoders for Objective-C Hooks](./decoders-objc.md).
 - `returns` only takes how the return value is decoded, e.g. `{ decoder: string }`. A method returning `void` has no `returnValue`.
@@ -145,14 +146,16 @@ See [`03_objc_methods.yaml`](./examples/ios/swift/08_stripped_apps/03_objc_metho
 
 ## Classes That Load Later
 
-iOS has no point like [`targetReady`](./startup-and-stability.md#targetready) on Android at which frooky looks up classes again. A class that isn't loaded when the hook file is loaded makes its hooks `waiting`; frooky looks it up again whenever the app loads a module (a framework or dynamic library) and hooks it then. A class registered at run time without a module load is not found until the next one. See [Timing](./under-the-hood/objc.md#timing) in Under the Hood.
+If a class isn't loaded when the hook file is loaded, its hooks are `waiting`. frooky looks the class up again whenever the app loads a module (a framework or dynamic library), and hooks it then. iOS has no point like [`targetReady`](./startup-and-stability.md#targetready) on Android for this.
+
+A class that is registered at run time, without a module load, is only found at the next module load. See [Timing](./under-the-hood/objc.md#timing) in Under the Hood.
 
 ## Limitations
 
 - A hook doesn't cover the subclasses that implement the method again, e.g. those of class clusters, see [Subclasses and Class Clusters](#subclasses-and-class-clusters).
-- frooky hooks a method's implementation (IMP), its code. Methods that share one implementation, e.g. because the linker of a release build folds methods of the same machine code into one, are all recorded by its hook, as calls of the hooked method. frooky warns about the methods of the same class that share a hooked implementation.
+- frooky hooks the code of a method, its implementation (IMP). The linker of a release build can fold methods with the same machine code into one. The hook then records the calls of all of them, as calls of the hooked method. frooky warns about the methods of the same class that share a hooked implementation.
 - A union, a bit field, a vector or a C++ class passed or returned by value isn't decoded, nor are the arguments after it, e.g. `[id not decoded]`. Structs such as `CGRect` are, see [Structs](./decoders-objc.md#structs).
 - Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded.
 - `javaStackTrace` and `installEarly` are only for Android; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.
 - `callerFilter` matches the direct caller's module.
-- On an iPhone without a jailbreak, Apple's methods that take or return a union, a bit field, a vector or a C++ class by value, or get a small struct on the stack, can't be hooked, and `callerFilter` is slower; see [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).
+- **On an iPhone without a jailbreak,** `callerFilter` is slower, and some of Apple's methods can't be hooked: those that take or return a union, a bit field, a vector or a C++ class by value, or get a small struct on the stack. See [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).

@@ -28,13 +28,15 @@ A [user script](./cli.md#custom-scripts) runs inside the app with all of Frida's
 
 ## The App Is Not Trusted
 
-The analyzed app shares its process with the frooky agent, so it can detect frooky, change what the agent records or sends, and run code that frooky doesn't record: methods and functions that frooky's decoders call, e.g. a method that a hook file names with [`call`](./decoders.md#call-call-methods-of-an-object) or a `-description` on iOS, run without their hooks. frooky can show you what an app does, not prove what it doesn't do.
+The analyzed app shares its process with the frooky agent. It can detect frooky, and change what the agent records or sends. It can also run code that frooky doesn't record: what frooky's decoders call runs without its hooks, e.g. a method that a hook file names with [`call`](./decoders.md#call-call-methods-of-an-object), or a `-description` on iOS.
+
+frooky can show you what an app does, not prove what it doesn't do.
 
 The agent limits what values of the app can make it do:
 
 - A decoded value expands at most 20,000 elements in all (see [limits](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)), so a collection that contains itself can't hang or crash the app.
 - Keys of maps and dictionaries are kept as they are, also `__proto__`. Keys whose text is equal get a number, e.g. `null #2`, instead of replacing each other.
-- Names are matched against wildcard patterns in time proportional to the pattern's length times the name's.
+- Names are matched against wildcard patterns in time proportional to the length of the pattern times the length of the name, so that no name of the app can make this take very long.
 
 The regular expressions you write in the `matches` of a `callerFilter`, an `argFilter` or a `returnFilter` run on the app's data. Avoid nested quantifiers such as `(a+)+`: a value of the app can make them backtrack for a very long time.
 

@@ -16,7 +16,7 @@ How frooky shows the parameters and return values of [Objective-C methods](./obj
 
 ## What frooky Shows
 
-The type of a value is the one declared in `params`, else the one from the method's type encoding, e.g. `NSString *`, `id`, `BOOL` or `NSError **`:
+The type of a value is the one declared in `params`, else the one from the method's type encoding. The encoding usually only says that a value is an object, so without `params` the event has `id` and not `NSString *`, and `id *` and not `NSError **`:
 
 | Value                                                                                          | Shown as                                                                                                                |
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -43,7 +43,7 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 | `NSNumber`                                       | A number, or `true`/`false` for a boolean; an integer beyond 2^53 as a decimal string                                                  |
 | `NSDecimalNumber`                                | Its decimal string, with every digit, e.g. `"3.141592653589793238462643383"`                                                           |
 | `NSArray`, `NSOrderedSet`, `NSSet`               | A list of its elements, up to `maxItems` and `maxDepth` deep                                                                           |
-| `NSDictionary`                                   | An object of its values, with the text of each key. The keys are names, which nothing in the hook file changes                         |
+| `NSDictionary`                                   | An object of its values, with the text of each key                                                                                     |
 | `NSURL`                                          | Its absolute string, up to `maxLength` characters                                                                                      |
 | `NSDate`                                         | The time in UTC, e.g. `"2026-12-23T09:50:00.000Z"`                                                                                     |
 | `NSNull`                                         | `null`                                                                                                                                 |
@@ -63,10 +63,9 @@ An object whose class has no `-description` of its own is shown by its fields, a
 ```
 
 - **The names are those of the instance variables.** The one of a `@property` starts with a `_`. Those of the superclasses are shown too.
-- **A field that is `nil` or NULL** is left out, unless you choose the fields with a `decoder`.
+- **Limits:** two levels of objects, 50 fields, and no field that is `nil` or NULL, see [The Rules of Each Language](./decoder-resolution.md#the-rules-of-each-language).
 - **Reading a field runs no code.** The objects in the fields are shown like any other, so one of them can have a `-description`.
-- **An object in an object in an object** is only shown by its class and a number that identifies it, e.g. `Session@1dfddb1`, as is one with more than 50 fields or none that frooky can read.
-- **A class written in Swift** is shown the same way: `{ "type": "MyApp.Session", "value": { "token": "eyJhbGciOiJIUzI1NiJ9", "logins": 1 } }`. The values in its fields are decoded as in a [Swift hook](./decoders-swift.md) (preview), and a type of Swift in [`types`](./decoders.md#types-decode-all-values-of-a-type), e.g. `Swift.Int`, applies to them. A Swift class with a `description` or `debugDescription` is shown by this text, as in a Swift hook.
+- **A class written in Swift** is shown as in a [Swift hook](./decoders-swift.md#instances-of-a-class) (preview): by its `description` or `debugDescription`, otherwise by its fields. A type of Swift in [`types`](./decoders.md#types-decode-all-values-of-a-type), e.g. `Swift.Int`, applies to the values in them.
 - **frooky leaves out** unions, bit fields and C++ classes.
 
 [`decoder: { fields: [...] }`](./decoders.md#fields-choose-the-fields-to-show) shows the fields that you name, also of an object with a `-description`. `decoder: string` shows the `-description` of every object.

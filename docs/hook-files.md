@@ -29,7 +29,7 @@ metadata:                         # Optional. Describes the file, changes nothin
   platform: Android               # Android or iOS
 settings:                         # Optional. Defaults for every hook in the file
   javaStackTrace: true
-types:                            # Optional. Java and native hooks: how the values of a class or a C type are decoded
+types:                            # Optional. How all values of a type are decoded, for every kind of hook
   com.example.Session: { decoder: { fields: [token, user] } }
 hookCollections:                  # Required. What to hook
   - javaClass: javax.crypto.Cipher
@@ -37,13 +37,13 @@ hookCollections:                  # Required. What to hook
       - doFinal
 ```
 
-| Key               | Description                                                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                             |
-| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                          |
-| `settings`        | Defaults for all hooks, see [Settings Precedence](#settings-precedence).                                                                            |
-| `types`           | How the values of a type are decoded: of a Java class, a C type name or a C struct, see [`types`](./decoders.md#types-decode-all-values-of-a-type). |
-| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks.        |
+| Key               | Description                                                                                                                                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                                                    |
+| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                                                 |
+| `settings`        | Defaults for all hooks, see [Settings Precedence](#settings-precedence).                                                                                                   |
+| `types`           | How all values of a type are decoded: a class of Java or Objective-C, a type of Swift or C, or a C struct, see [`types`](./decoders.md#types-decode-all-values-of-a-type). |
+| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks.                               |
 
 The key of a hook collection tells its kind:
 
@@ -148,7 +148,7 @@ hooks:
   - symbol: write
     params:
       - [int, fd, { decoder: fd }]   # type, name, settings
-      - [const void *, buf]        # type, name
+      - [const void *, buf]          # type, name
       - size_t                       # type only
 ```
 
@@ -249,7 +249,7 @@ Without `params`, `returns` applies to every overload.
 
 ## `set`: Change a Value
 
-`set` in the settings of a parameter or of `returns` gives the app a fixed value instead of the one the caller passed, e.g. `[int, arg, { set: 7 }]`. The call still runs, and the event has both values. [Set Values](./set-values.md) describes which value each type takes, which hooks can change one, and the risks.
+`set` in the settings of a parameter or of `returns` gives the app a fixed value instead of its own, e.g. `[int, arg, { set: 7 }]`. The call still runs, and the event has both values. [Set Values](./set-values.md) describes which value each type takes, which hooks can change one, and the risks.
 
 ## Settings Precedence
 
@@ -285,7 +285,7 @@ hookCollections:
 
 An event of `decode` has up to 3 Java stack frames: `maxStackFrames` comes from the hook, `javaStackTrace` from the file. The argument has up to 25 characters, the return value up to 30.
 
-The `settings` of the file are for the hooks that can use them, so a file with several kinds of hooks can set them all. In a hook collection or a hook, frooky rejects a setting that this kind of hook can't use, e.g. `installEarly` for Java hooks or `javaStackTrace` for Objective-C hooks.
+The `settings` of the file only affect the hooks that can use them, so a file with several kinds of hooks can set them all. In a hook collection or a hook, frooky rejects a setting that this kind of hook can't use, e.g. `installEarly` for Java hooks or `javaStackTrace` for Objective-C hooks.
 
 Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./examples/android/native/06_settings_precedence/), [Objective-C](./examples/ios/objc/06_settings_precedence/), [Swift](./examples/ios/swift/06_settings_precedence/)
 
@@ -312,7 +312,7 @@ frooky rejects a setting in a place where it can't work, and says where it belon
 | [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)               | `"auto"`  | Show buffers as text or hex                                              |           ✅           |   ✅    |    ✅     |      ✅      |
 | [`decoder`](./decoders.md#decoder-override-the-default-decoder)                            |     -     | Use this decoder instead of the one frooky picks                         |           ❌           |   ✅    |    ✅     |      ✅      |
 | [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                        |   `in`    | Decode the argument on entry (`in`), on return (`out`) or both (`inout`) |           ❌           |   ❌    |    ✅     |      ❌      |
-| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data)                          |     -     | Decode only the part of the argument that holds the data                 |           ❌           |  ✅ ⁴   |    ✅     |      ❌      |
+| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) ⁶                        |     -     | Decode only the part of the argument that holds the data                 |           ❌           |  ✅ ⁴   |    ✅     |      ❌      |
 | [`errno`](./decoders-native.md#errno) ⁵                                                    |  `false`  | Add the C error code of a failed call                                    |           ❌           |   ❌    |    ❌     |      ✅      |
 | **What to change**                                                                         |           |                                                                          |                        |         |           |              |
 | [`set`](./set-values.md) ⁶                                                                 |     -     | Give the app this value instead                                          |           ❌           |   ❌    |    ✅     |      ✅      |

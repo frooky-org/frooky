@@ -119,7 +119,7 @@ Where frooky normally uses compiled C code, it needs a replacement here:
 **An exception that leaves a function with a native hook ends the app,** also if the app would have caught it. Without a jailbreak, Frida can't tell the unwinder of iOS where a hooked function returns to. This was measured with an Objective-C exception, and C++ exceptions use the same unwinder.
 
 - **Don't hook a function that throws, or one that an exception passes on its way.** Hook the function that catches it, or one further up.
-- **Swift hooks work in the same way,** so don't use them on such functions either. The errors of Swift (`throws`) are no exceptions and do no harm.
+- **Swift hooks work in the same way,** so don't use them on such functions either. Swift errors (`throws`) aren't exceptions, so they don't end the app.
 - **Objective-C hooks aren't affected** if the method is [swizzled](./under-the-hood/objc.md#swizzling), as nearly all are. They record the [exception](./output.md#exceptions).
 
 iOS also ends the app without an error message if something creates machine code:
@@ -244,11 +244,12 @@ A release build contains no names of the app's own Swift methods, in every setup
 
 ### Apps That Wait for frooky
 
-Gadget can hold the app before its own code runs, so that frooky records its whole startup. Set `on_load` to `wait` in the `FridaGadget.config` you embed:
+Gadget can hold the app before its own code runs, so that frooky records its whole startup. Set `on_load` to `wait` in the `FridaGadget.config` you embed, here for an iPhone:
 
 ```json
 {
-  "interaction": { "type": "listen", "address": "127.0.0.1", "port": 27042, "on_load": "wait" }
+  "interaction": { "type": "listen", "address": "127.0.0.1", "port": 27042, "on_load": "wait" },
+  "code_signing": "required"
 }
 ```
 
@@ -259,7 +260,7 @@ frooky -H <host:port> -f re.frida.Gadget hooks.yaml
 ```
 
 - **Not with `-n Gadget`:** the app then goes on as soon as frooky attaches, before the hooks are installed.
-- **On an iPhone, keep `"code_signing": "required"`** in the file, see [What Crashes the App](#what-crashes-the-app).
+- **Without `"code_signing": "required"`,** frooky can't know that it has to avoid creating code, for which an iPhone without a jailbreak ends the app, see [What Crashes the App](#what-crashes-the-app). Leave it out in the Simulator, which has no such limit.
 - **On an iPhone, connect soon:** iOS ends an app that takes too long to start. The Simulator waits.
 
 See [Apps That End Themselves](./startup-and-stability.md#apps-that-end-themselves) for what this shows of an app that ends itself while it starts.

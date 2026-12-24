@@ -65,7 +65,9 @@ frooky knows the parameters and return values of common C functions: the C libra
 - **Write `params` and `returns` as C types** as in the documentation: `const char *`, `int`, `size_t`. Only a type with `[]` needs quotes, e.g. `"char *const []"`. Without them, only the call is recorded.
 - **The last parameters can be left out.** A struct passed by value can't be decoded: leave it and the parameters after it out.
 - **A pointer to a basic type is decoded as what it points to** (`char *` as text, `int *` as the `int`), a `jstring` as its text and a `jbyteArray` as its bytes. Any other pointer, e.g. `SSL *`, is its address.
-- **A pointer to a struct is decoded as its fields**, if `types` lists them in the order of the C declaration, each like a parameter. A field takes `decoder` and `slice`, whose names are other fields. Copy the fields from the header, never guess. Structs of the C library such as `struct stat`, `struct timeval`, `struct addrinfo` and `struct sockaddr` need no entry, but can have one with settings, e.g. `struct stat: { decoder: { fields: [st_size] } }`, see [Known Structs](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md#known-structs). Unions and bit-fields aren't supported: give the field after them an `offset`.
+- **A pointer to a struct is decoded as its fields**, if `types` lists them in the order of the C declaration, each like a parameter. A field takes `decoder` and `slice`, whose names are other fields. Copy the fields from the header, never guess.
+- **Structs of the C library** such as `struct stat`, `struct timeval`, `struct addrinfo` and `struct sockaddr` need no entry, but can have one with settings, e.g. `struct stat: { decoder: { fields: [st_size] } }`, see [Known Structs](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md#known-structs).
+- **Unions and bit-fields** aren't supported: give the field after them an `offset`.
 - **A struct can be C text instead**, copied from a header or a decompiler: `struct point: "struct point { int x; int y; };"`. Use it when no field needs a `slice` or a `decoder`, and give unknown type names such as `undefined4` their own entry in `types`.
 
   ```yaml
@@ -84,7 +86,7 @@ frooky knows the parameters and return values of common C functions: the C libra
             - [const struct buffer *, buffer]
   ```
 
-- **A type name frooky doesn't know**, e.g. `GLfloat`, `mode_t` or an enum, needs an entry in `types` at the top of the file. Otherwise frooky skips the hook with a warning. Look the name up in the headers, never guess: a wrong type can make the parameters after it wrong.
+- **A type name frooky doesn't know**, e.g. `GLfloat`, `wchar_t` or an enum of a library, needs an entry in `types` at the top of the file. Otherwise frooky skips the hook with a warning. Look the name up in the headers, never guess: a wrong type can make the parameters after it wrong.
 
   ```yaml
   types:
@@ -153,6 +155,6 @@ Everything in the process calls `open`, `read`, `write`, `malloc`, `free` or `me
 2. Leave stack traces and `installEarly` off.
 3. Add an `argFilter`, e.g. `{ startsWith: /data/ }` on a path.
 
-frooky skips hooks on `mmap` (hook `open` or `openat` to see which files the app opens), `munmap`, `mremap`, `pthread_getspecific`, `pthread_setspecific` and, on Android, `dlopen` of `libdl.so` (hook `android_dlopen_ext` with care instead). With `--runtime v8`, also `memset` and `clock_gettime`.
+frooky skips hooks on `mmap` (hook `open` or `openat` to see which files the app opens), `munmap`, `pthread_getspecific`, `pthread_setspecific` and, on Android, `mremap` and `dlopen` of `libdl.so` (hook `android_dlopen_ext` with care instead). With `--runtime v8`, also `memset` and `clock_gettime`.
 
 More: [Native Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/native-hook-declaration.md), [Decoders for Native Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md), [Startup and Stability](https://github.com/frooky-org/frooky/blob/main/docs/startup-and-stability.md), examples for [Android](https://github.com/frooky-org/frooky/tree/main/docs/examples/android/native) and [iOS](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/native).

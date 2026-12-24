@@ -5,7 +5,7 @@
 
 A Swift hook collection hooks methods of one Swift class, struct or enum, or of every one matching a pattern. If the app has no Swift runtime, frooky logs a warning and installs none of them.
 
-How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-server`) is covered in [frooky on iOS](./ios.md); how it finds the types and methods, where it reads their values and how it decodes them is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
+[frooky on iOS](./ios.md) describes how to reach an app, and [Under the Hood: Swift Hooks](./under-the-hood/swift.md) how these hooks work.
 
 <!-- TOC -->
 
@@ -33,7 +33,7 @@ hooks:
   - method: <method>                  # long form
     params:                           # Optional. Selects an overload. Default: all overloads
       - <parameter declaration>       # One per argument, without self, with its type as in the method's declaration
-    returns: { <settings> }   # Optional
+    returns: { <settings> }           # Optional
     settings:                         # Optional. Override the collection's settings for this hook
       <settings>
 ```
@@ -165,6 +165,10 @@ In a stripped app, e.g. a release build, the app's own Swift methods have no sym
 
 ## Limitations
 
-- A method with a signature or type layout that `frida-swift-bridge` doesn't support is skipped with a warning, e.g. one with a same-type `where` clause. [Swift Calling Convention](./swift-abi.md#abi-matrix) lists what is supported.
+- A method with a signature or type layout that `frida-swift-bridge` doesn't support is skipped with a warning:
+  - a generic method with a same-type `where` clause, e.g. `where A.ParseOutput == Foundation.URL`
+  - parameter packs (`repeat each T`)
+  - noncopyable types (`~Copyable`)
+- In a release build, the compiler can change the parameters of the app's own functions if it sees all of their callers. How frooky decodes such a call isn't tested.
 - `javaStackTrace` and `installEarly` are only for Android. `callerFilter` compares the module of the direct caller.
 - On an iPhone without a jailbreak, the app must be prepared with `gum-graft`, and some calls are missing, see [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).

@@ -16,6 +16,7 @@ A Java hook collection hooks methods of one Java class.
 - [Java Types](#java-types)
   - [Nested Classes](#nested-classes)
   - [Frida Syntax](#frida-syntax)
+- [Limitations](#limitations)
 
 <!-- /TOC -->
 
@@ -24,16 +25,16 @@ A Java hook collection hooks methods of one Java class.
 ```yaml
 javaClass: <fully qualified class name>
 classLoader: <fully qualified ClassLoader class name>   # Optional, see Classes of Custom Class Loaders
-settings:                         # Optional. Override the file's settings for this collection
+settings:                             # Optional. Override the file's settings for this collection
   <settings>
 hooks:
-  - <method name>                 # short form
+  - <method name>                     # short form
   - [<method name>, { <settings> }]   # short form with settings
-  - method: <method name>         # long form
-    params:                       # Optional. Selects an overload. Default: all overloads
+  - method: <method name>             # long form
+    params:                           # Optional. Selects an overload. Default: all overloads
       - <parameter declaration>
-    returns: { <settings> }   # Optional
-    settings:                     # Optional. Override the collection's settings for this hook
+    returns: { <settings> }           # Optional
+    settings:                         # Optional. Override the collection's settings for this hook
       <settings>
 ```
 
@@ -72,13 +73,16 @@ WebView.loadUrl(url: String, additionalHttpHeaders: MutableMap<String!, String!>
 
 ## Class Wildcards
 
-A `*` in `javaClass` matches one package segment or part of one, e.g. `org.owasp.*.HttpClient` or `org.owasp.net.*Client`. It never matches across a `.`.
-A `**` matches across package segments, e.g. `android.**` hooks all matching classes in `android` and its subpackages, and `org.owasp.**.HttpClient` matches any package depth including none (`org.owasp.HttpClient`).
+| Pattern | Matches                                                               | Example                                                                                                                        |
+| ------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `*`     | One package segment or part of one, never across the `.` of a package | `org.owasp.*.HttpClient`, `org.owasp.net.*Client`                                                                              |
+| `**`    | Any number of package segments, also none                             | `android.**` hooks all classes in `android` and its subpackages. `org.owasp.**.HttpClient` also matches `org.owasp.HttpClient` |
 
-- frooky hooks every matching class of the app and of its class loaders, also classes the app hasn't used yet.
-- frooky also hooks the matching classes of every class loader the app creates later, while it is created. If no class matched before, the declaration waits until one does.
-- A `.` in a pattern also matches the `$` of a [nested class](#nested-classes), e.g. `android.content.ClipData.*` matches `android.content.ClipData.Item`. Classes without a name in Java, e.g. the anonymous class `MastgTest$1`, need the `$`: `org.owasp.mastestapp.MastgTest$*`.
-- Reading the class names of a large app takes up to about a second. For a class loader created later, frooky reads them while it is created, which delays it by up to about 0.1 seconds.
+- **Classes the app hasn't used yet** are hooked too: frooky hooks every matching class of the app and of its class loaders.
+- **Class loaders the app creates later:** frooky hooks their matching classes while the class loader is created. If no class matched before, the declaration waits until one does.
+- **Nested classes** match too, as their name at runtime has a `$`: `android.content.*` also hooks `android.content.ClipData.Item`. For the [nested classes](#nested-classes) of one class, write a `.`: `android.content.ClipData.*`.
+- **Classes without a name in Java,** e.g. the anonymous class `MastgTest$1`, match `org.owasp.mastestapp.*`, but not `org.owasp.mastestapp.MastgTest.*`. To select them, write the `$`: `org.owasp.mastestapp.MastgTest$*`.
+- **Time:** reading the class names of a large app takes up to about a second. For a class loader created later, frooky reads them while it is created, which delays it by up to about 0.1 seconds.
 
 See [`06_class_wildcards.yaml`](./examples/android/java/01_basic_hooking/06_class_wildcards.yaml).
 
@@ -138,14 +142,22 @@ hooks:
 
 An inherited method exists once, in the class that declares it, so frooky hooks it there and records only the calls on instances of the hooked class and its subclasses. A `getSharedPreferences` of a `Service`, which inherits the same method, isn't recorded.
 
+**In the event and the logs:**
+
 - The event names the hooked class as `javaClass` and the class that declares the method as `declaringClass`, see [Output](./output.md#java-events).
 - frooky logs which class the method is inherited from. The [hook statistics](./cli.md#hook-statistics) list the hook under the hooked class, e.g. `android.app.Activity.getSharedPreferences`, and count the calls on other objects as filtered.
-- The hook still runs for every call of the method in the process, so a hook on a method of a widely used class, e.g. `hashCode` or `toString` of `java.lang.Object`, slows the app down even if few calls are recorded. `getClass` of `java.lang.Object` is [blocked](./startup-and-stability.md#blocked-functions).
-- A method the class overrides is its own: it is hooked in the class, and calls of the superclass's method on other objects never reach the hook.
-- An inherited static method has no instance to tell its calls apart by, so frooky skips the hook with a warning that names the declaring class. Hook the method there.
-- With `params`, write the types as the declaring class declares them, e.g. `put(java.lang.Object, java.lang.Object)` for a map of the app that extends `java.util.HashMap`. The overload can come from another superclass than the method's other overloads, e.g. `read(byte[])` of `java.io.BufferedInputStream`, which `java.io.FilterInputStream` declares.
-- Without `params`, frooky hooks the overloads of the nearest class that declares the method name, not the ones only a class further up has.
-- To record the calls on every object, hook the declaring class itself, e.g. `javaClass: android.content.ContextWrapper`.
+
+**What is hooked:**
+
+- **A method the class overrides is its own:** it is hooked in the class, and calls of the superclass's method on other objects never reach the hook.
+- **Without `params`,** frooky hooks the overloads of the nearest class that declares the method name, not the ones only a class further up has.
+- **With `params`,** write the types as the declaring class declares them, e.g. `put(java.lang.Object, java.lang.Object)` for a map of the app that extends `java.util.HashMap`. The overload can come from another superclass than the method's other overloads, e.g. `read(byte[])` of `java.io.BufferedInputStream`, which `java.io.FilterInputStream` declares.
+- **To record the calls on every object,** hook the declaring class itself, e.g. `javaClass: android.content.ContextWrapper`.
+
+**Limits:**
+
+- **The hook runs for every call of the method in the process.** A hook on a method of a widely used class, e.g. `hashCode` or `toString` of `java.lang.Object`, slows the app down even if few calls are recorded. `getClass` of `java.lang.Object` is [blocked](./startup-and-stability.md#blocked-functions).
+- **An inherited static method** has no instance to tell its calls apart by, so frooky skips the hook with a warning that names the declaring class. Hook the method there.
 
 See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
 
@@ -183,10 +195,11 @@ settings:
   maxStackFrames: 5
   callerFilter: { startsWith: org.owasp.mastestapp. }
 hooks:
-  - method: query
+  - method: delete
     params:
       - [java.lang.String, table]
-      - ["java.lang.String[]", columns]
+      - [java.lang.String, whereClause]
+      - ["java.lang.String[]", whereArgs]
 ```
 
 ## Java Types
@@ -238,3 +251,10 @@ frooky also accepts types and classes as Frida writes them, e.g. copied from a F
 | `android.content.ClipData.Item[]`             | `[Landroid.content.ClipData$Item;` |
 
 Quote a type that starts with `[` in YAML, e.g. `"[B"`. See [`08_frida_syntax.yaml`](./examples/android/java/01_basic_hooking/08_frida_syntax.yaml).
+
+## Limitations
+
+- **Deep recursion:** a hooked method that is called near the end of a thread's stack can crash the app, where the call without a hook would still fit. frooky can't detect this. Don't hook a method that the app calls recursively and very deeply.
+- **Android 12 and 13:** a hook runs the static initializer of the class when it is installed, which can be earlier than the app would. Otherwise it would miss calls.
+- **Some methods can't be hooked,** e.g. `System.loadLibrary`, see [Blocked Functions](./startup-and-stability.md#blocked-functions).
+- **`nativeStackTrace` gives no frames,** see [Stack Traces](./filters-and-stack-traces.md#stack-traces).

@@ -219,11 +219,14 @@ isJailbroken.implementation = ObjC.implement(isJailbroken, () => 0);
 - **`rpc.exports` are ignored**, as they would replace the agent's.
 
 > [!WARNING]
-> Don't hook a Java method that your script replaces. A Java method has one replacement at a time, so the one installed later wins, and frooky warns. In a spawned app, that is the script for framework classes and frooky for the app's own classes. On iOS, frooky hooks the script's replacement and both run.
+> Don't hook a Java method that your script replaces. A Java method has one replacement at a time, so the one installed later wins, and frooky warns. In a spawned app, that is the script for framework classes and frooky for the app's own classes. On iOS, frooky hooks the script's replacement and both run, if the script replaces the method while it loads.
+
+- **On iOS, replace methods while the script loads,** not later, e.g. in a `setTimeout()`. A later replacement can end frooky's hook on the method.
+- **Attach at most one `Interceptor` listener with both `onEnter` and `onLeave`** to a function that frooky hooks. With three on one function, frooky's included, Frida calls none of their `onLeave`.
 
 On an iPhone without a jailbreak, some Frida APIs crash the app, see [What Crashes the App](./ios.md#what-crashes-the-app).
 
-See [`09_custom_scripts`](./examples/android/native/09_custom_scripts/) for an example, and [User Scripts](./under-the-hood/README.md#user-scripts) in Under the Hood for how frooky loads them.
+See [`09_custom_scripts`](./examples/android/native/09_custom_scripts/) for an example, and [User Scripts](./under-the-hood/runtime.md#user-scripts) in Under the Hood for how frooky loads them.
 
 ## JavaScript Runtime: QuickJS or V8
 
@@ -237,4 +240,4 @@ Frida runs the agent in QuickJS (`--runtime qjs`, the default) or V8 (`--runtime
 | iOS Simulator                                                      | ✅          | ❌ frooky stops with an error, as V8 would end the app     |
 | [Crash reporter](./startup-and-stability.md#native-crash-reporter) | ✅          | ❌                                                         |
 
-Switch to V8 if hooks on low-level functions or deep native call stacks crash the app with `SIGSEGV` / `SEGV_ACCERR`, or for demanding scripts and large values. See [JavaScript Runtimes](./under-the-hood/README.md#javascript-runtimes) in Under the Hood.
+Switch to V8 if hooks on low-level functions or deep native call stacks crash the app with `SIGSEGV` / `SEGV_ACCERR`, or for demanding scripts and large values. See [JavaScript Runtimes](./under-the-hood/runtime.md#javascript-runtimes) in Under the Hood.

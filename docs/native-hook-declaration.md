@@ -1,6 +1,6 @@
 # Native Hook Declaration
 
-A native hook collection hooks functions of one native module, e.g. a shared library such as `libssl.so`. `module` is the file name of the module, not its path, and a symbol is written without whitespace.
+A native hook collection hooks functions of one native module, e.g. of a shared library such as `libssl.so`. `module` is the file name of the module, not its path. Write a symbol without whitespace.
 
 Native hooks work on Android and iOS. The examples use Android's libraries. On iOS, a module is e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary.
 
@@ -177,7 +177,14 @@ hooks:
     returns: int
 ```
 
-frooky hooks the function at `<base address of libfoo.so> + 0x1a2b4`. Write the offset as a YAML number (`0x1a2b4`), which must be a whole number that isn't negative, or as a string of `0x` and hex digits (`"0x000000000001A2B4"`, leading zeros allowed). Any other string is rejected, e.g. one without `0x`, because `"1234"` could be meant as hex or decimal, or one with `0X` or spaces. Don't write leading zeros in an unquoted number without `0x`: `0001234` is the decimal number 1234.
+frooky hooks the function at `<base address of libfoo.so> + 0x1a2b4`. Write the offset in one of these forms:
+
+| Form                            | Example                | Rules                                                                                                       |
+| ------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| A YAML number                   | `0x1a2b4`              | A whole number that isn't negative. Without `0x`, it is decimal, also with leading zeros: `0001234` is 1234 |
+| A string of `0x` and hex digits | `"0x000000000001A2B4"` | Leading zeros are allowed                                                                                   |
+
+frooky rejects any other string, e.g. one with `0X` or spaces, or one without `0x`, as `"1234"` could be meant as hex or decimal.
 
 Events of these hooks contain `offset` instead of `symbol`, see [Output](./output.md#native-events).
 
@@ -192,10 +199,11 @@ Take the function's address from your disassembler and subtract the image base t
 
 Ghidra shows the image base in _Window → Memory Map_, where you can also set it to `0` to copy addresses unchanged. Check the image base of other tools before copying addresses.
 
-On iOS, an app's main binary is usually loaded at `0x100000000` by disassemblers, as its `__TEXT` segment says (`otool -l`): subtract that. The app's own Swift functions in a stripped app are hooked this way, with their arguments read as C values by the Swift calling convention, see [`04_offsets.yaml`](./examples/ios/swift/08_stripped_apps/04_offsets.yaml).
+On iOS, disassemblers usually load an app's main binary at `0x100000000`, as its `__TEXT` segment says (`otool -l`): subtract that. This is also how to hook the app's own Swift functions in a stripped app. frooky then reads their arguments as C values, by the Swift calling convention, see [`04_offsets.yaml`](./examples/ios/swift/08_stripped_apps/04_offsets.yaml).
 
 - **Use the virtual address, not the file offset.** A hex editor shows positions in the file, which often differ from the virtual address of the code.
-- **An offset only fits one build and one ABI of the module.** After an app update, or for the `arm64-v8a` and `x86_64` copies of a library, the offsets differ. frooky skips a hook whose offset is outside the module, in its file header (ELF on Android, Mach-O on iOS) or not in code, but can't detect an offset that points to the wrong code.
+- **An offset only fits one build and one ABI of the module.** After an app update, or for the `arm64-v8a` and `x86_64` copies of a library, the offsets differ.
+- **frooky can't detect a wrong function.** It only skips a hook whose offset is outside the module, in its file header (ELF on Android, Mach-O on iOS) or not in code.
 
 ## Decoding Arguments and Return Values
 
@@ -218,7 +226,10 @@ This hooks this function of [OpenSSL](https://docs.openssl.org/master/man3/SSL_C
 int SSL_use_certificate_file(SSL *ssl, const char *file, int type);
 ```
 
-How each type is decoded, e.g. `char *` as a string and `int *` as the `int` it points to, is described in [Decoders for Native Hooks](./decoders-native.md). If a library has its own names for basic types, e.g. `GLfloat`, say what they stand for with [`types`](./decoders-native.md#own-type-names). `types` also has the fields of a [struct](./decoders-native.md#structs), so that a pointer to it is decoded. Buffers and output parameters need a [`slice` or a `direction`](./decoders.md#decoder-settings).
+- **How each type is decoded,** e.g. `char *` as a string and `int *` as the `int` it points to: [Decoders for Native Hooks](./decoders-native.md)
+- **Buffers and output parameters** need a [`slice` or a `direction`](./decoders.md#decoder-settings).
+- **A library's own names for basic types,** e.g. `GLfloat`: say what they stand for with [`types`](./decoders-native.md#own-type-names).
+- **A pointer to a struct:** `types` also has the fields of a [struct](./decoders-native.md#structs), so that it is decoded.
 
 ## Settings
 

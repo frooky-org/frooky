@@ -20,7 +20,11 @@ What frooky is used for, what it is intended to be, and how it should get there.
 
 ## Use Cases
 
-frooky records what an app does at runtime. It is made for the public APIs of the platform. Internals of an app or a library can be hooked too: by any symbol that a module exports, or by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol). The [goals](#goals) follow from what these use cases need.
+frooky records what an app does at runtime. It is made for the public APIs of the platform. Internals of an app or a library can be hooked too: by any symbol that a module exports, or by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol).
+
+In a way, frooky is syntactic sugar for [Frida](https://frida.re/): a hook file declares in a few lines what would otherwise be a Frida script, see [frooky for Frida Users](./frida-users.md). It adds more than a shorter syntax, though: it decodes the values, writes structured events and handles [known pitfalls](#handle-known-quirks-and-pitfalls) of hooking.
+
+The [goals](#goals) follow from what these use cases need.
 
 | Use case                         | How frooky is used                                                                                                                                                           |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -113,29 +117,43 @@ How:
 
 A hook should be written from the official specification of an API, and its types should be enough for frooky to decode as much of the call as possible. Values should be shown by their meaning where the platform defines one, e.g. as the name of a constant and not as its number.
 
-For example, the specification of [`connect`](https://www.man7.org/linux/man-pages/man2/connect.2.html) is:
+For example, the specification of [`getnameinfo`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/getnameinfo.html), which looks up the host name of an address, is:
 
 ```c
-int connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen);
+int getnameinfo(const struct sockaddr *restrict sa, socklen_t salen,
+                char *restrict node, socklen_t nodelen,
+                char *restrict service, socklen_t servicelen, int flags);
 ```
 
-The same types in a hook file show the address as `"142.250.74.78:443"`, without a decoder:
+A hook declares the parameters with the same types. The last ones can be left out:
+
+```yaml
+module: libc.so
+hooks:
+  - symbol: getnameinfo
+    params:
+      - [const struct sockaddr *restrict, sa]
+      - [socklen_t, salen]
+      - [char *restrict, node, { direction: out }]
+    returns: int
+```
+
+frooky knows `struct sockaddr`, so the event shows the address as `"127.0.0.1:443"` and the name as `"localhost"`, without a decoder. Only `direction: out` has to be added, as the types don't say that the function writes `node`.
+
+frooky comes with a set of such [known types](./decoders-native.md#known-structs), and also of [known functions](./known-functions.md), whose parameters it has from the system headers. A hook on one of these needs no declaration at all:
 
 ```yaml
 module: libc.so
 hooks:
   - symbol: connect
-    params:
-      - [int, sockfd]
-      - [const struct sockaddr *, addr]
-      - [socklen_t, addrlen]
-    returns: int
 ```
+
+This shows the address in the same way, the file descriptor with its socket, and the `errno` of a failed call, e.g. `ECONNREFUSED`.
 
 How:
 
 - **Declarations as in the specification:** a parameter has the type of the documentation, e.g. `const char *`, `LAPolicy` or `java.security.Key`. A [decoder](./decoders.md#decoder-override-the-default-decoder) is only needed for what a type doesn't say, e.g. that an `int` is a file descriptor.
-- **Types:** [decoders](./decoders.md) for common classes and data types of Java, Android, Foundation, Swift and C.
+- **Types:** [decoders](./decoders.md) for common classes and data types of Java, Android, Foundation, Swift and C, e.g. `struct sockaddr`.
 - **Constants:** [names](./decoders.md#constant-and-bitmask-decode-named-constants) from the Java class, the iOS SDK or the system headers.
 - **Functions:** [known parameters](./known-functions.md) of common functions, e.g. of libc, OpenSSL and SQLite.
 
@@ -156,6 +174,6 @@ See [Tested Environments](./develop.md#tested-environments) for the Android and 
 ## Non-Goals
 
 - **Bypassing protections.** frooky can record that an app checks for root or Frida, and [which call ended the app](./startup-and-stability.md#why-the-session-ended). Hiding Frida, disabling certificate pinning or removing anti-tampering is left to [your own script](./cli.md#custom-scripts).
-- **Judging the events.** frooky records that an app encrypts with `AES/ECB/PKCS5Padding`. Whether this is a finding is decided by whoever reads the events: a person, or a [tool with rules](#tools-that-read-the-events), which is a project of its own.
 - **Deobfuscation.** frooky hooks the names and offsets in the hook file. In an obfuscated app, they have to be found with other tools first.
+- **Judging the events.** frooky records that an app encrypts with `AES/ECB/PKCS5Padding`. Whether this is a finding is decided by whoever reads the events: a person, or a [tool with rules](#tools-that-read-the-events), which is a project of its own.
 - **Complex instrumentation.** A hook file can [set](./set-values.md) an argument or a return value to a fixed value, but frooky is meant to record. Anything beyond that, e.g. a value computed from the others, a call that isn't made at all, or a patched class, belongs in [your own script](./cli.md#custom-scripts).

@@ -5,7 +5,7 @@ description: Use when adding or changing a frooky value decoder, meaning how a J
 
 # Adding a decoder
 
-How frooky picks a decoder is described in `docs/decoder-resolution.md`, and the parts of the code in `docs/under-the-hood/README.md` ("Decoders" and "Registries"). Read both first.
+How frooky picks a decoder is described in `docs/decoder-resolution.md`, and the parts of the code in `docs/under-the-hood/decoders.md`. Read both first.
 
 **Start in the registry of the platform and language.** It lists everything that frooky knows about the types there:
 
@@ -36,7 +36,13 @@ Make the smallest change that gives the output you want. Most classes and struct
 
 1. **A built-in decoder never changes what the app does or the state of its objects.** It runs no code of the app except its `toString()` or `description`, unless a hook file chooses it. [Decoding Doesn't Change the App](../../../docs/decoders.md#decoding-doesnt-change-the-app) explains this to users: keep it true.
    - **Read a field** where there is one.
-   - **`call` in a registry** only names methods of the platform that return what the object holds: no I/O, no call of another process, no lazy initialization (`Cipher.getProvider()`), no mark (`Intent.getExtras()`), no moved position (`ByteBuffer.get()`, `Cursor.moveToNext()`). Read the source of every method that it calls, in the oldest and the newest version of Android that frooky supports, or for iOS, whose source isn't public, the documentation: a plain property. Name the methods: a pattern such as `"get*"` is only for a class that is nothing but data, e.g. a `KeySpec`, as a new version of Android can add a method.
+   - **`call` in a registry** only names methods of the platform that return what the object holds. Not allowed are:
+     - I/O, or a call of another process
+     - a lazy initialization (`Cipher.getProvider()`)
+     - a mark on the object (`Intent.getExtras()`)
+     - a moved position (`ByteBuffer.get()`, `Cursor.moveToNext()`)
+   - **Check every method that a `call` names:** read its source in the oldest and the newest version of Android that frooky supports. For iOS, whose source isn't public, the documentation has to say that it is a plain property.
+   - **Name the methods:** a pattern such as `"get*"` is only for a class that is nothing but data, e.g. a `KeySpec`, as a new version of Android can add a method.
    - **Never call a method that the app can have replaced** in a subclass. `withoutAppCode()` ensures that in Java. The registries of Objective-C and Swift have no `call`: the first one needs such a check in their resolver.
    - **Where a call would change something, write a decoder in code** (`javaCursorDecoder.ts`, `javaByteBufferDecoder.ts`) that reads the fields behind it, works on a copy or restores the state.
    - **Test that the object is the same** after decoding.
@@ -92,4 +98,6 @@ Their tests need an iOS device or the Simulator (`device-testing` skill).
 
 1. Build the agent of the platform, both at the same time if you need both: `cd frooky/agent && npm run build:dev:android` for a Java decoder, `npm run build:dev:ios` for an Objective-C or Swift one, and both for a native or a shared one.
 2. Test on a device (see the `device-testing` skill), on all devices at once, in the background while you do step 3: `npm run test:android -- -U` on Android, and `uv run scripts/devices.py test-agent -d <ios-id>` on the iOS Simulator or an iPhone (`npm run test:ios:simulator` on a Mac). A native decoder runs on both. If no device of a platform is available, say that the new tests were not run there.
-3. Update the page of the kind if user-visible output changed: `docs/decoders-java.md` ("Known Classes" and the table before it), `docs/decoders-native.md`, `docs/decoders-objc.md` or `docs/decoders-swift.md`. A decoder with a name gets a row in "Built-in Decoders" of `docs/decoders.md` and a chapter: under "Shared Decoders" there if more than one kind has it, else on the page of the kind. Add it to the `03_decoders/` examples of its kind in `docs/examples/`, with its `# Expected` events from a real run, one run for all changed examples (`device-testing` skill, "Run many hook files at once").
+3. If user-visible output changed, update the page of the kind: `docs/decoders-java.md` ("Known Classes" and the table before it), `docs/decoders-native.md`, `docs/decoders-objc.md` or `docs/decoders-swift.md`.
+   - **A decoder with a name** gets a row in "Built-in Decoders" of `docs/decoders.md` and a chapter: under "Shared Decoders" there if more than one kind has it, else on the page of the kind.
+   - **Examples:** add it to the `03_decoders/` examples of its kind in `docs/examples/`, with its `# Expected` events from a real run, one run for all changed examples (`device-testing` skill, "Run many hook files at once").

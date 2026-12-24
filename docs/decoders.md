@@ -125,18 +125,18 @@ See [`02_output_parameters.yaml` (Java)](./examples/android/java/02_parameters_a
 
 ### `slice`: Decode Only the Part With the Data
 
-Often only the call tells which part of a value holds data: a buffer has a separate length, or a Java method only uses part of a `byte[]`. `slice` passes these values to the decoder:
+Often only the call tells which part of a value holds data: a buffer has a separate length, or a Java method only uses part of a `byte[]`. `slice` passes these values to the decoder. It doesn't work on [Swift hooks (preview)](./swift-hook-declaration.md), which frooky skips with a warning:
 
 ```yaml
-- [const void *, buf, { slice: { length: len } }]              # the first `len` bytes
+- [const void *, buf, { slice: { length: len } }]                # the first `len` bytes
 - ["byte[]", input, { slice: { offset: off, length: len } }]     # `len` bytes from `off`
 - ["byte[]", key, { slice: { length: 32 } }]                     # always the first 32 bytes
 ```
 
-| Key      | Meaning                                                                                  | Default                                                                                                                             |
-| -------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `length` | How many elements to decode                                                              | The rest of a Java array or of a C array such as `int[4]`, up to the `\0` of a C string, or one element of any other native pointer |
-| `offset` | How many elements to skip before decoding, e.g. where the data starts in a Java `byte[]` | `0`                                                                                                                                 |
+| Key      | Meaning                                                                                  | Default                                                                                                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `length` | How many elements to decode                                                              | The rest of a Java array or of a C array such as `int[4]`, up to the `\0` of a C string, or one element of another native pointer. A `void *` and a pointer to an unknown type need a `length` |
+| `offset` | How many elements to skip before decoding, e.g. where the data starts in a Java `byte[]` | `0`                                                                                                                                                                                            |
 
 Both count what the array holds or the pointer points to: the bytes of a `byte[]` or a `void *`, the characters of a `char[]`, the `int`s of an `int[]` or an `int *`. A `slice` needs at least one of the two. The value of each is one of:
 
@@ -259,7 +259,7 @@ hooks:
 
 It wins over the decoder frooky would pick and over `byteFormat`. If it doesn't fit the value or fails, frooky logs a warning and [picks the next one](./decoder-resolution.md#a-decoder-that-doesnt-fit), e.g. `decoder: base64` on a `String` that isn't base64 gives the string.
 
-A hook only accepts the decoders of its kind. frooky rejects a hook file with another one, e.g. `decoder: fd` in a Java hook, and lists the valid names. An entry of `types` can have any of them, as it counts for all kinds of hooks. In a hook that doesn't have the decoder, it is left out with a warning.
+A hook only accepts the decoders of its kind. frooky rejects a hook file with another one, e.g. `decoder: fd` in a Java hook, and lists the valid names. An entry of `types` can have any of them, as it applies to all kinds of hooks. A hook without this decoder ignores it with a warning.
 
 The name of a decoder has only letters and digits, e.g. `hex` or `utf16`. A name with a `/`, e.g. `acme/jwt`, is reserved for decoders that frooky doesn't include: frooky has none of them yet and rejects such a name. The names that start with `frooky/` are reserved for the frooky project.
 
@@ -299,7 +299,7 @@ hookCollections:
 
 - **Settings:** `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat`, and in C also `slice` with numbers.
 - **Precedence:** they win over the settings of the file, the collection and the hook, and over what frooky knows about the type. Those of a parameter or a return value win over them.
-- **The keys of a map** are names, so `types` doesn't change them, see [Values Inside a Value](./decoder-resolution.md#values-inside-a-value).
+- **The keys of a map** don't change, see [Values Inside a Value](./decoder-resolution.md#values-inside-a-value).
 
 Examples: [Java](./examples/android/java/03_decoders/07_types.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml), [Objective-C](./examples/ios/objc/03_decoders/05_types.yaml), [Swift](./examples/ios/swift/03_decoders/06_types.yaml)
 
@@ -551,14 +551,14 @@ hooks:
 
 | Hooks           | What can be called                                                                                                                                                                                              | A pattern selects                                                                                      |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Java            | Every method without arguments, also a private one                                                                                                                                                              | Public methods that start with `get`, `is` or `has`, see [Java](./decoders-java.md#call-in-java-hooks) |
-| Objective-C     | Every method without arguments, e.g. `HTTPMethod` of an `NSURLRequest`, except those that manage memory, e.g. `release`                                                                                         | The properties of the class                                                                            |
+| Java            | Every method without arguments that returns something, also a private one                                                                                                                                       | Public methods that start with `get`, `is` or `has`, see [Java](./decoders-java.md#call-in-java-hooks) |
+| Objective-C     | Every method without arguments that returns something, e.g. `HTTPMethod` of an `NSURLRequest`, except those that manage memory, e.g. `release`                                                                  | The properties of the class                                                                            |
 | Swift (preview) | What Objective-C can call too: the methods of a type that is a class there, e.g. `host` of a `URL`, and those marked with `@objc`. Others would need new code in the app, which iOS forbids without a jailbreak | The properties of the class in Objective-C                                                             |
 | Native          | Nothing, as a struct has no methods                                                                                                                                                                             | -                                                                                                      |
 
 - **The name in the event** is the one that you write: `getHost`, not `host`.
 - **A method that doesn't exist** or needs arguments is left out with a warning, which lists methods that you can call.
-- **A Java method that throws** is shown as `null`. **An Objective-C method that raises an exception can end the app.**
+- **A Java method that throws** is shown as `null`. If nothing that you name can be read, frooky logs a warning and shows the object as without the decoder. **An Objective-C method that raises an exception can end the app.**
 - **A field and a method with the same name** need another name for one of them: `{ fields: [[isAdmin, field]], call: isAdmin }`.
 
 Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [Objective-C](./examples/ios/objc/03_decoders/06_call.yaml), [Swift](./examples/ios/swift/03_decoders/07_call.yaml)
@@ -690,7 +690,7 @@ hooks:
 - **Known enums** are those declared with `NS_ENUM`, `NS_OPTIONS`, `CF_ENUM` and `CF_OPTIONS`, in the SDK that frooky was built with. A hook file that names another one with `enum` is rejected: write a map instead.
 - **With the plain `frida` CLI**, i.e. without frooky's host, Swift hooks show the number.
 
-See [`05_constants_and_bitmasks.yaml`](./examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml). [Under the Hood](./under-the-hood/README.md#names-of-apples-enums) explains where the names come from.
+See [`05_constants_and_bitmasks.yaml`](./examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml). [Under the Hood](./under-the-hood/decoders.md#names-of-apples-enums) explains where the names come from.
 
 ### `hashCode`: Follow an Object
 
@@ -735,23 +735,18 @@ Examples: [Java](./examples/android/java/03_decoders/06_hash_code.yaml), [native
 
 ## Decoding Doesn't Change the App
 
-frooky should show what an app does, not change it. A decoder runs inside the app, between two of its steps, so this isn't given: a method that only seems to return a value can also create a file, start a request or move a position. Then the app would behave differently with frooky than without it, and the events would show something that never happens otherwise.
+frooky should show what an app does, not change it. But a decoder runs inside the app, and a method that only seems to return a value can also create a file, start a request or move a position. The app would then behave differently than without frooky, and the events would show something that never happens otherwise.
 
-**So there are two kinds of decoding:**
+**What you ask for** with [`call`](#call-call-methods-of-an-object) or [`elements`](#elements-show-each-element) can change the app. frooky doesn't know what the methods of an app do, so choose them with care.
 
-|                        | What frooky shows on its own      | What you ask for with [`call`](#call-call-methods-of-an-object) or [`elements`](#elements-show-each-element) |
-| ---------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Can change the app** | It shouldn't, see the rules below | **Yes.** frooky doesn't know what the methods of an app do                                                   |
-| **Who is responsible** | The developers of frooky          | You: choose the methods with care                                                                            |
-
-**The rules for what frooky shows on its own:**
+**What frooky shows on its own** shouldn't change the app, and follows these rules:
 
 1. **It reads fields** where it can. Reading memory runs no code.
-2. **It only calls methods of the platform** that return what the object already holds. The developers of frooky check this in the source or the documentation of the platform. This is done with care, but it is no proof.
-3. **It uses code of its own where a call would change something.** Such a decoder reads the fields behind the method, works on a copy, or brings the object back to its state.
+2. **It only calls methods of the platform** that return what the object already holds. The developers of frooky check this in the source or the documentation of the platform, which is no guarantee.
+3. **It uses code of its own where a call would change something:** it reads the fields behind the method, works on a copy, or restores the state of the object.
 4. **It runs one kind of method of the app:** the text of an object, i.e. `toString()` in Java, `-description` in Objective-C and `description` in Swift. By convention, it only returns a text. If the one of your app does more, choose `decoder: fields` for its class in [`types`](#types-decode-all-values-of-a-type).
 
-| Object                          | The simple way would                                                                                 | What frooky does                                                                                         |
+| Object                          | A direct call would                                                                                  | What frooky does                                                                                         |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `Cipher`                        | Choose a provider: `getProvider()` does so before `init()`, which can then reject the key of the app | Reads the field                                                                                          |
 | `BluetoothDevice`               | Ask the Bluetooth service: `toString()` does                                                         | Shows its fields                                                                                         |
@@ -761,7 +756,7 @@ frooky should show what an app does, not change it. A decoder runs inside the ap
 | A cursor                        | Run its query and move it                                                                            | Shows the rows that are loaded, or `"[not read yet]"`                                                    |
 | An `Iterator`, an `InputStream` | Use up what can only be read once                                                                    | Doesn't read it                                                                                          |
 
-The hook itself, i.e. that a call takes longer, can't be avoided, see [Performance](./performance.md). To change a value on purpose, use [`set`](./set-values.md).
+Every hooked call still takes longer, see [Performance](./performance.md). To change a value on purpose, use [`set`](./set-values.md).
 
 ## Decoders for Return Types
 

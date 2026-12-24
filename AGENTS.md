@@ -49,7 +49,7 @@ More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts
 
 ## Run in Parallel, Don't Block
 
-**Parallel is the default** for commands, tests, scripts, CI workflows and the steps of a skill: before you run a second command, ask what else can run at the same time, and give a reason to yourself for everything that runs alone. Parallel means the same tests, not fewer: check the exit code of each command.
+**Parallel is the default** for commands, tests, scripts, CI workflows and the steps of a skill: before you run a second command, ask what else can run at the same time, and run something alone only if you can say why. Parallel means the same tests, not fewer: check the exit code of each command.
 
 - **Stability comes first.** Only run things at the same time that share nothing: no app, device, output file, build folder or port. If you aren't sure, or a parallel run fails and the same run alone passes, run them one after the other. Never add retries, longer timeouts or skipped tests to make a parallel run pass.
 - **Checks together:** `format_and_lint.py`, the host unit tests and a test run on each device in one go. The builds of the Android and the iOS agent can run at the same time too.

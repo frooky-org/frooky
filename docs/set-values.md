@@ -1,8 +1,6 @@
 # Set Values
 
-`set` gives a method or function another value than the caller passed. frooky records; `set` is meant for a fixed value, e.g. to see how an app reacts to one.
-
-What a `set` does to the app is your responsibility, see [Danger Zone](#danger-zone).
+`set` replaces an argument or a return value by a fixed one, e.g. to see how an app reacts to it. You are responsible for what this does to the app, see [Danger Zone](#danger-zone).
 
 <!-- TOC -->
 
@@ -47,35 +45,46 @@ The YAML value decides what frooky builds, and the declared type decides whether
 | `"text"`                                | `java.lang.String`, `java.lang.StringBuilder`, `char` (one character) | a pointer to characters or bytes, as a C string, or a `jstring` | `NSString`, `NSMutableString`, or a `char *` as a C string |
 | `~`                                     | `null`, for every object type                                         | `NULL`, for every pointer                                       | `nil`, for every object and pointer                        |
 | `{ hex: "0f23" }`, `{ base64: "AAEC" }` | `byte[]`, `java.nio.ByteBuffer`                                       | the bytes behind a pointer, or a `jbyteArray`                   | `NSData`, `NSMutableData`, or the bytes behind a `char *`  |
-| `[1, 2, 3]`                             | An array of the declared type, also nested, e.g. `int[][]`            | the numbers behind a pointer                                    | `NSArray`, its elements as in this table                   |
+| `[1, 2, 3]`                             | An array of primitives or of `String`, also nested, e.g. `int[][]`    | the numbers behind a pointer                                    | `NSArray`, its elements as in this table                   |
 | `{ Host: x }`                           | `java.util.Map` with strings only, `android.os.Bundle`                | -                                                               | `NSDictionary` with `NSString` keys                        |
 
 Hex accepts `0f23`, `0x0f23` and `x0f23`.
 
 Whole numbers are exact up to the full 64 bits, e.g. `0xffffffffffffffff` for a `uint64_t`. An unsigned 64-bit type also takes `-1` for all bits.
 
-An **object type** takes the value that fits it: a `java.lang.Object` or an `id` takes a string, a number or a boolean, as an `NSString` or `NSNumber` in Objective-C. frooky can't build an object of another class, e.g. a `java.security.Key`, an `NSURL`, a block, or a struct passed by value. A URL can often be set as the text that the app creates it from, e.g. on `Uri.parse` or `+[NSURL URLWithString:]`.
+- **An object type** takes the value that fits it: a `java.lang.Object` or an `id` takes a string, a number or a boolean, in Objective-C as an `NSString` or `NSNumber`.
+- **frooky can't build an object of another class,** e.g. a `java.security.Key`, an `NSURL`, a block, or a struct passed by value. A URL can often be set as the text that the app creates it from, e.g. on `Uri.parse` or `+[NSURL URLWithString:]`.
+- **An object is a new one,** so what the method changes in it, e.g. in a `StringBuilder`, doesn't reach the caller. A `java.nio.ByteBuffer` starts at position 0 and isn't a direct buffer.
 
-An object is a new one, so what the method changes in it, e.g. in a `StringBuilder`, doesn't reach the caller. A `java.nio.ByteBuffer` starts at position 0 and isn't a direct buffer.
+In Objective-C hooks:
 
-In Objective-C, the value has to fit the class that the hook declares, so a number on an `NSString *` logs a warning. The return value of a method has no declared class, usually `id`: frooky can't check it, and an app that gets another class than it expects crashes. A list or map can't contain `~`.
+- **A parameter:** the value has to fit the class that the hook declares, so a number on an `NSString *` logs a warning.
+- **The return value** has no declared class, usually `id`. frooky can't check it, and an app that gets another class than it expects crashes.
+- **A list or a map** can't contain `~`.
 
 ## Pointers
 
-Text, bytes or numbers set on a pointer become memory, which frooky puts where the hook's [`direction`](./decoders.md#direction-declare-the-time-of-decoding) says:
+Text, bytes or numbers set on a pointer become memory. The hook's [`direction`](./decoders.md#direction-declare-the-time-of-decoding) says where frooky puts it:
 
-- **`direction: in`** (the default): frooky allocates memory of its own, with a `0` byte at its end, and passes it instead of the caller's pointer. The value can have any length, and the caller's own buffer stays as it is. Every call gets the same bytes, also if the function changed them in an earlier one. If another parameter has the length, set it too: the function reads as many bytes as it says, also past the end of a shorter value.
-- **`direction: inout` and `out`**: frooky writes the bytes into the memory the caller passed, because the caller keeps that pointer and reads it after the call. `inout` writes before the call, `out` after it, where it changes what the event shows in `argsOut`. frooky writes as many bytes as the value has, so a longer value overwrites what follows the buffer, and a write into read-only memory, e.g. a string literal, fails with a warning.
+| `direction`    | frooky writes                                                                                       | When                                                            | The caller's own buffer                         |
+| -------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------- |
+| `in` (default) | Into memory of its own, with a `0` byte at its end, and passes this pointer instead of the caller's | Before the call                                                 | Stays as it is                                  |
+| `inout`        | Into the memory that the caller passed                                                              | Before the call                                                 | Changes, and the caller reads it after the call |
+| `out`          | Into the memory that the caller passed                                                              | After the call, which changes what the event shows in `argsOut` | Changes, and the caller reads it after the call |
+
+- **With `in`,** the value can have any length. Every call gets the same bytes, also if the function changed them in an earlier one.
+- **With `inout` and `out`,** frooky writes as many bytes as the value has. A write into read-only memory, e.g. a string literal, fails with a warning.
+- **The length counts:** see [Danger Zone](#danger-zone) for a value that is longer or shorter than the caller's.
 
 A list of whole numbers fills the array in the width of the type the pointer points at, e.g. 4 bytes an `int`, and each number has to fit that type. Text gets a `0` byte at its end, as a C string.
 
-Objective-C sets a `char *` or another non-object pointer to text, bytes or `~` only, always as memory of frooky's own.
+In Objective-C hooks, a `char *` or another pointer that isn't an object only takes text, bytes or `~`, always as memory of frooky's own.
 
 ## Where `set` Applies
 
 - **Only to the calls the hook records.** An [`argFilter`](./filters-and-stack-traces.md#argument-filters) or [`callerFilter`](./filters-and-stack-traces.md#caller-filters) also decides which calls are changed, and a filter always compares the value the caller passed.
 - **A [`returnFilter`](./filters-and-stack-traces.md#return-filters) only decides about `set` on `returns`**, e.g. `returns: { returnFilter: { equals: false }, set: true }`. `set` on a parameter applies before the call, so it also changes the calls that the `returnFilter` drops, which have no event.
-- **A value passed by value needs `direction: in`.** The caller passes it before the call, so frooky logs a warning for `set` with `direction: out` on anything but a pointer.
+- **A value passed by value needs `direction: in`.** The caller passes it before the call, so frooky logs a warning for `set` with `direction: out` on anything but a pointer. In Objective-C hooks, it does so for every parameter.
 - **`set` on `returns` replaces only the value the caller gets.** The method or function still runs, so what it writes or sends still happens.
 - **Of several hooks on the same method**, the last one in the file order that sets a value wins, and every event shows its own pair of values.
 
@@ -87,9 +96,9 @@ Examples: [`android/java/10_set_values/`](./examples/android/java/10_set_values/
 
 ## Danger Zone
 
-**You are responsible for what a `set` does to the app.** frooky writes the value the hook file asks for. It checks whether the value fits the declared type, but not whether the app can handle it, so a `set` can crash the app, corrupt its memory or change its data. Take special care with:
+frooky writes the value that the hook file asks for. It checks whether the value fits the declared type, but not whether the app can handle it, so a `set` can crash the app, corrupt its memory or change its data. Take special care with:
 
-- **Length:** if another parameter has the length of the value, set it too, in bytes and not in characters: `ü` has two in UTF-8.
+- **Length:** if another parameter has the length of the value, set it too, in bytes and not in characters: `ü` has two in UTF-8. The function reads as many bytes as this parameter says, also past the end of a shorter value.
 - **Buffer size:** with `direction: inout` or `out`, a value longer than the caller's buffer overwrites what follows it, see [Pointers](#pointers).
 - **Freed pointers:** don't set a pointer that the function or its caller frees, e.g. the result of `strdup`. The memory belongs to frooky, and `free()` on it can crash the app.
 - **Null:** `~` can crash code that doesn't expect it.

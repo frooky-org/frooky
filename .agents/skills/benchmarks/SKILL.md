@@ -16,25 +16,16 @@ What each benchmark measures, and how `benchmark.py tables` fills the pages, is 
 
 ## Commands
 
+`docs/develop.md#benchmarks` lists what each command measures, its options, and after which change to run it.
+
 ```bash
-uv run scripts/benchmark.py hooks -a    # time per hooked call for each hook kind and setting (-d <id>, -k <text>)
-uv run scripts/benchmark.py install -a  # time to search and install hooks, for each hook kind and pattern (-d <id>, -k <text>)
-uv run scripts/benchmark.py load -a     # events and MB per second in the output file and dropped events under load (-d <id>, -k <text>, --host-only)
-uv run scripts/benchmark.py load --stress -a   # only check that the app survives and no event is lost
-uv run scripts/benchmark.py startup -a  # time until the hooks are ready and until an Android app shows its first screen, and the app's memory (-d <id>, -n <starts>)
-uv run scripts/benchmark.py stress -a --platform android   # start an app 20 times with many hooks, with and without installEarly (-d <id>, -n <starts>)
+uv run scripts/benchmark.py hooks -a                   # also: install, load, startup
+uv run scripts/benchmark.py load --host-only           # only how fast the host writes events
+uv run scripts/benchmark.py load --stress -a
+uv run scripts/benchmark.py stress -a --platform android
 uv run scripts/benchmark.py tables --measure results   # run all benchmarks on all devices, and write the numbers of both pages whenever a device is done
 uv run scripts/benchmark.py tables results/*.json      # only write the numbers of these files
 ```
-
-| Run                          | After a change to                          |
-| ---------------------------- | ------------------------------------------ |
-| `benchmark.py hooks`         | Code that runs on every hooked call        |
-| `benchmark.py install`       | How hooks are searched or installed        |
-| `benchmark.py load`          | The event queue or the host's output       |
-| `benchmark.py startup`       | How the agent loads                        |
-| `benchmark.py load --stress` | How hooks are installed, removed or called |
-| `benchmark.py stress`        | Spawning or early hooking                  |
 
 ## Where the code is
 

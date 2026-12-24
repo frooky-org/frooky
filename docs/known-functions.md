@@ -20,9 +20,23 @@ The C functions whose arguments and return values frooky decodes without a decla
 
 ## C library
 
-Module: `libc.so`, `libsystem_*.dylib`
+Module: `libc.so`, `libsystem_*.dylib`, `libSystem.B.dylib`
 
-`open`, `openat`, `creat`, `close`, `read`, `pread`, `write`, `pwrite`, `lseek`, `access`, `faccessat`, `stat`, `lstat`, `fstat`, `readlink`, `readlinkat`, `realpath`, `unlink`, `unlinkat`, `remove`, `rename`, `renameat`, `link`, `symlink`, `mkdir`, `rmdir`, `chdir`, `chmod`, `fchmod`, `chown`, `truncate`, `ftruncate`, `dup`, `dup2`, `opendir`, `fopen`, `fdopen`, `freopen`, `fputs`, `popen`, `mkstemp`, `socket`, `connect`, `bind`, `listen`, `accept`, `shutdown`, `send`, `sendto`, `recv`, `recvfrom`, `getsockname`, `getpeername`, `getaddrinfo`, `gethostbyname`, `inet_pton`, `sendmsg`, `recvmsg`, `writev`, `readv`, `poll`, `getifaddrs`, `readdir`, `statvfs`, `gettimeofday`, `clock_gettime`, `nanosleep`, `localtime`, `gmtime`, `uname`, `getpwuid`, `getpwnam`, `getgrgid`, `getrlimit`, `setrlimit`, `getrusage`, `execve`, `execv`, `execvp`, `system`, `fork`, `kill`, `raise`, `sigaction`, `getpid`, `getppid`, `getuid`, `getenv`, `setenv`, `unsetenv`, `mmap`, `munmap`, `mprotect`
+| Topic              | Functions                                                                                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files              | `open`, `openat`, `creat`, `close`, `read`, `pread`, `readv`, `write`, `pwrite`, `writev`, `lseek`, `truncate`, `ftruncate`, `dup`, `dup2`, `poll`    |
+| Streams            | `fopen`, `fdopen`, `freopen`, `fputs`, `popen`                                                                                                        |
+| Paths and metadata | `access`, `faccessat`, `stat`, `lstat`, `fstat`, `statvfs`, `readlink`, `readlinkat`, `realpath`, `chmod`, `fchmod`, `chown`                          |
+| Files and folders  | `unlink`, `unlinkat`, `remove`, `rename`, `renameat`, `link`, `symlink`, `mkdir`, `rmdir`, `chdir`, `opendir`, `readdir`, `mkstemp`                   |
+| Sockets            | `socket`, `connect`, `bind`, `listen`, `accept`, `shutdown`, `send`, `sendto`, `sendmsg`, `recv`, `recvfrom`, `recvmsg`, `getsockname`, `getpeername` |
+| Network            | `getaddrinfo`, `gethostbyname`, `inet_pton`, `getifaddrs`                                                                                             |
+| Time               | `gettimeofday`, `clock_gettime` ¹, `nanosleep`, `localtime`, `gmtime`                                                                                 |
+| System and users   | `uname`, `getuid`, `getpwuid`, `getpwnam`, `getgrgid`, `getenv`, `setenv`, `unsetenv`, `getrlimit`, `setrlimit`, `getrusage`                          |
+| Processes          | `execve`, `execv`, `execvp`, `system`, `fork`, `getpid`, `getppid`                                                                                    |
+| Signals            | `kill`, `raise`, `sigaction`                                                                                                                          |
+| Memory             | `mmap` ², `munmap` ², `mprotect`                                                                                                                      |
+
+¹ Not with `--runtime v8`. ² frooky knows them, but never hooks them, see [Blocked Functions](./startup-and-stability.md#blocked-functions).
 
 ## C library of Android
 
@@ -32,7 +46,7 @@ Module: `libc.so`
 
 ## C library of iOS
 
-Module: `libsystem_*.dylib`
+Module: `libsystem_*.dylib`, `libSystem.B.dylib`
 
 `ptrace`, `sysctl`, `sysctlbyname`, `posix_spawn`, `statfs`, `fstatfs`
 

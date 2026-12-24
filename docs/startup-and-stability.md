@@ -30,10 +30,12 @@ Many checks run while the app starts: anti-tampering, root and Frida detection, 
 
 When attaching, frooky installs the hooks right away. When spawning, it depends on the platform:
 
-| Platform                             | Hooks on what is already loaded                              | `targetReady` | `installEarly` |
-| ------------------------------------ | ------------------------------------------------------------ | :-----------: | :------------: |
-| [Android](#early-hooking-on-android) | Java framework classes right away, the rest at `targetReady` |      ✅       |       ✅       |
-| [iOS](#early-hooking-on-ios)         | Right away                                                   |       -       |   No effect    |
+| Platform                             | Hooks on what is already loaded                                | `targetReady` | `installEarly` |
+| ------------------------------------ | -------------------------------------------------------------- | :-----------: | :------------: |
+| [Android](#early-hooking-on-android) | Java framework classes right away ¹, the rest at `targetReady` |      ✅       |       ✅       |
+| [iOS](#early-hooking-on-ios)         | Right away                                                     |       -       |   No effect    |
+
+¹ If the hook names the class without a wildcard and without a `classLoader`.
 
 ### Early Hooking on Android
 
@@ -43,15 +45,16 @@ Android starts the Java runtime and the framework before the app's own code. fro
 
 `targetReady` is the point in the startup of a spawned Android app at which its own code is loaded and about to run: the class loader exists, and the `Application` class comes next. By default, frooky waits for it with everything that isn't possible or safe before:
 
-| What waits                                      | Why                                                                                       |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Java hooks on the app's own classes             | Only the app's class loader finds them                                                    |
-| Native hooks without `installEarly: true`       | Hooks on functions like `read` or `close` can deadlock the runtime while it starts        |
-| Java frames in the stack traces of native hooks | Walking the Java stack of a thread that is still attaching to the Java VM crashes the app |
+| What waits                                                                                        | Why                                                                                       |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Java hooks on the app's own classes                                                               | Only the app's class loader finds them                                                    |
+| Java hooks with a [class wildcard](./java-hook-declaration.md#class-wildcards) or a `classLoader` | They search the classes of all class loaders, also those of the app                       |
+| Native hooks without `installEarly: true`                                                         | Hooks on functions like `read` or `close` can deadlock the runtime while it starts        |
+| Java frames in the stack traces of native hooks                                                   | Walking the Java stack of a thread that is still attaching to the Java VM crashes the app |
 
-Java hooks on framework classes, e.g. `javax.crypto.Cipher`, are installed before the app is resumed.
+Java hooks on framework classes that are named exactly, e.g. `javax.crypto.Cipher`, are installed before the app is resumed.
 
-**For most apps, you lose nothing by waiting.** An app usually loads its native libraries after `targetReady`, and frooky hooks them while they load, before their constructors and `JNI_OnLoad` run. See [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml).
+**Most apps lose no events by this.** An app usually loads its native libraries after `targetReady`, and frooky hooks them while they load, before their constructors and `JNI_OnLoad` run. See [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml).
 
 #### `installEarly: true`
 
@@ -71,7 +74,7 @@ You need it for what runs before `targetReady`:
 - **The app's component factory** (`android:appComponentFactory` in the manifest), the earliest code of an app, and the libraries it loads. frooky warns if a library you hook was loaded that early, so you don't have to check first.
 - **The startup of the runtime and the framework**, e.g. the files they open for the app.
 
-It only matters when spawning, and only native hooks have it. When you use it:
+It only has an effect when spawning, and only on native hooks. When you use it:
 
 - **Give frequent libc functions a `callerFilter`**, e.g. `open`, `read` or `malloc`. Otherwise the hooks also run on the threads of the runtime and the linker, which can deadlock the app. A `not` filter isn't enough, as it lets code outside any module through. frooky warns about both.
 - **Expect no Java frames** before `targetReady`, see [Skipped Stack Traces](./filters-and-stack-traces.md#skipped-stack-traces).
@@ -134,7 +137,8 @@ Some hooks always break the app. frooky skips them, or leaves out their stack tr
 | -------------------------------------------- | :----------: | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pthread_getspecific`, `pthread_setspecific` | Android, iOS | Hook          | Frida uses them itself, so the app hangs                                                                                                        |
 | `mmap`, `mmap64`                             | Android, iOS | Hook          | Frida's memory allocator calls it itself while it holds its lock, so the app can hang. Hook `open` or `openat` to see which files the app opens |
-| `munmap`, `mremap`                           | Android, iOS | Hook          | As for `mmap`                                                                                                                                   |
+| `munmap`                                     | Android, iOS | Hook          | As for `mmap`                                                                                                                                   |
+| `mremap`                                     |   Android    | Hook          | As for `mmap`                                                                                                                                   |
 | `dlopen` (`libdl.so`)                        |   Android    | Hook          | The hook changes the caller's address, so the linker picks the wrong namespace and loads fail                                                   |
 | `memset`, `clock_gettime`                    | Android, iOS | Hook, with V8 | V8 calls them while it runs a hook, so the app crashes (`SIGTRAP`)                                                                              |
 | `sigprocmask`                                |   Android    | Stack traces  | ART calls it where a stack walk crashes the app (`SIGSEGV`)                                                                                     |
@@ -166,7 +170,7 @@ If native code crashes the app (`SIGSEGV`, `SIGBUS`, `SIGABRT`, `SIGILL` or `SIG
 - **Java hooks** aren't named, and a Java exception isn't a native crash. On Android, `adb logcat -d -b crash` has the full report.
 - **With V8**, the reporter is off. Frida still reports the signal.
 
-See [Crash Reporter](./under-the-hood/README.md#crash-reporter) in Under the Hood.
+See [Crash Reporter](./under-the-hood/events.md#crash-reporter) in Under the Hood.
 
 ## Why the Session Ended
 
@@ -194,39 +198,21 @@ The last record of the output file, [`session-end`](./output.md#session-end), ha
 
 ### Apps That End Themselves
 
-Some apps end themselves when they detect Frida, a rooted device or a changed app. Three options help, and each answers another question:
+Some apps end themselves when they detect Frida, a rooted device or a changed app. `-v` shows which call ended the app. A script that you load with `-l` can stop this call, or the check before it, so that the app goes on:
 
-- **`-v`:** what ended the app, and what did it do before?
-- **`-l <script>`:** does the app survive if a script stops the call or the check behind it?
-- **`installEarly: true`:** what did native code do before [`targetReady`](#targetready)?
+| Options       | The app | Events right before the end                 | The call that ends the app, e.g. `kill()`                      |
+| ------------- | ------- | ------------------------------------------- | -------------------------------------------------------------- |
+| None          | Ends    | Lost, as frooky sends the events in batches | Not logged                                                     |
+| `-v`          | Ends    | Recorded                                    | Logged with its stack trace                                    |
+| `-l`          | Goes on | Recorded                                    | Not logged                                                     |
+| `-l` and `-v` | Goes on | Recorded                                    | Logged, unless the script stops the check, so nothing calls it |
 
-On Android, when frooky spawns the app (`-f`):
+This holds while the app starts and while it runs, with two conditions for the startup:
 
-| The app ends itself                                                                                                 | No option                         | `-v`                              | `-l`                                  | `-l` and `-v`                          |
-| ------------------------------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------- | ------------------------------------- | -------------------------------------- |
-| **Before [`targetReady`](#targetready)**<br>Native code, e.g. of the component factory<br>With `installEarly: true` | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
-| **Before [`targetReady`](#targetready)**<br>Native code, e.g. of the component factory<br>Without `installEarly`    | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>❌ events<br>✅ reason | 🟢 Survives<br>❌ events<br>❌ reason | 🟢 Survives<br>❌ events<br>✅ reason  |
-| **After [`targetReady`](#targetready)**<br>Java code while the app starts,<br>e.g. `Application.onCreate()`         | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>➖ no call |
-| **App is running**<br>An `Activity` is shown,<br>e.g. when you press a button                                       | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
+- **Android:** native code that runs before [`targetReady`](#targetready), e.g. of the component factory, only has events with `installEarly: true`. `-v` logs the call that ends the app also without it.
+- **iOS:** Frida Gadget has to [hold the app at launch](./ios.md#apps-that-wait-for-frooky) (`-f re.frida.Gadget`). Otherwise frooky attaches after the start and sees nothing of it. `-f` in the Simulator doesn't hold the app either, so frooky can miss its first calls, see [Timing](./ios.md#timing).
 
-On iOS, an app that [Frida Gadget holds at launch](./ios.md#apps-that-wait-for-frooky) (`-f re.frida.Gadget`):
-
-| The app ends itself                                                              | No option                         | `-v`                              | `-l`                                  | `-l` and `-v`                          |
-| -------------------------------------------------------------------------------- | --------------------------------- | --------------------------------- | ------------------------------------- | -------------------------------------- |
-| **Before `main()`**<br>The app's binary loads,<br>e.g. a constructor             | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
-| **After `main()`**<br>While the app starts,<br>e.g. `didFinishLaunching`         | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>➖ no call |
-| **App is running**<br>The first screen is shown,<br>e.g. when you press a button | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
-
-If Gadget doesn't hold the app, frooky only attaches after the start, so only the last row applies. `-f` in the Simulator doesn't hold it either, see [Timing](./ios.md#timing).
-
-What the cells mean:
-
-- **Events:** does the output have the hooked calls right before the app ends itself, or would have?
-- **Reason:** does frooky log the call that ends the app, e.g. `kill()`, and its stack trace?
-- **No call:** the script overrides the check here, not the call that ends the app. The check passes, so the app never calls e.g. `exit()`, and frooky has no reason to log.
-- **Without `-v`**, frooky loses the last events if the app dies, as it sends them in batches.
-
-frooky only shows what ends the app. Start with `-v` to see the call and where it comes from. If you need the app to go on, stop that call, or better the check behind it, with your own script:
+Start with `-v` to see the call and where it comes from. If you need the app to go on, stop the call, or better the check before it, with your own script:
 
 ```javascript
 // block_kill.js: the app's kill() returns without ending the app

@@ -141,7 +141,7 @@ frooky: simple hook           █████                   +9.3       10.3 
 
 <sub>The added times are medians of 9 runs.</sub>
 
-[Performance](./under-the-hood/README.md#performance) in Under the Hood explains where the time goes.
+[Performance](./under-the-hood/performance.md#where-the-time-goes) in Under the Hood explains where the time goes.
 
 ### Event Throughput
 
@@ -158,7 +158,7 @@ The bandwidth is how much arrives in this file while the app calls a hook as oft
 <sub>The values are medians of 3 runs of 5 seconds each.</sub>
 
 - **These are native hooks**, as they are the fastest and so produce the most events. Events are sent the same way in all languages, but a Java hook takes longer per call and so produces fewer events, see the charts above.
-- **No events were dropped** in any of these cases, on any device.
+- **No events were dropped** in any of these cases, on any device. If an app produces more events than frooky can send, it is slowed down, and then [events are dropped](./output.md#calls-without-an-event).
 - **More threads don't record more events**, as only one thread at a time runs a hook's JavaScript.
 - **The host isn't the limit.** On the desktop, frooky writes 2.8 million short events per second to `output.ndjson`, 210,000 with `--minimal`, 110,000 with `--format json`, and 32,000 with `--print-events` (the fastest of 3 runs).
 

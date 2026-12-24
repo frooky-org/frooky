@@ -11,32 +11,34 @@ Readers are technical: pentesters who want a hook quickly, and developers of too
 
 Each fact has **one** home. Everywhere else, link to it.
 
-| Topic                                                                                                | Page                                                   |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| What frooky is, one input/output example, installation, usage, platforms                             | `README.md`                                            |
-| Index: general, platforms, languages                                                                 | `docs/README.md`                                       |
-| Use cases, goals and non-goals                                                                       | `docs/design-goals.md`                                 |
-| File structure, YAML rules, parameters, return values, precedence, **the settings table**            | `docs/hook-files.md`                                   |
-| What one kind of hook can match                                                                      | `docs/<java\|native\|objc\|swift>-hook-declaration.md` |
-| Decoder settings and decoders of all hooks                                                           | `docs/decoders.md`                                     |
-| Which decoder a value gets, and why                                                                  | `docs/decoder-resolution.md`                           |
-| Decoders of one kind of hook                                                                         | `docs/decoders-<java\|native\|objc\|swift>.md`         |
-| The list of known C functions                                                                        | `docs/known-functions.md`                              |
-| `argFilter`, `callerFilter`, stack traces                                                            | `docs/filters-and-stack-traces.md`                     |
-| `set`: the value each type takes, pointers, where it applies, the risks                              | `docs/set-values.md`                                   |
-| Early hooking, performance, blocked functions, crashes, apps that end themselves                     | `docs/startup-and-stability.md`                        |
-| How long a hooked call takes, events per second, and tips                                            | `docs/performance.md`                                  |
-| All other measurements: installation, single steps, startup, memory, stability, the test environment | `docs/under-the-hood/performance.md`                   |
-| Options, keys, watch mode, `-l` scripts, runtimes                                                    | `docs/cli.md`                                          |
-| Fields of the events, output formats                                                                 | `docs/output.md`                                       |
-| Android setups: `frida-server`, Frida Gadget                                                         | `docs/android.md`                                      |
-| iOS setups and limits                                                                                | `docs/ios.md`                                          |
-| What frooky trusts: hook files, `-l` scripts, the app, the output file, a remote frida-server        | `docs/security.md`                                     |
-| Frida's calls and their hook-file equivalents, for Frida users                                       | `docs/frida-users.md`                                  |
-| How and why it works internally, source files                                                        | `docs/under-the-hood/`                                 |
-| Swift calling convention, the Swift ABI probe, what `frida-swift-bridge` lacks (developer notes)     | `docs/swift-abi.md`                                    |
-| Building, testing, scripts, CI                                                                       | `docs/develop.md`                                      |
-| Rules for writing a good hook file: what to hook, readable files, less noise, fast hooks             | `skills/frooky/SKILL.md`, the skill for users          |
+| Topic                                                                                                | Page                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What frooky is, one input/output example, installation, usage, platforms                             | `README.md`                                                                                                                                                                                             |
+| Index: general, platforms, languages                                                                 | `docs/README.md`                                                                                                                                                                                        |
+| Use cases, goals and non-goals                                                                       | `docs/design-goals.md`                                                                                                                                                                                  |
+| File structure, YAML rules, parameters, return values, precedence, **the settings table**            | `docs/hook-files.md`                                                                                                                                                                                    |
+| What one kind of hook can match                                                                      | `docs/<java\|native\|objc\|swift>-hook-declaration.md`                                                                                                                                                  |
+| Decoder settings and decoders of all hooks                                                           | `docs/decoders.md`                                                                                                                                                                                      |
+| Which decoder a value gets, and why                                                                  | `docs/decoder-resolution.md`                                                                                                                                                                            |
+| Decoders of one kind of hook                                                                         | `docs/decoders-<java\|native\|objc\|swift>.md`                                                                                                                                                          |
+| The list of known C functions                                                                        | `docs/known-functions.md`                                                                                                                                                                               |
+| `argFilter`, `callerFilter`, stack traces                                                            | `docs/filters-and-stack-traces.md`                                                                                                                                                                      |
+| `set`: the value each type takes, pointers, where it applies, the risks                              | `docs/set-values.md`                                                                                                                                                                                    |
+| Early hooking, performance, blocked functions, crashes, apps that end themselves                     | `docs/startup-and-stability.md`                                                                                                                                                                         |
+| How long a hooked call takes, events per second, and tips                                            | `docs/performance.md`                                                                                                                                                                                   |
+| All other measurements: installation, single steps, startup, memory, stability, the test environment | `docs/under-the-hood/performance.md`                                                                                                                                                                    |
+| Options, keys, watch mode, `-l` scripts, runtimes                                                    | `docs/cli.md`                                                                                                                                                                                           |
+| Fields of the events, output formats                                                                 | `docs/output.md`                                                                                                                                                                                        |
+| Android setups: `frida-server`, Frida Gadget                                                         | `docs/android.md`                                                                                                                                                                                       |
+| iOS setups and limits                                                                                | `docs/ios.md`                                                                                                                                                                                           |
+| What frooky trusts: hook files, `-l` scripts, the app, the output file, a remote frida-server        | `docs/security.md`                                                                                                                                                                                      |
+| Frida's calls and their hook-file equivalents, for Frida users                                       | `docs/frida-users.md`                                                                                                                                                                                   |
+| How and why it works internally, source files                                                        | `docs/under-the-hood/`: `README.md` for the startup, the life of a hook and filters, `decoders.md`, `events.md`, `runtime.md` (scripts, runtimes, compiled C, detaching), and one page per kind of hook |
+| What `frida-swift-bridge` lacks, and the workarounds                                                 | `docs/under-the-hood/swift-bridge.md`                                                                                                                                                                   |
+| Swift calling convention (developer notes)                                                           | `docs/swift-abi.md`                                                                                                                                                                                     |
+| The measurements behind it, the Swift ABI probe                                                      | `docs/swift-abi/README.md`                                                                                                                                                                              |
+| Building, testing, scripts, CI                                                                       | `docs/develop.md`                                                                                                                                                                                       |
+| Rules for writing a good hook file: what to hook, readable files, less noise, fast hooks             | `skills/frooky/SKILL.md`, the skill for users                                                                                                                                                           |
 
 Don't add a page for "more" or "additional" things. A new page needs a topic of its own and a row in `docs/README.md`: under General, a platform or a language.
 
@@ -50,6 +52,8 @@ It is the first page that people read, so review every change to it carefully. K
 2. **The table of contents**, for four or more `##` headings: a line `<!-- TOC -->` and a line `<!-- /TOC -->`. `check_docs.py --fix` fills it.
 3. **The common case first**, with a short example. Then a table of the options, then details, limits and pitfalls.
 4. **A link to the example file**, and to Under the Hood for the reasons.
+
+**Under the Hood is optional reading,** and so are the notes on the Swift ABI. Whoever uses frooky, writes hook files or reads the output must find everything on the other pages: what works, limits, side effects, missing events and what to do about them. A link there may only lead to the reasons. A new page there starts with the same note as the others.
 
 Say what to do before why. Leave internals, e.g. class names of the agent, to Under the Hood.
 
@@ -111,6 +115,6 @@ For the files in `docs/examples/<platform>/<kind>/<topic>/`:
 
    ```bash
    uv run python .agents/skills/write-docs/check_docs.py --fix   # writes the tables of contents
-   cd frooky/agent && npx prettier --write <changed files>
+   (cd frooky/agent && npx prettier --write ../../docs/<page>.md)   # paths are relative to frooky/agent
    uv run scripts/format_and_lint.py prettier markdownlint docs em-dashes  # formatting, lint, links, anchors, tables of contents, em dashes
    ```

@@ -35,12 +35,17 @@ A native value has no type at runtime, so frooky uses the type from the hook fil
 | Any other name                                                                        | The hook is skipped, see [Own Type Names](#own-type-names)                                     |
 
 - `const`, `volatile`, `restrict`, `_Nonnull` and `_Nullable` are ignored. A reference of C++, e.g. `int &`, is read like a pointer.
-- Any other reference of JNI, e.g. `jobject`, has another address in each call. [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) shows the object it refers to, as do the events of Java hooks. On iOS it does so for an `id` and a value of Core Foundation.
+- Any other reference of JNI, e.g. `jobject`, has another address in each call. [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) shows which object it refers to, on iOS also for an `id` and a value of Core Foundation.
 - A plain `char` is a number from 0 to 255 on Android devices (arm64), and from -128 to 127 on iOS and in x86_64 emulators, as in C. `signed char` and `unsigned char` are the same everywhere.
 - These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `mode_t`, `off_t`, `time_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
-- **On Android,** the names of `jni.h` are known too, e.g. `jint`, `jboolean` and `jstring`. frooky checks a reference before it reads the object, on Android 15 and newer: a value that is none, or a `jstring` that is no `String`, is shown as its address, with a warning.
-- **On iOS,** names of Apple's such as `NSInteger`, `CGFloat`, `OSStatus`, `CFIndex`, `UInt32` and `CC_LONG` are known, as are [Apple's enums](./decoders.md#ios-hooks-apples-enums). A value of Core Foundation, e.g. a `CFStringRef`, is shown like the object in Objective-C hooks, and a `SecCertificateRef` as a [certificate](./decoders-objc.md#certificates).
-- A struct passed by value can't be decoded, only a [pointer to it](#structs). Leave out it and the parameters after it. On x86_64, a function that returns a struct of more than 16 bytes has a hidden first parameter: declare it as a `void *`.
+- **A struct passed by value** can't be decoded, only a [pointer to it](#structs). Leave out this parameter and all after it. On x86_64, a function that returns a struct of more than 16 bytes has a hidden first parameter: declare it as a `void *`.
+
+**On Android,** the names of `jni.h` are known too, e.g. `jint`, `jboolean` and `jstring`. On Android 15 and newer, frooky checks a reference before it reads the object. If it isn't a valid one, or a `jstring` isn't a `String`, frooky logs a warning and shows the address.
+
+**On iOS,** frooky knows these too:
+
+- Apple's type names, e.g. `NSInteger`, `CGFloat`, `OSStatus`, `CFIndex`, `UInt32` and `CC_LONG`, and [Apple's enums](./decoders.md#ios-hooks-apples-enums).
+- Values of Core Foundation, e.g. a `CFStringRef`, which are shown like the object in Objective-C hooks, and a `SecCertificateRef` as a [certificate](./decoders-objc.md#certificates).
 
 ## Own Type Names
 
@@ -75,7 +80,7 @@ types:
 - The type is a basic type, a pointer, a [struct](#structs) or another name of `types`. A name can have several words, e.g. `enum log_level`.
 - It also applies to pointers and arrays: `const GLubyte *` is read like `const unsigned char *`, and an `enum log_level *` shows the name of the constant that it points to.
 - It applies to every native hook of the file, to the C values of Objective-C hooks, and to the values of [known functions](./native-hook-declaration.md#known-functions).
-- Use it for types whose size or sign depends on the platform, e.g. `mode_t`, `dev_t`, `nlink_t`, `clock_t`, `suseconds_t`, `sa_family_t` and `wchar_t`.
+- Use it for types whose size or sign depends on the platform and that frooky doesn't know, e.g. `dev_t`, `nlink_t`, `clock_t`, `suseconds_t`, `sa_family_t` and `wchar_t`.
 - A name in `types` wins over one that frooky knows.
 
 frooky skips a hook with an unknown name and logs the name. It doesn't guess, as a wrong type can also make the parameters after it wrong: a `float` is passed in another register than an integer.
@@ -84,16 +89,16 @@ See [`06_own_type_names.yaml`](./examples/android/native/03_decoders/06_own_type
 
 ## Pointers and Arrays
 
-| Declared                                      | Decoded as                                                                                                               |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `int *`                                       | One `int`                                                                                                                |
-| `char *`                                      | The text up to the `\0`                                                                                                  |
-| `char **`                                     | The text of the first pointer                                                                                            |
-| `int *` with `slice: { length: n }`           | An array of `n` elements, e.g. `[3, 1, 4]`                                                                               |
-| `char **` with `slice: { length: n }`         | An array of `n` texts, e.g. `["alpha", "beta"]`                                                                          |
-| `char **` with `decoder: nullTerminatedArray` | An array up to the NULL pointer                                                                                          |
-| `int[4]`, `char *[2]`                         | An array of its elements, as C declares how many there are                                                               |
-| `void *`, `SSL *`                             | Its address. With a `slice`, the bytes of the buffer, see [`slice` in native hooks](./decoders.md#slice-in-native-hooks) |
+| Declared                                      | Decoded as                                                                                                                               |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `int *`                                       | One `int`                                                                                                                                |
+| `char *`                                      | The text up to the `\0`                                                                                                                  |
+| `char **`                                     | The text of the first pointer                                                                                                            |
+| `int *` with `slice: { length: n }`           | An array of `n` elements, e.g. `[3, 1, 4]`                                                                                               |
+| `char **` with `slice: { length: n }`         | An array of `n` texts, e.g. `["alpha", "beta"]`                                                                                          |
+| `char **` with `decoder: nullTerminatedArray` | An array up to the NULL pointer                                                                                                          |
+| `int[4]`, `char *[2]`                         | An array of its elements, as C declares how many there are                                                                               |
+| `void *`, `SSL *`                             | Its address. With the `length` of a `slice`, the bytes of the buffer, see [`slice` in native hooks](./decoders.md#slice-in-native-hooks) |
 
 NULL is `null`, and memory that can't be read is shown as its address. `char *[]` is the same as `char **`. The `length` of byte pointers such as `void *` or `char *` is in bytes.
 
@@ -195,7 +200,11 @@ Write the fields in the order of the declaration in C, each as `[type, name]`, l
 - **A `decoder` on the parameter wins**, e.g. `decoder: hex` shows the bytes of the struct.
 - **Not supported:** unions, bit-fields, packed structs and arrays without a length. Give the fields after them an `offset`.
 
-A struct that frooky can't lay out, e.g. with a field of an unknown type, isn't used: frooky logs the field, and shows a pointer to the struct as its address. A pointer in it to memory that can't be read is shown as its address, like a parameter, and frooky logs why once. A field that can't be read itself is `null`.
+If frooky can't read something, it logs why and shows this:
+
+- **A struct with a field of an unknown type:** a pointer to the struct is shown as its address.
+- **A pointer in the struct to memory that can't be read:** its address, like for a parameter.
+- **A field that can't be read itself:** `null`.
 
 ### Structs With Unknown Fields
 
@@ -210,7 +219,7 @@ types:
       - [uint32_t, id]
 ```
 
-A field without an `offset` follows the one before it. `size` is only needed for an array of structs.
+A field without an `offset` follows the one before it. `size` is only needed for an array of structs, and for a struct inside another one if the fields after it have no `offset`.
 
 ### Structs as C Text
 
@@ -323,7 +332,8 @@ See [`01_strings_and_buffers.yaml`](./examples/android/native/03_decoders/01_str
 
 - `local` and `peer` are `IP:port`, `[IPv6]:port` or the path of a Unix socket, which starts with `@` in Android's abstract namespace. They are `null` without an address, e.g. `peer` before `connect`.
 - Other kinds only have a `path`, e.g. `pipe:[678]`.
-- `path` is `null` for a negative or closed descriptor. Decode the one that `close` gets on entry, the default.
+- On iOS, the `path` of a socket and a pipe is `null`.
+- `path` is also `null` for a negative or closed descriptor. Decode the one that `close` gets on entry, the default.
 
 ```yaml
 module: libc.so

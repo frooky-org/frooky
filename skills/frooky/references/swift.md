@@ -49,7 +49,7 @@ hookCollections:
 - **`returns` only takes settings**, e.g. `returns: { decoder: string }`. A method that throws has an `exception` in its event and no `returnValue`.
 - **Decoded by type:** `String`, numbers and `Bool`, `Optional`, `Array`, `Set`, `Dictionary`, `Foundation.Data` and `[UInt8]` (text or hex), `Date`, `URL`, structs by their fields, enums by the name of their case. Integers beyond 2^53 are decimal strings. A closure is its address.
 - **An enum or option set of Apple's that is imported from C**, e.g. `URLRequest.CachePolicy`, is shown by name without a decoder. An `OptionSet` written in Swift is a struct with a `rawValue`: name its bits with `{ decoder: { bitmask: { prettyPrinted: 1, sortedKeys: 2 } } }`.
-- **`decoder`:** `string`, `hex`, `base64`, `sha256`, `constant`, `bitmask`, `fields`, `elements` or `hashCode`. `set` doesn't work on Swift hooks.
+- **`decoder`:** `string`, `hex`, `base64`, `sha256`, `constant`, `bitmask`, `fields`, `elements` or `hashCode`, and `call` for a type that is a class in Objective-C too. `set` and `slice` don't work on Swift hooks.
 - **An instance of a class is shown by its `description` or `debugDescription`**, or by its fields if it has none. `{ decoder: { fields: [token] } }` shows only this field.
 - **All values of a type alike:** an entry in `types` at the top of the file, e.g. `Foundation.Data: { decoder: hex }`. `Data` and `NSData` are two types.
 - **`async` methods** are recorded when they complete.

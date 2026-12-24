@@ -39,17 +39,19 @@ What applies to every platform and language.
 
 ## Languages
 
-| Language             | Platforms    | Hooks                                                                                 | Decoders                                   | Internals                                                                      |
-| -------------------- | ------------ | ------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
-| **Java / Kotlin**    | Android      | [Java hooks](./java-hook-declaration.md)                                              | [Java decoders](./decoders-java.md)        | [Java hooks](./under-the-hood/java.md)                                         |
-| **Native (C / C++)** | Android, iOS | [Native hooks](./native-hook-declaration.md), [known functions](./known-functions.md) | [Native decoders](./decoders-native.md)    | [Native hooks](./under-the-hood/native.md)                                     |
-| **Objective-C**      | iOS          | [Objective-C hooks](./objc-hook-declaration.md)                                       | [Objective-C decoders](./decoders-objc.md) | [Objective-C hooks](./under-the-hood/objc.md)                                  |
-| **Swift (preview)**  | iOS          | [Swift hooks](./swift-hook-declaration.md)                                            | [Swift decoders](./decoders-swift.md)      | [Swift hooks](./under-the-hood/swift.md), [calling convention](./swift-abi.md) |
+| Language             | Platforms    | Hooks                                                                                 | Decoders                                   | Internals                                                                                                                                                                     |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Java / Kotlin**    | Android      | [Java hooks](./java-hook-declaration.md)                                              | [Java decoders](./decoders-java.md)        | [Java hooks](./under-the-hood/java.md)                                                                                                                                        |
+| **Native (C / C++)** | Android, iOS | [Native hooks](./native-hook-declaration.md), [known functions](./known-functions.md) | [Native decoders](./decoders-native.md)    | [Native hooks](./under-the-hood/native.md)                                                                                                                                    |
+| **Objective-C**      | iOS          | [Objective-C hooks](./objc-hook-declaration.md)                                       | [Objective-C decoders](./decoders-objc.md) | [Objective-C hooks](./under-the-hood/objc.md)                                                                                                                                 |
+| **Swift (preview)**  | iOS          | [Swift hooks](./swift-hook-declaration.md)                                            | [Swift decoders](./decoders-swift.md)      | [Swift hooks](./under-the-hood/swift.md), [calling convention](./swift-abi.md), [measurements](./swift-abi/README.md), [bridge workarounds](./under-the-hood/swift-bridge.md) |
 
 ## Background
 
-| Page                                         | Content                                                     |
-| -------------------------------------------- | ----------------------------------------------------------- |
-| [Design Goals](./design-goals.md)            | Use cases, goals and non-goals, and how frooky pursues them |
-| [Under the Hood](./under-the-hood/README.md) | How frooky works internally                                 |
-| [Development](./develop.md)                  | Building, testing and releasing frooky                      |
+You don't need these pages, nor the column "Internals" above, to use frooky, to write hook files or to read the output.
+
+| Page                                         | Content                                                                                                                                                                                                                           |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Design Goals](./design-goals.md)            | Use cases, goals and non-goals, and how frooky pursues them                                                                                                                                                                       |
+| [Under the Hood](./under-the-hood/README.md) | Optional: how frooky works internally. Also: [decoders](./under-the-hood/decoders.md), [events](./under-the-hood/events.md), [scripts and runtimes](./under-the-hood/runtime.md), [measurements](./under-the-hood/performance.md) |
+| [Development](./develop.md)                  | Building, testing and releasing frooky                                                                                                                                                                                            |

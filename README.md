@@ -15,7 +15,9 @@
 
 ![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/frooky-org/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/frooky-org/frooky/actions/workflows/verify-host.yml) [![Test Android](https://github.com/frooky-org/frooky/actions/workflows/test-android.yml/badge.svg)](https://github.com/frooky-org/frooky/actions/workflows/test-android.yml) [![Test host iOS](https://github.com/frooky-org/frooky/actions/workflows/test-host-ios.yml/badge.svg)](https://github.com/frooky-org/frooky/actions/workflows/test-host-ios.yml) [![Test agent iOS](https://github.com/frooky-org/frooky/actions/workflows/test-agent-ios.yml/badge.svg)](https://github.com/frooky-org/frooky/actions/workflows/test-agent-ios.yml)
 
-frooky is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps. You bring a Frida target and declare in a YAML file what to hook. frooky takes care of the rest and records every call as JSON. [Use it](./docs/design-goals.md#use-cases) during a penetration test, for automated dynamic application security testing (DAST), or during development to see what an app really does.
+Declare in YAML what to hook in an Android or iOS app, and frooky records the calls as structured JSON, without you writing a [Frida](https://www.frida.re/) script.
+
+[Use it](./docs/design-goals.md#use-cases) during a penetration test, for automated dynamic application security testing (DAST), or during development.
 
 ## Features
 
@@ -60,7 +62,7 @@ frooky writes every call to `output.ndjson`, one JSON event per line. One event 
 }
 ```
 
-Kickstart frooky by using [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured. Hook files are checked against a [JSON schema](./docs/schema/frooky-config.schema.json).
+Start with the [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured. Hook files are checked against a [JSON schema](./docs/schema/frooky-config.schema.json).
 
 ## Installation
 
@@ -110,7 +112,7 @@ Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbr
 
 ## More Information
 
-The [documentation](./docs/README.md) lists all pages by topic, platform and language, and [Under the Hood](./docs/under-the-hood/README.md) describes how frooky works internally. The [skill for AI agents](./skills/README.md) has rules for hook files that are readable, quiet and fast, for you and for a coding agent.
+The [documentation](./docs/README.md) lists all pages by topic, platform and language, and [Under the Hood](./docs/under-the-hood/README.md) describes how frooky works internally, as optional reading. The [skill for AI agents](./skills/README.md) has rules for hook files that are readable, quiet and fast, for you and for a coding agent.
 
 ## Thanks
 

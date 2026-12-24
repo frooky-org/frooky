@@ -1,43 +1,16 @@
 # Value Passing Java
 
-The app implements Java / Kotlin code which passes various values to methods which in turn return the same value again.
+The app passes values of many types to Kotlin methods, which return them unchanged. It is for testing frooky's decoders, and it is the host process of the agent tests.
 
-Examples are:
-
-1. **Primitives**
-   - `int`, `long`, `short`, `byte`
-   - `float`, `double`
-   - `boolean`
-   - `char`
-
-1. **Strings & Text**
-   - `String`
-   - `CharSequence`
-
-1. **Arrays**
-   - Primitive arrays (e.g., `int[]`, `byte[]`)
-   - `String[]`
-   - Object arrays
-
-1. **Collections**
-   - `List` / `ArrayList`
-   - `Map` / `HashMap`
-   - `Set` / `HashSet`
-   - `LinkedList`
-
-1. **Android-specific / Wrapped Types**
-   - `Bundle` (key-value pairs passed between components)
-   - `Intent` (used to pass data between activities)
-   - `Uri`
-   - `Parcelable` / `Serializable` (for passing objects)
-   - `Bitmap` (image data)
-
-1. **Nullable / Optional Wrappers**
-   - Boxed primitives: `Integer`, `Long`, `Float`, `Double`, `Boolean`
-
-The methods are then called with the according arguments.
-
-This app can be used to test frooky's built-in argument decoders.
+| Values           | Types                                                                                                                                                                               |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Primitives       | `int`, `long`, `short`, `byte`, `float`, `double`, `boolean`, `char`                                                                                                                |
+| Numbers and text | `BigInteger`, `BigDecimal`, `String`, `CharSequence`, `null`                                                                                                                        |
+| Arrays           | Of every primitive, `String[]`, and nested arrays of objects and primitives                                                                                                         |
+| Collections      | `List`, `Set`, `Map`, `Map.Entry`, nested lists, and `Headers`, a map of the app                                                                                                    |
+| Android          | `Bundle`, `PersistableBundle`, `ContentValues`, `ClipData`, `Intent`, `Parcelable`, `Location`, `WebResourceRequest`                                                                |
+| Cryptography     | `Key`, `KeySpec`, `AlgorithmParameterSpec`, `Cipher`, `Mac`, `Signature`, `MessageDigest`, `X509Certificate`, the `Signature` of an app, and `CryptoObject` of Android and AndroidX |
+| Other objects    | `ByteBuffer`, enums, a value as `Any`, and the classes `UserProfile` and `Session` of the app                                                                                       |
 
 For the examples in `docs/examples/android/java/`, the app also has:
 
@@ -56,4 +29,4 @@ For the examples in `docs/examples/android/java/`, the app also has:
 - `parsePort`, called with a number and with text that makes it throw a `NumberFormatException`, for hooks on methods that throw
 - `callPlatformApis`, which calls APIs of Android as other apps do: a dialog, logcat, preferences, a database in memory, intents (one for an activity that doesn't exist), files, cryptography, Base64, socket addresses and the Android ID. The example hooks on platform APIs record these calls
 
-For the integration tests, `mastgTest()` logs `mastgTest started` when it starts and `mastgTest finished` once it has made all its calls, with the logcat tag `frooky-target`. The tests wait for these lines to know that the tap on "Start" arrived and that every hooked call has happened.
+The integration tests wait for the lines that `mastgTest()` logs, see [The Log of an App](../../README.md#the-log-of-an-app).

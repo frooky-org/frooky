@@ -4,7 +4,7 @@ import type { CatalogReport } from "./swiftAbiCatalog";
 import { CATALOG, catalogProbe } from "./swiftAbiCatalog";
 
 // The Swift ABI probe, a Frida script in the iOS target app: in which registers and memory the compiler passes Swift
-// values, see docs/swift-abi.md. runSwiftAbiProbe.ts loads it and calls `run()` through RPC. It has two parts:
+// values, see docs/swift-abi/README.md. runSwiftAbiProbe.ts loads it and calls `run()` through RPC. It has two parts:
 // - the type catalog (swiftAbiCatalog.ts): where each kind of value is, as argument and as return value, in other
 //   orders and beyond the argument registers
 // - the special cases below: `self`, nested types and Apple's APIs. Each hooks functions with a plain Interceptor,

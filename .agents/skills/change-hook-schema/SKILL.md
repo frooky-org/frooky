@@ -1,6 +1,6 @@
 ---
 name: change-hook-schema
-description: Use when adding, renaming, or removing a field or shorthand in the frooky hook-file (YAML) format, including metadata, settings, java or native hook declarations, params and returns. Covers regenerating the JSON schema, updating host validation, and updating docs and examples.
+description: Use when adding, renaming, or removing a field or shorthand in the frooky hook-file (YAML) format, including metadata, settings, Java, native, Objective-C or Swift hook declarations, params and returns. Covers regenerating the JSON schema, updating host validation, and updating docs and examples.
 ---
 
 # Changing the hook-file format
@@ -13,7 +13,7 @@ A hook file should be clear by reading it, without the docs: clarity and simplic
 
 - **A hook is a name plus an optional signature,** in the same way for all four kinds of hooks.
 - **Short and long form have the same values in the same order.** The long form names them (`method`, `symbol`, `type`, `name`, `params`, `returns`, `settings`); the short form leaves the keys out, and a last `{…}` is always the settings: `[SSL_write, {…}]`, `[int, fd, {…}]`.
-- **Settings are defaults,** file → collection → hook → parameter, and the closest wins. They have the same names everywhere. A setting in a place where it can't work is rejected with a message that says where it belongs.
+- **Settings are defaults,** and the closest level wins, see `docs/hook-files.md#settings-precedence`. They have the same names everywhere. A setting in a place where it can't work is rejected with a message that says where it belongs.
 - **A value describes itself:** nothing is inherited into its `decoder`.
 - **One form for one thing:** a parameter, a field of a struct, a field in `fields` or a method in `call`, and an entry of `types` are written alike: what it is, its name, and `{ settings }` at the end.
 - **A name with a `/` is not a built-in decoder:** `decoder: acme/jwt` is reserved for decoders that frooky doesn't include (`add-decoder` skill, "A Name for `decoder:`"). Don't give a decoder, a set of constants or a key of `decoder: { ... }` a name with another character than letters and digits.
@@ -32,6 +32,8 @@ A hook file should be clear by reading it, without the docs: clarity and simplic
 | Java hook declarations                                                          | `frooky/agent/src/shared/inputParsing/inputJavaHookCollection.ts`                |
 | Java type and class names, Java `callerFilter` conditions                       | `frooky/agent/src/shared/inputParsing/inputJavaNames.ts`                         |
 | Native hook declarations                                                        | `frooky/agent/src/shared/inputParsing/inputNativeHookCollection.ts`              |
+| Objective-C hook declarations                                                   | `frooky/agent/src/shared/inputParsing/inputObjcHookCollection.ts`                |
+| Swift hook declarations                                                         | `frooky/agent/src/shared/inputParsing/inputSwiftHookCollection.ts`               |
 | Params / returns shorthands                                                     | `frooky/agent/src/shared/inputParsing/inputDecodableTypes.ts`                    |
 | Normalized params and returns (`Decodable`, `Param`, `RetType`, `Direction`)    | `frooky/agent/src/shared/decoders/decodable.ts`                                  |
 
@@ -46,19 +48,31 @@ cd frooky/agent
 npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/frooky-config.schema.json
 ```
 
-`scripts/generateJsonSchema.ts` generates the JSON schema directly from `InputFrookyConfig` (whose collection and parameter types parameterize the allowed `decoder` names and constants per hook kind), flattens nested string-literal unions into `enum`s, and rejects unknown properties (`additionalProperties: false`).
+`frooky/agent/scripts/generateJsonSchema.ts` generates the JSON schema directly from `InputFrookyConfig` (whose collection and parameter types parameterize the allowed `decoder` names and constants per hook kind), flattens nested string-literal unions into `enum`s, and rejects unknown properties (`additionalProperties: false`).
 
 ## 3. Wire up runtime behavior
 
-- Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `scripts/generateJsonSchema.ts`). If the schema's error for a common mistake doesn't say what to write instead, add a hint to `frooky/runner/hook_file_hints.py`.
+- Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `frooky/agent/scripts/generateJsonSchema.ts`). If the schema's error for a common mistake doesn't say what to write instead, add a hint to `frooky/runner/hook_file_hints.py`.
 - Settings & normalization: `frooky/agent/src/FrookyAgent.ts`, `frooky/agent/src/shared/hook/hookKind.ts` and `frooky/agent/src/shared/inputParsing/input*HookCollection.ts`.
 - Java: `frooky/agent/src/android/java/javaHookKind.ts`, `frooky/agent/src/android/java/hook/javaBlockedMethods.ts` and `javaHookManager.ts`.
 - Native: `frooky/agent/src/shared/native/nativeHookKind.ts`, `frooky/agent/src/shared/native/hook/nativeHookChecks.ts` and `nativeHookManager.ts`.
+- Objective-C and Swift: `frooky/agent/src/ios/objc/objcHookKind.ts` and `frooky/agent/src/ios/swift/swiftHookKind.ts`, and the hook managers in their `hook/` folders.
 - If the change affects emitted events, update the event types in `src/shared/event/`, the host's pretty printer `frooky/pp_hook_event.py`, and `docs/output.md`.
 
 ## 4. Docs and examples
 
-- The reference page for the area you changed: `docs/java-hook-declaration.md`, `docs/native-hook-declaration.md`, `docs/objc-hook-declaration.md`, `docs/swift-hook-declaration.md` (iOS, preview), `docs/hook-files.md` (file structure, parameters, return values, and the table "All Settings" with defaults and where each setting can be set), `docs/filters-and-stack-traces.md`, `docs/startup-and-stability.md`, `docs/decoders.md` (settings and shared decoders for every platform), `docs/decoders-java.md`, `docs/decoders-native.md`, `docs/decoders-objc.md` or `docs/decoders-swift.md` (per platform). Follow the `write-docs` skill.
+- The reference page for the area you changed. Follow the `write-docs` skill.
+
+  | Area                                                                                                          | Page                                                   |
+  | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+  | File structure, parameters, return values, and "All Settings" with defaults and where each setting can be set | `docs/hook-files.md`                                   |
+  | What one kind of hook can match                                                                               | `docs/<java\|native\|objc\|swift>-hook-declaration.md` |
+  | Decoder settings and shared decoders                                                                          | `docs/decoders.md`                                     |
+  | Decoders of one kind of hook                                                                                  | `docs/decoders-<java\|native\|objc\|swift>.md`         |
+  | Filters and stack traces                                                                                      | `docs/filters-and-stack-traces.md`                     |
+  | `set`                                                                                                         | `docs/set-values.md`                                   |
+  | Early hooking                                                                                                 | `docs/startup-and-stability.md`                        |
+
 - The README's "Structured Input / Output" section, if the top-level shape changed.
 - `docs/examples/`: add or adjust an example with a `# Docs:` link to the upstream API. For settings, also update `docs/examples/android/{java,native}/06_settings_precedence/` (and `docs/examples/ios/{objc,swift}/06_settings_precedence/` when applicable). Keep the `# Expected` comments true: check all changed examples in one run per app (`device-testing` skill, "Run many hook files at once"). The host unit tests check that every example is a valid hook file; if `tests/host/integration/android/test_examples.py` runs the example, update its expectations too.
 - The skill for users, `skills/frooky/`: the table and rules of `SKILL.md`, and the reference file of the hook kind or `references/settings.md`. Users install it, so it must describe the format as it is.
@@ -69,7 +83,7 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/f
 After step 2 and the build, run `scripts/format_and_lint.py`, the host unit tests and the agent tests on all devices at the same time (see "Run in Parallel, Don't Block" in `AGENTS.md`).
 
 ```bash
-cd frooky/agent && npm run build:dev:android              # still compiles
+(cd frooky/agent && npm run build:dev:android)              # still compiles
 uv run scripts/format_and_lint.py                           # after the build: schemas up to date, types, formatting
 uv run pytest tests/host/unit                             # the host unit tests, which validate all docs/examples/*.yaml
 ```

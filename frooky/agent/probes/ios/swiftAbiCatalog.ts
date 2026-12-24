@@ -1,7 +1,7 @@
 import { appCaller, findFunctions, findSymbol, mangledIdentifier, moduleOfType, pointerNames, witnessTable } from "./probeSupport";
 
 // The type catalog of the Swift ABI probe: where the compiler puts each kind of Swift value, as argument and as return
-// value, see docs/swift-abi.md. Each entry hooks a `pass...` function of the app's MastgAbiCatalog, calls the `call...`
+// value, see docs/swift-abi/README.md. Each entry hooks a `pass...` function of the app's MastgAbiCatalog, calls the `call...`
 // function that calls it with markers, and looks for each part of each value: in the registers and the stack words on
 // entry, and in the registers on leave, directly or at an address one of them holds.
 

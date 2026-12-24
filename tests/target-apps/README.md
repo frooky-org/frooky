@@ -1,8 +1,8 @@
 # Target Apps
 
-frooky uses target apps to test features that must run in a real runtime environment. Some behavior only exists on the actual operating system and can't be reproduced on the host OS alone. Decoders are one example, since they have to be checked against the real Android implementations.
+frooky uses target apps to test what only exists on the real operating system, e.g. its decoders, which read the classes of Android and iOS.
 
-The agent unit tests (`value-passing-java`), integration tests, and the examples in [`docs/examples/`](../../docs/examples/) use these Android apps:
+The agent tests (`value-passing-java`), the integration tests, and the examples in [`docs/examples/`](../../docs/examples/) use these Android apps. Those for iOS are [below](#ios):
 
 | App                                                       | Package id                               | What it does                                                                        |
 | --------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -38,7 +38,13 @@ Building needs a JDK and the Android SDK and NDK, e.g. from [Android Studio](htt
 
 The apps are [MASTG demo apps](https://mas.owasp.org/MASTG/demos/) based on [`mas-app-android`](https://github.com/cpholguera/mas-app-android). An app's folder holds only what differs from the base app: `MastgTest.kt`, native sources in `cpp/`, `build.gradle.kts.*` snippets and an optional `AndroidManifest.xml`.
 
-The build clones the base app into `<app>/build/`, copies the app's files into it, sets the package id, optionally stages `libfrida-gadget.so` (`--gadget`), and runs Gradle. It checks the upstream repository on every build: when upstream has a newer commit, the clone is reset to it and the app is built from scratch, so a local build uses the same base app and toolchain (Gradle plugin, NDK) as CI. Without network access, the build warns and uses the existing clone. `<app>/build/` and `dist/` are generated; don't edit them.
+The build of an app:
+
+1. **Clones the base app** into `<app>/build/`. It checks the upstream repository on every build. If upstream has a newer commit, the clone is reset to it and the app is built from scratch, so a local build uses the same base app and toolchain (Gradle plugin, NDK) as CI. Without network access, the build warns and uses the existing clone.
+2. **Copies the app's files** into it, sets the package id, and with `--gadget` adds `libfrida-gadget.so`.
+3. **Runs Gradle.**
+
+`<app>/build/` and `dist/` are generated; don't edit them.
 
 `target_apps.py` calls the Makefile in `tests/target-apps/android`, which you can also use directly (`GADGET=1` embeds Frida Gadget, `ANDROID_SERIAL` picks the device for `make install`):
 
@@ -51,9 +57,21 @@ make install TARGET_APP=value-passing-java
 
 `make build-all`, `make uninstall-all` and `make install-all` do the same for every app, and `make clean TARGET_APP=<app>` removes an app's build.
 
+## The Log of an App
+
+`mastgTest()` logs `mastgTest started` when it starts and `mastgTest finished` once it has made all its calls, on Android with the logcat tag `frooky-target`. The integration tests wait for these lines to know that the tap on "Start" arrived and that every hooked call has happened.
+
 ## iOS
 
-`tests/target-apps/ios/` holds [`value-passing`](./ios/value-passing/README.md) (`value_passing.frooky.target.app`), `value-passing-release` (`value_passing_release.frooky.target.app`, stripped Release build), and [`self-terminating`](./ios/self-terminating/README.md) (`self_terminating.frooky.target.app`, ends itself when you press "Start", and with Gadget already at launch), based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Building and installing runs on macOS with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device:
+`tests/target-apps/ios/` holds these apps, based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios):
+
+| App                                                              | App id                                    | What it does                                                          |
+| ---------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------- |
+| [`value-passing`](./ios/value-passing/README.md)                 | `value_passing.frooky.target.app`         | Passes values to Objective-C, Swift and native functions              |
+| [`value-passing-release`](./ios/value-passing-release/README.md) | `value_passing_release.frooky.target.app` | The same app as a stripped Release build                              |
+| [`self-terminating`](./ios/self-terminating/README.md)           | `self_terminating.frooky.target.app`      | Ends itself when you press "Start", and with Gadget already at launch |
+
+Building and installing runs on macOS with Xcode. Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device:
 
 ```bash
 # From the repository root on macOS (`python3` works directly if `.venv` isn't on the host):

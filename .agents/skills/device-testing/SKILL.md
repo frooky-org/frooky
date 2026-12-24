@@ -1,17 +1,28 @@
 ---
 name: device-testing
-description: Use when running or debugging frooky tests that need an Android emulator or device, meaning the agent tests (`npm run test:android`) and the host integration tests (`pytest tests/host/integration/android`), or when checking a change end to end with the real `frooky` CLI against an app. Also when frooky can't connect to a device, hooks don't fire, or agent changes have no effect.
+description: Use when running or debugging frooky tests that need an Android emulator or device, the iOS Simulator or an iPhone, meaning the agent tests (`npm run test:android`, `scripts/devices.py test-agent`) and the host integration tests (`tests/host/integration`), or when checking a change end to end with the real `frooky` CLI against an app. Also when frooky can't connect to a device, hooks don't fire, or agent changes have no effect.
 ---
 
 # Testing against a device
 
-Device runs are the slowest checks: [bundle the hook files of an app into one run](#5-run-many-hook-files-at-once), start the runs in the background on all devices at once, and run `uv run scripts/format_and_lint.py` and the host unit tests (`uv run pytest tests/host/unit`) meanwhile, but never two runs on the same device, see [What Can Run at the Same Time](#6-what-can-run-at-the-same-time).
+Device runs are the slowest checks:
+
+- [Bundle the hook files of an app into one run](#5-run-many-hook-files-at-once).
+- Start the runs in the background on all devices at once, but never two runs on the same device, see [What Can Run at the Same Time](#6-what-can-run-at-the-same-time).
+- Run `uv run scripts/format_and_lint.py` and `uv run pytest tests/host/unit` meanwhile.
 
 **Run a finished change on all devices** (`-a`): the x86_64 and ARM64 Android emulators, the iOS Simulator and the iPhone, not only the local emulator. Phones are ARM64, and stack traces, thread suspension and hook code differ there. The user may be using a device, so say which devices a long run takes, and name each device that wasn't reachable.
 
 ## 1. Check the environment
 
-In the devcontainer, adb and Appium run on the **host machine**, managed on the host via `.devcontainer/host-services.sh {status|start|stop|restart|check}` (run automatically with `start` on container startup, which checks host requirements and warns if `adb`, `appium`, its drivers, `socat` on Linux, or `gum-graft` on macOS are missing). Appium 4 (`npm install -g "appium@4"`) needs `uiautomator2` (`appium driver install "uiautomator2@^10"`) and, on macOS for iOS, `xcuitest` (`appium driver install "xcuitest@^13"`), checked via `appium driver list --installed`. The container reaches them via environment variables:
+In the devcontainer, adb and Appium run on the **host machine**. `.devcontainer/host-services.sh {status|start|stop|restart|check}` manages them there. It runs with `start` when the container starts, and warns if `adb`, `appium`, its drivers, `socat` (Linux) or `gum-graft` (macOS) are missing.
+
+Appium 4 (`npm install -g "appium@4"`) needs these drivers, which `appium driver list --installed` shows:
+
+- `appium driver install "uiautomator2@^10"` for Android
+- `appium driver install "xcuitest@^13"` for iOS, on macOS
+
+The container reaches the host through environment variables:
 
 - `ADB_SERVER_SOCKET=tcp:host.docker.internal:5037`
 - `APPIUM_URL=http://host.docker.internal:4723`
@@ -25,7 +36,11 @@ frida-ps -U | head -3                                   # host frida can talk to
 frida --version; adb shell 'for f in /data/local/tmp/frida-server*; do $f --version; done'   # mismatch is the usual cause of connect errors
 ```
 
-Remote devices come from the gitignored `frooky-devices.yaml` (`docs/develop.md#remote-devices`): `devices.py list` shows each entry with its state, and `-d <name>` selects it. A serial such as `emulator-5554` always means the local device. Appium for an `adb` entry is expected on port 4723 of its host, where the user runs `.devcontainer/host-services.sh restart --lan`; a `gadget` entry uses the WebDriverAgent on port 8100 of the device, without Appium. Only the user can start WebDriverAgent again if it stops.
+Remote devices come from the gitignored `frooky-devices.yaml` (`docs/develop.md#remote-devices`):
+
+- `devices.py list` shows each entry with its state, and `-d <name>` selects it. A serial such as `emulator-5554` always means the local device.
+- An `adb` entry needs Appium on port 4723 of its host, where the user runs `.devcontainer/host-services.sh restart --lan`.
+- A `gadget` entry uses the WebDriverAgent on port 8100 of the device, without Appium. Only the user can start WebDriverAgent again if it stops.
 
 If no device is listed, stop and tell the user. The emulator and host services have to be started on the host, and you can't do that from inside the container.
 
@@ -35,7 +50,13 @@ If frida-server isn't running, or `frida` reports `Need Gadget to attach on jail
 uv run scripts/devices.py prepare                # all attached Android devices; -d <id> for one
 ```
 
-For each device it gets root (`adb root`, else `su`), sets SELinux to permissive, installs the newest frida-server with the host frida's major version to `/data/local/tmp/frida-server-<version>` (`--frida-version` to pick one), stops servers of other versions, starts it and checks that frida reaches it. It's safe to rerun. frida-server doesn't survive an emulator restart.
+For each device, `prepare`:
+
+1. gets root (`adb root`, else `su`) and sets SELinux to permissive,
+2. installs the newest frida-server with the host frida's major version to `/data/local/tmp/frida-server-<version>` (`--frida-version` to pick one). A server of another major version can't talk to the host, and an older server can crash the app on newer Android versions,
+3. stops servers of other versions, starts this one and checks that frida reaches it.
+
+It's safe to rerun. frida-server doesn't survive an emulator restart.
 
 ## 2. Agent tests (TypeScript)
 
@@ -46,9 +67,20 @@ cd frooky/agent
 npm run test:android -- -U                                          # -D <serial> with several devices
 ```
 
-This spawns `value_passing_java.frooky.target.app` (`FRIDA_TEST_APP=<package>` overrides it) and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. Keep Android and shared unit tests independent of `MastgTest` methods in the target app; the target app is used purely as a clean, consistent host process across devices and API levels. On iOS, native macOS runs use `npm run test:ios:simulator` (`fridaMode: local`), while from the devcontainer you build and install the target app on macOS (`uv run scripts/target_apps.py build -p ios --gadget` or `--sdk device --gadget --gum-graft`, then `uv run scripts/devices.py install`), and run `uv run scripts/devices.py test-agent -d <ios-id>` (alias `test-unit`, which restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`); see `docs/develop.md#testing-on-ios`.
+This spawns `value_passing_java.frooky.target.app` (`FRIDA_TEST_APP=<package>` overrides it) and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. The app is only a clean host process that is the same on all devices and API levels: keep the Android and shared agent tests independent of its `MastgTest` methods.
 
-frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`. `uv run pytest tests/agent/unit` and `scripts/devices.py test-agent` pick the device themselves and check that the target app is installed. To run on every device in parallel (running `./src/shared` on one of them only, unless `--full` is passed), use `uv run scripts/devices.py test-agent -a` (`-j 1` for sequential). While iterating, run only the affected tests, and the whole suite once when the change is finished ("Testing Guide" in `AGENTS.md`): pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
+**iOS:** on a Mac, `npm run test:ios:simulator` (`fridaMode: local`). From the devcontainer (`docs/develop.md#testing-on-ios`):
+
+1. Build and install the target app on macOS: `uv run scripts/target_apps.py build -p ios --gadget`, or `--sdk device --gadget --gum-graft` for an iPhone, then `uv run scripts/devices.py install`.
+2. Run `uv run scripts/devices.py test-agent -d <ios-id>` (alias `test-unit`). It restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`.
+
+**The device:**
+
+- **frida-test takes it like frida:** `-U`, `-D <serial>` or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`.
+- **`uv run pytest tests/agent/unit` and `scripts/devices.py test-agent`** pick the device themselves and check that the target app is installed.
+- **All devices in parallel:** `uv run scripts/devices.py test-agent -a` (`-j 1` for one after the other). The first device runs all tests. The others run those of their platform, `src/shared/gum`, `src/shared/native` and `FrookyAgent.test.ts`, as the other shared tests don't depend on the device. `--full` runs all tests on every device.
+
+**Only some tests:** while iterating, run only the affected ones, and the whole suite once when the change is finished ("Testing Guide" in `AGENTS.md`). Pass paths to `frida-test:android`, which spawns the same app, or `-g <regex>` for the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
 
 ```bash
 npm run frida-test:android -- -U ./src/android/java/decoders
@@ -57,7 +89,10 @@ npm run frida-test:android -- -U -g "JavaBundleDecoder" ./src/android
 
 Set `FRIDA_TEST_REPORTER=failures` (or pass `--reporter failures`) when you only need the result: frida-test then prints the failed tests and the summary, not one line per test. `devices.py test-agent` on several devices at once and `pytest tests/agent/unit` set it themselves.
 
-A failed comparison prints a diff of the expected and received values. `-o <report>` writes a JSON report with each test's `location` (file and line), `output` (what it logged) and, for a failed comparison, `error.expected` and `error.actual`. `uv run pytest tests/agent/unit -k <pattern>` runs the same selection through pytest and shows the diff and the test's log.
+A failed comparison prints a diff of the expected and received values. For more:
+
+- `-o <report>` writes a JSON report with each test's `location` (file and line), `output` (what it logged) and, for a failed comparison, `error.expected` and `error.actual`.
+- `uv run pytest tests/agent/unit -k <pattern>` runs the matching tests through pytest, and shows the diff and the test's log.
 
 ## 3. Host integration tests (Python)
 
@@ -70,7 +105,9 @@ uv run scripts/compile_agent.py --dev && uv sync   # the host must bundle the cu
 uv run scripts/devices.py test-integration -k <pattern>   # -d <id> | --platform android|ios | -a, --appium <ip>[:<port>]; other args go to pytest
 ```
 
-- The script chooses the device like adb (`-s <serial>`, else `$ANDROID_SERIAL`, else the only attached one; `-a` runs Android and iOS in parallel while serializing multiple Android devices on the shared `adb` server unless `-j N` is passed explicitly, and prints a summary) and passes it to the tests as `ANDROID_SERIAL` (with distinct `APPIUM_SYSTEM_PORT` values across multiple Android devices), so frooky, frida, adb and Appium all use that device. Plain `pytest tests/host/integration/android` works too, with `ANDROID_SERIAL` set when several devices are attached.
+- **One device:** the script chooses it like adb: `-s <serial>`, else `$ANDROID_SERIAL`, else the only attached one. It passes it to the tests as `ANDROID_SERIAL`, so frooky, frida, adb and Appium all use this device.
+- **All devices (`-a`):** Android and iOS run in parallel, and a summary comes last. Several Android devices run one after the other, as they share the `adb` server, unless you pass `-j N`. Each one then gets its own `APPIUM_SYSTEM_PORT`.
+- **Plain `pytest tests/host/integration/android`** works too, with `ANDROID_SERIAL` set when several devices are attached.
 - Appium is `$APPIUM_URL`, else `127.0.0.1:4723`; `--appium <ip>[:<port>]` overrides it. The script stops right away if Appium isn't reachable.
 - `uv run scripts/target_apps.py build -p android <app>` and `uv run scripts/devices.py install <app> -d <id>` narrow building and installing to one app or device (`-c` on `target_apps.py build` forces a clean rebuild). `uv run scripts/devices.py delete [<app>] -d <id>` uninstalls them.
 - Package ids are `<target-app with - replaced by _>.frooky.target.app`, e.g. `value_passing_java.frooky.target.app`.
@@ -145,23 +182,19 @@ jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0) | [.ho
 
 ## Troubleshooting
 
-- `(N waiting)` in the status bar (`Hooks ready: …` when output is piped): the class or module isn't loaded yet, or its name is wrong. Waiting hooks are installed when it loads, e.g. after pressing "Start". Check the name with `frida -U <app>` → `Java.use("...")`. `(N not found)` means the class or module was found but the method or symbol wasn't.
+- **`(N waiting)`** in the status bar (`Hooks ready: …` when output is piped): the class or module isn't loaded yet, the app hasn't run this code yet, or the name is wrong. Waiting hooks are installed when it loads, e.g. after pressing "Start". Check the name with `frida -U <app>` → `Java.use("...")`.
+- **`(N not found)`:** the class or module was found, but the method or symbol wasn't.
+- **Hooks not firing:** run `frooky -vv` for agent debug logs.
 - `unable to connect to remote frida-server`, a version-mismatch error, or the app crashing with `Agent connection closed unexpectedly` right after spawn: run `uv run scripts/devices.py prepare` to install a current frida-server.
 - Appium session errors in integration tests: the host relay can drop connections, and the tests retry a few times. Check that Appium is running on the host (`curl $APPIUM_URL/status`) and that the required driver (`uiautomator2` or `xcuitest`) is installed on the host (`appium driver list --installed`).
 - **Agent changes have no effect:** `frooky/agent/dist/agent-<platform>.js` is stale. Rebuild it.
 - **Import errors or the wrong `frooky`:** `which frooky` must point into the venv, not a global install.
 - **Hook file rejected:** the Python host validates hook files against `frooky/frooky-config.schema.json` in `frooky/runner/config.py` (see "Validate" in `skills/frooky/references/run.md`).
-- **Hooks not firing:** run `frooky -vv` for agent debug logs. Hooks whose class or module hasn't loaded show up as `waiting` in the status bar; they are installed when it loads, so a waiting hook usually means a misspelled name or code the app hasn't run yet.
-- **Cannot connect or cannot hook:** check each layer in order:
+- **Cannot connect or cannot hook:** go through the commands of [Check the environment](#1-check-the-environment) in order: the device is listed as `device` (not `offline` or `unauthorized`), frida-server runs, the host frida can talk to it, and the versions fit. Then check the app:
 
   ```bash
-  adb devices                                  # 1. device listed as "device" (not "offline"/"unauthorized")
-  adb shell 'ps -A | grep -i frida'            # 2. frida-server runs (binary may be named e.g. frida-server-17.17.0)
-  frida-ps -U | head -3                        # 3. host frida can talk to it (lists processes)
-  frida --version                              # 4. compare with the server version:
-  adb shell 'for f in /data/local/tmp/frida-server*; do $f --version; done'
-  frida-ps -Uai | grep <package>               # 5. target app installed ("-" in the PID column = not running)
-  adb shell pidof <package>                    # 6. app running, only needed for attach (-n/-p), not spawn (-f)
+  frida-ps -Uai | grep <package>               # installed ("-" in the PID column = not running)
+  adb shell pidof <package>                    # running, only needed for attach (-n/-p), not spawn (-f)
   ```
 
-  If step 2 or 3 fails, run `uv run scripts/devices.py prepare`: it installs and starts the newest frida-server with the host frida's major version. A server of another major version can't talk to the host, and an older server can crash the app on newer Android versions. Android test apps are built with `uv run scripts/target_apps.py build -p android` and installed with `uv run scripts/devices.py install`; their package ids are `<app with - replaced by _>.frooky.target.app`.
+  If frida-server doesn't run or can't be reached, run `uv run scripts/devices.py prepare`. Android test apps are built with `uv run scripts/target_apps.py build -p android` and installed with `uv run scripts/devices.py install`; their package ids are `<app with - replaced by _>.frooky.target.app`.
