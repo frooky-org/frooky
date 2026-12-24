@@ -75,6 +75,23 @@ describe("the runtime class of a Java value", () => {
     expect(valueOf("java.util.ArrayList", javaList(objects))).toEqual([typed("[Ljava.lang.String;", ["a"])]);
   });
 
+  it("is also used for an array in an Object, which the bridge wraps without its elements", () => {
+    const shown = (type: string, values: any[], settings?: TestSettings) =>
+      valueOf("java.lang.Object", Java.cast((array(type, values) as any).$h, Java.use("java.lang.Object")), settings);
+
+    expect(shown("byte", [0x68, 0x69])).toEqual(typed("[B", "hi"));
+    expect(shown("char", ["h", "i"])).toEqual(typed("[C", "hi"));
+    expect(shown("boolean", [true, false])).toEqual(typed("[Z", [true, false]));
+    expect(shown("short", [1000, -3000])).toEqual(typed("[S", [1000, -3000]));
+    expect(shown("int", [1, -2])).toEqual(typed("[I", [1, -2]));
+    expect(shown("long", [1234567890])).toEqual(typed("[J", [1234567890]));
+    expect(shown("float", [1.5])).toEqual(typed("[F", [1.5]));
+    expect(shown("double", [3.14])).toEqual(typed("[D", [3.14]));
+    expect(shown("byte", [])).toEqual(typed("[B", ""));
+    expect(shown("int", [1, 2, 3], { maxItems: 2 })).toEqual(typed("[I", [1, 2, "[truncated at 2]"]));
+    expect(shown("byte", [0x68, 0x69], { decoder: "hex" })).toBe("0x6869");
+  });
+
   it("isn't mistaken for the class of the same name of another class loader", () => {
     const packageName: string = Java.use("android.app.ActivityThread").currentPackageName();
     const loader = Java.use("java.lang.ClassLoader").getSystemClassLoader();

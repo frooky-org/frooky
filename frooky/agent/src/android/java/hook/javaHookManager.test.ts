@@ -874,6 +874,29 @@ describe("JavaHookManager", () => {
       expect(orEvent?.argsIn).toEqual([{ type: "java.util.BitSet", name: "other", value: "java.util.BitSet", hashCode: setEvent?.hashCode }]);
     });
 
+    it("shows an array that the method takes and returns as an Object", async () => {
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.util.Stack", "push")]))) as JavaHook[][];
+      const bytes = Java.array("byte", [0x68, 0x69]) as unknown as Java.Wrapper;
+      const stack = Java.use("java.util.Stack").$new();
+
+      try {
+        manager.registerHooks(hooks);
+        stack.push(Java.cast(bytes.$h, Java.use("java.lang.Object")));
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+
+      const events = (agent.addEventToLog as unknown as Mock).mock.calls.map((call) => call[0] as JavaHookEvent);
+      const event = events.find(({ hashCode }) => hashCode === formatHashCode(identityHashCode(stack)));
+      const shown = [event?.argsIn?.[0], event?.returnValue].map((value) => value?.value);
+      expect(shown).toEqual([
+        { type: "[B", value: "hi" },
+        { type: "[B", value: "hi" },
+      ]);
+    });
+
     it("records no hashCode for a static method", async () => {
       const { manager, reverse, addEventToLog } = setup();
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "reverse")]))) as JavaHook[][];

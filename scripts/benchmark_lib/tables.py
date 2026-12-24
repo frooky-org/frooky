@@ -31,10 +31,10 @@ PAGE_BREAK = "\n\f\n"
 ARCHITECTURES = {"x64": "x86_64", "arm64": "ARM64"}
 # The files of --measure and the commands that write them, in the order in which they run.
 BENCHMARKS = {
-    "hooks": ["hooks", "--documented", "--rounds", "9"],
-    "install": ["install", "--documented", "--rounds", "7"],
+    "hooks": ["hooks", "--documented", "--rounds", "5"],
+    "install": ["install", "--documented", "--rounds", "5"],
     "load": ["load", "--rounds", "3", "--duration-ms", "5000"],
-    "startup": ["startup"],
+    "startup": ["startup", "--starts", "5"],
     "stress": ["load", "--stress"],
     "stress-startup": ["stress", "--platform", "android"],
 }

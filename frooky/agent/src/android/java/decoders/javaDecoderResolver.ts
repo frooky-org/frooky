@@ -44,6 +44,11 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
     };
   }
 
+  // The reference, as of a value in a list or a map: the bridge wraps an array in an `Object` without its elements.
+  override opened(value: any): any {
+    return handleOf(value);
+  }
+
   typeNames(type: string): string[] {
     return isObject(type) ? typeNames(type) : [type];
   }
