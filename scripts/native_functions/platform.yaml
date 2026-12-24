@@ -13,7 +13,8 @@
 #   functions:     the functions of both platforms
 #   android, ios:  `headers`, `functions` and `aliases` (other names of the same function) of one platform only
 #
-# The decoders `constant` and `bitmask` name a set of `constants` below, e.g. `decoder: { constant: signals }`.
+# The decoders `constant` and `bitmask` name a set of `constants` below, e.g. `decoder: { constant: signals }`, or one of
+# system_constants.yaml, e.g. `decoder: { bitmask: openFlags }`.
 #
 # Settings of a value besides those of a hook file:
 #   address: true  shows a pointer as an address, as what it points to can't be read reliably
@@ -59,8 +60,8 @@ libraries:
       [fcntl.h, unistd.h, stdio.h, stdlib.h, dirent.h, netdb.h, signal.h, sys/mman.h, sys/socket.h, sys/stat.h, arpa/inet.h, time.h, poll.h, pwd.h, grp.h, ifaddrs.h, sys/time.h, sys/uio.h, sys/utsname.h, sys/resource.h, sys/statvfs.h]
     functions:
       # Files
-      open: { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd, errno: true } }
-      openat: { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd, errno: true } }
+      open: { params: [path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
+      openat: { params: [dirfd, path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
       creat: { params: [path, mode], returns: { decoder: fd, errno: true } }
       close: { params: [[fd, { decoder: fd }]], returns: { errno: true } }
       read: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count], returns: { errno: true } }
@@ -102,7 +103,7 @@ libraries:
       mkstemp: { params: [[template, { direction: out }]], returns: { decoder: fd, errno: true } }
       # Network
       socket:
-        { params: [[domain, { decoder: socketDomain }], [type, { decoder: socketType }], protocol], returns: { decoder: fd, errno: true } }
+        { params: [[domain, { decoder: { constant: socketDomain } }], [type, { decoder: { bitmask: socketType } }], protocol], returns: { decoder: fd, errno: true } }
       connect:
         { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { errno: true } }
       bind: { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { errno: true } }
@@ -146,7 +147,7 @@ libraries:
         }
       getaddrinfo: { params: [node, service, hints, [res, { direction: out }]], returns: {} }
       gethostbyname: { params: [name], returns: {} }
-      inet_pton: { params: [[family, { decoder: socketDomain }], src, dst], returns: {} }
+      inet_pton: { params: [[family, { decoder: { constant: socketDomain } }], src, dst], returns: {} }
       sendmsg: { params: [[fd, { decoder: fd }], msg, flags], returns: { errno: true } }
       recvmsg: { params: [[fd, { decoder: fd }], [msg, { direction: out }], flags], returns: { errno: true } }
       writev: { params: [[fd, { decoder: fd }], [iov, { slice: { length: iovcnt } }], iovcnt], returns: { errno: true } }
@@ -191,11 +192,11 @@ libraries:
       unsetenv: { params: [name], returns: { errno: true } }
       mmap:
         {
-          params: [addr, length, [prot, { decoder: mmapProt }], [flags, { decoder: mmapFlags }], [fd, { decoder: fd }], offset],
+          params: [addr, length, [prot, { decoder: { bitmask: mmapProt } }], [flags, { decoder: { bitmask: mmapFlags } }], [fd, { decoder: fd }], offset],
           returns: { errno: true },
         }
       munmap: { params: [addr, length], returns: { errno: true } }
-      mprotect: { params: [addr, length, [prot, { decoder: mmapProt }]], returns: { errno: true } }
+      mprotect: { params: [addr, length, [prot, { decoder: { bitmask: mmapProt } }]], returns: { errno: true } }
     android:
       headers: [sys/prctl.h, sys/ptrace.h, sys/syscall.h, sys/system_properties.h, sys/vfs.h, sys/sysinfo.h]
       functions:
@@ -210,8 +211,8 @@ libraries:
         __system_property_set: { params: [name, value], returns: {} }
         __system_property_find: { params: [name], returns: {} }
         # The variants apps compiled with _FORTIFY_SOURCE call
-        __open_2: { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd, errno: true } }
-        __openat_2: { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd, errno: true } }
+        __open_2: { params: [path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
+        __openat_2: { params: [dirfd, path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
         __read_chk: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, bufSize], returns: { errno: true } }
         __write_chk: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, bufSize], returns: { errno: true } }
         __readlink_chk: { params: [path, [buf, { direction: out, slice: { length: $ret } }], size, bufSize], returns: { errno: true } }
@@ -286,13 +287,13 @@ libraries:
     modules: { android: [libdl.so], ios: [libdyld.dylib] }
     headers: [dlfcn.h]
     functions:
-      dlopen: { params: [filename, [flags, { decoder: dlopenFlags }]], returns: {} }
+      dlopen: { params: [filename, [flags, { decoder: { bitmask: dlopenFlags } }]], returns: {} }
       dlsym: { params: [handle, symbol], returns: {} }
       dladdr: { params: [[addr, { address: true }], [info, { direction: out }]], returns: {} }
     android:
       headers: [android/dlext.h]
       functions:
-        android_dlopen_ext: { params: [filename, [flags, { decoder: dlopenFlags }], extinfo], returns: {} }
+        android_dlopen_ext: { params: [filename, [flags, { decoder: { bitmask: dlopenFlags } }], extinfo], returns: {} }
 
   Log:
     modules: { android: [liblog.so] }

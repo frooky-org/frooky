@@ -82,6 +82,12 @@ def test_known_function_joins_the_types_of_the_header_with_the_names_and_setting
     assert render(function) == ('{ params: [["int", "fd", { decoder: "fd" }], ["void *", "buf", { direction: "out", slice: { length: "$ret" } }], ["size_t", "count"]], returns: ["ssize_t", { errno: true }] }')
 
 
+def test_known_function_names_the_constants_of_a_system_call() -> None:
+    annotation = {"params": [["fd", {"decoder": {"bitmask": "openFlags"}}], "buf", "count"], "returns": {}}
+    function, _ = known_function("read", annotation, READ, {})
+    assert render(function["params"][0]) == '["int", "fd", { decoder: { bitmask: "openFlags" } }]'
+
+
 def test_known_function_refers_to_the_constants_of_a_decoder() -> None:
     annotation: dict[str, Any] = {"params": ["fd", ["buf", {"address": True}], ["count", {"decoder": {"bitmask": "accessMode"}}]], "returns": {}}
     function, _ = known_function("read", annotation, READ, {"accessMode": ["F_OK"]})

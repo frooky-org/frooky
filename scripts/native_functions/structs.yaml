@@ -79,8 +79,8 @@ structs:
     headers: [netdb.h]
     fields:
       - ai_flags
-      - ai_family: { decoder: socketDomain }
-      - ai_socktype: { decoder: socketType }
+      - ai_family: { decoder: { constant: socketDomain } }
+      - ai_socktype: { decoder: { bitmask: socketType } }
       - ai_protocol
       - ai_addrlen
       - ai_canonname
@@ -89,7 +89,7 @@ structs:
 
   struct hostent:
     headers: [netdb.h]
-    fields: [h_name, h_aliases: { decoder: nullTerminatedArray }, h_addrtype: { decoder: socketDomain }, h_length]
+    fields: [h_name, h_aliases: { decoder: nullTerminatedArray }, h_addrtype: { decoder: { constant: socketDomain } }, h_length]
 
   struct servent:
     headers: [netdb.h]

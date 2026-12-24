@@ -16,12 +16,13 @@ import tarfile
 import tempfile
 import urllib.request
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from sdk_tables_lib._specifications import FUNCTIONS_DIR, HASH_LINE, SPECIFICATIONS, specifications_hash
+from sdk_tables_lib._specifications import FUNCTIONS_DIR, HASH_LINE, SPECIFICATIONS, SYSTEM_CONSTANTS, specifications_hash
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 
@@ -147,14 +148,20 @@ def is_text_or_buffer(c_type: str) -> bool:
     return re.fullmatch(r"(const )?((un)?signed )?char \*", c_type) is not None
 
 
+@cache
+def system_presets() -> frozenset[str]:
+    """The sets of constants that the agent has in a table of their own, e.g. `openFlags`."""
+    return frozenset(yaml.safe_load((FUNCTIONS_DIR / SYSTEM_CONSTANTS[0]).read_text(encoding="utf-8"))["presets"])
+
+
 def value_settings(settings: dict[str, Any], keys: tuple[str, ...], constants: dict[str, list[str]]) -> dict[str, Any]:
     rendered = {key: settings[key] for key in keys if key in settings}
     if settings.get("address"):
         rendered["decoder"] = "reference"
     if isinstance(decoder := rendered.get("decoder"), dict):
-        if missing := set(decoder.values()) - set(constants):
+        if missing := set(decoder.values()) - set(constants) - system_presets():
             raise ValueError(f"unknown constants {sorted(missing)}")
-        rendered["decoder"] = {name: ConstantsReference(key) for name, key in decoder.items()}
+        rendered["decoder"] = {name: ConstantsReference(key) if key in constants else key for name, key in decoder.items()}
     unknown = set(settings) - {*keys, "address", "type"}
     if unknown:
         raise ValueError(f"unknown settings {sorted(unknown)}")
