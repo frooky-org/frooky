@@ -28,6 +28,8 @@ import {
   writeValue,
 } from "frida-swift-bridge/abi";
 import { D_REGISTERS, S_REGISTERS } from "../../shared/gum/nativeFloatArgs";
+import type { FridaFundamentalType } from "../../shared/native/decoders/helpers/nativeFridaType";
+import { readNumbers } from "../../shared/native/decoders/helpers/nativeMemory";
 import { typeBridgesToObjc } from "./decoders/helpers/swiftBridging";
 import type { MemoryReader } from "./decoders/helpers/swiftMemoryReaders";
 import { plainReaderOf, SwiftData, valueAt, valueInOptionalAt } from "./decoders/helpers/swiftMemoryReaders";
@@ -77,16 +79,15 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 //     for `.none` and recursively `decodeBorrowedValue(payloadType, payloadAddr)` for `.some`.
 export function unwrapInterceptorValue(raw: unknown, declaredType: string): unknown {
   if (raw === null || raw === undefined) return null;
-  if (typeof raw === "number" || typeof raw === "boolean") return raw;
-  if (raw instanceof SwiftData || raw instanceof SwiftArray || raw instanceof SwiftHashTable) return raw;
+  if (typeof raw !== "object") return raw === "none" && unwrapOptionalTypeDeclaration(declaredType) !== undefined ? null : raw;
+  if (raw instanceof Int64 || raw instanceof SwiftData || raw instanceof SwiftArray || raw instanceof SwiftHashTable) return raw;
   if (isSwiftBridgeObject(raw) && raw.$kind === "value" && raw.$type.name.startsWith("Swift.Optional<")) {
     const inner = unwrapOptionalTypeDeclaration(declaredType) ?? unwrapOptionalTypeDeclaration(raw.$type.name) ?? "";
     return unwrapInterceptorValue(valueInOptionalAt(metadataOf(raw.$type), raw.$handle), inner);
   }
   const innerType = unwrapOptionalTypeDeclaration(declaredType);
   if (innerType === undefined) return raw;
-  if (raw === "none") return null;
-  if (typeof raw === "object" && !isSwiftBridgeObject(raw) && !(raw instanceof NativePointer) && !Array.isArray(raw)) {
+  if (!isSwiftBridgeObject(raw) && !(raw instanceof NativePointer) && !Array.isArray(raw)) {
     const entries = Object.entries(raw as Record<string, unknown>);
     if (entries.length === 1 && entries[0][0] === "some") {
       return unwrapInterceptorValue(entries[0][1], innerType);
@@ -1037,6 +1038,11 @@ export class SwiftArray {
   bytes(maxLength: number): [bytes: Uint8Array, truncated: boolean] {
     const bytes = this.count > 0 ? this.first.readByteArray(Math.min(this.count, maxLength)) : null;
     return [bytes === null ? new Uint8Array(0) : new Uint8Array(bytes), this.count > maxLength];
+  }
+
+  // Of an array of numbers, which is never an `NSArray` either.
+  numbers(type: FridaFundamentalType, maxItems: number): [numbers: unknown[], truncated: boolean] {
+    return [readNumbers(this.first, Math.min(this.count, maxItems), type), this.count > maxItems];
   }
 
   elements(maxItems: number): unknown[] {

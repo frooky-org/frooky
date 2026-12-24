@@ -51,11 +51,11 @@ export abstract class BaseDecoderResolver<T> {
     const runtimeTypeOf = this.runtimeType(declared);
     if (!runtimeTypeOf) {
       const decode = this.decoderOfType(declared!, declared, own, around);
-      return (value, slice) => (this.isNull(value, declared) ? null : decode(value, slice));
+      return this.canBeNull(declared!) ? (value, slice) => (this.isNull(value) ? null : decode(value, slice)) : decode;
     }
     const decoders = new Map<string, Decode<T>>();
     return (value, slice) => {
-      if (this.isNull(value, declared)) return declared === undefined ? withType("null", null) : null;
+      if (this.isNull(value)) return declared === undefined ? withType("null", null) : null;
       const type = runtimeTypeOf(value);
       let decode = decoders.get(type);
       if (!decode) decoders.set(type, (decode = this.decoderOfType(type, declared, own, around)));
@@ -117,17 +117,18 @@ export abstract class BaseDecoderResolver<T> {
     const settings: InheritedLimits & ValueSettings = Object.assign({}, around, ...sources.map((source) => source.settings).reverse());
     const candidates = this.decodersThatFit(this.contextOf(type, settings, declared), declared, sources);
     const decoders = [candidates.next().value!];
+    const shownType = this.shownType(type);
     return (value, slice = settings.slice) => {
       for (let i = 0; ; i++) {
         const { name, decode, showsType } = (decoders[i] ??= candidates.next().value!);
         try {
           const shown = decode(value, slice);
           if (shown === undefined) continue;
-          return showsType ? withType(this.shownType(type), shown) : shown;
+          return showsType ? withType(shownType, shown) : shown;
         } catch (e) {
           if (e instanceof SliceError) {
             this.warnOnce(`The 'slice' of ${this.describe(type)} can't be used`, e);
-            return showsType ? withType(this.shownType(type), null) : null;
+            return showsType ? withType(shownType, null) : null;
           }
           this.warnOnce(`Decoder '${name}' failed on ${this.describe(type)}`, e);
         }
@@ -215,7 +216,7 @@ export abstract class BaseDecoderResolver<T> {
 
   // From here on: what each language says about its values.
 
-  abstract isNull(value: T, type: string | undefined): boolean;
+  abstract isNull(value: T): boolean;
   // Undefined if only the declaration says what a value is, as in C.
   abstract runtimeType(declared: string | undefined): ((value: T) => string) | undefined;
   // The closest first: the type itself, then what it extends, implements or stands for.
@@ -227,6 +228,10 @@ export abstract class BaseDecoderResolver<T> {
   abstract fields(type: string): Member<T>[];
   protected abstract copyWith(decodable: Decodable): BaseDecoderResolver<T>;
 
+  // Whether `isNull` can be true for a value of this type. A number of C can be 0, which isn't null.
+  canBeNull(_type: string): boolean {
+    return true;
+  }
   // Those without arguments that `call` can call. A list in the hook file can also name one that isn't in this list, if only
   // some are, e.g. the properties of an Objective-C class.
   methods(_type: string): Member<T>[] {
@@ -258,8 +263,9 @@ export abstract class BaseDecoderResolver<T> {
   runsAppCode(_type: string, _declaredBy: string): boolean {
     return false;
   }
-  isSame(_object: T, _value: T): boolean {
-    return false;
+  // Tells whether a member of this type holds the object itself, e.g. the `cause` of an exception without one. Undefined if none can.
+  isItself(_type: string, _memberType: string): ((object: T, value: T) => boolean) | undefined {
+    return undefined;
   }
   namedConstants(_context: DecoderContext<T>, _asBits: boolean): Record<string, number> | undefined {
     return undefined;

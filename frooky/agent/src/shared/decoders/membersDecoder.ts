@@ -1,6 +1,6 @@
 import { logger } from "../logger";
 import { compileNamePattern } from "../namePattern";
-import type { TypedValue } from "./decodedValue";
+import { TypedValue } from "./decodedValue";
 import type { Decode, DecoderContext, DecoderFactory, Member, ValueSettings } from "./decoderTypes";
 import { Placeholder } from "./decoderTypes";
 import { innerLimits } from "./elementsDecoder";
@@ -41,11 +41,12 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
 
   const readOf = (member: Member<any>, chosen: ValueSettings | undefined) => {
     const own = chosen ? { ...member.settings, [author]: { ...member.settings?.[author], ...chosen } } : (member.settings ?? {});
+    const isItself = resolver.isItself(type, member.type);
     let decode: Decode<any> | undefined;
     return (object: unknown) => {
       const value = member.read(object);
       if (value instanceof Placeholder) return value.text;
-      if (resolver.isSame(object, value)) return null; // E.g. the `cause` of an exception without one.
+      if (isItself?.(object, value)) return null;
       decode ??= (member.resolver ?? resolver).decoderOf(member.type, own, innerLimits(settings));
       return decode(value, member.slice?.(object));
     };
@@ -90,21 +91,21 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
   const readAll = (object: unknown) => {
     const values: Record<string, unknown> = {};
     const errors: unknown[] = [];
+    let isEmpty = withoutNull;
     for (const { label, read } of members) {
+      let value: unknown = null;
       try {
-        values[label] = read(object);
+        value = read(object);
       } catch (e) {
-        logger.debug(`'${label}' of ${resolver.describe(type)} can't be read: ${e}`);
+        if (logger.isEnabled("debug")) logger.debug(`'${label}' of ${resolver.describe(type)} can't be read: ${e}`);
         errors.push(e);
-        values[label] = null;
       }
+      if (withoutNull && value === null) continue;
+      isEmpty = false;
+      values[label] = value;
     }
     if (errors.length === members.length) throw errors[0];
-    if (withoutNull) {
-      const set = Object.entries(values).filter(([, value]) => value !== null);
-      return set.length > 0 ? Object.fromEntries(set) : undefined;
-    }
-    return values;
+    return isEmpty ? undefined : values;
   };
   return (object) => expansionLimit(settings) ?? resolver.freeingReferences(() => readAll(object));
 }
@@ -131,7 +132,10 @@ export const fieldsDecoder: DecoderFactory = (context) => {
 export const fieldDecoder: DecoderFactory = ({ options, owner, settings, resolver }) => {
   const field = resolver.fields(owner).find(({ name }) => name === options);
   if (!field) return undefined;
-  const decode = resolver.decoderOf(undefined, {}, settings);
-  const read = (object: unknown) => (decode(field.read(object)) as TypedValue).value;
-  return (object) => resolver.freeingReferences(() => read(object));
+  const decode = resolver.decoderOf(field.type, {}, settings);
+  return (object) =>
+    resolver.freeingReferences(() => {
+      const shown = decode(field.read(object));
+      return shown instanceof TypedValue ? shown.value : shown;
+    });
 };

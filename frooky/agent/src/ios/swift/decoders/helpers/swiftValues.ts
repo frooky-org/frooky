@@ -4,6 +4,7 @@ import { importedCKindOf } from "../../../native/decoders/helpers/importedCTypes
 import { utf8EncodeLimited } from "../../../../shared/bytes";
 import { truncateString } from "../../../../shared/utils";
 import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
+import type { FridaFundamentalType } from "../../../../shared/native/decoders/helpers/nativeFridaType";
 import { hasClass } from "../../../objc/decoders/helpers/objcClassInfo";
 import { entryOfObject, typeOfObject } from "../../../objc/decoders/helpers/objcObjects";
 import { isoTimeOf } from "../../../objc/decoders/helpers/objcValues";
@@ -67,6 +68,8 @@ export function typeOfValue(value: SwiftHookValue): string {
   return Object.keys(value as object).join() === "_str" ? "Swift.Character" : SOME_FIELDS;
 }
 
+export const isClosed = (value: SwiftHookValue): boolean => value instanceof AnyValue || isSwiftBridgeObject(value);
+
 // The value itself, without what says its type.
 export function openedValue(value: SwiftHookValue): SwiftHookValue {
   if (value instanceof AnyValue) return unwrapInterceptorValue(value.value, value.type);
@@ -78,7 +81,7 @@ export function openedValue(value: SwiftHookValue): SwiftHookValue {
 
 // How the values of a type are read, for its entry in swiftRegistry.ts.
 
-type Read<TName extends "list" | "map" | "text" | "bytes"> = NonNullable<TypeEntry<unknown>[TName]>;
+type Read<TName extends "list" | "map" | "text" | "bytes" | "numbers"> = NonNullable<TypeEntry<unknown>[TName]>;
 
 const textEntry = (textOf: (value: unknown) => string): TypeEntry<unknown> => ({
   decoder: "string",
@@ -109,6 +112,11 @@ export const elementsOfArray: Read<"list"> = (value, limit, visit) => {
 };
 
 export const bytesOfArray: Read<"bytes"> = (value, limit) => (value as SwiftArray).bytes(limit);
+
+export const numbersOfArray =
+  (type: FridaFundamentalType): Read<"numbers"> =>
+  (value, limit) =>
+    (value as SwiftArray).numbers(type, limit);
 
 export const elementsOfSet: Read<"list"> = (value, limit, visit) => {
   const set = value as SwiftHashTable;

@@ -2,7 +2,7 @@ import ObjC from "frida-objc-bridge";
 import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
 import type { NativeObjects } from "../../../../shared/native/decoders/nativeRegistry";
 import { objcMessages } from "../../objcBridgeWorkarounds";
-import { classInfo, hasClass, identity, infoOf, infoOfClass, isObject, OBJECT_OF_CLASS, shownName } from "./objcClassInfo";
+import { classInfo, hasClass, identity, infoOf, infoOfClass, isObject, knownClassOf, OBJECT_OF_CLASS, shownName } from "./objcClassInfo";
 import { ruleFor } from "../objcDecodingRules";
 import { OBJC_REGISTRY } from "../objcRegistry";
 import { stringText } from "./objcValues";
@@ -11,12 +11,13 @@ import { stringText } from "./objcValues";
 const NO_OBJECT = '@""';
 
 export function typeOfObject(object: NativePointer): string {
+  const known = knownClassOf(object);
+  if (known) return known.type;
   if (!hasClass(object)) return NO_OBJECT;
-  const info = classInfo(object);
-  return info ? `@"${info.className}"` : "Class";
+  return classInfo(object)?.type ?? "Class";
 }
 
-export const typeOfClass = (objcClass: NativePointer): string => `@"${infoOfClass(objcClass).className}"`;
+export const typeOfClass = (objcClass: NativePointer): string => infoOfClass(objcClass).type;
 
 // Of an object, by the type that typeOfObject() gives.
 export const classOfType = (type: string): NativePointer | undefined => infoOf(type)?.handle;

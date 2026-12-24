@@ -24,17 +24,24 @@ export function elementDecoder(
 
 export function listDecoder(
   context: DecoderContext<any>,
-  elementSettings?: OwnSettings,
+  elementSettings: OwnSettings = {},
   list: TypeEntry<any>["list"] = context.entry.list,
 ): Decode<any> | undefined {
   if (!list) return undefined;
-  const { settings } = context;
+  const { settings, resolver, entry } = context;
   const decodeElement = elementDecoder(context, elementSettings);
+  const oneByOne: NonNullable<TypeEntry<any>["numbers"]> = (value, limit, slice) => {
+    const elements: unknown[] = [];
+    const hasMore = list(value, limit, (element, type) => elements.push(decodeElement(element, type)), slice);
+    return [elements, hasMore];
+  };
+  const { elementType, numbers } = entry;
+  const hasDecoder = numbers && resolver.sourcesOf(elementType!, elementType, elementSettings).some((source) => source.settings.decoder);
+  const read = numbers && !hasDecoder ? numbers : oneByOne;
   return (value, slice) => {
     const marker = expansionLimit(settings);
     if (marker !== null) return marker;
-    const elements: unknown[] = [];
-    const hasMore = list(value, settings.maxItems, (element, type) => elements.push(decodeElement(element, type)), slice);
+    const [elements, hasMore] = read(value, settings.maxItems, slice);
     if (hasMore) elements.push(`[truncated at ${settings.maxItems}]`);
     return elements;
   };
@@ -77,12 +84,13 @@ export function pointeeDecoder(context: DecoderContext<any>, elementSettings: Ow
   const { pointee, elementType } = context.entry;
   if (!pointee) return undefined;
   const { resolver, settings } = context;
+  const canBeNull = elementType === undefined || resolver.canBeNull(elementType);
   // Created with the first pointer that isn't NULL, as a struct can point to one of its own type.
   let decode: Decode<any> | undefined;
   return (pointer, slice) => {
     const value = pointee(pointer, slice);
     if (value instanceof Placeholder) return value.text;
-    if (resolver.isNull(value, elementType)) return null;
+    if (canBeNull && resolver.isNull(value)) return null;
     decode ??= resolver.decoderOf(elementType, elementSettings, { ...innerLimits(settings), maxDepth: settings.maxDepth });
     return decode(value);
   };

@@ -10,13 +10,15 @@ import { isSwiftBridgeObject, unwrapInterceptorValue, withBridgedObject } from "
 import { typeBridgesToObjc } from "./helpers/swiftBridging";
 import { enumCaseAt, typeArgument } from "./helpers/swiftMemoryReaders";
 import { nameOfType } from "./helpers/swiftMetadata";
-import { numberEntry } from "./helpers/swiftNumbers";
+import { cTypeOfNumber, numberEntry } from "./helpers/swiftNumbers";
 import { settingsOf } from "./swiftRegistry";
 import {
   addressOfInstance,
   addressText,
   classOfInstance,
   guessedNumberType,
+  isClosed,
+  numbersOfArray,
   openedValue,
   REFERENCE,
   SOME_ELEMENTS,
@@ -39,7 +41,7 @@ const ANY = "Any";
 // as one in `Any` does, the resolver opens it.
 export function valueOfType(raw: unknown, type: string): unknown {
   const value = unwrapInterceptorValue(raw, type);
-  return ruleFor(baseTypeOf(type)) ? openedValue(value) : value;
+  return isClosed(value) && ruleFor(baseTypeOf(type)) ? openedValue(value) : value;
 }
 
 // The values that only say what they have.
@@ -150,12 +152,19 @@ const isBuiltIn = (type: string): boolean => settingsOf(type) !== undefined && t
 
 // The generic argument whose values a decoder for the elements gets.
 const ELEMENT_ARGUMENT: Record<string, number> = { "Swift.Array": 0, "Swift.ContiguousArray": 0, "Swift.Set": 0, "Swift.Dictionary": 1 };
+const ARRAY = /^Swift\.(Contiguous)?Array</;
 
 function elementTypeOf(type: string): string | undefined {
   const argument = ELEMENT_ARGUMENT[type.replace(/<.*/, "")];
   if (argument === undefined) return undefined;
   const elementType = nameOfType(typeArgument(metadataOfType(type)!, argument));
   return ruleFor(baseTypeOf(elementType)) && elementType;
+}
+
+function builtInRule(type: string): TypeEntry<unknown> {
+  const elementType = elementTypeOf(type);
+  const numberType = elementType !== undefined && ARRAY.test(type) ? cTypeOfNumber(elementType) : undefined;
+  return { elementType, ...(numberType && { numbers: numbersOfArray(numberType) }) };
 }
 
 // How a value is shown whose type has no entry in swiftRegistry.ts, without its Optional: a number, a tuple by its elements, a
@@ -166,7 +175,7 @@ export const ruleFor: (type: string) => TypeEntry<unknown> | undefined = cachedB
   if (elements) return tupleRule(elements);
   if (isFunctionType(type)) return REFERENCE;
   if (isClassType(type)) return instanceRule(type);
-  if (isBuiltIn(type)) return { elementType: elementTypeOf(type) };
+  if (isBuiltIn(type)) return builtInRule(type);
   const known = UNNAMED[type] ?? numberEntry(guessedNumberType(type) ?? type);
   if (known) return known;
 

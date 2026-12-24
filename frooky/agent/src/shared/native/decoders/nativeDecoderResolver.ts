@@ -30,9 +30,12 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
     return new NativeDecoderResolver(decodable, this.types.registry, this.types);
   }
 
-  isNull(value: NativePointer, type: string | undefined): boolean {
-    // A number can be 0 too.
-    return value.isNull() && (type === undefined || ["pointer", "array", "struct", "object"].includes(this.types.shapeOf(type).kind));
+  isNull(value: NativePointer): boolean {
+    return value.isNull();
+  }
+
+  override canBeNull(type: string): boolean {
+    return ["pointer", "array", "struct", "object"].includes(this.types.shapeOf(type).kind);
   }
 
   // In C, only the declaration says what a value is. An object also has a class.

@@ -143,9 +143,14 @@ describe("Java arrays", () => {
     expect(valueOf("[Z", array("boolean", [true, false]))).toEqual([true, false]);
     expect(valueOf("[S", array("short", [1000, -3000]))).toEqual([1000, -3000]);
     expect(valueOf("[F", array("float", [1.5, 2.5]))).toEqual([1.5, 2.5]);
-    expect(valueOf("[D", array("double", [3.14]))).toEqual([3.14]);
-    expect(valueOf("[J", array("long", [1234567890]))).toEqual([1234567890]);
+    expect(valueOf("[D", array("double", [3.14, NaN]))).toEqual([3.14, "NaN"]);
+    expect(valueOf("[J", array("long", [1234567890, int64("-9223372036854775807")]))).toEqual([1234567890, "-9223372036854775807"]);
     expect(valueOf("[I", array("int", []))).toEqual([]);
+  });
+
+  it("shows the elements of a primitive array as the hook file says", () => {
+    expect(valueOf("[J", array("long", [1, -1]), { decoder: "hex" })).toEqual(["0x1", "0xffffffffffffffff"]);
+    expect(valueOf("[J", array("long", [1, 2]), { decoder: { constant: { ONE: 1 } } })).toEqual(["ONE", 2]);
   });
 
   it("shows a byte[] as text or hex, as byteFormat says", () => {

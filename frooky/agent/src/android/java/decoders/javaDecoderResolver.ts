@@ -2,7 +2,7 @@ import type Java from "frida-java-bridge";
 import { BaseDecoderResolver } from "../../../shared/decoders/baseDecoderResolver";
 import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecoderContext, Member, TypeEntry } from "../../../shared/decoders/decoderTypes";
-import { toJavaTypeName, withoutPackage } from "../../../shared/inputParsing/inputJavaNames";
+import { isPrimitiveTypeName, toJavaTypeName, withoutPackage } from "../../../shared/inputParsing/inputJavaNames";
 import { borrowAs } from "../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../jni";
 import { runsAppCode, typeNames } from "./helpers/javaAppCode";
@@ -27,19 +27,21 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
     return value === null || value === undefined || (value instanceof NativePointer && value.isNull());
   }
 
+  override canBeNull(type: string): boolean {
+    return !isPrimitiveTypeName(type);
+  }
+
   runtimeType(declared: string | undefined): ((value: any) => string) | undefined {
     if (declared !== undefined && hasFixedType(declared)) return undefined;
-    const className = new RuntimeClassName();
     const classes = new Map<string, Java.Wrapper>();
-    return (value) => {
-      const object = handleOf(value);
-      const name = className.of(object);
+    const type = new RuntimeClassName((name, object) => {
       if (isArray(name)) return name;
       let javaClass = classes.get(name);
       if (!javaClass) classes.set(name, (javaClass = useClassOf(borrowAs(object, useJavaClass(JAVA_OBJECT)), name).class));
       // Class loaders can have different classes of one name, and ART ends the app if frooky reads a field of the wrong one.
       return isInstanceOf(object, javaClass.$h) ? name : JAVA_OBJECT;
-    };
+    });
+    return (value) => type.of(handleOf(value));
   }
 
   // The reference, as of a value in a list or a map: the bridge wraps an array in an `Object` without its elements.
@@ -76,8 +78,8 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
     return declaredBy !== "java.lang.Enum" && isObject(type) && runsAppCode(type, declaredBy);
   }
 
-  override isSame(object: any, value: any): boolean {
-    return value instanceof NativePointer && isSameObject(handleOf(object), value);
+  override isItself(type: string, memberType: string): ((object: any, value: any) => boolean) | undefined {
+    return typeNames(type).includes(memberType) ? (object, value) => !this.isNull(value) && isSameObject(handleOf(object), value) : undefined;
   }
 
   override namedConstants({ options, type }: DecoderContext<any>, asBits: boolean): Record<string, number> | undefined {

@@ -5,8 +5,8 @@ import { CERTIFICATE, isCertificate } from "../../../native/decoders/certificate
 import { OBJC_REGISTRY } from "../objcRegistry";
 
 // Cached per runtime class because Foundation class clusters expose private subclasses (e.g. __NSCFString).
-// `ancestors` are the class and its superclasses, the nearest first.
-export type ClassInfo = { handle: NativePointer; className: string; publicName: string; ancestors: readonly string[] };
+// `ancestors` are the class and its superclasses, the nearest first, and `type` is the one of its objects, see OBJECT_OF_CLASS.
+export type ClassInfo = { handle: NativePointer; className: string; type: string; publicName: string; ancestors: readonly string[] };
 const infoByAddress = new Map<string, ClassInfo>();
 const infoByName = new Map<string, ClassInfo>();
 
@@ -40,6 +40,20 @@ export function hasClass(object: NativePointer): boolean {
   return isRoot && !rootMetaclass.isNull() && !metaclass.equals(rootClass);
 }
 
+// Most objects that a hook gets have the class of the last one.
+let lastInfo: ClassInfo | undefined;
+
+// The class of an object that has one which frooky has seen, without the checks of hasClass(), which only a new class needs.
+export function knownClassOf(object: NativePointer): ClassInfo | undefined {
+  const ownClass: NativePointer = isTaggedPointer(object) ? ObjC.api.object_getClass(object) : classOf(object);
+  if (!lastInfo?.handle.equals(ownClass)) {
+    const info = infoByAddress.get(ownClass.toString());
+    if (!info) return undefined;
+    lastInfo = info;
+  }
+  return lastInfo.className === CORE_FOUNDATION_CLASS ? undefined : lastInfo;
+}
+
 let mallocSize: NativeFunction<number | UInt64, [NativePointer]> | undefined;
 let dladdr: NativeFunction<number, [NativePointer, NativePointer]> | undefined;
 const imageInfo = Memory.alloc(4 * Process.pointerSize);
@@ -63,7 +77,8 @@ export function infoOfClass(objcClass: NativePointer): ClassInfo {
     const ancestors: string[] = [];
     for (let cls = objcClass; !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) ancestors.push(nameOfClass(cls));
     const [className] = ancestors;
-    info = { handle: objcClass, className, publicName: ancestors.find((name) => !isPrivateClassName(name)) ?? className, ancestors };
+    const publicName = ancestors.find((name) => !isPrivateClassName(name)) ?? className;
+    info = { handle: objcClass, className, type: typeOf(className), publicName, ancestors };
     infoByAddress.set(key, info);
     infoByName.set(className, info);
   }
@@ -75,14 +90,16 @@ export function classInfo(handle: NativePointer): ClassInfo | undefined {
   const ownClass: NativePointer = ObjC.api.object_getClass(handle);
   if (!infoByAddress.has(ownClass.toString()) && new ObjC.Object(handle).$kind !== "instance") return undefined;
   const info = infoOfClass(ownClass);
-  return info.className === "__NSCFType" && isCertificate(handle) ? certificateInfo(info) : info;
+  return info.className === CORE_FOUNDATION_CLASS && isCertificate(handle) ? certificateInfo(info) : info;
 }
 
-// All types of Core Foundation without a class of their own have the same one, so a certificate gets the name of its type.
+// Of all types of Core Foundation without a class of their own, so a certificate gets the name of its type.
+const CORE_FOUNDATION_CLASS = "__NSCFType";
+
 function certificateInfo(info: ClassInfo): ClassInfo {
   let known = infoByName.get(CERTIFICATE);
   if (!known) {
-    known = { ...info, className: CERTIFICATE, publicName: CERTIFICATE, ancestors: [CERTIFICATE, ...info.ancestors] };
+    known = { ...info, className: CERTIFICATE, type: typeOf(CERTIFICATE), publicName: CERTIFICATE, ancestors: [CERTIFICATE, ...info.ancestors] };
     infoByName.set(CERTIFICATE, known);
   }
   return known;
@@ -95,12 +112,16 @@ export const nameOfClass = (cls: NativePointer): string => ObjC.api.class_getNam
 
 // A tagged pointer holds the value itself, e.g. of a short NSString or a small NSNumber: it is no address of an object.
 export function isTaggedPointer(pointer: NativePointer): boolean {
-  return !pointer.shr(63).isNull();
+  return pointer.compare(FIRST_TAGGED_POINTER) >= 0;
 }
+
+const FIRST_TAGGED_POINTER = ptr("0x8000000000000000");
 
 // The type of an object at runtime, e.g. `@"__NSCFString"`, as in a type encoding of Objective-C, so that it isn't mistaken
 // for a type of C. A class can be passed as an object too.
 export const OBJECT_OF_CLASS = /^@"(.+)"$/;
+
+const typeOf = (className: string): string => `@"${className}"`;
 
 // Of the type that typeOfObject() gives.
 export function infoOf(type: string): ClassInfo | undefined {

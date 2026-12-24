@@ -12,7 +12,7 @@ const LAZY_VALUE = "android.os.Parcel$LazyValue";
 const packed = new JavaField("android.os.BaseBundle", "mParcelledData");
 const unpacked = new JavaField("android.os.BaseBundle", "mMap");
 const keySet = new JavaMethod("android.os.BaseBundle", "keySet", "()Ljava/util/Set;");
-const get = new JavaMethod("android.os.BaseBundle", "get", "(Ljava/lang/String;)Ljava/lang/Object;");
+const get = new JavaMethod("android.os.BaseBundle", "get", "(Ljava/lang/String;)Ljava/lang/Object;", "pointer", ["pointer"]);
 
 // Not cut at `maxLength`, as it is a name.
 const nameOf = (key: NativePointer): string => (key.isNull() ? "null" : readJavaString(key, Infinity));

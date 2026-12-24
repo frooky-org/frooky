@@ -14,6 +14,7 @@ import type { ObjcHookOptions } from "./objcHookManager";
 import { loadedClassesMatching, ObjcHookManager } from "./objcHookManager";
 import { moduleRegistry } from "../../../shared/gum/moduleRegistry";
 import { filteredCallCount } from "../../../shared/hook/hook";
+import { unwoundCalls } from "../../../shared/hook/unwoundCalls";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import type { ObjcHookEvent } from "./objcHookEvent";
 import { cModuleUnavailableReason } from "../../../shared/gum/cModule";
@@ -492,6 +493,32 @@ describe("ObjcHookManager", () => {
       } finally {
         manager.unregisterHooks([hook]);
       }
+    });
+
+    // QuickJS frees an object that refers to itself only with its garbage collector, which stops the hooks of all threads.
+    // V8 frees every object like that.
+    (Script.runtime === "QJS" ? it : it.skip)(`frees the object of a call when the method returns, with ${name}`, async () => {
+      const manager = new ObjcHookManager(stackTrace, { addEventToLog: () => {} } as unknown as AgentContext, options);
+      const [hook] = (await resultsOf(await manager.resolveHooks([objcHook("-add:to:")]))).flat() as ObjcHook[];
+      const tid = Process.getCurrentThreadId();
+      let call: WeakRef<object> | undefined;
+      const { enter } = unwoundCalls;
+      unwoundCalls.enter = (running, handler) => {
+        if (Process.getCurrentThreadId() === tid) call = new WeakRef(running);
+        enter.call(unwoundCalls, running, handler);
+      };
+      expect(manager.registerHooks([hook])).toBe(1);
+      try {
+        await untilHooked(
+          () => instance.add_to_(1, 1),
+          () => call !== undefined,
+        );
+      } finally {
+        manager.unregisterHooks([hook]);
+        unwoundCalls.enter = enter;
+      }
+
+      expect(call!.deref()).toBeUndefined();
     });
   }
 

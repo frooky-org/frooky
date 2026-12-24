@@ -94,9 +94,10 @@ export class SwiftDecoderResolver extends BaseDecoderResolver<SwiftHookValue> {
   }
 
   isNull(value: unknown): boolean {
+    if (typeof value !== "object") return value === undefined;
+    if (value === null) return true;
     if (value instanceof AnyValue) return this.isNull(value.value);
-    if (value instanceof NativePointer) return value.isNull();
-    return value === null || value === undefined || (isSwiftBridgeObject(value) && value.$handle.isNull());
+    return value instanceof NativePointer ? value.isNull() : isSwiftBridgeObject(value) && value.$handle.isNull();
   }
 
   runtimeType(declared: string | undefined): ((value: unknown) => string) | undefined {

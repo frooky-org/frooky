@@ -17,7 +17,7 @@ import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import type { RunningCall } from "../../../shared/hook/unwoundCalls";
+import type { RunningCall, UnwindHandler } from "../../../shared/hook/unwoundCalls";
 import { unwoundCalls } from "../../../shared/hook/unwoundCalls";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { HookManager } from "../../../shared/hook/hookManager";
@@ -102,6 +102,7 @@ type ObjcCallPlan = {
   swizzleTypes: ReturnType<typeof swizzleCallTypes>;
   needsArgs: boolean;
   recordsStackTrace: boolean;
+  unwindHandler: UnwindHandler<ObjcHookCall>;
 };
 
 const OBJC_NATIVE_FILTERING: NativeFiltering<InstalledObjcHook> = {
@@ -112,7 +113,8 @@ const OBJC_NATIVE_FILTERING: NativeFiltering<InstalledObjcHook> = {
   describe: (installedHook) => installedHook.target,
 };
 
-type ObjcHookCall = {
+// `sp` is NULL if a swizzle runs the hook, as it knows this for all hooks of the method.
+type ObjcHookCall = RunningCall & {
   logTarget: string;
   self: NativePointer;
   // Saved for `out` params because InvocationArguments is only valid during onEnter.
@@ -130,8 +132,6 @@ type ObjcHookCall = {
   // Only of a hook that sets the return value: what the method returned, and what the caller gets instead.
   result?: { returnValue?: DecodedValue };
   setReturnValue?: ObjcSetValue;
-  // Missing if a swizzle runs the hook, as it knows this for all hooks of the method.
-  running?: RunningCall;
 };
 
 function inFloatRegister(type: string, types?: CTypes): boolean {
@@ -572,7 +572,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       argDecoder.argIndex < argPlaces.length ? argDecoder : { ...argDecoder, decoder: new ObjcUnsupportedDecoder(hook.params[argDecoder.argIndex]) };
     const changes = planObjcChanges(hook, argPlaces);
     const setsArgs = changes.sets.length > 0;
-    return {
+    const plan: ObjcCallPlan = {
       hook,
       target,
       inArgDecoders,
@@ -592,7 +592,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       swizzleTypes: setsArgs || changes.returnSet ? swizzleCallTypes(hook) : undefined,
       needsArgs: inArgDecoders.length > 0 || outArgDecoders.length > 0,
       recordsStackTrace: needsStackTrace(hook.hookSettings),
+      unwindHandler: {
+        thrown: (call) => this.decodeThrown(plan, call),
+        ended: (call, exception) => this.recordEnded(plan, call, exception),
+      },
     };
+    return plan;
   }
 
   private createCallbacks(hook: ObjcHook, target: string): InstalledObjcHook {
@@ -631,8 +636,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         }
       },
       leaveSwizzled: this.leaveSwizzled.bind(this, plan),
-      thrownSwizzled: this.decodeThrown.bind(this, plan),
-      endedSwizzled: this.recordEnded.bind(this, plan),
+      unwindHandler: plan.unwindHandler,
     };
   }
 
@@ -659,6 +663,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         })
       : EMPTY_STACK_TRACE;
     const call: ObjcHookCall = {
+      sp: context.context.sp,
       logTarget,
       self: args[0],
       args: methodArgs,
@@ -668,12 +673,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       stackTrace,
       decodeMs,
     };
-    call.running = {
-      sp: context.context.sp,
-      thrown: () => this.decodeThrown(plan, call),
-      ended: (exception) => this.recordEnded(plan, call, exception),
-    };
-    unwoundCalls.enter(call.running);
+    unwoundCalls.enter(call, plan.unwindHandler);
     return call;
   }
 
@@ -688,7 +688,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private leave(plan: ObjcCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: ObjcHookCall): void {
-    if (!unwoundCalls.leave(call.running!)) return;
+    if (!unwoundCalls.leave(call)) return;
     const { floatRetSlot, returnLayout } = plan;
     let value: NativePointer = floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue;
     if (returnLayout) value = call.returnedStruct ?? readReturnedStruct(returnLayout, context.context, returnValue);
@@ -718,8 +718,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const decodeStart = Date.now();
     const argsIn = inArgDecoders.length > 0 ? this.decodeArgs(args, inArgDecoders, logTarget) : [];
     const decodeMs = Date.now() - decodeStart;
-    const call: ObjcHookCall = { logTarget, self, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), decodeMs };
-    return call;
+    return { sp: NULL, logTarget, self, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), decodeMs };
   }
 
   private changeSwizzledArgs({ inArgDecoders, changes, swizzleTypes }: ObjcCallPlan, rawArgs: (NativePointer | number)[], call: ObjcHookCall): void {

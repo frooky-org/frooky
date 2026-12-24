@@ -8,30 +8,36 @@ import { enterHookCode, leaveHookCode } from "./hookCodeGuard";
 // hooked functions, and each platform tells it of an exception before the stack is unwound. The stack grows down: once its
 // thread is above a call on the stack again, the call has ended.
 
+// Must not refer to itself, also not through a function: QuickJS frees such an object only with its garbage collector, which
+// takes longer than the hooks.
 export type RunningCall = {
   // The stack pointer when the function was called.
   sp: NativePointer;
-  // Runs when the exception is thrown, as what the `out` parameters point to can be gone once frooky sees that the call ended.
-  thrown?(): void;
-  // Runs instead of the hook's `leave`. Without an exception, the function caught it.
-  ended(exception?: string): void;
 };
 
-type Throw = { threadId: ThreadId; stackEnd: NativePointer; exception: string; isCaught: boolean };
+// One per hook, for all of its calls.
+export type UnwindHandler<C> = {
+  // Runs when the exception is thrown, as what the `out` parameters point to can be gone once frooky sees that the call ended.
+  thrown?(call: C): void;
+  // Runs instead of the hook's `leave`. Without an exception, the function caught it.
+  ended(call: C, exception?: string): void;
+};
+
+type Throw = { threadId: ThreadId; stackEnd: NativePointer; exception: string; isCaught: boolean; handler: UnwindHandler<any> };
 
 const CHECK_INTERVAL_MS = 10;
 // Then only the next hooked call of the thread shows where it is.
 const MAX_CHECKS = 100;
 
 export class UnwoundCalls {
-  private readonly running = new Set<RunningCall>();
+  private readonly running = new Map<RunningCall, UnwindHandler<any>>();
   private readonly thrown = new Map<RunningCall, Throw>();
   private checksLeft = 0;
   private isCheckScheduled = false;
 
-  enter(call: RunningCall): void {
+  enter<C extends RunningCall>(call: C, handler: UnwindHandler<C>): void {
     if (this.thrown.size > 0) this.endBelow(call.sp);
-    this.running.add(call);
+    this.running.set(call, handler);
   }
 
   // False if `ended` ran.
@@ -58,10 +64,10 @@ export class UnwoundCalls {
     // The innermost first, as they would have returned.
     for (const entries of [...endedBySp.values()].sort(([[a]], [[b]]) => a.sp.compare(b.sp))) {
       const grouped = openCallGroup(tid);
-      for (const [call, { exception, isCaught }] of entries) {
+      for (const [call, { exception, isCaught, handler }] of entries) {
         this.thrown.delete(call);
         this.running.delete(call);
-        call.ended(isCaught ? undefined : exception);
+        handler.ended(call, isCaught ? undefined : exception);
       }
       if (grouped) closeCallGroup(tid);
     }
@@ -83,7 +89,7 @@ export class UnwoundCalls {
 
   // For a platform that only sees which calls an exception is about to leave.
   onUnwind(callSp: NativePointer, exceptionText: () => string | undefined): void {
-    this.addThrow(exceptionText, () => [...this.running].filter((call) => call.sp.equals(callSp) && !this.thrown.has(call)));
+    this.addThrow(exceptionText, () => [...this.running.keys()].filter((call) => call.sp.equals(callSp) && !this.thrown.has(call)));
   }
 
   private addThrow(exceptionText: () => string | undefined, findCalls: (stackEnd: NativePointer) => RunningCall[]): void {
@@ -98,8 +104,9 @@ export class UnwoundCalls {
       const exception = calls.length > 0 ? exceptionText() : undefined;
       if (exception === undefined) return;
       for (const call of calls) {
-        this.thrown.set(call, { threadId: tid, stackEnd: stack.high, exception, isCaught: false });
-        call.thrown?.();
+        const handler = this.running.get(call)!;
+        this.thrown.set(call, { threadId: tid, stackEnd: stack.high, exception, isCaught: false, handler });
+        handler.thrown?.(call);
       }
       this.checksLeft = MAX_CHECKS;
       this.scheduleCheck();
@@ -114,7 +121,7 @@ export class UnwoundCalls {
   // e.g. by `longjmp()`.
   private callsBetween(sp: NativePointer, stackEnd: NativePointer): RunningCall[] {
     const calls: RunningCall[] = [];
-    for (const call of this.running) {
+    for (const call of this.running.keys()) {
       if (call.sp.compare(sp) < 0 || call.sp.compare(stackEnd) >= 0) continue;
       while (calls.length > 0 && calls[calls.length - 1].sp.compare(call.sp) < 0) this.running.delete(calls.pop()!);
       calls.push(call);

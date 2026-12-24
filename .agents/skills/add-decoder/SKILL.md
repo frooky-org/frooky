@@ -90,7 +90,7 @@ Add the name to `SharedDecoderName` or `NativeDecoderName` in `frookySettings.ts
 Their tests need an iOS device or the Simulator (`device-testing` skill).
 
 - **A class or a type that the rules don't show well:** an entry in `objcRegistry.ts` (the name of the class, also for its subclasses) or `swiftRegistry.ts` (the name of the type with its module, without generic arguments), in the form of `types`, e.g. `NSDecimalNumber: { decoder: "string" }`. A Swift type that is a class in Objective-C too needs nothing: it is shown by the text of that class.
-- **A kind of value that has to be read in another way,** e.g. a new collection: an entry with the functions that get its data (`list`, `map`, `text`, `bytes` or `number`), which are in `objcValues.ts` or `swiftValues.ts`. Read Objective-C objects with `objcMessages` (`objc/objcBridgeWorkarounds.ts`), not with `new ObjC.Object()`, which takes ~100 us.
+- **A kind of value that has to be read in another way,** e.g. a new collection: an entry with the functions that get its data (`list`, `map`, `text`, `bytes` or `number`), which are in `objcValues.ts` or `swiftValues.ts`. Read Objective-C objects with `objcMessages` (`objc/objcBridgeWorkarounds.ts`), not with `new ObjC.Object()`, which takes ~40 us.
 - **A named decoder** (`decoder: hex`) is shared by all languages, see [above](#a-decoder-with-code). Give the entry the function that the decoder needs. Its name is in `SharedDecoderName` (`frookySettings.ts`).
 - **Tests:** `objcDecoderResolver.test.ts`, `swiftDecodingRules.test.ts` and `swiftDecoderResolver.test.ts`. Add the row to `docs/decoders-objc.md` or `docs/decoders-swift.md`.
 

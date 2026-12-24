@@ -14,7 +14,7 @@ import { EMPTY_STACK_TRACE } from "../../../shared/platformStackTrace";
 import { canPassOnStructs, planArgPlaces } from "../objcStructs";
 import { writeStruct } from "../objcBridgeWorkarounds";
 import type { ObjcCallTypes, ObjcMethodSignature, StructLayout } from "../objcBridgeWorkarounds";
-import type { RunningCall } from "../../../shared/hook/unwoundCalls";
+import type { RunningCall, UnwindHandler } from "../../../shared/hook/unwoundCalls";
 import { unwoundCalls } from "../../../shared/hook/unwoundCalls";
 import { describeObjcHook } from "./objcHook";
 import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
@@ -27,10 +27,7 @@ export type SwizzledObjcHook<C = unknown> = {
   maxStackFrames: number;
   enterSwizzled(self: NativePointer, args: NativePointer[], buildStackTrace: () => HookStackTrace): C | undefined;
   leaveSwizzled(returnValue: NativePointer, call: C): void;
-  // Runs when an exception that can leave the method is thrown.
-  thrownSwizzled(call: C): void;
-  // Runs instead of `leaveSwizzled` if an exception left the method.
-  endedSwizzled(call: C, exception?: string): void;
+  unwindHandler: UnwindHandler<C>;
   // `set` writes into the arguments the original implementation is called with, and replaces its result.
   changeSwizzledArgs?(rawArgs: (NativePointer | number)[], call: C): void;
   changeSwizzledReturn?(returnValue: NativePointer | number, call: C): NativePointer | number | undefined;
@@ -39,6 +36,9 @@ export type SwizzledObjcHook<C = unknown> = {
 export type SwizzleCallTypes = ObjcCallTypes & Pick<ObjcMethodSignature, "structLayouts">;
 
 const noStackTrace = (): HookStackTrace => EMPTY_STACK_TRACE;
+
+// With the calls of all hooks of the method.
+type RunningMethod<C> = RunningCall & { calls: [SwizzledObjcHook<C>, C][] };
 
 type SwizzledMethod<C> = CallCounts & {
   methodHandle: NativePointer;
@@ -179,6 +179,20 @@ export class ObjcSwizzler<C = unknown> {
       args: NativeCallbackArgumentType[],
     ) => NativeCallback<NativeCallbackReturnType, NativeCallbackArgumentType[]>;
 
+    const unwindHandler: UnwindHandler<RunningMethod<C>> = {
+      thrown({ calls }) {
+        for (const [h, call] of calls) h.unwindHandler.thrown?.(call);
+      },
+      // The exception left the callback too, so neither its `finally` ran nor Frida's end of it, which unpins the script. A
+      // pinned script can't be unloaded.
+      ended({ calls }, exception) {
+        Script.unpin();
+        entry.inFlight--;
+        entry.finished++;
+        for (const [h, call] of calls) h.unwindHandler.ended(call, exception);
+      },
+    };
+
     const detectUnsafe = this.detectUnsafe;
     entry.callback = new NativeCbCtor(
       function (this: CallbackContext, selfArg: unknown, cmdArg: unknown, ...rawArgs: unknown[]) {
@@ -202,7 +216,7 @@ export class ObjcSwizzler<C = unknown> {
         return origFn(self, _cmd, ...rawArgs);
       }
 
-      const calls: [SwizzledObjcHook<C>, C][] = [];
+      const calls: RunningMethod<C>["calls"] = [];
       const grouped = activeHooks.length > 1 && openCallGroup(tid);
       try {
         let methodArgs: NativePointer[] | undefined;
@@ -249,21 +263,8 @@ export class ObjcSwizzler<C = unknown> {
         leaveHookCode(tid);
       }
 
-      const running: RunningCall = {
-        sp: ctx.sp,
-        thrown: () => {
-          for (const [h, call] of calls) h.thrownSwizzled(call);
-        },
-        // The exception left the callback too, so neither its `finally` ran nor Frida's end of it, which unpins the script. A
-        // pinned script can't be unloaded.
-        ended: (exception) => {
-          Script.unpin();
-          entry.inFlight--;
-          entry.finished++;
-          for (const [h, call] of calls) h.endedSwizzled(call, exception);
-        },
-      };
-      unwoundCalls.enter(running);
+      const running: RunningMethod<C> = { sp: ctx.sp, calls };
+      unwoundCalls.enter(running, unwindHandler);
       const retVal = origFn(self, _cmd, ...rawArgs);
       if (!unwoundCalls.leave(running)) return retVal;
 

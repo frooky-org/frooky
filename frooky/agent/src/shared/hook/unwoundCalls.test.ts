@@ -16,8 +16,8 @@ describe("UnwoundCalls", () => {
     const calls = new UnwoundCalls();
     const ended: [string, string | undefined][] = [];
     const enter = (name: string, sp: NativePointer) => {
-      const call = { sp, ended: (exception?: string) => void ended.push([name, exception]) };
-      calls.enter(call);
+      const call = { sp };
+      calls.enter(call, { ended: (_, exception) => void ended.push([name, exception]) });
       return call;
     };
     return { calls, ended, enter };
@@ -68,7 +68,7 @@ describe("UnwoundCalls", () => {
   it("tells each call when the exception is thrown, once", () => {
     const { calls } = record();
     const thrown: string[] = [];
-    calls.enter({ sp: outerSp, thrown: () => thrown.push("outer"), ended: () => {} });
+    calls.enter({ sp: outerSp }, { thrown: () => thrown.push("outer"), ended: () => {} });
 
     // The unwinder looks at each call twice.
     calls.onUnwind(outerSp, () => "why");

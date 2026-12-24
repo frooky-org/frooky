@@ -193,6 +193,16 @@ describe("ruleFor()", () => {
       ]).toEqual([[1, 2, "[truncated at 2]"], ["a", "frooky"], ["x", "y"], [MAX_DEPTH_MARKER]]);
     });
 
+    it("decodes the numbers of an Array as it does one on its own", () => {
+      expect([
+        decode("[UInt64]", [uint64(1), uint64("18446744073709551615")], {}, "Swift.Array<Swift.UInt64>"),
+        decode("[Double]", [1.5, NaN], {}, "Swift.Array<Swift.Double>"),
+        decode("[Bool]", [true, false], {}, "Swift.Array<Swift.Bool>"),
+        decode(`[${cgFloatType()}]`, [{ native: 12.5 }], {}, `Swift.Array<${cgFloatType()}>`),
+        decode("[Int]", [], {}, "Swift.Array<Swift.Int>"),
+      ]).toEqual([[1, "18446744073709551615"], [1.5, "nan"], [true, false], [12.5], []]);
+    });
+
     it("decodes an Array of UInt8 as bytes, as a Data, and one by one with `decoder: elements`", () => {
       const settings: Partial<DecoderSettings>[] = [
         {},

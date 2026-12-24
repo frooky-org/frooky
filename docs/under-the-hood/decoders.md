@@ -64,6 +64,7 @@ The first of the [four levels](../decoder-resolution.md#the-four-levels) that na
 
 - **A decoder uses the function that it needs,** whichever language it is from: `hex` takes `bytes`, so it is the same code for a `byte[]` and a `void *`. It doesn't fit a type without this function.
 - **Values inside a value** go through the same four levels, with one level of `maxDepth` less.
+- **The numbers of an array** are read all at once (`numbers`), unless something names a decoder for them.
 
 `ObjcDecoderResolver` extends `NativeDecoderResolver`, as an Objective-C hook has the C values of a native hook, and objects (`objcObjects.ts`). `SwiftDecoderResolver` hands an Objective-C object to it. See [Java](./java.md#decoders), [C](./native.md#decoders), [Objective-C](./objc.md#decoders) and [Swift](./swift.md#decoders).
 

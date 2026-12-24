@@ -46,7 +46,7 @@ The Interceptor records more: methods of other classes that share the implementa
 [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) has what only a change of frida-objc-bridge can really solve. Each of its sections has a proposal for a pull request:
 
 - **A bug:** `ObjC.enumerateLoadedClasses()` leaves out classes.
-- **Two things that are no bugs, but where frooky needs more:** type encodings with names and offsets, and sending messages in less time. Reading an `NSString` takes 1.4 µs instead of 96.9 µs on an iPhone (70×).
+- **Two things that are no bugs, but where frooky needs more:** type encodings with names and offsets, and sending messages in less time. Reading an `NSString` takes 0.7 µs instead of 46.9 µs on an iPhone (69×).
 
 The types of a method's arguments come from its **type encoding**, e.g. `v32@0:8@16q24`, which the runtime keeps for every method. The decoders read the argument registers themselves, by these types, see [Decoders](#decoders).
 

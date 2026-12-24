@@ -5,9 +5,9 @@ import type { TypeEntry, ValueSettings } from "../../decoders/decoderTypes";
 import type { TypeShape } from "../nativeTypes";
 import type { NativeDecoderResolver } from "./nativeDecoderResolver";
 import type { FridaFundamentalType } from "./helpers/nativeFridaType";
-import { bitsInRegister, numberInRegister, readBytes, readUpToZero, utf16Text } from "./helpers/nativeMemory";
+import { bitsInRegister, numberInRegister, readBytes, readNumbers, readUpToZero, utf16Text } from "./helpers/nativeMemory";
 
-type NativeRead<TName extends "text" | "list" | "bytes"> = NonNullable<TypeEntry<NativePointer>[TName]>;
+type NativeRead<TName extends "text" | "list" | "bytes" | "numbers"> = NonNullable<TypeEntry<NativePointer>[TName]>;
 
 // The functions that only the pointers of C have.
 export interface NativeTypeEntry extends TypeEntry<NativePointer> {
@@ -78,6 +78,11 @@ function memoryRule(
     for (let i = 0; i < Math.min(length!, limit); i++) visit(readElement(start.add(i * size!)), element);
     return length! > limit;
   };
+  const numberType = shape.kind === "value" ? shape.type : undefined;
+  const numbers: NativeRead<"numbers"> = (address, limit, slice) => {
+    const { start, length } = partOf(address, slice);
+    return [readNumbers(start, Math.min(length!, limit), numberType!), length! > limit];
+  };
   const listUpToNull: NativeRead<"list"> = (address, limit, visit, slice) => {
     const { start } = partOf(address, slice);
     for (let i = 0; ; i++) {
@@ -95,7 +100,7 @@ function memoryRule(
     decoder: decoderOfMemory(resolver, element, hasLength),
     reference: addressText,
     ...(!isPointer && { bytes, text: isUtf16(resolver, element) ? utf16 : utf8, utf16 }),
-    ...(!isUnknown(shape) && { elementType: element, ...(hasLength ? { list } : { pointee }) }),
+    ...(!isUnknown(shape) && { elementType: element, ...(hasLength ? { list, ...(numberType && { numbers }) } : { pointee }) }),
     ...(shape.kind === "pointer" && { listUpToNull }),
   };
 }

@@ -28,7 +28,7 @@ import { guardHookCode } from "../../hook/hookCodeGuard";
 import type { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../hook/hookDeclaration";
 import type { LaterHooks, ParamDecoder, Resolution, Waiting } from "../../hook/hookManager";
 import { HookManager } from "../../hook/hookManager";
-import type { RunningCall } from "../../hook/unwoundCalls";
+import type { RunningCall, UnwindHandler } from "../../hook/unwoundCalls";
 import { unwoundCalls } from "../../hook/unwoundCalls";
 import { cancelWhenAllRemoved } from "../../hook/watchLookup";
 import { describeNativeTarget } from "../../inputParsing/inputNativeHookCollection";
@@ -67,15 +67,15 @@ type ModulePatternHook = {
 
 type LoadedModule = { module: Module; exports: ModuleExports };
 
-type NativeHookCall = {
+type NativeHookCall = RunningCall & {
   logTarget: string;
   argsIn: DecodedValue[];
+  // Read when an exception is thrown, as the memory can be gone once the call has ended.
+  argsOut?: DecodedValue[];
   // Snapshot for `out` params because InvocationArguments is only valid during onEnter.
   savedArgs?: NativePointer[];
   stackTrace: HookStackTrace;
   decodeMs: number;
-  // Only of a hook that records when the function returns.
-  running?: RunningCall;
   // Only of a hook that sets a value after the call: what the function itself returned and wrote.
   result?: { args: DecodedArgs; returned: NativePointer; returnValue?: DecodedReturnValue };
 };
@@ -99,6 +99,7 @@ type NativeCallPlan = {
   needsArgs: boolean;
   recordsOnLeave: boolean;
   recordsStackTrace: boolean;
+  unwindHandler: UnwindHandler<NativeHookCall>;
 };
 
 type InstalledNativeHook = FunctionHook<InvocationArguments, InvocationReturnValue, NativeHookCall> & {
@@ -492,7 +493,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const argSlots = planArgSlots(params);
     const floatRetSlot = planFloatRetTypeSlot(returns);
     const changes = planValueChanges(target, params, returns, argSlots, floatRetSlot !== undefined, this.registry.objects);
-    return {
+    const plan: NativeCallPlan = {
       hook,
       target,
       hashCode: addressHashCode(hook.address),
@@ -510,7 +511,12 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       needsArgs: argDecoders.in.length > 0 || argDecoders.out.length > 0,
       recordsOnLeave: retTypeDecoder !== undefined || argDecoders.out.length > 0,
       recordsStackTrace: needsStackTrace(hook.hookSettings),
+      unwindHandler: {
+        thrown: (call) => this.decodeThrown(plan, call),
+        ended: (call, exception) => this.recordEnded(plan, call, exception),
+      },
     };
+    return plan;
   }
 
   private createCallbacks(hook: NativeHook, target: string): InstalledNativeHook {
@@ -574,33 +580,27 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         })
       : EMPTY_STACK_TRACE;
 
-    const call: NativeHookCall = { logTarget, argsIn, savedArgs, stackTrace, decodeMs };
-    if (plan.recordsOnLeave) this.watchEnd(plan, call, context.context.sp);
+    const sp = plan.recordsOnLeave ? context.context.sp : NULL;
+    const call: NativeHookCall = { sp, logTarget, argsIn, savedArgs, stackTrace, decodeMs };
+    if (plan.recordsOnLeave) unwoundCalls.enter(call, plan.unwindHandler);
     if (plan.recordsOnLeave || changesArgs) return call;
     this.record(plan, call, { in: argsIn, out: [] }, plan.voidReturnValue);
     return undefined;
   }
 
-  // An exception can leave the function, and then `leave` doesn't run.
-  private watchEnd(plan: NativeCallPlan, call: NativeHookCall, sp: NativePointer): void {
-    let argsOut: DecodedValue[] = [];
-    call.running = {
-      sp,
-      thrown: () => {
-        try {
-          argsOut = this.decodeArgs(call.savedArgs ?? [], plan.argDecoders.out, call.logTarget);
-        } catch (e) {
-          logger.debug(`Failed to decode the 'out' parameters of ${plan.target}, which threw: ${errorMessage(e)}`);
-        }
-      },
-      ended: (exception) => {
-        if (!this.installedHooks.has(plan.hook)) return;
-        if (plan.matchesReturnFilter) countFilteredCall(plan.hook);
-        else if (exception === undefined) this.record(plan, call, { in: call.argsIn, out: [] }, plan.voidReturnValue);
-        else this.record(plan, call, { in: call.argsIn, out: argsOut }, undefined, exception);
-      },
-    };
-    unwoundCalls.enter(call.running);
+  private decodeThrown({ target, argDecoders }: NativeCallPlan, call: NativeHookCall): void {
+    try {
+      call.argsOut = this.decodeArgs(call.savedArgs ?? [], argDecoders.out, call.logTarget);
+    } catch (e) {
+      logger.debug(`Failed to decode the 'out' parameters of ${target}, which threw: ${errorMessage(e)}`);
+    }
+  }
+
+  private recordEnded(plan: NativeCallPlan, call: NativeHookCall, exception?: string): void {
+    if (!this.installedHooks.has(plan.hook)) return;
+    if (plan.matchesReturnFilter) countFilteredCall(plan.hook);
+    else if (exception === undefined) this.record(plan, call, { in: call.argsIn, out: [] }, plan.voidReturnValue);
+    else this.record(plan, call, { in: call.argsIn, out: call.argsOut ?? [] }, undefined, exception);
   }
 
   private changeArgs(plan: NativeCallPlan, context: InvocationContext, args: InvocationArguments, call: NativeHookCall): void {
@@ -619,7 +619,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   }
 
   private leave(plan: NativeCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: NativeHookCall, errno: number): void {
-    if (!unwoundCalls.leave(call.running!)) return;
+    if (!unwoundCalls.leave(call)) return;
     const { argDecoders, retTypeDecoder, matchesReturnFilter, floatRetSlot, readErrno } = plan;
     const decodeStart = Date.now();
     const floatRetBits = floatRetSlot && context.context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context.context, floatRetSlot) : null;

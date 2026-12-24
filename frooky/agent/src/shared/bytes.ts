@@ -13,36 +13,6 @@ function getDecodeBounds(availableLength: number, length: number): [number, stri
   return [availableLength, ""];
 }
 
-// Caps reads to `limit` because each Java array proxy access crosses into the JVM.
-export function readBytesLimited(
-  array: ArrayLike<number>,
-  limit: number,
-  start: number = 0,
-  end: number = array.length,
-): [bytes: Uint8Array, truncated: boolean] {
-  const total = Math.max(end - start, 0);
-  const readLength = Math.min(total, limit);
-
-  if (readLength === 0) {
-    return [new Uint8Array(0), total > limit];
-  }
-
-  if (typeof (array as any).withElements === "function") {
-    const bytes = (array as any).withElements((elements: NativePointer) => {
-      const raw = elements.add(start).readByteArray(readLength);
-      return raw !== null ? new Uint8Array(raw) : new Uint8Array(0);
-    });
-    return [bytes, total > limit];
-  }
-
-  const bytes = new Uint8Array(readLength);
-  for (let i = 0; i < readLength; i++) {
-    bytes[i] = array[start + i];
-  }
-
-  return [bytes, total > limit];
-}
-
 const PRINTABLE_ASCII = new Uint8Array(128);
 for (let b = 32; b <= 126; b++) PRINTABLE_ASCII[b] = 1;
 PRINTABLE_ASCII[9] = PRINTABLE_ASCII[10] = PRINTABLE_ASCII[13] = 1;

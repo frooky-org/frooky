@@ -270,4 +270,12 @@ describe("decoder: elements", () => {
   it("shows an array by its elements", () => {
     expect(valueOf("int[2]", intsAt(1, 2), { decoder: "elements" })).toEqual([1, 2]);
   });
+
+  it("shows the numbers of an array as the hook file says", () => {
+    const types: InputTypes = { int: { decoder: "hex" }, level: ["unsigned int", { decoder: { constant: { HIGH: 255 } } }] };
+
+    expect(valueOf("int[2]", intsAt(1, 255), { types })).toEqual(["0x1", "0xff"]);
+    expect(valueOf("level *", intsAt(1, 255), { types }, { length: 2 })).toEqual([1, "HIGH"]);
+    expect(valueOf("unsigned int[3]", intsAt(1, 2, 3), { types, maxItems: 2 })).toEqual([1, 2, "[truncated at 2]"]);
+  });
 });

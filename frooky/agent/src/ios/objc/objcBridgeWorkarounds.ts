@@ -44,28 +44,29 @@ export function loadedObjcClassNames(): readonly string[] {
 // Issue 2, no bug (frida-objc-bridge `index.js`: `ObjCObject`):
 //   Need: read a value with a few messages, e.g. `length` and `UTF8String`, in every recorded call.
 //   Today: each `ObjC.Object` keeps the methods that it has looked up for itself (`cachedMethods`), so a new one looks them up
-//     again, which takes ~100 us. A hook gets a new object in every call.
+//     again, which takes ~40 us. A hook gets a new object in every call.
 //   Workaround: `objcMessages` sends the messages with one `NativeFunction` of `objc_msgSend()` each.
 //   Gain, for reading
-//     an `NSNumber`: 51.4 us -> 0.6 us, 82x (56.0 us -> 0.8 us, 67x)
-//     an `NSString` of 16 characters: 96.9 us -> 1.4 us, 70x (107.7 us -> 1.8 us, 60x)
-//     an `NSDictionary` of 10 strings: 1,405 us -> 28.5 us, 49x (1,604 us -> 39.5 us, 41x)
+//     an `NSNumber`: 37.9 us -> 0.3 us, 130x (40.5 us -> 0.5 us, 88x)
+//     an `NSString` of 16 characters: 46.9 us -> 0.7 us, 69x (61.9 us -> 1.0 us, 59x)
+//     an `NSDictionary` of 10 strings: 1,084 us -> 21.4 us, 51x (1,398 us -> 32.8 us, 43x)
 //   Upstream PR: Keep the methods per class, not per object.
-type Message<R> = (receiver: NativePointer, ...args: (NativePointer | number)[]) => R;
+type MessageArg = NativePointer | number;
+type Message<R> = (receiver: NativePointer, first?: MessageArg, second?: MessageArg) => R;
 
 function message<R>(selectorName: string, returnType: NativeFunctionReturnType, argTypes: NativeFunctionArgumentType[] = []): Message<R> {
-  let send: ((receiver: NativePointer, selector: NativePointer, ...args: (NativePointer | number)[]) => unknown) | undefined;
+  let send: ((...args: (MessageArg | undefined)[]) => R) | undefined;
   let selector: NativePointer;
-  return (receiver, ...args) => {
+  // Without `...args`, which takes QuickJS longer than the message itself.
+  return (receiver, first, second) => {
     if (send === undefined) {
       selector = ObjC.selector(selectorName);
-      send = new NativeFunction(Module.getGlobalExportByName("objc_msgSend"), returnType, [
-        "pointer",
-        "pointer",
-        ...argTypes,
-      ]) as unknown as typeof send;
+      send = new NativeFunction(Module.getGlobalExportByName("objc_msgSend"), returnType, ["pointer", "pointer", ...argTypes]) as unknown as (
+        ...args: (MessageArg | undefined)[]
+      ) => R;
     }
-    return send!(receiver, selector, ...args) as R;
+    if (argTypes.length === 0) return send(receiver, selector);
+    return argTypes.length === 1 ? send(receiver, selector, first) : send(receiver, selector, first, second);
   };
 }
 

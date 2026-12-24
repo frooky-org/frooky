@@ -9,13 +9,18 @@ export const JAVA_STRING = "java.lang.String";
 // JNI functions called directly, for what every event needs: the Java bridge takes 3 to 10 times as long, as it looks up
 // the method and wraps the result in each call.
 type JniFunctions = {
+  pushLocalFrame: NativeFunction<number, [NativePointer, number]>;
+  popLocalFrame: NativeFunction<NativePointer, [NativePointer, NativePointer]>;
   deleteLocalRef: NativeFunction<void, [NativePointer, NativePointer]>;
   isSameObject: NativeFunction<number, [NativePointer, NativePointer, NativePointer]>;
   getObjectClass: NativeFunction<NativePointer, [NativePointer, NativePointer]>;
+  isInstanceOf: NativeFunction<number, [NativePointer, NativePointer, NativePointer]>;
   getStringLength: NativeFunction<number, [NativePointer, NativePointer]>;
+  getArrayLength: NativeFunction<number, [NativePointer, NativePointer]>;
+  getObjectArrayElement: NativeFunction<NativePointer, [NativePointer, NativePointer, number]>;
   getStringRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
-  getByteArrayRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
-  getLongArrayRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
+  // GetIntArrayRegion() and the like, by the type of the elements.
+  arrayRegions: Record<string, NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>>;
   newWeakGlobalRef: NativeFunction<NativePointer, [NativePointer, NativePointer]>;
   deleteWeakGlobalRef: NativeFunction<void, [NativePointer, NativePointer]>;
   exceptionCheck: NativeFunction<number, [NativePointer]>;
@@ -36,13 +41,8 @@ export type JniEnv = {
   getClassName(classRef: NativePointer): string;
   throwIfExceptionPending(): void;
   exceptionClear(): void;
-  pushLocalFrame(capacity: number): number;
-  popLocalFrame(result: NativePointer): NativePointer;
-  getArrayLength(array: NativePointer): number;
-  getObjectArrayElement(array: NativePointer, index: number): NativePointer;
   newByteArray(length: number): NativePointer;
   setByteArrayRegion(array: NativePointer, start: number, length: number, bytes: NativePointer): void;
-  isInstanceOf(object: NativePointer, classRef: NativePointer): boolean;
   fromReflectedMethod(method: NativePointer): NativePointer;
   vaMethod(returnType: string, argTypes: string[], options: NativeFunctionOptions): NativeFunction<any, any[]>;
   getField(type: string): NativeFunction<any, NativePointer[]>;
@@ -57,12 +57,21 @@ function jniFunctions(env: JniEnv): JniFunctions {
   const jniFunction = (index: number, returnType: NativeFunctionReturnType, argTypes: NativeFunctionArgumentType[]) =>
     new NativeFunction(table.add(index * Process.pointerSize).readPointer(), returnType, argTypes, { exceptions: "propagate" });
   return (functions = {
+    pushLocalFrame: jniFunction(19, "int32", ["pointer", "int32"]),
+    popLocalFrame: jniFunction(20, "pointer", ["pointer", "pointer"]),
     deleteLocalRef: jniFunction(23, "void", ["pointer", "pointer"]),
     isSameObject: jniFunction(24, "uint8", ["pointer", "pointer", "pointer"]),
     getObjectClass: jniFunction(31, "pointer", ["pointer", "pointer"]),
+    isInstanceOf: jniFunction(32, "uint8", ["pointer", "pointer", "pointer"]),
     getStringLength: jniFunction(164, "int32", ["pointer", "pointer"]),
-    getByteArrayRegion: jniFunction(200, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
-    getLongArrayRegion: jniFunction(204, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
+    getArrayLength: jniFunction(171, "int32", ["pointer", "pointer"]),
+    getObjectArrayElement: jniFunction(173, "pointer", ["pointer", "pointer", "int32"]),
+    arrayRegions: Object.fromEntries(
+      ["boolean", "byte", "char", "short", "int", "long", "float", "double"].map((type, i) => [
+        type,
+        jniFunction(199 + i, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
+      ]),
+    ),
     getStringRegion: jniFunction(220, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
     newWeakGlobalRef: jniFunction(226, "pointer", ["pointer", "pointer"]),
     deleteWeakGlobalRef: jniFunction(227, "void", ["pointer", "pointer"]),
@@ -176,11 +185,13 @@ export function dexClassNames(dexFileClass: Java.Wrapper, cookie: Java.Wrapper):
 
 const classRefs = new Map<string, NativePointer>();
 
-// The name of an object's class. It keeps the class of the last object, as a value of a hook mostly has the same one,
-// and compares classes in a fraction of the time that Class.getName() takes.
+// The name of an object's class, or what `nameOf` makes of it. It keeps the class of the last object, as a value of a hook mostly
+// has the same one, and compares classes in a fraction of the time that Class.getName() takes.
 export class RuntimeClassName {
   // One object, as another thread can replace it during the JNI calls.
-  private last?: { classRef: NativePointer; className: string };
+  private last?: { classRef: NativePointer; name: string };
+
+  constructor(private readonly nameOf = (className: string, _object: NativePointer): string => className) {}
 
   of(object: NativePointer): string {
     const env: JniEnv = Java.vm.getEnv();
@@ -188,13 +199,14 @@ export class RuntimeClassName {
     const objectClass = getObjectClass(env.handle, object);
     try {
       const last = this.last;
-      if (last && isSameObject(env.handle, objectClass, last.classRef)) return last.className;
+      if (last && isSameObject(env.handle, objectClass, last.classRef)) return last.name;
       const className = env.getClassName(objectClass);
+      const name = this.nameOf(className, object);
       let classRef = classRefs.get(className);
       if (!classRef) classRefs.set(className, (classRef = env.newGlobalRef(objectClass)));
       // Another class loader can have a class of the same name, whose name is looked up for each object.
-      if (isSameObject(env.handle, objectClass, classRef)) this.last = { classRef, className };
-      return className;
+      if (isSameObject(env.handle, objectClass, classRef)) this.last = { classRef, name };
+      return name;
     } finally {
       deleteLocalRef(env.handle, objectClass);
     }
@@ -208,8 +220,10 @@ type ResolvedMethod = { id: NativePointer; invoke: NativeFunction<any, any[]> };
 // ART turns the faults of its implicit null checks into exceptions itself.
 const CALL_OPTIONS: NativeFunctionOptions = { exceptions: "propagate" };
 
-// Calls an instance method without parameters, given as a java.lang.reflect.Method. If it throws, the error doesn't say
-// what, as reading that takes longer than the call.
+// Without what the method threw, as reading that takes longer than the call. So does creating an error for each one.
+const METHOD_THREW = new Error("The method threw an exception");
+
+// Calls an instance method without parameters, given as a java.lang.reflect.Method.
 export function callerOf(method: NativePointer, returnType: JniReturnType): (object: NativePointer) => any {
   const env: JniEnv = Java.vm.getEnv();
   const resolved = { id: env.fromReflectedMethod(method), invoke: env.vaMethod(returnType, [], CALL_OPTIONS) };
@@ -219,7 +233,7 @@ export function callerOf(method: NativePointer, returnType: JniReturnType): (obj
     const result = resolved.invoke(env.handle, object, resolved.id);
     if (exceptionCheck(env.handle) !== 0) {
       env.exceptionClear();
-      throw new Error("The method threw an exception");
+      throw METHOD_THREW;
     }
     return result;
   };
@@ -231,7 +245,8 @@ export function isSameObject(a: NativePointer, b: NativePointer): boolean {
 }
 
 export function isInstanceOf(object: NativePointer, classRef: NativePointer): boolean {
-  return Boolean((Java.vm.getEnv() as JniEnv).isInstanceOf(object, classRef));
+  const env: JniEnv = Java.vm.getEnv();
+  return jniFunctions(env).isInstanceOf(env.handle, object, classRef) !== 0;
 }
 
 // An instance method of a framework class or interface. Objects that it returns are local references.
@@ -243,27 +258,34 @@ export class JavaMethod<T = NativePointer> {
     private readonly name: string,
     private readonly signature: string,
     private readonly returnType: JniReturnType = "pointer",
-    private readonly argTypes?: ("pointer" | "int32")[],
+    private readonly argTypes: ("pointer" | "int32")[] = [],
   ) {}
 
-  call(object: NativePointer, ...args: (NativePointer | number)[]): T {
+  // Without `...args`, which takes QuickJS longer than the call itself.
+  call(object: NativePointer, first?: NativePointer | number, second?: NativePointer | number): T {
+    return this.callWith(Java.vm.getEnv(), object, first, second);
+  }
+
+  // For several calls in a row, as getEnv() looks up the thread each time.
+  callWith(env: JniEnv, object: NativePointer, first?: NativePointer | number, second?: NativePointer | number): T {
     // ART ends the app if the object is null.
     if (object.isNull()) throw new Error(`${this.className}.${this.name}() called on null`);
-    const env: JniEnv = Java.vm.getEnv();
-    const { id, invoke } = (this.method ??= this.resolve(env, args.length));
-    const result = invoke(env.handle, object, id, ...args);
-    if (jniFunctions(env).exceptionCheck(env.handle) !== 0) env.throwIfExceptionPending();
+    const { id, invoke } = (this.method ??= this.resolve(env));
+    const { handle } = env;
+    const argCount = this.argTypes.length;
+    const result =
+      argCount === 0 ? invoke(handle, object, id) : argCount === 1 ? invoke(handle, object, id, first) : invoke(handle, object, id, first, second);
+    if (jniFunctions(env).exceptionCheck(handle) !== 0) env.throwIfExceptionPending();
     return result;
   }
 
-  private resolve(env: JniEnv, argCount: number) {
+  private resolve(env: JniEnv) {
     const classRef = env.findClass(this.className.replace(/\./g, "/"));
     env.throwIfExceptionPending();
     try {
       const id = env.getMethodId(classRef, this.name, this.signature);
       env.throwIfExceptionPending();
-      const argTypes = this.argTypes ?? Array<string>(argCount).fill("pointer");
-      return { id, invoke: env.vaMethod(this.returnType, argTypes, CALL_OPTIONS) };
+      return { id, invoke: env.vaMethod(this.returnType, this.argTypes, CALL_OPTIONS) };
     } finally {
       jniFunctions(env).deleteLocalRef(env.handle, classRef);
     }
@@ -290,11 +312,12 @@ export class JavaField<T = NativePointer> {
 // Deletes the local references that `fn` creates.
 export function inLocalFrame<T>(fn: () => T): T {
   const env: JniEnv = Java.vm.getEnv();
-  env.pushLocalFrame(16);
+  const { pushLocalFrame, popLocalFrame } = jniFunctions(env);
+  pushLocalFrame(env.handle, 16);
   try {
     return fn();
   } finally {
-    env.popLocalFrame(NULL);
+    popLocalFrame(env.handle, NULL);
   }
 }
 
@@ -319,7 +342,7 @@ let hasKnownBacktrace: boolean | undefined;
 export function stackMethods(throwable: NativePointer): number[] | undefined {
   if (hasKnownBacktrace === false) return undefined;
   const env: JniEnv = Java.vm.getEnv();
-  const { deleteLocalRef, getLongArrayRegion } = jniFunctions(env);
+  const { deleteLocalRef, getArrayLength, arrayRegions, getObjectArrayElement } = jniFunctions(env);
   const references: NativePointer[] = [];
   const local = (reference: NativePointer) => {
     references.push(reference);
@@ -329,16 +352,16 @@ export function stackMethods(throwable: NativePointer): number[] | undefined {
     const backtrace = local(backtraceOf.read(throwable));
     if (backtrace.isNull()) return undefined;
     hasKnownBacktrace ??= isInstanceOfClass(env, backtrace, "[Ljava/lang/Object;");
-    if (!hasKnownBacktrace || env.getArrayLength(backtrace) === 0) return undefined;
-    const methodsAndPcs = local(env.getObjectArrayElement(backtrace, 0));
+    if (!hasKnownBacktrace || getArrayLength(env.handle, backtrace) === 0) return undefined;
+    const methodsAndPcs = local(getObjectArrayElement(env.handle, backtrace, 0));
     if (methodsAndPcs.isNull() || !isLongArray(env, methodsAndPcs)) {
       hasKnownBacktrace = false;
       return undefined;
     }
-    const count = env.getArrayLength(methodsAndPcs) >> 1;
+    const count = getArrayLength(env.handle, methodsAndPcs) >> 1;
     if (count === 0) return [];
     const buffer = Memory.alloc(count * 8);
-    getLongArrayRegion(env.handle, methodsAndPcs, 0, count, buffer);
+    arrayRegions.long(env.handle, methodsAndPcs, 0, count, buffer);
     const words = new Uint32Array(buffer.readByteArray(count * 8)!);
     const methods: number[] = new Array(count);
     // Without the tag that the upper 16 bits of an address can have, so that a number holds it exactly.
@@ -365,7 +388,7 @@ function isInstanceOfClass(env: JniEnv, object: NativePointer, className: string
   const classRef = env.findClass(className);
   env.throwIfExceptionPending();
   try {
-    return Boolean(env.isInstanceOf(object, classRef));
+    return isInstanceOf(object, classRef);
   } finally {
     jniFunctions(env).deleteLocalRef(env.handle, classRef);
   }
@@ -379,22 +402,40 @@ function isLongArray(env: JniEnv, object: NativePointer): boolean {
     longArrayClass = env.newGlobalRef(classRef);
     jniFunctions(env).deleteLocalRef(env.handle, classRef);
   }
-  return Boolean(env.isInstanceOf(object, longArrayClass));
+  return isInstanceOf(object, longArrayClass);
 }
 
 const iteratorOf = new JavaMethod("java.lang.Iterable", "iterator", "()Ljava/util/Iterator;");
 const hasNext = new JavaMethod<number>("java.util.Iterator", "hasNext", "()Z", "uint8");
 const next = new JavaMethod("java.util.Iterator", "next", "()Ljava/lang/Object;");
 
+// Runs `visit` for each index. The local references of several elements are deleted together, as a frame for each one takes
+// longer than to read it.
+function inFramesOfElements(count: number, visit: (index: number) => boolean): void {
+  let index = 0;
+  for (let goesOn = true; goesOn && index < count;) {
+    const end = Math.min(index + ELEMENTS_PER_FRAME, count);
+    goesOn = inLocalFrame(() => {
+      while (index < end) if (!visit(index++)) return false;
+      return true;
+    });
+  }
+}
+
+const ELEMENTS_PER_FRAME = 32;
+
 // Visits up to `limit` elements, as local references which are only valid during the visit. Returns whether there are more.
-export function visitElements(iterable: NativePointer, limit: number, visit: (element: NativePointer) => void): boolean {
+export function visitElements(iterable: NativePointer, limit: number, visit: (element: NativePointer, env: JniEnv) => void): boolean {
   return inLocalFrame(() => {
-    const iterator = iteratorOf.call(iterable);
-    for (let count = 0; hasNext.call(iterator) !== 0; count++) {
-      if (count >= limit) return true;
-      inLocalFrame(() => visit(next.call(iterator)));
-    }
-    return false;
+    const env: JniEnv = Java.vm.getEnv();
+    const iterator = iteratorOf.callWith(env, iterable);
+    let hasMore = hasNext.callWith(env, iterator) !== 0;
+    if (!hasMore) return false;
+    inFramesOfElements(limit, () => {
+      visit(next.callWith(env, iterator), env);
+      return (hasMore = hasNext.callWith(env, iterator) !== 0);
+    });
+    return hasMore;
   });
 }
 
@@ -409,27 +450,70 @@ export function visitEntries(
   visit: (key: NativePointer, value: NativePointer) => void,
   entriesOf: JavaMethod = entrySet,
 ): boolean {
-  return inLocalFrame(() => visitElements(entriesOf.call(map), limit, (entry) => visit(getKey.call(entry), getValue.call(entry))));
+  return inLocalFrame(() =>
+    visitElements(entriesOf.call(map), limit, (entry, env) => visit(getKey.callWith(env, entry), getValue.callWith(env, entry))),
+  );
 }
 
 export function arrayLength(array: NativePointer): number {
-  return (Java.vm.getEnv() as JniEnv).getArrayLength(array);
+  const env: JniEnv = Java.vm.getEnv();
+  return jniFunctions(env).getArrayLength(env.handle, array);
 }
 
 export function visitArray(array: NativePointer, start: number, count: number, visit: (element: NativePointer) => void): void {
   const env: JniEnv = Java.vm.getEnv();
-  for (let i = 0; i < count; i++) inLocalFrame(() => visit(env.getObjectArrayElement(array, start + i)));
+  const { getObjectArrayElement } = jniFunctions(env);
+  inFramesOfElements(count, (i) => {
+    visit(getObjectArrayElement(env.handle, array, start + i));
+    return true;
+  });
+}
+
+// What the elements of a primitive array hold in memory, up to `limit` of them.
+function readRegion(
+  array: NativePointer,
+  type: string,
+  size: number,
+  limit: number,
+  slice?: DecoderArgValues,
+): [memory: ArrayBuffer, truncated: boolean] {
+  const env: JniEnv = Java.vm.getEnv();
+  const { getArrayLength, arrayRegions } = jniFunctions(env);
+  const { start, end } = sliceBounds(slice, getArrayLength(env.handle, array));
+  const length = end - start;
+  const count = Math.min(length, limit);
+  if (count === 0) return [new ArrayBuffer(0), length > 0];
+  const buffer = Memory.alloc(count * size);
+  arrayRegions[type](env.handle, array, start, count, buffer);
+  return [buffer.readByteArray(count * size)!, length > count];
 }
 
 export function readByteArray(array: NativePointer, limit: number, slice?: DecoderArgValues): [bytes: Uint8Array, truncated: boolean] {
-  const env: JniEnv = Java.vm.getEnv();
-  const { start, end } = sliceBounds(slice, env.getArrayLength(array));
-  const length = end - start;
-  const count = Math.min(length, limit);
-  if (count === 0) return [new Uint8Array(0), length > 0];
-  const buffer = Memory.alloc(count);
-  jniFunctions(env).getByteArrayRegion(env.handle, array, start, count, buffer);
-  return [new Uint8Array(buffer.readByteArray(count)!), length > count];
+  const [bytes, truncated] = readRegion(array, "byte", 1, limit, slice);
+  return [new Uint8Array(bytes), truncated];
+}
+
+// A long is a `bigint`, as a number can't hold all of them.
+const ELEMENTS: Record<string, { size: number; read: (memory: ArrayBuffer) => unknown[] }> = {
+  boolean: { size: 1, read: (memory) => Array.from(new Uint8Array(memory), (value) => value !== 0) },
+  char: { size: 2, read: (memory) => Array.from(new Uint16Array(memory), (code) => String.fromCharCode(code)) },
+  short: { size: 2, read: (memory) => Array.from(new Int16Array(memory)) },
+  int: { size: 4, read: (memory) => Array.from(new Int32Array(memory)) },
+  long: { size: 8, read: (memory) => Array.from(new BigInt64Array(memory)) },
+  float: { size: 4, read: (memory) => Array.from(new Float32Array(memory)) },
+  double: { size: 8, read: (memory) => Array.from(new Float64Array(memory)) },
+};
+
+// The elements of an array of a primitive type other than byte.
+export function readPrimitiveArray(
+  array: NativePointer,
+  type: string,
+  limit: number,
+  slice?: DecoderArgValues,
+): [elements: unknown[], truncated: boolean] {
+  const { size, read } = ELEMENTS[type];
+  const [memory, truncated] = readRegion(array, type, size, limit, slice);
+  return [read(memory), truncated];
 }
 
 // Returns a local reference.

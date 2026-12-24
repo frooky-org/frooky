@@ -15,6 +15,7 @@ import { addressHashCode, sleepMilliseconds } from "../../utils";
 import type { NativeHookEvent } from "./nativeHookEvent";
 import type { NativeSymbolHookDeclaration, NativeOffsetHookDeclaration } from "../../hook/hookDeclaration";
 import { filteredCallCount } from "../../hook/hook";
+import { unwoundCalls } from "../../hook/unwoundCalls";
 import { CURRENT_PLATFORM } from "../../platform";
 import type { LaterHooks, Resolution, Waiting } from "../../hook/hookManager";
 import { isWaiting } from "../../hook/hookManager";
@@ -1395,6 +1396,35 @@ describe("NativeHookManager", () => {
       }
 
       expect(events[0].returnValue).toEqual({ type: "void", value: null });
+    });
+
+    // QuickJS frees an object that refers to itself only with its garbage collector, which stops the hooks of all threads.
+    // V8 frees every object like that.
+    (Script.runtime === "QJS" ? it : it.skip)("frees the object of a call when the function returns", async () => {
+      const manager = new NativeHookManager(stackTrace, { addEventToLog: () => {} } as unknown as AgentContext);
+      const returns = normalizeInputReturn("int", DEFAULT_DECODER_SETTINGS);
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { returns })]));
+      const atoi = new NativeFunction(hooks![0].address, "int", ["pointer"]);
+      const text = Memory.allocUtf8String("42");
+      const tid = Process.getCurrentThreadId();
+      let call: WeakRef<object> | undefined;
+      const { enter } = unwoundCalls;
+      unwoundCalls.enter = (running, handler) => {
+        if (Process.getCurrentThreadId() === tid) call = new WeakRef(running);
+        enter.call(unwoundCalls, running, handler);
+      };
+      manager.registerHooks(hooks!);
+      try {
+        await untilHooked(
+          () => atoi(text),
+          () => call !== undefined,
+        );
+      } finally {
+        manager.unregisterHooks(hooks!);
+        unwoundCalls.enter = enter;
+      }
+
+      expect(call!.deref()).toBeUndefined();
     });
 
     describe("of a known function", () => {

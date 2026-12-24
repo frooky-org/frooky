@@ -1,13 +1,11 @@
-import { readBytesLimited } from "../../../shared/bytes";
 import { ObjectId } from "../../../shared/decoders/decodedValue";
 import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { sliceBounds } from "../../../shared/decoders/decoderArgs";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { isPrimitiveTypeName, PRIMITIVE_NAMES } from "../../../shared/inputParsing/inputJavaNames";
-import { decodePrimitiveArray, wrapPrimitiveArray } from "../javaBridgeWorkarounds";
-import { arrayLength, JAVA_STRING, RuntimeClassName, visitArray } from "../jni";
+import { arrayLength, JAVA_STRING, readByteArray, readPrimitiveArray, RuntimeClassName, visitArray } from "../jni";
 import { hasOwnText } from "./helpers/javaAppCode";
-import { BOXED, handleOf, javaIdentityHashCode, numberEntry, objectHandle, toText } from "./helpers/javaValues";
+import { BOXED, handleOf, javaIdentityHashCode, numberEntry, objectHandle, TO_JSON, toText } from "./helpers/javaValues";
 
 export const isArray = (type: string) => type.startsWith("[");
 export const isPrimitive = (type: string) => isPrimitiveTypeName(type) || type === "void";
@@ -19,35 +17,27 @@ const elementTypeOf = (array: string) => PRIMITIVE_NAMES[array.slice(1)] ?? (arr
 
 function arrayRule(type: string): TypeEntry<any> {
   const element = elementTypeOf(type);
-  const asArray = (value: any) => (value instanceof NativePointer ? wrapPrimitiveArray(value, type) : value);
   const identity = (value: any) => new ObjectId(type, javaIdentityHashCode(value));
   const elementType = hasFixedType(element) ? element : undefined;
   if (!isPrimitiveTypeName(element)) return { decoder: "elements", elementType, list: elementsOfType(element), identity };
-  if (element === "byte") {
-    const bytes: TypeEntry<any>["bytes"] = (value, limit, slice) => {
-      const array = asArray(value);
-      const { start, end } = sliceBounds(slice, array.length);
-      return readBytesLimited(array, limit, start, end);
-    };
-    return { decoder: "bytes", bytes, identity };
-  }
+  if (element === "byte") return { decoder: "bytes", bytes: (value, limit, slice) => readByteArray(handleOf(value), limit, slice), identity };
 
-  const read = (value: any, limit: number, slice?: DecoderArgValues): [elements: unknown[], hasMore: boolean] => {
-    const array = asArray(value);
-    const { start, end } = sliceBounds(slice, array.length);
-    const count = Math.min(end - start, limit);
-    return [decodePrimitiveArray(array, element, count, start), end - start > count];
-  };
+  const read = (value: any, limit: number, slice?: DecoderArgValues) => readPrimitiveArray(handleOf(value), element, limit, slice);
   const list: TypeEntry<any>["list"] = (value, limit, visit, slice) => {
     const [elements, hasMore] = read(value, limit, slice);
     for (const item of elements) visit(item, element);
     return hasMore;
   };
+  const toJson = TO_JSON[element];
+  const numbers: TypeEntry<any>["numbers"] = (value, limit, slice) => {
+    const [elements, hasMore] = read(value, limit, slice);
+    return [toJson ? elements.map(toJson) : elements, hasMore];
+  };
   const text: TypeEntry<any>["text"] = (value, limit, slice) => {
     const [characters, hasMore] = read(value, limit, slice);
     return characters.join("") + (hasMore ? "..." : "");
   };
-  return element === "char" ? { decoder: "string", text, elementType, list, identity } : { decoder: "elements", elementType, list, identity };
+  return { ...(element === "char" ? { decoder: "string", text } : { decoder: "elements" }), elementType, list, numbers, identity };
 }
 
 function elementsOfType(type: string): TypeEntry<any>["list"] {

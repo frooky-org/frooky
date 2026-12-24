@@ -41,7 +41,6 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 13: Find the overloads that only a superclass declares
 //   - Issue 15: Get the JNI ids of fields and methods, also of hidden fields
 //   - Issue 16: Wrap an object or an array without a global reference
-//   - Issue 17: Read all elements of a primitive array at once
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -734,38 +733,4 @@ type ArrayType = { fromJni(handle: NativePointer, env: Java.Env, owned: boolean)
 export function wrapPrimitiveArray(reference: NativePointer, type: string): Java.Wrapper {
   const classFactory = Java.classFactory as unknown as { _getType(typeName: string): ArrayType };
   return classFactory._getType(type).fromJni(reference, Java.vm.getEnv(), false);
-}
-
-// Issue 17, no bug (frida-java-bridge `lib/types.js`: `PrimitiveArray`):
-//   Need: the elements of a primitive array with one JNI call.
-//   Today: each element that is read from the wrapper takes a JNI call of its own. The function that gives the memory of all of
-//     them, `withElements()`, isn't in the public types.
-//   Workaround: `decodePrimitiveArray()` uses it.
-//   Gain, for an `int[]` of
-//     50 elements: 240 us -> 9.7 us, 25x (163 us -> 6.8 us, 24x)
-//     1,000 elements: 4,836 us -> 59.4 us, 81x (3,254 us -> 44.3 us, 73x)
-//   Upstream PR: Add `withElements()` to the public types.
-type ElementReader = { size: number; read: (elements: NativePointer, count: number) => unknown[] };
-
-const elementReader = (size: number, read: (bytes: ArrayBuffer) => unknown[]): ElementReader => ({
-  size,
-  read: (elements, count) => read(elements.readByteArray(count * size)!),
-});
-
-const ELEMENT_READERS: Record<string, ElementReader> = {
-  boolean: elementReader(1, (bytes) => Array.from(new Uint8Array(bytes), (value) => value !== 0)),
-  byte: elementReader(1, (bytes) => Array.from(new Int8Array(bytes))),
-  char: elementReader(2, (bytes) => Array.from(new Uint16Array(bytes), (code) => String.fromCharCode(code))),
-  short: elementReader(2, (bytes) => Array.from(new Int16Array(bytes))),
-  int: elementReader(4, (bytes) => Array.from(new Int32Array(bytes))),
-  long: { size: 8, read: (elements, count) => Array.from({ length: count }, (_, i) => elements.add(i * 8).readS64()) },
-  float: elementReader(4, (bytes) => Array.from(new Float32Array(bytes))),
-  double: elementReader(8, (bytes) => Array.from(new Float64Array(bytes))),
-};
-
-export function decodePrimitiveArray(array: any, elementType: string, count: number, start = 0): unknown[] {
-  if (count === 0) return [];
-  if (typeof array.withElements !== "function") return Array.from({ length: count }, (_, i) => array[start + i]);
-  const { size, read } = ELEMENT_READERS[elementType];
-  return array.withElements((elements: NativePointer) => read(elements.add(start * size), count));
 }

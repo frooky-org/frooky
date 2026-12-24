@@ -56,6 +56,8 @@ export interface TypeEntry<T> extends ValueSettings {
   map?: (value: T, limit: number, visit: (key: T | string, element: T | Placeholder, type?: string, keyType?: string) => void) => HasMore | undefined;
   text?: (value: T, limit: number, slice?: DecoderArgValues) => string | null | undefined;
   bytes?: (value: T, limit: number, slice?: DecoderArgValues) => [bytes: Uint8Array, hasMore: HasMore];
+  // The elements of a list of numbers as `number` shows them, all at once.
+  numbers?: (value: T, limit: number, slice?: DecoderArgValues) => [numbers: unknown[], hasMore: HasMore];
   number?: (value: T) => unknown;
   pointee?: (pointer: T, slice?: DecoderArgValues) => T | Placeholder;
   // An object by its class and hash code, or a pointer by its address. Other values have none, e.g. a Swift struct.

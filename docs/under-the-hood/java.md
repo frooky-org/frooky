@@ -175,7 +175,6 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
 - **Overloads of superclasses:** the bridge looks a method up by its name and stops at the first class that declares one. `dispatchersOfSuperclasses()` also finds an overload that only a superclass declares, e.g. `BufferedInputStream.read(byte[])`.
 - **IDs of fields and methods:** `declaredMembersOf()` and `fieldIdOf()` read them from the bridge's own model of a class, which has no public interface.
 - **Wrappers without a global reference:** `borrowAs()` and `wrapPrimitiveArray()` create a wrapper that is only valid during the call. `Java.cast()` creates a global reference, whose deletion makes the threads of the app wait: 19.1 µs instead of 48.3 µs on an ARM64 emulator (2.5×).
-- **Elements of a primitive array:** `decodePrimitiveArray()` reads all of them with one JNI call: 9.7 µs instead of 240 µs for 50 elements (25×).
 
 **Source:**
 
@@ -306,9 +305,10 @@ flowchart LR
 
 - **Types of an object** (`typeNames()`): its class and its superclasses, then their interfaces, each before those that it extends, and `java.lang.Object`. The first one with an entry in `types` or in the [registry](./decoders.md#registries) (`JAVA_REGISTRY`) decides, e.g. `Intent` for a `LabeledIntent`.
 - **The rules for a type without an entry** (`ruleFor()` in `javaDecodingRules.ts`): a primitive by its value, an array by its elements, an object with a `toString()` of its own by this text, and any other by its fields. An enum, a `Map` and an `Iterable` have an entry in the registry, which applies to all their classes.
-- **Name of the class:** `RuntimeClassName` ([`jni.ts`](../../frooky/agent/src/android/java/jni.ts)) only looks it up if the object isn't of the class of the last one. Like the text of a `java.lang.String` and the identity hash code of an event, it calls JNI directly, as the Java bridge takes 3 to 10 times as long.
+- **Direct calls of JNI** ([`jni.ts`](../../frooky/agent/src/android/java/jni.ts)) read what most values need: the text of a `java.lang.String`, the elements of an array, a `List` or a `Map`, and the identity hash code. The Java bridge takes 3 to 10 times as long.
+- **Name of the class:** `RuntimeClassName` (`jni.ts`) only looks it up if the object isn't of the class of the last one.
 - **Fields and methods** (`javaMembers.ts`) are read by the IDs that the bridge has of a class (`declaredMembersOf()`). Android hides private fields of its classes from the reflection of an app, but not from these.
-- **References:** JNI references to the values of an object are freed after they are read (`inLocalFrame()`), as a thread can only have a limited number of them.
+- **References:** JNI references to the values of an object are freed after they are read (`inLocalFrame()`), as a thread can only have a limited number of them. Those of a list or a map are freed after every 32 elements.
 
 ### Decoding Without Side Effects
 

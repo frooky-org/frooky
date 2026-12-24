@@ -178,9 +178,10 @@ function calibrate(module: CModule): void {
 
 function readLayout(outer: NativePointer, inner: NativePointer, returnAddress: NativePointer): void {
   const context = inner.sub(CONTEXT_OFFSET).readPointer();
-  const fields = Array.from({ length: MAX_CONTEXT_FIELDS }, (_, i) => context.add(i * 8).readPointer());
-  const onLeave = fields.findIndex((field) => field.equals(returnAddress)) * 8;
-  const functionAddress = fields.findIndex((field) => field.equals(ownReturnAddress!)) * 8;
+  // The memory can end behind the context.
+  const fields = Array.from({ length: MAX_CONTEXT_FIELDS }, (_, i) => tryRead(context.add(i * 8)));
+  const onLeave = fields.findIndex((field) => field?.equals(returnAddress)) * 8;
+  const functionAddress = fields.findIndex((field) => field?.equals(ownReturnAddress!)) * 8;
   const entrySize = Number(inner.sub(outer));
   if (onLeave < 0 || functionAddress < 0 || entrySize <= CONTEXT_OFFSET || entrySize > Process.pageSize) return;
   layout = { entrySize, onLeave, onInvoke: onLeave - 8, prologueLength: onLeave - 3 * 8, prologue: onLeave - 4 * 8, functionAddress };

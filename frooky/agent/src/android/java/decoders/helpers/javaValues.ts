@@ -2,7 +2,6 @@ import Java from "frida-java-bridge";
 import { utf8EncodeLimited } from "../../../../shared/bytes";
 import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
 import { exactInteger, formatHashCode, truncateString } from "../../../../shared/utils";
-import { borrowAs, wrapPrimitiveArray } from "../../javaBridgeWorkarounds";
 import { classFactoryOf } from "../../javaClassFactories";
 import type { JniReturnType } from "../../jni";
 import {
@@ -94,16 +93,19 @@ export const mapEntries: Read<"map"> = (value, limit, visit) => visitEntries(han
 const valueSet = new JavaMethod("android.content.ContentValues", "valueSet", "()Ljava/util/Set;");
 export const contentValues: Read<"map"> = (value, limit, visit) => visitEntries(handleOf(value), limit, visit, valueSet);
 
+const remainingOf = new JavaMethod<number>("java.nio.Buffer", "remaining", "()I", "int32");
+const duplicateOf = new JavaMethod("java.nio.ByteBuffer", "duplicate", "()Ljava/nio/ByteBuffer;");
+const getBytes = new JavaMethod("java.nio.ByteBuffer", "get", "([B)Ljava/nio/ByteBuffer;", "pointer", ["pointer"]);
+
 // Of a duplicate, as reading the bytes moves the position.
 export const remainingBytes: Read<"bytes"> = (value, limit) => {
-  const buffer = borrowAs(handleOf(value), useJavaClass("java.nio.ByteBuffer"));
-  const remaining: number = borrowAs(handleOf(value), useJavaClass("java.nio.Buffer")).remaining();
+  const buffer = handleOf(value);
+  const remaining = remainingOf.call(buffer);
   const length = Math.min(remaining, limit);
   if (length === 0) return [new Uint8Array(0), remaining > 0];
-  const duplicate = Java.cast(buffer.duplicate(), useJavaClass("java.nio.ByteBuffer"));
   return inLocalFrame(() => {
     const bytes = newByteArray(length);
-    duplicate.get.overload("[B").call(duplicate, wrapPrimitiveArray(bytes, "[B"));
+    getBytes.call(duplicateOf.call(buffer), bytes);
     return [readByteArray(bytes, length)[0], remaining > length];
   });
 };
@@ -128,12 +130,15 @@ export const stringEntry: TypeEntry<any> = {
 // JSON has no number for these. As text, as Java writes them: `NaN`, `Infinity` and `-Infinity`.
 const finiteOrText = (value: number): number | string => (Number.isFinite(value) ? value : String(value));
 
+// The primitives with a value that JSON doesn't have.
+export const TO_JSON: Record<string, (value: any) => number | string> = { long: exactInteger, float: finiteOrText, double: finiteOrText };
+
 export function numberEntry(type: string, read = (value: any): any => value): TypeEntry<any> {
-  const isFloat = type === "float" || type === "double";
-  const bitsOf = isFloat ? javaFloatBits : javaBits;
+  const bitsOf = type === "float" || type === "double" ? javaFloatBits : javaBits;
+  const toJson = TO_JSON[type];
   return {
     decoder: "number",
-    number: type === "long" ? (value) => exactInteger(read(value)) : isFloat ? (value) => finiteOrText(read(value)) : read,
+    number: toJson ? (value) => toJson(read(value)) : read,
     text: (value) => String(read(value)),
     bits: (value) => bitsOf(read(value), type)!,
   };
