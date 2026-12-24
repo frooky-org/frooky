@@ -217,7 +217,7 @@ Measured by the type catalog of the probe: one function of the target app's `Mas
 
 ## Measured: Apple's APIs
 
-The same rules, checked on calls of Apple's frameworks as the app's compiled code makes them, e.g. that a struct of a library that isn't `@frozen` is passed by address even if it is 8 bytes. frooky hooks other APIs of these frameworks the same way: the hooks of `docs/examples/ios/swift/api_examples.yaml` and their agent tests are on APIs the probe never measured.
+The same rules, checked on calls of Apple's frameworks as the app's compiled code makes them, e.g. that a struct of a library that isn't `@frozen` is passed by address even if it is 8 bytes. frooky hooks other APIs of these frameworks the same way: the hooks of `docs/examples/ios/swift/` and their agent tests are on APIs the probe never measured.
 
 Measured by the [Swift ABI probe](#the-swift-abi-probe) in the iOS target app's `MastgSwiftApis`, with the registers on entry of each function. Reports: [`ios-simulator-arm64.json`](./swift-abi/ios-simulator-arm64.json) (iOS 27.2 Simulator, app built with the iOS 27.2 SDK, arm64, Frida 17.31.1) and [`ios-device-arm64e.json`](./swift-abi/ios-device-arm64e.json) (iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, Frida 17.31.0).
 

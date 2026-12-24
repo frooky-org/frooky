@@ -19,6 +19,9 @@ hookCollections:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       - "-setObject:forKey:"
+      # Docs: https://developer.apple.com/documentation/foundation/nsuserdefaults/stringforkey:?language=objc
+      - "-stringForKey:"
 
 # Expected events:
-#   only the app's call: argsIn "secret-token" and "authToken"; none of the system's
+#   only the app's calls, none of the system's: -setObject:forKey: argsIn "secret-token" and "authToken",
+#   -stringForKey: argsIn "authToken", returnValue "secret-token"

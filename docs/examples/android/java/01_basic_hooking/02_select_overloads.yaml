@@ -19,6 +19,24 @@ hookCollections:
       - method: receiveOverloaded
         params: [String, int] # or java.lang.String
 
+  # Docs: https://developer.android.com/reference/android/content/Intent#putExtra(java.lang.String,%20java.lang.String)
+  - javaClass: android.content.Intent
+    hooks:
+      - method: putExtra
+        params:
+          - [java.lang.String, name]
+          - [java.lang.String, value]
+      - method: putExtra
+        params:
+          - [java.lang.String, name]
+          - [boolean, value]
+      - method: putExtra
+        params:
+          - [java.lang.String, name]
+          - ["byte[]", value]
+
 # Expected events:
 #   receiveOverloaded: argsIn [{type: int, value: 42}]
 #   receiveOverloaded: argsIn [{type: java.lang.String, value: "frooky"}, {type: int, value: 42}], returnValue "frooky42"
+#   putExtra:          argsIn name "user", value "alice" (and "token", "abc123"); name "admin", value true; name "key",
+#                      value {type: "byte[]", value: "0x010203"}. returnValue is the Intent

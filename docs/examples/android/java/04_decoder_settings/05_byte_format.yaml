@@ -29,7 +29,14 @@ hookCollections:
         params:
           - ["byte[]", bytes, { decoder: string }]
 
+  # A hook overrides the setting of the file: the `byte[]` arguments and return values of every overload as text
+  # Docs: https://developer.android.com/reference/javax/crypto/Cipher#doFinal(byte[])
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - [doFinal, { byteFormat: string }]
+
 # Expected values:
 #   receiveTextBytes:  argsIn[0].value "0x48656c6c6f2066726f6f6b79", returnValue.value "0x48656c6c6f2066726f6f6b79"
 #   receiveByteBuffer: remaining "0x6f6f6b79"
 #   receiveByteArray:  argsIn[0].value "...", returnValue.value "0x010203" (file: `byteFormat: hex`)
+#   doFinal:           argsIn "Hello frooky", returnValue with a dot for every byte that isn't text

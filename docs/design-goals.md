@@ -111,10 +111,30 @@ How:
 
 ### Use the Standards of the Platform
 
-Values should be shown by their meaning where the platform defines one, e.g. as the name of a constant and not as its number.
+A hook should be written from the official specification of an API, and its types should be enough for frooky to decode as much of the call as possible. Values should be shown by their meaning where the platform defines one, e.g. as the name of a constant and not as its number.
+
+For example, the specification of [`connect`](https://www.man7.org/linux/man-pages/man2/connect.2.html) is:
+
+```c
+int connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen);
+```
+
+The same types in a hook file show the address as `"142.250.74.78:443"`, without a decoder:
+
+```yaml
+module: libc.so
+hooks:
+  - symbol: connect
+    params:
+      - [int, sockfd]
+      - [const struct sockaddr *, addr]
+      - [socklen_t, addrlen]
+    returns: int
+```
 
 How:
 
+- **Declarations as in the specification:** a parameter has the type of the documentation, e.g. `const char *`, `LAPolicy` or `java.security.Key`. A [decoder](./decoders.md#decoder-override-the-default-decoder) is only needed for what a type doesn't say, e.g. that an `int` is a file descriptor.
 - **Types:** [decoders](./decoders.md) for common classes and data types of Java, Android, Foundation, Swift and C.
 - **Constants:** [names](./decoders.md#constant-and-bitmask-decode-named-constants) from the Java class, the iOS SDK or the system headers.
 - **Functions:** [known parameters](./known-functions.md) of common functions, e.g. of libc, OpenSSL and SQLite.

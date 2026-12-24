@@ -17,11 +17,11 @@ hookCollections:
     hooks:
       - method: "-receiveArray:"
         params:
-          - ["NSArray *", value, { set: [alpha, omega] }]
+          - [NSArray *, value, { set: [alpha, omega] }]
 
       - method: "-receiveDictionary:"
         params:
-          - ["NSDictionary *", value, { set: { user: frooky } }]
+          - [NSDictionary *, value, { set: { user: frooky } }]
 
 # Expected events, each element with its class, e.g. {type: NSString, value: "alpha"}:
 #   -receiveArray:      argsIn [{name: value, originalValue: ["alpha", "beta", "gamma"], value: ["alpha", "omega"]}],

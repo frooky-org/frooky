@@ -2,7 +2,7 @@ metadata:
   name: "Stripped Apps (iOS, Swift, preview): Constants and Bitmasks of Apple's APIs"
   description: |
     Apple's APIs take enums and options as plain numbers. frooky has the names of Apple's C enums and shows them if the
-    type is known, also in a stripped app. `enum` names one for a plain integer.
+    type is known, also in a stripped app.
   version: 1
   author: frooky dev
   platform: iOS
@@ -31,19 +31,19 @@ hookCollections:
       # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
       - base64EncodedString(options:)
 
-  # A plain integer, so `enum` says whose names it has: is the passcode enough to unlock, or only biometrics?
+  # An enum by its type in the documentation: is the passcode enough to unlock, or only biometrics?
   # Docs: https://developer.apple.com/documentation/localauthentication/lapolicy?language=objc
   - objcClass: LAContext
     hooks:
       - method: "-canEvaluatePolicy:error:"
         params:
-          - [NSInteger, policy, { decoder: { constant: { enum: LAPolicy } } }]
-          - ["NSError **", error, { direction: out }]
+          - [LAPolicy, policy]
+          - [NSError **, error, { direction: out }]
 
 # Expected events:
 #   URLRequest init(...):      argsIn [{type: Foundation.URL, ...}, {type: __C.NSURLRequestCachePolicy, name: cachePolicy,
 #                              value: "NSURLRequestReloadIgnoringLocalCacheData"}, {type: Swift.Double, ...}]
 #   base64EncodedString:       2 events, options [] and ["NSDataBase64Encoding64CharacterLineLength",
 #                              "NSDataBase64EncodingEndLineWithLineFeed"]
-#   -canEvaluatePolicy:error:: argsIn [{type: NSInteger, name: policy, value: "LAPolicyDeviceOwnerAuthenticationWithBiometrics"}],
+#   -canEvaluatePolicy:error:: argsIn [{type: LAPolicy, name: policy, value: "LAPolicyDeviceOwnerAuthenticationWithBiometrics"}],
 #                              returnValue false in a simulator, with an LAError in `error`

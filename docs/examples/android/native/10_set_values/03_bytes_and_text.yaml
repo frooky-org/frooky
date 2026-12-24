@@ -18,7 +18,7 @@ hookCollections:
       # unsigned char *receive_byte_array(unsigned char *data, int length) XORs each of the 5 bytes with 0xFF.
       - symbol: receive_byte_array
         params:
-          - ["unsigned char *", data, { direction: inout, slice: { length: length }, set: { hex: "0x0102030405" } }]
+          - [unsigned char *, data, { direction: inout, slice: { length: length }, set: { hex: "0x0102030405" } }]
           - [int, length]
 
       # int send_message(const void *buf, int len) gets "Hello frooky". `direction: in`, so the function reads
@@ -27,7 +27,7 @@ hookCollections:
       # "ü" has two in UTF-8, so the 14 characters are 15 bytes.
       - symbol: send_message
         params:
-          - ["const char *", buf, { set: "Grüezi frooky!", slice: { length: len } }]
+          - [const void *, buf, { set: "Grüezi frooky!", slice: { length: len } }]
           - [int, len, { set: 15 }]
 
 # Expected events:

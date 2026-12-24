@@ -12,6 +12,11 @@ metadata:
 # See:    docs/decoders-java.md#own-classes
 
 types:
+  # A class of Android: only these fields, which keeps the events short
+  # Docs: https://developer.android.com/reference/android/content/Intent
+  android.content.Intent:
+    decoder: { fields: [[mAction, action], [mData, data], [mComponent, component], [mExtras, extras]] }
+
   # class Session(val token: String, val user: UserProfile, private val createdAt: Long) { fun isExpired(): Boolean }
   org.owasp.mastestapp.Session:
     decoder: { fields: [token, user], call: [isExpired] }
@@ -34,8 +39,14 @@ hookCollections:
       # class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, String>>
       - receiveHeaders
 
+  # Docs: https://developer.android.com/reference/android/content/ContextWrapper#sendBroadcast(android.content.Intent)
+  - javaClass: android.content.ContextWrapper
+    hooks:
+      - sendBroadcast
+
 # Expected values:
 #   receiveSession: argsIn[0].value   {token: "eyJhbGciOi...", user: {name: "alice", admin: true}, isExpired: true}
 #   receiveProfile: argsIn[0].value   {name: "alice", admin: true}
 #                   returnValue.value "org.owasp.mastestapp.UserProfile", with hashCode "75da55a" (another one in every run)
 #   receiveHeaders: argsIn[0].value   {Accept: {type: java.lang.String, value: "application/json"}}
+#   sendBroadcast:  argsIn[0].value   {action: "org.owasp.mastestapp.SYNC", data: null, component: null, extras: {user: ..., ...}}

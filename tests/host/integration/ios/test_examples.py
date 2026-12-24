@@ -21,9 +21,6 @@ EXPECTED_SKIPPED = {
 class TestIosExamples:
     def test_ios_examples_resolve(self, check_example_configs):
         paths = [
-            EXAMPLES / "objc" / "api_examples.yaml",
-            EXAMPLES / "swift" / "api_examples.yaml",
-            EXAMPLES / "native" / "api_examples.yaml",
             *sorted(EXAMPLES.glob("objc/0[1-7]_*/*.yaml")),
             *sorted(EXAMPLES.glob("objc/09_custom_scripts/*.yaml")),
             *sorted(EXAMPLES.glob("objc/10_set_values/*.yaml")),

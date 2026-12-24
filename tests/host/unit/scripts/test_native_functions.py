@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 import yaml
-from sdk_tables_lib._native_functions import FUNCTIONS_DIR, SPECIFICATIONS, Declarations, decoded_type, functions_of, known_function, render
+from sdk_tables_lib._native_functions import FUNCTIONS_DIR, SPECIFICATIONS, Declarations, decoded_type, functions_of, known_function, official_type, render
 
 TYPEDEFS = {
     "mode_t": "__mode_t",
@@ -13,6 +13,7 @@ TYPEDEFS = {
     "FILE": "struct __sFILE",
     "Flags": "enum Flags",
     "enum Flags": "unsigned long",
+    "Handler": "void (*)(int)",
 }
 
 
@@ -44,6 +45,29 @@ def test_decoded_type_rejects_an_unknown_type() -> None:
         decoded_type("missing_t", TYPEDEFS)
 
 
+@pytest.mark.parametrize(
+    ("c_type", "expected"),
+    [
+        ("mode_t", ("mode_t", {"mode_t": "unsigned int"})),
+        ("const mode_t", ("mode_t", {"mode_t": "unsigned int"})),
+        ("const mode_t * _Nonnull", ("const mode_t *", {"mode_t": "unsigned int"})),
+        ("caddr_t", ("caddr_t", {"caddr_t": "char *"})),
+        ("Flags", ("Flags", {"Flags": "unsigned long"})),
+        ("enum Unnamed", ("enum Unnamed", {"enum Unnamed": "unsigned int"})),
+        ("Handler", ("Handler", {"Handler": "void *"})),
+        # Known by frooky, an internal name of the headers, or the name of a struct.
+        ("size_t", ("size_t", {})),
+        ("__mode_t", ("unsigned int", {})),
+        ("FILE *", ("FILE *", {})),
+        ("const struct sockaddr *", ("const struct sockaddr *", {})),
+        ("CFDictionaryRef", ("CFDictionaryRef", {})),
+        ("int (*)(int)", ("void *", {})),
+    ],
+)
+def test_official_type_keeps_the_name_of_the_header_and_says_what_it_stands_for(c_type: str, expected: tuple[str, dict[str, str]]) -> None:
+    assert official_type(c_type, TYPEDEFS) == expected
+
+
 def declare(name: str, function_type: str, *param_types: str) -> Declarations:
     params = [{"kind": "ParmVarDecl", "type": {"qualType": param_type}} for param_type in param_types]
     return Declarations(functions={name: {"type": {"qualType": function_type}, "inner": params}}, typedefs=TYPEDEFS)
@@ -54,18 +78,25 @@ READ = declare("read", "ssize_t (int, void *, size_t)", "int", "void *", "size_t
 
 def test_known_function_joins_the_types_of_the_header_with_the_names_and_settings() -> None:
     annotation: dict[str, Any] = {"params": [["fd", {"decoder": "fd"}], ["buf", {"direction": "out", "slice": {"length": "$ret"}}], "count"], "returns": {"errno": True}}
-    function = known_function("read", annotation, READ, {})
+    function, _ = known_function("read", annotation, READ, {})
     assert render(function) == ('{ params: [["int", "fd", { decoder: "fd" }], ["void *", "buf", { direction: "out", slice: { length: "$ret" } }], ["size_t", "count"]], returns: ["ssize_t", { errno: true }] }')
 
 
 def test_known_function_refers_to_the_constants_of_a_decoder() -> None:
     annotation: dict[str, Any] = {"params": ["fd", ["buf", {"address": True}], ["count", {"decoder": {"bitmask": "accessMode"}}]], "returns": {}}
-    function = known_function("read", annotation, READ, {"accessMode": ["F_OK"]})
-    assert render(function) == '{ params: [["int", "fd"], ["void *", "buf"], ["size_t", "count", { decoder: { bitmask: ACCESS_MODE } }]], returns: "ssize_t" }'
+    function, _ = known_function("read", annotation, READ, {"accessMode": ["F_OK"]})
+    assert render(function) == '{ params: [["int", "fd"], ["void *", "buf", { decoder: "reference" }], ["size_t", "count", { decoder: { bitmask: ACCESS_MODE } }]], returns: "ssize_t" }'
+
+
+def test_known_function_has_the_types_of_the_header_also_for_an_address() -> None:
+    annotation: dict[str, Any] = {"params": [["path", {"address": True}], "mode"], "returns": {}}
+    function, types = known_function("make", annotation, declare("make", "mode_t (char *, mode_t)", "char *", "mode_t"), {})
+    assert render(function) == '{ params: [["char *", "path", { decoder: "reference" }], ["mode_t", "mode"]], returns: "mode_t" }'
+    assert types == {"mode_t": "unsigned int"}
 
 
 def test_known_function_omits_returns_of_void() -> None:
-    assert known_function("free", {"params": ["ptr"], "returns": {}}, declare("free", "void (void *)", "void *"), {}) == {"params": [["void *", "ptr"]]}
+    assert known_function("free", {"params": ["ptr"], "returns": {}}, declare("free", "void (void *)", "void *"), {}) == ({"params": [["void *", "ptr"]]}, {})
 
 
 @pytest.mark.parametrize(
@@ -94,7 +125,7 @@ def test_known_function_rejects_a_function_no_header_declares() -> None:
 
 def test_known_function_takes_a_declared_type_for_the_one_of_the_header() -> None:
     annotation = {"params": ["fd", "buf", ["count", {"type": "int"}]], "returns": {}}
-    assert known_function("read", annotation, READ, {})["params"][2] == ["int", "count"]
+    assert known_function("read", annotation, READ, {})[0]["params"][2] == ["int", "count"]
 
 
 def test_functions_of_adds_the_functions_and_aliases_of_the_platform_only() -> None:

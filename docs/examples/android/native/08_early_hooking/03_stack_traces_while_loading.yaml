@@ -23,7 +23,7 @@ hookCollections:
       # const char *report_load_stage(const char *stage)
       - symbol: report_load_stage
         params:
-          - ["char *", stage]
+          - [const char *, stage]
 
 # Expected events, in this order, none with a `skipped` field:
 #   "constructor": nativeStackTrace   starts with "load_time_constructor+0x... (libloadTime.so:0x...)"

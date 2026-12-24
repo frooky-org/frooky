@@ -1,4 +1,5 @@
 import type { NativeRegistry } from "../../../shared/native/decoders/nativeRegistry";
+import { typesOfFunctions } from "../../../shared/native/knownFunctions";
 import { KNOWN_FUNCTIONS } from "./androidKnownFunctions.generated";
 import { KNOWN_STRUCTS } from "./androidKnownStructs.generated";
 import { LINUX_CONSTANTS } from "./androidSystemConstants.generated";
@@ -8,6 +9,7 @@ import { jniReferences } from "./jniReferences";
 // constant to scripts/native_functions/.
 export const ANDROID_NATIVE_REGISTRY: NativeRegistry = {
   types: {
+    ...typesOfFunctions(KNOWN_FUNCTIONS),
     // POSIX
     gid_t: "unsigned int",
     id_t: "unsigned int",
@@ -15,6 +17,7 @@ export const ANDROID_NATIVE_REGISTRY: NativeRegistry = {
     in_port_t: "unsigned short",
     ino_t: "unsigned long long",
     key_t: "int",
+    mode_t: "unsigned int",
     nfds_t: "unsigned int",
     off_t: "long",
     pid_t: "int",

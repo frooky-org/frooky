@@ -25,24 +25,24 @@ types:
     fields:
       - [uint8_t, version]
       # a buffer whose length is another field
-      - ["const uint8_t *", payload, { slice: { length: payload_len } }]
+      - [const uint8_t *, payload, { slice: { length: payload_len } }]
       - [uint32_t, payload_len]
       # text in an array
       - ["char[12]", label]
       # a struct by value
       - [struct point, origin]
       # an array of structs whose count is another field
-      - ["const struct point *", points, { slice: { length: point_count } }]
+      - [const struct point *, points, { slice: { length: point_count } }]
       - [uint16_t, point_count]
       - [unsigned int, permissions, { decoder: { bitmask: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]
       # a pointer to a struct of the same type
-      - ["const struct report *", previous]
+      - [const struct report *, previous]
 
   # A struct of which only two fields are known: `offset` says where a field starts, `size` how large the struct is.
   struct session:
     size: 64
     fields:
-      - ["const char *", user, { offset: 24 }]
+      - [const char *, user, { offset: 24 }]
       - [uint32_t, id]
 
 hookCollections:
@@ -51,7 +51,7 @@ hookCollections:
       # int send_report(const struct report *report)
       - symbol: send_report
         params:
-          - ["const struct report *", report]
+          - [const struct report *, report]
         returns: int
 
       # int read_point(struct point *out): fills the struct of the caller
@@ -61,21 +61,21 @@ hookCollections:
 
       # const struct point *first_point(const struct report *report)
       - symbol: first_point
-        returns: "const struct point *"
+        returns: const struct point *
 
       # uint32_t count_sessions(const struct session *sessions, int count): an array of structs
       - symbol: count_sessions
         params:
-          - ["const struct session *", sessions, { slice: { length: count } }]
+          - [const struct session *, sessions, { slice: { length: count } }]
           - [int, count]
 
 # Expected events:
-#   send_report:    argsIn [{type: "const struct report *", name: report, value: {version: 2, payload: "0xdeadbeef", payload_len: 4,
+#   send_report:    argsIn [{type: const struct report *, name: report, value: {version: 2, payload: "0xdeadbeef", payload_len: 4,
 #                   label: "temperature", origin: {x: 7, y: -8}, points: [{x: 1, y: -2}, {x: 3, y: 4}], point_count: 2,
 #                   permissions: ["READ", "SHARE"], previous: {version: 1, payload: null, payload_len: 0, label: "boot",
 #                   origin: {x: 0, y: 0}, points: null, point_count: 0, permissions: ["WRITE"], previous: null}}}],
 #                   returnValue {type: int, value: 6}
-#   first_point:    returnValue {type: "const struct point *", value: {x: 1, y: -2}}
-#   read_point:     argsOut [{type: "struct point *", name: out, value: {x: 3, y: -4}}]
-#   count_sessions: argsIn [{type: "const struct session *", name: sessions, value: [{user: "alice", id: 41}, {user: "bob", id: 42}]},
+#   first_point:    returnValue {type: const struct point *, value: {x: 1, y: -2}}
+#   read_point:     argsOut [{type: struct point *, name: out, value: {x: 3, y: -4}}]
+#   count_sessions: argsIn [{type: const struct session *, name: sessions, value: [{user: "alice", id: 41}, {user: "bob", id: 42}]},
 #                   {type: int, name: count, value: 2}]

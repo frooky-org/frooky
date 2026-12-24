@@ -22,8 +22,8 @@ hookCollections:
     hooks:
       - symbol: receive_cstring
         params:
-          - ["char *", s]
-        returns: "char *"
+          - [const char *, s]
+        returns: const char *
 
 # Expected event after pressing Start:
 #   stackTrace:        1 frame in javaStackTrace and nativeStackTrace (file: maxStackFrames 1); the callerFilter keeps the event, as libreceiveString.so calls receive_cstring

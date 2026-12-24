@@ -23,11 +23,11 @@ hookCollections:
       # jstring Java_org_owasp_mastestapp_MastgTest_receiveFundamentalValueJNI(JNIEnv *env, jobject thiz)
       - symbol: Java_org_owasp_mastestapp_MastgTest_receiveFundamentalValueJNI
         params:
-          - ["JNIEnv *", env]
+          - [JNIEnv *, env]
           - [jobject, thiz, { decoder: hashCode }]
 
 # Expected events (the hash codes and addresses differ in every run):
-#   Java_..._receiveFundamentalValueJNI: argsIn [{type: "JNIEnv *", name: env, value: "0x7dd4cff74d50"},
+#   Java_..._receiveFundamentalValueJNI: argsIn [{type: JNIEnv *, name: env, value: "0x7dd4cff74d50"},
 #                                        {type: jobject, name: thiz, value: "org.owasp.mastestapp.MastgTest", hashCode: "5a81ce4"}].
 #                                        The hashCode of the event itself is the one of the function.
 #   MastgTest.mastgTest:                 hashCode "5a81ce4", the object `thiz` refers to

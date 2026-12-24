@@ -18,8 +18,20 @@ hookCollections:
     hooks:
       - trackEvent
 
+  # Who starts which activity
+  # Docs: https://developer.android.com/reference/android/app/Activity#startActivity(android.content.Intent)
+  - javaClass: android.app.Activity
+    hooks:
+      - method: startActivity
+        settings:
+          javaStackTrace: true
+          maxStackFrames: 1
+        params: [android.content.Intent]
+
 # Expected events, stackTrace.javaStackTrace:
 #   "button_click": ["org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:<line>)",
 #                    "org.owasp.mastestapp.MainActivityKt.MainScreen$lambda$... (MainActivity.kt:101)"]
 #   "sdk_flush":    ["org.owasp.mastestapp.ThirdPartySdk.flush (MastgTest.kt:<line>)",
 #                    "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:<line>)"]
+#   startActivity: argsIn an Intent with action "org.owasp.mastestapp.MISSING", exception "android.content.ActivityNotFoundException: ...",
+#   stackTrace {javaStackTrace: ["org.owasp.mastestapp.MastgTest.callPlatformApis (MastgTest.kt:...)"]}

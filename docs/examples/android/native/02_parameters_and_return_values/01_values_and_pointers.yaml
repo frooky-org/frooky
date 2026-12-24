@@ -29,15 +29,15 @@ hookCollections:
     hooks:
       - symbol: receive_int_ref
         params:
-          - ["int *", minValue]
-          - ["int *", maxValue]
+          - [int *, minValue]
+          - [int *, maxValue]
 
   # const char *receive_cstring(const char *s)
   - module: libreceiveString.so
     hooks:
       - symbol: receive_cstring
         params:
-          - ["char *", s]
+          - [const char *, s]
 
 # Expected values (argsIn):
 #   receive_int:     minValue -2147483648, maxValue 2147483647

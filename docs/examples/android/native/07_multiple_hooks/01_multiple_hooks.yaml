@@ -42,7 +42,20 @@ hookCollections:
     hooks:
       - receive_bool
 
+  # The plaintext of a TLS connection as text, and its first bytes as hex with a stack trace.
+  # Docs: https://docs.openssl.org/master/man3/SSL_write/
+  - module: libssl.so
+    hooks:
+      - SSL_write
+      - symbol: SSL_write
+        settings:
+          javaStackTrace: true
+          byteFormat: hex
+          maxLength: 8
+
 # Expected events:
 #   receive_int:  2 per call, with the same address: one with minValue, one with both values and the returnValue
 #   receive_long: every call from the first hook; the call with -2147483648 also from the second, with a stack trace
 #   receive_bool: 1 per call
+#   SSL_write:    buf "GET /?token=abc123 HTTP/1.1", returnValue 27
+#   SSL_write:    buf "0x474554202f3f746f...", with a javaStackTrace

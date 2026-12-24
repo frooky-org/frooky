@@ -20,20 +20,26 @@ hookCollections:
       - symbol: connect
         params:
           - [int, sockfd, { decoder: fd, direction: out }]
-          - ["const struct sockaddr *", addr, { argFilter: { startsWith: "127.0.0.1:" } }]
+          - [const struct sockaddr *, addr, { argFilter: { startsWith: "127.0.0.1:" } }]
 
       # With the length of the address
       - symbol: connect
         params:
           - [int, sockfd]
-          - ["const struct sockaddr *", addr, { slice: { length: addrlen }, argFilter: { startsWith: "127.0.0.1:" } }]
+          - [const struct sockaddr *, addr, { slice: { length: addrlen }, argFilter: { startsWith: "127.0.0.1:" } }]
           - [socklen_t, addrlen]
 
+      # frooky knows both functions, also why a connection fails, e.g. ECONNREFUSED
+      # Docs: https://www.man7.org/linux/man-pages/man2/socket.2.html
+      - socket
+
 # Expected events:
-#   connect:                 argsIn [{type: "const struct sockaddr *", name: addr, value: "127.0.0.1:9"}],
+#   connect:                 argsIn [{type: const struct sockaddr *, name: addr, value: "127.0.0.1:9"}],
 #                            argsOut [{type: int, name: sockfd, value: {fd: <n>, path: "socket:[<inode>]", family: AF_INET,
 #                            socketType: SOCK_DGRAM, local: "127.0.0.1:<port>", peer: "127.0.0.1:9"}}],
 #                            returnValue {type: int, value: 0}
-#   connect, with a length:  argsIn [{type: int, name: sockfd, value: <n>}, {type: "const struct sockaddr *", name: addr, value: "127.0.0.1:9"},
+#   connect, with a length:  argsIn [{type: int, name: sockfd, value: <n>}, {type: const struct sockaddr *, name: addr, value: "127.0.0.1:9"},
 #                            {type: socklen_t, name: addrlen, value: 16}], returnValue {type: int, value: 0}
 #   `connect` is a known function, so its return value is recorded without `returns`.
+#   socket:                  argsIn [{type: int, name: domain, value: AF_INET}, {type: int, name: type, value: [SOCK_DGRAM, SOCK_CLOEXEC]},
+#                            {type: int, name: protocol, value: 0}], returnValue {type: int, value: {fd: <n>, path: "socket:[<inode>]", ...}}

@@ -30,9 +30,19 @@ hookCollections:
       # Docs: https://developer.apple.com/documentation/foundation/data/write(to:options:)
       - write(to:options:)
 
+  # builds a file path, e.g. of a key file
+  # Docs: https://developer.apple.com/documentation/foundation/url/appendingpathcomponent(_:)
+  - swiftStruct: Foundation.URL
+    settings:
+      callerFilter: { startsWith: MASTestApp }
+    hooks:
+      - appendingPathComponent(_:)
+
 # Expected events:
 #   init(contentsOf:options:): returnValue {type: Foundation.Data, value: "frooky file"};
 #                              and one for frooky-missing.txt, which threw: no returnValue
 #   base64EncodedString:       2 events, returnValue {type: Swift.String, value: "ZnJvb..."}
 #   write(to:options:):        argsIn [{type: Foundation.URL, name: to, value: "file:///.../tmp/frooky-swift.txt"},
 #                              {type: __C.NSDataWritingOptions, name: options, value: []}], no returnValue
+#   URL appendingPathComponent(_:): argsIn [{type: Swift.String, value: "frooky-secret.key"}],
+#                              returnValue {type: Foundation.URL, value: "file:///.../tmp/frooky-secret.key"}

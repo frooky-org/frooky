@@ -16,15 +16,23 @@ hookCollections:
     hooks:
       - symbol: receive_cstring
         params:
-          - ["char *", s, { maxLength: 7 }]
+          - [const char *, s, { maxLength: 7 }]
 
   - module: libreceiveFundamentalReference.so
     hooks:
       - symbol: send_message
         params:
-          - ["void *", buf, { slice: { length: len }, maxLength: 5 }]
+          - [const void *, buf, { slice: { length: len }, maxLength: 5 }]
           - [int, len]
+
+  # The program an app starts, with up to 2 arguments and environment variables each. NULL ends both arrays
+  # Docs: https://www.man7.org/linux/man-pages/man2/execve.2.html
+  - module: libc.so
+    hooks:
+      - [execve, { maxItems: 2 }]
 
 # Expected values (argsIn[0].value):
 #   receive_cstring: "Welcome..."
 #   send_message:    "Hello..." (the first 5 of 12 bytes)
+#   execve:             argsIn path "/frooky/missing", argv ["missing", "--token", "[truncated at 2]"], envp ["LANG=C"],
+#                       returnValue {type: int, value: -1, errno: {number: 2, name: "ENOENT", message: "No such file or directory"}}

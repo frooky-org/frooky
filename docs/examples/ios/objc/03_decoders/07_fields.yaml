@@ -22,7 +22,7 @@ hookCollections:
         params:
           - [id, observer]
           - [SEL, selector]
-          - ["NSString *", name]
+          - [NSString *, name]
           - [id, object]
       # Docs: https://developer.apple.com/documentation/foundation/notificationcenter/removeobserver(_:)
       - method: "-removeObserver:"
@@ -32,5 +32,5 @@ hookCollections:
 # Expected events:
 #   -addObserver:selector:name:object: argsIn [{type: id, name: observer, value: {type: MASTestApp.MastgSession, value: {logins: 0}}},
 #                                      {type: SEL, name: selector, value: "didLogIn:"},
-#                                      {type: "NSString *", name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
+#                                      {type: NSString *, name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
 #   -removeObserver:                   argsIn [{type: id, name: observer, value: {numberOfLogins: 1}}]

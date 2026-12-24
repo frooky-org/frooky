@@ -19,5 +19,24 @@ hookCollections:
           - [java.lang.String, prefix]
           - [int, suffix]
 
-# Expected event:
+  # The forms of a parameter: type, [type, name], [type, {settings}], [type, name, {settings}] and the long form.
+  # A parameter without a name has none in the event. In your own file, name them and use one form.
+  # Docs: https://developer.android.com/reference/android/database/sqlite/SQLiteDatabase#query(java.lang.String,%20java.lang.String[],%20java.lang.String,%20java.lang.String[],%20java.lang.String,%20java.lang.String,%20java.lang.String)
+  - javaClass: android.database.sqlite.SQLiteDatabase
+    hooks:
+      - method: query
+        params:
+          - [java.lang.String, table]
+          - ["java.lang.String[]", { maxItems: 20 }]
+          - [java.lang.String, selection, { maxLength: 1000 }]
+          - { type: "java.lang.String[]", name: selectionArgs, settings: { maxItems: 20 } }
+          - java.lang.String
+          - java.lang.String
+          - [java.lang.String, orderBy]
+
+# Expected events:
 #   receiveOverloaded: argsIn [{type: java.lang.String, name: prefix, value: "frooky"}, {type: int, name: suffix, value: 42}]
+#   query: argsIn [{type: java.lang.String, name: table, value: "users"}, {type: "java.lang.String[]", value: [id, name]},
+#          {..., name: selection, value: "id = ?"}, {..., name: selectionArgs, value: ["1"]}, {..., value: null}, {..., value: null},
+#          {..., name: orderBy, value: "name"}], returnValue.value.value {sql: "SELECT id, name FROM users WHERE id = ? ORDER BY name",
+#          args: [...], position: -1, rows: "[not read yet]"}

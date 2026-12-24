@@ -16,7 +16,7 @@ hookCollections:
       # int send_message(const void *buf, int len) doesn't read `buf`, so the call survives a NULL.
       - symbol: send_message
         params:
-          - ["const void *", buf, { set: ~, slice: { length: len } }]
+          - [const void *, buf, { set: ~, slice: { length: len } }]
           - [int, len]
         returns: int
 

@@ -17,6 +17,14 @@ hookCollections:
       # receive_int_ref and receive_uint_ref
       - receive_*int_ref
 
+  # inet_addr, inet_aton, inet_ntop, inet_pton, ...: only the ones frooky knows, here inet_pton, are decoded
+  # Docs: https://www.man7.org/linux/man-pages/man3/inet_pton.3.html
+  - module: libc.so
+    hooks:
+      - inet_*
+
 # Expected events:
 #   receive_int_ref:  no argsIn, no returnValue
 #   receive_uint_ref: no argsIn, no returnValue
+#   inet_pton:        argsIn [{type: int, name: family, value: "AF_INET"}, {type: const char *, name: src, value: "127.0.0.1"},
+#                     {type: void *, name: dst, value: <address>}], returnValue {type: int, value: 1}

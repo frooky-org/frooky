@@ -46,7 +46,7 @@ export type InputTypeName = string;
  * |------------------------------------|-------------------------------------|------------------------------------------------------------------|
  * | How the values of a type are shown | Settings                            | `com.example.Session: { decoder: { fields: [token] } }`          |
  * | What a C type stands for           | The type                            | `GLfloat: float`                                                 |
- * | Both                               | The type with settings              | `uuid_t: ["unsigned char *", { decoder: hex, slice: { length: 16 } }]` |
+ * | Both                               | The type with settings              | `uuid_t: [unsigned char *, { decoder: hex, slice: { length: 16 } }]` |
  * | What a C struct looks like         | Its fields, or its declaration in C | `struct point: { fields: [[int, x], [int, y]] }`                 |
  *
  * @public

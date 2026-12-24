@@ -26,9 +26,9 @@ hookCollections:
       # const char *report_load_stage(const char *stage)
       - symbol: report_load_stage
         params:
-          - ["char *", stage]
+          - [const char *, stage]
 
 # Expected events:
 #   load_time_constructor: one event, without arguments
-#   report_load_stage:     argsIn [{type: "char *", name: stage, value: "constructor"}], then
-#                          argsIn [{type: "char *", name: stage, value: "JNI_OnLoad"}]
+#   report_load_stage:     argsIn [{type: const char *, name: stage, value: "constructor"}], then
+#                          argsIn [{type: const char *, name: stage, value: "JNI_OnLoad"}]

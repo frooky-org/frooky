@@ -87,7 +87,7 @@ hooks:
   - symbol: read
     params:
       - [int, fd]
-      - ["void *", buf, { direction: out, slice: { length: $ret }, decoder: string }]
+      - [void *, buf, { direction: out, slice: { length: $ret }, decoder: string }]
       - [size_t, count]
     returns: ssize_t
 ```
@@ -128,7 +128,7 @@ See [`02_output_parameters.yaml` (Java)](./examples/android/java/02_parameters_a
 Often only the call tells which part of a value holds data: a buffer has a separate length, or a Java method only uses part of a `byte[]`. `slice` passes these values to the decoder:
 
 ```yaml
-- ["const void *", buf, { slice: { length: len } }]              # the first `len` bytes
+- [const void *, buf, { slice: { length: len } }]              # the first `len` bytes
 - ["byte[]", input, { slice: { offset: off, length: len } }]     # `len` bytes from `off`
 - ["byte[]", key, { slice: { length: 32 } }]                     # always the first 32 bytes
 ```
@@ -216,7 +216,7 @@ hooks:
   - symbol: send
     params:
       - [int, sockfd]
-      - ["const void *", buf, { slice: { length: len }, decoder: string }]
+      - [const void *, buf, { slice: { length: len }, decoder: string }]
       - [size_t, len]
       - [int, flags]
     returns: ssize_t
@@ -239,10 +239,10 @@ module: libcrypto.so
 hooks:
   - symbol: EVP_EncryptUpdate
     params:
-      - ["EVP_CIPHER_CTX *", ctx]
-      - ["unsigned char *", out, { direction: out, slice: { length: outl } }]
-      - ["int *", outl, { direction: out }]
-      - ["const unsigned char *", in, { slice: { length: inl } }]
+      - [EVP_CIPHER_CTX *, ctx]
+      - [unsigned char *, out, { direction: out, slice: { length: outl } }]
+      - [int *, outl, { direction: out }]
+      - [const unsigned char *, in, { slice: { length: inl } }]
       - [int, inl]
     returns: int
 ```
@@ -275,7 +275,7 @@ types:
     maxLength: 20
   # a name in C: the type that it stands for, with settings if it needs them
   GLfloat: float
-  uuid_t: ["unsigned char *", { decoder: hex, slice: { length: 16 } }]
+  uuid_t: [unsigned char *, { decoder: hex, slice: { length: 16 } }]
   # a struct: its fields
   struct point: { fields: [[int, x], [int, y]] }
   # an Objective-C class and a Swift type: its settings
@@ -390,7 +390,7 @@ module: libreceiveFundamentalReference.so
 hooks:
   - symbol: send_message
     params:
-      - ["void *", buf, { slice: { length: len }, decoder: string }]
+      - [const void *, buf, { slice: { length: len }, decoder: string }]
       - [int, len]
 ```
 
@@ -572,7 +572,7 @@ hooks:
 - **The type is shown as always:** an entry in [`types`](#types-decode-all-values-of-a-type) for it also counts here.
 - **Bytes that don't hold the type:** if they can't be read as it, e.g. as they are no certificate or fewer than a struct has, they are shown as without the decoder, with one warning. The app doesn't notice.
 - **A wrong C type shows wrong values** if there are enough bytes for it, as every value is possible in C.
-- **In a native hook,** you can also declare the parameter with the type, e.g. `["struct timeval *", timeout]`.
+- **In a native hook,** you can also declare the parameter with the type, e.g. `[struct timeval *, timeout]`.
 
 See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
 
@@ -684,7 +684,7 @@ hooks:
   - method: "-canEvaluatePolicy:error:"
     params:
       - [LAPolicy, policy]      # "LAPolicyDeviceOwnerAuthenticationWithBiometrics"
-      - ["NSError **", error, { direction: out }]
+      - [NSError **, error, { direction: out }]
 ```
 
 This also works in native and Swift hooks, and for the `returns` of a native hook. Where the type is only an integer, e.g. in an app's own method, name the enum:
@@ -778,4 +778,4 @@ The hook itself, i.e. that a call takes longer, can't be avoided, see [Performan
 
 ## Decoders for Return Types
 
-Every built-in decoder and limit also works on a return value, see [Return Values](./hook-files.md#return-values), e.g. `returns: { decoder: base64 }`. `slice` doesn't. If a native function returns a buffer of a fixed length, give its type a name with a `slice` in [`types`](./decoders-native.md#own-type-names), e.g. `uuid_t: ["unsigned char *", { decoder: hex, slice: { length: 16 } }]`, and declare `returns: uuid_t`.
+Every built-in decoder and limit also works on a return value, see [Return Values](./hook-files.md#return-values), e.g. `returns: { decoder: base64 }`. `slice` doesn't. If a native function returns a buffer of a fixed length, give its type a name with a `slice` in [`types`](./decoders-native.md#own-type-names), e.g. `uuid_t: [unsigned char *, { decoder: hex, slice: { length: 16 } }]`, and declare `returns: uuid_t`.

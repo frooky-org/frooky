@@ -36,7 +36,7 @@ hookCollections:
       # int send_report(const struct report *report)
       - symbol: send_report
         params:
-          - ["const struct report *", report]
+          - [const struct report *, report]
 
       # int read_point(struct point *out): fills the struct of the caller
       - symbol: read_point
@@ -44,10 +44,10 @@ hookCollections:
           - [struct point *, out, { direction: out }]
 
 # Expected events:
-#   send_report: argsIn [{type: "const struct report *", name: report, value: {version: 2, payload: 222, payload_len: 4,
+#   send_report: argsIn [{type: const struct report *, name: report, value: {version: 2, payload: 222, payload_len: 4,
 #                label: "temperature", origin: {x: 7, y: -8}, points: {x: 1, y: -2}, point_count: 2, permissions: 5,
 #                previous: {version: 1, payload: null, payload_len: 0, label: "boot", origin: {x: 0, y: 0}, points: null,
 #                point_count: 0, permissions: 2, previous: null}}}]
-#   read_point:  argsOut [{type: "struct point *", name: out, value: {x: 3, y: -4}}]
+#   read_point:  argsOut [{type: struct point *, name: out, value: {x: 3, y: -4}}]
 #   For the bytes of `payload` and every element of `points`, write the struct with `fields` and a `slice`
 #   (08_structs.yaml).

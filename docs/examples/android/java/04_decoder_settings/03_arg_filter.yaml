@@ -39,8 +39,28 @@ hookCollections:
         params:
           - [long, oneLess, { argFilter: { equals: "9223372036854775806" } }]
 
+  # A regular expression: only the preferences whose key matches
+  # Docs: https://developer.android.com/reference/android/content/SharedPreferences#getString(java.lang.String,%20java.lang.String)
+  - javaClass: android.app.SharedPreferencesImpl
+    hooks:
+      - method: getString
+        params:
+          - [java.lang.String, key, { argFilter: { matches: "token|secret|password" } }]
+          - [java.lang.String, defValue]
+
+  # Only connections to well-known ports
+  # Docs: https://developer.android.com/reference/java/net/InetSocketAddress#InetSocketAddress(java.net.InetAddress,%20int)
+  - javaClass: java.net.InetSocketAddress
+    hooks:
+      - method: $init
+        params:
+          - [java.net.InetAddress, addr]
+          - [int, port, { argFilter: { max: 1024 } }]
+
 # Expected events:
 #   trackEvent:    only name "button_click"
 #   receiveString: welcome "Welcome the first OWASP MASCon 📱❤️"
 #   receiveInt:    two events, value 2147483647 and outside 2147483647
 #   receiveLong:   one event, max "9223372036854775807" (an integer beyond 2^53 as a string)
+#   getString:       key "token", defValue null, returnValue "abc123" (none for the key "theme")
+#   InetSocketAddress.$init: addr "ip6-localhost/::1", port 443 (none for the port 8080)

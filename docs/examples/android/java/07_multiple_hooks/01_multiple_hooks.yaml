@@ -40,7 +40,22 @@ hookCollections:
     hooks:
       - receiveBoolean
 
+  # Every SQL statement, and those that change data with a stack trace.
+  # Docs: https://developer.android.com/reference/android/database/sqlite/SQLiteDatabase#execSQL(java.lang.String)
+  - javaClass: android.database.sqlite.SQLiteDatabase
+    hooks:
+      - method: execSQL
+        params:
+          - [java.lang.String, sql]
+      - method: execSQL
+        settings:
+          javaStackTrace: true
+        params:
+          - [java.lang.String, changing, { argFilter: { matches: "^\\s*(INSERT|UPDATE|DELETE|DROP|ALTER)" } }]
+
 # Expected events:
 #   receiveString:  2 per call, with the same hashCode: `first` with the full string, `second` cut to "Welco..."
 #   receiveInt:     every call from the first hook; the call with Integer.MAX_VALUE also from the second, with a stack trace
 #   receiveBoolean: 1 per call
+#   execSQL:        sql "CREATE TABLE users (id INTEGER, name TEXT)" and "INSERT INTO users VALUES (1, 'alice')"
+#   execSQL:        changing "INSERT INTO users VALUES (1, 'alice')", with a javaStackTrace

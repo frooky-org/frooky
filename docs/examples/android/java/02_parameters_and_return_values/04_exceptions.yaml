@@ -19,7 +19,19 @@ hookCollections:
         params:
           - [java.lang.String, text]
 
+  # A class that doesn't exist
+  # Docs: https://developer.android.com/reference/java/lang/Class#forName(java.lang.String,%20boolean,%20java.lang.ClassLoader)
+  - javaClass: java.lang.Class
+    hooks:
+      - method: forName
+        params:
+          - [java.lang.String, name, { argFilter: { startsWith: org.example. } }]
+          - [boolean, initialize]
+          - [java.lang.ClassLoader, loader, { decoder: hashCode }]
+
 # Expected events:
 #   parsePort: argsIn [{type: java.lang.String, name: text, value: "8080"}], returnValue {type: int, value: 8080}
 #   parsePort: argsIn [{..., value: "not-a-port"}], exception "java.lang.NumberFormatException: For input string: \"not-a-port\"",
 #              no returnValue
+#   forName:   argsIn name "org.example.Missing", initialize false, loader "dalvik.system.PathClassLoader" with a hashCode,
+#              exception "java.lang.ClassNotFoundException: org.example.Missing"

@@ -12,7 +12,12 @@ export type KnownLibrary = {
   // Without it, the functions are known in every module, e.g. the OpenSSL an app ships under its own name.
   modules?: string[];
   functions: Record<string, KnownFunction>;
+  // What the names of their types stand for, e.g. `mode_t`.
+  types?: Record<string, string>;
 };
+
+export const typesOfFunctions = (libraries: readonly KnownLibrary[]): Record<string, string> =>
+  Object.assign({}, ...libraries.map(({ types }) => types));
 
 export type KnownDeclaration = Pick<NativeHookDeclaration, "params" | "returns">;
 

@@ -18,8 +18,8 @@ hookCollections:
       # The library opens another file than it asked for. All other calls of fopen stay as they are.
       - symbol: fopen
         params:
-          - ["const char *", path, { set: /proc/self/cmdline }]
-          - ["const char *", mode]
+          - [const char *, path, { set: /proc/self/cmdline }]
+          - [const char *, mode]
         settings:
           callerFilter: { equals: libreceiveString.so }
 

@@ -18,7 +18,7 @@ hookCollections:
       # Docs: https://www.man7.org/linux/man-pages/man2/unlink.2.html
       - symbol: delete_cache
         params:
-          - ["const char *", path]
+          - [const char *, path]
         returns: [int, { errno: true, returnFilter: { equals: -1 } }]
 
       # read_status() returns the first character of /proc/self/status, so it doesn't fail

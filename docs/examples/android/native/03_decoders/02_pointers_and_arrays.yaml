@@ -18,14 +18,14 @@ hookCollections:
       # int sum_ints(const int *values, int count)
       - symbol: sum_ints
         params:
-          - ["const int *", values, { slice: { length: count } }]
+          - [const int *, values, { slice: { length: count } }]
           - [int, count]
         returns: int
 
       # int count_chars(const char **strings, int count)
       - symbol: count_chars
         params:
-          - ["const char **", strings, { slice: { length: count } }]
+          - [const char **, strings, { slice: { length: count } }]
           - [int, count]
 
       # int count_args(char *const argv[]), like the argv of execve(2)
@@ -38,7 +38,7 @@ hookCollections:
       # int get_version(const char **out): decoded on return
       - symbol: get_version
         params:
-          - ["const char **", out, { direction: out }]
+          - [const char **, out, { direction: out }]
 
 # Expected values:
 #   sum_ints:    argsIn [{name: values, value: [3, 1, 4, 1, 5]}, {name: count, value: 5}], returnValue 14

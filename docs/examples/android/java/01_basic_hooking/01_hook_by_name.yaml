@@ -19,7 +19,17 @@ hookCollections:
       # 3 overloads: (int), (String) and (String, int), each called once
       - receiveOverloaded
 
+  # `$init` is the constructor, and `Builder` a nested class
+  # Docs: https://developer.android.com/reference/android/app/AlertDialog.Builder
+  - javaClass: android.app.AlertDialog.Builder
+    hooks:
+      - $init
+      - setTitle
+      - setMessage
+
 # Expected events:
 #   receiveString:     argsIn [{type: java.lang.String, value: "Welcome the first OWASP MASCon 📱❤️"}], same returnValue
 #   receiveInt:        argsIn [{type: int, value: 2147483647}]
 #   receiveOverloaded: 3 events, one per overload. Parameters have no names, since reflection doesn't provide them.
+#   AlertDialog.Builder: 2 events of `$init`, as one constructor calls the other; setTitle argsIn [{type: java.lang.CharSequence,
+#                      value: {type: java.lang.String, value: "Delete notes?"}}], and setMessage with "This can't be undone."

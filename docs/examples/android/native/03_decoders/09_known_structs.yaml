@@ -19,19 +19,19 @@ hookCollections:
       # long set_timeout(const struct timeval *timeout)
       - symbol: set_timeout
         params:
-          - ["const struct timeval *", timeout]
+          - [const struct timeval *, timeout]
 
       # int file_status(const char *path, struct stat *out): calls stat(), which fills `out`
       - symbol: file_status
         params:
-          - ["const char *", path]
+          - [const char *, path]
           - [struct stat *, out, { direction: out }]
         returns: int
 
 # Expected events:
-#   set_timeout: argsIn [{type: "const struct timeval *", name: timeout, value: {tv_sec: 30, tv_usec: 500000}}]
-#   file_status: argsIn [{type: "const char *", name: path, value: "/dev/null"}],
-#                argsOut [{type: "struct stat *", name: out, value: {st_dev: ..., st_ino: ..., st_mode: 8630, st_nlink: 1, st_uid: 0,
+#   set_timeout: argsIn [{type: const struct timeval *, name: timeout, value: {tv_sec: 30, tv_usec: 500000}}]
+#   file_status: argsIn [{type: const char *, name: path, value: "/dev/null"}],
+#                argsOut [{type: struct stat *, name: out, value: {st_dev: ..., st_ino: ..., st_mode: 8630, st_nlink: 1, st_uid: 0,
 #                st_gid: 0, st_rdev: 259, st_size: 0, st_blksize: 4096, st_blocks: 0, st_atim: {tv_sec: ..., tv_nsec: ...},
 #                st_mtim: {...}, st_ctim: {...}}}], returnValue {type: int, value: 0}
 #   The numbers of the device, the inode and the times differ.

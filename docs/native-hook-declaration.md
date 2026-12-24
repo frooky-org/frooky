@@ -88,7 +88,7 @@ If a call of the C library fails, [`errno`](./decoders-native.md#errno) tells wh
   hooks:
     - symbol: unlink
       params:
-        - ["const char *", path, { argFilter: { startsWith: /data/ } }]
+        - [const char *, path, { argFilter: { startsWith: /data/ } }]
   ```
 
 - **A call that never returns isn't recorded** if frooky decodes a return value, as with `returns` in general, e.g. an `execve` that succeeds. With `returns: void`, such a call is recorded when the function is entered.
@@ -147,6 +147,7 @@ hooks:
 ```
 
 - The pattern matches the module's file name, not its path.
+- **Two loaded modules can have the same name**, and an exact name hooks only one of them. An Android app can have the `libcrypto.so` of the system and the one of Conscrypt, which Java's crypto uses: `libcrypto*.so` hooks both.
 - A matching module that doesn't export the function is skipped without a warning. The hook waits until a matching module with the function loads.
 - `offset` needs an exact module name: an offset only fits one build of one library.
 - A function that several loaded modules export is hooked once, e.g. `CC_SHA256` on iOS, which `libSystem.B.dylib` re-exports from `libcommonCrypto.dylib`.
@@ -164,7 +165,7 @@ module: libfoo.so
 hooks:
   - offset: 0x1a2b4
     params:
-      - ["const char *", input]
+      - [const char *, input]
       - [size_t, length]
     returns: int
 ```
@@ -198,8 +199,8 @@ module: libssl.so
 hooks:
   - symbol: SSL_use_certificate_file
     params:
-      - ["SSL *", ssl]
-      - ["const char *", file]
+      - [SSL *, ssl]
+      - [const char *, file]
       - [int, type]
     returns: int
 ```

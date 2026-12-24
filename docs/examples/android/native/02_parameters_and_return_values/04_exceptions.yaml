@@ -18,12 +18,12 @@ hookCollections:
       # throws for text that is no number, called with "8080" and with "not-a-port"
       - symbol: parse_port
         params:
-          - ["const char *", text]
+          - [const char *, text]
         returns: int
       # catches the exception of parse_port and returns 443
       - symbol: port_or_default
         params:
-          - ["const char *", text]
+          - [const char *, text]
         returns: int
 
 # Expected events:

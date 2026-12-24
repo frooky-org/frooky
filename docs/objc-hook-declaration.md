@@ -54,7 +54,7 @@ hooks:
 - Whitespace in the method is ignored, so `- setObject:forKey:` is the same method.
 - Events and log messages name a method as `-[NSUserDefaults setObject:forKey:]`.
 
-See [`api_examples.yaml`](./examples/ios/objc/api_examples.yaml).
+See the [examples](./examples/ios/objc/01_basic_hooking/).
 
 ## Instance and Class Methods
 
@@ -120,10 +120,10 @@ objcClass: NSString
 hooks:
   - method: "-writeToFile:atomically:encoding:error:"
     params:
-      - ["NSString *", path]
+      - [NSString *, path]
       - [BOOL, useAuxiliaryFile]
       - [NSStringEncoding, enc]
-      - ["NSError **", error, { direction: out }]
+      - [NSError **, error, { direction: out }]
 ```
 
 - The declared type is the one the value is decoded as. Use the method's types.

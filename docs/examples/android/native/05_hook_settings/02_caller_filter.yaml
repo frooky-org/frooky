@@ -22,6 +22,15 @@ hookCollections:
       # Docs: https://www.man7.org/linux/man-pages/man2/unlink.2.html
       - unlink
 
+  # Only the SQL statements of Android's Java API, not those of an app's own native code
+  # Docs: https://sqlite.org/c3ref/prepare.html
+  - module: libsqlite.so
+    settings:
+      callerFilter: { equals: libandroid_runtime.so }
+    hooks:
+      - sqlite3_prepare16_v2
+
 # Expected events:
 #   fopen:  path "/proc/self/status", mode "r"; none of the system's
 #   unlink: path "/proc/self/frooky-missing-cache", returnValue {type: int, value: -1, errno: {number: 2, name: "ENOENT", ...}}
+#   sqlite3_prepare16_v2: sql "SELECT ?", returnValue "SQLITE_OK", and the statements with which Android opens the database

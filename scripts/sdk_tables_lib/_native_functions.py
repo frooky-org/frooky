@@ -126,12 +126,31 @@ def decoded_type(c_type: str, typedefs: dict[str, str]) -> str:
     return text + (stars if name.endswith("*") else f" {stars}" if stars else "")
 
 
+def official_type(c_type: str, typedefs: dict[str, str]) -> tuple[str, dict[str, str]]:
+    """The C type with the name that the header has for it, e.g. `mode_t`, and what this name stands for, if frooky has to know that."""
+    decoded = decoded_type(c_type, typedefs)
+    if "(" in c_type:
+        return decoded, {}
+    base, stars = re.match(r"([^*\[]*)(.*)", " ".join(QUALIFIERS.sub(" ", c_type).split())).groups()  # pyright: ignore[reportOptionalMemberAccess]
+    name = " ".join(re.sub(r"\bconst\b", " ", base).split())
+    # A name with `__` is an internal one of the headers.
+    if name in DECODED_TYPES or name.startswith("__") or not (name in typedefs or name.startswith("enum ")):
+        return decoded, {}
+    meaning = decoded_type(name, typedefs)
+    if meaning == name:
+        return decoded, {}
+    stars = stars.replace("const", "").replace(" ", "")
+    return f"{'const ' if stars and re.search(r'\bconst\b', base) else ''}{name}{f' {stars}' if stars else ''}", {name: meaning}
+
+
 def is_text_or_buffer(c_type: str) -> bool:
     return re.fullmatch(r"(const )?((un)?signed )?char \*", c_type) is not None
 
 
 def value_settings(settings: dict[str, Any], keys: tuple[str, ...], constants: dict[str, list[str]]) -> dict[str, Any]:
     rendered = {key: settings[key] for key in keys if key in settings}
+    if settings.get("address"):
+        rendered["decoder"] = "reference"
     if isinstance(decoder := rendered.get("decoder"), dict):
         if missing := set(decoder.values()) - set(constants):
             raise ValueError(f"unknown constants {sorted(missing)}")
@@ -148,7 +167,8 @@ class ConstantsReference(str):
         return re.sub(r"(?<!^)(?=[A-Z])", "_", self).upper()
 
 
-def known_function(name: str, annotation: dict[str, Any], declarations: Declarations, constants: dict[str, list[str]]) -> dict[str, Any]:
+def known_function(name: str, annotation: dict[str, Any], declarations: Declarations, constants: dict[str, list[str]]) -> tuple[dict[str, Any], dict[str, str]]:
+    """The function, and what the names of its types stand for."""
     node = declarations.functions.get(name)
     if node is None:
         raise ValueError("no header of the SDK declares it")
@@ -158,25 +178,32 @@ def known_function(name: str, annotation: dict[str, Any], declarations: Declarat
     inputs = [(param, {}) if isinstance(param, str) else tuple(param) for param in annotation["params"]]
     names = [param_name for param_name, _ in inputs]
     params = []
+    types: dict[str, str] = {}
+
+    def type_of(header_type: str, settings: dict[str, Any]) -> str:
+        c_type, meaning = official_type(header_type, declarations.typedefs)
+        if "type" in settings:
+            return settings["type"]
+        types.update(meaning)
+        return c_type
+
     for (param_name, settings), c_param in zip(inputs, c_params, strict=True):
-        c_type = settings.get("type") or decoded_type(c_param["type"]["qualType"], declarations.typedefs)
+        c_type = type_of(c_param["type"]["qualType"], settings)
+        decoded = settings.get("type") or decoded_type(c_param["type"]["qualType"], declarations.typedefs)
         data_slice = settings.get("slice", {})
         for key, value in data_slice.items():
             if isinstance(value, str) and value != "$ret" and value not in names:
                 raise ValueError(f"'{key}: {value}' of '{param_name}' names no parameter")
-        if settings.get("address"):
-            c_type = "void *"
-        elif is_text_or_buffer(c_type) and "length" not in data_slice and not c_type.startswith("const char") and "direction" not in settings:
+        if not settings.get("address") and is_text_or_buffer(decoded) and "length" not in data_slice and not decoded.startswith("const char") and "direction" not in settings:
             raise ValueError(f"'{param_name}' ({c_type}) needs a 'slice' with its length, a 'direction' or 'address: true'")
         rendered = value_settings(settings, PARAM_SETTINGS, constants)
         params.append([c_type, param_name, *([rendered] if rendered else [])])
     result: dict[str, Any] = {"params": params}
-    return_type = decoded_type(node["type"]["qualType"].split("(")[0], declarations.typedefs)
+    return_type = type_of(node["type"]["qualType"].split("(")[0], annotation["returns"])
     if return_type != "void":
         rendered = value_settings(annotation["returns"], RETURN_SETTINGS, constants)
-        return_type = "void *" if annotation["returns"].get("address") else return_type
         result["returns"] = [return_type, rendered] if rendered else return_type
-    return result
+    return result, types
 
 
 def render(value: Any) -> str:
@@ -251,15 +278,18 @@ def generate_known_functions(platform: str, toolchain: Toolchain, script: str) -
                 for key in used & constants.keys():
                     values[key] = {name: declarations.constants[name] for name in constants[key]}
                 lines = []
+                types: dict[str, str] = {}
                 for name, annotation in functions.items():
                     try:
-                        function = known_function(aliases.get(name, name), annotation, declarations, constants)
+                        function, names = known_function(aliases.get(name, name), annotation, declarations, constants)
+                        types |= names
                         lines.append(f"      {name}: {render(function)},")
                     except ValueError as error:
                         problems.append(f"{file}, {title}, {name}: {error}")
                 count += len(lines)
                 exported_by = f"    modules: {render(modules[platform])},\n" if modules else ""
-                libraries.append(f"  {{\n    // {title}\n{exported_by}    functions: {{\n" + "\n".join(lines) + "\n    },\n  },")
+                stands_for = "    types: { " + ", ".join(f"{name if name.isidentifier() else json.dumps(name)}: {json.dumps(meaning)}" for name, meaning in sorted(types.items())) + " },\n" if types else ""
+                libraries.append(f"  {{\n    // {title}\n{exported_by}{stands_for}    functions: {{\n" + "\n".join(lines) + "\n    },\n  },")
         sets += [f"const {ConstantsReference(key).identifier} = {render(values[key])};\n" for key in constants if key in values]
     if problems:
         sys.exit(f"scripts/native_functions doesn't fit {toolchain.sdk}:\n" + "\n".join(problems))

@@ -20,6 +20,21 @@ hookCollections:
     hooks:
       - "-receiveString:"
 
+  # Which code asks for Face ID or Touch ID
+  # Docs: https://developer.apple.com/documentation/localauthentication/lacontext/canevaluatepolicy(_:error:)?language=objc
+  - objcClass: LAContext
+    settings:
+      nativeStackTrace: true
+      maxStackFrames: 4
+    hooks:
+      - method: "-canEvaluatePolicy:error:"
+        params:
+          - [LAPolicy, policy]
+          - [NSError **, error, { direction: out }]
+
 # Expected events:
 #   stackTrace {nativeStackTrace: up to 4 frames, starting with "static MastgTest.mastgTest(completion:) (MASTestApp...:0x...)"
 #   in the app's binary (MASTestApp, or MASTestApp.debug.dylib in a Debug build)}
+#   -canEvaluatePolicy:error:: argsIn policy "LAPolicyDeviceOwnerAuthenticationWithBiometrics", and up to 4 frames, starting
+#   with "static MastgSystemApis.run() (MASTestApp...:0x...)". In the iOS Simulator returnValue false, and in `error`
+#   "Error Domain=com.apple.LocalAuthentication Code=-7 "No identities are enrolled." ..."

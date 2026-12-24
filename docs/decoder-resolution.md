@@ -70,7 +70,7 @@ hookCollections:
     hooks:
       - method: "-receiveData:"
         params:
-          - ["NSData *", data, { decoder: hex }]
+          - [NSData *, data, { decoder: hex }]
 ```
 
 ```json
@@ -88,7 +88,7 @@ hookCollections:
     hooks:
       - method: "-receiveData:"
         params:
-          - ["NSData *", data]
+          - [NSData *, data]
 ```
 
 ```json

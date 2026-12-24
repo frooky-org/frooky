@@ -19,18 +19,37 @@ hookCollections:
       - symbol: write_log
         params:
           - [int, fd, { decoder: fd }]
-          - ["const void *", buf, { slice: { length: len }, decoder: string }]
+          - [const void *, buf, { slice: { length: len }, decoder: string }]
           - [int, len]
 
       # int open_log(const char *path, int flags), like open(2)
       - symbol: open_log
         params:
-          - ["const char *", path]
+          - [const char *, path]
           - [int, flags]
         returns: [int, { decoder: fd }]
+
+  # What an app reads from and writes to its own files, by an `argFilter` on the path. frooky knows both functions, so
+  # without `returns` it still decodes the return value with `errno`
+  # Docs: https://www.man7.org/linux/man-pages/man2/read.2.html
+  # Docs: https://www.man7.org/linux/man-pages/man2/write.2.html
+  - module: libc.so
+    hooks:
+      - symbol: read
+        params:
+          - [int, fd, { decoder: fd, argFilter: { matches: "^/data/(user|data)/.*notes" } }]
+          - [void *, buf, { direction: out, slice: { length: $ret }, decoder: string }]
+          - [size_t, count]
+      - symbol: write
+        params:
+          - [int, fd, { decoder: fd, argFilter: { matches: "^/data/(user|data)/.*notes" } }]
+          - [const void *, buf, { slice: { length: count }, decoder: string }]
+          - [size_t, count]
 
 # Expected values:
 #   write_log (file):   argsIn[0].value {fd: <n>, path: "/dev/null"}, argsIn[1].value "started"
 #   write_log (socket): argsIn[0].value {fd: <n>, path: "socket:[<inode>]", family: AF_INET, socketType: SOCK_DGRAM,
 #                                        local: "127.0.0.1:<port>", peer: "127.0.0.1:9"}, argsIn[1].value "ping"
 #   open_log:           returnValue.value {fd: <n>, path: "/dev/null"}
+#   write, read:        argsIn[0].value {fd: <n>, path: ".../files/platform-notes.txt"}, buf "Hello frooky" (argsOut for read),
+#                       returnValue {type: ssize_t, value: 12}

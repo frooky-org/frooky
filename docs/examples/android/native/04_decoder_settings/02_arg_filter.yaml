@@ -18,7 +18,7 @@ hookCollections:
     hooks:
       - symbol: track_event
         params:
-          - ["char *", name, { argFilter: { startsWith: button_ } }]
+          - [const char *, name, { argFilter: { startsWith: button_ } }]
   - module: libreceiveFundamentalValue.so
     hooks:
       # int receive_int(int minValue, int maxValue)
@@ -36,7 +36,28 @@ hookCollections:
           - [unsigned long long, minValue]
           - [unsigned long long, oneLess, { argFilter: { equals: "18446744073709551614" } }]
 
+  # Only the app's own files. The return value is decoded with `errno`, as frooky knows the function
+  # Docs: https://www.man7.org/linux/man-pages/man2/access.2.html
+  - module: libc.so
+    hooks:
+      - symbol: access
+        params:
+          - [const char *, path, { argFilter: { matches: "^/data/.*notes" } }]
+          - [int, mode, { decoder: { bitmask: { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 } } }]
+
+  # Only datagrams of more than 1 KB
+  # Docs: https://www.man7.org/linux/man-pages/man2/sendto.2.html
+  - module: libc.so
+    hooks:
+      - symbol: sendto
+        params:
+          - [int, sockfd]
+          - [const void *, buf, { slice: { length: len }, maxLength: 8 }]
+          - [size_t, len, { argFilter: { min: 1025 } }]
+
 # Expected events:
 #   track_event:    only name "button_click"
 #   receive_int:    minValue -2147483648, maxValue 2147483647
 #   receive_ullong: one event, minValue 0, max "18446744073709551615"
+#   access:      path ".../files/platform-notes.old", mode ["W_OK", "R_OK"], returnValue 0
+#   sendto:      buf "AAAAAAAA...", len 2000, returnValue 2000 (none for the 4 bytes "ping")

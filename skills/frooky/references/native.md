@@ -17,8 +17,8 @@ hookCollections:
     hooks:
       - symbol: SSL_use_certificate_file # long form: your own declaration
         params:
-          - ["SSL *", ssl]
-          - ["const char *", file]
+          - [SSL *, ssl]
+          - [const char *, file]
           - [int, type]
         returns: int
 ```
@@ -26,7 +26,7 @@ hookCollections:
 ## Modules
 
 - **`module` is the file name, never a path.**
-  - Android: `libc.so`, `libssl.so`, `libcrypto.so`, or the app's own `lib<name>.so`.
+  - Android: `libc.so`, `libssl.so`, `libcrypto*.so` (an app can have two of this name, and an exact name hooks only one), or the app's own `lib<name>.so`.
   - iOS: a dylib such as `libcommonCrypto.dylib`, a framework binary such as `Security`, or the app's main binary, e.g. `MyApp`.
 - **A `*` in `module` matches any characters**, e.g. `libssl*.so` or `libsystem_*.dylib`. A broad pattern such as `lib*.so` searches every matching module and takes time.
 - **frooky only hooks a function that the module defines itself.** A hook on `malloc` in `libfoo.so` is skipped with a warning. To record the calls of a module, hook the function where it is defined, with a filter:
@@ -53,7 +53,7 @@ frooky knows the parameters and return values of common C functions: the C libra
     hooks:
       - symbol: unlink
         params:
-          - ["const char *", path, { argFilter: { startsWith: /data/ } }]
+          - [const char *, path, { argFilter: { startsWith: /data/ } }]
   ```
 
 - **OpenSSL and SQLite are known in every module**, as many apps ship their own copy. A stripped copy that is linked into an app's library has no symbols.
@@ -61,9 +61,9 @@ frooky knows the parameters and return values of common C functions: the C libra
 
 ## Your Own Declaration
 
-- **Write `params` and `returns` as C types**, and quote pointer types: `"const char *"`, `int`, `size_t`. Without them, only the call is recorded.
+- **Write `params` and `returns` as C types** as in the documentation: `const char *`, `int`, `size_t`. Only a type with `[]` needs quotes, e.g. `"char *const []"`. Without them, only the call is recorded.
 - **The last parameters can be left out.** A struct passed by value can't be decoded: leave it and the parameters after it out.
-- **A pointer to a basic type is decoded as what it points to** (`"char *"` as text, `"int *"` as the `int`), a `jstring` as its text and a `jbyteArray` as its bytes. Any other pointer, e.g. `"SSL *"`, is its address.
+- **A pointer to a basic type is decoded as what it points to** (`char *` as text, `int *` as the `int`), a `jstring` as its text and a `jbyteArray` as its bytes. Any other pointer, e.g. `SSL *`, is its address.
 - **A pointer to a struct is decoded as its fields**, if `types` lists them in the order of the C declaration, each like a parameter. A field takes `decoder` and `slice`, whose names are other fields. Copy the fields from the header, never guess. Structs of the C library such as `struct stat`, `struct timeval`, `struct addrinfo` and `struct sockaddr` need no entry, but can have one with settings, e.g. `struct stat: { decoder: { fields: [st_size] } }`, see [Known Structs](https://github.com/frooky-org/frooky/blob/main/docs/decoders-native.md#known-structs). Unions and bit-fields aren't supported: give the field after them an `offset`.
 - **A struct can be C text instead**, copied from a header or a decompiler: `struct point: "struct point { int x; int y; };"`. Use it when no field needs a `slice` or a `decoder`, and give unknown type names such as `undefined4` their own entry in `types`.
 
@@ -71,7 +71,7 @@ frooky knows the parameters and return values of common C functions: the C libra
   types:
     struct buffer:
       fields:
-        - ["const uint8_t *", data, { slice: { length: len } }]
+        - [const uint8_t *, data, { slice: { length: len } }]
         - [uint32_t, len]
         - ["char[16]", label]
 
@@ -80,7 +80,7 @@ frooky knows the parameters and return values of common C functions: the C libra
       hooks:
         - symbol: send_buffer
           params:
-            - ["const struct buffer *", buffer]
+            - [const struct buffer *, buffer]
   ```
 
 - **A type name frooky doesn't know**, e.g. `GLfloat`, `mode_t` or an enum, needs an entry in `types` at the top of the file. Otherwise frooky skips the hook with a warning. Look the name up in the headers, never guess: a wrong type can make the parameters after it wrong.
@@ -107,7 +107,7 @@ frooky knows the parameters and return values of common C functions: the C libra
       - symbol: read
         params:
           - [int, fd]
-          - ["void *", buf, { direction: out, slice: { length: $ret } }]
+          - [void *, buf, { direction: out, slice: { length: $ret } }]
           - [size_t, count]
         returns: ssize_t
   ```
@@ -127,7 +127,7 @@ A function the module doesn't export is hooked by its offset from the module's b
   hooks:
     - offset: 0x1a2b4
       params:
-        - ["const char *", input]
+        - [const char *, input]
         - [size_t, length]
       returns: int
 ```

@@ -19,7 +19,7 @@ hookCollections:
     hooks:
       - symbol: android_dlopen_ext
         params:
-          - ["char *", filename, { argFilter: { matches: '/libreceive\w+\.so$' } }]
+          - [const char *, filename, { argFilter: { matches: '/libreceive\w+\.so$' } }]
           - [int, flags, { decoder: { bitmask: dlopenFlags } }]
 
 # Expected events:

@@ -108,7 +108,7 @@ def _hook_file_loader() -> type[yaml.SafeLoader]:
 
 _HOOK_FILE_LOADER = _hook_file_loader()
 
-# Well above any realistic hook file (e.g. 13 KB for docs/examples/android/java/api_examples.yaml).
+# Well above any realistic hook file (those in docs/examples have a few KB).
 MAX_HOOK_FILE_CHARS = 4 * 1024 * 1024
 # The parsers only raise RecursionError where the thread's stack is small, so the depth is checked on its own.
 MAX_HOOK_FILE_DEPTH = 100

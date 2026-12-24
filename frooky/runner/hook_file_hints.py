@@ -46,8 +46,7 @@ def _params_without_brackets(config: Any, err) -> str | None:
     before = params[:index]
     settings = f"{{ {next(iter(err.instance))}: ... }}"
     if index in (1, 2) and index == len(params) - 1 and all(isinstance(param, str) for param in before):
-        values = [value if re.fullmatch(r"[\w.]+", value) else f'"{value}"' for value in before]
-        return f"a parameter with a name or settings needs its own brackets, i.e. params: [[{', '.join(values)}, {settings}]]"
+        return f"a parameter with a name or settings needs its own brackets, i.e. params: [[{', '.join(map(_yaml_type, before))}, {settings}]]"
     return f"a parameter with a name or settings needs its own brackets, e.g. [int, fd, {settings}]"
 
 
@@ -128,7 +127,7 @@ def _decoder_hints(err) -> list[str]:
         return [f"frooky can't show bytes as '{value}', only as {err.validator_value}"]
     if path[-2:] == ["decoder", "as"] and err.validator == "pattern":
         if "*" in value:
-            return [f"'{value}' is a pointer: name the type that it points to, e.g. {_yaml(value.split('*')[0].strip())}"]
+            return [f"'{value}' is a pointer: name the type that it points to, e.g. {_yaml_type(value.split('*')[0].strip())}"]
         return [f"'{value}' is no type of C, e.g. struct timeval"]
     if path[-1] == "decoder" and value in ("call", "getters"):
         renamed = "" if value == "call" else "'getters' is called 'call'. "
@@ -155,7 +154,7 @@ def _system_constants_hints(collection: Any, err) -> list[str]:
         return []
     has_values_of_c = path[0] == "types" or "module" in collection or "objcClass" in collection
     if value == "sockaddr" and has_values_of_c and not is_option:
-        return ["'sockaddr' is a type, not a decoder. Declare the parameter as a \"struct sockaddr *\", and frooky shows the address"]
+        return ["'sockaddr' is a type, not a decoder. Declare the parameter as `struct sockaddr *`, and frooky shows the address"]
     if value not in _SYSTEM_CONSTANTS:
         return []
     if not has_values_of_c:
@@ -170,7 +169,7 @@ def _types_hints(err) -> list[str]:
     if len(path) == 1 and err.validator == "pattern" and "*" in value:
         if "." in value:
             return [f"'{value}' is a pattern, which 'types' doesn't take: name each class, or a class or an interface that all of them extend or implement"]
-        return [f"'{value}' is a pointer: name the type that it points to, e.g. {_yaml(value.split('*')[0].strip())}"]
+        return [f"'{value}' is a pointer: name the type that it points to, e.g. {_yaml_type(value.split('*')[0].strip())}"]
     if len(path) == 4 and path[2] == "fields" and isinstance(value, str):
         return [f"a field of a C struct has a type and a name, e.g. [int, {_yaml(value)}]. The fields of a Java class are a decoder, i.e. {{ decoder: {{ fields: [{_yaml(value)}] }} }}"]
     if len(path) == 2 and err.validator == "additionalProperties" and "call" in value:
@@ -183,6 +182,11 @@ def _yaml(value: Any) -> str:
         plain = re.fullmatch(r"[A-Za-z_/$][\w./$-]*", value) and value not in ("true", "false", "null")
         return value if plain else json.dumps(value, ensure_ascii=False)
     return json.dumps(value) if isinstance(value, (bool, int, float)) else "..."
+
+
+def _yaml_type(name: str) -> str:
+    # In `const char *`, the `*` needs no quotes: it is only syntax at the start of a value.
+    return name if re.fullmatch(r"[A-Za-z_$][\w.$]*(?: [\w.$]+)*(?: \*+)?", name) else _yaml(name)
 
 
 def _first_setting(settings: Any, default: str) -> str:

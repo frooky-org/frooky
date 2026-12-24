@@ -16,8 +16,8 @@ hookCollections:
     hooks:
       - symbol: receive_cstring
         params:
-          - ["char *", s]
-        returns: "char *"
+          - [const char *, s]
+        returns: const char *
 
 # Expected event after pressing Start:
 #   stackTrace:        empty (default: stack traces are off)

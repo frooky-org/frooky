@@ -37,9 +37,9 @@ A native value has no type at runtime, so frooky uses the type from the hook fil
 - `const`, `volatile`, `restrict`, `_Nonnull` and `_Nullable` are ignored. A reference of C++, e.g. `int &`, is read like a pointer.
 - Any other reference of JNI, e.g. `jobject`, has another address in each call. [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) shows the object it refers to, as do the events of Java hooks. On iOS it does so for an `id` and a value of Core Foundation.
 - A plain `char` is a number from 0 to 255 on Android devices (arm64), and from -128 to 127 on iOS and in x86_64 emulators, as in C. `signed char` and `unsigned char` are the same everywhere.
-- These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `off_t`, `time_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
+- These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `mode_t`, `off_t`, `time_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
 - **On Android,** the names of `jni.h` are known too, e.g. `jint`, `jboolean` and `jstring`. frooky checks a reference before it reads the object, on Android 15 and newer: a value that is none, or a `jstring` that is no `String`, is shown as its address, with a warning.
-- **On iOS,** names of Apple's such as `NSInteger`, `CGFloat`, `OSStatus`, `CFIndex` and `UInt32` are known, as are [Apple's enums](./decoders.md#ios-hooks-apples-enums). A value of Core Foundation, e.g. a `CFStringRef`, is shown like the object in Objective-C hooks.
+- **On iOS,** names of Apple's such as `NSInteger`, `CGFloat`, `OSStatus`, `CFIndex`, `UInt32` and `CC_LONG` are known, as are [Apple's enums](./decoders.md#ios-hooks-apples-enums). A value of Core Foundation, e.g. a `CFStringRef`, is shown like the object in Objective-C hooks.
 - A struct passed by value can't be decoded, only a [pointer to it](#structs). Leave out it and the parameters after it. On x86_64, a function that returns a struct of more than 16 bytes has a hidden first parameter: declare it as a `void *`.
 
 ## Own Type Names
@@ -59,7 +59,7 @@ hookCollections:
         params: [[GLfloat, red], [GLfloat, green], [GLfloat, blue], [GLfloat, alpha]]
       - symbol: glGetString
         params: [[GLenum, name]]
-        returns: "const GLubyte *"
+        returns: const GLubyte *
 ```
 
 The event shows your name, and the value is decoded as the type it stands for: `{ "type": "GLfloat", "name": "red", "value": 0.5 }`.
@@ -69,7 +69,7 @@ With `[type, { settings }]`, an entry also says how all values of the type are d
 ```yaml
 types:
   enum log_level: [int, { decoder: { constant: { DEBUG: 3, INFO: 4, WARN: 5 } } }]
-  uuid_t: ["unsigned char *", { decoder: hex, slice: { length: 16 } }]
+  uuid_t: [unsigned char *, { decoder: hex, slice: { length: 16 } }]
 ```
 
 - The type is a basic type, a pointer, a [struct](#structs) or another name of `types`. A name can have several words, e.g. `enum log_level`.
@@ -102,7 +102,7 @@ module: libreceiveFundamentalReference.so
 hooks:
   - symbol: count_chars
     params:
-      - ["const char **", strings, { slice: { length: count } }]
+      - [const char **, strings, { slice: { length: count } }]
       - [int, count]
 ```
 
@@ -113,7 +113,7 @@ module: libc.so
 hooks:
   - symbol: execve
     params:
-      - ["const char *", path]
+      - [const char *, path]
       - ["char *const []", argv, { decoder: nullTerminatedArray }]
       - ["char *const []", envp, { decoder: nullTerminatedArray, maxItems: 20 }]
     returns: int
@@ -146,11 +146,11 @@ types:
   struct report:
     fields:
       - [uint8_t, version]
-      - ["const uint8_t *", payload, { slice: { length: payload_len } }]
+      - [const uint8_t *, payload, { slice: { length: payload_len } }]
       - [uint32_t, payload_len]
       - ["char[12]", label]
       - [struct point, origin]
-      - ["const struct point *", points, { slice: { length: point_count } }]
+      - [const struct point *, points, { slice: { length: point_count } }]
       - [uint16_t, point_count]
 
 hookCollections:
@@ -158,7 +158,7 @@ hookCollections:
     hooks:
       - symbol: send_report
         params:
-          - ["const struct report *", report]
+          - [const struct report *, report]
 ```
 
 ```json
@@ -206,7 +206,7 @@ types:
   struct session:
     size: 64
     fields:
-      - ["const char *", user, { offset: 24 }]
+      - [const char *, user, { offset: 24 }]
       - [uint32_t, id]
 ```
 
@@ -264,7 +264,7 @@ module: libreceiveStruct.so
 hooks:
   - symbol: file_status
     params:
-      - ["const char *", path]
+      - [const char *, path]
       - [struct stat *, out, { direction: out }]
 ```
 
@@ -290,7 +290,7 @@ module: libreceiveString.so
 hooks:
   - symbol: receive_utf16
     params:
-      - ["const char16_t *", s, { slice: { length: len } }]
+      - [const char16_t *, s, { slice: { length: len } }]
       - [int, len]
 ```
 
@@ -301,9 +301,9 @@ module: libsqlite.so
 hooks:
   - symbol: sqlite3_bind_text16
     params:
-      - ["sqlite3_stmt *", stmt]
+      - [sqlite3_stmt *, stmt]
       - [int, index]
-      - ["const void *", value, { decoder: utf16, slice: { length: n } }]
+      - [const void *, value, { decoder: utf16, slice: { length: n } }]
       - [int, n]
     returns: int
 ```
@@ -331,7 +331,7 @@ hooks:
   - symbol: read
     params:
       - [int, fd, { decoder: fd }]
-      - ["void *", buf, { direction: out, slice: { length: $ret }, decoder: string }]
+      - [void *, buf, { direction: out, slice: { length: $ret }, decoder: string }]
       - [size_t, count]
     returns: ssize_t
 ```
@@ -347,7 +347,7 @@ module: libfoo.so
 hooks:
   - symbol: open_connection
     params:
-      - ["const struct sockaddr *", addr, { slice: { length: addrlen } }]
+      - [const struct sockaddr *, addr, { slice: { length: addrlen } }]
       - [socklen_t, addrlen]
 ```
 
@@ -374,9 +374,9 @@ hooks:
   - symbol: openat
     params:
       - [int, dirfd]
-      - ["const char *", path]
+      - [const char *, path]
       - [int, flags, { decoder: { bitmask: openFlags } }]
-      - [unsigned int, mode]
+      - [mode_t, mode]
     returns: [int, { decoder: fd }]
 ```
 
@@ -391,7 +391,7 @@ module: libreceiveString.so
 hooks:
   - symbol: delete_cache
     params:
-      - ["const char *", path]
+      - [const char *, path]
     returns: [int, { errno: true }]
 ```
 
@@ -421,6 +421,6 @@ module: libc.so
 hooks:
   - symbol: getenv
     params:
-      - ["char *", name]
-    returns: ["char *", { maxLength: 5000 }]
+      - [const char *, name]
+    returns: [char *, { maxLength: 5000 }]
 ```

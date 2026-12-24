@@ -244,8 +244,8 @@ export type NativeConstantsPresetName = "socketDomain";
 export type NativeDecoderName = SharedDecoderName | "utf16" | "fd" | "nullTerminatedArray";
 
 // What the tables of known functions and structs also name. In a hook file, the constants are an option of `bitmask` or
-// `constant`, and the type of a pointer says that it is a socket address.
-export type TableDecoderName = "sockaddr" | NativeBitmaskPresetName | NativeConstantsPresetName;
+// `constant`, and the type of a pointer says that it is a socket address. `reference` only shows the address of a pointer.
+export type TableDecoderName = "sockaddr" | "reference" | NativeBitmaskPresetName | NativeConstantsPresetName;
 
 /**
  * Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g.

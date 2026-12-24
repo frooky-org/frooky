@@ -21,14 +21,14 @@ hookCollections:
       # Docs: https://www.man7.org/linux/man-pages/man2/write.2.html
       - symbol: send_message
         params:
-          - ["void *", buf, { slice: { length: len } }]
+          - [const void *, buf, { slice: { length: len } }]
           - [int, len]
 
       # unsigned char *receive_byte_array(unsigned char *data, int length) XORs "Hello" with 0xFF in place:
       # `decoder: string` wins over `byteFormat: hex` and shows non-printable bytes as `.`.
       - symbol: receive_byte_array
         params:
-          - ["unsigned char *", data, { direction: inout, slice: { length: length }, decoder: string }]
+          - [unsigned char *, data, { direction: inout, slice: { length: length }, decoder: string }]
           - [int, length]
 
 # Expected events:

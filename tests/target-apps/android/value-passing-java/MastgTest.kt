@@ -1,11 +1,13 @@
 package org.owasp.mastestapp
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LabeledIntent
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteDatabase
 import android.hardware.biometrics.BiometricPrompt
 import android.location.Location
 import android.net.Uri
@@ -14,6 +16,7 @@ import android.util.Base64
 import android.util.Log
 import android.os.Parcelable
 import android.os.PersistableBundle
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.math.BigDecimal
@@ -22,11 +25,15 @@ import android.webkit.WebResourceRequest
 import androidx.biometric.BiometricPrompt as AndroidXBiometricPrompt
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.security.Key
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.security.Signature
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -299,6 +306,57 @@ class MastgTest(private val context: Context) {
                 return "crypto types"
         }
 
+        // Calls of Android's and Java's own APIs, which the examples hook as their documentation describes them.
+        private fun callPlatformApis(): String {
+                android.app.AlertDialog.Builder(context).setTitle("Delete notes?").setMessage("This can't be undone.")
+                Log.println(Log.WARN, TEST_LOG_TAG, "platform APIs")
+
+                val preferences = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+                preferences.edit().putString("token", "abc123").putInt("logins", 3).apply()
+                preferences.getString("token", null)
+                preferences.getString("theme", "dark")
+
+                SQLiteDatabase.create(null).use { database ->
+                        database.execSQL("CREATE TABLE users (id INTEGER, name TEXT)")
+                        database.execSQL("INSERT INTO users VALUES (1, 'alice')")
+                        database.query("users", arrayOf("id", "name"), "id = ?", arrayOf("1"), null, null, "name").use { it.moveToFirst() }
+                        database.compileStatement("SELECT COUNT(*) FROM users").use { it.simpleQueryForLong() }
+                }
+
+                val intent = Intent("org.owasp.mastestapp.SYNC").setPackage(context.packageName).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                intent.putExtra("user", "alice").putExtra("admin", true).putExtra("key", byteArrayOf(1, 2, 3))
+                intent.putExtra("config", Bundle().apply { putBundle("server", Bundle().apply { putString("host", "mas.owasp.org") }) })
+                intent.flags
+                context.sendBroadcast(intent)
+                try {
+                        context.startActivity(Intent("org.owasp.mastestapp.MISSING"))
+                } catch (_: ActivityNotFoundException) {
+                }
+                try {
+                        Class.forName("org.example.Missing", false, context.classLoader)
+                } catch (_: ClassNotFoundException) {
+                }
+
+                val file = File(context.filesDir, "notes.txt")
+                FileOutputStream(file).use { it.write("Hello frooky!".toByteArray(), 6, 6) }
+                FileInputStream(file).use { it.read(ByteArray(32), 2, 30) }
+
+                val digest = MessageDigest.getInstance("SHA-256")
+                digest.update("frooky".toByteArray())
+                digest.digest(ByteArray(32), 0, 32)
+                val key = ByteArray(16)
+                SecureRandom().nextBytes(key)
+                val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+                cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
+                cipher.doFinal("Hello frooky".toByteArray())
+                Base64.decode("SGVsbG8gZnJvb2t5", Base64.NO_WRAP)
+
+                InetSocketAddress(InetAddress.getLoopbackAddress(), 443)
+                InetSocketAddress(InetAddress.getLoopbackAddress(), 8080)
+                Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+                return "platform APIs"
+        }
+
         fun mastgTest(): String {
                 Log.i(TEST_LOG_TAG, "mastgTest started")
                 val r = DemoResults("basic-parameter")
@@ -520,6 +578,8 @@ class MastgTest(private val context: Context) {
                 CloudBackup().upload("notes")
                 LocalBackup().upload("notes")
                 r.add(Status.PASS, "backups uploaded")
+
+                r.add(Status.PASS, callPlatformApis())
 
                 Log.i(TEST_LOG_TAG, "mastgTest finished")
                 return r.toJson()

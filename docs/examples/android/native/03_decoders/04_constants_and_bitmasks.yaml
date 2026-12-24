@@ -11,13 +11,16 @@ metadata:
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/04_constants_and_bitmasks.yaml
 # See:    docs/decoders.md#constant-and-bitmask-decode-named-constants
 
+types:
+  enum log_level: int
+
 hookCollections:
   - module: libreceiveFundamentalValue.so
     hooks:
       # int set_log_level(enum log_level level)
       - symbol: set_log_level
         params:
-          - [int, level, { decoder: { constant: { LOG_LEVEL_DEBUG: 3, LOG_LEVEL_INFO: 4, LOG_LEVEL_WARN: 5 } } }]
+          - [enum log_level, level, { decoder: { constant: { LOG_LEVEL_DEBUG: 3, LOG_LEVEL_INFO: 4, LOG_LEVEL_WARN: 5 } } }]
 
       # unsigned int set_permissions(unsigned int permissions): a bit without a name is shown as hex
       - symbol: set_permissions
@@ -45,7 +48,7 @@ hookCollections:
       # Docs: https://www.man7.org/linux/man-pages/man2/open.2.html
       - symbol: open_log
         params:
-          - ["const char *", path]
+          - [const char *, path]
           - [int, flags, { decoder: { bitmask: openFlags } }]
 
       # int open_socket(int domain, int type)
@@ -62,6 +65,30 @@ hookCollections:
           - [int, prot, { decoder: { bitmask: mmapProt } }]
           - [int, flags, { decoder: { bitmask: mmapFlags } }]
 
+  # `openFlags` in your own declaration, here because of the filter
+  # Docs: https://www.man7.org/linux/man-pages/man2/openat.2.html
+  - module: libc.so
+    hooks:
+      - symbol: openat
+        params:
+          - [int, dirfd]
+          - [const char *, path, { argFilter: { contains: notes } }]
+          - [int, flags, { decoder: { bitmask: openFlags } }]
+          - [mode_t, mode]
+
+  # frooky knows the constants of common functions: the flags and results of SQLite, and the priorities of logcat, here of
+  # what Java's Log writes
+  # Docs: https://sqlite.org/c3ref/open.html
+  - module: libsqlite.so
+    hooks:
+      - sqlite3_open_v2
+  # Docs: https://developer.android.com/ndk/reference/group/logging#__android_log_buf_write
+  - module: liblog.so
+    settings:
+      callerFilter: { equals: libandroid_runtime.so }
+    hooks:
+      - __android_log_buf_write
+
 # Expected values:
 #   set_log_level:   argsIn[0].value "LOG_LEVEL_WARN"
 #   set_permissions: argsIn[0].value ["PERMISSION_READ", "PERMISSION_SHARE", "0x100"]
@@ -71,3 +98,6 @@ hookCollections:
 #   open_log:        argsIn[1].value ["O_WRONLY", "O_CREAT", "O_TRUNC", "O_CLOEXEC"]
 #   open_socket:     argsIn[0].value "AF_INET", argsIn[1].value ["SOCK_DGRAM", "SOCK_CLOEXEC"]
 #   map_page:        argsIn[0].value ["PROT_READ", "PROT_WRITE"], argsIn[1].value ["MAP_PRIVATE", "MAP_ANONYMOUS"]
+#   openat:          path ".../files/platform-notes.txt", flags ["O_RDWR", "O_CREAT", "O_TRUNC", "O_CLOEXEC"], mode 384 (0600)
+#   sqlite3_open_v2: filename ":memory:", flags ["SQLITE_OPEN_READWRITE", "SQLITE_OPEN_CREATE"], returnValue "SQLITE_OK"
+#   __android_log_buf_write: prio "ANDROID_LOG_INFO", tag "frooky-target", text "mastgTest started", and others of Android

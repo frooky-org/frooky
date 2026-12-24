@@ -96,6 +96,26 @@ hookCollections:
           - [java.lang.String, uri]
           - [int, flags, { decoder: { bitmask: { fields: "URI_*" } } }]
 
+  # `constant` with a map, as several constants of Log share a value
+  # Docs: https://developer.android.com/reference/android/util/Log#println(int,%20java.lang.String,%20java.lang.String)
+  - javaClass: android.util.Log
+    hooks:
+      - method: println
+        params:
+          - [int, priority, { decoder: { constant: { VERBOSE: 2, DEBUG: 3, INFO: 4, WARN: 5, ERROR: 6, ASSERT: 7 } } }]
+          - [java.lang.String, tag]
+          - [java.lang.String, msg]
+
+  # `base64` for the text, and `string` for the bytes that it encodes
+  # Docs: https://developer.android.com/reference/android/util/Base64#decode(java.lang.String,%20int)
+  - javaClass: android.util.Base64
+    hooks:
+      - method: decode
+        params:
+          - [java.lang.String, str, { decoder: base64 }]
+          - [int, flags, { decoder: { bitmask: { fields: "*" } } }]
+        returns: { decoder: string }
+
 # Expected values (argsIn):
 #   receiveTextBytes:  text "Hello frooky", and hashed "8d038d384e5cd7101da9bba52fa14464634bbe28f52f2b018ea03d074014f49a" (a second event)
 #   receiveByteArray:  "0x010203"
@@ -109,3 +129,5 @@ hookCollections:
 #   Cipher.init:       opmode "ENCRYPT_MODE"
 #   setFlags:          ["FLAG_ACTIVITY_CLEAR_TASK", "FLAG_ACTIVITY_NEW_TASK", "FLAG_GRANT_PERSISTABLE_URI_PERMISSION", ...]
 #   parseUri:          flags ["URI_INTENT_SCHEME"]
+#   Log.println:       priority "WARN", tag "frooky-target", msg "platform APIs"
+#   Base64.decode:     str "Hello frooky", flags ["NO_WRAP"], returnValue "Hello frooky"

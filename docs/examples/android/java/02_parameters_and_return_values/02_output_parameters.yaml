@@ -23,6 +23,26 @@ hookCollections:
         params:
           - ["byte[]", data, { direction: inout, decoder: string }]
 
+  # The call writes `buf`, so it is decoded on return
+  # Docs: https://developer.android.com/reference/java/security/MessageDigest#digest(byte[],%20int,%20int)
+  - javaClass: java.security.MessageDigest
+    hooks:
+      - method: digest
+        params:
+          - ["byte[]", buf, { direction: out, decoder: hex }]
+          - [int, offset]
+          - [int, len]
+
+  # The buffer before and after the call fills it with random bytes
+  # Docs: https://developer.android.com/reference/java/security/SecureRandom#nextBytes(byte[])
+  - javaClass: java.security.SecureRandom
+    hooks:
+      - method: nextBytes
+        params:
+          - ["byte[]", bytes, { direction: inout, decoder: hex }]
+
 # Expected events:
 #   fillSecret: argsOut [{type: "byte[]", name: out, value: "s3cr3t"}], returnValue {type: int, value: 6}
 #   toggleCase: argsIn [{..., value: "frooky"}], argsOut [{..., value: "FROOKY"}]
+#   digest:     argsIn offset 0 and len 32, argsOut [{type: "byte[]", name: buf, value: "0xe710c5b8..."}], returnValue {type: int, value: 32}
+#   nextBytes:  argsIn [{type: "byte[]", name: bytes, value: "0x00000000000000000000000000000000"}], argsOut 16 random bytes

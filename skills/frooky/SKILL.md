@@ -77,7 +77,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 1. **One file per question.** Give it `metadata` with an `id`, `name`, `platform` and a `description` that says what the events show. The `id` names the file in every event (`hookFiles`), so several files can run together. A file is for one platform: frooky rejects one with hooks for Android and iOS. For a file that looks for one risk, add `tags`, `severity` and `references`.
 2. **Order collections by the flow of the app.** For example key generation, then `init`, then `doFinal`.
-3. **Link the documentation of each hooked API.** Put a `# Docs: <url>` comment above a collection that hooks a public API (Android, iOS, libc, OpenSSL), so a reader can check the signature. The app's own classes need none.
+3. **Link the documentation of each hooked API.** Put a `# Docs: <url>` comment above a collection that hooks a public API (Android, iOS, libc, OpenSSL), so a reader can check the signature. Declare the types exactly as there, also `const`, e.g. `const struct sockaddr *` and not `void *`: frooky decodes a value by its type. The app's own classes need none.
 4. **Add the optional information that makes the output readable, above all parameter names.**
    - A name appears next to the value in the event, and `slice` refers to it.
    - In Swift, arguments are named by their labels. Only an unlabeled one (`_`) needs a name in `params`.
@@ -139,4 +139,4 @@ Read the file of your hook kind before you write its hooks, and the others when 
 | [settings.md](./references/settings.md) | Forms of parameters and hooks, several hooks on one method, settings, decoders, filters, stack traces |
 | [run.md](./references/run.md)           | Setups, the command line, validation, hooks that aren't found, the fields of an event                 |
 
-The [documentation](https://github.com/frooky-org/frooky/blob/main/docs/README.md) has every detail, and the [examples](https://github.com/frooky-org/frooky/blob/main/docs/examples/README.md) one hook file per feature with the events it produces. Each folder of the examples has an `api_examples.yaml` with hooks on real APIs, which works with any app that uses them.
+The [documentation](https://github.com/frooky-org/frooky/blob/main/docs/README.md) has every detail, and the [examples](https://github.com/frooky-org/frooky/blob/main/docs/examples/README.md) one hook file per feature with the events it produces. Most examples hook real APIs, so they work with any app that uses them.

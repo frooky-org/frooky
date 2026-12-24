@@ -20,12 +20,12 @@ hookCollections:
     hooks:
       - offset: 0xbe0 # receive_cstring
         params:
-          - ["char *", string]
+          - [const char *, string]
       - offset: 0xbf0 # receive_utf8
         params:
-          - ["char *", string]
+          - [const char *, string]
 
       # rejected: 0x822 is in .rodata, mapped executable in this library
       - offset: 0x822
         params:
-          - ["char *", string]
+          - [const char *, string]

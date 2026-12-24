@@ -210,6 +210,29 @@ describe("KNOWN_FUNCTIONS of Android", () => {
     expect(event.returnValue).toMatchObject({ value: { fd: -1, path: null }, errno: { name: "ENOENT" } });
   });
 
+  it("shows the types of the header, also of a pointer that is only an address", () => {
+    const typesOf = (symbol: string) => {
+      const { params, returns } = knownDeclaration(KNOWN_FUNCTIONS, "libc.so", symbol, DEFAULT_BASE_DECODER_SETTINGS)!;
+      return [...params!.map(({ type }) => type), returns?.type];
+    };
+    expect(typesOf("connect")).toEqual(["int", "const struct sockaddr *", "socklen_t", "int"]);
+    expect(typesOf("getsockname")).toEqual(["int", "struct sockaddr *", "socklen_t *", "int"]);
+    expect(typesOf("creat")).toEqual(["const char *", "mode_t", "int"]);
+    const text = Memory.allocUtf8String("text");
+    for (const type of ["const char *", "unsigned char *", "const void **"]) {
+      expect(valueOf(type, text, { decoder: "reference" })).toBe(text.toString());
+      expect(valueOf(type, NULL, { decoder: "reference" })).toBeNull();
+    }
+  });
+
+  it("knows what every type of a known function is", () => {
+    const types = KNOWN_FUNCTIONS.flatMap(({ functions }) => Object.values(functions)).flatMap(({ params }) =>
+      params.map((param) => (param as string[])[0]),
+    );
+    const shapes = new CTypes(ANDROID_NATIVE_REGISTRY);
+    expect([...new Set(types)].filter((type) => shapes.shapeOf(type).kind === "unknown")).toEqual([]);
+  });
+
   it("decodes the struct stat() wrote, after the call", async () => {
     const stat = libc("stat", "int", ["pointer", "pointer"]);
     const event = await eventOf(

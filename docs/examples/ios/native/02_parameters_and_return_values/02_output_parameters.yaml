@@ -18,12 +18,11 @@ hookCollections:
     hooks:
       - symbol: CC_SHA256
         params:
-          - ["const void *", data, { slice: { length: len }, decoder: string }]
-          - [uint32_t, len] # CC_LONG
-          - ["unsigned char *", md, { direction: out, slice: { length: 32 } }]
-        returns: "void *"
+          - [const void *, data, { slice: { length: len }, decoder: string }]
+          - [CC_LONG, len]
+          - [unsigned char *, md, { direction: out, slice: { length: 32 } }]
 
 # Expected events:
 #   CC_SHA256: argsIn [{type: const void *, name: data, value: "frooky"}, {name: len, value: 6}],
 #              argsOut [{type: unsigned char *, name: md, value: "0xe710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"}],
-#              returnValue the address of md
+#              returnValue the address of md: frooky knows the function, so it needs no `returns`

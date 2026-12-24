@@ -240,24 +240,24 @@ The hook-file format is described twice in TypeScript, once for the user and onc
 Normalization turns one into the other, e.g. this hook collection:
 
 ```yaml
-- module: libcrypto.so
+- module: libssl.so
   settings:
     maxLength: 32
   hooks:
-    - symbol: EVP_EncryptInit_ex
+    - symbol: SSL_set_tlsext_host_name
       params:
-        - "EVP_CIPHER_CTX *"
-        - ["const unsigned char *", key, { maxLength: 16 }]
+        - SSL *
+        - [const char *, name, { maxLength: 16 }]
 ```
 
 Every parameter becomes a `Param` object with its `type`, its `name` if it has one, its `direction` and its complete decoder `settings`: the defaults, overridden by the file's settings, the collection's, the hook's and finally the parameter's own limits. The hook itself inherits its `module` and gets its complete settings, split in two:
 
 ```yaml
-module: libcrypto.so
-symbol: EVP_EncryptInit_ex
+module: libssl.so
+symbol: SSL_set_tlsext_host_name
 params:
-  - { type: "EVP_CIPHER_CTX *", direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 32, byteFormat: auto } }
-  - { type: "const unsigned char *", name: key, direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 16, byteFormat: auto } }
+  - { type: SSL *, direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 32, byteFormat: auto } }
+  - { type: const char *, name: name, direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 16, byteFormat: auto } }
 hookSettings: { maxStackFrames: 5, nativeStackTrace: false, javaStackTrace: false, callerFilter: null, installEarly: false }
 decoderSettings: { maxDepth: 10, maxItems: 100, maxLength: 32, byteFormat: auto }
 ```

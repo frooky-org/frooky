@@ -16,7 +16,7 @@ hookCollections:
     hooks:
       # const char *receive_cstring(const char *s) returns `s`
       - symbol: receive_cstring
-        returns: ["char *", { maxLength: 7 }]
+        returns: [const char *, { maxLength: 7 }]
 
   - module: libreceiveFundamentalValue.so
     hooks:
@@ -25,5 +25,5 @@ hookCollections:
         returns: double
 
 # Expected events:
-#   receive_cstring: returnValue {type: "char *", value: "Welcome..."}
+#   receive_cstring: returnValue {type: const char *, value: "Welcome..."}
 #   receive_double:  returnValue {type: double, value: -1.7976931348623157e308}

@@ -57,7 +57,7 @@ Every hook, parameter and native return value has a compact and a verbose form w
 | ----------------------------------------- | ----------------------------------- | ------------------------------------------------------- |
 | Quote a value that starts with `*`        | `"*Final"`                          | YAML reads it as an alias                               |
 | Quote a type that contains `[]`           | `"byte[]"`, `"[Int]"`               | YAML reads it as a list                                 |
-| Quote pointer and Optional types          | `"char *"`, `"String?"`             |                                                         |
+| Quote an Optional type, but not a pointer | `"String?"`, `const char *`         | `*` is only syntax at the start of a value              |
 | Quote an Objective-C method               | `"-setObject:forKey:"`              | YAML reads `-` and `:` as syntax                        |
 | Start every hook with its own `-`         | `- symbol: open`, `- symbol: close` | A key is set twice, and frooky rejects the file         |
 | Put each parameter with a name in `[...]` | `params: [[int, fd]]`               | `[int, fd]` is two parameters, of the types `int`, `fd` |

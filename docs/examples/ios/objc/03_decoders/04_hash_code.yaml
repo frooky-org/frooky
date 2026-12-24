@@ -22,7 +22,7 @@ hookCollections:
         params:
           - [id, observer, { decoder: hashCode }]
           - [SEL, selector]
-          - ["NSString *", name]
+          - [NSString *, name]
           - [id, object]
 
   # MastgSession of the module MASTestApp, by its mangled Objective-C name
@@ -37,6 +37,6 @@ hookCollections:
 #   -addObserver:selector:name:object: hashCode "524dc51" (the notification center),
 #                                      argsIn [{type: id, name: observer, value: "MASTestApp.MastgSession", hashCode: "5e05af1"},
 #                                      {type: SEL, name: selector, value: "didLogIn:"},
-#                                      {type: "NSString *", name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
+#                                      {type: NSString *, name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
 #   -didLogIn:                         hashCode "5e05af1", the observer,
 #                                      argsIn [{type: id, name: notification, value: "NSNotification", hashCode: "bc93221"}]

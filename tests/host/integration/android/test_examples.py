@@ -13,7 +13,6 @@ NATIVE_APP = "value-passing-native"
 class TestAndroidExamples:
     def test_java_examples_resolve(self, check_example_configs):
         paths = [
-            EXAMPLES / "java" / "api_examples.yaml",
             *sorted(EXAMPLES.glob("java/0[1-8]_*/*.yaml")),
             *sorted(EXAMPLES.glob("java/10_*/*.yaml")),
         ]
@@ -26,12 +25,8 @@ class TestAndroidExamples:
     def test_native_examples_resolve(self, check_example_configs, frida_device):
         is_x86_64 = frida_device.query_system_parameters().get("arch") == "x64"
         topic_paths = [path for path in sorted([*EXAMPLES.glob("native/0[1-8]_*/*.yaml"), *EXAMPLES.glob("native/10_*/*.yaml")]) if is_x86_64 or path.name != "02_hook_by_offset.yaml"]
-        paths = [
-            EXAMPLES / "native" / "api_examples.yaml",
-            *topic_paths,
-        ]
         # Tap Start once before attaching so JNI_OnLoad maps libreceive*.so into the process.
-        checked = check_example_configs(paths, NATIVE_APP, base_dir=EXAMPLES, press_start_before=True)
+        checked = check_example_configs(topic_paths, NATIVE_APP, base_dir=EXAMPLES, press_start_before=True)
 
         not_found = [(item["config"], item["target"]) for item in checked if item["state"] == "notFound"]
         assert not_found == []

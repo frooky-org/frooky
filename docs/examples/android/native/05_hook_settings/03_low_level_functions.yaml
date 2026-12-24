@@ -20,8 +20,8 @@ hookCollections:
     hooks:
       - symbol: open
         params:
-          - ["const char *", path, { argFilter: { equals: /proc/self/status } }]
+          - [const char *, path, { argFilter: { equals: /proc/self/status } }]
 
 # Expected events:
-#   open: argsIn [{type: "const char *", name: path, value: "/proc/self/status"}], stackTrace empty,
+#   open: argsIn [{type: const char *, name: path, value: "/proc/self/status"}], stackTrace empty,
 #         returnValue {type: int, value: {fd: <n>, path: "/proc/<pid>/status"}}

@@ -442,7 +442,7 @@ If the module and symbol of a hook are in the table of [known functions](../nati
 
 The tables are static parts of the agent, [`androidKnownFunctions.generated.ts`](../../frooky/agent/src/android/native/decoders/androidKnownFunctions.generated.ts) and [`iosKnownFunctions.generated.ts`](../../frooky/agent/src/ios/native/decoders/iosKnownFunctions.generated.ts), so frooky needs no SDK and no network for them. `scripts/generate_android_sdk_tables.py` and `scripts/generate_ios_sdk_tables.py` generate them from two sources:
 
-- **C headers**, parsed by the clang of the SDK, have the types and the values of the constants.
+- **C headers**, parsed by the clang of the SDK, have the types and the values of the constants. The table keeps the name of a type as in the header, e.g. `socklen_t`, and has what it stands for next to the functions.
 - **The files in [`scripts/native_functions/`](../../scripts/native_functions)** have what headers don't say: the names of the parameters, which one is an output, which one is the length of which buffer, and which decoder fits.
 
 | File               | Functions                                                                    | Headers                                                                                                          |

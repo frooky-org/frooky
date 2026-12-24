@@ -657,7 +657,7 @@ class TestForms:
         [
             (["int", "fd", {"decoder": "fd"}], "i.e. params: [[int, fd, { decoder: ... }]]"),
             (["int", {"decoder": "fd"}], "i.e. params: [[int, { decoder: ... }]]"),
-            (["char *", "path", {"maxLength": 5}], 'i.e. params: [["char *", path, { maxLength: ... }]]'),
+            (["char *", "path", {"maxLength": 5}], "i.e. params: [[char *, path, { maxLength: ... }]]"),
             ([["int", "fd"], "int", {"decoder": "hex"}], "e.g. [int, fd, { decoder: ... }]"),
         ],
     )
@@ -745,7 +745,7 @@ class TestForms:
         self.validate(self.NATIVE, {**native, **param("void *", "struct timeval")})
         for collection, hook, message in (
             (self.JAVA, {**java, **param("byte[]", "java.util.Map")}, "frooky can't show bytes as 'java.util.Map', only as java.security.cert.X509Certificate"),
-            (self.NATIVE, {**native, **param("void *", "struct timeval *")}, "'struct timeval *' is a pointer: name the type that it points to, e.g. \"struct timeval\""),
+            (self.NATIVE, {**native, **param("void *", "struct timeval *")}, "'struct timeval *' is a pointer: name the type that it points to, e.g. struct timeval"),
             (self.NATIVE, {**native, **param("void *", "java.util.Map")}, "'java.util.Map' is no type of C, e.g. struct timeval"),
         ):
             with pytest.raises(ValueError) as error:
@@ -816,7 +816,7 @@ class TestForms:
             ("NATIVE", "openFlags", "decoder: 'openFlags' are constants, not a decoder of their own, i.e. { decoder: { bitmask: openFlags } }"),
             ("NATIVE", "socketDomain", "decoder: 'socketDomain' are constants, not a decoder of their own, i.e. { decoder: { constant: socketDomain } }"),
             ("NATIVE", {"constant": "openFlags"}, "decoder.constant: 'openFlags' needs 'bitmask', i.e. { bitmask: openFlags }"),
-            ("NATIVE", "sockaddr", "decoder: 'sockaddr' is a type, not a decoder. Declare the parameter as a \"struct sockaddr *\", and frooky shows the address"),
+            ("NATIVE", "sockaddr", "decoder: 'sockaddr' is a type, not a decoder. Declare the parameter as `struct sockaddr *`, and frooky shows the address"),
             ("JAVA", {"bitmask": "openFlags"}, "decoder.bitmask: the constants 'openFlags' are only for native and Objective-C hooks"),
             ("JAVA", "openFlags", "decoder: the constants 'openFlags' are only for native and Objective-C hooks"),
         ],

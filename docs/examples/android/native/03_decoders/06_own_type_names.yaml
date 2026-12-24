@@ -12,6 +12,9 @@ metadata:
 # See:    docs/decoders-native.md#own-type-names
 
 types:
+  GLenum: unsigned int
+  GLfloat: float
+  GLubyte: unsigned char
   temperature_t: float
   sensor_id_t: unsigned int
   enum log_level: int
@@ -25,7 +28,7 @@ hookCollections:
         params:
           - [temperature_t, celsius]
           - [sensor_id_t, sensor]
-          - ["const temperature_t *", limit]
+          - [const temperature_t *, limit]
         returns: temperature_t
 
   - module: libreceiveFundamentalValue.so
@@ -35,7 +38,25 @@ hookCollections:
         params:
           - [enum log_level, level, { decoder: { constant: { DEBUG: 3, INFO: 4, WARN: 5 } } }]
 
+  # OpenGL has its own names for basic types. Apps read the renderer to detect an emulator.
+  # Several libraries have these functions: Java's GLES20 calls the ones of libGLESv1_CM.so, native code those of libGLESv2.so
+  # Docs: https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glGetString.xhtml
+  # Docs: https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glClearColor.xhtml
+  - module: libGLESv*.so
+    hooks:
+      - symbol: glGetString
+        params:
+          - [GLenum, name, { decoder: { constant: { GL_VENDOR: 0x1F00, GL_RENDERER: 0x1F01, GL_VERSION: 0x1F02, GL_EXTENSIONS: 0x1F03, GL_SHADING_LANGUAGE_VERSION: 0x8B8C } } }]
+        returns: const GLubyte *
+      - symbol: glClearColor
+        params: [[GLfloat, red], [GLfloat, green], [GLfloat, blue], [GLfloat, alpha]]
+
 # Expected events:
 #   limit_temperature: argsIn [{type: temperature_t, name: celsius, value: 91.25}, {type: sensor_id_t, name: sensor, value: 7},
-#                      {type: "const temperature_t *", name: limit, value: 80.5}], returnValue {type: temperature_t, value: 80.5}
+#                      {type: const temperature_t *, name: limit, value: 80.5}], returnValue {type: temperature_t, value: 80.5}
 #   set_log_level:     argsIn [{type: enum log_level, name: level, value: "WARN"}]
+#   glGetString:       argsIn [{type: GLenum, name: name, value: "GL_RENDERER"}], returnValue {type: const GLubyte *,
+#                      value: "Android Emulator OpenGL ES Translator (...)"} in the Android Emulator
+#   glClearColor:      argsIn [{type: GLfloat, name: red, value: 0.5}, {..., name: green, value: 0.25}, {..., name: blue, value: 0},
+#                      {..., name: alpha, value: 1}]
+#   One event for each library of the family that the call passes through, and others for what Android draws

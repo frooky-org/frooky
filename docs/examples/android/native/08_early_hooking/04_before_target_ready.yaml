@@ -26,8 +26,8 @@ hookCollections:
       # const char *startup_step(const char *stage, const char *step)
       - symbol: startup_step
         params:
-          - ["char *", stage]
-          - ["char *", step]
+          - [const char *, stage]
+          - [const char *, step]
 
   # Docs: https://man7.org/linux/man-pages/man3/getenv.3.html
   - module: libc.so
@@ -39,8 +39,8 @@ hookCollections:
       - getenv
 
 # Expected events, per stage "factory", "application" and "provider", in this order:
-#   getenv:       argsIn [{type: "const char *", name: name, value: "FROOKY_STARTUP_<stage>"}]
-#   startup_step: argsIn [{type: "char *", name: stage, value: "<stage>"}, {type: "char *", name: step, value: "constructor"}],
+#   getenv:       argsIn [{type: const char *, name: name, value: "FROOKY_STARTUP_<stage>"}]
+#   startup_step: argsIn [{type: const char *, name: stage, value: "<stage>"}, {type: const char *, name: step, value: "constructor"}],
 #                 module "libstartupFactory.so", "libstartupApplication.so" or "libstartupProvider.so"
 #   getenv:       as above
 #   startup_step: as above, with step "JNI_OnLoad"

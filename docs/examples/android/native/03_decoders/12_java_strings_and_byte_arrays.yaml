@@ -18,7 +18,7 @@ hookCollections:
       # external fun loginJNI(user: String, password: ByteArray): Boolean
       - symbol: Java_org_owasp_mastestapp_MastgTest_loginJNI
         params:
-          - ["JNIEnv *", env]
+          - [JNIEnv *, env]
           - [jobject, thiz]
           - [jstring, user]
           - [jbyteArray, password]

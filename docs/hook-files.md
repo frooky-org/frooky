@@ -133,7 +133,7 @@ Example: [`11_metadata`](./examples/android/java/11_metadata/)
 | ----------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |
 | Quote a value that starts with `*`        | `"*Final"`                          | YAML reads it as an alias                                  |
 | Quote a type that contains `[]`           | `"byte[]"`, `"char *const []"`      | YAML reads it as a list                                    |
-| Quote pointer types, as the examples do   | `"char *"`                          |                                                            |
+| A pointer type needs no quotes            | `const char *`                      | `*` is only syntax at the start of a value                 |
 | Quote an Objective-C method               | `"-setObject:forKey:"`              | YAML reads `-` and `:` as syntax                           |
 | Start every hook with its own `-`         | `- symbol: open`, `- symbol: close` | frooky reports the key that is set twice, with its line    |
 | Put each parameter with a name in `[...]` | `params: [[int, fd]]`               | `[int, fd]` is two parameters, of the types `int` and `fd` |
@@ -148,7 +148,7 @@ hooks:
   - symbol: write
     params:
       - [int, fd, { decoder: fd }]   # type, name, settings
-      - ["const void *", buf]        # type, name
+      - [const void *, buf]        # type, name
       - size_t                       # type only
 ```
 
@@ -197,11 +197,11 @@ hooks:
   # int sqlite3_exec(sqlite3 *, const char *sql, int (*callback)(void *, int, char **, char **), void *, char **errmsg)
   - symbol: sqlite3_exec
     params:
-      - "sqlite3 *"
-      - ["const char *", sql]
-      - ["void *", callback]
-      - "void *"
-      - ["char **", errmsg]
+      - sqlite3 *
+      - [const char *, sql]
+      - [void *, callback]
+      - void *
+      - [char **, errmsg]
     returns: int
 ```
 
@@ -230,9 +230,9 @@ module: libcrypto.so
 hooks:
   - symbol: EVP_DigestFinal_ex
     params:
-      - ["EVP_MD_CTX *", ctx]
-      - ["unsigned char *", md, { direction: out, slice: { length: s } }]
-      - ["unsigned int *", s, { direction: out }]
+      - [EVP_MD_CTX *, ctx]
+      - [unsigned char *, md, { direction: out, slice: { length: s } }]
+      - [unsigned int *, s, { direction: out }]
     returns: int
 ```
 

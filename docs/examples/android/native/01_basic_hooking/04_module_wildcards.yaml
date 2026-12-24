@@ -18,6 +18,19 @@ hookCollections:
       # receive_uint in libreceiveFundamentalValue.so, receive_uint_ref in libreceiveFundamentalReference.so
       - receive_uint*
 
+  # The system's libssl and one that an app ships itself. frooky doesn't know this function, so the hook declares it: the
+  # server name of a TLS connection (SNI)
+  # Docs: https://docs.openssl.org/master/man3/SSL_CTX_set_tlsext_servername_callback/
+  - module: libssl*.so
+    hooks:
+      - symbol: SSL_set_tlsext_host_name
+        params:
+          - [SSL *, ssl]
+          - [const char *, name]
+        returns: int
+
 # Expected events:
 #   receive_uint     (libreceiveFundamentalValue.so):     no argsIn, no returnValue
 #   receive_uint_ref (libreceiveFundamentalReference.so): no argsIn, no returnValue
+#   SSL_set_tlsext_host_name (libssl.so): argsIn [{type: SSL *, name: ssl, value: <address>},
+#                    {type: const char *, name: name, value: "mas.owasp.org"}], returnValue {type: int, value: 1}

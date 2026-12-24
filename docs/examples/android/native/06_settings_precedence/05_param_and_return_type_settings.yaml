@@ -29,8 +29,8 @@ hookCollections:
           maxStackFrames: 3
           maxLength: 20
         params:
-          - ["char *", s, { maxLength: 25 }]
-        returns: ["char *", { maxLength: 30 }]
+          - [const char *, s, { maxLength: 25 }]
+        returns: [const char *, { maxLength: 30 }]
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in javaStackTrace and nativeStackTrace (hook: maxStackFrames 3); the callerFilter keeps the event, as libreceiveString.so calls receive_cstring

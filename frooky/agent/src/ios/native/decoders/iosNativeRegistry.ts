@@ -1,5 +1,6 @@
 import type { InputStructField } from "../../../shared/inputParsing/inputStructTypes";
 import type { NativeRegistry } from "../../../shared/native/decoders/nativeRegistry";
+import { typesOfFunctions } from "../../../shared/native/knownFunctions";
 import type { KnownStruct } from "../../../shared/native/nativeStructs";
 import { coreFoundation } from "./coreFoundation";
 import { importedCKindOf } from "./importedCTypes";
@@ -19,6 +20,7 @@ const structOf = (type: string, names: string): KnownStruct => ({ fields: names.
 // from the headers of the SDK: add a struct, a function or a constant to scripts/native_functions/.
 export const IOS_NATIVE_REGISTRY: NativeRegistry = {
   types: {
+    ...typesOfFunctions(KNOWN_FUNCTIONS),
     // POSIX
     gid_t: "unsigned int",
     id_t: "unsigned int",
@@ -26,6 +28,7 @@ export const IOS_NATIVE_REGISTRY: NativeRegistry = {
     in_port_t: "unsigned short",
     ino_t: "unsigned long long",
     key_t: "int",
+    mode_t: "unsigned short",
     nfds_t: "unsigned int",
     off_t: "long",
     pid_t: "int",
@@ -56,6 +59,8 @@ export const IOS_NATIVE_REGISTRY: NativeRegistry = {
     UInt64: "uint64_t",
     UniChar: "char16_t",
     unichar: "char16_t",
+    // CommonCrypto
+    CC_LONG: "uint32_t",
     // A block, which has no name in C.
     block: "void *",
     // Objective-C methods pass these by value. Their type encodings have the types of the fields, but not the names.

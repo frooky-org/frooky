@@ -16,7 +16,7 @@ hookCollections:
       # int get_secret(char *out, int out_len) copies the NUL-terminated "s3cr3t" into `out`
       - symbol: get_secret
         params:
-          - ["char *", out, { direction: out }]
+          - [char *, out, { direction: out }]
           - [int, out_len]
         returns: int
 
@@ -24,9 +24,55 @@ hookCollections:
       # `data` has no terminator, so `slice` passes its length.
       - symbol: receive_byte_array
         params:
-          - ["unsigned char *", data, { direction: inout, slice: { length: length } }]
+          - [unsigned char *, data, { direction: inout, slice: { length: length } }]
           - [int, length]
+
+  # The system properties an app reads, e.g. ro.debuggable. frooky knows which parameters are outputs
+  # Docs: https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/include/sys/system_properties.h
+  - module: libc.so
+    hooks:
+      - __system_property_get
+
+  # The local address of a socket
+  # Docs: https://www.man7.org/linux/man-pages/man2/getsockname.2.html
+  - module: libc.so
+    settings:
+      callerFilter: { equals: libplatformApis.so }
+    hooks:
+      - getsockname
+
+  # The random bytes an app gets, e.g. for keys. frooky doesn't know this function, as another library can have one of the
+  # same name, so the hook declares it. An Android app can have two libraries with the name libcrypto.so, the one of the
+  # system and the one of Java's crypto (Conscrypt): the wildcard hooks both
+  # Docs: https://docs.openssl.org/master/man3/RAND_bytes/
+  - module: libcrypto*.so
+    hooks:
+      - symbol: RAND_bytes
+        params:
+          - [unsigned char *, buf, { direction: out, slice: { length: num }, byteFormat: hex }]
+          - [int, num]
+        returns: int
+
+  # An encryption with its plaintext and ciphertext, as Android's Java crypto calls it. `key` and `iv` have no length, so
+  # they are shown as addresses
+  # Docs: https://docs.openssl.org/master/man3/EVP_EncryptInit/
+  - module: libcrypto*.so
+    hooks:
+      - EVP_CipherInit_ex
+      - EVP_CipherUpdate
+
+  # The plaintext an app receives over TLS
+  # Docs: https://docs.openssl.org/master/man3/SSL_read/
+  - module: libssl.so
+    hooks:
+      - SSL_read
 
 # Expected events:
 #   get_secret:         argsIn [{name: out_len, value: 16}], argsOut [{name: out, value: "s3cr3t"}], returnValue 6
 #   receive_byte_array: argsIn data "Hello", argsOut data "0xb79a939390"
+#   __system_property_get: argsIn name "debug.atrace.tags.enableflags", argsOut value "0", returnValue 1, and others that Android reads
+#   getsockname:        argsIn fd {fd: <n>, path: "socket:[<inode>]", ...}, addrlen 16, argsOut addr "0.0.0.0:<port>", addrlen 16
+#   RAND_bytes:         argsIn num 16, argsOut buf "0x..." with 16 random bytes, returnValue 1, and others of the TLS connection
+#   EVP_CipherInit_ex:  argsIn ctx, type, key and iv as addresses, enc 1 (encrypt), returnValue 1
+#   EVP_CipherUpdate:   argsIn in "Hello frooky", inl 12, argsOut out "", outl 0 (the 16 byte block isn't full yet), returnValue 1
+#   SSL_read:           argsOut buf "GET /?token=abc123 HTTP/1.1", returnValue 27, and buf null, returnValue -1 while no data is there

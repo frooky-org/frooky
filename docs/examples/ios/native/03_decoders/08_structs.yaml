@@ -32,6 +32,6 @@ hookCollections:
         returns: int
 
 # Expected events:
-#   mach_timebase_info: argsOut [{type: "struct mach_timebase_info *", name: info, value: {numer: 125, denom: 3}}],
+#   mach_timebase_info: argsOut [{type: struct mach_timebase_info *, name: info, value: {numer: 125, denom: 3}}],
 #                       returnValue {type: int, value: 0}
 #   `numer` and `denom` are those of the CPU: 125 and 3 on Apple silicon, 1 and 1 on an Intel Mac.

@@ -344,7 +344,7 @@
           "$ref": "#/definitions/InputTypeDecoding"
         }
       ],
-      "description": "What `types` says about a type:\n\n| You want to say                    | Form                                | Example                                                          | |------------------------------------|-------------------------------------|------------------------------------------------------------------| | How the values of a type are shown | Settings                            | `com.example.Session: { decoder: { fields: [token] } }`          | | What a C type stands for           | The type                            | `GLfloat: float`                                                 | | Both                               | The type with settings              | `uuid_t: [\"unsigned char *\", { decoder: hex, slice: { length: 16 } }]` | | What a C struct looks like         | Its fields, or its declaration in C | `struct point: { fields: [[int, x], [int, y]] }`                 |"
+      "description": "What `types` says about a type:\n\n| You want to say                    | Form                                | Example                                                          | |------------------------------------|-------------------------------------|------------------------------------------------------------------| | How the values of a type are shown | Settings                            | `com.example.Session: { decoder: { fields: [token] } }`          | | What a C type stands for           | The type                            | `GLfloat: float`                                                 | | Both                               | The type with settings              | `uuid_t: [unsigned char *, { decoder: hex, slice: { length: 16 } }]` | | What a C struct looks like         | Its fields, or its declaration in C | `struct point: { fields: [[int, x], [int, y]] }`                 |"
     },
     "NativeValueType": {
       "type": "string",
@@ -788,7 +788,7 @@
           "$ref": "#/definitions/InputStructFieldObject"
         }
       ],
-      "description": "A field of a struct: its type and name, and settings if it needs them, e.g. `[int, fd]`, `[\"uint8_t *\", key, { slice: { length: key_len } }]` or `{ type: int, name: fd }`."
+      "description": "A field of a struct: its type and name, and settings if it needs them, e.g. `[int, fd]`, `[uint8_t *, key, { slice: { length: key_len } }]` or `{ type: int, name: fd }`."
     },
     "ValueName": {
       "type": "string",

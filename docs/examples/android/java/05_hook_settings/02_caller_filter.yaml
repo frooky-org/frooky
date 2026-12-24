@@ -26,6 +26,19 @@ hookCollections:
       - method: $init
         params: [java.lang.String]
 
+  # Only calls from code outside the Android framework and its libraries, for an app whose packages you don't know
+  # Docs: https://developer.android.com/reference/android/provider/Settings.Secure#getString(android.content.ContentResolver,%20java.lang.String)
+  - javaClass: android.provider.Settings.Secure
+    settings:
+      callerFilter:
+        matches: '^(?!(android|androidx|com\.android\.internal|java|javax|kotlin|kotlinx|dalvik|libcore|sun)\.)'
+    hooks:
+      - method: getString
+        params:
+          - [android.content.ContentResolver, resolver, { decoder: hashCode }]
+          - [java.lang.String, name]
+
 # Expected events:
 #   trackEvent: only "sdk_flush", not "button_click"
 #   DexFile.$init: the dex file PluginClassLoader opens in its constructor, argsIn [{type: java.lang.String, value: "/data/app/.../base.apk"}]
+#   getString:    name "android_id", returnValue the Android ID, only for the app's own call

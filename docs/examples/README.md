@@ -10,7 +10,7 @@ Each folder shows one topic, and each file one feature, with the events it produ
 | Swift (preview)  | [`ios/swift/`](./ios/swift/)           | `value-passing`, and [`value-passing-release`](../../tests/target-apps/ios/value-passing-release/) for `08_stripped_apps` |
 | Native (iOS)     | [`ios/native/`](./ios/native/)         | `value-passing`                                                                                                           |
 
-**To start your own hook file, take `api_examples.yaml`** of a folder. It hooks real APIs, such as `javax.crypto.Cipher`, libc's `read` or `CryptoKit`, and works with any app that uses them.
+**To start your own hook file, take the example of the feature you need.** Most hook real APIs, such as `java.io.File`, libc's `read` or `CryptoKit`, and work with any app that uses them. Leave out what fits only the target app, e.g. a `callerFilter` with its package or library.
 
 ## Topics
 
@@ -53,4 +53,4 @@ For an iPhone or Frida Gadget, see [frooky on iOS](../ios.md).
 
 ## How the Examples Are Tested
 
-The host unit tests check that every example is a valid hook file. The integration tests for [Android](../../tests/host/integration/android/test_examples.py) and [iOS](../../tests/host/integration/ios/test_examples.py) check that the hooks of `api_examples.yaml` and the topics are found in the target apps. What the hooks record is tested by the agent tests.
+The host unit tests check that every example is a valid hook file. The integration tests for [Android](../../tests/host/integration/android/test_examples.py) and [iOS](../../tests/host/integration/ios/test_examples.py) check that their hooks are found in the target apps. What the hooks record is tested by the agent tests.

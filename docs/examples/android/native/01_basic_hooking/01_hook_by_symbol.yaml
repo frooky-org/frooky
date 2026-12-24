@@ -29,8 +29,17 @@ hookCollections:
     hooks:
       - unlink
 
+  # another one: int rename(const char *oldpath, const char *newpath)
+  # Docs: https://www.man7.org/linux/man-pages/man2/rename.2.html
+  - module: libc.so
+    settings:
+      callerFilter: { equals: libplatformApis.so }
+    hooks:
+      - rename
+
 # Expected events:
 #   receive_bool: no argsIn, no returnValue
 #   receive_int:  argsIn [{type: int, value: -2147483648}, {type: int, value: 2147483647}], returnValue -2147483648
-#   unlink:       argsIn [{type: "const char *", name: path, value: "/proc/self/frooky-missing-cache"}],
+#   unlink:       argsIn [{type: const char *, name: path, value: "/proc/self/frooky-missing-cache"}],
 #                 returnValue {type: int, value: -1, errno: {number: 2, name: "ENOENT", message: "No such file or directory"}}
+#   rename:       argsIn oldpath ".../files/platform-notes.txt", newpath ".../files/platform-notes.old", returnValue {type: int, value: 0}

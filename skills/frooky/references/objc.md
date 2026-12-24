@@ -19,7 +19,7 @@ hookCollections:
       - method: "-canEvaluatePolicy:error:" # long form
         params:
           - [LAPolicy, policy]
-          - ["NSError **", error, { direction: out }]
+          - [NSError **, error, { direction: out }]
 ```
 
 ## Classes and Methods
@@ -34,7 +34,7 @@ hookCollections:
 ## Parameters and Return Values
 
 - **`params` only names the arguments and sets their settings.** It selects nothing, so names cost no overloads. There must be one per argument, without `self` and `_cmd`; otherwise frooky skips the method with a warning.
-- **Write the method's own types**, and quote pointer types: `["NSString *", path]`, `[BOOL, atomically]`, `["NSError **", error, { direction: out }]`.
+- **Write the method's own types**: `[NSString *, path]`, `[BOOL, atomically]`, `[NSError **, error, { direction: out }]`.
 - **`returns` only takes settings**, e.g. `returns: { decoder: string }`.
 - **Objects are decoded by their runtime class:** `NSString` as text, `NSData` as text or hex, `NSNumber` as a number, `NSArray` and `NSDictionary` with their elements, `NSURL` as its absolute string, `NSDate` in ISO 8601, any other object as its `-description` or, if its class has none of its own, by its fields, e.g. `_token`. This includes the fields of a class written in Swift, decoded as in a Swift hook.
 - **C values** (`int`, `BOOL`, `NSInteger`, `const char *`, ...) are decoded like native values, so `slice` and the native decoders work, see [native.md](./native.md).

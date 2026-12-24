@@ -32,8 +32,22 @@ hookCollections:
           - [String, zone]
           - [String, other]
 
+  # sets a header, e.g. Authorization with a bearer token
+  # Docs: https://developer.apple.com/documentation/foundation/urlrequest/setvalue(_:forhttpheaderfield:)
+  - swiftStruct: Foundation.URLRequest
+    settings:
+      callerFilter: { startsWith: MASTestApp }
+    hooks:
+      # setValue(_ value: String?, forHTTPHeaderField field: String)
+      - method: setValue(_:forHTTPHeaderField:)
+        params:
+          - ["String?", value]
+          - [String, field]
+
 # Expected events:
 #   URLQueryItem init: argsIn [{type: Swift.String, name: name, value: "api_key"},
 #                              {type: Swift.Optional<Swift.String>, name: secret, value: "s3c..."}]
 #   TimeZone init:     none; warning "Skipping '...' for the overload (String, String): 2 params declared,
 #                      but the method takes 1 (without self)"
+#   URLRequest setValue: argsIn [{type: Swift.Optional<Swift.String>, name: value, value: "Bearer frooky-token"},
+#                                {type: Swift.String, name: field, value: "Authorization"}]

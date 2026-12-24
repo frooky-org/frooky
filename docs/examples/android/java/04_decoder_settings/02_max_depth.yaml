@@ -19,6 +19,16 @@ hookCollections:
         params:
           - ["int[][][]", matrix, { maxDepth: 2 }]
 
+  # An Intent with a Bundle in a Bundle
+  # Docs: https://developer.android.com/reference/android/content/ContextWrapper#sendBroadcast(android.content.Intent)
+  - javaClass: android.content.ContextWrapper
+    hooks:
+      - method: sendBroadcast
+        params:
+          - [android.content.Intent, intent, { maxDepth: 3 }]
+
 # Expected value (argsIn[0].value):
 #   [["[max depth reached]", "[max depth reached]"], ["[max depth reached]", "[max depth reached]"]]
 #   With maxDepth: 3 or more, the innermost int arrays are decoded too.
+#   sendBroadcast: argsIn[0].value {action: "org.owasp.mastestapp.SYNC", ..., extras: {..., config: {type: android.os.Bundle,
+#                  value: {server: {type: android.os.Bundle, value: "[max depth reached]"}}}}}

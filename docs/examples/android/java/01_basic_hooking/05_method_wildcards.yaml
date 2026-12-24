@@ -17,6 +17,14 @@ hookCollections:
       # receiveBoolean(Boolean) and receiveBooleanArray(BooleanArray)
       - receiveBoolean*
 
+  # putString, putInt, putBoolean, ... of the class that implements the interface
+  # Docs: https://developer.android.com/reference/android/content/SharedPreferences.Editor
+  - javaClass: android.app.SharedPreferencesImpl$EditorImpl
+    hooks:
+      - put*
+
 # Expected events:
 #   receiveBoolean:      argsIn [{type: boolean, value: true}]
 #   receiveBooleanArray: argsIn [{type: "boolean[]", value: [true, false]}]
+#   putString:           argsIn "token" and "abc123", returnValue is the Editor
+#   putInt:              argsIn "logins" and 3

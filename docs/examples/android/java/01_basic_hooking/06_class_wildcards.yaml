@@ -27,9 +27,26 @@ hookCollections:
     hooks:
       - setKeySize
 
+  # SecretKeySpec, PBEKeySpec, DESKeySpec, ...
+  # Docs: https://developer.android.com/reference/javax/crypto/spec/package-summary
+  - javaClass: javax.crypto.spec.*KeySpec
+    hooks:
+      - $init
+
+  # `**` matches across package segments: android.database.sqlite.SQLiteStatement
+  # Docs: https://developer.android.com/reference/android/database/sqlite/SQLiteStatement
+  - javaClass: android.**.SQLiteStatement
+    hooks:
+      - execute*
+      - simpleQuery*
+
 # Expected events:
 #   MastgTest.receiveString: argsIn [{type: java.lang.String, value: "Welcome the first OWASP MASCon 📱❤️"}]
 #   MastgTest.receiveByte:   argsIn [{type: byte, value: 127}]
 #   CloudBackup.upload:      argsIn [{type: java.lang.String, value: notes}], returnValue "cloud:notes"
 #   LocalBackup.upload:      argsIn [{type: java.lang.String, value: notes}], returnValue "local:notes"
 #   KeyGenParameterSpec.Builder.setKeySize: argsIn [{type: int, value: 2048}]
+#   SecretKeySpec.$init:     argsIn [{type: "byte[]", value: "0x000102..."}, {type: java.lang.String, value: "AES"}], and others
+#   PBEKeySpec.$init:        argsIn "s3cr3t" (a char[]), "0x0a0b", 1000 and 256
+#   SQLiteStatement.executeUpdateDelete: returnValue {type: int, value: 1}
+#   SQLiteStatement.simpleQueryForLong:  returnValue {type: long, value: 1}

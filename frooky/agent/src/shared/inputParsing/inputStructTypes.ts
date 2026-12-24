@@ -43,7 +43,7 @@ export interface InputStructFieldObject {
 
 /**
  * A field of a struct: its type and name, and settings if it needs them, e.g. `[int, fd]`,
- * `["uint8_t *", key, { slice: { length: key_len } }]` or `{ type: int, name: fd }`.
+ * `[uint8_t *, key, { slice: { length: key_len } }]` or `{ type: int, name: fd }`.
  *
  * @public
  */

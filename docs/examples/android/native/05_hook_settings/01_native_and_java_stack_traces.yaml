@@ -21,7 +21,18 @@ hookCollections:
     hooks:
       - symbol: track_event
         params:
-          - ["char *", name]
+          - [const char *, name]
+
+  # Who resolves which host name
+  # Docs: https://www.man7.org/linux/man-pages/man3/getaddrinfo.3.html
+  - module: libc.so
+    settings:
+      nativeStackTrace: true
+      javaStackTrace: true
+      maxStackFrames: 2
+      callerFilter: { equals: libplatformApis.so }
+    hooks:
+      - getaddrinfo
 
 # Expected events:
 #   "button_click": nativeStackTrace   ["Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x... (libreceiveString.so:0x...)",
@@ -30,3 +41,5 @@ hookCollections:
 #                                       "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:<line>)"]
 #   "sdk_flush":    nativeStackTrace   ["sdk_flush+0x... (libreceiveString.so:0x...)",
 #                                       "Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x... (libreceiveString.so:0x...)"]
+#   getaddrinfo: argsIn node "localhost", service "443", with a nativeStackTrace that starts in libplatformApis.so and a
+#   javaStackTrace that starts with "org.owasp.mastestapp.MastgTest.callPlatformApisJNI (MastgTest.kt:-2)"

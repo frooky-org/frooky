@@ -21,7 +21,16 @@ hookCollections:
           - [java.lang.Object, key]
           - [java.lang.Object, value]
 
-# Expected event:
+  # Only calls on a Bundle, not on a PersistableBundle
+  # Docs: https://developer.android.com/reference/android/os/BaseBundle#putString(java.lang.String,%20java.lang.String)
+  - javaClass: android.os.Bundle
+    hooks:
+      - putString
+
+# Expected events:
 #   put: javaClass "org.owasp.mastestapp.Headers", declaringClass "java.util.HashMap",
 #        argsIn key "Accept", value "application/json"
-#   (none for other HashMaps)
+#        (none for other HashMaps)
+#   putString: javaClass "android.os.Bundle", declaringClass "android.os.BaseBundle", argsIn "host" and "mas.owasp.org"
+#        (and "user", "alice")
+

@@ -17,11 +17,11 @@ hookCollections:
     hooks:
       - method: "-receiveString:"
         params:
-          - ["NSString *", value, { set: patched }]
+          - [NSString *, value, { set: patched }]
 
       - method: "-receiveBase64:"
         params:
-          - ["NSString *", text, { set: "ZnJvb2t5IHNldA==", decoder: base64 }]
+          - [NSString *, text, { set: "ZnJvb2t5IHNldA==", decoder: base64 }]
 
 # Expected events:
 #   -receiveString: argsIn [{name: value, originalValue: "Welcome OWASP MASCon", value: "patched"}],

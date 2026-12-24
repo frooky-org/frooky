@@ -24,7 +24,16 @@ hookCollections:
         params: [java.math.BigInteger]
         returns: { decoder: hashCode }
 
+  # The flags of an Intent by name
+  # Docs: https://developer.android.com/reference/android/content/Intent#getFlags()
+  - javaClass: android.content.Intent
+    hooks:
+      - method: getFlags
+        params: []
+        returns: { decoder: { bitmask: { fields: "FLAG_*" } } }
+
 # Expected events:
 #   toggleCase:        returnValue {type: "byte[]", value: "0x46524f4f4b59"} (without the decoder: "FROOKY")
 #   receiveBigInteger: returnValue {type: java.math.BigInteger, value: "java.math.BigInteger", hashCode: "db9f54d"},
 #                      another hashCode in every run
+#   getFlags:          returnValue {type: int, value: ["FLAG_ACTIVITY_NEW_TASK"]}, and one with [] for an Intent without flags
