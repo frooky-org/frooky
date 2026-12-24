@@ -1,9 +1,20 @@
 import type { DecoderFactory, TypeEntry } from "../../../shared/decoders/decoderTypes";
-import { bundleEntries } from "./javaBundle";
+import { bundleEntries } from "./helpers/javaBundle";
 import { byteBuffer } from "./javaByteBufferDecoder";
 import { certificate } from "./javaCertificateDecoder";
 import { cursor } from "./javaCursorDecoder";
-import { BOXED, contentValues, elements, enumName, isoTime, mapEntries, numberEntry, remainingBytes, stringEntry, unsignedBytes } from "./javaValues";
+import {
+  BOXED,
+  contentValues,
+  elements,
+  enumName,
+  isoTime,
+  mapEntries,
+  numberEntry,
+  remainingBytes,
+  stringEntry,
+  unsignedBytes,
+} from "./helpers/javaValues";
 
 const all = (classes: string[], settings: TypeEntry<any>): Record<string, TypeEntry<any>> =>
   Object.fromEntries(classes.map((name) => [name, settings]));

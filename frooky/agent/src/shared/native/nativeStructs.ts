@@ -1,7 +1,7 @@
 import type { Slice, TableDecoderName } from "../frookySettings";
 import type { InputStructField, InputStructFieldSettings, InputStructType } from "../inputParsing/inputStructTypes";
 import { structFieldParts } from "../inputParsing/inputStructTypes";
-import { FUNDAMENTAL_TYPE_SIZES } from "./decoders/nativeFridaType";
+import { FUNDAMENTAL_TYPE_SIZES } from "./decoders/helpers/nativeFridaType";
 import type { CTypes } from "./nativeTypes";
 
 type FieldSettings = Omit<InputStructFieldSettings, "decoder"> & { decoder?: InputStructFieldSettings["decoder"] | TableDecoderName };

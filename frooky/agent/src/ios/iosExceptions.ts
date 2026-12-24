@@ -1,7 +1,7 @@
 import { unwoundCalls } from "../shared/hook/unwoundCalls";
 import { logger } from "../shared/logger";
 import { cppExceptionText } from "../shared/native/cppException";
-import { exceptionText } from "./objc/decoders/objcObjects";
+import { exceptionText } from "./objc/decoders/helpers/objcObjects";
 
 // Tells `unwoundCalls` of the exceptions of Objective-C and C++.
 

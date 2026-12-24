@@ -4,7 +4,7 @@ import type { DecoderFactory } from "../../../shared/decoders/decoderTypes";
 import { wrapPrimitiveArray } from "../javaBridgeWorkarounds";
 import { javaReference } from "../javaReference";
 import { inLocalFrame } from "../jni";
-import { handleOf, useJavaClass } from "./javaValues";
+import { handleOf, useJavaClass } from "./helpers/javaValues";
 
 const CERTIFICATE = "java.security.cert.X509Certificate";
 

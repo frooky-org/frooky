@@ -7,7 +7,7 @@ import { StructLayouts } from "../nativeStructs";
 import { CTypes, typeParts } from "../nativeTypes";
 import { NATIVE_DECODERS } from "./nativeDecoders";
 import { decoderOfMemory, ruleFor } from "./nativeDecodingRules";
-import { numberInRegister, readBits } from "./nativeMemory";
+import { numberInRegister, readBits } from "./helpers/nativeMemory";
 import type { NativeObjects, NativeRegistry } from "./nativeRegistry";
 
 // A number is the bits of its register, and a struct or an array its address.

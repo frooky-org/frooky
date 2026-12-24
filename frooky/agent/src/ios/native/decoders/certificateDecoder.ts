@@ -2,8 +2,8 @@ import { formatBytes } from "../../../shared/bytes";
 import { allBytes } from "../../../shared/decoders/decoders";
 import type { DecoderFactory, TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { truncateString } from "../../../shared/utils";
-import { dataBytes } from "../../objc/decoders/objcValues";
-import { parseCertificate } from "./x509Certificate";
+import { dataBytes } from "../../objc/decoders/helpers/objcValues";
+import { parseCertificate } from "./helpers/x509Certificate";
 
 export const CERTIFICATE = "SecCertificateRef";
 

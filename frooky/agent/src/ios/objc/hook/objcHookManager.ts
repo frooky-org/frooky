@@ -31,7 +31,7 @@ import type { NamePattern } from "../../../shared/namePattern";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
 import { unwatchExceptions, watchExceptions } from "../../iosExceptions";
-import { infoOfClass, nameOfClass } from "../decoders/objcClassInfo";
+import { infoOfClass, nameOfClass } from "../decoders/helpers/objcClassInfo";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
 import { ObjcUnsupportedDecoder } from "../decoders/objcUnsupportedDecoder";

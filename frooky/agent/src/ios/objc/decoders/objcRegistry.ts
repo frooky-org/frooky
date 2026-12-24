@@ -12,7 +12,7 @@ import {
   numberOf,
   stringText,
   utf8Bytes,
-} from "./objcValues";
+} from "./helpers/objcValues";
 
 // The classes of Apple's frameworks that frooky knows. An object without an entry is shown by the rules in
 // objcDecodingRules.ts: by a `-description` of its own, or by its fields. An entry has the settings of `types` in a hook file,

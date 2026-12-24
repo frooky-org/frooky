@@ -5,7 +5,7 @@ import type { InputStructType } from "../../inputParsing/inputStructTypes";
 import type { InputTypes } from "../../inputParsing/inputTypes";
 import { readTypes } from "../../inputParsing/inputTypes";
 import { logger } from "../../logger";
-import { plainCharType } from "./nativeFridaType";
+import { plainCharType } from "./helpers/nativeFridaType";
 import { cModuleUnavailableReason } from "../../gum/cModule";
 import type { InputParamSettings } from "../../inputParsing/inputSettings";
 import { normalizeValueSettings } from "../../inputParsing/inputSettings";

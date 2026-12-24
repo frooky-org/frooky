@@ -431,8 +431,8 @@ Native hooks share [the way to a decoder](./README.md#decoders) with all other h
 
 **Sources:**
 
-- [`nativeTypes.ts`](../../frooky/agent/src/shared/native/nativeTypes.ts) (`CTypes`), [`nativeFridaType.ts`](../../frooky/agent/src/shared/native/decoders/nativeFridaType.ts) (the basic types)
-- [`nativeDecoderResolver.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoderResolver.ts), [`nativeDecodingRules.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecodingRules.ts), [`nativeMemory.ts`](../../frooky/agent/src/shared/native/decoders/nativeMemory.ts), [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts)
+- [`nativeTypes.ts`](../../frooky/agent/src/shared/native/nativeTypes.ts) (`CTypes`), [`nativeFridaType.ts`](../../frooky/agent/src/shared/native/decoders/helpers/nativeFridaType.ts) (the basic types)
+- [`nativeDecoderResolver.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoderResolver.ts), [`nativeDecodingRules.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecodingRules.ts), [`nativeMemory.ts`](../../frooky/agent/src/shared/native/decoders/helpers/nativeMemory.ts), [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts)
 - [`nativeRegistry.ts`](../../frooky/agent/src/shared/native/decoders/nativeRegistry.ts) (what a registry has), [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/androidNativeRegistry.ts), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/iosNativeRegistry.ts)
 - [`hookFileTypes.ts`](../../frooky/agent/src/shared/native/hookFileTypes.ts) (`types` of a hook file), [`cStructText.ts`](../../frooky/agent/src/shared/native/cStructText.ts)
 
@@ -485,7 +485,7 @@ The names of `errno` and the constants of system calls are generated, like the k
 
 **Sources:**
 
-- [`nativeErrno.ts`](../../frooky/agent/src/shared/native/decoders/nativeErrno.ts)
+- [`nativeErrno.ts`](../../frooky/agent/src/shared/native/decoders/helpers/nativeErrno.ts)
 - [`nativeFdDecoder.ts`](../../frooky/agent/src/shared/native/decoders/nativeFdDecoder.ts)
 - [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts) (the decoders of C values)
 - [`androidSystemConstants.generated.ts`](../../frooky/agent/src/android/native/decoders/androidSystemConstants.generated.ts), [`iosSystemConstants.generated.ts`](../../frooky/agent/src/ios/native/decoders/iosSystemConstants.generated.ts)

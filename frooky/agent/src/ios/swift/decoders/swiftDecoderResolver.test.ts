@@ -12,14 +12,14 @@ import type { InputTypes } from "../../../shared/inputParsing/inputTypes";
 import { readTypes } from "../../../shared/inputParsing/inputTypes";
 import { logger } from "../../../shared/logger";
 import { addressHashCode } from "../../../shared/utils";
-import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/importedCTypes";
+import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/helpers/importedCTypes";
 import { ObjcDecoderResolver } from "../../objc/decoders/objcDecoderResolver";
-import { objcObjects, typeOfObject } from "../../objc/decoders/objcObjects";
+import { objcObjects, typeOfObject } from "../../objc/decoders/helpers/objcObjects";
 import { findTypeMethods } from "../swiftMethodSymbols";
 import { instanceFromJSNoJit } from "../swiftBridgeWorkarounds";
 import { SwiftDecoderResolver, swiftFieldsOf } from "./swiftDecoderResolver";
-import { valueAt } from "./swiftMemoryReaders";
-import { baseTypeOf } from "./swiftValueTypes";
+import { valueAt } from "./helpers/swiftMemoryReaders";
+import { baseTypeOf } from "./helpers/swiftValueTypes";
 
 type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?: InputTypes };
 

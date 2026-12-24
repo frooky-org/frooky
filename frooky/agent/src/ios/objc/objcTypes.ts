@@ -4,9 +4,9 @@ import type { InputStructField, InputTypeDefinitions } from "../../shared/inputP
 import type { NativeRegistry } from "../../shared/native/decoders/nativeRegistry";
 import type { TypeShape } from "../../shared/native/nativeTypes";
 import { CTypes } from "../../shared/native/nativeTypes";
-import { CORE_FOUNDATION_TYPE, coreFoundation } from "../native/decoders/coreFoundation";
+import { CORE_FOUNDATION_TYPE, coreFoundation } from "../native/decoders/helpers/coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
-import { objcObjects } from "./decoders/objcObjects";
+import { objcObjects } from "./decoders/helpers/objcObjects";
 import type { StructLayout, ValueLayout } from "./objcBridgeWorkarounds";
 import { layoutFromEncoding } from "./objcBridgeWorkarounds";
 

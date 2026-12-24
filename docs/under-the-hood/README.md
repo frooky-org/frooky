@@ -150,7 +150,7 @@ Every hook kind has the same parts, so code is in the same place in each: `andro
 | ----------------------------------- | --------------------------------------------------------------------------------------------- |
 | The kind's `HookKindDefinition`     | `<kind>HookKind.ts`                                                                           |
 | Hook manager, hook, event and `set` | `hook/`                                                                                       |
-| Decoder resolver and decoders       | `decoders/`, flat                                                                             |
+| Decoder resolver and decoders       | `decoders/`, and the code that only reads values for them in `decoders/helpers/`              |
 | Registry                            | `decoders/`; for C one per platform, in `android/native/decoders/` and `ios/native/decoders/` |
 | Lookups and types of the language   | next to them, e.g. `jni.ts`, `objcTypes.ts`                                                   |
 
@@ -468,7 +468,7 @@ The first level that names a fitting decoder wins and ends the lookup. The color
 | Which decoder a value gets | `shared/decoders/baseDecoderResolver.ts`                                                                                                                                                                   |
 | What a language adds       | In the `decoders/` folder of each language: `<language>DecoderResolver.ts` (which class a value has, its fields and methods), `<language>Registry.ts` (level 3) and `<language>DecodingRules.ts` (level 4) |
 | Decoders of all languages  | `shared/decoders/`: `decoders.ts` (`string`, `hex`, `constant`, ...), `membersDecoder.ts` (`fields`, `call`), `elementsDecoder.ts` (`elements`)                                                            |
-| Decoders of one language   | Java: one file each, e.g. `javaByteBufferDecoder.ts`, `javaCursorDecoder.ts`. C: `nativeDecoders.ts`, e.g. `fd` or `utf16`. Objective-C and Swift have none                                                |
+| Decoders of one language   | Java: one file each, e.g. `javaByteBufferDecoder.ts`, `javaCursorDecoder.ts`. C: `nativeDecoders.ts`, e.g. `fd` or `utf16`. All languages on iOS: `certificateDecoder.ts`                                  |
 
 - **An entry says how a type is shown** (`TypeEntry`): the `decoder`, and the functions that get the data for it. The registry has entries for types by name, and the rules make one of the same form for every other type:
 

@@ -18,7 +18,7 @@ import { needsStackTrace } from "../../../shared/platformStackTrace";
 import { errorMessage, fromSource, plural } from "../../../shared/utils";
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
-import { javaIdentityHashCode } from "../decoders/javaValues";
+import { javaIdentityHashCode } from "../decoders/helpers/javaValues";
 import {
   awaitGcInstrumentation,
   countCalls,

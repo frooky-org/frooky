@@ -92,7 +92,7 @@ The rest is frooky's own code, built on the public interfaces of the bridge:
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`ensureSwiftAvailable()`)
 - [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)
-- [`swiftHook.ts`](../../frooky/agent/src/ios/swift/hook/swiftHook.ts) (`attachSwiftHook()`), [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts), [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`seedFrozenSdkTypes()`)
+- [`swiftHook.ts`](../../frooky/agent/src/ios/swift/hook/swiftHook.ts) (`attachSwiftHook()`), [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftBridging.ts), [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`seedFrozenSdkTypes()`)
 
 ### Resolve the Type
 
@@ -182,12 +182,12 @@ Swift hooks share [the way to a decoder](./README.md#decoders) with all other ho
 **Sources:**
 
 - [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts)
-- [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValues.ts) (the functions of its entries), [`swiftDecodingRules.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecodingRules.ts) (`ruleFor()`)
-- [`swiftValueTypes.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValueTypes.ts) (`metadataOfType()`, `storedFieldsOf()`), [`swiftMetadata.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMetadata.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/swiftValues.ts)
+- [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValues.ts) (the functions of its entries), [`swiftDecodingRules.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecodingRules.ts) (`ruleFor()`)
+- [`swiftValueTypes.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValueTypes.ts) (`metadataOfType()`, `storedFieldsOf()`), [`swiftMetadata.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftMetadata.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValues.ts)
 
 ### Values and Bridging
 
-`Swift.Interceptor` materializes arguments and return values as JS primitives, `Int64`/`UInt64`, plain field/enum/tuple snapshots, or borrowed `SwiftObject` facades (`SwiftClassObject` for class instances, `SwiftValueObject` for non-POD value types and `inout` storage). For `Data`, arrays and `Optional`s of plain values, [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) reads the memory of the value itself, also if the value comes from the bridge: it's faster than calling Swift functions for each value, and an array stops at `maxItems`, while `$container()` reads all elements first. These values are shown as:
+`Swift.Interceptor` materializes arguments and return values as JS primitives, `Int64`/`UInt64`, plain field/enum/tuple snapshots, or borrowed `SwiftObject` facades (`SwiftClassObject` for class instances, `SwiftValueObject` for non-POD value types and `inout` storage). For `Data`, arrays and `Optional`s of plain values, [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftMemoryReaders.ts) reads the memory of the value itself, also if the value comes from the bridge: it's faster than calling Swift functions for each value, and an array stops at `maxItems`, while `$container()` reads all elements first. These values are shown as:
 
 | Value                                                  | Output                                                                                                                                                                                                                        |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -210,8 +210,8 @@ Swift hooks share [the way to a decoder](./README.md#decoders) with all other ho
 
 **Sources:**
 
-- [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) (`valueAt()`, `AnyValue`, `SwiftData`)
-- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (`withBridgedObject()`, `SwiftArray`, `SwiftHashTable`), [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts) (`typeBridgesToObjc()`)
+- [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftMemoryReaders.ts) (`valueAt()`, `AnyValue`, `SwiftData`)
+- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (`withBridgedObject()`, `SwiftArray`, `SwiftHashTable`), [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftBridging.ts) (`typeBridgesToObjc()`)
 - [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/native/decoders/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)
 
 ## Capture

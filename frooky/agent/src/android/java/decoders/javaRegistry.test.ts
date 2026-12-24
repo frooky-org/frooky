@@ -7,7 +7,7 @@ import type { DecoderSettings } from "../../../shared/frookySettings";
 import { toJavaTypeName } from "../../../shared/inputParsing/inputJavaNames";
 import { useDeclaredClass } from "../javaClassFactories";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
-import { javaFields, javaMethods } from "./javaMembers";
+import { javaFields, javaMethods } from "./helpers/javaMembers";
 import { JAVA_REGISTRY } from "./javaRegistry";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {

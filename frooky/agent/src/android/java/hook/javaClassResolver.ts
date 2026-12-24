@@ -7,7 +7,7 @@ import { logTypeName } from "../../../shared/logTypeName";
 import type { NamePattern } from "../../../shared/namePattern";
 import { compileClassPattern } from "../../../shared/namePattern";
 import { plural } from "../../../shared/utils";
-import { useJavaClass } from "../decoders/javaValues";
+import { useJavaClass } from "../decoders/helpers/javaValues";
 import { enumerateLoadedClassNames } from "../javaBridgeWorkarounds";
 import { classFactoryOf, useDeclaredClass } from "../javaClassFactories";
 import { dexClassNames } from "../jni";

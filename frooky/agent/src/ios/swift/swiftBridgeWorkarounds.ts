@@ -28,15 +28,15 @@ import {
   writeValue,
 } from "frida-swift-bridge/abi";
 import { D_REGISTERS, S_REGISTERS } from "../../shared/gum/nativeFloatArgs";
-import { typeBridgesToObjc } from "./decoders/swiftBridging";
-import type { MemoryReader } from "./decoders/swiftMemoryReaders";
-import { plainReaderOf, SwiftData, valueAt, valueInOptionalAt } from "./decoders/swiftMemoryReaders";
-import { classInfo } from "../objc/decoders/objcClassInfo";
-import { ownFieldsOf } from "../objc/decoders/objcFields";
+import { typeBridgesToObjc } from "./decoders/helpers/swiftBridging";
+import type { MemoryReader } from "./decoders/helpers/swiftMemoryReaders";
+import { plainReaderOf, SwiftData, valueAt, valueInOptionalAt } from "./decoders/helpers/swiftMemoryReaders";
+import { classInfo } from "../objc/decoders/helpers/objcClassInfo";
+import { ownFieldsOf } from "../objc/decoders/helpers/objcFields";
 import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
-import type { ImportedCKind } from "../native/decoders/importedCTypes";
-import { decodeImportedCMemory, importedCKindOf } from "../native/decoders/importedCTypes";
+import type { ImportedCKind } from "../native/decoders/helpers/importedCTypes";
+import { decodeImportedCMemory, importedCKindOf } from "../native/decoders/helpers/importedCTypes";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
 import { isInout, returnsVoid, withoutInout } from "./swiftMethodDeclaration";
 import { unwrapOptionalTypeDeclaration } from "./swiftTypeNames";

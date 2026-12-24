@@ -1,0 +1,122 @@
+import ObjC from "frida-objc-bridge";
+import { ObjectId } from "../../../../shared/decoders/decodedValue";
+import { addressHashCode } from "../../../../shared/utils";
+import { CERTIFICATE, isCertificate } from "../../../native/decoders/certificateDecoder";
+import { OBJC_REGISTRY } from "../objcRegistry";
+
+// Cached per runtime class because Foundation class clusters expose private subclasses (e.g. __NSCFString).
+// `ancestors` are the class and its superclasses, the nearest first.
+export type ClassInfo = { handle: NativePointer; className: string; publicName: string; ancestors: readonly string[] };
+const infoByAddress = new Map<string, ClassInfo>();
+const infoByName = new Map<string, ClassInfo>();
+
+// Private subclasses, e.g. __NSCFString, NSTaggedPointerString, NSPathStore2 or NSConcreteNotification, and those that the
+// runtime creates for an observed object, e.g. NSKVONotifying_Session.
+const isPrivateClassName = (name: string): boolean => /^(_|NSTagged|NSPath|NSConcrete|NSKVONotifying_)/.test(name);
+
+let classMask: NativePointer | undefined;
+
+// NULL for memory that can't be read. object_getClass() would end the app on a device if the memory has no signed class.
+function classOf(object: NativePointer): NativePointer {
+  classMask ??= Module.getGlobalExportByName("objc_debug_isa_class_mask").readPointer();
+  try {
+    return object.readPointer().and(classMask);
+  } catch {
+    return NULL;
+  }
+}
+
+// Whether the address, which a hook file or a method only declares to be an object, is one. A `sqlite3 *` isn't, and to use its
+// first bytes as a class would crash the app. The class of every metaclass is that of the root class, e.g. of NSObject. Only
+// this one is its own class, and its superclass is the root class.
+export function hasClass(object: NativePointer): boolean {
+  const ownClass: NativePointer = isTaggedPointer(object) ? ObjC.api.object_getClass(object) : classOf(object);
+  if (infoByAddress.has(ownClass.toString())) return true;
+  const metaclass = classOf(ownClass);
+  const rootMetaclass = classOf(metaclass);
+  const rootClass = classOf(rootMetaclass.add(Process.pointerSize));
+  const isRoot = [rootMetaclass, rootClass].every((cls) => classOf(cls).equals(rootMetaclass)) && !rootClass.equals(rootMetaclass);
+  // `ownClass` is an instance of the root class, not a class, if its class is no metaclass.
+  return isRoot && !rootMetaclass.isNull() && !metaclass.equals(rootClass);
+}
+
+let mallocSize: NativeFunction<number | UInt64, [NativePointer]> | undefined;
+let dladdr: NativeFunction<number, [NativePointer, NativePointer]> | undefined;
+const imageInfo = Memory.alloc(4 * Process.pointerSize);
+
+// Whether an address in memory that may not be initialized, e.g. the `NSError *` of a method that failed, is one of an object.
+// A freed object can still have its class.
+export function isObject(address: NativePointer): boolean {
+  if (!hasClass(address)) return false;
+  if (isTaggedPointer(address)) return true;
+  mallocSize ??= new NativeFunction(Module.getGlobalExportByName("malloc_size"), "size_t", ["pointer"]);
+  if (Number(mallocSize(address)) > 0) return true;
+  // A constant, e.g. a string literal, is in the image of its library.
+  dladdr ??= new NativeFunction(Module.getGlobalExportByName("dladdr"), "int", ["pointer", "pointer"]);
+  return dladdr(address, imageInfo) !== 0;
+}
+
+export function infoOfClass(objcClass: NativePointer): ClassInfo {
+  const key = objcClass.toString();
+  let info = infoByAddress.get(key);
+  if (info === undefined) {
+    const ancestors: string[] = [];
+    for (let cls = objcClass; !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) ancestors.push(nameOfClass(cls));
+    const [className] = ancestors;
+    info = { handle: objcClass, className, publicName: ancestors.find((name) => !isPrivateClassName(name)) ?? className, ancestors };
+    infoByAddress.set(key, info);
+    infoByName.set(className, info);
+  }
+  return info;
+}
+
+// Undefined for a class, which has a class of its own (the metaclass).
+export function classInfo(handle: NativePointer): ClassInfo | undefined {
+  const ownClass: NativePointer = ObjC.api.object_getClass(handle);
+  if (!infoByAddress.has(ownClass.toString()) && new ObjC.Object(handle).$kind !== "instance") return undefined;
+  const info = infoOfClass(ownClass);
+  return info.className === "__NSCFType" && isCertificate(handle) ? certificateInfo(info) : info;
+}
+
+// All types of Core Foundation without a class of their own have the same one, so a certificate gets the name of its type.
+function certificateInfo(info: ClassInfo): ClassInfo {
+  let known = infoByName.get(CERTIFICATE);
+  if (!known) {
+    known = { ...info, className: CERTIFICATE, publicName: CERTIFICATE, ancestors: [CERTIFICATE, ...info.ancestors] };
+    infoByName.set(CERTIFICATE, known);
+  }
+  return known;
+}
+
+// Of a class that infoOfClass() has seen.
+export const classInfoByName = (className: string): ClassInfo | undefined => infoByName.get(className);
+
+export const nameOfClass = (cls: NativePointer): string => ObjC.api.class_getName(cls).readUtf8String()!;
+
+// A tagged pointer holds the value itself, e.g. of a short NSString or a small NSNumber: it is no address of an object.
+export function isTaggedPointer(pointer: NativePointer): boolean {
+  return !pointer.shr(63).isNull();
+}
+
+// The type of an object at runtime, e.g. `@"__NSCFString"`, as in a type encoding of Objective-C, so that it isn't mistaken
+// for a type of C. A class can be passed as an object too.
+export const OBJECT_OF_CLASS = /^@"(.+)"$/;
+
+// Of the type that typeOfObject() gives.
+export function infoOf(type: string): ClassInfo | undefined {
+  const [, className] = OBJECT_OF_CLASS.exec(type) ?? [];
+  return className === undefined ? undefined : classInfoByName(className);
+}
+
+const isKnown = (className: string): boolean => Object.hasOwn(OBJC_REGISTRY.types, className);
+
+// The name that an event has for a class, e.g. NSString for a private subclass of it.
+export const shownName = ({ ancestors, publicName }: ClassInfo): string =>
+  ancestors.find((name) => !name.startsWith("_") && isKnown(name)) ?? publicName;
+
+export function identity(object: NativePointer): ObjectId {
+  if (isTaggedPointer(object)) throw new Error("its value is in the pointer itself, so it has no address");
+  if (!hasClass(object)) throw new Error("it is no object");
+  const info = classInfo(object);
+  return new ObjectId(info ? shownName(info) : nameOfClass(object), addressHashCode(object));
+}

@@ -1,8 +1,8 @@
 import type { Param, RetType } from "../../decoders/decodable";
 import type { SetValue } from "../../frookySettings";
 import { integerBits, isSetBytes, setBytes, setInteger, setNotSupported, setNumber } from "../../hook/setValue";
-import type { FridaFundamentalType } from "../decoders/nativeFridaType";
-import { FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "../decoders/nativeFridaType";
+import type { FridaFundamentalType } from "../decoders/helpers/nativeFridaType";
+import { FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "../decoders/helpers/nativeFridaType";
 import type { NativeObjects } from "../decoders/nativeRegistry";
 import { cTypeOf } from "../nativeTypes";
 

@@ -3,7 +3,7 @@ import { typesOfFunctions } from "../../../shared/native/knownFunctions";
 import { KNOWN_FUNCTIONS } from "./androidKnownFunctions.generated";
 import { KNOWN_STRUCTS } from "./androidKnownStructs.generated";
 import { LINUX_CONSTANTS } from "./androidSystemConstants.generated";
-import { jniReferences } from "./jniReferences";
+import { jniReferences } from "./helpers/jniReferences";
 
 // What frooky knows about C on Android. The generated tables come from the headers of the NDK: add a struct, a function or a
 // constant to scripts/native_functions/.

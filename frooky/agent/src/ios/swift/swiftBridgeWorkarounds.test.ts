@@ -10,7 +10,7 @@ import {
   unwrapSwiftCharacter,
 } from "./swiftBridgeWorkarounds";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
-import { AnyValue } from "./decoders/swiftMemoryReaders";
+import { AnyValue } from "./decoders/helpers/swiftMemoryReaders";
 import { seedFrozenSdkTypes } from "./swiftRuntimeTypes";
 import Swift from "frida-swift-bridge";
 import { cModuleUnavailableReason } from "../../shared/gum/cModule";

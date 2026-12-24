@@ -21,9 +21,9 @@ import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platfor
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
 import { addressHashCode, fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
-import { infoOfClass } from "../../objc/decoders/objcClassInfo";
+import { infoOfClass } from "../../objc/decoders/helpers/objcClassInfo";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
-import type { SwiftHookValue } from "../decoders/swiftValues";
+import type { SwiftHookValue } from "../decoders/helpers/swiftValues";
 import { isSwiftBridgeObject, UNOBSERVABLE_RESULT, unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
 import type { SwiftGenericShape } from "../swiftGenerics";
 import {

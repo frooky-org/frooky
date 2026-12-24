@@ -8,10 +8,10 @@ import { cached } from "../../../shared/utils";
 import { swiftFieldsOf } from "../../swift/decoders/swiftDecoderResolver";
 import type { StructLayout } from "../objcBridgeWorkarounds";
 import { OBJC_HOOK_REGISTRY, ObjcTypes, objcValueKind } from "../objcTypes";
-import { fieldsOfClass } from "./objcFields";
-import type { ObjcMethod } from "./objcMethods";
-import { methodOfClass, propertiesOfClass } from "./objcMethods";
-import { classOfType } from "./objcObjects";
+import { fieldsOfClass } from "./helpers/objcFields";
+import type { ObjcMethod } from "./helpers/objcMethods";
+import { methodOfClass, propertiesOfClass } from "./helpers/objcMethods";
+import { classOfType } from "./helpers/objcObjects";
 import { ObjcUnsupportedDecoder } from "./objcUnsupportedDecoder";
 
 export interface ObjcDecodable extends Decodable {

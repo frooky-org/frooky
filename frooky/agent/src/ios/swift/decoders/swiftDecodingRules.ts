@@ -4,13 +4,13 @@ import type { DecoderFactory, TypeEntry } from "../../../shared/decoders/decoder
 import { mapDecoder } from "../../../shared/decoders/elementsDecoder";
 import { addressHashCode } from "../../../shared/utils";
 import { hasOwnDescription } from "../../objc/decoders/objcDecodingRules";
-import { description } from "../../objc/decoders/objcValues";
-import { entryOfObject } from "../../objc/decoders/objcObjects";
+import { description } from "../../objc/decoders/helpers/objcValues";
+import { entryOfObject } from "../../objc/decoders/helpers/objcObjects";
 import { isSwiftBridgeObject, unwrapInterceptorValue, withBridgedObject } from "../swiftBridgeWorkarounds";
-import { typeBridgesToObjc } from "./swiftBridging";
-import { enumCaseAt, typeArgument } from "./swiftMemoryReaders";
-import { nameOfType } from "./swiftMetadata";
-import { numberEntry } from "./swiftNumbers";
+import { typeBridgesToObjc } from "./helpers/swiftBridging";
+import { enumCaseAt, typeArgument } from "./helpers/swiftMemoryReaders";
+import { nameOfType } from "./helpers/swiftMetadata";
+import { numberEntry } from "./helpers/swiftNumbers";
 import { settingsOf } from "./swiftRegistry";
 import {
   addressOfInstance,
@@ -21,7 +21,7 @@ import {
   REFERENCE,
   SOME_ELEMENTS,
   SOME_FIELDS,
-} from "./swiftValues";
+} from "./helpers/swiftValues";
 import {
   baseTypeOf,
   cachedByType,
@@ -31,7 +31,7 @@ import {
   payloadTypesOf,
   storedFieldsOf,
   tupleElementsOf,
-} from "./swiftValueTypes";
+} from "./helpers/swiftValueTypes";
 
 const ANY = "Any";
 

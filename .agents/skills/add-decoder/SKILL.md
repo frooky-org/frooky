@@ -51,7 +51,7 @@ Make the smallest change that gives the output you want. Most classes and struct
 
 A `DecoderFactory` gets a `DecoderContext` (type, options, settings, the entry of the type, the resolver) and returns the function that decodes a value, or `undefined` for a type that it doesn't fit. It runs once per type, the returned function on every call: look up classes, methods and constants in the factory or at module level.
 
-It has a file of its own (`java<Name>Decoder.ts`, `native<Name>Decoder.ts`). An entry of `javaRegistry.ts` names it with its function, `decoder: { cursor }`. One for values of C that a hook file can name is in `NATIVE_DECODERS`.
+It has a file of its own in `decoders/` (`java<Name>Decoder.ts`, `native<Name>Decoder.ts`), and code that only reads or parses for it goes into `decoders/helpers/`. An entry of `javaRegistry.ts` names it with its function, `decoder: { cursor }`. One for values of C that a hook file can name is in `NATIVE_DECODERS`.
 
 - **Use the functions of the entry, not the type:** `entry.bytes`, `entry.text`, `entry.number`. Then the decoder also works for the values of the other language, and frooky applies it to the elements of a list on its own.
 - **Decode values inside the value with the resolver:** `elementDecoder()`, `listDecoder()`, `mapDecoder()` (`elementsDecoder.ts`) or `resolver.decoderOf()`. They respect `types`, `maxItems` and `maxDepth`.

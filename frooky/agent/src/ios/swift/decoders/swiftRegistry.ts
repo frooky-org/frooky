@@ -1,5 +1,15 @@
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
-import { bytesOfArray, character, dataBytes, elementsOfArray, elementsOfSet, entriesOfDictionary, isoTime, REFERENCE, string } from "./swiftValues";
+import {
+  bytesOfArray,
+  character,
+  dataBytes,
+  elementsOfArray,
+  elementsOfSet,
+  entriesOfDictionary,
+  isoTime,
+  REFERENCE,
+  string,
+} from "./helpers/swiftValues";
 
 const BYTES: TypeEntry<unknown> = { decoder: "bytes", bytes: bytesOfArray, list: elementsOfArray };
 

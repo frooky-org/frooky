@@ -267,7 +267,7 @@ The class of something that is no object can't be asked for: the runtime ends th
 
 **Sources:**
 
-- [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`hasClass()`, `isObject()`)
+- [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcClassInfo.ts) (`hasClass()`, `isObject()`)
 - [`objcDecoderResolver.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecoderResolver.ts)
 - [`objcTypes.ts`](../../frooky/agent/src/ios/objc/objcTypes.ts) (`ObjcTypes`, `objcValueKind()`, `argSlotType()`)
 - [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (type encodings to type names and struct layouts)
@@ -320,9 +320,9 @@ See [Decoders for Objective-C Hooks](../decoders-objc.md).
 
 **Sources:**
 
-- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/objcFields.ts), [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts) (`swiftFieldsOf()`), [`objcMethods.ts`](../../frooky/agent/src/ios/objc/decoders/objcMethods.ts)
-- [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/objcRegistry.ts) (one entry per class above, which also applies to its subclasses), [`objcValues.ts`](../../frooky/agent/src/ios/objc/decoders/objcValues.ts) (their functions), [`objcDecodingRules.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecodingRules.ts) (the last two rows)
-- [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/objcClassInfo.ts) (`classInfo()`)
+- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcFields.ts), [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts) (`swiftFieldsOf()`), [`objcMethods.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcMethods.ts)
+- [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/objcRegistry.ts) (one entry per class above, which also applies to its subclasses), [`objcValues.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcValues.ts) (their functions), [`objcDecodingRules.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecodingRules.ts) (the last two rows)
+- [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcClassInfo.ts) (`classInfo()`)
 
 ## Capture
 

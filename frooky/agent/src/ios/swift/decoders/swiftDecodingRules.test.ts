@@ -17,13 +17,13 @@ import {
 import { MAX_DEPTH_MARKER } from "../../../shared/decoders/expansionLimit";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
-import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/importedCTypes";
+import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/helpers/importedCTypes";
 import { instanceFromJSNoJit, resolveSwiftType } from "../swiftBridgeWorkarounds";
 import { findTypeMethods } from "../swiftMethodSymbols";
 import { SwiftDecoderResolver } from "./swiftDecoderResolver";
-import { plainReaderOf } from "./swiftMemoryReaders";
-import { nameOfType } from "./swiftMetadata";
-import { baseTypeOf } from "./swiftValueTypes";
+import { plainReaderOf } from "./helpers/swiftMemoryReaders";
+import { nameOfType } from "./helpers/swiftMetadata";
+import { baseTypeOf } from "./helpers/swiftValueTypes";
 
 function swiftMetadata(typeName: string): Metadata {
   const type = Swift.type(typeName);

@@ -4,8 +4,8 @@ import { countArg } from "../../decoders/decoderArgs";
 import type { TypeEntry, ValueSettings } from "../../decoders/decoderTypes";
 import type { TypeShape } from "../nativeTypes";
 import type { NativeDecoderResolver } from "./nativeDecoderResolver";
-import type { FridaFundamentalType } from "./nativeFridaType";
-import { bitsInRegister, numberInRegister, readBytes, readUpToZero, utf16Text } from "./nativeMemory";
+import type { FridaFundamentalType } from "./helpers/nativeFridaType";
+import { bitsInRegister, numberInRegister, readBytes, readUpToZero, utf16Text } from "./helpers/nativeMemory";
 
 type NativeRead<TName extends "text" | "list" | "bytes"> = NonNullable<TypeEntry<NativePointer>[TName]>;
 

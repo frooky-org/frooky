@@ -5,13 +5,13 @@ import type { DecoderContext, Member, TypeEntry } from "../../../shared/decoders
 import { toJavaTypeName, withoutPackage } from "../../../shared/inputParsing/inputJavaNames";
 import { borrowAs } from "../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../jni";
-import { runsAppCode, typeNames } from "./javaAppCode";
-import { javaBits } from "./javaBits";
-import { classConstants } from "./javaConstants";
+import { runsAppCode, typeNames } from "./helpers/javaAppCode";
+import { javaBits } from "./helpers/javaBits";
+import { classConstants } from "./helpers/javaConstants";
 import { hasFixedType, isArray, isObject, ruleFor } from "./javaDecodingRules";
-import { javaFields, javaMethods } from "./javaMembers";
+import { javaFields, javaMethods } from "./helpers/javaMembers";
 import { JAVA_REGISTRY } from "./javaRegistry";
-import { BOXED, handleOf, useClassOf, useJavaClass } from "./javaValues";
+import { BOXED, handleOf, useClassOf, useJavaClass } from "./helpers/javaValues";
 
 function membersOf(type: string, list: (type: string) => Member<any>[]): Member<any>[] {
   if (!isObject(type)) return [];

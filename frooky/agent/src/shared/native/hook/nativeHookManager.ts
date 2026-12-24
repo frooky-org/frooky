@@ -39,7 +39,7 @@ import { addressHashCode, errorMessage, fromSource, plural } from "../../utils";
 import type { NamePattern } from "../../namePattern";
 import { compileNamePattern } from "../../namePattern";
 import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
-import { errnoReader } from "../decoders/nativeErrno";
+import { errnoReader } from "../decoders/helpers/nativeErrno";
 import type { NativeRegistry } from "../decoders/nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "../decoders/nativeRegistry";
 import { withTypes } from "../hookFileTypes";

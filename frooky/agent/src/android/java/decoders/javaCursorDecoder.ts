@@ -2,7 +2,7 @@ import type { DecoderFactory } from "../../../shared/decoders/decoderTypes";
 import { elementDecoder } from "../../../shared/decoders/elementsDecoder";
 import { addEntry } from "../../../shared/utils";
 import { arrayLength, JAVA_STRING, JavaField, JavaMethod, readJavaString, visitArray } from "../jni";
-import { handleOf } from "./javaValues";
+import { handleOf } from "./helpers/javaValues";
 
 const CURSOR = "android.database.sqlite.SQLiteCursor";
 const columnsOf = new JavaField(CURSOR, "mColumns");

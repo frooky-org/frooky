@@ -1,8 +1,8 @@
 import ObjC from "frida-objc-bridge";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { addressHashCode } from "../../../shared/utils";
-import { identity, infoOf, nameOfClass, shownName } from "./objcClassInfo";
-import { description } from "./objcValues";
+import { identity, infoOf, nameOfClass, shownName } from "./helpers/objcClassInfo";
+import { description } from "./helpers/objcValues";
 
 const SWIFT_ROOT_CLASS = "_TtCs12_SwiftObject";
 // The descriptors of `CustomStringConvertible` and `CustomDebugStringConvertible`.

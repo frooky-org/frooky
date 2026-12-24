@@ -9,21 +9,21 @@ import { Placeholder } from "../../../shared/decoders/decoderTypes";
 import { ValueDecoder } from "../../../shared/decoders/valueDecoder";
 import { logger } from "../../../shared/logger";
 import { errorMessage } from "../../../shared/utils";
-import { isObject } from "../../objc/decoders/objcClassInfo";
-import { importedCKindOf } from "../../native/decoders/importedCTypes";
+import { isObject } from "../../objc/decoders/helpers/objcClassInfo";
+import { importedCKindOf } from "../../native/decoders/helpers/importedCTypes";
 // Objective-C objects can have fields of Swift, see objcDecoderResolver.ts.
 // oxlint-disable-next-line import/no-cycle
 import { ObjcDecoderResolver } from "../../objc/decoders/objcDecoderResolver";
-import { objcObjects, typeOfClass, typeOfObject } from "../../objc/decoders/objcObjects";
+import { objcObjects, typeOfClass, typeOfObject } from "../../objc/decoders/helpers/objcObjects";
 import { matchesSwiftType } from "../swiftTypeNames";
 import { isSwiftBridgeObject, withBridgedObject } from "../swiftBridgeWorkarounds";
-import { retainAutorelease, typeBridgesToObjc } from "./swiftBridging";
+import { retainAutorelease, typeBridgesToObjc } from "./helpers/swiftBridging";
 import { hasFields, ruleFor, valueOfType } from "./swiftDecodingRules";
-import { AnyValue } from "./swiftMemoryReaders";
+import { AnyValue } from "./helpers/swiftMemoryReaders";
 import { settingsOf } from "./swiftRegistry";
-import type { SwiftHookValue } from "./swiftValues";
-import { addressOfInstance, isGuessedType, NO_OBJECT, openedValue, REFERENCE, typeOfInstance, typeOfValue } from "./swiftValues";
-import type { StoredField } from "./swiftValueTypes";
+import type { SwiftHookValue } from "./helpers/swiftValues";
+import { addressOfInstance, isGuessedType, NO_OBJECT, openedValue, REFERENCE, typeOfInstance, typeOfValue } from "./helpers/swiftValues";
+import type { StoredField } from "./helpers/swiftValueTypes";
 import {
   baseTypeOf,
   classNamesOf,
@@ -33,7 +33,7 @@ import {
   qualifySwiftType,
   storedFieldsOf,
   storedFieldsOfClass,
-} from "./swiftValueTypes";
+} from "./helpers/swiftValueTypes";
 
 // Of a constant that has a type of its own in Swift, e.g. `__C.NSURLResourceKey` for an NSString, or an object of Core Foundation.
 const isObjcConstant = (type: string): boolean => importedCKindOf(type) === "object";

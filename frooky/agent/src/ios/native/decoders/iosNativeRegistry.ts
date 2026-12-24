@@ -2,8 +2,8 @@ import type { InputStructField } from "../../../shared/inputParsing/inputStructT
 import type { NativeRegistry } from "../../../shared/native/decoders/nativeRegistry";
 import { typesOfFunctions } from "../../../shared/native/knownFunctions";
 import type { KnownStruct } from "../../../shared/native/nativeStructs";
-import { coreFoundation } from "./coreFoundation";
-import { importedCKindOf } from "./importedCTypes";
+import { coreFoundation } from "./helpers/coreFoundation";
+import { importedCKindOf } from "./helpers/importedCTypes";
 import { KNOWN_FUNCTIONS } from "./iosKnownFunctions.generated";
 import { KNOWN_STRUCTS } from "./iosKnownStructs.generated";
 import { DARWIN_CONSTANTS } from "./iosSystemConstants.generated";

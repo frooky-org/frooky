@@ -273,8 +273,8 @@ These methods run without frooky's hooks (see [Capture an Event](./README.md#cap
 
 **Sources:**
 
-- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/java/decoders/javaDecoderResolver.ts), [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/javaMembers.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/javaAppCode.ts)
-- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/javaRegistry.ts), [`javaDecodingRules.ts`](../../frooky/agent/src/android/java/decoders/javaDecodingRules.ts), [`javaValues.ts`](../../frooky/agent/src/android/java/decoders/javaValues.ts) (the functions of the entries)
+- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/java/decoders/javaDecoderResolver.ts), [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaMembers.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaAppCode.ts)
+- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/javaRegistry.ts), [`javaDecodingRules.ts`](../../frooky/agent/src/android/java/decoders/javaDecodingRules.ts), [`javaValues.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaValues.ts) (the functions of the entries)
 - [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`prepareHook()`)
 
 ## Capture

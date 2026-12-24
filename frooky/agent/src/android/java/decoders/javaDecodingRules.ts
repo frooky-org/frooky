@@ -6,8 +6,8 @@ import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { isPrimitiveTypeName, PRIMITIVE_NAMES } from "../../../shared/inputParsing/inputJavaNames";
 import { decodePrimitiveArray, wrapPrimitiveArray } from "../javaBridgeWorkarounds";
 import { arrayLength, JAVA_STRING, RuntimeClassName, visitArray } from "../jni";
-import { hasOwnText } from "./javaAppCode";
-import { BOXED, handleOf, javaIdentityHashCode, numberEntry, objectHandle, toText } from "./javaValues";
+import { hasOwnText } from "./helpers/javaAppCode";
+import { BOXED, handleOf, javaIdentityHashCode, numberEntry, objectHandle, toText } from "./helpers/javaValues";
 
 export const isArray = (type: string) => type.startsWith("[");
 export const isPrimitive = (type: string) => isPrimitiveTypeName(type) || type === "void";
