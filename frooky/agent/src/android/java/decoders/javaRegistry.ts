@@ -1,5 +1,4 @@
 import type { DecoderFactory, TypeEntry } from "../../../shared/decoders/decoderTypes";
-import type { JavaClassFromBytes } from "../../../shared/frookySettings";
 import { bundleEntries } from "./javaBundle";
 import { byteBuffer } from "./javaByteBufferDecoder";
 import { certificate } from "./javaCertificateDecoder";
@@ -21,7 +20,7 @@ const WITHOUT_ELEMENTS: TypeEntry<any> = { decoder: "fields", list: undefined };
 // the functions that get the data for the decoder. It also applies to the classes that extend or implement it, and the closest
 // one wins. A getter must only return what the object holds, without I/O, a call of another process or a change of the object:
 // read its source, or name the field instead.
-export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>>; fromBytes: Readonly<Record<JavaClassFromBytes, DecoderFactory>> } = {
+export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>> } = {
   types: {
     "java.lang.String": stringEntry,
     ...Object.fromEntries(Object.entries(BOXED).map(([name, { primitive, unbox }]) => [name, numberEntry(primitive, unbox)])),
@@ -98,7 +97,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>>; f
       },
     },
     "android.content.pm.Signature": {
-      decoder: { call: [["toByteArray", "certificate", { decoder: { as: "java.security.cert.X509Certificate" } }]] },
+      decoder: { call: [["toByteArray", "certificate", { decoder: { certificate } }]] },
     },
 
     // Fields, as getExtras() marks the Bundle of the app as copied.
@@ -326,6 +325,4 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>>; f
     // Better than their elements or their fields.
     ...all(["android.content.pm.PackageItemInfo", "android.view.View", "java.lang.Class", "java.nio.file.Path"], { decoder: "string" }),
   },
-  // The classes that `as` shows bytes as.
-  fromBytes: { "java.security.cert.X509Certificate": certificate },
 };

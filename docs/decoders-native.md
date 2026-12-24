@@ -39,7 +39,7 @@ A native value has no type at runtime, so frooky uses the type from the hook fil
 - A plain `char` is a number from 0 to 255 on Android devices (arm64), and from -128 to 127 on iOS and in x86_64 emulators, as in C. `signed char` and `unsigned char` are the same everywhere.
 - These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `mode_t`, `off_t`, `time_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
 - **On Android,** the names of `jni.h` are known too, e.g. `jint`, `jboolean` and `jstring`. frooky checks a reference before it reads the object, on Android 15 and newer: a value that is none, or a `jstring` that is no `String`, is shown as its address, with a warning.
-- **On iOS,** names of Apple's such as `NSInteger`, `CGFloat`, `OSStatus`, `CFIndex`, `UInt32` and `CC_LONG` are known, as are [Apple's enums](./decoders.md#ios-hooks-apples-enums). A value of Core Foundation, e.g. a `CFStringRef`, is shown like the object in Objective-C hooks.
+- **On iOS,** names of Apple's such as `NSInteger`, `CGFloat`, `OSStatus`, `CFIndex`, `UInt32` and `CC_LONG` are known, as are [Apple's enums](./decoders.md#ios-hooks-apples-enums). A value of Core Foundation, e.g. a `CFStringRef`, is shown like the object in Objective-C hooks, and a `SecCertificateRef` as a [certificate](./decoders-objc.md#certificates).
 - A struct passed by value can't be decoded, only a [pointer to it](#structs). Leave out it and the parameters after it. On x86_64, a function that returns a struct of more than 16 bytes has a hidden first parameter: declare it as a `void *`.
 
 ## Own Type Names
@@ -188,7 +188,7 @@ Write the fields in the order of the declaration in C, each as `[type, name]`, l
 | A struct, or an array of structs              | An object of its fields, or an array of them                                  |
 | A pointer to a struct                         | An object of its fields. With `slice: { length: n }`, an array of `n` structs |
 
-- **Settings of a field:** `decoder`, `slice`, `byteFormat`, `maxLength`, `maxItems` and `maxDepth`, as for a parameter. A name in `slice` is another field of the same struct. Other limits are those of the parameter.
+- **Settings of a field:** `decoder`, `slice`, `byteFormat`, `maxLength`, `maxItems`, `maxDepth` and `maxBytesRead`, as for a parameter. A name in `slice` is another field of the same struct. Other limits are those of the parameter.
 - **Parameters:** a `struct report *` with [`direction: out`](./decoders.md#direction-declare-the-time-of-decoding) is decoded after the call, a `struct report **` is followed twice, and with `slice: { length: n }` the parameter is an array of `n` structs.
 - **Nested structs** count for [`maxDepth`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values), so a list linked by a `next` pointer ends there.
 - **Only some fields:** C needs all fields to know where each one is. `decoder` next to `fields` says which ones to show, e.g. `decoder: { fields: [version, label] }`, see [`fields`](./decoders.md#fields-choose-the-fields-to-show). `maxLength` and the other limits can be there too.

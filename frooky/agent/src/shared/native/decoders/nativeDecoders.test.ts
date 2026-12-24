@@ -265,62 +265,6 @@ describe("struct sockaddr *", () => {
   });
 });
 
-describe("decoder: as", () => {
-  let warnSpy: Mock;
-  beforeEach(() => {
-    warnSpy = spyOn(logger, "warn");
-  });
-  afterEach(() => {
-    warnSpy.mockRestore();
-  });
-  const warnings = () => warnSpy.mock.calls.map(([message]) => String(message));
-
-  const types: InputTypes = { "struct point": { fields: [["int", "x"], ["int", "y"]] }, Meters: "int" }; // prettier-ignore
-
-  it("shows what a pointer points to as another type", () => {
-    const memory = intsAt(3, -4, 5);
-    expect(decode("void *", memory, { types, decoder: { as: "struct point" } }).value).toEqual({ x: 3, y: -4 });
-    expect(decode("const uint8_t *", memory.add(4), { types, decoder: { as: "Meters" } }).value).toBe(-4);
-    expect(decode("void *", memory, { decoder: { as: "int[3]" } }).value).toEqual([3, -4, 5]);
-    expect(decode("void *", NULL, { decoder: { as: "int" } }).value).toBeNull();
-  });
-
-  it("takes the part that a slice selects, which must have enough bytes", () => {
-    const show = (slice: { offset?: number; length?: number }) =>
-      decoderOf("void *", { types, slice, decoder: { as: "struct point" } }).decode(intsAt(1, 2, 3), slice).value;
-    expect(show({ offset: 4 })).toEqual({ x: 2, y: 3 });
-    expect(show({ length: 8 })).toEqual({ x: 1, y: 2 });
-    expect(show({ length: 7 })).toBe("0x01000000020000");
-    expect(warnings()[0]).toContain("it has 7 bytes, and a 'struct point' 8");
-  });
-
-  it("shows a copy of the bytes that an object holds", () => {
-    const bytes = new Uint8Array([7, 0, 0, 0, 9, 0, 0, 0]);
-    const objects: NativeRegistry["objects"] = {
-      isType: (type) => type === "Data",
-      ruleFor: () => ({ decoder: "bytes", bytes: (_, limit) => [bytes.slice(0, limit), bytes.length > limit] }),
-    };
-    const registry = { ...EMPTY_NATIVE_REGISTRY, objects };
-    expect(decode("Data", ptr(1), { types, registry, decoder: { as: "struct point" } }).value).toEqual({ x: 7, y: 9 });
-    expect(decode("Data", ptr(1), { registry, decoder: { as: "int[3]" } }).value).toBe("0x0700000009000000");
-    expect(warnings()[0]).toContain("it has 8 bytes, and a 'int[3]' 12");
-  });
-
-  it("doesn't fit a number, an unknown type, an object, or a type that is shown as another one again", () => {
-    expect(decode("int", ptr(5), { decoder: { as: "int" } }).value).toBe(5);
-    const memory = intsAt(1);
-    for (const as of ["Unknown", "struct loop"]) {
-      const loop: InputTypes = { "struct loop": { fields: [["int", "x"]], decoder: { as: "struct loop" } } };
-      expect(decode("void *", memory, { types: loop, decoder: { as } }).value).toBe(memory.toString());
-    }
-    expect(warnings()).toEqual([
-      "Decoder 'as' doesn't fit int",
-      "Decoder 'as' doesn't fit void *: Error: frooky can't read a 'Unknown' from memory",
-      "Decoder 'as' doesn't fit void *: Error: 'types' shows a 'struct loop' as another type again",
-    ]);
-  });
-});
-
 describe("decoder: fd", () => {
   it("takes an integer of any size", () => {
     for (const type of ["int", "uintptr_t"]) {

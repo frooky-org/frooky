@@ -137,7 +137,10 @@ export interface InputNativeReturnSettings extends InputReturnSettings<InputNati
  */
 export type InputReturn = InputValue<NativeValueType, InputNativeReturnSettings>;
 
-export function normalizeInputReturn(input: InputReturn, decoderSettings: BaseDecoderSettings = DEFAULT_BASE_DECODER_SETTINGS): RetType {
+export function normalizeInputReturn(
+  input: InputValue<NativeValueType, InputReturnSettings<DecoderChoice> & { errno?: boolean }>,
+  decoderSettings: BaseDecoderSettings = DEFAULT_BASE_DECODER_SETTINGS,
+): RetType {
   const { type, name, settings } = inputValueParts(input);
   const { errno, ...returnSettings } = settings;
   return {

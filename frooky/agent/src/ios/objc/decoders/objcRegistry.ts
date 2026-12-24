@@ -1,4 +1,5 @@
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
+import { certificate, certificateBytes } from "../../native/decoders/certificateDecoder";
 import {
   absoluteString,
   bitsOfNumber,
@@ -34,5 +35,6 @@ export const OBJC_REGISTRY: { types: Readonly<Record<string, TypeEntry<NativePoi
     NSOrderedSet: { decoder: "elements", list: elementsByIndex },
     NSSet: { decoder: "elements", list: elementsOfSet },
     NSDictionary: { decoder: "elements", map: entries },
+    SecCertificateRef: { decoder: { certificate }, bytes: certificateBytes },
   },
 };

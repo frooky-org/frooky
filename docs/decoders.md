@@ -19,6 +19,7 @@ This page covers the settings and decoders that all hooks share. [How frooky Pic
   - [`decoder`: Override the Default Decoder](#decoder-override-the-default-decoder)
   - [`types`: Decode All Values of a Type](#types-decode-all-values-of-a-type)
   - [`maxItems`, `maxLength` and `maxDepth`: Limit Large and Nested Values](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)
+  - [`maxBytesRead`: Limit What `sha256` Reads](#maxbytesread-limit-what-sha256-reads)
   - [`byteFormat`: Choose How Byte Buffers Are Decoded](#byteformat-choose-how-byte-buffers-are-decoded)
 - [Built-in Decoders](#built-in-decoders)
 - [Shared Decoders](#shared-decoders)
@@ -28,7 +29,6 @@ This page covers the settings and decoders that all hooks share. [How frooky Pic
   - [`sha256`: Show a Checksum of Bytes](#sha256-show-a-checksum-of-bytes)
   - [`fields`: Choose the Fields to Show](#fields-choose-the-fields-to-show)
   - [`call`: Call Methods of an Object](#call-call-methods-of-an-object)
-  - [`as`: Show Bytes as Another Type](#as-show-bytes-as-another-type)
   - [`elements`: Show Each Element](#elements-show-each-element)
   - [`constant` and `bitmask`: Decode Named Constants](#constant-and-bitmask-decode-named-constants)
     - [A Map of Constants](#a-map-of-constants)
@@ -297,7 +297,7 @@ hookCollections:
 | An Objective-C class             | Its settings                                           | [Own Classes](./decoders-objc.md#own-classes)         |
 | A Swift type                     | Its settings                                           | [Own Types](./decoders-swift.md#own-types)            |
 
-- **Settings:** `decoder`, `maxLength`, `maxItems`, `maxDepth` and `byteFormat`, and in C also `slice` with numbers.
+- **Settings:** `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat`, and in C also `slice` with numbers.
 - **Precedence:** they win over the settings of the file, the collection and the hook, and over what frooky knows about the type. Those of a parameter or a return value win over them.
 - **The keys of a map** are names, so `types` doesn't change them, see [Values Inside a Value](./decoder-resolution.md#values-inside-a-value).
 
@@ -326,6 +326,21 @@ For example, `{ maxItems: 5, maxLength: 500 }` on a `List<String>` shows at most
 In addition, all containers of one value together expand at most 20,000 elements, each container counting as `maxItems` elements. A container beyond that is replaced by `"[max items per value reached]"`. This keeps a list that contains itself from hanging or crashing the app.
 
 Examples: [`maxItems` and `maxLength`](./examples/android/java/04_decoder_settings/01_max_items.yaml), [`maxDepth`](./examples/android/java/04_decoder_settings/02_max_depth.yaml)
+
+### `maxBytesRead`: Limit What `sha256` Reads
+
+A checksum needs all bytes of a value, also those after `maxLength`. `maxBytesRead` is the largest value that frooky reads for it, `1048576` bytes (1 MB) by default. Raise it for larger ones, e.g. a file that the app reads at once:
+
+```yaml
+javaClass: java.nio.file.Files
+hooks:
+  - method: readAllBytes
+    returns: { decoder: sha256, maxBytesRead: 16777216 } # 16 MB
+```
+
+- **The app waits** while frooky reads and hashes the value: about 2 ms per MB on an iPhone, and 4 to 7 ms on an Android emulator. The copy also takes memory of the app.
+- **A larger value** is shown as without the decoder, with a warning.
+- **It also limits certificates,** which are far smaller. Everything else that frooky shows only reads what [`maxLength`](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) allows.
 
 ### `byteFormat`: Choose How Byte Buffers Are Decoded
 
@@ -367,7 +382,6 @@ These decoders can be selected with `decoder`, on a parameter, a return value (s
 | [`elements`](#elements-show-each-element)                         |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                                      |
 | [`hashCode`](#hashcode-follow-an-object)                          |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it             |
 | [`call`](#call-call-methods-of-an-object)                         |  ✅  |     ❌     |     ✅     |     ⚠️ some     | What methods of an object return, e.g. `isExpired()`. **Runs code of the app** |
-| [`as`](#as-show-bytes-as-another-type)                            |  ✅  |     ✅     |     ✅     |       ❌        | What the bytes hold as another type, e.g. the certificate in a `byte[]`        |
 | [`utf16`](./decoders-native.md#utf-16-strings)                    |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                                   |
 | [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays) |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer                  |
 | [`fd`](./decoders-native.md#file-descriptors)                     |  ❌  |     ✅     | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to              |
@@ -447,7 +461,7 @@ Shows a checksum in place of the bytes: the SHA-256 of all bytes that `hex` woul
 
 - If the data comes in several calls, each event has the checksum of its part.
 - If the buffer is larger than its data, add a `slice`, or the bytes after the data count too.
-- A value of more than 1 MB is shown as without the decoder, with a warning: the checksum of a part would be a wrong one. Choose the part yourself with a `slice`.
+- A value of more than [`maxBytesRead`](#maxbytesread-limit-what-sha256-reads) is shown as without the decoder, with a warning, as the checksum of a part would be a wrong one.
 
 ```yaml
 javaClass: java.security.MessageDigest
@@ -479,13 +493,13 @@ hooks:
 { "type": "android.content.pm.PackageInfo", "value": { "packageName": "value_passing_java.frooky.target.app", "version": "1.0", "applicationInfo": { "targetSdkVersion": 37 } } }
 ```
 
-| Form                            | Shows                                                                                               |
-| ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `versionName`                   | The field `versionName`                                                                             |
-| `[versionName, version]`        | The field `versionName` under another name                                                          |
-| `[key, { decoder: hex }]`       | The field with settings of its own: `decoder`, `maxLength`, `maxItems`, `maxDepth` and `byteFormat` |
-| `[mKey, key, { decoder: hex }]` | Both                                                                                                |
-| `"m*"`                          | All fields whose name matches. `*` matches any characters                                           |
+| Form                            | Shows                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `versionName`                   | The field `versionName`                                                                                             |
+| `[versionName, version]`        | The field `versionName` under another name                                                                          |
+| `[key, { decoder: hex }]`       | The field with settings of its own: `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat` |
+| `[mKey, key, { decoder: hex }]` | Both                                                                                                                |
+| `"m*"`                          | All fields whose name matches. `*` matches any characters                                                           |
 
 - **One field** needs no list: `{ fields: token }`. It is shown as `{ "token": ... }` too.
 - **`decoder: fields`** shows all of them, also those that are `null`. Without it, an object that is shown by its fields leaves these out.
@@ -548,35 +562,6 @@ hooks:
 - **A field and a method with the same name** need another name for one of them: `{ fields: [[isAdmin, field]], call: isAdmin }`.
 
 Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [Objective-C](./examples/ios/objc/03_decoders/06_call.yaml), [Swift](./examples/ios/swift/03_decoders/07_call.yaml)
-
-### `as`: Show Bytes as Another Type
-
-Shows what the bytes of a value hold, if only you know their type, e.g. the certificate in a `byte[]`:
-
-```yaml
-javaClass: android.app.admin.DevicePolicyManager
-hooks:
-  - method: installCaCert
-    params:
-      - [android.content.ComponentName, admin]
-      - ["byte[]", certBuffer, { decoder: { as: java.security.cert.X509Certificate } }]
-```
-
-`certBuffer` is then shown by its subject, issuer and the other fields of an [`X509Certificate`](./decoders-java.md#known-classes).
-
-| Hook        | Value                                                                   | Type                                                                                                               |
-| ----------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Java        | A `byte[]` or a `ByteBuffer`, and a `String` with a PEM certificate     | `java.security.cert.X509Certificate`, from DER or PEM                                                              |
-| Native      | A pointer to memory, e.g. a `void *`, and a `jbyteArray` or `CFDataRef` | A C type without `*`: a basic type, an array such as `int[4]`, or a struct that frooky knows or that is in `types` |
-| Objective-C | An `NSData`, and a pointer to memory                                    | As in native hooks                                                                                                 |
-
-- **The type is shown as always:** an entry in [`types`](#types-decode-all-values-of-a-type) for it also counts here.
-- **Bytes that don't hold the type:** if they can't be read as it, e.g. as they are no certificate or fewer than a struct has, they are shown as without the decoder, with one warning. The app doesn't notice.
-- **`maxLength` cuts what is shown, not what is read:** a certificate can only be read as a whole. One of more than 1 MB is shown as without the decoder.
-- **A wrong C type shows wrong values** if there are enough bytes for it, as every value is possible in C.
-- **In a native hook,** you can also declare the parameter with the type, e.g. `[struct timeval *, timeout]`.
-
-See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
 
 ### `elements`: Show Each Element
 

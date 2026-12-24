@@ -1,7 +1,10 @@
 import { IMPORTED_C_TYPES } from "./importedCTypes.generated";
 
-// The C type of a C enum, option set or typed constant of the iOS SDK, which Swift names `__C.<Name>`.
+// The C type of a C enum, option set or typed constant of the iOS SDK, or an object of Core Foundation, which Swift names
+// `__C.<Name>`.
 export type ImportedCKind = "int8" | "uint8" | "int16" | "uint16" | "int32" | "uint32" | "int64" | "uint64" | "float" | "double" | "object";
+
+const CORE_FOUNDATION_TYPE = /^__C\.(CF|Sec)\w+Ref$/;
 
 let importedCTypesByName: Map<string, ImportedCKind> | undefined;
 
@@ -15,7 +18,7 @@ export function importedCKindOf(typeName: string): ImportedCKind | undefined {
       }
     }
   }
-  return importedCTypesByName.get(typeName.slice(4));
+  return importedCTypesByName.get(typeName.slice(4)) ?? (CORE_FOUNDATION_TYPE.test(typeName) ? "object" : undefined);
 }
 
 export function decodeImportedCMemory(kind: ImportedCKind, address: NativePointer): unknown {

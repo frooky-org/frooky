@@ -268,10 +268,6 @@ export abstract class BaseDecoderResolver<T> {
   systemConstants(name: string): ConstantSet {
     throw new Error(`only values of C can have the constants '${name}'`);
   }
-  // For the decoder `as`: what the bytes of a value hold, or what a pointer points to, as this type.
-  decoderAs(_type: string, _context: DecoderContext<T>): Decode<T> | undefined {
-    return undefined;
-  }
   isSliceable(_type: string): boolean {
     return false;
   }

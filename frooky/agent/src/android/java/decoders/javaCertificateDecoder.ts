@@ -13,9 +13,9 @@ export const certificate: DecoderFactory = ({ entry: { bytes }, resolver, settin
   if (!bytes) return undefined;
   const { slice: _, ...limits } = settings;
   const decode = resolver.decoderOf(CERTIFICATE, {}, limits);
-  return (value, slice) =>
+  return (value) =>
     inLocalFrame(() => {
-      const encoded = javaReference(allBytes(bytes, value, slice));
+      const encoded = javaReference(allBytes(bytes, value, settings.maxBytesRead));
       const factory = useJavaClass("java.security.cert.CertificateFactory").getInstance("X.509");
       const stream = useJavaClass("java.io.ByteArrayInputStream").$new(wrapPrimitiveArray(encoded, "[B"));
       try {

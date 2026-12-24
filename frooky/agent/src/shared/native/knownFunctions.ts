@@ -1,12 +1,15 @@
 import type { BaseDecoderSettings, TableDecoderName } from "../frookySettings";
 import type { NativeHookDeclaration } from "../hook/hookDeclaration";
-import type { InputParam, NativeValueType } from "../inputParsing/inputDecodableTypes";
+import type { InputParam, InputValue, NativeValueType } from "../inputParsing/inputDecodableTypes";
 import { normalizeInputParams, normalizeInputReturn } from "../inputParsing/inputDecodableTypes";
-import type { InputNativeHookBase } from "../inputParsing/inputNativeHookCollection";
-import type { InputNativeDecoder } from "../inputParsing/inputSettings";
+import type { InputNativeDecoder, InputReturnSettings } from "../inputParsing/inputSettings";
 import { compileNamePattern } from "../namePattern";
 
-type KnownFunction = { params: InputParam<NativeValueType, InputNativeDecoder | TableDecoderName>[] } & Pick<InputNativeHookBase, "returns">;
+type TableDecoder = InputNativeDecoder | TableDecoderName;
+type KnownFunction = {
+  params: InputParam<NativeValueType, TableDecoder>[];
+  returns?: InputValue<NativeValueType, InputReturnSettings<TableDecoder> & { errno?: boolean }>;
+};
 
 export type KnownLibrary = {
   // Without it, the functions are known in every module, e.g. the OpenSSL an app ships under its own name.

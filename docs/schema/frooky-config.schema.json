@@ -154,6 +154,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "maxStackFrames": {
           "type": "integer",
           "description": "Maximum number of stack frames captured per event, a whole number. Default: `5`.",
@@ -372,6 +377,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -394,9 +404,6 @@
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_CFlags"
-        },
-        {
-          "$ref": "#/definitions/InputAsDecoder_CTypeFromBytes"
         },
         {
           "$ref": "#/definitions/InputStructFieldsDecoder"
@@ -530,25 +537,6 @@
       ],
       "description": "The flags of system calls whose names and values frooky knows, for `bitmask`. See docs/decoders-native.md."
     },
-    "InputAsDecoder_CTypeFromBytes": {
-      "type": "object",
-      "properties": {
-        "as": {
-          "$ref": "#/definitions/CTypeFromBytes",
-          "description": "Shows what the bytes hold as this type, e.g. `java.security.cert.X509Certificate` for a `byte[]`, or `struct timeval` for a `void *` or an `NSData`."
-        }
-      },
-      "required": [
-        "as"
-      ],
-      "additionalProperties": false,
-      "description": "The decoder `as` with a type."
-    },
-    "CTypeFromBytes": {
-      "type": "string",
-      "description": "A C type that `as` can show bytes as, without `*`, e.g. `struct timeval`, `int` or `int[4]`.",
-      "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :<>,\\[\\]]*[A-Za-z0-9_>\\]])?$"
-    },
     "InputStructFieldsDecoder": {
       "type": "object",
       "properties": {
@@ -657,6 +645,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -721,6 +714,11 @@
         "maxLength": {
           "type": "integer",
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
           "minimum": 1
         },
         "decoder": {
@@ -811,6 +809,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -891,6 +894,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputJavaDecoder",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -908,9 +916,6 @@
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_JavaConstants"
-        },
-        {
-          "$ref": "#/definitions/InputAsDecoder_JavaClassFromBytes"
         },
         {
           "$ref": "#/definitions/InputJavaMembersDecoder"
@@ -993,25 +998,6 @@
       ],
       "additionalProperties": false,
       "description": "The decoder `bitmask` with its constants."
-    },
-    "InputAsDecoder_JavaClassFromBytes": {
-      "type": "object",
-      "properties": {
-        "as": {
-          "$ref": "#/definitions/JavaClassFromBytes",
-          "description": "Shows what the bytes hold as this type, e.g. `java.security.cert.X509Certificate` for a `byte[]`, or `struct timeval` for a `void *` or an `NSData`."
-        }
-      },
-      "required": [
-        "as"
-      ],
-      "additionalProperties": false,
-      "description": "The decoder `as` with a type."
-    },
-    "JavaClassFromBytes": {
-      "type": "string",
-      "const": "java.security.cert.X509Certificate",
-      "description": "The classes of Java that `as` can show bytes as."
     },
     "InputJavaMembersDecoder": {
       "type": "object",
@@ -1124,6 +1110,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputObjcDecoder",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -1141,9 +1132,6 @@
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_CFlags"
-        },
-        {
-          "$ref": "#/definitions/InputAsDecoder_CTypeFromBytes"
         },
         {
           "$ref": "#/definitions/InputObjcMembersDecoder"
@@ -1282,6 +1270,11 @@
         "maxLength": {
           "type": "integer",
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
           "minimum": 1
         },
         "decoder": {
@@ -1531,6 +1524,11 @@
           "type": "integer",
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
+        },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
         }
       },
       "description": "Settings of a Java hook or a collection of them. Every field is optional; missing fields are inherited."
@@ -1646,6 +1644,11 @@
         "maxLength": {
           "type": "integer",
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
           "minimum": 1
         },
         "decoder": {
@@ -1897,6 +1900,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputJavaDecoder",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -2088,6 +2096,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -2211,6 +2224,11 @@
         "maxLength": {
           "type": "integer",
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
           "minimum": 1
         },
         "decoder": {
@@ -2403,6 +2421,11 @@
           "type": "integer",
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
+        },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
         }
       },
       "description": "Settings of an Objective-C or Swift hook or a collection of them. Every field is optional; missing fields are inherited."
@@ -2520,6 +2543,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputObjcDecoder",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -2608,6 +2636,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputObjcDecoder_WithoutBareConstants_ObjcDecoderName",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -2634,9 +2667,6 @@
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_CFlags"
-        },
-        {
-          "$ref": "#/definitions/InputAsDecoder_CTypeFromBytes"
         },
         {
           "$ref": "#/definitions/InputObjcMembersDecoder"
@@ -2841,6 +2871,11 @@
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
+          "minimum": 1
+        },
         "decoder": {
           "$ref": "#/definitions/InputSwiftDecoder",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
@@ -2927,6 +2962,11 @@
         "maxLength": {
           "type": "integer",
           "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "minimum": 1
+        },
+        "maxBytesRead": {
+          "type": "integer",
+          "description": "Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).",
           "minimum": 1
         },
         "decoder": {

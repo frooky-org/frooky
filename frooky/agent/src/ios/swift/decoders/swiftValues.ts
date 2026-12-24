@@ -1,5 +1,6 @@
 import type { SwiftObject } from "frida-swift-bridge";
 import { dynamicTypeOf, MetadataKind, metadataOf } from "frida-swift-bridge/abi";
+import { importedCKindOf } from "../../native/decoders/importedCTypes";
 import { utf8EncodeLimited } from "../../../shared/bytes";
 import { truncateString } from "../../../shared/utils";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
@@ -48,7 +49,7 @@ const typeOfNumber = (value: number): string =>
 // The type of a value whose declaration doesn't say it: one in `Any` or in a protocol, or one of a generic parameter.
 export function typeOfValue(value: SwiftHookValue): string {
   if (value instanceof AnyValue) {
-    if (isObjcClassName(value.type)) return typeOfObject(value.value as NativePointer);
+    if (isObjcClassName(value.type) || importedCKindOf(value.type) === "object") return typeOfObject(value.value as NativePointer);
     // `Any` has the type that the value was declared with, which can be a superclass.
     return isClassType(value.type) ? typeOfInstance(value.value) : value.type;
   }

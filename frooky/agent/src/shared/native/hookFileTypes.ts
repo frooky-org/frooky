@@ -1,5 +1,4 @@
 import type { Decodable } from "../decoders/decodable";
-import { typesOfAs } from "../decoders/decoderChoice";
 import type { ValueSettings } from "../decoders/decoderTypes";
 import type { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { paramNameHint } from "../inputParsing/inputDecodableTypes";
@@ -44,25 +43,21 @@ function usableDefinitions(definitions: InputTypeDefinitions, registry: NativeRe
 
 // Only the entries that a value needs, so that a change of `types` installs no other hook again. An object needs all of them,
 // as only the running app knows its class and those of the objects in it.
-function typesUsedBy(names: string[], { definitions, settings }: HookFileTypes, registry: NativeRegistry) {
+function typesUsedBy(type: string, { definitions, settings }: HookFileTypes, registry: NativeRegistry) {
   const types: InputTypeDefinitions = {};
   const settingsByType: Record<string, ValueSettings> = {};
   const seen = new Set<string>();
-  const pending = names;
+  const pending = [type];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     const { name } = typeParts(next);
     if (seen.has(name)) continue;
     seen.add(name);
     if (registry.objects?.runtimeType?.(name)) Object.assign(settingsByType, settings);
-    if (Object.hasOwn(settings, name)) {
-      settingsByType[name] = settings[name];
-      pending.push(...typesOfAs(settings[name]));
-    }
+    if (Object.hasOwn(settings, name)) settingsByType[name] = settings[name];
     if (Object.hasOwn(definitions, name)) types[name] = definitions[name];
     const definition = types[name] ?? registry.types[name];
     if (typeof definition === "string") pending.push(definition);
-    else if (definition && "fields" in definition)
-      pending.push(...definition.fields.map((field) => structFieldParts(field).type), ...typesOfAs(definition.fields));
+    else if (definition && "fields" in definition) pending.push(...definition.fields.map((field) => structFieldParts(field).type));
   }
   return { ...(Object.keys(types).length > 0 && { types }), ...(Object.keys(settingsByType).length > 0 && { settingsByType }) };
 }
@@ -79,7 +74,7 @@ export function withTypes<T extends Values>(values: T, registry: NativeRegistry,
     return {
       ...value,
       ...(standsFor.length > 0 && { cType: standsFor.pop() }),
-      ...typesUsedBy([value.type, ...typesOfAs(value.settings)], types, registry),
+      ...typesUsedBy(value.type, types, registry),
     };
   };
   return { ...values, ...(values.params && { params: values.params.map(define) }), ...(values.returns && { returns: define(values.returns) }) };

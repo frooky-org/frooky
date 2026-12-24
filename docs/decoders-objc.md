@@ -7,6 +7,7 @@ How frooky shows the parameters and return values of [Objective-C methods](./obj
 - [What frooky Shows](#what-frooky-shows)
 - [Objects](#objects)
   - [Fields of an Object](#fields-of-an-object)
+  - [Certificates](#certificates)
 - [Decoders for Objects](#decoders-for-objects)
 - [Own Classes](#own-classes)
 - [Structs](#structs)
@@ -46,6 +47,7 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 | `NSURL`                                          | Its absolute string, up to `maxLength` characters                                                                                      |
 | `NSDate`                                         | The time in UTC, e.g. `"2026-12-23T09:50:00.000Z"`                                                                                     |
 | `NSNull`                                         | `null`                                                                                                                                 |
+| `SecCertificateRef`, also in an `NSArray`        | The fields of the certificate, see [Certificates](#certificates)                                                                       |
 | Any other class with a `-description` of its own | This text, up to `maxLength` characters                                                                                                |
 | Any other class                                  | Its [fields](#fields-of-an-object)                                                                                                     |
 
@@ -71,6 +73,30 @@ An object whose class has no `-description` of its own is shown by its fields, a
 
 See [`07_fields.yaml`](./examples/ios/objc/03_decoders/07_fields.yaml).
 
+### Certificates
+
+A `SecCertificateRef` (`SecCertificate` in Swift) is shown by its fields, with the names that an `X509Certificate` has in Java hooks:
+
+```json
+{
+  "subject": "O=frooky, CN=frooky.test",
+  "issuer": "O=frooky, CN=frooky.test",
+  "serialNumber": "0x1a2b3c",
+  "notBefore": "2026-09-30T23:29:39.000Z",
+  "notAfter": "2036-09-27T23:29:39.000Z",
+  "signatureAlgorithm": "SHA256withECDSA",
+  "publicKey": { "algorithm": "EC", "format": "X.509", "encoded": "0x3059..." },
+  "subjectAlternativeNames": [[2, "frooky.test"], [7, "10.0.0.1"]],
+  "sha256": "53d38f26714c02ee455115c7b4c610e8978e0b70865039bac08a1e007d4a14cd"
+}
+```
+
+- **It works in every kind of hook on iOS,** also in the `CFArrayRef` of a `SecTrustSetAnchorCertificates`.
+- **An alternative name** has the number of its type in [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.6), e.g. 2 for a DNS name and 7 for an IP address. Without any, the list is `null`.
+- **`sha256`** is the checksum of the certificate. `decoder: hex` shows its bytes as DER, and `decoder: string` its `-description`.
+
+See [`10_certificates.yaml`](./examples/ios/native/03_decoders/10_certificates.yaml).
+
 ## Decoders for Objects
 
 | Decoder               | Fits                                                                                                                                                                               |
@@ -78,13 +104,12 @@ See [`07_fields.yaml`](./examples/ios/objc/03_decoders/07_fields.yaml).
 | `string`              | An `NSData` as text, an `NSURL` by its absolute string, an `NSDate` by its time, and any other object by its `-description`                                                        |
 | `hex`                 | An `NSData`, the UTF-8 bytes of an `NSString`, and an `NSNumber` by the bits of its type                                                                                           |
 | `base64`              | An `NSString` or an `NSData`, and any other object by its `-description`                                                                                                           |
-| `sha256`              | An `NSData` or an `NSString`                                                                                                                                                       |
+| `sha256`              | An `NSData`, an `NSString` or a `SecCertificateRef`                                                                                                                                |
 | `constant`, `bitmask` | An `NSNumber`                                                                                                                                                                      |
 | `fields`              | Any object with [fields](#fields-of-an-object) that frooky can read                                                                                                                |
 | `elements`            | A collection. It is shown by its elements without a decoder too                                                                                                                    |
 | `hashCode`            | Any object with an address of its own: its class, with the `hashCode` of the events about it                                                                                       |
 | `call`                | An object: what the methods that you name return, e.g. `{ call: [HTTPMethod, URL] }`. **It runs code of the app**, see [the warning](./decoders.md#call-call-methods-of-an-object) |
-| `as`                  | An `NSData`: what it holds as a C type, e.g. `{ as: struct timeval }`, see [`as`](./decoders.md#as-show-bytes-as-another-type)                                                     |
 
 On a collection, `hex`, `sha256`, `constant` and `bitmask` apply to its elements: `hex` on an `NSDictionary` shows the bytes of its values. `string` and `base64` take the `-description` of the whole collection, so use [`types`](#own-classes) to decode each text in it, e.g. `NSString: { decoder: base64 }`. [Shared Decoders](./decoders.md#shared-decoders) describes each of them.
 

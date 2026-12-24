@@ -1,6 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { ObjectId } from "../../../shared/decoders/decodedValue";
 import { addressHashCode } from "../../../shared/utils";
+import { CERTIFICATE, isCertificate } from "../../native/decoders/certificateDecoder";
 import { OBJC_REGISTRY } from "./objcRegistry";
 
 // Cached per runtime class because Foundation class clusters expose private subclasses (e.g. __NSCFString).
@@ -73,7 +74,18 @@ export function infoOfClass(objcClass: NativePointer): ClassInfo {
 export function classInfo(handle: NativePointer): ClassInfo | undefined {
   const ownClass: NativePointer = ObjC.api.object_getClass(handle);
   if (!infoByAddress.has(ownClass.toString()) && new ObjC.Object(handle).$kind !== "instance") return undefined;
-  return infoOfClass(ownClass);
+  const info = infoOfClass(ownClass);
+  return info.className === "__NSCFType" && isCertificate(handle) ? certificateInfo(info) : info;
+}
+
+// All types of Core Foundation without a class of their own have the same one, so a certificate gets the name of its type.
+function certificateInfo(info: ClassInfo): ClassInfo {
+  let known = infoByName.get(CERTIFICATE);
+  if (!known) {
+    known = { ...info, className: CERTIFICATE, publicName: CERTIFICATE, ancestors: [CERTIFICATE, ...info.ancestors] };
+    infoByName.set(CERTIFICATE, known);
+  }
+  return known;
 }
 
 // Of a class that infoOfClass() has seen.

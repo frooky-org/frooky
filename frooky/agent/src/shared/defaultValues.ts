@@ -7,6 +7,7 @@ export const DEFAULT_BASE_DECODER_SETTINGS: BaseDecoderSettings = {
   maxDepth: 10,
   maxItems: 100,
   maxLength: 1000,
+  maxBytesRead: 1024 * 1024,
   byteFormat: "auto",
 };
 

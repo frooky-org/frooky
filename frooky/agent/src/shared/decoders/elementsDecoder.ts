@@ -5,8 +5,8 @@ import type { Decode, DecoderContext, InheritedLimits, OwnSettings, TypeEntry } 
 import { Placeholder } from "./decoderTypes";
 import { expansionLimit, MAX_DEPTH_MARKER } from "./expansionLimit";
 
-export function innerLimits({ maxDepth, maxItems, maxLength, byteFormat, objectLevelsLeft }: InheritedLimits): InheritedLimits {
-  return { maxDepth: maxDepth - 1, maxItems, maxLength, byteFormat, objectLevelsLeft };
+export function innerLimits({ maxDepth, maxItems, maxLength, maxBytesRead, byteFormat, objectLevelsLeft }: InheritedLimits): InheritedLimits {
+  return { maxDepth: maxDepth - 1, maxItems, maxLength, maxBytesRead, byteFormat, objectLevelsLeft };
 }
 
 export function elementDecoder(

@@ -4,6 +4,7 @@ import CommonCrypto
 import CryptoKit
 import LocalAuthentication
 import MastgSDK
+import Security
 import os
 
 // The integration tests wait for these lines of mastgTest() in the simulator's log (subsystem frooky-target): "mastgTest
@@ -116,6 +117,14 @@ enum MastgDirection: String {
 
 // Calls of Foundation, LocalAuthentication, CommonCrypto and C library APIs, for the API examples in docs/examples/ios
 enum MastgSystemApis {
+    // An X.509 certificate of its own issuer as DER, in base64: O=frooky, CN=frooky.test
+    private static let certificate =
+        "MIIBsTCCAVagAwIBAgIDGis8MAoGCCqGSM49BAMCMCcxFDASBgNVBAMMC2Zyb29reS50ZXN0MQ8wDQYDVQQKDAZmcm9va3kwHhcNMjYwOTMwMjMyOTM5WhcN" +
+        "MzYwOTI3MjMyOTM5WjAnMRQwEgYDVQQDDAtmcm9va3kudGVzdDEPMA0GA1UECgwGZnJvb2t5MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpFzAKoJhcZDv" +
+        "t7XMFPRxdudy+81ActtlhrX7S9f6mFO1wPC/W+TnvWPtSMhw1mzazvHy1mnmGgwBdn/sfSNnS6NxMG8wHQYDVR0OBBYEFAVwlB8QlyhT1K+Rrrl0hDYegPIh" +
+        "MB8GA1UdIwQYMBaAFAVwlB8QlyhT1K+Rrrl0hDYegPIhMA8GA1UdEwEB/wQFMAMBAf8wHAYDVR0RBBUwE4ILZnJvb2t5LnRlc3SHBAoAAAEwCgYIKoZIzj0E" +
+        "AwIDSQAwRgIhANl5Ep1XzrwVP0rMwFpOSZwzekEXJWUdRKW+ORg8qEdhAiEAuAYXf5t4q4VETLQ3dlkxlrH2+1ACm928M5Fi2C+o/Ww="
+
     static func run() -> [String] {
         var results: [String] = []
 
@@ -162,6 +171,15 @@ enum MastgSystemApis {
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         results.append("\(timebase.numer)/\(timebase.denom)")
+
+        // SecCertificateCreateWithData, SecCertificateCopyData and SecTrustSetAnchorCertificates of the Security framework, as
+        // an app does that pins a certificate
+        if let der = Data(base64Encoded: certificate), let pinned = SecCertificateCreateWithData(nil, der as CFData) {
+            var trust: SecTrust?
+            SecTrustCreateWithCertificates(pinned, SecPolicyCreateBasicX509(), &trust)
+            let isAnchor = trust.map { SecTrustSetAnchorCertificates($0, [pinned] as CFArray) } == errSecSuccess
+            results.append(String(isAnchor && SecCertificateCopyData(pinned) as Data == der))
+        }
 
         return results
     }

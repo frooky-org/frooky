@@ -12,7 +12,6 @@ type NativeRead<TName extends "text" | "list" | "bytes"> = NonNullable<TypeEntry
 // The functions that only the pointers of C have.
 export interface NativeTypeEntry extends TypeEntry<NativePointer> {
   utf16?: NativeRead<"text">;
-  memory?: (address: NativePointer, slice?: DecoderArgValues) => { start: NativePointer; byteLength?: number };
   listUpToNull?: NativeRead<"list">;
 }
 
@@ -95,7 +94,7 @@ function memoryRule(
   return {
     decoder: decoderOfMemory(resolver, element, hasLength),
     reference: addressText,
-    ...(!isPointer && { bytes, memory: partOf, text: isUtf16(resolver, element) ? utf16 : utf8, utf16 }),
+    ...(!isPointer && { bytes, text: isUtf16(resolver, element) ? utf16 : utf8, utf16 }),
     ...(!isUnknown(shape) && { elementType: element, ...(hasLength ? { list } : { pointee }) }),
     ...(shape.kind === "pointer" && { listUpToNull }),
   };

@@ -73,6 +73,15 @@ export interface DecodingLimits {
    * @asType integer
    */
   maxLength: number;
+
+  /**
+   * Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value
+   * with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).
+   *
+   * @minimum 1
+   * @asType integer
+   */
+  maxBytesRead: number;
 }
 
 /**
@@ -205,21 +214,6 @@ export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "hashCo
  * @public
  */
 export type JavaDecoderName = SharedDecoderName;
-
-/**
- * The classes of Java that `as` can show bytes as.
- *
- * @public
- */
-export type JavaClassFromBytes = "java.security.cert.X509Certificate";
-
-/**
- * A C type that `as` can show bytes as, without `*`, e.g. `struct timeval`, `int` or `int[4]`.
- *
- * @pattern ^[A-Za-z_](?:[A-Za-z0-9_ :<>,\[\]]*[A-Za-z0-9_>\]])?$
- * @public
- */
-export type CTypeFromBytes = string;
 
 /**
  * The flags of system calls whose names and values frooky knows, for `bitmask`. See docs/decoders-native.md.

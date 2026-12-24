@@ -35,7 +35,7 @@ import {
   storedFieldsOfClass,
 } from "./swiftValueTypes";
 
-// Of a constant that has a type of its own in Swift, e.g. `__C.NSURLResourceKey` for an NSString.
+// Of a constant that has a type of its own in Swift, e.g. `__C.NSURLResourceKey` for an NSString, or an object of Core Foundation.
 const isObjcConstant = (type: string): boolean => importedCKindOf(type) === "object";
 
 const isObjcType = (type: string): boolean => isObjcConstant(type) || isObjcClassName(type);

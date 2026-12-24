@@ -23,46 +23,20 @@ const TEST_CERTIFICATE_DER_BASE64 =
 
 const TEST_CERTIFICATE_SHA256 = "53d38f26714c02ee455115c7b4c610e8978e0b70865039bac08a1e007d4a14cd";
 
-describe("bytes as a certificate", () => {
-  const as = { as: "java.security.cert.X509Certificate" };
+describe("the certificate in the bytes of a Signature", () => {
+  const newSignature = (bytes: unknown) => Java.use("android.content.pm.Signature").$new(bytes);
   const der = Java.use("android.util.Base64").decode(TEST_CERTIFICATE_DER_BASE64, 0);
-  const pem = `-----BEGIN CERTIFICATE-----\n${TEST_CERTIFICATE_DER_BASE64}\n-----END CERTIFICATE-----\n`;
-  const inside = (before: number[], after: number[]) => {
-    const stream = Java.use("java.io.ByteArrayOutputStream").$new();
-    for (const part of [javaBytes(...before), der, javaBytes(...after)]) stream.write(part, 0, part.length);
-    return stream.toByteArray();
-  };
+  const certificateIn = (bytes: unknown, settings?: TestSettings) =>
+    valueOf("android.content.pm.Signature", newSignature(bytes), settings).certificate;
 
-  it("are shown by its fields, from an array, a buffer or a PEM text, also in a list and in an Object", () => {
-    const fields = valueOf("[B", der, { decoder: as });
-    expect(fields).toMatchObject({ subject: "O=frooky, CN=frooky.test", sha256: TEST_CERTIFICATE_SHA256 });
-    expect(valueOf("java.nio.ByteBuffer", Java.use("java.nio.ByteBuffer").wrap(der), { decoder: as })).toEqual(fields);
-    expect(valueOf("java.lang.String", pem, { decoder: as })).toEqual(fields);
-    const list = Java.use("java.util.ArrayList").$new();
-    list.add(der);
-    expect(valueOf("java.util.List", list, { decoder: as })).toEqual([{ type: "[B", value: fields }]);
-    expect(valueOf("java.lang.Object", Java.cast(der.$h, Java.use("java.lang.Object")), { decoder: as })).toEqual(fields);
-  });
-
-  it("can be a part of an array", () => {
-    const slice = { offset: 3, length: der.length };
-    expect(valueOf("[B", inside([1, 2, 3], [4]), { slice, decoder: as })).toMatchObject({ sha256: TEST_CERTIFICATE_SHA256 });
-  });
-
-  it("are shown as without the decoder if they aren't one", () => {
-    expect(valueOf("[B", javaBytes(0, 1), { decoder: as })).toBe("0x0001");
-  });
-
-  it("are shown as without the decoder if they have more than 1 MB, of which a slice can still be one", () => {
-    const large = Java.use("java.util.Arrays")
-      .copyOf.overload("[B", "int")
-      .call(Java.use("java.util.Arrays"), der, 1024 * 1024 + 1);
-    expect(valueOf("[B", large, { decoder: as, maxLength: 2 })).toBe("0x3082...");
-    expect(valueOf("[B", large, { slice: { length: der.length }, decoder: as })).toMatchObject({ sha256: TEST_CERTIFICATE_SHA256 });
-  });
-
-  it("are shown as the hook file says for the class", () => {
+  it("is shown by its fields, or as the hook file says for the class", () => {
+    expect(certificateIn(der)).toMatchObject({ subject: "O=frooky, CN=frooky.test", sha256: TEST_CERTIFICATE_SHA256 });
     const types: InputTypes = { "java.security.cert.X509Certificate": { decoder: { call: ["getVersion"] } } };
-    expect(valueOf("[B", der, { types, decoder: as })).toEqual({ getVersion: 3 });
+    expect(certificateIn(der, { types })).toEqual({ getVersion: 3 });
+  });
+
+  it("is shown as bytes if they are no certificate, or more than maxBytesRead", () => {
+    expect(certificateIn(javaBytes(0, 1))).toBe("0x0001");
+    expect(certificateIn(der, { maxBytesRead: der.length - 1, maxLength: 2 })).toBe("0x3082...");
   });
 });

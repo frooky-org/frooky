@@ -3,12 +3,10 @@ import type {
   ArgFilter,
   BaseDecoderSettings,
   ConstantValues,
-  CTypeFromBytes,
   DecoderChoice,
   DecoderSettings,
   FrookySettings,
   HookSettings,
-  JavaClassFromBytes,
   JavaConstantFields,
   JavaDecoderName,
   MemberLabel,
@@ -63,19 +61,6 @@ export interface InputConstantDecoder<TConstants = ConstantValues> {
 export interface InputBitmaskDecoder<TConstants = ConstantValues> {
   /** Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`. */
   bitmask: TConstants;
-}
-
-/**
- * The decoder `as` with a type.
- *
- * @public
- */
-export interface InputAsDecoder<TType extends string> {
-  /**
-   * Shows what the bytes hold as this type, e.g. `java.security.cert.X509Certificate` for a `byte[]`, or `struct timeval` for a
-   * `void *` or an `NSData`.
-   */
-  as: TType;
 }
 
 /**
@@ -276,12 +261,7 @@ export interface InputSwiftMembersDecoder {
  *
  * @public
  */
-export type InputJavaDecoder =
-  | JavaDecoderName
-  | InputConstantDecoder<JavaConstants>
-  | InputBitmaskDecoder<JavaConstants>
-  | InputAsDecoder<JavaClassFromBytes>
-  | InputJavaMembersDecoder;
+export type InputJavaDecoder = JavaDecoderName | InputConstantDecoder<JavaConstants> | InputBitmaskDecoder<JavaConstants> | InputJavaMembersDecoder;
 
 /**
  * A decoder of a native hook: its name, or its name with options, e.g. `{ constant: { AF_INET: 2 } }` or
@@ -290,11 +270,7 @@ export type InputJavaDecoder =
  * @public
  */
 export type InputNativeDecoder =
-  | WithoutBareConstants<NativeDecoderName>
-  | InputConstantDecoder<CConstants>
-  | InputBitmaskDecoder<CFlags>
-  | InputAsDecoder<CTypeFromBytes>
-  | InputStructFieldsDecoder;
+  WithoutBareConstants<NativeDecoderName> | InputConstantDecoder<CConstants> | InputBitmaskDecoder<CFlags> | InputStructFieldsDecoder;
 
 /**
  * A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`,
@@ -303,7 +279,7 @@ export type InputNativeDecoder =
  * @public
  */
 export type InputObjcDecoder<TDecoder extends ObjcDecoderName = ObjcDecoderName> =
-  TDecoder | InputConstantDecoder<CConstants> | InputBitmaskDecoder<CFlags> | InputAsDecoder<CTypeFromBytes> | InputObjcMembersDecoder;
+  TDecoder | InputConstantDecoder<CConstants> | InputBitmaskDecoder<CFlags> | InputObjcMembersDecoder;
 
 /**
  * A decoder of a Swift hook: its name, or its name with options, e.g. `{ constant: { open: 1 } }` or `{ fields: [token] }`.
@@ -391,7 +367,7 @@ export function mergeSettings(inherited: FrookySettings, settings: InputSettings
   };
 }
 
-const LIMITS: readonly (keyof BaseDecoderSettings)[] = ["maxDepth", "maxItems", "maxLength", "byteFormat"];
+const LIMITS: readonly (keyof BaseDecoderSettings)[] = ["maxDepth", "maxItems", "maxLength", "maxBytesRead", "byteFormat"];
 
 // The host replaces `{ enum: LAPolicy }` by its constants. In a map of constants, `enum` can be the name of one.
 export function assertNoSdkEnum(settings: unknown): void {

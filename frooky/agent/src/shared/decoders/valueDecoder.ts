@@ -21,7 +21,7 @@ export class ValueDecoder<T> extends Decoder<T> {
     const { decodable } = resolver;
     super(decodable);
     const { type, author = "hookFile", settings } = decodable;
-    const { ownLimits, decoder, slice, maxDepth, maxItems, maxLength, byteFormat } = settings;
+    const { ownLimits, decoder, slice, maxDepth, maxItems, maxLength, maxBytesRead, byteFormat } = settings;
     const own: OwnSettings = { [author]: { ...ownLimits, ...(decoder && { decoder }), ...(slice && { slice }) } };
     const hasRuntimeType = resolver.runtimeType(type) !== undefined;
     const chosen = hasRuntimeType ? decoder : resolver.sourcesOf(type, type, own).find((source) => source.settings.decoder)?.settings.decoder;
@@ -36,7 +36,7 @@ export class ValueDecoder<T> extends Decoder<T> {
     this.filterConstants = constantsWithValues(
       chosen ?? [type, elementType].map((name) => name && resolver.typeInHookFile(name)?.decoder).find(Boolean),
     );
-    this.show = resolver.decoderOf(type, own, { maxDepth, maxItems, maxLength, byteFormat });
+    this.show = resolver.decoderOf(type, own, { maxDepth, maxItems, maxLength, maxBytesRead, byteFormat });
   }
 
   decode(value: T, slice?: DecoderArgValues): DecodedValue {

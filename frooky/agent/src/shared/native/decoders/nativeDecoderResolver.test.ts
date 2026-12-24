@@ -327,18 +327,17 @@ describe("values of C", () => {
       expect(warnings()).toEqual([]);
     });
 
-    it("sha256 reads at most 1 MB, and shows a larger value as without it", () => {
-      const limit = 1024 * 1024;
-      const zeros = Memory.alloc(limit + 1);
+    it("sha256 reads at most `maxBytesRead`, and shows a larger value as without it", () => {
+      const zeros = Memory.alloc(1024 * 1024 + 1);
       const decoder = "sha256" as const;
-      const ofLimit = Checksum.compute("sha256", new ArrayBuffer(limit));
-      expect(valueOf("void *", zeros, { decoder }, { length: limit })).toBe(ofLimit);
+      const ofLength = (length: number) => Checksum.compute("sha256", new ArrayBuffer(length));
+      expect(valueOf("void *", zeros, { decoder }, { length: 1024 * 1024 })).toBe(ofLength(1024 * 1024));
+      expect(valueOf("void *", zeros, { decoder, maxBytesRead: 1024 * 1024 + 1 }, { length: 1024 * 1024 + 1 })).toBe(ofLength(1024 * 1024 + 1));
       expect(warnings()).toEqual([]);
 
-      expect(valueOf("void *", zeros, { decoder, maxLength: 2 }, { length: limit + 1 })).toBe(
-        valueOf("void *", zeros, { maxLength: 2 }, { length: limit + 1 }),
-      );
-      expect(warnings()).toEqual(["Decoder 'sha256' failed on void *: Error: it has more than 1 MB, use a 'slice' for a part of it"]);
+      expect(valueOf("void *", zeros, { decoder, maxLength: 2 }, { length: 1024 * 1024 + 1 })).toBe("0x0000...");
+      expect(valueOf("void *", zeros, { decoder, maxBytesRead: 3 }, { length: 4 })).toBe("0x00000000");
+      expect(warnings()[0]).toBe("Decoder 'sha256' failed on void *: Error: it has more than 1048576 bytes, the limit of 'maxBytesRead'");
     });
 
     it("string and hex show a number, and base64 doesn't fit one", () => {

@@ -35,9 +35,10 @@ hookCollections:
           - [java.lang.String, encoded, { decoder: base64 }]
 
       # `sha256`: not the bytes, but a checksum of all of them, which frooky calculates, to find a known key or file
+      # `maxBytesRead`: also of a value of more than 1 MB, here up to 16 MB
       - method: receiveTextBytes
         params:
-          - ["byte[]", hashed, { decoder: sha256 }]
+          - ["byte[]", hashed, { decoder: sha256, maxBytesRead: 16777216 }]
 
       # `hashCode`: the class, and the `hashCode` of the events about the same object (06_hash_code.yaml)
       - method: receiveBigInteger
@@ -53,14 +54,6 @@ hookCollections:
       - method: receiveMode
         params:
           - [int, opmode, { decoder: { constant: { ENCRYPT: 1, DECRYPT: 2 } } }]
-
-  # `as`: what the bytes hold as another type, here the certificate that signed the app. For a parameter:
-  # ["byte[]", cert, { decoder: { as: java.security.cert.X509Certificate } }]
-  # Docs: https://developer.android.com/reference/android/content/pm/Signature#toByteArray()
-  - javaClass: android.content.pm.Signature
-    hooks:
-      - method: toByteArray
-        returns: { decoder: { as: java.security.cert.X509Certificate } }
 
   # `bitmask` with `class` and `fields`: the KeyProperties.PURPOSE_* flags, declared on another class
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#Builder(java.lang.String,%20int)
@@ -123,8 +116,6 @@ hookCollections:
 #   receiveBase64:     "Hello frooky", and "0x000102030405060708090a0b0c0d0e0f" (a second event)
 #   receiveBigInteger: "java.math.BigInteger", with hashCode "7791802" (another one in every run)
 #   receiveMode:       mode "MODE_DECRYPT", and opmode "DECRYPT" (a second event)
-#   toByteArray:       returnValue {subject: "C=US, O=Android, CN=Android Debug", issuer: (the same), serialNumber: "0x01", notBefore: ..., notAfter: ..., ...}
-#                      (Android also reads certificates of its own, each in an event of its own)
 #   Builder.$init:     keystoreAlias "TestKeyPair", purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"]
 #   Cipher.init:       opmode "ENCRYPT_MODE"
 #   setFlags:          ["FLAG_ACTIVITY_CLEAR_TASK", "FLAG_ACTIVITY_NEW_TASK", "FLAG_GRANT_PERSISTABLE_URI_PERMISSION", ...]

@@ -8,12 +8,10 @@ import type { DecoderContext, DecoderFactory, TypeEntry } from "./decoderTypes";
 import { elementsDecoder } from "./elementsDecoder";
 import { fieldDecoder, fieldsDecoder, membersDecoder } from "./membersDecoder";
 
-const MAX_BYTES_READ_AT_ONCE = 1024 * 1024;
-
 // For a decoder that a part of the bytes is no use to.
-export function allBytes<T>(bytes: NonNullable<TypeEntry<T>["bytes"]>, value: T, slice?: DecoderArgValues): Uint8Array {
-  const [data, hasMore] = bytes(value, MAX_BYTES_READ_AT_ONCE, slice);
-  if (hasMore) throw new Error("it has more than 1 MB, use a 'slice' for a part of it");
+export function allBytes<T>(bytes: NonNullable<TypeEntry<T>["bytes"]>, value: T, limit: number, slice?: DecoderArgValues): Uint8Array {
+  const [data, hasMore] = bytes(value, limit, slice);
+  if (hasMore) throw new Error(`it has more than ${limit} bytes, the limit of 'maxBytesRead'`);
   return data;
 }
 
@@ -50,10 +48,10 @@ const base64: DecoderFactory = ({ entry: { decoder, number, text, bytes }, setti
   };
 };
 
-const sha256: DecoderFactory = ({ entry: { bytes } }) =>
+const sha256: DecoderFactory = ({ entry: { bytes }, settings: { maxBytesRead } }) =>
   bytes &&
   ((value, slice) => {
-    const data = allBytes(bytes, value, slice);
+    const data = allBytes(bytes, value, maxBytesRead, slice);
     return Checksum.compute("sha256", data.slice().buffer);
   });
 
@@ -101,7 +99,6 @@ const DECODERS: Record<string, DecoderFactory> = {
   elements: (context) => elementsDecoder(context),
   fields: fieldsDecoder,
   call: (context) => membersDecoder(context, context.options),
-  as: (context) => context.resolver.decoderAs(context.options, context),
   // Only for the registries and the rules: a hook file can't name them.
   field: fieldDecoder,
   bytes: bytesDecoder,

@@ -160,7 +160,7 @@ describe("native hooks of iOS", () => {
       returns: ["CFComparisonResult", { decoder: { constant: { kCFCompareLessThan: -1 } } }],
     });
 
-    expect(params!.map(({ cType }) => cType)).toEqual(["uint64", "uint32", "int32_t"]);
+    expect(params!.map(({ cType }) => cType)).toEqual(["unsigned long", "uint32", "int32_t"]);
     expect(new NativeDecoderResolver(params![0], IOS_NATIVE_REGISTRY).resolveDecoder().decode(ptr(0x40000002))).toEqual({
       type: "SecAccessControlCreateFlags",
       name: "flags",

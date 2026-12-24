@@ -55,7 +55,7 @@ It has a file of its own (`java<Name>Decoder.ts`, `native<Name>Decoder.ts`). An 
 
 - **Use the functions of the entry, not the type:** `entry.bytes`, `entry.text`, `entry.number`. Then the decoder also works for the values of the other language, and frooky applies it to the elements of a list on its own.
 - **Decode values inside the value with the resolver:** `elementDecoder()`, `listDecoder()`, `mapDecoder()` (`elementsDecoder.ts`) or `resolver.decoderOf()`. They respect `types`, `maxItems` and `maxDepth`.
-- **Limits:** `settings.maxLength` for text and bytes (`...` at the end), `settings.maxItems` for elements (`"[truncated at N]"`).
+- **Limits:** `settings.maxLength` for text and bytes (`...` at the end), `settings.maxBytesRead` where a part of the bytes is no use (`allBytes()`), `settings.maxItems` for elements (`"[truncated at N]"`).
 - **Throw if a value can't be decoded.** frooky then logs one warning and uses the next decoder. Don't catch it to return a text such as "error".
 - **Java:** call methods with `JavaMethod` and read fields with `JavaField` (`jni.ts`), which take 1/3 to 1/10 of the time of the bridge. `borrowAs()` (`javaBridgeWorkarounds.ts`) gives a wrapper without the global reference that `Java.cast()` creates, whose deletion makes the threads of the app wait. Free the references to many values with `inLocalFrame()`.
 - **C:** read memory with the functions of `nativeMemory.ts`. An address that can't be read throws, which is fine.
@@ -64,8 +64,6 @@ It has a file of its own (`java<Name>Decoder.ts`, `native<Name>Decoder.ts`). An 
 `javaCursorDecoder.ts` and `nativeFdDecoder.ts` are examples.
 
 **A name for `decoder:`** is part of the hook-file format (`change-hook-schema` skill), and only a primitive has one: it works on Android and iOS, see "Rules" in `AGENTS.md`. Add it, of letters and digits only (a name with a `/` is reserved), to `SharedDecoderName` or `NativeDecoderName` in `frookySettings.ts`, options of its own to `inputSettings.ts`, then regenerate the schema. A decoder that only the registry chooses, e.g. `cursor`, has no public name.
-
-**A class that `as` can show bytes as,** e.g. `java.security.cert.X509Certificate`: its name in `JavaClassFromBytes` (`frookySettings.ts`), and the decoder that makes it from `entry.bytes` in `fromBytes` of `javaRegistry.ts`, e.g. `javaCertificateDecoder.ts`.
 
 ## Objective-C and Swift decoders
 

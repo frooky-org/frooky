@@ -131,7 +131,7 @@ An object can have several types. frooky looks for each of them in `types`, then
 
 ## Settings
 
-`maxLength`, `maxItems`, `maxDepth`, `byteFormat` and `slice` follow the same levels, but **each setting is looked up on its own.** A parameter with only `{ maxLength: 20 }` keeps the decoder from `types`, from frooky or from a rule. [Settings Precedence](./hook-files.md#settings-precedence) also has the settings of the hook, the collection and the file.
+`maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and `slice` follow the same levels, but **each setting is looked up on its own.** A parameter with only `{ maxLength: 20 }` keeps the decoder from `types`, from frooky or from a rule. [Settings Precedence](./hook-files.md#settings-precedence) also has the settings of the hook, the collection and the file.
 
 ## The Rules of Each Language
 

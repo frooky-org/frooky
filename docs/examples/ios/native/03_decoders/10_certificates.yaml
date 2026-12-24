@@ -1,0 +1,44 @@
+metadata:
+  name: "Decoders (iOS, Native): Certificates"
+  description: |
+    A `SecCertificateRef` is shown by its subject, issuer, validity, checksum and more, also in an array.
+    It needs no decoder.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/10_certificates.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/10_certificates.yaml      (iOS Simulator)
+# See:    docs/decoders-objc.md#certificates
+
+hookCollections:
+  - module: Security
+    settings:
+      callerFilter: { startsWith: MASTestApp }
+    hooks:
+      # Known functions, so they need no `params`
+      # SecCertificateRef SecCertificateCreateWithData(CFAllocatorRef allocator, CFDataRef data)
+      # Docs: https://developer.apple.com/documentation/security/seccertificatecreatewithdata(_:_:)
+      - SecCertificateCreateWithData
+      # OSStatus SecTrustSetAnchorCertificates(SecTrustRef trust, CFArrayRef anchorCertificates)
+      # Docs: https://developer.apple.com/documentation/security/sectrustsetanchorcertificates(_:_:)
+      - SecTrustSetAnchorCertificates
+
+      # CFDataRef SecCertificateCopyData(SecCertificateRef certificate)
+      # Docs: https://developer.apple.com/documentation/security/seccertificatecopydata(_:)
+      - symbol: SecCertificateCopyData
+        params:
+          - [SecCertificateRef, certificate]
+        returns: CFDataRef
+
+# Expected events:
+#   SecCertificateCreateWithData:  returnValue {type: SecCertificateRef, value: {subject: "O=frooky, CN=frooky.test",
+#                                  issuer: "O=frooky, CN=frooky.test", serialNumber: "0x1a2b3c", notBefore: "2026-09-30T23:29:39.000Z",
+#                                  notAfter: "2036-09-27T23:29:39.000Z", signatureAlgorithm: "SHA256withECDSA",
+#                                  publicKey: {algorithm: "EC", format: "X.509", encoded: "0x3059..."},
+#                                  subjectAlternativeNames: [[2, "frooky.test"], [7, "10.0.0.1"]], sha256: "53d38f26..."}}
+#   SecTrustSetAnchorCertificates: argsIn[1] {type: CFArrayRef, name: anchorCertificates, value: [{type: SecCertificateRef,
+#                                  value: (the same fields)}]}, returnValue {type: OSStatus, value: "errSecSuccess"}
+#   SecCertificateCopyData:        argsIn [{type: SecCertificateRef, name: certificate, value: (the same fields)}],
+#                                  returnValue {type: CFDataRef, value: "0x308201b1..."}, the certificate as DER

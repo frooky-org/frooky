@@ -1,14 +1,11 @@
 import { BaseDecoderResolver, OBJECT_LIMITS } from "../../decoders/baseDecoderResolver";
 import type { ConstantSet, SystemConstants } from "../../decoders/constantNames";
 import type { Decodable } from "../../decoders/decodable";
-import { decoderName } from "../../decoders/decoderChoice";
-import type { Decode, DecoderContext, Member, TypeEntry, ValueSettings } from "../../decoders/decoderTypes";
+import type { Member, TypeEntry, ValueSettings } from "../../decoders/decoderTypes";
 import { Placeholder } from "../../decoders/decoderTypes";
-import type { DecoderArgValues } from "../../decoders/decoderArgs";
 import { StructLayouts } from "../nativeStructs";
 import { CTypes, typeParts } from "../nativeTypes";
 import { NATIVE_DECODERS } from "./nativeDecoders";
-import type { NativeTypeEntry } from "./nativeDecodingRules";
 import { decoderOfMemory, ruleFor } from "./nativeDecodingRules";
 import { numberInRegister, readBits } from "./nativeMemory";
 import type { NativeObjects, NativeRegistry } from "./nativeRegistry";
@@ -123,35 +120,6 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
     }
     if (!Object.hasOwn(constants.presets, name)) throw new Error(`frooky doesn't know the constants '${name}'`);
     return constants.presets[name as keyof SystemConstants["presets"]];
-  }
-
-  // Of the memory that a pointer points to, or of a copy of the bytes that an object holds, e.g. an NSData.
-  override decoderAs(type: string, { entry, settings }: DecoderContext<NativePointer>): Decode<NativePointer> | undefined {
-    const { bytes, memory } = entry as NativeTypeEntry;
-    if (!bytes) return undefined;
-    const { kind } = this.types.shapeOf(type);
-    // E.g. `struct sockaddr`, whose decoder takes a pointer to it and the number of bytes.
-    const hasNoSize = kind === "unknown";
-    const typeAtAddress = hasNoSize ? `${type} *` : type;
-    if (kind === "object" || (hasNoSize && !this.settingsOf(typeAtAddress))) throw new Error(`frooky can't read a '${type}' from memory`);
-    if (this.typeNames(type).some((name) => decoderName(this.typeInHookFile(name)?.decoder) === "as")) {
-      throw new Error(`'types' shows a '${type}' as another type again`);
-    }
-    const size = this.layouts.sizeOf(type);
-    const read = hasNoSize ? (address: NativePointer) => address : this.memoryReader(type);
-    const { slice: _, ...limits } = settings;
-    const decode = this.decoderOf(typeAtAddress, {}, limits);
-    const copyOf = (value: NativePointer, slice: DecoderArgValues | undefined) => {
-      const [copied] = bytes(value, size ?? settings.maxLength, slice);
-      const start = Memory.alloc(copied.length + 1);
-      start.writeByteArray(Array.from(copied));
-      return { start, byteLength: copied.length };
-    };
-    return (value, slice) => {
-      const { start, byteLength } = (memory ?? copyOf)(value, slice);
-      if (size !== undefined && byteLength !== undefined && byteLength < size) throw new Error(`it has ${byteLength} bytes, and a '${type}' ${size}`);
-      return decode(read(start), hasNoSize && byteLength !== undefined ? { length: byteLength } : undefined);
-    };
   }
 
   override isSliceable(type: string): boolean {
