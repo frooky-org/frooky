@@ -26,7 +26,7 @@ GitHub release notes, written for frooky users, use a `# vX.Y.Z` heading and the
 
 ### Versions
 
-Name the part of the version that the changes need. The maintainer sets it with a git tag and publishes: don't create tags or edit version numbers.
+Name the part of the version that the changes need. The maintainer sets it with a git tag and publishes: don't create tags or edit version numbers, except the one in the header of the README.
 
 - **PATCH** for bug fixes only.
 - **MINOR** for a new feature that breaks nothing: a CLI option, a hook-file field, a decoder, a field in the output events.
