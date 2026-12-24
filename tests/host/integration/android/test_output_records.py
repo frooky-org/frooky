@@ -76,4 +76,5 @@ class TestOutputRecords:
 
         run_frooky(hook_file, TARGET_APP, frooky_args=["--minimal"])
 
-        assert output_records() == [{"javaClass": MASTG_CLASS, "method": "receiveString", "argsIn": [{"value": WELCOME}], "returnValue": {"value": WELCOME}}]
+        welcome = {"type": "java.lang.String", "value": WELCOME}
+        assert output_records() == [{"javaClass": MASTG_CLASS, "method": "receiveString", "argsIn": [welcome], "returnValue": welcome}]

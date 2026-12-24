@@ -26,8 +26,8 @@ class TestMinimalEvent:
         assert minimal_event(event) == {
             "javaClass": "a.B",
             "method": "run",
-            "argsIn": [{"name": "count", "value": 1}, {"value": False}],
-            "returnValue": {"value": "done"},
+            "argsIn": [{"type": "int", "name": "count", "value": 1}, {"type": "boolean", "value": False}],
+            "returnValue": {"type": "java.lang.String", "value": "done"},
             "stackTrace": {"javaStackTrace": ["a.B.run (B.kt:1)"]},
         }
 
@@ -35,7 +35,7 @@ class TestMinimalEvent:
     def test_native_event(self, function):
         event = {**COMMON, "type": "call", "kind": "native", "module": "libc.so", **function, "address": "0x7f", "argsOut": [{"type": "int *", "name": "n", "value": 2}]}
 
-        assert minimal_event(event) == {"module": "libc.so", **function, "argsOut": [{"name": "n", "value": 2}]}
+        assert minimal_event(event) == {"module": "libc.so", **function, "argsOut": [{"type": "int *", "name": "n", "value": 2}]}
 
     def test_objc_event(self):
         event = {**COMMON, "type": "call", "kind": "objc", "objcClass": "NSUserDefaults", "method": "synchronize", "methodType": "instance"}
@@ -53,18 +53,18 @@ class TestMinimalEvent:
 
         assert minimal_event(event) == {
             "javaClass": "a.B",
-            "argsIn": [{"name": "key", "value": "javax.crypto.spec.SecretKeySpec"}],
-            "returnValue": {"value": "a.B"},
+            "argsIn": [{"type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec"}],
+            "returnValue": {"type": "a.B", "value": "a.B"},
         }
 
     def test_keeps_exception(self):
         assert minimal_event({**COMMON, "javaClass": "a.B", "exception": "a.Error: x"}) == {"javaClass": "a.B", "exception": "a.Error: x"}
 
-    @pytest.mark.parametrize("value", [None, "", [], {}, 0, {"type": "NSString", "value": "x"}])
+    @pytest.mark.parametrize("value", [None, "", [], {}, 0, {"type": "NSString", "value": "x"}, {"hashCode": "x"}])
     def test_keeps_decoded_values_unchanged(self, value):
         event = {"argsIn": [{"type": "id", "value": value}], "returnValue": {"type": "id", "value": value}}
 
-        assert minimal_event(event) == {"argsIn": [{"value": value}], "returnValue": {"value": value}}
+        assert minimal_event(event) == event
 
 
 class TestMinimizeNdjson:
@@ -74,7 +74,7 @@ class TestMinimizeNdjson:
 
         lines = minimize_ndjson(f"{line}\n{line}\n").encode("utf-8").split(b"\n")
 
-        assert [json.loads(text) for text in lines] == [{"returnValue": {"value": value}}] * 2
+        assert [json.loads(text) for text in lines] == [{"returnValue": {"type": "S", "value": value}}] * 2
 
     def test_keeps_a_line_that_is_not_json(self):
         assert minimize_ndjson('{broken\n{"id":"1","type":"call","method":"run"}') == '{broken\n{"method":"run"}'

@@ -173,10 +173,10 @@ class TestOutputWriterWithJsonFormat:
     def test_minimizes_before_formatting(self, tmp_path):
         writer = OutputWriter(tmp_path / "out.json", minimal=True, output_format="json")
 
-        # Only without the left-out `type` does the argument fit on one line.
-        writer.append(json.dumps({"id": "1", "type": "call", "method": "run", "argsIn": [{"type": "T" * 50, "value": "\ud83d" + "x" * 50}]}))
+        # Only without the left-out `hashCode` does the argument fit on one line.
+        writer.append(json.dumps({"id": "1", "type": "call", "method": "run", "argsIn": [{"type": "T", "value": "\ud83d" + "x" * 40, "hashCode": "c437358" * 5}]}))
 
-        assert self.read(writer) == f'[\n  {{\n    "method": "run",\n    "argsIn": [{{ "value": "\\ud83d{"x" * 50}" }}]\n  }}\n]\n'
+        assert self.read(writer) == f'[\n  {{\n    "method": "run",\n    "argsIn": [{{ "type": "T", "value": "\\ud83d{"x" * 40}" }}]\n  }}\n]\n'
 
     def test_keeps_the_empty_fields_of_keep_empty_fields(self, writer):
         writer.append('{"argsIn":[],"argsOut":[],"returnValue":{"type":"void"},"stackTrace":{"javaStackTrace":[]}}')

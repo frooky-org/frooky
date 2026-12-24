@@ -458,12 +458,12 @@ A call that several hook files record in the same way is one event, and counts a
 
 `-m`/`--minimal` only writes the events, without the [session records](#session-records), and only these fields, in the same structure as the full output:
 
-| Field                                           | Difference to the full output                                                        |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `javaClass`, `objcClass`, `swiftType`, `module` | None. The one that is there tells the kind of hook                                   |
-| `method`, `symbol`, `offset`                    | No `symbol` for Swift hooks                                                          |
-| `argsIn`, `argsOut`, `returnValue`              | No declared `type` and no `hashCode`. Types inside a value stay, and so does `errno` |
-| `exception`, `stackTrace`                       | None                                                                                 |
+| Field                                           | Difference to the full output                      |
+| ----------------------------------------------- | -------------------------------------------------- |
+| `javaClass`, `objcClass`, `swiftType`, `module` | None. The one that is there tells the kind of hook |
+| `method`, `symbol`, `offset`                    | No `symbol` for Swift hooks                        |
+| `argsIn`, `argsOut`, `returnValue`              | No `hashCode`                                      |
+| `exception`, `stackTrace`                       | None                                               |
 
 The example of a [Java event](#java-events) becomes:
 
@@ -471,7 +471,7 @@ The example of a [Java event](#java-events) becomes:
 {
   "javaClass": "org.owasp.mastestapp.MastgTest",
   "method": "receiveString",
-  "argsIn": [{ "name": "receivedString", "value": "Welcome OWASP MASCon 📱❤️" }],
+  "argsIn": [{ "type": "java.lang.String", "name": "receivedString", "value": "Welcome OWASP MASCon 📱❤️" }],
   "stackTrace": {
     "javaStackTrace": [
       "org.owasp.mastestapp.MastgTest.receiveString (MastgTest.kt:-1)",
@@ -492,8 +492,11 @@ Without `timestamp`, the order of the events is what is left of their timing: it
   {
     "javaClass": "android.security.keystore.KeyProtection.Builder",
     "method": "setBlockModes",
-    "argsIn": [{ "value": ["ECB"] }],
-    "returnValue": { "value": "android.security.keystore.KeyProtection$Builder@d05dd8c" }
+    "argsIn": [{ "type": "java.lang.String[]", "value": ["ECB"] }],
+    "returnValue": {
+      "type": "android.security.keystore.KeyProtection.Builder",
+      "value": { "mBlockModes": ["ECB"], "mRandomizedEncryptionRequired": true }
+    }
   }
 ]
 ```

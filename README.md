@@ -51,8 +51,8 @@ frooky writes every call to `output.ndjson`, one JSON event per line. One event 
 {
   "javaClass": "javax.crypto.Cipher",
   "method": "doFinal",
-  "argsIn": [{ "name": "input", "value": "0xc409872cfbbf18ecc4f22edd77f02028fe6749c6..." }],
-  "returnValue": { "value": "We ❤️ OWASP MAS 📱" },
+  "argsIn": [{ "type": "byte[]", "name": "input", "value": "0xc409872cfbbf18ecc4f22edd77f02028fe6749c6..." }],
+  "returnValue": { "type": "byte[]", "value": "We ❤️ OWASP MAS 📱" },
   "stackTrace": {
     "javaStackTrace": [
       "javax.crypto.Cipher.doFinal (Cipher.java:2066)",
