@@ -333,14 +333,6 @@ def output_records(output_file_path):
 
 
 @pytest.fixture
-def count_matched_events(output_file_path):
-    def _count_matched_events(expected_event):
-        return sum(1 for event in _iter_events(output_file_path) if _matches_subset_pattern_recursive(event, expected_event))
-
-    return _count_matched_events
-
-
-@pytest.fixture
 def find_matched_events(output_file_path):
     def _find_matched_events(expected_event):
         return [event for event in _iter_events(output_file_path) if _matches_subset_pattern_recursive(event, expected_event)]
@@ -815,14 +807,6 @@ def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
     _click_start(driver, _start_button(platform, app_bundle_id))
     _wait_for(lambda: _mastg_lines(pid).count(MASTG_STARTED) > runs, "the tap on Start to arrive: mastgTest() didn't start", UI_TIMEOUT, process, chunks)
     _wait_for(lambda: _mastg_lines(pid).count(MASTG_FINISHED) > runs, "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
-
-
-@pytest.fixture
-def mastg_app_run_test(platform):
-    def _run(driver, app_bundle_id):
-        _run_mastg_test(driver, platform, app_bundle_id)
-
-    return _run
 
 
 @pytest.fixture

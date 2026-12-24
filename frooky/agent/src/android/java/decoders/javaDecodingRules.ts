@@ -8,7 +8,7 @@ import { hasOwnText } from "./helpers/javaAppCode";
 import { BOXED, handleOf, javaIdentityHashCode, numberEntry, objectHandle, TO_JSON, toText } from "./helpers/javaValues";
 
 export const isArray = (type: string) => type.startsWith("[");
-export const isPrimitive = (type: string) => isPrimitiveTypeName(type) || type === "void";
+const isPrimitive = (type: string) => isPrimitiveTypeName(type) || type === "void";
 export const hasFixedType = (type: string) => isPrimitive(type) || type === JAVA_STRING || isArray(type);
 export const isObject = (type: string) => !hasFixedType(type) && !(type in BOXED);
 

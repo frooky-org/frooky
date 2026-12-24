@@ -16,7 +16,7 @@ const BYTES: TypeEntry<unknown> = { decoder: "bytes", bytes: bytesOfArray, list:
 // The types of Swift and of Apple's frameworks that frooky knows, by their name with the module. The generic arguments are only
 // there if they matter. A type without an entry, e.g. a struct or an enum, is shown by the rules in swiftDecodingRules.ts. An
 // entry has the settings of `types` in a hook file, and the functions that get the data for the decoder.
-export const SWIFT_REGISTRY: { types: Readonly<Record<string, TypeEntry<unknown>>> } = {
+const SWIFT_REGISTRY: { types: Readonly<Record<string, TypeEntry<unknown>>> } = {
   types: {
     "Swift.String": string,
     "Swift.Character": character,

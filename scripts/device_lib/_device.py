@@ -59,13 +59,6 @@ class Device:
             return f"{self.frida_device} @ {self.adb_server}" if self.adb_server else self.frida_device
         return self.frida_mode
 
-    def version_label(self) -> str:
-        if self.platform == "android" and self.os_version:
-            return f"A{self.os_version}_{self.api_level}" if self.api_level else f"A{self.os_version}"
-        if self.platform == "ios" and self.os_version:
-            return f"iOS{self.os_version}"
-        return ""
-
     def title(self) -> str:
         if self.platform == "android" and self.os_version:
             api = f", API {self.api_level}" if self.api_level else ""

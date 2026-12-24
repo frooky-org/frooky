@@ -80,7 +80,7 @@ export function mapDecoder(
   };
 }
 
-export function pointeeDecoder(context: DecoderContext<any>, elementSettings: OwnSettings = {}): Decode<any> | undefined {
+function pointeeDecoder(context: DecoderContext<any>, elementSettings: OwnSettings = {}): Decode<any> | undefined {
   const { pointee, elementType } = context.entry;
   if (!pointee) return undefined;
   const { resolver, settings } = context;

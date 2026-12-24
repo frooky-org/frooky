@@ -106,12 +106,12 @@ function certificateInfo(info: ClassInfo): ClassInfo {
 }
 
 // Of a class that infoOfClass() has seen.
-export const classInfoByName = (className: string): ClassInfo | undefined => infoByName.get(className);
+const classInfoByName = (className: string): ClassInfo | undefined => infoByName.get(className);
 
 export const nameOfClass = (cls: NativePointer): string => ObjC.api.class_getName(cls).readUtf8String()!;
 
 // A tagged pointer holds the value itself, e.g. of a short NSString or a small NSNumber: it is no address of an object.
-export function isTaggedPointer(pointer: NativePointer): boolean {
+function isTaggedPointer(pointer: NativePointer): boolean {
   return pointer.compare(FIRST_TAGGED_POINTER) >= 0;
 }
 

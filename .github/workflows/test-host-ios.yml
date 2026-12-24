@@ -15,7 +15,7 @@ on:
       - "!frooky/agent/scripts/**"
       - tests/host/integration/*.py
       - tests/host/integration/ios/**
-      - conftest.py
+      - tests/conftest.py
       - tests/target-apps/ios/**
       - docs/examples/ios/**
       - pyproject.toml
