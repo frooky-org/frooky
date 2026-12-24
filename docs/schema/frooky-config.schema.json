@@ -396,10 +396,10 @@
           "$ref": "#/definitions/WithoutBareConstants_NativeDecoderName"
         },
         {
-          "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
+          "$ref": "#/definitions/InputConstantDecoder_CConstants"
         },
         {
-          "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+          "$ref": "#/definitions/InputBitmaskDecoder_CFlags"
         },
         {
           "$ref": "#/definitions/InputAsDecoder_CTypeFromBytes"
@@ -426,38 +426,15 @@
         "elements",
         "utf16",
         "fd",
-        "sockaddr",
-        "nullTerminatedArray",
-        "openFlags",
-        "mmapProt",
-        "mmapFlags",
-        "dlopenFlags",
-        "socketType",
-        "socketDomain"
+        "nullTerminatedArray"
       ],
       "description": "Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
     },
-    "NativeBitmaskPresetName": {
-      "type": "string",
-      "enum": [
-        "openFlags",
-        "mmapProt",
-        "mmapFlags",
-        "dlopenFlags",
-        "socketType"
-      ],
-      "description": "Decoders of native hooks that decode an integer bitmask with built-in constants, like `decoder: bitmask`."
-    },
-    "NativeConstantsPresetName": {
-      "type": "string",
-      "const": "socketDomain",
-      "description": "Decoders of native hooks that decode an integer with built-in constants, like `decoder: constant`."
-    },
-    "InputConstantDecoder_EnumConstants": {
+    "InputConstantDecoder_CConstants": {
       "type": "object",
       "properties": {
         "constant": {
-          "$ref": "#/definitions/EnumConstants",
+          "$ref": "#/definitions/CConstants",
           "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
         }
       },
@@ -466,6 +443,17 @@
       ],
       "additionalProperties": false,
       "description": "The decoder `constant` with its constants."
+    },
+    "CConstants": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/NativeConstantsPresetName"
+        }
+      ],
+      "description": "The constants of `constant` in native and Objective-C hooks, also those of system calls, e.g. `socketDomain`."
     },
     "EnumConstants": {
       "anyOf": [
@@ -507,11 +495,16 @@
       "additionalProperties": false,
       "description": "iOS: a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
     },
-    "InputBitmaskDecoder_EnumConstants": {
+    "NativeConstantsPresetName": {
+      "type": "string",
+      "const": "socketDomain",
+      "description": "The constants of system calls whose names and values frooky knows, for `constant`. See docs/decoders-native.md."
+    },
+    "InputBitmaskDecoder_CFlags": {
       "type": "object",
       "properties": {
         "bitmask": {
-          "$ref": "#/definitions/EnumConstants",
+          "$ref": "#/definitions/CFlags",
           "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
         }
       },
@@ -520,6 +513,28 @@
       ],
       "additionalProperties": false,
       "description": "The decoder `bitmask` with its constants."
+    },
+    "CFlags": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/NativeBitmaskPresetName"
+        }
+      ],
+      "description": "The constants of `bitmask` in native and Objective-C hooks, also the flags of system calls, e.g. `openFlags`."
+    },
+    "NativeBitmaskPresetName": {
+      "type": "string",
+      "enum": [
+        "openFlags",
+        "mmapProt",
+        "mmapFlags",
+        "dlopenFlags",
+        "socketType"
+      ],
+      "description": "The flags of system calls whose names and values frooky knows, for `bitmask`. See docs/decoders-native.md."
     },
     "InputAsDecoder_CTypeFromBytes": {
       "type": "object",
@@ -1128,10 +1143,10 @@
           "$ref": "#/definitions/ObjcDecoderName"
         },
         {
-          "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
+          "$ref": "#/definitions/InputConstantDecoder_CConstants"
         },
         {
-          "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+          "$ref": "#/definitions/InputBitmaskDecoder_CFlags"
         },
         {
           "$ref": "#/definitions/InputAsDecoder_CTypeFromBytes"
@@ -1160,14 +1175,7 @@
         "elements",
         "utf16",
         "fd",
-        "sockaddr",
-        "nullTerminatedArray",
-        "openFlags",
-        "mmapProt",
-        "mmapFlags",
-        "dlopenFlags",
-        "socketType",
-        "socketDomain"
+        "nullTerminatedArray"
       ],
       "description": "Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
     },
@@ -1309,6 +1317,34 @@
     "SwiftDecoderName": {
       "$ref": "#/definitions/SharedDecoderName",
       "description": "Decoders of Swift hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-swift.md."
+    },
+    "InputConstantDecoder_EnumConstants": {
+      "type": "object",
+      "properties": {
+        "constant": {
+          "$ref": "#/definitions/EnumConstants",
+          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+        }
+      },
+      "required": [
+        "constant"
+      ],
+      "additionalProperties": false,
+      "description": "The decoder `constant` with its constants."
+    },
+    "InputBitmaskDecoder_EnumConstants": {
+      "type": "object",
+      "properties": {
+        "bitmask": {
+          "$ref": "#/definitions/EnumConstants",
+          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+        }
+      },
+      "required": [
+        "bitmask"
+      ],
+      "additionalProperties": false,
+      "description": "The decoder `bitmask` with its constants."
     },
     "InputSwiftMembersDecoder": {
       "type": "object",
@@ -2600,10 +2636,10 @@
           "$ref": "#/definitions/WithoutBareConstants_ObjcDecoderName"
         },
         {
-          "$ref": "#/definitions/InputConstantDecoder_EnumConstants"
+          "$ref": "#/definitions/InputConstantDecoder_CConstants"
         },
         {
-          "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+          "$ref": "#/definitions/InputBitmaskDecoder_CFlags"
         },
         {
           "$ref": "#/definitions/InputAsDecoder_CTypeFromBytes"
@@ -2630,14 +2666,7 @@
         "elements",
         "utf16",
         "fd",
-        "sockaddr",
-        "nullTerminatedArray",
-        "openFlags",
-        "mmapProt",
-        "mmapFlags",
-        "dlopenFlags",
-        "socketType",
-        "socketDomain"
+        "nullTerminatedArray"
       ],
       "description": "Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g. `int` or `char *`. See docs/decoders.md and docs/decoders-objc.md."
     },

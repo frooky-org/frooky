@@ -1,14 +1,18 @@
-import type { NativeDecoderName, Slice } from "../frookySettings";
-import type { InputStructFieldSettings, InputStructType } from "../inputParsing/inputStructTypes";
+import type { Slice, TableDecoderName } from "../frookySettings";
+import type { InputStructField, InputStructFieldSettings, InputStructType } from "../inputParsing/inputStructTypes";
 import { structFieldParts } from "../inputParsing/inputStructTypes";
 import { FUNDAMENTAL_TYPE_SIZES } from "./decoders/nativeFridaType";
 import type { CTypes } from "./nativeTypes";
 
+type FieldSettings = Omit<InputStructFieldSettings, "decoder"> & { decoder?: InputStructFieldSettings["decoder"] | TableDecoderName };
+// A struct of a hook file, or one of the tables.
+export type StructDefinition = Omit<InputStructType, "fields"> & { fields: (InputStructField | [string, string, FieldSettings])[] };
+
 // A struct of the platform's own API: its fields, or the decoder of a pointer to it, e.g. `sockaddr`.
-export type KnownStruct = InputStructType | { decoder: NativeDecoderName };
+export type KnownStruct = StructDefinition | { decoder: TableDecoderName };
 export type KnownStructs = Readonly<Record<string, KnownStruct>>;
 
-export type FieldLayout = { name: string; type: string; offset: number; settings: InputStructFieldSettings };
+export type FieldLayout = { name: string; type: string; offset: number; settings: FieldSettings };
 export type StructLayout = { size: number; align: number; fields: FieldLayout[] };
 
 const alignUp = (offset: number, align: number): number => Math.ceil(offset / align) * align;
@@ -20,7 +24,7 @@ export class StructLayouts {
   constructor(private readonly types: CTypes) {}
 
   // Throws for a struct that has no layout. `outer` are the structs that contain this one.
-  layoutOf(name: string, definition: InputStructType, outer: readonly string[] = []): StructLayout {
+  layoutOf(name: string, definition: StructDefinition, outer: readonly string[] = []): StructLayout {
     let layout = this.layouts.get(name);
     if (!layout) this.layouts.set(name, (layout = this.createLayout(name, definition, outer)));
     return layout;
@@ -32,13 +36,13 @@ export class StructLayouts {
     return shape.kind === "value" ? FUNDAMENTAL_TYPE_SIZES[shape.type] : this.placeOf(type, `type '${type}'`, []).size;
   }
 
-  private createLayout(name: string, definition: InputStructType, outer: readonly string[]): StructLayout {
+  private createLayout(name: string, definition: StructDefinition, outer: readonly string[]): StructLayout {
     if (outer.includes(name)) throw Error(`'${name}' contains itself. A struct can only have a pointer to itself, e.g. '${name} *'`);
     const fields: FieldLayout[] = [];
     let end = 0;
     let align = 1;
     for (const field of definition.fields) {
-      const { type, name: fieldName, settings } = structFieldParts(field);
+      const { type, name: fieldName, settings } = structFieldParts<FieldSettings>(field);
       if (fields.some((other) => other.name === fieldName)) throw Error(`'${name}' has two fields '${fieldName}'`);
       const place = this.placeOf(type, `field '${fieldName}' of '${name}'`, [...outer, name]);
       const offset = settings.offset ?? alignUp(end, place.align);

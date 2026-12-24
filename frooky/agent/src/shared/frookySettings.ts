@@ -222,14 +222,14 @@ export type JavaClassFromBytes = "java.security.cert.X509Certificate";
 export type CTypeFromBytes = string;
 
 /**
- * Decoders of native hooks that decode an integer bitmask with built-in constants, like `decoder: bitmask`.
+ * The flags of system calls whose names and values frooky knows, for `bitmask`. See docs/decoders-native.md.
  *
  * @public
  */
 export type NativeBitmaskPresetName = "openFlags" | "mmapProt" | "mmapFlags" | "dlopenFlags" | "socketType";
 
 /**
- * Decoders of native hooks that decode an integer with built-in constants, like `decoder: constant`.
+ * The constants of system calls whose names and values frooky knows, for `constant`. See docs/decoders-native.md.
  *
  * @public
  */
@@ -241,8 +241,11 @@ export type NativeConstantsPresetName = "socketDomain";
  *
  * @public
  */
-export type NativeDecoderName =
-  SharedDecoderName | "utf16" | "fd" | "sockaddr" | "nullTerminatedArray" | NativeBitmaskPresetName | NativeConstantsPresetName;
+export type NativeDecoderName = SharedDecoderName | "utf16" | "fd" | "nullTerminatedArray";
+
+// What the tables of known functions and structs also name. In a hook file, the constants are an option of `bitmask` or
+// `constant`, and the type of a pointer says that it is a socket address.
+export type TableDecoderName = "sockaddr" | NativeBitmaskPresetName | NativeConstantsPresetName;
 
 /**
  * Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g.

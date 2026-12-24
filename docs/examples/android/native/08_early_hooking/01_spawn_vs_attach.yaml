@@ -20,7 +20,7 @@ hookCollections:
       - symbol: android_dlopen_ext
         params:
           - ["char *", filename, { argFilter: { matches: '/libreceive\w+\.so$' } }]
-          - [int, flags, { decoder: dlopenFlags }]
+          - [int, flags, { decoder: { bitmask: dlopenFlags } }]
 
 # Expected events:
 #   spawn:  3 events, filename ".../base.apk!/lib/<abi>/libreceiveFundamentalValue.so",

@@ -1,6 +1,6 @@
 import { decodeBitmask } from "../../../shared/decoders/constantNames";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
-import type { DecoderSettings } from "../../../shared/frookySettings";
+import type { DecoderSettings, NativeBitmaskPresetName } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
 import { NativeDecoderResolver } from "../../../shared/native/decoders/nativeDecoderResolver";
 import { knownDeclaration } from "../../../shared/native/knownFunctions";
@@ -159,7 +159,7 @@ describe("the types of JNI", () => {
 });
 
 describe("the constants of Android", () => {
-  const namesOf = (preset: string, bits: number) => valueOf("int", ptr(bits), { decoder: preset });
+  const namesOf = (name: NativeBitmaskPresetName, bits: number) => valueOf("int", ptr(bits), { decoder: { bitmask: name } });
 
   it("have the values of this architecture", () => {
     expect(namesOf("openFlags", 0x241)).toEqual(["O_WRONLY", "O_CREAT", "O_TRUNC"]);
@@ -172,7 +172,7 @@ describe("the constants of Android", () => {
     expect(namesOf("mmapFlags", 0x22)).toEqual(["MAP_PRIVATE", "MAP_ANONYMOUS"]);
     expect(namesOf("dlopenFlags", 0x102)).toEqual(["RTLD_NOW", "RTLD_GLOBAL"]);
     expect(namesOf("socketType", 0x80001)).toEqual(["SOCK_STREAM", "SOCK_CLOEXEC"]);
-    expect(namesOf("socketDomain", 10)).toBe("AF_INET6");
+    expect(valueOf("int", ptr(10), { decoder: { constant: "socketDomain" } })).toBe("AF_INET6");
   });
 
   it("differ between the architectures", () => {

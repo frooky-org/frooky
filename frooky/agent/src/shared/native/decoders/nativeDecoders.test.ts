@@ -160,18 +160,30 @@ describe("decoder: bitmask", () => {
   });
 });
 
-describe("the presets of constants, e.g. decoder: openFlags", () => {
+describe("the constants of system calls, e.g. { bitmask: openFlags }", () => {
   it("use the constants of the platform", () => {
-    expect(valueOf("int", ptr(2), { decoder: "socketDomain", registry: TEST_REGISTRY })).toBe("AF_INET");
-    expect(valueOf("int *", intsAt(1, 2), { decoder: "socketDomain", registry: TEST_REGISTRY }, { length: 2 })).toEqual(["AF_UNIX", "AF_INET"]);
+    expect(valueOf("int", ptr(2), { decoder: { constant: "socketDomain" }, registry: TEST_REGISTRY })).toBe("AF_INET");
+    expect(valueOf("int *", intsAt(1, 2), { decoder: { constant: "socketDomain" }, registry: TEST_REGISTRY }, { length: 2 })).toEqual([
+      "AF_UNIX",
+      "AF_INET",
+    ]);
   });
 
-  it("are left out with a warning if there are none for the architecture", () => {
+  it("have the same names in the tables, which name them alone", () => {
+    expect(valueOf("int", ptr(2), { decoder: "socketDomain", registry: TEST_REGISTRY })).toBe("AF_INET");
+    expect(valueOf("int", ptr(1), { decoder: "socketType", registry: TEST_REGISTRY })).toEqual(
+      valueOf("int", ptr(1), { decoder: { bitmask: "socketType" }, registry: TEST_REGISTRY }),
+    );
+  });
+
+  it("are left out with a warning if there are none for the architecture, or none of this name", () => {
     const warnSpy = spyOn(logger, "warn");
     try {
-      expect(valueOf("int", ptr(2), { decoder: "openFlags" })).toBe(2);
+      expect(valueOf("int", ptr(2), { decoder: { bitmask: "openFlags" } })).toBe(2);
+      expect(valueOf("int", ptr(2), { decoder: { bitmask: "nope" }, registry: TEST_REGISTRY })).toBe(2);
       expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
-        `Decoder 'openFlags' doesn't fit int: Error: it has values for Android and iOS on arm64 and x86_64, but this process is ${Process.platform} ${Process.arch}`,
+        `Decoder 'bitmask' doesn't fit int: Error: 'openFlags' has values for Android and iOS on arm64 and x86_64, but this process is ${Process.platform} ${Process.arch}`,
+        "Decoder 'bitmask' doesn't fit int: Error: frooky doesn't know the constants 'nope'",
       ]);
     } finally {
       warnSpy.mockRestore();
@@ -223,9 +235,10 @@ describe("decoder: nullTerminatedArray", () => {
   });
 });
 
-describe("decoder: sockaddr", () => {
+describe("struct sockaddr *", () => {
   const [AF_UNIX, AF_INET, AF_INET6] = [1, 2, onAndroid ? 10 : 30];
-  const addressOf = (address: NativePointer, slice?: DecoderArgValues) => valueOf("const struct sockaddr *", address, { decoder: "sockaddr" }, slice);
+  const registry = registryWith({ types: { "struct sockaddr": { decoder: "sockaddr" } } });
+  const addressOf = (address: NativePointer, slice?: DecoderArgValues) => valueOf("const struct sockaddr *", address, { registry }, slice);
 
   function socketAddress(family: number, size: number): NativePointer {
     const address = alloc(size);

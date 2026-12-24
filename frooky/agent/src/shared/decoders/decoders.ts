@@ -3,7 +3,7 @@ import type { DecoderChoice } from "../frookySettings";
 import type { ConstantSet } from "./constantNames";
 import { decodeBitmask, decodeConstant } from "./constantNames";
 import { constantsWithValues, decoderParts } from "./decoderChoice";
-import type { Decode, DecoderContext, DecoderFactory } from "./decoderTypes";
+import type { DecoderContext, DecoderFactory } from "./decoderTypes";
 import { elementsDecoder } from "./elementsDecoder";
 import { fieldDecoder, fieldsDecoder, membersDecoder } from "./membersDecoder";
 
@@ -47,25 +47,27 @@ const sha256: DecoderFactory = ({ entry: { bytes } }) =>
     return Checksum.compute("sha256", data.slice().buffer);
   });
 
-function constantsOf(context: DecoderContext<any>, asBits: boolean, example: string): Record<string, number> {
-  const constants = constantsWithValues({ constant: context.options }) ?? context.resolver.namedConstants(context, asBits);
+function constantsOf(context: DecoderContext<any>, asBits: boolean, example: string): ConstantSet {
+  const { options, resolver } = context;
+  if (typeof options === "string") return resolver.systemConstants(options);
+  const constants = constantsWithValues({ constant: options }) ?? resolver.namedConstants(context, asBits);
   if (!constants) throw new Error(`it needs its constants, e.g. '${example}'`);
-  return constants;
+  return { constants };
 }
 
-const constant: DecoderFactory = (context) => {
+export const constant: DecoderFactory = (context) => {
   const { number, bits } = context.entry;
   if (!number) return undefined;
-  const constants = constantsOf(context, false, "decoder: { constant: { AF_INET: 2 } }");
+  const { constants } = constantsOf(context, false, "decoder: { constant: { AF_INET: 2 } }");
   return (value) => decodeConstant(number(value) as number | string | boolean, constants, bits && (() => bits(value)));
 };
 
-export function bitmaskDecoder({ entry: { bits } }: DecoderContext<any>, constants: ConstantSet): Decode<any> | undefined {
-  return bits && ((value) => decodeBitmask(bits(value), constants));
-}
-
-const bitmask: DecoderFactory = (context) =>
-  context.entry.bits && bitmaskDecoder(context, { constants: constantsOf(context, true, "decoder: { bitmask: { O_CREAT: 0x40 } }") });
+export const bitmask: DecoderFactory = (context) => {
+  const { bits } = context.entry;
+  if (!bits) return undefined;
+  const constants = constantsOf(context, true, "decoder: { bitmask: { O_CREAT: 0x40 } }");
+  return (value) => decodeBitmask(bits(value), constants);
+};
 
 const hashCode: DecoderFactory = ({ entry }) => entry.identity;
 hashCode.sliceRoles = [];

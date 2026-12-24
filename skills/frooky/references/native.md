@@ -113,7 +113,8 @@ frooky knows the parameters and return values of common C functions: the C libra
   ```
 
 - **Arrays:** `"int[4]"` is an array of 4 elements. A decoder applies to each of them, e.g. `["int[2]", pipefd, { direction: out, decoder: fd }]` for `pipe`.
-- **Native decoders:** `fd` (an `int` as its file or socket), `sockaddr`, `utf16`, `nullTerminatedArray`, and the presets `openFlags`, `mmapProt`, `mmapFlags`, `dlopenFlags`, `socketDomain` and `socketType`.
+- **Native decoders:** `fd` (an `int` as its file or socket), `utf16` and `nullTerminatedArray`. A `struct sockaddr *` is shown as its address without one.
+- **Constants of system calls by name:** `{ bitmask: openFlags }`, also with `mmapProt`, `mmapFlags`, `dlopenFlags` and `socketType`, and `{ constant: socketDomain }`.
 - **Why a call failed:** `errno: true` on the return value, e.g. `returns: [int, { decoder: fd, errno: true }]`.
 - **On iOS**, a parameter declared as an enum of Apple's, e.g. `[SecPadding, padding]`, is shown by name. Leave the optional arguments (`...`) of a C function out there, as frooky shows a wrong value for them.
 

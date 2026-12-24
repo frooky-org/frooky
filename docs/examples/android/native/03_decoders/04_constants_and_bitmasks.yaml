@@ -2,7 +2,7 @@ metadata:
   name: "Decoders (Native): Constants and Bitmasks"
   description: |
     `constant` decodes an integer to a name, `bitmask` to the names of its set bits, `hex` to its bits. The
-    names are given with the decoder or come from a built-in preset, e.g. `openFlags`.
+    names are given in the hook file, or frooky knows them, e.g. those of `openFlags`.
   version: 1
   author: frooky dev
   platform: Android
@@ -46,21 +46,21 @@ hookCollections:
       - symbol: open_log
         params:
           - ["const char *", path]
-          - [int, flags, { decoder: openFlags }]
+          - [int, flags, { decoder: { bitmask: openFlags } }]
 
       # int open_socket(int domain, int type)
       # Docs: https://www.man7.org/linux/man-pages/man2/socket.2.html
       - symbol: open_socket
         params:
-          - [int, domain, { decoder: socketDomain }]
-          - [int, type, { decoder: socketType }]
+          - [int, domain, { decoder: { constant: socketDomain } }]
+          - [int, type, { decoder: { bitmask: socketType } }]
 
       # int map_page(int prot, int flags)
       # Docs: https://www.man7.org/linux/man-pages/man2/mmap.2.html
       - symbol: map_page
         params:
-          - [int, prot, { decoder: mmapProt }]
-          - [int, flags, { decoder: mmapFlags }]
+          - [int, prot, { decoder: { bitmask: mmapProt } }]
+          - [int, flags, { decoder: { bitmask: mmapFlags } }]
 
 # Expected values:
 #   set_log_level:   argsIn[0].value "LOG_LEVEL_WARN"

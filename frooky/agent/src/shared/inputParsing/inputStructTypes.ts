@@ -86,7 +86,11 @@ export type InputCStruct = string;
 // What the names of C types stand for, without settings.
 export type InputTypeDefinitions = Record<string, string | InputStructType>;
 
-export function structFieldParts(field: InputStructField): { type: string; name: string; settings: InputStructFieldSettings } {
+type StructField<TSettings> = [string, string] | [string, string, TSettings] | { type: string; name: string; settings?: TSettings };
+
+export function structFieldParts<TSettings extends object>(
+  field: StructField<TSettings>,
+): { type: string; name: string; settings: Partial<TSettings> } {
   if (Array.isArray(field)) return { type: field[0], name: field[1], settings: field[2] ?? {} };
   return { type: field.type, name: field.name, settings: field.settings ?? {} };
 }

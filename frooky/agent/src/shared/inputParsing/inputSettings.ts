@@ -13,6 +13,8 @@ import type {
   JavaDecoderName,
   MemberLabel,
   MemberName,
+  NativeBitmaskPresetName,
+  NativeConstantsPresetName,
   NativeDecoderName,
   ObjcDecoderName,
   SdkEnum,
@@ -89,6 +91,20 @@ export type JavaConstants = ConstantValues | JavaConstantFields;
  * @public
  */
 export type EnumConstants = ConstantValues | SdkEnum;
+
+/**
+ * The constants of `constant` in native and Objective-C hooks, also those of system calls, e.g. `socketDomain`.
+ *
+ * @public
+ */
+export type CConstants = EnumConstants | NativeConstantsPresetName;
+
+/**
+ * The constants of `bitmask` in native and Objective-C hooks, also the flags of system calls, e.g. `openFlags`.
+ *
+ * @public
+ */
+export type CFlags = EnumConstants | NativeBitmaskPresetName;
 
 /**
  * How a value is decoded: its decoder and its limits. Every field is optional; missing limits are inherited.
@@ -275,8 +291,8 @@ export type InputJavaDecoder =
  */
 export type InputNativeDecoder =
   | WithoutBareConstants<NativeDecoderName>
-  | InputConstantDecoder<EnumConstants>
-  | InputBitmaskDecoder<EnumConstants>
+  | InputConstantDecoder<CConstants>
+  | InputBitmaskDecoder<CFlags>
   | InputAsDecoder<CTypeFromBytes>
   | InputStructFieldsDecoder;
 
@@ -287,7 +303,7 @@ export type InputNativeDecoder =
  * @public
  */
 export type InputObjcDecoder<TDecoder extends ObjcDecoderName = ObjcDecoderName> =
-  TDecoder | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputAsDecoder<CTypeFromBytes> | InputObjcMembersDecoder;
+  TDecoder | InputConstantDecoder<CConstants> | InputBitmaskDecoder<CFlags> | InputAsDecoder<CTypeFromBytes> | InputObjcMembersDecoder;
 
 /**
  * A decoder of a Swift hook: its name, or its name with options, e.g. `{ constant: { open: 1 } }` or `{ fields: [token] }`.

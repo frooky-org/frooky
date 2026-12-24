@@ -1,6 +1,7 @@
 import { logger } from "../logger";
 import { describeTypedValue, logTypeName } from "../logTypeName";
 import type { Decoder } from "./baseDecoder";
+import type { ConstantSet } from "./constantNames";
 import type { Decodable } from "./decodable";
 import { withType } from "./decodedValue";
 import { MissingCountError, SliceError } from "./decoderArgs";
@@ -262,6 +263,10 @@ export abstract class BaseDecoderResolver<T> {
   }
   namedConstants(_context: DecoderContext<T>, _asBits: boolean): Record<string, number> | undefined {
     return undefined;
+  }
+  // For `constant` and `bitmask` with the name of constants, e.g. `openFlags`.
+  systemConstants(name: string): ConstantSet {
+    throw new Error(`only values of C can have the constants '${name}'`);
   }
   // For the decoder `as`: what the bytes of a value hold, or what a pointer points to, as this type.
   decoderAs(_type: string, _context: DecoderContext<T>): Decode<T> | undefined {

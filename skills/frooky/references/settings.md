@@ -104,21 +104,20 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 
 The first of these decides how a value is shown, in every kind of hook: its own `decoder`, an entry in `types`, the types that frooky knows (e.g. `Intent` or `struct stat`, and every `Map` and list by its elements), and a rule (an object by its own `toString()` or `description`, otherwise by its fields). Most values need no decoder. A decoder that doesn't fit is left out with a warning, and the next one decides. A `decoder` counts for one value, `types` for every value of the type in the file, also inside other values. Keys of a map are never changed. See [How frooky Picks a Decoder](https://github.com/frooky-org/frooky/blob/main/docs/decoder-resolution.md).
 
-| Decoder                                                                           | Java | Native | Objective-C | Swift (preview) | Shows                                                                                                                                                           |
-| --------------------------------------------------------------------------------- | :--: | :----: | :---------: | :-------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `string`                                                                          |  ✅  |   ✅   |     ✅      |       ✅        | Bytes as text                                                                                                                                                   |
-| `hex`                                                                             |  ✅  |   ✅   |     ✅      |       ✅        | Bytes or a number as hex                                                                                                                                        |
-| `base64`                                                                          |  ✅  |   ✅   |     ✅      |       ✅        | Base64 text or bytes as the bytes it encodes                                                                                                                    |
-| `constant`                                                                        |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the name of its constant                                                                                                                          |
-| `bitmask`                                                                         |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the names of the constants whose bits are set                                                                                                     |
-| `hashCode`                                                                        |  ✅  |   ⚠️   |     ✅      |       ✅        | An object as its class, with the `hashCode` of the events about it                                                                                              |
-| `sha256`                                                                          |  ✅  |   ✅   |     ✅      |       ✅        | A checksum in place of the bytes, which frooky calculates, to find a known key or file                                                                          |
-| `{ fields: [a, [b, name]] }`                                                      |  ✅  |   ✅   |     ✅      |       ✅        | These fields of an object or a struct. `fields`: all                                                                                                            |
-| `elements`                                                                        |  ✅  |   ✅   |     ✅      |       ✅        | Each element of a list, an array or a map                                                                                                                       |
-| `{ call: [getA, [isB, name]] }`                                                   |  ✅  |   ❌   |     ✅      |      some       | What these methods return. Only methods without arguments. **Runs code of the app, which can change what it does**: prefer `fields`                             |
-| `{ as: java.security.cert.X509Certificate }`                                      |  ✅  |   ✅   |     ✅      |       ❌        | What the bytes hold as another type: in Java only this one, for a `byte[]`; in the others a C type, e.g. `{ as: struct timeval }` for a `void *` or an `NSData` |
-| `fd`, `sockaddr`, `utf16`, `nullTerminatedArray`                                  |  ❌  |   ✅   |  C values   |       ❌        | See [native.md](./native.md)                                                                                                                                    |
-| `openFlags`, `mmapProt`, `mmapFlags`, `dlopenFlags`, `socketDomain`, `socketType` |  ❌  |   ✅   |  C values   |       ❌        | The flags of these system calls by name                                                                                                                         |
+| Decoder                                      | Java | Native | Objective-C | Swift (preview) | Shows                                                                                                                                                           |
+| -------------------------------------------- | :--: | :----: | :---------: | :-------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `string`                                     |  ✅  |   ✅   |     ✅      |       ✅        | Bytes as text                                                                                                                                                   |
+| `hex`                                        |  ✅  |   ✅   |     ✅      |       ✅        | Bytes or a number as hex                                                                                                                                        |
+| `base64`                                     |  ✅  |   ✅   |     ✅      |       ✅        | Base64 text or bytes as the bytes it encodes                                                                                                                    |
+| `constant`                                   |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the name of its constant                                                                                                                          |
+| `bitmask`                                    |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the names of the constants whose bits are set                                                                                                     |
+| `hashCode`                                   |  ✅  |   ⚠️   |     ✅      |       ✅        | An object as its class, with the `hashCode` of the events about it                                                                                              |
+| `sha256`                                     |  ✅  |   ✅   |     ✅      |       ✅        | A checksum in place of the bytes, which frooky calculates, to find a known key or file                                                                          |
+| `{ fields: [a, [b, name]] }`                 |  ✅  |   ✅   |     ✅      |       ✅        | These fields of an object or a struct. `fields`: all                                                                                                            |
+| `elements`                                   |  ✅  |   ✅   |     ✅      |       ✅        | Each element of a list, an array or a map                                                                                                                       |
+| `{ call: [getA, [isB, name]] }`              |  ✅  |   ❌   |     ✅      |      some       | What these methods return. Only methods without arguments. **Runs code of the app, which can change what it does**: prefer `fields`                             |
+| `{ as: java.security.cert.X509Certificate }` |  ✅  |   ✅   |     ✅      |       ❌        | What the bytes hold as another type: in Java only this one, for a `byte[]`; in the others a C type, e.g. `{ as: struct timeval }` for a `void *` or an `NSData` |
+| `fd`, `utf16`, `nullTerminatedArray`         |  ❌  |   ✅   |  C values   |       ❌        | See [native.md](./native.md)                                                                                                                                    |
 
 ⚠️ In a native hook, `hashCode` works on references to objects, e.g. a `jobject` or an `id`.
 
@@ -131,7 +130,7 @@ A field or a method can have settings of its own, like a parameter: `{ fields: [
 | A map in the hook file          | All                               | `{ decoder: { constant: { AF_INET: 2, AF_INET6: 10 } } }`                              |
 | The `static final` fields       | Java                              | `{ decoder: { constant: { fields: "*_MODE" } } }`, see java.md                         |
 | An enum of Apple's, by its type | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`, or `{ decoder: { constant: { enum: LAPolicy } } }` on an integer |
-| A preset for system calls       | Native                            | `{ decoder: openFlags }`                                                               |
+| Constants of system calls       | Native, Objective-C               | `{ decoder: { bitmask: openFlags } }`                                                  |
 
 ## Filters
 
@@ -165,7 +164,7 @@ Text is compared case-sensitively. For several names, use `matches`. Inline flag
         - [java.lang.String, spec, { argFilter: { not: { startsWith: "https://" } } }]
 ```
 
-- A list matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: openFlags`.
+- A list matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: { bitmask: openFlags }`.
 - `null` matches no condition, so it is only recorded with `not`.
 - Write a whole number beyond 2^53 in quotes.
 

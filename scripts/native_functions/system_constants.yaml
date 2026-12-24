@@ -1,6 +1,6 @@
-# The constants of system calls and the names of `errno`, per platform: what the decoders `openFlags`, `mmapProt`,
-# `mmapFlags`, `dlopenFlags`, `socketDomain`, `socketType` and `fd` show, and `errno: true` of a return value
-# (docs/decoders-native.md#constant-presets).
+# The constants of system calls and the names of `errno`, per platform: what `{ bitmask: openFlags }`,
+# `{ constant: socketDomain }` and the others show, the decoder `fd`, and `errno: true` of a return value
+# (docs/decoders-native.md#constants-of-system-calls).
 #
 # The values come from the headers of the NDK and the iOS SDK, for every architecture frooky supports, as some differ
 # between them (`O_DIRECTORY` on arm64 and x86_64). scripts/generate_android_sdk_tables.py and

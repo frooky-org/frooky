@@ -30,7 +30,7 @@ NATIVE = config_of(
     {"symbol": "f", "params": ["int", ["int", "x"], ["long", {"decoder": {"constant": {"enum": "LAPolicy"}}}]], "returns": ["int", {"decoder": {"bitmask": {"enum": "NSDataWritingOptions"}}}]},
     {"offset": 16, "params": [{"type": "long", "name": "p", "settings": {"decoder": {"constant": {"enum": "URLRequest.CachePolicy"}}}}, {"type": "int"}], "returns": "int"},
     {"symbol": "h", "params": [["LAPolicy", "p"], "SecAccessControlCreateFlags"], "returns": ["LAPolicy", {"errno": True}]},
-    {"symbol": "g", "params": [["int", {"decoder": "openFlags"}], ["int", {"decoder": {"constant": {"enum": 1}}}]]},
+    {"symbol": "g", "params": [["int", {"decoder": {"bitmask": "openFlags"}}], ["int", {"decoder": {"constant": {"enum": 1}}}]]},
 )
 OBJC = config_of(
     {"objcClass": "LAContext"},

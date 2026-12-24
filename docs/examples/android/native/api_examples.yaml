@@ -170,7 +170,7 @@ hookCollections:
           - ["const void *", buf, { slice: { length: count }, decoder: string, maxLength: 200 }]
           - [size_t, count]
 
-  # Presets for the flags of system calls, e.g. ["O_WRONLY", "O_CREAT"], filtered to the app's own files.
+  # The flags of system calls by name, e.g. ["O_WRONLY", "O_CREAT"], filtered to the app's own files.
   # Docs: https://www.man7.org/linux/man-pages/man2/openat.2.html
   - module: libc.so
     hooks:
@@ -178,7 +178,7 @@ hookCollections:
         params:
           - [int, dirfd]
           - ["const char *", path, { argFilter: { startsWith: /data/ } }]
-          - [int, flags, { decoder: openFlags }]
+          - [int, flags, { decoder: { bitmask: openFlags } }]
           - [mode_t, mode]
 
   # The sockets and connections of an app, with the address and why a connection fails, e.g. ECONNREFUSED.
@@ -234,7 +234,7 @@ hookCollections:
       - symbol: android_dlopen_ext
         params:
           - ["const char *", filename, { maxLength: 500, argFilter: { startsWith: /data/ } }]
-          - [int, flags, { decoder: dlopenFlags }]
+          - [int, flags, { decoder: { bitmask: dlopenFlags } }]
 
   # ---- Own type names ----
 

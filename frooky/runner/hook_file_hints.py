@@ -140,6 +140,29 @@ def _decoder_hints(err) -> list[str]:
     return []
 
 
+# The constants of system calls that frooky knows, and the decoder that takes them.
+_SYSTEM_CONSTANTS = {
+    **dict.fromkeys(("openFlags", "mmapProt", "mmapFlags", "dlopenFlags", "socketType"), "bitmask"),
+    "socketDomain": "constant",
+}
+
+
+def _system_constants_hints(collection: Any, err) -> list[str]:
+    """For the name of system constants, or `sockaddr`, that isn't the option of its decoder."""
+    path, value = list(err.absolute_path), err.instance
+    is_option = path[-2:] in (["decoder", "constant"], ["decoder", "bitmask"])
+    if not isinstance(value, str) or not (path[-1] == "decoder" or is_option):
+        return []
+    has_values_of_c = path[0] == "types" or "module" in collection or "objcClass" in collection
+    if value == "sockaddr" and has_values_of_c and not is_option:
+        return ["'sockaddr' is a type, not a decoder. Declare the parameter as a \"struct sockaddr *\", and frooky shows the address"]
+    if value not in _SYSTEM_CONSTANTS:
+        return []
+    if not has_values_of_c:
+        return [f"the constants '{value}' are only for native and Objective-C hooks"]
+    return [f"'{value}' are constants, not a decoder of their own, i.e. {{ decoder: {{ {_SYSTEM_CONSTANTS[value]}: {value} }} }}"] if not is_option else [f"'{value}' needs '{_SYSTEM_CONSTANTS[value]}', i.e. {{ {_SYSTEM_CONSTANTS[value]}: {value} }}"]
+
+
 def _types_hints(err) -> list[str]:
     path, value = list(err.absolute_path), err.instance
     if path[0] != "types":
@@ -251,4 +274,13 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
     path = list(err.absolute_path)
     collection = config["hookCollections"][path[1]] if path[0] == "hookCollections" and len(path) > 1 else {}
     in_collection = isinstance(collection, dict) and bool(collection)
-    return _metadata_hints(err) or _filter_hints(err) or _types_hints(err) or _decoder_hints(err) or (in_collection and (_platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err))) or _missing_constants(collection, err) or _misplaced_settings(schema, config, err)
+    return (
+        _metadata_hints(err)
+        or _filter_hints(err)
+        or _types_hints(err)
+        or _decoder_hints(err)
+        or (in_collection and (_platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err)))
+        or _system_constants_hints(collection, err)
+        or _missing_constants(collection, err)
+        or _misplaced_settings(schema, config, err)
+    )

@@ -1,4 +1,5 @@
 import { BaseDecoderResolver, OBJECT_LIMITS } from "../../decoders/baseDecoderResolver";
+import type { ConstantSet, SystemConstants } from "../../decoders/constantNames";
 import type { Decodable } from "../../decoders/decodable";
 import { decoderName } from "../../decoders/decoderChoice";
 import type { Decode, DecoderContext, Member, TypeEntry, ValueSettings } from "../../decoders/decoderTypes";
@@ -113,6 +114,15 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
   // A struct only has the fields that are declared, so `maxDepth` is enough.
   override objectLimits(type: string): { fields: number; levels: number } {
     return this.types.shapeOf(type).kind === "object" ? OBJECT_LIMITS : { fields: Infinity, levels: Infinity };
+  }
+
+  override systemConstants(name: string): ConstantSet {
+    const { constants } = this.types.registry;
+    if (!constants) {
+      throw new Error(`'${name}' has values for Android and iOS on arm64 and x86_64, but this process is ${Process.platform} ${Process.arch}`);
+    }
+    if (!Object.hasOwn(constants.presets, name)) throw new Error(`frooky doesn't know the constants '${name}'`);
+    return constants.presets[name as keyof SystemConstants["presets"]];
   }
 
   // Of the memory that a pointer points to, or of a copy of the bytes that an object holds, e.g. an NSData.

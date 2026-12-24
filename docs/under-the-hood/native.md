@@ -58,19 +58,19 @@ A native value is just a number or an address, so its decoder is fixed by the ty
 
 The native code is the same on both platforms. Where the platforms differ, it asks `Process.platform` (`linux` or `darwin`):
 
-| Topic                           | Android (`linux`)                                                                         | iOS (`darwin`)                                                                                               |
-| ------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Module format                   | ELF, with sections such as `.text` and `.plt`                                             | Mach-O, sections named without the segment, e.g. `__text`, `__stubs`, `__auth_stubs`, `__objc_stubs`         |
-| Loader                          | Android's linker (`linker64`)                                                             | dyld; system libraries are in the dyld shared cache                                                          |
-| `targetReady`                   | The app's class loader exists, see [Android](./README.md#android-targetready)             | None: nothing waits, see [iOS](./README.md#ios-no-targetready)                                               |
-| `installEarly: true`            | Installs before `targetReady`, see [Early Hooking](#danger-zone-early-hooking-on-android) | No effect: every hook is installed as soon as its module is found                                            |
-| C library                       | `libc.so`                                                                                 | libSystem, spread over `libsystem_*.dylib`; found with `Module.findGlobalExportByName()`                     |
-| Linker watch (`linker-busy`)    | `__loader_dlopen`, `__loader_android_dlopen_ext`, `__loader_dlclose` hooked               | Not needed: no stack walk waits for dyld's lock while holding the agent's, see [Unsafe Calls](#unsafe-calls) |
-| Stack bounds (`low-stack`)      | `pthread_getattr_np()`, without the guard pages                                           | `pthread_get_stackaddr_np()` and `pthread_get_stacksize_np()`                                                |
-| Java frames                     | From `targetReady` on                                                                     | None                                                                                                         |
-| `errno`, `fd`, constant presets | Linux values, `readlink("/proc/self/fd/<fd>")`                                            | XNU values, `fcntl(F_GETPATH)`                                                                               |
-| Blocked functions               | The [blocked native functions](#danger-zone-blocked-native-functions) of `libc.so`        | The same without the Android-only ones, in `libSystem.B.dylib` and `libsystem_*.dylib`. Not measured         |
-| Calls a hook sees ¹             | All                                                                                       | All; on an iPhone without a jailbreak only those of the app ¹                                                |
+| Topic                        | Android (`linux`)                                                                         | iOS (`darwin`)                                                                                               |
+| ---------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Module format                | ELF, with sections such as `.text` and `.plt`                                             | Mach-O, sections named without the segment, e.g. `__text`, `__stubs`, `__auth_stubs`, `__objc_stubs`         |
+| Loader                       | Android's linker (`linker64`)                                                             | dyld; system libraries are in the dyld shared cache                                                          |
+| `targetReady`                | The app's class loader exists, see [Android](./README.md#android-targetready)             | None: nothing waits, see [iOS](./README.md#ios-no-targetready)                                               |
+| `installEarly: true`         | Installs before `targetReady`, see [Early Hooking](#danger-zone-early-hooking-on-android) | No effect: every hook is installed as soon as its module is found                                            |
+| C library                    | `libc.so`                                                                                 | libSystem, spread over `libsystem_*.dylib`; found with `Module.findGlobalExportByName()`                     |
+| Linker watch (`linker-busy`) | `__loader_dlopen`, `__loader_android_dlopen_ext`, `__loader_dlclose` hooked               | Not needed: no stack walk waits for dyld's lock while holding the agent's, see [Unsafe Calls](#unsafe-calls) |
+| Stack bounds (`low-stack`)   | `pthread_getattr_np()`, without the guard pages                                           | `pthread_get_stackaddr_np()` and `pthread_get_stacksize_np()`                                                |
+| Java frames                  | From `targetReady` on                                                                     | None                                                                                                         |
+| `errno`, `fd`, constants     | Linux values, `readlink("/proc/self/fd/<fd>")`                                            | XNU values, `fcntl(F_GETPATH)`                                                                               |
+| Blocked functions            | The [blocked native functions](#danger-zone-blocked-native-functions) of `libc.so`        | The same without the Android-only ones, in `libSystem.B.dylib` and `libsystem_*.dylib`. Not measured         |
+| Calls a hook sees ¹          | All                                                                                       | All; on an iPhone without a jailbreak only those of the app ¹                                                |
 
 ¹ On an iPhone without a jailbreak, a hook only sees the calls through an import of a binary prepared with `gum-graft`. Attaching succeeds for any function of iOS there, so `unrecordableHooks()` in [`appImports.ts`](../../frooky/agent/src/ios/appImports.ts) compares the hooked functions with these imports and `FrookyAgent` warns.
 
@@ -477,17 +477,17 @@ A few decoders read values whose meaning differs between Linux (Android) and Dar
 | `errno`          | names from the headers of the NDK                                           | names from the headers of the iOS SDK; 1 to 34 are the same except 11 (`EAGAIN`/`EDEADLK`) |
 | `fd`             | the path from `readlink("/proc/self/fd/<fd>")`; sockets as `socket:[inode]` | the path from `fcntl(fd, F_GETPATH)`; sockets have none                                    |
 | socket addresses | `sa_family` is a u16 at offset 0; abstract `AF_UNIX` names                  | `sa_len` and `sa_family` are u8 at offsets 0 and 1                                         |
-| constant presets | per architecture (arm64, x86_64), from the headers of the NDK               | per architecture, from the headers of the iOS SDK                                          |
+| constants        | per architecture (arm64, x86_64), from the headers of the NDK               | per architecture, from the headers of the iOS SDK                                          |
 
-A preset on another platform or architecture logs a warning and decodes the value as a number.
+Another platform or architecture has none: frooky logs a warning and decodes the value as a number.
 
-The names of `errno` and the constants of the presets are generated, like the known functions: [`system_constants.yaml`](../../scripts/native_functions/system_constants.yaml) lists the constants, and the clang of the NDK and of the iOS SDK gives their values for each architecture, as some differ, e.g. `O_DIRECTORY` between arm64 and x86_64 on Android.
+The names of `errno` and the constants of system calls are generated, like the known functions: [`system_constants.yaml`](../../scripts/native_functions/system_constants.yaml) lists the constants, and the clang of the NDK and of the iOS SDK gives their values for each architecture, as some differ, e.g. `O_DIRECTORY` between arm64 and x86_64 on Android.
 
 **Sources:**
 
 - [`nativeErrno.ts`](../../frooky/agent/src/shared/native/decoders/nativeErrno.ts)
 - [`nativeFdDecoder.ts`](../../frooky/agent/src/shared/native/decoders/nativeFdDecoder.ts)
-- [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts) (the constant presets)
+- [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts) (the decoders of C values)
 - [`androidSystemConstants.generated.ts`](../../frooky/agent/src/android/native/decoders/androidSystemConstants.generated.ts), [`iosSystemConstants.generated.ts`](../../frooky/agent/src/ios/native/decoders/iosSystemConstants.generated.ts)
 
 ## Capture

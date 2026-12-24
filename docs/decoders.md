@@ -204,7 +204,7 @@ hooks:
 | `const jchar *` and other [UTF-16 pointers](./decoders-native.md#utf-16-strings)               | Code units of 2 bytes. 0 units don't end the text                             |
 | `int *`, `char **`, `struct point *`, ...                                                      | Elements, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays) |
 
-Two decoders take only one of the keys: [`sockaddr`](./decoders-native.md#socket-addresses) the `length` of the address in bytes, and `nullTerminatedArray` an `offset`, e.g. to skip `argv[0]`.
+Two values take only one of the keys: a [`struct sockaddr *`](./decoders-native.md#socket-addresses) the `length` of the address in bytes, and `nullTerminatedArray` an `offset`, e.g. to skip `argv[0]`.
 
 Without `offset`, decoding starts at the pointer. C usually passes a slice as a pointer to its start (`buf + off`), so `offset` is only needed for APIs that pass the start and the offset separately.
 
@@ -261,7 +261,7 @@ It wins over the decoder frooky would pick and over `byteFormat`. If it doesn't 
 
 A hook only accepts the decoders of its kind. frooky rejects a hook file with another one, e.g. `decoder: fd` in a Java hook, and lists the valid names. An entry of `types` can have any of them, as it counts for all kinds of hooks. In a hook that doesn't have the decoder, it is left out with a warning.
 
-The name of a decoder has only letters and digits, e.g. `hex` or `openFlags`. A name with a `/`, e.g. `acme/jwt`, is reserved for decoders that frooky doesn't include: frooky has none of them yet and rejects such a name. The names that start with `frooky/` are reserved for the frooky project.
+The name of a decoder has only letters and digits, e.g. `hex` or `utf16`. A name with a `/`, e.g. `acme/jwt`, is reserved for decoders that frooky doesn't include: frooky has none of them yet and rejects such a name. The names that start with `frooky/` are reserved for the frooky project.
 
 ### `types`: Decode All Values of a Type
 
@@ -355,24 +355,22 @@ Examples: [Java](./examples/android/java/04_decoder_settings/05_byte_format.yaml
 
 These decoders can be selected with `decoder`, on a parameter, a return value (see [Decoders for Return Types](#decoders-for-return-types)) and in `types`.
 
-| Decoder                                                               | Java |   Native   |    ObjC    | Swift (preview) | Shows                                                                          |
-| --------------------------------------------------------------------- | :--: | :--------: | :--------: | :-------------: | ------------------------------------------------------------------------------ |
-| [`string`](#string-decode-bytes-as-text)                              |  ✅  |     ✅     |     ✅     |       ✅        | Bytes as text, and any object by its text                                      |
-| [`base64`](#base64-decode-base64-text)                                |  ✅  |     ✅     |     ✅     |       ✅        | Base64 text or bytes as the bytes it encodes                                   |
-| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         |  ✅  |     ✅     |     ✅     |       ✅        | Bytes or a number as hex                                                       |
-| [`sha256`](#sha256-show-a-checksum-of-bytes)                          |  ✅  |     ✅     |     ✅     |       ✅        | A checksum in place of the bytes                                               |
-| [`constant`](#constant-and-bitmask-decode-named-constants)            |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the name of its constant                                         |
-| [`bitmask`](#constant-and-bitmask-decode-named-constants)             |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set                    |
-| [`fields`](#fields-choose-the-fields-to-show)                         |  ✅  | ✅ structs |     ✅     |       ✅        | The fields of an object or a struct that you name                              |
-| [`elements`](#elements-show-each-element)                             |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                                      |
-| [`hashCode`](#hashcode-follow-an-object)                              |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it             |
-| [`call`](#call-call-methods-of-an-object)                             |  ✅  |     ❌     |     ✅     |     ⚠️ some     | What methods of an object return, e.g. `isExpired()`. **Runs code of the app** |
-| [`as`](#as-show-bytes-as-another-type)                                |  ✅  |     ✅     |     ✅     |       ❌        | What the bytes hold as another type, e.g. the certificate in a `byte[]`        |
-| [`utf16`](./decoders-native.md#utf-16-strings)                        |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                                   |
-| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer                  |
-| [`fd`](./decoders-native.md#file-descriptors)                         |  ❌  |     ✅     | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to              |
-| [`sockaddr`](./decoders-native.md#socket-addresses)                   |  ❌  |     ✅     | ✅ C types |       ❌        | A `struct sockaddr *` as its IP address and port, or its path                  |
-| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |  ❌  |     ✅     | ✅ C types |       ❌        | `constant` and `bitmask` with the constants of system calls built in           |
+| Decoder                                                           | Java |   Native   |    ObjC    | Swift (preview) | Shows                                                                          |
+| ----------------------------------------------------------------- | :--: | :--------: | :--------: | :-------------: | ------------------------------------------------------------------------------ |
+| [`string`](#string-decode-bytes-as-text)                          |  ✅  |     ✅     |     ✅     |       ✅        | Bytes as text, and any object by its text                                      |
+| [`base64`](#base64-decode-base64-text)                            |  ✅  |     ✅     |     ✅     |       ✅        | Base64 text or bytes as the bytes it encodes                                   |
+| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                     |  ✅  |     ✅     |     ✅     |       ✅        | Bytes or a number as hex                                                       |
+| [`sha256`](#sha256-show-a-checksum-of-bytes)                      |  ✅  |     ✅     |     ✅     |       ✅        | A checksum in place of the bytes                                               |
+| [`constant`](#constant-and-bitmask-decode-named-constants)        |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the name of its constant                                         |
+| [`bitmask`](#constant-and-bitmask-decode-named-constants)         |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set                    |
+| [`fields`](#fields-choose-the-fields-to-show)                     |  ✅  | ✅ structs |     ✅     |       ✅        | The fields of an object or a struct that you name                              |
+| [`elements`](#elements-show-each-element)                         |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                                      |
+| [`hashCode`](#hashcode-follow-an-object)                          |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it             |
+| [`call`](#call-call-methods-of-an-object)                         |  ✅  |     ❌     |     ✅     |     ⚠️ some     | What methods of an object return, e.g. `isExpired()`. **Runs code of the app** |
+| [`as`](#as-show-bytes-as-another-type)                            |  ✅  |     ✅     |     ✅     |       ❌        | What the bytes hold as another type, e.g. the certificate in a `byte[]`        |
+| [`utf16`](./decoders-native.md#utf-16-strings)                    |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                                   |
+| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays) |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer                  |
+| [`fd`](./decoders-native.md#file-descriptors)                     |  ❌  |     ✅     | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to              |
 
 ## Shared Decoders
 
@@ -613,12 +611,12 @@ In a `bitmask`, a constant with several bits wins over those it includes, and on
 
 The names come from one of these sources:
 
-| Source                                                             | Hooks                             | Example                                           |
-| ------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------- |
-| [A map in the hook file](#a-map-of-constants)                      | All                               | `{ decoder: { constant: { AF_INET: 2 } } }`       |
-| [The fields of a class](#java-hooks-the-constants-of-a-class)      | Java                              | `{ decoder: { constant: { fields: "*_MODE" } } }` |
-| [An enum of Apple's](#ios-hooks-apples-enums)                      | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`                              |
-| [A preset for system calls](./decoders-native.md#constant-presets) | Native                            | `{ decoder: openFlags }`                          |
+| Source                                                                      | Hooks                             | Example                                           |
+| --------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------- |
+| [A map in the hook file](#a-map-of-constants)                               | All                               | `{ decoder: { constant: { AF_INET: 2 } } }`       |
+| [The fields of a class](#java-hooks-the-constants-of-a-class)               | Java                              | `{ decoder: { constant: { fields: "*_MODE" } } }` |
+| [An enum of Apple's](#ios-hooks-apples-enums)                               | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`                              |
+| [Constants of system calls](./decoders-native.md#constants-of-system-calls) | Native, Objective-C               | `{ decoder: { bitmask: openFlags } }`             |
 
 Swift's own enums are shown by name without a decoder. A list, an array or a pointer to integers is decoded number by number, e.g. the `int` of an `int *`. In Java hooks, the boxed classes such as `Integer` work too.
 

@@ -131,7 +131,7 @@ describe("the C types of Apple", () => {
 });
 
 describe("the constants of iOS", () => {
-  const namesOf = (preset: string, bits: number) => valueOf("int", ptr(bits), { decoder: preset });
+  const namesOf = (name: NativeBitmaskPresetName, bits: number) => valueOf("int", ptr(bits), { decoder: { bitmask: name } });
 
   it("have the values of iOS", () => {
     expect(namesOf("openFlags", 0x601)).toEqual(["O_WRONLY", "O_CREAT", "O_TRUNC"]);
@@ -143,7 +143,7 @@ describe("the constants of iOS", () => {
     expect(namesOf("mmapFlags", 0x1002)).toEqual(["MAP_PRIVATE", "MAP_ANONYMOUS"]);
     expect(namesOf("dlopenFlags", 0xa)).toEqual(["RTLD_NOW", "RTLD_GLOBAL"]);
     expect(namesOf("socketType", 1)).toEqual(["SOCK_STREAM"]);
-    expect(namesOf("socketDomain", 30)).toBe("AF_INET6");
+    expect(valueOf("int", ptr(30), { decoder: { constant: "socketDomain" } })).toBe("AF_INET6");
   });
 
   it("are the same on both architectures", () => {

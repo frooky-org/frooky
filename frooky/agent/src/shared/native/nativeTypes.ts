@@ -1,9 +1,9 @@
 import type { Author } from "../decoders/decoderTypes";
-import type { InputStructType, InputTypeDefinitions } from "../inputParsing/inputStructTypes";
+import type { InputTypeDefinitions } from "../inputParsing/inputStructTypes";
 import type { FridaFundamentalType } from "./decoders/nativeFridaType";
 import { basicType } from "./decoders/nativeFridaType";
 import type { NativeRegistry } from "./decoders/nativeRegistry";
-import type { KnownStruct } from "./nativeStructs";
+import type { KnownStruct, StructDefinition } from "./nativeStructs";
 
 export type TypeShape =
   | { kind: "value"; type: FridaFundamentalType }
@@ -11,7 +11,7 @@ export type TypeShape =
   | { kind: "pointer"; pointee?: string }
   | { kind: "array"; element: string; count: number }
   // The type encoding of an Objective-C method has no names of the fields.
-  | { kind: "struct"; name: string; definition: InputStructType; author: Author; isNameless?: boolean }
+  | { kind: "struct"; name: string; definition: StructDefinition; author: Author; isNameless?: boolean }
   | { kind: "unknown" };
 
 const QUALIFIERS = /\b(const|volatile|restrict|__restrict|nullable|nonnull|_Nullable|_Nonnull|__nullable|__nonnull)\b/g;

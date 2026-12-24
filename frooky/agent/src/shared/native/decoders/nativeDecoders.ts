@@ -1,36 +1,21 @@
-import type { SystemConstants } from "../../decoders/constantNames";
-import { decodeConstant } from "../../decoders/constantNames";
-import { bitmaskDecoder } from "../../decoders/decoders";
-import type { DecoderContext, DecoderFactory } from "../../decoders/decoderTypes";
+import { bitmask, constant } from "../../decoders/decoders";
+import type { DecoderFactory } from "../../decoders/decoderTypes";
 import { listDecoder } from "../../decoders/elementsDecoder";
-import type { NativeBitmaskPresetName } from "../../frookySettings";
+import type { NativeBitmaskPresetName, NativeConstantsPresetName } from "../../frookySettings";
 import { decodeFd } from "./nativeFdDecoder";
 import type { NativeDecoderResolver } from "./nativeDecoderResolver";
 import type { NativeTypeEntry } from "./nativeDecodingRules";
 import { sockaddr } from "./nativeSockaddrDecoder";
 
-const systemConstants = ({ resolver }: DecoderContext<NativePointer>) => (resolver as NativeDecoderResolver).types.registry.constants;
-
-function presets(context: DecoderContext<NativePointer>): SystemConstants["presets"] {
-  const constants = systemConstants(context);
-  if (constants) return constants.presets;
-  throw new Error(`it has values for Android and iOS on arm64 and x86_64, but this process is ${Process.platform} ${Process.arch}`);
-}
-
-const flags =
-  (name: NativeBitmaskPresetName): DecoderFactory =>
+// The tables of known functions and structs name the constants of a system call without `bitmask` or `constant`.
+const withConstants =
+  (decoder: DecoderFactory, name: NativeBitmaskPresetName | NativeConstantsPresetName): DecoderFactory =>
   (context) =>
-    bitmaskDecoder(context, presets(context)[name]);
-
-const socketDomain: DecoderFactory = (context) => {
-  const { number } = context.entry;
-  const { constants } = presets(context).socketDomain;
-  return number && ((value) => decodeConstant(number(value) as number, constants));
-};
+    decoder({ ...context, options: name });
 
 const fd: DecoderFactory = (context) => {
   const { number } = context.entry;
-  const constants = systemConstants(context);
+  const { constants } = (context.resolver as NativeDecoderResolver).types.registry;
   // A `uintptr_t` can be text.
   return number && ((value) => decodeFd(Number(number(value)), constants));
 };
@@ -46,12 +31,13 @@ nullTerminatedArray.sliceRoles = ["offset"];
 export const NATIVE_DECODERS: Readonly<Record<string, DecoderFactory>> = {
   utf16,
   fd,
-  sockaddr,
   nullTerminatedArray,
-  socketDomain,
-  openFlags: flags("openFlags"),
-  mmapProt: flags("mmapProt"),
-  mmapFlags: flags("mmapFlags"),
-  dlopenFlags: flags("dlopenFlags"),
-  socketType: flags("socketType"),
+  // Only for the tables: a hook file can't name them.
+  sockaddr,
+  socketDomain: withConstants(constant, "socketDomain"),
+  openFlags: withConstants(bitmask, "openFlags"),
+  mmapProt: withConstants(bitmask, "mmapProt"),
+  mmapFlags: withConstants(bitmask, "mmapFlags"),
+  dlopenFlags: withConstants(bitmask, "dlopenFlags"),
+  socketType: withConstants(bitmask, "socketType"),
 };

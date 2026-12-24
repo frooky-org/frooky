@@ -76,15 +76,15 @@ function decodedArguments(): [name: string, argument: NativePointer, type: strin
     ["Base64 of 1000 characters", longBase64, "const char *", { decoder: "base64" }],
     ["the fd of a file", ptr(file), "int", { decoder: "fd" }],
     ["the fd of a socket", ptr(sockets.readS32()), "int", { decoder: "fd" }],
-    ["an IPv4 address", ipv4, "const struct sockaddr *", { decoder: "sockaddr" }],
-    ["an IPv6 address", ipv6, "const struct sockaddr *", { decoder: "sockaddr" }],
+    ["an IPv4 address", ipv4, "const struct sockaddr *", {}],
+    ["an IPv6 address", ipv6, "const struct sockaddr *", {}],
     ["a constant", ptr(29), "int", { decoder: { constant: constants } }],
     ["a bitmask of 4 flags", ptr(0x10000421), "int", { decoder: { bitmask: flags } }],
     ...[1, 10, 100].map(
       (size) =>
         [`an array of ${size} strings`, textArray(size), "const char **", { slice: { length: size } }] as [string, NativePointer, string, object],
     ),
-    ["the flags of open()", ptr(IS_DARWIN ? 0x1000601 : 0x80241), "int", { decoder: "openFlags" }],
+    ["the flags of open()", ptr(IS_DARWIN ? 0x1000601 : 0x80241), "int", { decoder: { bitmask: "openFlags" } }],
   ];
 }
 
@@ -208,7 +208,7 @@ export function nativeRequestCases({
   const module = Process.getModuleByAddress(address);
   const offset = address.sub(module.base).toUInt32();
   const number = (settings: object = {}) => ["int", "number", settings];
-  const socketAddress = ["const struct sockaddr *", "address", { decoder: "sockaddr" }];
+  const socketAddress = ["const struct sockaddr *", "address"];
   const buffer = ["void *", "buffer", { direction: "inout", decoder: "hex", slice: { length: BUFFER_SIZE } }];
   // Every call matches.
   const argFilter = { min: 0 };

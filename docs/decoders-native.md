@@ -14,7 +14,7 @@ How frooky shows the parameters and return values of C and C++ functions. [Decod
 - [UTF-16 Strings](#utf-16-strings)
 - [File Descriptors](#file-descriptors)
 - [Socket Addresses](#socket-addresses)
-- [Constant Presets](#constant-presets)
+- [Constants of System Calls](#constants-of-system-calls)
 - [errno](#errno)
 - [Return Values](#return-values)
 
@@ -251,7 +251,7 @@ frooky knows these structs of the C library, with their layout on each platform 
 | `struct sigaction`                                                                                              | `sa_handler` as an address, and `sa_flags`                                                                                            |
 | `struct iovec`, `struct msghdr`                                                                                 | Their fields, with the bytes of the buffers and the address of the peer                                                               |
 | `struct pollfd`                                                                                                 | Its fields, `fd` as a [file descriptor](#file-descriptors)                                                                            |
-| `struct addrinfo`, `struct hostent`, `struct servent`, `struct ifaddrs`, `struct linger`                        | Their fields, with family and socket type [by name](#constant-presets)                                                                |
+| `struct addrinfo`, `struct hostent`, `struct servent`, `struct ifaddrs`, `struct linger`                        | Their fields, with family and socket type [by name](#constants-of-system-calls)                                                       |
 | `struct sockaddr`, `struct sockaddr_in`, `struct sockaddr_in6`, `struct sockaddr_un`, `struct sockaddr_storage` | The address, see [Socket Addresses](#socket-addresses)                                                                                |
 | Android: `struct sysinfo`, `struct dl_phdr_info`, `android_dlextinfo`                                           | Their fields                                                                                                                          |
 | Android: `JNINativeMethod`                                                                                      | The name and signature of a Java method and the address of its native function, as `RegisterNatives` gets them                        |
@@ -340,31 +340,31 @@ See [`03_file_descriptors.yaml`](./examples/android/native/03_decoders/03_file_d
 
 ## Socket Addresses
 
-A `struct sockaddr *` is decoded to its address, as is any pointer with `decoder: sockaddr`: `"142.250.74.78:443"`, `"[::1]:443"` or the path of a Unix socket. Another family is shown by its number. A `slice` is optional and can only have a `length`. Known functions such as `connect` use it without a declaration.
+A `struct sockaddr *` is decoded to its address: `"142.250.74.78:443"`, `"[::1]:443"` or the path of a Unix socket. Another family is shown by its number. A `slice` is optional and can only have a `length`. If the header only says `void *`, declare the parameter as a `struct sockaddr *` anyway. Known functions such as `connect` need no declaration.
 
 ```yaml
 module: libfoo.so
 hooks:
   - symbol: open_connection
     params:
-      - ["const struct sockaddr *", addr, { decoder: sockaddr, slice: { length: addrlen } }]
+      - ["const struct sockaddr *", addr, { slice: { length: addrlen } }]
       - [socklen_t, addrlen]
 ```
 
 See [`13_socket_addresses.yaml`](./examples/android/native/03_decoders/13_socket_addresses.yaml).
 
-## Constant Presets
+## Constants of System Calls
 
-These presets of [`constant` and `bitmask`](./decoders.md#constant-and-bitmask-decode-named-constants) have the constants of system calls built in:
+frooky knows the names and values of these constants. Give their name to [`bitmask` or `constant`](./decoders.md#constant-and-bitmask-decode-named-constants) instead of a map:
 
-| Decoder        | For                                       | Example                              |
-| -------------- | ----------------------------------------- | ------------------------------------ |
-| `openFlags`    | `flags` of `open`, `openat`               | `["O_WRONLY", "O_CREAT", "O_TRUNC"]` |
-| `mmapProt`     | `prot` of `mmap`, `mprotect`              | `["PROT_READ", "PROT_EXEC"]`         |
-| `mmapFlags`    | `flags` of `mmap`                         | `["MAP_PRIVATE", "MAP_ANONYMOUS"]`   |
-| `dlopenFlags`  | `flags` of `dlopen`, `android_dlopen_ext` | `["RTLD_NOW", "RTLD_GLOBAL"]`        |
-| `socketDomain` | `domain` of `socket` (one constant)       | `"AF_INET6"`                         |
-| `socketType`   | `type` of `socket`                        | `["SOCK_STREAM", "SOCK_CLOEXEC"]`    |
+| `decoder`                    | For                                       | Example                              |
+| ---------------------------- | ----------------------------------------- | ------------------------------------ |
+| `{ bitmask: openFlags }`     | `flags` of `open`, `openat`               | `["O_WRONLY", "O_CREAT", "O_TRUNC"]` |
+| `{ bitmask: mmapProt }`      | `prot` of `mmap`, `mprotect`              | `["PROT_READ", "PROT_EXEC"]`         |
+| `{ bitmask: mmapFlags }`     | `flags` of `mmap`                         | `["MAP_PRIVATE", "MAP_ANONYMOUS"]`   |
+| `{ bitmask: dlopenFlags }`   | `flags` of `dlopen`, `android_dlopen_ext` | `["RTLD_NOW", "RTLD_GLOBAL"]`        |
+| `{ constant: socketDomain }` | `domain` of `socket` (one constant)       | `"AF_INET6"`                         |
+| `{ bitmask: socketType }`    | `type` of `socket`                        | `["SOCK_STREAM", "SOCK_CLOEXEC"]`    |
 
 The values are those of the platform and, on Android, of the app's architecture, as a few `O_*` flags differ between arm64 and x86_64. For iOS, see also [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
 
@@ -375,7 +375,7 @@ hooks:
     params:
       - [int, dirfd]
       - ["const char *", path]
-      - [int, flags, { decoder: openFlags }]
+      - [int, flags, { decoder: { bitmask: openFlags } }]
       - [unsigned int, mode]
     returns: [int, { decoder: fd }]
 ```

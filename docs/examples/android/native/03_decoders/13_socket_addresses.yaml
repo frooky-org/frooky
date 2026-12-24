@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (Native): Socket Addresses"
   description: |
-    A `struct sockaddr *` is shown as its IP address and port, or as the path of a Unix socket. `decoder: sockaddr`
-    does the same for a pointer of another type, e.g. a `void *`.
+    A `struct sockaddr *` is shown as its IP address and port, or as the path of a Unix socket.
+    A `slice` gives its length, if the function has it.
   version: 1
   author: frooky dev
   platform: Android
@@ -16,24 +16,24 @@ hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/connect.2.html
   - module: libc.so
     hooks:
-      # By its type, without a decoder. The socket only has a peer after the call, so `sockfd` is decoded on return
+      # The socket only has a peer after the call, so `sockfd` is decoded on return
       - symbol: connect
         params:
           - [int, sockfd, { decoder: fd, direction: out }]
           - ["const struct sockaddr *", addr, { argFilter: { startsWith: "127.0.0.1:" } }]
 
-      # By the decoder, as a `void *` doesn't say what it points to
+      # With the length of the address
       - symbol: connect
         params:
           - [int, sockfd]
-          - ["const void *", addr, { decoder: sockaddr, slice: { length: addrlen }, argFilter: { startsWith: "127.0.0.1:" } }]
+          - ["const struct sockaddr *", addr, { slice: { length: addrlen }, argFilter: { startsWith: "127.0.0.1:" } }]
           - [socklen_t, addrlen]
 
 # Expected events:
-#   connect, by its type:    argsIn [{type: "const struct sockaddr *", name: addr, value: "127.0.0.1:9"}],
+#   connect:                 argsIn [{type: "const struct sockaddr *", name: addr, value: "127.0.0.1:9"}],
 #                            argsOut [{type: int, name: sockfd, value: {fd: <n>, path: "socket:[<inode>]", family: AF_INET,
 #                            socketType: SOCK_DGRAM, local: "127.0.0.1:<port>", peer: "127.0.0.1:9"}}],
 #                            returnValue {type: int, value: 0}
-#   connect, by the decoder: argsIn [{type: int, name: sockfd, value: <n>}, {type: "const void *", name: addr, value: "127.0.0.1:9"},
+#   connect, with a length:  argsIn [{type: int, name: sockfd, value: <n>}, {type: "const struct sockaddr *", name: addr, value: "127.0.0.1:9"},
 #                            {type: socklen_t, name: addrlen, value: 16}], returnValue {type: int, value: 0}
 #   `connect` is a known function, so its return value is recorded without `returns`.

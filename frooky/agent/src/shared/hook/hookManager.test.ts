@@ -304,14 +304,12 @@ describe("HookManager", () => {
       }
       const resolve = (sliceRoles: readonly DecoderArgRole[], slice: Slice) => () =>
         createManager(new FakeDecoderResolver((decodable) => new SlicedDecoder(decodable, sliceRoles))).exposedResolveParamDecoders([
-          makeParam({ name: "value", settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "sockaddr", slice } }),
+          makeParam({ name: "value", settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "fd", slice } }),
         ]);
 
-      expect(resolve([], { length: 1 })).toThrow(
-        "'slice' doesn't work on int 'value' with 'decoder: sockaddr', only on arrays, buffers and pointers",
-      );
+      expect(resolve([], { length: 1 })).toThrow("'slice' doesn't work on int 'value' with 'decoder: fd', only on arrays, buffers and pointers");
       expect(resolve(["length"], { length: 1, offset: 1 })).toThrow(
-        "'slice.offset' doesn't work on int 'value' with 'decoder: sockaddr', only 'slice.length'",
+        "'slice.offset' doesn't work on int 'value' with 'decoder: fd', only 'slice.length'",
       );
       expect(resolve(["length"], { length: 1 })).not.toThrow();
     });

@@ -268,7 +268,7 @@ class TestLoadHookConfigs:
             validate_hook_config({"types": {"a.B": {"decoder": "nope"}}, "hookCollections": [{"javaClass": "a.B", "hooks": ["f"]}]})
         message = str(error.value)
         assert message.startswith("types.a.B.decoder: 'nope' is not one of ['string', ")
-        assert [message.count(f"'{name}'") for name in ("nope", "string", "sockaddr")] == [1, 1, 1]
+        assert [message.count(f"'{name}'") for name in ("nope", "string", "utf16")] == [1, 1, 1]
 
     def test_accepts_the_constants_of_a_decoder_next_to_its_name(self):
         def config(target, decoder):
@@ -757,7 +757,7 @@ class TestForms:
         named = [definition for name, definition in definitions.items() if "DecoderName" in name and "enum" in definition]
         with_options = [definition for name, definition in definitions.items() if name.startswith(("InputConstantDecoder_", "InputBitmaskDecoder_"))]
         names = {name for definition in named for name in definition["enum"]} | {name for definition in with_options for name in definition["properties"]}
-        assert {"hex", "openFlags", "constant", "bitmask"} <= names
+        assert {"hex", "utf16", "constant", "bitmask"} <= names
         assert [name for name in names if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name)] == []
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
@@ -805,8 +805,27 @@ class TestForms:
             with pytest.raises(ValueError, match="non-empty"):
                 self.validate(collection, hook)
 
-    def test_accepts_the_presets_of_native_hooks(self):
-        self.validate(self.NATIVE, {"symbol": "f", "params": [["int", "flags", {"decoder": "openFlags"}], ["int", "domain", {"decoder": "socketDomain"}]]})
+    @pytest.mark.parametrize("collection", [{"module": "libc.so"}, {"objcClass": "Foo"}])
+    def test_accepts_the_constants_of_system_calls_as_an_option(self, collection):
+        hook = {"symbol": "f"} if "module" in collection else {"method": "-f::"}
+        self.validate(collection, {**hook, "params": [["int", "flags", {"decoder": {"bitmask": "openFlags"}}], ["int", "domain", {"decoder": {"constant": "socketDomain"}}]]})
+
+    @pytest.mark.parametrize(
+        ("collection", "decoder", "message"),
+        [
+            ("NATIVE", "openFlags", "decoder: 'openFlags' are constants, not a decoder of their own, i.e. { decoder: { bitmask: openFlags } }"),
+            ("NATIVE", "socketDomain", "decoder: 'socketDomain' are constants, not a decoder of their own, i.e. { decoder: { constant: socketDomain } }"),
+            ("NATIVE", {"constant": "openFlags"}, "decoder.constant: 'openFlags' needs 'bitmask', i.e. { bitmask: openFlags }"),
+            ("NATIVE", "sockaddr", "decoder: 'sockaddr' is a type, not a decoder. Declare the parameter as a \"struct sockaddr *\", and frooky shows the address"),
+            ("JAVA", {"bitmask": "openFlags"}, "decoder.bitmask: the constants 'openFlags' are only for native and Objective-C hooks"),
+            ("JAVA", "openFlags", "decoder: the constants 'openFlags' are only for native and Objective-C hooks"),
+        ],
+    )
+    def test_says_how_to_name_the_constants_of_system_calls(self, collection, decoder, message):
+        target = {"symbol": "f"} if collection == "NATIVE" else {"method": "f"}
+        with pytest.raises(ValueError) as error:
+            self.validate(getattr(self, collection), {**target, "params": [["int", "x", {"decoder": decoder}]]})
+        assert str(error.value) == f"hookCollections[0].hooks[0].params[0][2].{message}"
 
     def test_knows_every_setting_of_a_value(self):
         schema = json.loads((Path(__file__).parents[4] / "frooky" / "frooky-config.schema.json").read_text())
