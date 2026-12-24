@@ -63,14 +63,14 @@ function constantsOf(context: DecoderContext<any>, asBits: boolean, example: str
   return { constants };
 }
 
-export const constant: DecoderFactory = (context) => {
+const constant: DecoderFactory = (context) => {
   const { number, bits } = context.entry;
   if (!number) return undefined;
   const { constants } = constantsOf(context, false, "decoder: { constant: { AF_INET: 2 } }");
   return (value) => decodeConstant(number(value) as number | string | boolean, constants, bits && (() => bits(value)));
 };
 
-export const bitmask: DecoderFactory = (context) => {
+const bitmask: DecoderFactory = (context) => {
   const { bits } = context.entry;
   if (!bits) return undefined;
   const constants = constantsOf(context, true, "decoder: { bitmask: { O_CREAT: 0x40 } }");

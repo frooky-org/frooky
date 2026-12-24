@@ -169,13 +169,6 @@ describe("the constants of system calls, e.g. { bitmask: openFlags }", () => {
     ]);
   });
 
-  it("have the same names in the tables, which name them alone", () => {
-    expect(valueOf("int", ptr(2), { decoder: "socketDomain", registry: TEST_REGISTRY })).toBe("AF_INET");
-    expect(valueOf("int", ptr(1), { decoder: "socketType", registry: TEST_REGISTRY })).toEqual(
-      valueOf("int", ptr(1), { decoder: { bitmask: "socketType" }, registry: TEST_REGISTRY }),
-    );
-  });
-
   it("are left out with a warning if there are none for the architecture, or none of this name", () => {
     const warnSpy = spyOn(logger, "warn");
     try {

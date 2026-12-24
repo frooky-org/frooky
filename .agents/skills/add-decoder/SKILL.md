@@ -19,18 +19,18 @@ How frooky picks a decoder is described in `docs/decoder-resolution.md`, and the
 
 Make the smallest change that gives the output you want. Most classes and structs need data, no code:
 
-| The value                                                     | What to do                                                                                                                                           |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A class of an app or a library                                | Nothing in frooky: `types` in the hook file (`docs/decoders-java.md`, "Own Classes")                                                                 |
-| A class of Android or Java that frooky doesn't show well      | An entry in `javaRegistry.ts`, in the form of `types`, see [below](#an-entry-in-the-java-registry)                                                   |
-| A kind of Java value, e.g. everything that is a `Map`         | Its entry in `javaRegistry.ts`, with the function that gets the data (`javaValues.ts`): `{ decoder: "elements", map: mapEntries }`                   |
-| Every type without an entry, e.g. an array or a struct        | The rules of its language: `<language>DecodingRules.ts`                                                                                              |
-| A name of a basic C type                                      | An entry in `types` of `androidNativeRegistry.ts`, `iosNativeRegistry.ts` or both. Only if it has the same size and sign on every architecture there |
-| A struct of the C library                                     | An entry in `scripts/native_functions/structs.yaml`, then the two `generate_*_sdk_tables.py` scripts ("Rules" in `AGENTS.md`)                        |
-| Flags or constants of a system call                           | An entry in `scripts/native_functions/system_constants.yaml`, then the same scripts, and its name in `NATIVE_DECODERS` (`nativeDecoders.ts`)         |
-| A value that needs code to be read, e.g. a cursor or a socket | A decoder of its own, see [below](#a-decoder-with-code)                                                                                              |
-| A new way to show any value, e.g. another hash                | A `DecoderFactory` in `DECODERS` (`src/shared/decoders/decoders.ts`)                                                                                 |
-| A class of Apple's or a Swift type                            | See [Objective-C and Swift decoders](#objective-c-and-swift-decoders)                                                                                |
+| The value                                                     | What to do                                                                                                                                                                          |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A class of an app or a library                                | Nothing in frooky: `types` in the hook file (`docs/decoders-java.md`, "Own Classes")                                                                                                |
+| A class of Android or Java that frooky doesn't show well      | An entry in `javaRegistry.ts`, in the form of `types`, see [below](#an-entry-in-the-java-registry)                                                                                  |
+| A kind of Java value, e.g. everything that is a `Map`         | Its entry in `javaRegistry.ts`, with the function that gets the data (`javaValues.ts`): `{ decoder: "elements", map: mapEntries }`                                                  |
+| Every type without an entry, e.g. an array or a struct        | The rules of its language: `<language>DecodingRules.ts`                                                                                                                             |
+| A name of a basic C type                                      | An entry in `types` of `androidNativeRegistry.ts`, `iosNativeRegistry.ts` or both. Only if it has the same size and sign on every architecture there                                |
+| A struct of the C library                                     | An entry in `scripts/native_functions/structs.yaml`, then the two `generate_*_sdk_tables.py` scripts ("Rules" in `AGENTS.md`)                                                       |
+| Flags or constants of a system call                           | An entry in `scripts/native_functions/system_constants.yaml`, then the same scripts, and its name in `NativeBitmaskPresetName` or `NativeConstantsPresetName` (`frookySettings.ts`) |
+| A value that needs code to be read, e.g. a cursor or a socket | A decoder of its own, see [below](#a-decoder-with-code)                                                                                                                             |
+| A new way to show any value, e.g. another hash                | A `DecoderFactory` in `DECODERS` (`src/shared/decoders/decoders.ts`)                                                                                                                |
+| A class of Apple's or a Swift type                            | See [Objective-C and Swift decoders](#objective-c-and-swift-decoders)                                                                                                               |
 
 ## The two rules
 
