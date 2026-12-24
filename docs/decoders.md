@@ -28,6 +28,7 @@ This page covers the settings and decoders that all hooks share. [How frooky Pic
   - [`sha256`: Show a Checksum of Bytes](#sha256-show-a-checksum-of-bytes)
   - [`fields`: Choose the Fields to Show](#fields-choose-the-fields-to-show)
   - [`call`: Call Methods of an Object](#call-call-methods-of-an-object)
+  - [`as`: Show Bytes as Another Type](#as-show-bytes-as-another-type)
   - [`elements`: Show Each Element](#elements-show-each-element)
   - [`constant` and `bitmask`: Decode Named Constants](#constant-and-bitmask-decode-named-constants)
     - [A Map of Constants](#a-map-of-constants)
@@ -366,7 +367,7 @@ These decoders can be selected with `decoder`, on a parameter, a return value (s
 | [`elements`](#elements-show-each-element)                             |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                                      |
 | [`hashCode`](#hashcode-follow-an-object)                              |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it             |
 | [`call`](#call-call-methods-of-an-object)                             |  ✅  |     ❌     |     ✅     |     ⚠️ some     | What methods of an object return, e.g. `isExpired()`. **Runs code of the app** |
-| [`certificate`](./decoders-java.md#certificate)                       |  ✅  |     ❌     |     ❌     |       ❌        | The X.509 certificate in a `byte[]`                                            |
+| [`as`](#as-show-bytes-as-another-type)                                |  ✅  |     ✅     |     ✅     |       ❌        | What the bytes hold as another type, e.g. the certificate in a `byte[]`        |
 | [`utf16`](./decoders-native.md#utf-16-strings)                        |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                                   |
 | [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer                  |
 | [`fd`](./decoders-native.md#file-descriptors)                         |  ❌  |     ✅     | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to              |
@@ -548,6 +549,34 @@ hooks:
 - **A field and a method with the same name** need another name for one of them: `{ fields: [[isAdmin, field]], call: isAdmin }`.
 
 Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [Objective-C](./examples/ios/objc/03_decoders/06_call.yaml), [Swift](./examples/ios/swift/03_decoders/07_call.yaml)
+
+### `as`: Show Bytes as Another Type
+
+Shows what the bytes of a value hold, if only you know their type, e.g. the certificate in a `byte[]`:
+
+```yaml
+javaClass: android.app.admin.DevicePolicyManager
+hooks:
+  - method: installCaCert
+    params:
+      - [android.content.ComponentName, admin]
+      - ["byte[]", certBuffer, { decoder: { as: java.security.cert.X509Certificate } }]
+```
+
+`certBuffer` is then shown by its subject, issuer and the other fields of an [`X509Certificate`](./decoders-java.md#known-classes).
+
+| Hook        | Value                                                                   | Type                                                                                                               |
+| ----------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Java        | A `byte[]` or a `ByteBuffer`, and a `String` with a PEM certificate     | `java.security.cert.X509Certificate`, from DER or PEM                                                              |
+| Native      | A pointer to memory, e.g. a `void *`, and a `jbyteArray` or `CFDataRef` | A C type without `*`: a basic type, an array such as `int[4]`, or a struct that frooky knows or that is in `types` |
+| Objective-C | An `NSData`, and a pointer to memory                                    | As in native hooks                                                                                                 |
+
+- **The type is shown as always:** an entry in [`types`](#types-decode-all-values-of-a-type) for it also counts here.
+- **Bytes that don't hold the type:** if they can't be read as it, e.g. as they are no certificate or fewer than a struct has, they are shown as without the decoder, with one warning. The app doesn't notice.
+- **A wrong C type shows wrong values** if there are enough bytes for it, as every value is possible in C.
+- **In a native hook,** you can also declare the parameter with the type, e.g. `["struct timeval *", timeout]`.
+
+See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
 
 ### `elements`: Show Each Element
 

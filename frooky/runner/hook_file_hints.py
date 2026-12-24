@@ -91,6 +91,14 @@ def _missing_constants(collection: Any, err) -> list[str]:
 
 def _decoder_hints(err) -> list[str]:
     path, value = list(err.absolute_path), err.instance
+    if path[-1] == "decoder" and value == "as":
+        return ["'as' needs a type, e.g. { as: java.security.cert.X509Certificate } in a Java hook, or { as: struct timeval } in the others"]
+    if path[-2:] == ["decoder", "as"] and err.validator == "const":
+        return [f"frooky can't show bytes as '{value}', only as {err.validator_value}"]
+    if path[-2:] == ["decoder", "as"] and err.validator == "pattern":
+        if "*" in value:
+            return [f"'{value}' is a pointer: name the type that it points to, e.g. {_yaml(value.split('*')[0].strip())}"]
+        return [f"'{value}' is no type of C, e.g. struct timeval"]
     if path[-1] == "decoder" and value in ("call", "getters"):
         renamed = "" if value == "call" else "'getters' is called 'call'. "
         return [f"{renamed}'call' needs the methods to call, e.g. {{ call: [getName, isAdmin] }}"]
@@ -159,7 +167,7 @@ def _returns_hints(collection: dict[str, Any], err) -> list[str]:
         settings = _first_setting(value.get("settings", value), "{ decoder: hex }")
         return [f"a native hook needs the type of the return value, e.g. returns: [int, {settings}]"]
     if isinstance(value, str):
-        if value in ("string", "base64", "hex", "sha256", "hashCode", "constant", "bitmask", "fields", "elements", "certificate"):
+        if value in ("string", "base64", "hex", "sha256", "hashCode", "constant", "bitmask", "fields", "elements"):
             return [f"a decoder is a setting, i.e. returns: {{ decoder: {value} }}"]
         settings = "{ decoder: hex }"
     elif isinstance(value, list):

@@ -84,6 +84,7 @@ See [`07_fields.yaml`](./examples/ios/objc/03_decoders/07_fields.yaml).
 | `elements`            | A collection. It is shown by its elements without a decoder too                                                                                                                    |
 | `hashCode`            | Any object with an address of its own: its class, with the `hashCode` of the events about it                                                                                       |
 | `call`                | An object: what the methods that you name return, e.g. `{ call: [HTTPMethod, URL] }`. **It runs code of the app**, see [the warning](./decoders.md#call-call-methods-of-an-object) |
+| `as`                  | An `NSData`: what it holds as a C type, e.g. `{ as: struct timeval }`, see [`as`](./decoders.md#as-show-bytes-as-another-type)                                                     |
 
 On a collection, `hex`, `sha256`, `constant` and `bitmask` apply to its elements: `hex` on an `NSDictionary` shows the bytes of its values. `string` and `base64` take the `-description` of the whole collection, so use [`types`](#own-classes) to decode each text in it, e.g. `NSString: { decoder: base64 }`. [Shared Decoders](./decoders.md#shared-decoders) describes each of them.
 

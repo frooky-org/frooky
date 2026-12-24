@@ -221,9 +221,6 @@ describe("cryptography", () => {
     expect(JSON.stringify(decoded.subjectAlternativeNames)).toContain('"frooky.test"');
     const Signature = Java.use("android.content.pm.Signature");
     expect(valueOf("android.content.pm.Signature", Signature.$new(testCertificateDer())).certificate.sha256).toBe(TEST_CERTIFICATE_SHA256);
-    expect(valueOf("[B", testCertificateDer(), { decoder: "certificate" }).sha256).toBe(TEST_CERTIFICATE_SHA256);
-    const inObject = Java.cast((testCertificateDer() as any).$h, Java.use("java.lang.Object"));
-    expect(valueOf("java.lang.Object", inObject, { decoder: "certificate" }).sha256).toBe(TEST_CERTIFICATE_SHA256);
     // One that isn't a certificate is shown as its bytes.
     expect(valueOf("android.content.pm.Signature", Signature.$new("abcd"))).toEqual({ certificate: "0xabcd" });
   });

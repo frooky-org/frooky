@@ -23,7 +23,7 @@ export interface HookSettings {
   javaStackTrace: boolean;
 
   /**
-   * Only captures the call if its caller matches: `{ startsWith: com.myapp. }`, `{ equals: libapp.so }`,
+   * Only captures the call if it comes from a certain place: `{ startsWith: com.myapp. }`, `{ equals: libapp.so }`,
    * `{ contains: MastgTest }` or `{ matches: "^lib(app|crypto)\\.so$" }`, or the opposite with `{ not: { equals: libapp.so } }`.
    * Java hooks compare the methods on the Java stack as `<class>.<method>`, where one match is enough, e.g.
    * `com.myapp.Api.Client.send` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks compare the name of the
@@ -204,7 +204,22 @@ export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "hashCo
  *
  * @public
  */
-export type JavaDecoderName = SharedDecoderName | "certificate";
+export type JavaDecoderName = SharedDecoderName;
+
+/**
+ * The classes of Java that `as` can show bytes as.
+ *
+ * @public
+ */
+export type JavaClassFromBytes = "java.security.cert.X509Certificate";
+
+/**
+ * A C type that `as` can show bytes as, without `*`, e.g. `struct timeval`, `int` or `int[4]`.
+ *
+ * @pattern ^[A-Za-z_](?:[A-Za-z0-9_ :<>,\[\]]*[A-Za-z0-9_>\]])?$
+ * @public
+ */
+export type CTypeFromBytes = string;
 
 /**
  * Decoders of native hooks that decode an integer bitmask with built-in constants, like `decoder: bitmask`.

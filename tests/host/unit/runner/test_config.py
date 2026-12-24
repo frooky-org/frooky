@@ -250,6 +250,7 @@ class TestLoadHookConfigs:
             ({"a.B": {"fields": ["token"]}}, ".a.B.fields[0]: a field of a C struct has a type and a name, e.g. [int, token]. The fields of a Java class are a decoder, i.e. { decoder: { fields: [token] } }"),
             ({"a.B": {"call": ["getName"]}}, ".a.B: 'call' is a decoder, i.e. { decoder: { call: [...] } }"),
             ({"a.B": {"decoder": "call"}}, ".a.B.decoder: 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
+            ({"a.B": {"decoder": "as"}}, ".a.B.decoder: 'as' needs a type, e.g. { as: java.security.cert.X509Certificate } in a Java hook, or { as: struct timeval } in the others"),
             ({"a.B": {"decoder": "getters"}}, ".a.B.decoder: 'getters' is called 'call'. 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
             ({"a.B": {"decoder": {"getters": ["getName"]}}}, ".a.B.decoder: 'getters' is called 'call', e.g. { call: [getName, isAdmin] }"),
             ({"a.B": {"decoder": {"fields": ["token"], "constant": {"A": 1}}}}, ".a.B.decoder: a value has one decoder, not 'fields' and 'constant'. Only 'fields' and 'call' can be combined"),
@@ -267,7 +268,7 @@ class TestLoadHookConfigs:
             validate_hook_config({"types": {"a.B": {"decoder": "nope"}}, "hookCollections": [{"javaClass": "a.B", "hooks": ["f"]}]})
         message = str(error.value)
         assert message.startswith("types.a.B.decoder: 'nope' is not one of ['string', ")
-        assert [message.count(f"'{name}'") for name in ("nope", "string", "certificate", "sockaddr")] == [1, 1, 1, 1]
+        assert [message.count(f"'{name}'") for name in ("nope", "string", "sockaddr")] == [1, 1, 1]
 
     def test_accepts_the_constants_of_a_decoder_next_to_its_name(self):
         def config(target, decoder):
@@ -324,8 +325,6 @@ class TestLoadHookConfigs:
             validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "bar", "returns": {"decoder": "fd"}}]}]})
         with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "params": [["const char *", "path", {"decoder": {"call": ["getName"]}}]]}]}]})
-        with pytest.raises(ValueError, match="decoder"):
-            validate_hook_config({"hookCollections": [{"objcClass": "NSData", "hooks": [{"method": "-bytes", "returns": {"decoder": "certificate"}}]}]})
         with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [{"method": "bar", "returns": {"decoder": "fd"}}]}]})
         with pytest.raises(ValueError, match="params"):
@@ -691,12 +690,28 @@ class TestForms:
                 self.validate(collection, hook)
             assert str(error.value) == f"hookCollections[0].hooks[0].{path}.{message}"
 
+    def test_shows_bytes_only_as_a_type_that_the_hook_can_have(self):
+        def param(value_type, shown_as):
+            return {"params": [[value_type, "x", {"decoder": {"as": shown_as}}]]}
+
+        java, native = {"method": "f"}, {"symbol": "f"}
+        self.validate(self.JAVA, {**java, **param("byte[]", "java.security.cert.X509Certificate")})
+        self.validate(self.NATIVE, {**native, **param("void *", "struct timeval")})
+        for collection, hook, message in (
+            (self.JAVA, {**java, **param("byte[]", "java.util.Map")}, "frooky can't show bytes as 'java.util.Map', only as java.security.cert.X509Certificate"),
+            (self.NATIVE, {**native, **param("void *", "struct timeval *")}, "'struct timeval *' is a pointer: name the type that it points to, e.g. \"struct timeval\""),
+            (self.NATIVE, {**native, **param("void *", "java.util.Map")}, "'java.util.Map' is no type of C, e.g. struct timeval"),
+        ):
+            with pytest.raises(ValueError) as error:
+                self.validate(collection, hook)
+            assert str(error.value) == f"hookCollections[0].hooks[0].params[0][2].decoder.as: {message}"
+
     def test_has_no_decoder_with_a_reserved_name(self):
         definitions = _hook_config_schema()["definitions"]
         named = [definition for name, definition in definitions.items() if "DecoderName" in name and "enum" in definition]
         with_options = [definition for name, definition in definitions.items() if name.startswith(("InputConstantDecoder_", "InputBitmaskDecoder_"))]
         names = {name for definition in named for name in definition["enum"]} | {name for definition in with_options for name in definition["properties"]}
-        assert {"hex", "certificate", "openFlags", "constant", "bitmask"} <= names
+        assert {"hex", "openFlags", "constant", "bitmask"} <= names
         assert [name for name in names if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name)] == []
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])

@@ -97,14 +97,16 @@ Examples: [Java](./examples/android/java/04_decoder_settings/06_return_filter.ya
 
 ## Caller Filters
 
-The framework, system libraries and SDKs call many methods and functions all the time. `callerFilter` only records the calls of the code you are interested in. It is a setting of a file, a hook collection or a hook. `null` removes the filter that a hook inherits.
+The framework, system libraries and SDKs call many methods and functions all the time. `callerFilter` only records the calls that **come from a certain place**, e.g. from the code of the app. It is a setting of a file, a hook collection or a hook. `null` removes the filter that a hook inherits.
 
-What it compares depends on the hook, so set it per hook collection in a file with both kinds:
+A place in Java code is a class and its method, and in all other code the module, i.e. the library or the app itself:
 
-| Hook                                 | Compares                                | Searches                                        |
-| ------------------------------------ | --------------------------------------- | ----------------------------------------------- |
-| Java                                 | Java methods as `<class>.<method>`      | The whole Java stack, without the hooked method |
-| Native, Objective-C, Swift (preview) | Module names, e.g. `libapp.so`, `MyApp` | Only the direct caller                          |
+| Hook                                 | A call comes from                                | frooky looks for it                                       |
+| ------------------------------------ | ------------------------------------------------ | --------------------------------------------------------- |
+| Java                                 | A method, `<class>.<method>`                     | On the whole Java stack, without the hooked method itself |
+| Native, Objective-C, Swift (preview) | A module, by its name, e.g. `libapp.so`, `MyApp` | Only at the direct caller                                 |
+
+So one filter can't fit Java and native hooks. In a file with both, set it per hook collection, not at the top of the file: a Java hook with the name of a module as its filter records no call.
 
 It works without `javaStackTrace` and `nativeStackTrace`, and `maxStackFrames` doesn't limit it.
 

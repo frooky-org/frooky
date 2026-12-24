@@ -182,7 +182,7 @@
               "type": "null"
             }
           ],
-          "description": "Only captures the call if its caller matches: `{ startsWith: com.myapp. }`, `{ equals: libapp.so }`, `{ contains: MastgTest }` or `{ matches: \"^lib(app|crypto)\\\\.so$\" }`, or the opposite with `{ not: { equals: libapp.so } }`. Java hooks compare the methods on the Java stack as `<class>.<method>`, where one match is enough, e.g. `com.myapp.Api.Client.send` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks compare the name of the module that called the function or method directly, e.g. `libapp.so` or `MyApp`. `null` is no filter, e.g. to remove an inherited one. Default: `null`."
+          "description": "Only captures the call if it comes from a certain place: `{ startsWith: com.myapp. }`, `{ equals: libapp.so }`, `{ contains: MastgTest }` or `{ matches: \"^lib(app|crypto)\\\\.so$\" }`, or the opposite with `{ not: { equals: libapp.so } }`. Java hooks compare the methods on the Java stack as `<class>.<method>`, where one match is enough, e.g. `com.myapp.Api.Client.send` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks compare the name of the module that called the function or method directly, e.g. `libapp.so` or `MyApp`. `null` is no filter, e.g. to remove an inherited one. Default: `null`."
         },
         "installEarly": {
           "type": "boolean",
@@ -380,7 +380,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "slice": {
           "$ref": "#/definitions/Slice",
@@ -400,6 +400,9 @@
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputAsDecoder_CTypeFromBytes"
         },
         {
           "$ref": "#/definitions/InputStructFieldsDecoder"
@@ -518,6 +521,25 @@
       "additionalProperties": false,
       "description": "The decoder `bitmask` with its constants."
     },
+    "InputAsDecoder_CTypeFromBytes": {
+      "type": "object",
+      "properties": {
+        "as": {
+          "$ref": "#/definitions/CTypeFromBytes",
+          "description": "Shows what the bytes hold as this type, e.g. `java.security.cert.X509Certificate` for a `byte[]`, or `struct timeval` for a `void *` or an `NSData`."
+        }
+      },
+      "required": [
+        "as"
+      ],
+      "additionalProperties": false,
+      "description": "The decoder `as` with a type."
+    },
+    "CTypeFromBytes": {
+      "type": "string",
+      "description": "A C type that `as` can show bytes as, without `*`, e.g. `struct timeval`, `int` or `int[4]`.",
+      "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :<>,\\[\\]]*[A-Za-z0-9_>\\]])?$"
+    },
     "InputStructFieldsDecoder": {
       "type": "object",
       "properties": {
@@ -628,7 +650,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         }
       },
       "description": "How the values of a C type or a field of a C struct are decoded."
@@ -694,7 +716,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "fields": {
           "type": "array",
@@ -782,7 +804,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "slice": {
           "$ref": "#/definitions/Slice",
@@ -862,7 +884,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputJavaDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         }
       },
       "description": "How the values of a Java class, a field or the result of a method are decoded."
@@ -879,25 +901,16 @@
           "$ref": "#/definitions/InputBitmaskDecoder_JavaConstants"
         },
         {
+          "$ref": "#/definitions/InputAsDecoder_JavaClassFromBytes"
+        },
+        {
           "$ref": "#/definitions/InputJavaMembersDecoder"
         }
       ],
       "description": "A decoder of a Java hook: its name, or its name with options, e.g. `{ constant: { class: javax.crypto.Cipher } }` or `{ fields: [token] }`."
     },
     "JavaDecoderName": {
-      "type": "string",
-      "enum": [
-        "string",
-        "base64",
-        "hex",
-        "sha256",
-        "hashCode",
-        "constant",
-        "bitmask",
-        "fields",
-        "elements",
-        "certificate"
-      ],
+      "$ref": "#/definitions/SharedDecoderName",
       "description": "Decoders of Java hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-java.md."
     },
     "SharedDecoderName": {
@@ -971,6 +984,25 @@
       ],
       "additionalProperties": false,
       "description": "The decoder `bitmask` with its constants."
+    },
+    "InputAsDecoder_JavaClassFromBytes": {
+      "type": "object",
+      "properties": {
+        "as": {
+          "$ref": "#/definitions/JavaClassFromBytes",
+          "description": "Shows what the bytes hold as this type, e.g. `java.security.cert.X509Certificate` for a `byte[]`, or `struct timeval` for a `void *` or an `NSData`."
+        }
+      },
+      "required": [
+        "as"
+      ],
+      "additionalProperties": false,
+      "description": "The decoder `as` with a type."
+    },
+    "JavaClassFromBytes": {
+      "type": "string",
+      "const": "java.security.cert.X509Certificate",
+      "description": "The classes of Java that `as` can show bytes as."
     },
     "InputJavaMembersDecoder": {
       "type": "object",
@@ -1085,7 +1117,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputObjcDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         }
       },
       "description": "How the values of an Objective-C class, a field or the result of a method are decoded."
@@ -1100,6 +1132,9 @@
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputAsDecoder_CTypeFromBytes"
         },
         {
           "$ref": "#/definitions/InputObjcMembersDecoder"
@@ -1249,7 +1284,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputSwiftDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         }
       },
       "description": "How the values of a Swift type or a field of one are decoded."
@@ -1539,7 +1574,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputJavaDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -1788,7 +1823,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputJavaDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -1979,7 +2014,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -2104,7 +2139,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputNativeDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -2365,7 +2400,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputObjcDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -2453,7 +2488,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputObjcDecoder_WithoutBareConstants_ObjcDecoderName",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -2477,6 +2512,9 @@
         },
         {
           "$ref": "#/definitions/InputBitmaskDecoder_EnumConstants"
+        },
+        {
+          "$ref": "#/definitions/InputAsDecoder_CTypeFromBytes"
         },
         {
           "$ref": "#/definitions/InputObjcMembersDecoder"
@@ -2699,7 +2737,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputSwiftDecoder",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",
@@ -2787,7 +2825,7 @@
         },
         "decoder": {
           "$ref": "#/definitions/InputSwiftDecoder_WithoutBareConstants_SwiftDecoderName",
-          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md."
+          "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md."
         },
         "set": {
           "$ref": "#/definitions/SetValue",

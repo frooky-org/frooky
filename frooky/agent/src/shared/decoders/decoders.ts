@@ -89,6 +89,7 @@ const DECODERS: Record<string, DecoderFactory> = {
   elements: (context) => elementsDecoder(context),
   fields: fieldsDecoder,
   call: (context) => membersDecoder(context, context.options),
+  as: (context) => context.resolver.decoderAs(context.options, context),
   // Only for the registries and the rules: a hook file can't name them.
   field: fieldDecoder,
   bytes: bytesDecoder,

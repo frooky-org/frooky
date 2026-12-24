@@ -1,7 +1,8 @@
 import type Java from "frida-java-bridge";
 import { BaseDecoderResolver } from "../../../shared/decoders/baseDecoderResolver";
 import type { Decodable } from "../../../shared/decoders/decodable";
-import type { DecoderContext, Member, TypeEntry } from "../../../shared/decoders/decoderTypes";
+import type { Decode, DecoderContext, Member, TypeEntry } from "../../../shared/decoders/decoderTypes";
+import type { JavaClassFromBytes } from "../../../shared/frookySettings";
 import { toJavaTypeName, withoutPackage } from "../../../shared/inputParsing/inputJavaNames";
 import { borrowAs } from "../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../jni";
@@ -19,8 +20,6 @@ function membersOf(type: string, list: (type: string) => Member<any>[]): Member<
 }
 
 export class JavaDecoderResolver extends BaseDecoderResolver<any> {
-  override readonly decoders = JAVA_REGISTRY.decoders;
-
   protected copyWith(decodable: Decodable): JavaDecoderResolver {
     return new JavaDecoderResolver(decodable);
   }
@@ -90,6 +89,10 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
     const constants = classConstants(className, fields, primitive, declaringClass);
     const valueOf = (value: unknown) => (asBits ? javaBits(value, primitive)!.toNumber() : (value as number));
     return Object.fromEntries(Object.entries(constants).map(([name, value]) => [name, valueOf(value)]));
+  }
+
+  override decoderAs(type: string, context: DecoderContext<any>): Decode<any> | undefined {
+    return JAVA_REGISTRY.fromBytes[type as JavaClassFromBytes]?.(context);
   }
 
   override isSliceable(type: string): boolean {

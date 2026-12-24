@@ -3,10 +3,12 @@ import type {
   ArgFilter,
   BaseDecoderSettings,
   ConstantValues,
+  CTypeFromBytes,
   DecoderChoice,
   DecoderSettings,
   FrookySettings,
   HookSettings,
+  JavaClassFromBytes,
   JavaConstantFields,
   JavaDecoderName,
   MemberLabel,
@@ -48,6 +50,19 @@ export interface InputBitmaskDecoder<TConstants = ConstantValues> {
 }
 
 /**
+ * The decoder `as` with a type.
+ *
+ * @public
+ */
+export interface InputAsDecoder<TType extends string> {
+  /**
+   * Shows what the bytes hold as this type, e.g. `java.security.cert.X509Certificate` for a `byte[]`, or `struct timeval` for a
+   * `void *` or an `NSData`.
+   */
+  as: TType;
+}
+
+/**
  * The constants of `constant` and `bitmask` in Java hooks: their names and values, or the fields of a class.
  *
  * @public
@@ -69,7 +84,7 @@ export type EnumConstants = ConstantValues | SdkEnum;
 export interface InputDecoding<TDecoder> extends Partial<BaseDecoderSettings> {
   /**
    * The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or
-   * `{ fields: [token] }`. All kinds of hooks share most decoders, and each has some of its own, see docs/decoders.md.
+   * `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md.
    */
   decoder?: TDecoder;
 }
@@ -231,7 +246,12 @@ export interface InputSwiftMembersDecoder {
  *
  * @public
  */
-export type InputJavaDecoder = JavaDecoderName | InputConstantDecoder<JavaConstants> | InputBitmaskDecoder<JavaConstants> | InputJavaMembersDecoder;
+export type InputJavaDecoder =
+  | JavaDecoderName
+  | InputConstantDecoder<JavaConstants>
+  | InputBitmaskDecoder<JavaConstants>
+  | InputAsDecoder<JavaClassFromBytes>
+  | InputJavaMembersDecoder;
 
 /**
  * A decoder of a native hook: its name, or its name with options, e.g. `{ constant: { AF_INET: 2 } }` or
@@ -240,7 +260,11 @@ export type InputJavaDecoder = JavaDecoderName | InputConstantDecoder<JavaConsta
  * @public
  */
 export type InputNativeDecoder =
-  WithoutBareConstants<NativeDecoderName> | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputStructFieldsDecoder;
+  | WithoutBareConstants<NativeDecoderName>
+  | InputConstantDecoder<EnumConstants>
+  | InputBitmaskDecoder<EnumConstants>
+  | InputAsDecoder<CTypeFromBytes>
+  | InputStructFieldsDecoder;
 
 /**
  * A decoder of an Objective-C hook: its name, or its name with options, e.g. `{ constant: { NSOrderedSame: 0 } }`,
@@ -249,7 +273,7 @@ export type InputNativeDecoder =
  * @public
  */
 export type InputObjcDecoder<TDecoder extends ObjcDecoderName = ObjcDecoderName> =
-  TDecoder | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputObjcMembersDecoder;
+  TDecoder | InputConstantDecoder<EnumConstants> | InputBitmaskDecoder<EnumConstants> | InputAsDecoder<CTypeFromBytes> | InputObjcMembersDecoder;
 
 /**
  * A decoder of a Swift hook: its name, or its name with options, e.g. `{ constant: { open: 1 } }` or `{ fields: [token] }`.

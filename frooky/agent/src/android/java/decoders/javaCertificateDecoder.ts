@@ -1,26 +1,32 @@
 import type { TypedValue } from "../../../shared/decoders/decodedValue";
 import type { DecoderFactory } from "../../../shared/decoders/decoderTypes";
 import { wrapPrimitiveArray } from "../javaBridgeWorkarounds";
+import { javaReference } from "../javaReference";
+import { inLocalFrame } from "../jni";
 import { handleOf, useJavaClass } from "./javaValues";
 
-const CERTIFICATE = "java.security.cert.Certificate";
+const CERTIFICATE = "java.security.cert.X509Certificate";
 
-export const certificate: DecoderFactory = ({ type, resolver, settings }) => {
-  if (type !== "[B") return undefined;
-  const decode = resolver.decoderOf(CERTIFICATE, {}, settings);
-  return (bytes) => {
-    const factory = useJavaClass("java.security.cert.CertificateFactory").getInstance("X.509");
-    const stream = useJavaClass("java.io.ByteArrayInputStream").$new(bytes instanceof NativePointer ? wrapPrimitiveArray(bytes, "[B") : bytes);
-    try {
-      const parsed = factory.generateCertificate(stream);
+// Of its bytes, as DER or PEM.
+export const certificate: DecoderFactory = ({ entry: { bytes }, resolver, settings }) => {
+  if (!bytes) return undefined;
+  const { slice: _, ...limits } = settings;
+  const decode = resolver.decoderOf(CERTIFICATE, {}, limits);
+  return (value, slice) =>
+    inLocalFrame(() => {
+      const encoded = javaReference(bytes(value, Infinity, slice)[0]);
+      const factory = useJavaClass("java.security.cert.CertificateFactory").getInstance("X.509");
+      const stream = useJavaClass("java.io.ByteArrayInputStream").$new(wrapPrimitiveArray(encoded, "[B"));
       try {
-        return (decode(handleOf(parsed)) as TypedValue).value;
+        const parsed = factory.generateCertificate(stream);
+        try {
+          return (decode(handleOf(parsed)) as TypedValue).value;
+        } finally {
+          parsed.$dispose();
+        }
       } finally {
-        parsed.$dispose();
+        stream.$dispose();
+        factory.$dispose();
       }
-    } finally {
-      stream.$dispose();
-      factory.$dispose();
-    }
-  };
+    });
 };

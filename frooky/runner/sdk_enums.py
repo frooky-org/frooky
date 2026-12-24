@@ -80,7 +80,7 @@ def _resolve_decoder(settings: dict[str, Any], c_type: str, location: str, *, is
             if name in ("fields", "call"):
                 for member in options:
                     _resolve_decoder(_settings_of(member), "", location, is_of_ios=is_of_ios)
-            elif isinstance(wanted := options.get("enum"), str):
+            elif isinstance(options, dict) and isinstance(wanted := options.get("enum"), str):
                 settings["decoder"] = _constants_of_enum(name, wanted, location)
 
 

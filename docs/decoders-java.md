@@ -11,7 +11,6 @@ How frooky shows the parameters and return values of Java and Kotlin methods. [D
 - [Own Classes](#own-classes)
 - [Decoders for Java Values](#decoders-for-java-values)
   - [`call` in Java Hooks](#call-in-java-hooks)
-  - [`certificate`](#certificate)
 - [Return Values](#return-values)
 
 <!-- /TOC -->
@@ -167,7 +166,7 @@ See [`07_types.yaml`](./examples/android/java/03_decoders/07_types.yaml).
 
 ## Decoders for Java Values
 
-Java hooks have the [shared decoders](./decoders.md#shared-decoders), of which `call` has rules of its own, and `certificate`, which no other hooks have.
+Java hooks have the [shared decoders](./decoders.md#shared-decoders), of which `call` has rules of its own. See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
 
 ### `call` in Java Hooks
 
@@ -178,19 +177,6 @@ Java hooks have the [shared decoders](./decoders.md#shared-decoders), of which `
 - **A Kotlin property** has a method: `val token` is `getToken`, and `val isAdmin` is `isAdmin`. It is also a private field, so `fields: [token]` shows it without running code.
 
 See [`08_fields_and_call.yaml`](./examples/android/java/03_decoders/08_fields_and_call.yaml).
-
-### `certificate`
-
-`certificate` shows the X.509 certificate in a `byte[]`, DER or PEM, with the fields of an [`X509Certificate`](#known-classes):
-
-```yaml
-javaClass: android.content.pm.Signature
-hooks:
-  - method: toByteArray
-    returns: { decoder: certificate }
-```
-
-See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
 
 ## Return Values
 

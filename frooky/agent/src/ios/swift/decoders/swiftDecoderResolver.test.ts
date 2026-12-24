@@ -218,12 +218,12 @@ describe("SwiftDecoderResolver", () => {
       expect(decode("Foundation.Date", { _time: 1.5 }, { name: "start", decoder: "hex" })).toBe("2001-01-01T00:00:01.500Z");
       expect(decode("MASTestApp.MastgPair32", { a: -3, b: 7 }, { decoder: "string" })).toEqual({ a: -3, b: 7 });
       expect(decode("Swift.String", "abc", { decoder: "hashCode" })).toBe("abc");
-      expect(decode("Swift.String", "a", { decoder: "certificate" })).toBe("a");
+      expect(decode("Swift.String", "a", { decoder: "fd" })).toBe("a");
       expect(warnings()).toEqual([
         "Decoder 'hex' doesn't fit Foundation.Date 'start'",
         "Decoder 'string' doesn't fit MASTestApp.MastgPair32",
         "Decoder 'hashCode' doesn't fit Swift.String",
-        "Decoder 'certificate' doesn't fit Swift.String: hooks of this language don't have it",
+        "Decoder 'fd' doesn't fit Swift.String: hooks of this language don't have it",
       ]);
     });
 

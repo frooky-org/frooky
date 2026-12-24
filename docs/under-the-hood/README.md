@@ -511,7 +511,7 @@ A registry is the list of what frooky knows about the types of one language on o
 | Add the name of a C type                                 | `types` in `androidNativeRegistry.ts`, `iosNativeRegistry.ts` or both                                              |
 | Show an Objective-C class or a Swift type in another way | Its entry in `objcRegistry.ts` or `swiftRegistry.ts`                                                               |
 | Add a decoder for all languages                          | `decoders.ts`, its name in `frookySettings.ts`, its options in `inputSettings.ts`, then `npm run build:jsonSchema` |
-| Add a decoder for one language                           | `nativeDecoders.ts` or `javaRegistry.ts`, then the same                                                            |
+| Add a decoder for values of C                            | `nativeDecoders.ts`, then the same                                                                                 |
 | Change which decoder wins                                | `baseDecoderResolver.ts`                                                                                           |
 | Change how a type without an entry is shown              | `<language>DecodingRules.ts`                                                                                       |
 

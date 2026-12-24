@@ -54,12 +54,13 @@ hookCollections:
         params:
           - [int, opmode, { decoder: { constant: { ENCRYPT: 1, DECRYPT: 2 } } }]
 
-  # `certificate`: the X.509 certificate in a byte[]
+  # `as`: what the bytes hold as another type, here the certificate that signed the app. For a parameter:
+  # ["byte[]", cert, { decoder: { as: java.security.cert.X509Certificate } }]
   # Docs: https://developer.android.com/reference/android/content/pm/Signature#toByteArray()
   - javaClass: android.content.pm.Signature
     hooks:
       - method: toByteArray
-        returns: { decoder: certificate }
+        returns: { decoder: { as: java.security.cert.X509Certificate } }
 
   # `bitmask` with `class` and `fields`: the KeyProperties.PURPOSE_* flags, declared on another class
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#Builder(java.lang.String,%20int)
@@ -103,6 +104,7 @@ hookCollections:
 #   receiveBigInteger: "java.math.BigInteger", with hashCode "7791802" (another one in every run)
 #   receiveMode:       mode "MODE_DECRYPT", and opmode "DECRYPT" (a second event)
 #   toByteArray:       returnValue {subject: "C=US, O=Android, CN=Android Debug", issuer: (the same), serialNumber: "0x01", notBefore: ..., notAfter: ..., ...}
+#                      (Android also reads certificates of its own, each in an event of its own)
 #   Builder.$init:     keystoreAlias "TestKeyPair", purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"]
 #   Cipher.init:       opmode "ENCRYPT_MODE"
 #   setFlags:          ["FLAG_ACTIVITY_CLEAR_TASK", "FLAG_ACTIVITY_NEW_TASK", "FLAG_GRANT_PERSISTABLE_URI_PERMISSION", ...]

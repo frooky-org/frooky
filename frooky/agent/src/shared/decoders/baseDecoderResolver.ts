@@ -263,6 +263,10 @@ export abstract class BaseDecoderResolver<T> {
   namedConstants(_context: DecoderContext<T>, _asBits: boolean): Record<string, number> | undefined {
     return undefined;
   }
+  // For the decoder `as`: what the bytes of a value hold, or what a pointer points to, as this type.
+  decoderAs(_type: string, _context: DecoderContext<T>): Decode<T> | undefined {
+    return undefined;
+  }
   isSliceable(_type: string): boolean {
     return false;
   }

@@ -97,7 +97,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 ### 3. All Relevant Events, No Noise
 
 1. **Choose the filter by what you want.** Use `argFilter` for certain values, `returnFilter` for certain results, e.g. failed calls, `callerFilter` for the app's own code or one SDK, and a stack trace only to see where a call comes from.
-2. **A `callerFilter` means something different per hook kind (table above).** The Java one finds the app's code anywhere on the stack. The others only see the direct caller, so a call that goes through a framework has that framework as its caller.
+2. **A `callerFilter` says where a call comes from:** in a Java hook a class or method anywhere on the Java stack, in the others the module of the direct caller. Set it per hook collection in a file with both. The others only see the direct caller, so a call that goes through a framework has that framework as its caller.
 3. **End a package in a filter with a dot.** `startsWith: com.myapp` also matches `com.myapp2`.
 4. **Filter as narrowly as the question, not narrower.** A dropped call leaves no trace, so run once without the filter and compare the counts.
 5. **Make values readable.**
