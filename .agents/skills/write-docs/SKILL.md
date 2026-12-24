@@ -1,6 +1,6 @@
 ---
 name: write-docs
-description: Use when adding or changing documentation of frooky, meaning the README, anything in docs/ or a README of a subfolder, also when a code change makes a page wrong. Says where each topic belongs, how a page is structured, which style and formatting it has, and how to check it.
+description: Use when adding or changing documentation of frooky, meaning the README, anything in docs/ or a README of a subfolder, or an example hook file in docs/examples/, also when a code change makes a page wrong. Says where each topic belongs, how a page is structured, which style and formatting it has, the rules for examples, and how to check it.
 ---
 
 # Write documentation
@@ -79,11 +79,28 @@ Say what to do before why. Leave internals, e.g. class names of the agent, to Un
 | Status in tables | ✅ works, ⚠️ works with limits, ❌ doesn't work or isn't allowed, `-` doesn't apply. A page that needs more symbols explains them in a legend                                                                                  |
 | Callouts         | `> [!NOTE]`, `> [!IMPORTANT]`, `> [!WARNING]`, rarely. None in a row                                                                                                                                                           |
 | Code blocks      | Always with a language, one of those in `MD040` of `.markdownlint.json`: `bash` for commands, `text` for output and logs, `typescript`, not `ts`. Lint rejects others                                                          |
-| YAML             | `[int, fd]` without spaces inside the brackets, quotes only where YAML needs them: `const char *`, but `"byte[]"` and `"*_MODE"`                                                                                               |
+| YAML             | `[int, fd]` without spaces inside the brackets, quotes only where YAML needs them, see [Examples](#examples)                                                                                                                   |
 | Example files    | The link text is only the file name, e.g. `03_arg_filter.yaml`, and the path starts with `./examples/`. For several platforms, one line "Examples:" with a link per platform                                                   |
 | Links            | Relative, starting with `./` or `../`. In YAML comments and skills the path from the repository root, e.g. `docs/decoders.md#hex-...`. In `skills/frooky/`, which users install without the repository, the full URL on GitHub |
 | Units of a table | In the header row, not in the cells                                                                                                                                                                                            |
 | Dashes           | No em dashes                                                                                                                                                                                                                   |
+
+## Examples
+
+These rules hold for `docs/examples/`, the YAML in the pages of `docs/`, and the skill for users.
+
+- **Declare a function or a method exactly as its specification does:** the same types, also `const`, in the same order, e.g. `const struct sockaddr *addr` of `connect(2)` and not a `void *`. For a function of a target app, its source is the specification. The last parameters can be left out. If frooky doesn't know a type name of a specification, add it to the registry of the platform.
+- **A decoder in an example is needed.** frooky should decode as much as possible from an official declaration alone ([design goals](../../../docs/design-goals.md#use-the-standards-of-the-platform)), so an example of a decoder needs a function whose real type doesn't say enough, e.g. the `const void *` of `sqlite3_bind_text16` for `utf16`.
+- **A decoder fits every value of the hooked function,** not only the one that the target app passes: no decoder for a certificate on a function that decodes any base64 text.
+- **Public APIs of the platform,** e.g. `java.io.File` or `android.net.Uri`, which readers know. Use a class or method of a target app only to show how values of a type are decoded, or for what no platform API shows, e.g. an own class loader or a map of the app. The target app calls the platform API, so that the example has events.
+- **Quotes in YAML only where YAML needs them:** `[const char *, path]` and `[NSString *, name]`, but `"byte[]"`, `"char *const []"`, `"String?"`, `"-setObject:forKey:"` and a value that starts with `*`, e.g. `"*_MODE"` ([YAML rules](../../../docs/hook-files.md#yaml-rules)).
+
+For the files in `docs/examples/<platform>/<kind>/<topic>/`:
+
+- **Every hook-file feature has an example,** with a `# Docs:` link to the upstream API.
+- **It runs against a target app and documents its events** in `# Expected` comments, taken from a real run. Keep them true when the output changes, those of iOS too. Add a method or function to the target app when an example needs one (`target-apps` skill), and update the `offset:` hooks after a native target app changed (`update-native-offsets` skill).
+- **Never mention the setup of the author** ("on this Mac"), as the repository is public: name only the platform, e.g. `(iOS device)` or `(iOS Simulator)`.
+- **How they are tested:** the host unit tests check that every example is a valid hook file, and `test_examples.py` that its hooks are found in the target apps. Behavioral tests have their own inline YAML and never read an example.
 
 ## After a change
 

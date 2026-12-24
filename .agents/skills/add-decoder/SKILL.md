@@ -26,22 +26,27 @@ Make the smallest change that gives the output you want. Most classes and struct
 | A kind of Java value, e.g. everything that is a `Map`         | Its entry in `javaRegistry.ts`, with the function that gets the data (`javaValues.ts`): `{ decoder: "elements", map: mapEntries }`                                                  |
 | Every type without an entry, e.g. an array or a struct        | The rules of its language: `<language>DecodingRules.ts`                                                                                                                             |
 | A name of a basic C type                                      | An entry in `types` of `androidNativeRegistry.ts`, `iosNativeRegistry.ts` or both. Only if it has the same size and sign on every architecture there                                |
-| A struct of the C library                                     | An entry in `scripts/native_functions/structs.yaml`, then the two `generate_*_sdk_tables.py` scripts ("Rules" in `AGENTS.md`)                                                       |
+| A struct of the C library                                     | An entry in `scripts/native_functions/structs.yaml`, then the two `generate_*_sdk_tables.py` scripts (`scripts/AGENTS.md`)                                                          |
 | Flags or constants of a system call                           | An entry in `scripts/native_functions/system_constants.yaml`, then the same scripts, and its name in `NativeBitmaskPresetName` or `NativeConstantsPresetName` (`frookySettings.ts`) |
 | A value that needs code to be read, e.g. a cursor or a socket | A decoder of its own, see [below](#a-decoder-with-code)                                                                                                                             |
 | A new way to show any value, e.g. another hash                | A `DecoderFactory` in `DECODERS` (`src/shared/decoders/decoders.ts`)                                                                                                                |
 | A class of Apple's or a Swift type                            | See [Objective-C and Swift decoders](#objective-c-and-swift-decoders)                                                                                                               |
 
-## The two rules
+## The Two Rules
 
-1. **A built-in decoder never changes what the app does or the state of its objects.** It runs no code of the app except its `toString()` or `description`, unless a hook file chooses it. So read the source of every method that it calls, in the oldest and the newest version of Android that frooky supports: it must only return what the object holds, without I/O, a call of another process, a lazy initialization (`Cipher.getProvider()`), a mark (`Intent.getExtras()`) or a move of a position (`ByteBuffer.get()`, `Cursor.moveToNext()`). Otherwise read the field instead. Test that the object is the same after decoding.
+1. **A built-in decoder never changes what the app does or the state of its objects.** It runs no code of the app except its `toString()` or `description`, unless a hook file chooses it. [Decoding Doesn't Change the App](../../../docs/decoders.md#decoding-doesnt-change-the-app) explains this to users: keep it true.
+   - **Read a field** where there is one.
+   - **`call` in a registry** only names methods of the platform that return what the object holds: no I/O, no call of another process, no lazy initialization (`Cipher.getProvider()`), no mark (`Intent.getExtras()`), no moved position (`ByteBuffer.get()`, `Cursor.moveToNext()`). Read the source of every method that it calls, in the oldest and the newest version of Android that frooky supports, or for iOS, whose source isn't public, the documentation: a plain property. Name the methods: a pattern such as `"get*"` is only for a class that is nothing but data, e.g. a `KeySpec`, as a new version of Android can add a method.
+   - **Never call a method that the app can have replaced** in a subclass. `withoutAppCode()` ensures that in Java. The registries of Objective-C and Swift have no `call`: the first one needs such a check in their resolver.
+   - **Where a call would change something, write a decoder in code** (`javaCursorDecoder.ts`, `javaByteBufferDecoder.ts`) that reads the fields behind it, works on a copy or restores the state.
+   - **Test that the object is the same** after decoding.
 2. **What is only true for one language is in the code of this language.** The shared code (`src/shared/decoders/`) knows no language: each language extends `BaseDecoderResolver`. If the shared code would need an `if` for a language, add a method that the language overrides.
 
 ## An entry in the Java registry
 
 - **Look at the output without an entry first.** An object is shown by its own `toString()`, or by its fields if it has none. Most classes need nothing else.
 - **An entry is what a user would write into `types`.** Try it there first, with a real app.
-- **Prefer `fields` to `call`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source. A `call` follows the rule in `frooky/agent/AGENTS.md`: only methods without side effects, checked in the source and named one by one.
+- **Prefer `fields` to `call`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source. A `call` follows [the first rule](#the-two-rules): only methods without side effects, checked in the source and named one by one.
 - **Name what matters** and give it a readable name (`["mExtras", "extras"]`), rather than to show all of a class with many members.
 - **`decoder: "fields"`** if its `toString()` leaves out what matters, changes the object or asks another process, `decoder: "string"` if frooky shows its fields but the text says it better, and `decoder: "hashCode"` for an object that an app works with and that holds no data, e.g. a `Looper`.
 - It also applies to subclasses and implementations. For a class of the app, only `fields` and `hashCode` apply, as they run no code of it (`withoutAppCode()` in `baseDecoderResolver.ts`).
@@ -63,7 +68,16 @@ It has a file of its own in `decoders/` (`java<Name>Decoder.ts`, `native<Name>De
 
 `javaCursorDecoder.ts` and `nativeFdDecoder.ts` are examples.
 
-**A name for `decoder:`** is part of the hook-file format (`change-hook-schema` skill), and only a primitive has one: it works on Android and iOS, see "Rules" in `AGENTS.md`. Add it, of letters and digits only (a name with a `/` is reserved), to `SharedDecoderName` or `NativeDecoderName` in `frookySettings.ts`, options of its own to `inputSettings.ts`, then regenerate the schema. A decoder that only the registry chooses, e.g. `cursor`, has no public name.
+## A Name for `decoder:`
+
+A name is part of the hook-file format (`change-hook-schema` skill), and only a primitive has one:
+
+- **It works on Android and iOS, on every value that it fits:** `hex` on all bytes and numbers, `fd` on an `int` of C. A decoder for one class or one platform, e.g. `cursor`, has no public name: only an entry of a registry uses it. Only frooky's own tables also name `sockaddr` (`TableDecoderName`).
+- **What differs between the platforms is an option of a primitive,** e.g. the constants in `{ bitmask: openFlags }`.
+- **What a declared type already says needs no decoder,** e.g. `struct sockaddr *`. No decoder shows bytes as another type: for a certificate, a hook file hooks `CertificateFactory.generateCertificate` or `SecCertificateCreateWithData`.
+- **Only letters and digits** (`hex`, `utf16`), which a host unit test checks. A name with a `/`, also as the key of `decoder: { acme/jwt: ... }`, is reserved for decoders that frooky doesn't include, and `frooky/` for those of the frooky project. Neither exists yet: the host rejects them with a message of its own (`reserved_decoder_hint()`), so adding them later breaks no hook file.
+
+Add the name to `SharedDecoderName` or `NativeDecoderName` in `frookySettings.ts`, options of its own to `inputSettings.ts`, then regenerate the schema.
 
 ## Objective-C and Swift decoders
 

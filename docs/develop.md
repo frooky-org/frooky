@@ -96,10 +96,13 @@ describe("compileClassPattern()", () => {
 });
 ```
 
-- **Assert on the values,** so a failure shows them: `expect(name).toMatch(/^ACTION_/)`, not `expect(...).toBe(true)`. `toEqual()` compares `NativePointer`, `Int64` and `ArrayBuffer` by value; Java and Objective-C wrappers only when they are the same object.
+- **Assert on the values,** so a failure shows them: `expect(name).toMatch(/^ACTION_/)`, `toHaveLength()`, `toContain()`, `toBeInstanceOf()` or `toEqual()`, not `expect(...).toBe(true)`. `toEqual()` compares `NativePointer`, `Int64` and `ArrayBuffer` by value; Java and Objective-C wrappers only when they are the same object, so compare their contents: `expect(a.toString()).toBe(b.toString())`.
 - **Stay independent of the target app:** use Android and Java classes, `libc` or an inline `CModule`, not the app's `MastgTest` methods. A test that needs a method of a target app is an integration test.
-- **One test file per source file, complete by itself:** `nativeHookManager.test.ts` tests `nativeHookManager.ts`. It has its own helper functions and test data, and imports only the code it tests.
-- **One platform only:** `CURRENT_PLATFORM === "android" ? it : it.skip` registers a test on one platform, e.g. for bionic or ELF sections.
+- **One test file per source file, complete by itself:** `nativeHookManager.test.ts` tests `nativeHookManager.ts`, with a `describe()` per topic. It has its own helper functions and test data, and imports only the code it tests, never another test file or a file with helpers. A few repeated lines are better than a helper that a reader has to look up elsewhere.
+- **Shared tests run on both platforms:** take the module of a C function from its address, `Process.getModuleByAddress(Module.getGlobalExportByName("atoi"))`, instead of naming `libc.so`, which is e.g. `libsystem_c.dylib` on iOS.
+- **One platform only:** `CURRENT_PLATFORM === "android" ? it : it.skip` registers a test on one platform, e.g. for bionic or ELF sections, and reports it as skipped on the other.
+- **Compiled C code:** a test with an inline `CModule` is skipped where none can be compiled, i.e. if `cModuleUnavailableReason()` has a text.
+- **Detach fast:** give a `JavaHookManager` 100 ms as its third argument, so that `prepareDetach()` takes 0.1 s instead of 1 s.
 
 ### Tests in VS Code
 
@@ -165,7 +168,7 @@ All in `scripts/`, run with `uv run scripts/<name>`. `--help` shows all options.
 | `benchmark.py startup`     | Time to start or attach to an app with frooky, and its memory                                                                                                                                                       | `-d emulator-5554 -n 3`                              |
 | `benchmark.py stress`      | Starts an Android app 20 times with and without `installEarly`                                                                                                                                                      | `-d emulator-5554 -n 5`                              |
 | `benchmark.py tables`      | Writes the numbers of the performance pages, with `--measure` after running all benchmarks                                                                                                                          | `--measure results`                                  |
-| `generate_*_sdk_tables.py` | Tables of the Android NDK and the iOS SDK, see [AGENTS.md](../AGENTS.md)                                                                                                                                            | `--check`                                            |
+| `generate_*_sdk_tables.py` | Tables of the Android NDK and the iOS SDK, see [its notes](../scripts/AGENTS.md#generated-sdk-tables)                                                                                                               | `--check`                                            |
 
 Run `prepare` again after an emulator restarts, as `frida-server` doesn't survive it, and when frida reports `unable to connect to remote frida-server`.
 

@@ -5,7 +5,7 @@ description: Use when running or debugging frooky tests that need an Android emu
 
 # Testing against a device
 
-Device runs are the slowest checks: [bundle the hook files of an app into one run](#5-run-many-hook-files-at-once), start the runs in the background on all devices at once, and run `uv run scripts/format_and_lint.py` and the host unit tests (`uv run pytest tests/host/unit`) meanwhile, but never two runs on the same device (see "Run in Parallel, Don't Block" in `AGENTS.md`).
+Device runs are the slowest checks: [bundle the hook files of an app into one run](#5-run-many-hook-files-at-once), start the runs in the background on all devices at once, and run `uv run scripts/format_and_lint.py` and the host unit tests (`uv run pytest tests/host/unit`) meanwhile, but never two runs on the same device, see [What Can Run at the Same Time](#6-what-can-run-at-the-same-time).
 
 **Run a finished change on all devices** (`-a`): the x86_64 and ARM64 Android emulators, the iOS Simulator and the iPhone, not only the local emulator. Phones are ARM64, and stack traces, thread suspension and hook code differ there. The user may be using a device, so say which devices a long run takes, and name each device that wasn't reachable.
 
@@ -90,7 +90,7 @@ uv run frooky -H host.docker.internal:27042 -n Gadget -e -vv hooks.yaml
 
 ## 5. Run many hook files at once
 
-Never start frooky once per hook file. To check examples, take `# Expected` events from a real run or try several hook files, pass all files of an app to one run, and split its output by `hookFiles`. What needs a run of its own is in `AGENTS.md`, "Run in Parallel, Don't Block".
+Never start frooky once per hook file. To check examples, take `# Expected` events from a real run or try several hook files, pass all files of an app to one run, and split its output by `hookFiles`. Most of a run is starting the app and installing the hooks: all 35 examples of an app take 5 seconds in one run, as long as a single one of them. What needs a run of its own is [below](#6-what-can-run-at-the-same-time).
 
 This function spawns an Android target app, waits for the hooks, taps "Start", waits for the end of `mastgTest()` and stops frooky:
 
@@ -121,11 +121,27 @@ jq -r 'select(.type == "call") | .hookFiles[]' "$OUT/java/events.ndjson" | sort 
 jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0) | [.hookFile, .method // .symbol, .state, .filtered]' "$OUT/java/events.ndjson"   # hooks without an event
 ```
 
-- **Never start a second run or a test on the same app of a device while one is running:** it restarts the app, and both results are wrong. Add the hook files to the bundle, or take another device.
 - A call that several hook files record in the same way is one event with all their names, so count by `hookFiles` and not by lines.
 - A hook without events is often an overload or a wildcard match that the app doesn't call. Look at `state` and `filtered` before you look for a bug.
 - If a bundle ends early or a hook file seems to disturb another one, run the two halves of the bundle at the same time on two devices, and go on with the half that fails.
 - On iOS, pass several hook files to `run_frooky()` in a test (`tests/host/integration/AGENTS.md`), or to `frooky` as in [Manual end-to-end check](#4-manual-end-to-end-check).
+
+## 6. What Can Run at the Same Time
+
+**Only these need a run of their own**, everything else goes into one run per app:
+
+- hook files with [`set`](../../../docs/set-values.md) and `-l` scripts, which change what the app does and so the events of the others
+- examples that crash or end the app, and options that hold for the whole run (`-m`, `--runtime`, spawn or attach)
+- a benchmark, and the one hook file that you suspect when a bundle fails: halve the bundle to find it
+
+**Use every device:** different apps, or two halves of the hook files, on two emulators at once. `scripts/devices.py test-agent -a`, `test-integration -a`, `prepare`, `install` and `delete` already work on all devices in parallel where it's safe: use them instead of one call per device.
+
+**One after the other**, as they disturb each other:
+
+- **Several tests or frooky runs on the same app of one device:** each restarts the app and kills the other's, so the results of both are wrong. Bundle them into one run, or use another device.
+- **Two test suites on one device,** also with different apps, as only one app is in the foreground.
+- **Integration tests on several Android devices of one adb server,** so leave out `-j`.
+- **Benchmarks and stress runs:** only at the same time on different physical devices, with nothing else running there (`benchmarks` skill).
 
 ## Troubleshooting
 

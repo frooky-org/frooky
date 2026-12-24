@@ -24,6 +24,15 @@ GitHub release notes, written for frooky users, use a `# vX.Y.Z` heading and the
 - `## Fixes`: bug fixes only, which change nothing else for users.
 - `## Internal`: CI stability, tests, refactoring, tooling and other changes users don't notice.
 
+### Versions
+
+Name the part of the version that the changes need. The maintainer sets it with a git tag and publishes: don't create tags or edit version numbers.
+
+- **PATCH** for bug fixes only.
+- **MINOR** for a new feature that breaks nothing: a CLI option, a hook-file field, a decoder, a field in the output events.
+- **MAJOR** for a breaking change to the hook-file format, the CLI or the output events. The release notes say what breaks.
+- **While the version is `0.x`,** PATCH and MINOR already mean this, as frooky is used in production, and a breaking change bumps MINOR. `1.0.0` is released on purpose, together with frida-test, and not because a change is breaking.
+
 ## Benchmark tables
 
 Show every benchmark result in this one style, as in the [v0.11.0 release notes](https://github.com/frooky-org/frooky/releases/tag/v0.11.0): in replies, commit messages, release notes and docs.

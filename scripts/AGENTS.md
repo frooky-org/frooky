@@ -25,3 +25,26 @@ Development scripts, run from the repository root with `uv run scripts/<name>.py
 - **Tests** are in `tests/host/unit/scripts/test_<name>.py`. `uv run pytest tests/host/unit/scripts` runs them, and ruff and pyright of `uv run scripts/format_and_lint.py` cover this folder.
 - **A new script** gets a first docstring line that says what it does, a row in the table of `docs/develop.md`, and a line under "Commands" in the root `AGENTS.md` if it is used often.
 - **Addresses of devices** stay in the gitignored `frooky-devices.yaml`, never in a script or a test.
+
+## Generated SDK Tables
+
+Never edit a table by hand: change a list or the script, then run the generators. CI generates none of them, so whoever changes a list, a script, the NDK or Xcode runs them and commits the result.
+
+```bash
+uv run scripts/generate_android_sdk_tables.py   # any OS with the Android NDK
+uv run scripts/generate_ios_sdk_tables.py       # a Mac with the newest Xcode (`update-swift-abi` skill)
+```
+
+| Table                                          | What it has                                                                                                                          | Source                                                                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `androidKnownFunctions`, `iosKnownFunctions`   | The C functions that native hooks decode without `params` and `returns`                                                              | `native_functions/platform.yaml` (public API of the NDK and the iOS SDK), `third_party.yaml` (libraries of the platforms: BoringSSL, SQLite) |
+| `androidSystemConstants`, `iosSystemConstants` | The constants of system calls (`{ bitmask: openFlags }`, ...) and the names of `errno`, per architecture, as arm64 and x86_64 differ | `native_functions/system_constants.yaml`                                                                                                     |
+| `androidKnownStructs`, `iosKnownStructs`       | The structs of the C library that need no definition in `types`, with the type and offset of each field per architecture             | `native_functions/structs.yaml`                                                                                                              |
+| `frozenSwiftTypes`, `importedCTypes` (iOS)     | The `@frozen` Swift types, and the C enums, option sets and typed constants of the SDK                                               | The iOS SDK                                                                                                                                  |
+| `frooky/ios-enums.json` (only on the host)     | The names and values of these enums. The host replaces `enum` in a hook file by them, so the agent needs no table                    | The iOS SDK                                                                                                                                  |
+
+The files are named `<table>.generated.ts`, in `frooky/agent/src/<platform>/native/decoders/`, and `frozenSwiftTypes` in `src/ios/swift/`.
+
+- **Only add public, stable C functions and structs,** and never write a value, an offset or a size by hand.
+- **The six tables of the lists have a hash in their header,** of the part of the lists that the platform uses: a function, constant or field of Android only leaves the iOS tables valid, so it needs no Mac.
+- **The `sdk-tables` check** of `format_and_lint.py` fails for a table generated from an older list. It needs no SDK, so it doesn't notice a new NDK or Xcode: run the generators then too.
