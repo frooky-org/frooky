@@ -114,8 +114,9 @@ See [Output Format](../output.md) for the events themselves.
 The [session records](../output.md#session-records) take the same way as the events, so they are in the output in the order in which things happened:
 
 - **`hook`:** `FrookyAgent` pushes a `HookStateEvent` when it installs a hook, finds none, starts to wait for a class or module, or removes a hook of a changed hook file. Hooks that the normalization of a hook file skips report themselves (`reportSkippedHook()`). The queue never drops these records.
-- **`session-start` and `session-end`:** the host writes them itself.
+- **`session-start`, `hook-file` and `session-end`:** the host writes them itself.
   - `session-start` comes once the agent is initialized, as the agent describes the app if Frida only knows a Frida Gadget (`describeApp()`), and before the hook files are loaded.
+  - `hook-file` comes after it for each hook file, and on a reload before the agent gets the changed file, so that the records of its hooks and calls follow. The checksum is calculated when the file is read, as it can change while the app starts.
   - `session-end` comes after the detach. For its hooks, the host asks the agent (`hookSummary()`) before the agent removes them. A session that the app ended has no agent to ask.
 
 **Sources:**

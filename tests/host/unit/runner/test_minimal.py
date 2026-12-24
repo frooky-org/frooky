@@ -89,7 +89,7 @@ class TestMinimizeNdjson:
 def test_output_writer_writes_minimal_events(tmp_path):
     writer = OutputWriter(tmp_path / "out.json", minimal=True)
 
-    writer.append('{"id":"0","type":"session-start","hookFiles":[]}')
+    writer.append('{"id":"0","type":"session-start"}')
     writer.append('{"id":"1","type":"call","method":"a"}\n{"id":"2","type":"call","method":"b"}')
     writer.append('{"id":"3","type":"call","method":"c"}\n')
 

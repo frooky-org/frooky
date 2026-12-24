@@ -1,4 +1,4 @@
-"""The records of the output that the host writes: `session-start` and `session-end` (docs/output.md)."""
+"""The records of the output that the host writes: `session-start`, `hook-file` and `session-end` (docs/output.md)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import frida
 
@@ -52,13 +52,15 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _hook_file(path: Path, name: str, config: dict) -> dict:
+def hook_file_sha256(path: Path) -> str | None:
     try:
-        sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+        return hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError:
-        sha256 = None
-    fields = {"id": hook_file_id(config, name), "path": name, "sha256": sha256, "metadata": config.get("metadata")}
-    return {key: value for key, value in fields.items() if value is not None}
+        return None
+
+
+def hook_file(state: Literal["loaded", "reloaded"], name: str, config: dict, sha256: str | None) -> str:
+    return _record("hook-file", {"state": state, "hookFile": hook_file_id(config, name), "path": name, "sha256": sha256, "metadata": config.get("metadata")})
 
 
 def describe_device(device: frida.Device, platform: str | None) -> dict:
@@ -106,7 +108,6 @@ def describe_target(device: frida.Device, options: RunnerOptions, pid: int | Non
 
 def session_start(
     options: RunnerOptions,
-    hook_files: dict[Path, tuple[str, dict]],
     device: dict | None = None,
     target: dict | None = None,
     device_frida_version: str | None = None,
@@ -119,7 +120,6 @@ def session_start(
             "runtime": options.runtime or "qjs",
             "device": device,
             "target": target,
-            "hookFiles": [_hook_file(path, name, config) for path, (name, config) in hook_files.items()],
         },
     )
 

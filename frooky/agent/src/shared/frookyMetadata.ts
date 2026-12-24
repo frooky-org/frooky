@@ -30,7 +30,7 @@ export type Severity = "info" | "low" | "medium" | "high" | "critical";
 
 /**
  * Descriptive information about a hook file. Informational: it doesn't change the hooks. The output names the `id` in
- * every recorded call, and has the whole block in the `session-start` record. Own fields go into `custom`.
+ * every recorded call, and has the whole block in the `hook-file` record. Own fields go into `custom`.
  *
  * @public
  */

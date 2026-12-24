@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -870,14 +871,14 @@ class TestSessionRecords:
         exit_code, records = self._run(monkeypatch, runner, [lambda: runner.output.append(call)])
 
         assert exit_code == 0
-        assert [record["type"] for record in records] == ["session-start", "call", "session-end"]
-        start, _, end = records
+        assert [record["type"] for record in records] == ["session-start", "hook-file", "hook-file", "call", "session-end"]
+        start, *hook_files, _, end = records
         assert start["device"] == {"name": "Test Device", "platform": "Android", "os": "15", "arch": "arm64"}
         assert start["target"] == {"pid": 1234, "spawned": False}
         assert start["frida"]["device"] == "17.0.0"
-        assert [(hook_file["id"], hook_file["path"], hook_file.get("metadata")) for hook_file in start["hookFiles"]] == [
-            ("crypto-ecb-mode", "rules/ecb.yaml", {"id": "crypto-ecb-mode", "severity": "high", "custom": {"cwe": 327}}),
-            ("rules/plain.yaml", "rules/plain.yaml", None),
+        assert [(record["state"], record["hookFile"], record["path"], record.get("metadata")) for record in hook_files] == [
+            ("loaded", "crypto-ecb-mode", "rules/ecb.yaml", {"id": "crypto-ecb-mode", "severity": "high", "custom": {"cwe": 327}}),
+            ("loaded", "rules/plain.yaml", "rules/plain.yaml", None),
         ]
         assert (end["reason"], end["hooks"]) == ("user-interrupt", rows)
         assert end["duration"] >= 0
@@ -911,17 +912,17 @@ class TestSessionRecords:
         assert records[-1]["reason"] == "process-terminated"
         assert "hooks" not in records[-1]
 
-    def test_a_run_that_reaches_no_device_still_has_both_records(self, monkeypatch, tmp_path):
+    def test_a_run_that_reaches_no_device_still_has_its_records(self, monkeypatch, tmp_path):
         runner, _, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
         monkeypatch.setattr("frooky.runner.runner.get_device", MagicMock(side_effect=RuntimeError("no device")))
 
         exit_code, records = self._run(monkeypatch, runner)
 
         assert exit_code == 1
-        assert [record["type"] for record in records] == ["session-start", "session-end"]
+        assert [record["type"] for record in records] == ["session-start", "hook-file", "session-end"]
         assert "device" not in records[0]
-        assert (records[1]["reason"], records[1]["message"]) == ("error", "no device")
-        assert "duration" not in records[1]
+        assert (records[-1]["reason"], records[-1]["message"]) == ("error", "no device")
+        assert "duration" not in records[-1]
 
     def test_minimal_output_has_only_the_calls(self, monkeypatch, tmp_path):
         runner, _, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"}, minimal=True)
@@ -953,14 +954,63 @@ class TestSessionRecords:
         exit_code, records = self._run(monkeypatch, runner)
 
         assert exit_code == 0
-        assert [hook_file["id"] for hook_file in records[0]["hookFiles"]] == ["crypto"]
+        assert [record["hookFile"] for record in records if record["type"] == "hook-file"] == ["crypto"]
+
+    @pytest.mark.parametrize("watch", [True, False])
+    def test_a_changed_hook_file_has_a_record_before_the_agent_applies_it(self, monkeypatch, tmp_path, watch):
+        old = "metadata: { id: old }\nhookCollections: []\n"
+        new = "metadata: { id: new, version: 2 }\nhookCollections: []\n"
+        runner, script, paths = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": old, "b.yaml": "hookCollections: []\n"}, watch=watch)
+        call = '{"id":"1","timestamp":"t","type":"call","kind":"native","hookFiles":["new"],"module":"libc.so","symbol":"open"}'
+        script.exports_sync.update_frooky_config.side_effect = lambda name, *_: runner.output.append(call) if name == "rules/a.yaml" else None
+
+        def edit():
+            _rewrite(paths[0], new)
+            if not watch:
+                runner._on_key("r")
+
+        _, records = self._run(monkeypatch, runner, [edit])
+
+        assert [record["type"] for record in records] == ["session-start", "hook-file", "hook-file", "hook-file", "call", "session-end"]
+        reloaded = records[3]
+        assert (reloaded["state"], reloaded["hookFile"], reloaded["path"], reloaded["metadata"]) == ("reloaded", "new", "rules/a.yaml", {"id": "new", "version": 2})
+        assert [record["sha256"] for record in (records[1], reloaded)] == [hashlib.sha256(text.encode()).hexdigest() for text in (old, new)]
+
+    @pytest.mark.parametrize("content", ["# A comment\nhookCollections: []\n", "hookCollections: [\n"], ids=["only a comment", "invalid"])
+    @pytest.mark.parametrize("watch", [True, False])
+    def test_a_reload_without_other_hooks_has_no_record(self, monkeypatch, tmp_path, watch, content):
+        runner, _, paths = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"}, watch=watch)
+
+        def edit_and_press_r():
+            _rewrite(paths[0], content)
+            runner._on_key("r")
+
+        _, records = self._run(monkeypatch, runner, [edit_and_press_r])
+
+        assert [record["type"] for record in records] == ["session-start", "hook-file", "session-end"]
+
+    def test_the_checksum_is_the_one_of_the_loaded_version(self, monkeypatch, tmp_path):
+        content = "hookCollections: []\n"
+        runner, _, paths = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": content})
+        start_session = runner._start_session
+
+        def edit_while_the_app_starts(hook_configs):
+            _rewrite(paths[0], "hookCollections: []\nsettings: { maxItems: 3 }\n")
+            start_session(hook_configs)
+
+        monkeypatch.setattr(runner, "_start_session", edit_while_the_app_starts)
+
+        _, records = self._run(monkeypatch, runner)
+
+        assert records[1]["sha256"] == hashlib.sha256(content.encode()).hexdigest()
 
     def test_does_not_reload_a_hook_file_that_takes_the_id_of_another(self, monkeypatch, tmp_path, capsys):
         files = {"a.yaml": "metadata: { id: first }\nhookCollections: []\n", "b.yaml": "metadata: { id: second }\nhookCollections: []\n"}
         runner, script, paths = self._make_wired_runner(monkeypatch, tmp_path, files, watch=True)
 
-        self._run(monkeypatch, runner, [lambda: _rewrite(paths[1], "metadata: { id: first }\nhookCollections: []\n")])
+        _, records = self._run(monkeypatch, runner, [lambda: _rewrite(paths[1], "metadata: { id: first }\nhookCollections: []\n")])
 
+        assert [record["state"] for record in records if record["type"] == "hook-file"] == ["loaded", "loaded"]
         script.exports_sync.update_frooky_config.assert_not_called()
         assert "Not reloaded b.yaml, keeping the previous version: The hook files rules/a.yaml and rules/b.yaml have the same id 'first'" in " ".join(capsys.readouterr().out.split())
 

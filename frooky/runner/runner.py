@@ -30,7 +30,7 @@ from .messages import create_log_handler, create_message_handler
 from .options import RunnerOptions
 from .output import OutputWriter
 from .session_end import USER_INTERRUPT, SessionEnd
-from .session_records import check_unique_hook_file_ids, describe_device, session_end, session_start
+from .session_records import check_unique_hook_file_ids, describe_device, hook_file, hook_file_sha256, session_end, session_start
 from .session_records import describe_target as describe_target_record
 from .watcher import HookFileWatcher, describe_reload_error
 
@@ -74,6 +74,7 @@ class FrookyRunner:
         self._session_start_written = False
         # By resolved path: the name and the content each hook file was loaded with.
         self._hook_files: dict[Path, tuple[str, dict]] = {}
+        self._loaded_sha256: dict[Path, str | None] = {}
         self._hook_summary: object = None
         self.feed = Feed()
         self._hook_status = HookStatus()
@@ -211,7 +212,11 @@ class FrookyRunner:
         except ValueError as e:
             self.feed.log("warn", f"Not reloaded {path.name}, keeping the previous version: {e}")
             return
+        _, previous_config = self._hook_files[path]
         self._hook_files[path] = (name, hook_config)
+        # Before the agent applies it, as the records of its hooks and calls refer to this version.
+        if hook_config != previous_config:
+            self.output.append(hook_file("reloaded", name, hook_config, hook_file_sha256(path)))
         try:
             self._call_agent("update_frooky_config", name, hook_config, *([True] if retry_not_found else []))
         except Exception as e:
@@ -321,12 +326,13 @@ class FrookyRunner:
         self.output.append(
             session_start(
                 self.options,
-                self._hook_files,
                 device and describe_device(device, self.platform),
                 device and describe_target_record(device, self.options, self._end.pid, self.spawned_pid is not None, lambda: self._call_agent("describe_app")),
                 self.device_frida_version,
             )
         )
+        for path, (name, config) in self._hook_files.items():
+            self.output.append(hook_file("loaded", name, config, self._loaded_sha256[path]))
 
     def _write_session_end(self, detached: bool) -> None:
         if not self._output_opened:
@@ -398,6 +404,8 @@ class FrookyRunner:
                 watcher = HookFileWatcher(self.options.hook_paths, self._on_reload_error) if self.options.watch else None
                 hook_configs = watcher.configs if watcher else load_hook_configs(self.options.hook_paths)
                 self._hook_files = {path: (self._hook_file_name(path), config) for path, config in zip(self.options.hook_paths, hook_configs, strict=True)}
+                # Now, as the file can change until the app has started.
+                self._loaded_sha256 = {path: hook_file_sha256(path) for path in self._hook_files}
                 check_unique_hook_file_ids(self._hook_files)
 
                 self.output.truncate()

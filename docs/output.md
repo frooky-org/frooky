@@ -1,6 +1,6 @@
 # Output Format
 
-frooky writes every recorded call as an event to `output.ndjson` (`output.json` with `--format json`), or to the file given with `-o`. Around the events, [three other records](#session-records) say what ran, which hooks were active and how the run ended. The file is overwritten on every run, see [Security](./security.md#the-output-file). The log messages are shown in the terminal.
+frooky writes every recorded call as an event to `output.ndjson` (`output.json` with `--format json`), or to the file given with `-o`. Around the events, [other records](#session-records) say what ran, which hooks were active and how the run ended. The file is overwritten on every run, see [Security](./security.md#the-output-file). The log messages are shown in the terminal.
 
 <!-- TOC -->
 
@@ -18,6 +18,7 @@ frooky writes every recorded call as an event to `output.ndjson` (`output.json` 
 - [Swift Events (iOS, Preview)](#swift-events-ios-preview)
 - [Session Records](#session-records)
   - [`session-start`](#session-start)
+  - [`hook-file`](#hook-file)
   - [`hook`](#hook)
   - [`session-end`](#session-end)
 - [Minimal Output](#minimal-output)
@@ -40,12 +41,13 @@ By default, the file is NDJSON: each line is one JSON object. `jq . output.ndjso
 
 Each line is one record, and `type` says which:
 
-| `type`                            | When                          | Content                                                                   |
-| --------------------------------- | ----------------------------- | ------------------------------------------------------------------------- |
-| [`session-start`](#session-start) | First line                    | The versions, the device, the app, and each hook file with its `metadata` |
-| [`hook`](#hook)                   | Each change of a hook's state | Whether a hook is `hooked`, `waiting`, `notFound`, `skipped` or `removed` |
-| [`call`](#common-event-fields)    | Each recorded call            | The event: the method or function, its arguments and its return value     |
-| [`session-end`](#session-end)     | Last line                     | Why the run ended, how long it took, and the calls each hook recorded     |
+| `type`                            | When                                         | Content                                                                   |
+| --------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------- |
+| [`session-start`](#session-start) | First line                                   | The versions, the device and the app                                      |
+| [`hook-file`](#hook-file)         | The start, and each reload of a changed file | A hook file with its checksum and its `metadata`                          |
+| [`hook`](#hook)                   | Each change of a hook's state                | Whether a hook is `hooked`, `waiting`, `notFound`, `skipped` or `removed` |
+| [`call`](#common-event-fields)    | Each recorded call                           | The event: the method or function, its arguments and its return value     |
+| [`session-end`](#session-end)     | Last line                                    | Why the run ended, how long it took, and the calls each hook recorded     |
 
 Every record has an `id`, a `timestamp` and a `type`. A file without `session-end` is from a run that didn't end normally, e.g. because frooky was killed.
 
@@ -104,7 +106,7 @@ Empty fields are left out: `argsIn` and `argsOut` without arguments, the `return
 
 ### `hookFiles`
 
-`hookFiles` names each hook file by the `id` of its [`metadata`](./hook-files.md#metadata), or by its path as given on the command line if it has none. [`session-start`](#session-start) has the `metadata` of each of them.
+`hookFiles` names each hook file by the `id` of its [`metadata`](./hook-files.md#metadata), or by its path as given on the command line if it has none. [`hook-file`](#hook-file) records have the `metadata` of each of them.
 
 An event has several hook files if their hooks record the call in exactly the same way. A hook that shows the call differently, e.g. with another parameter name or decoder, has its own event, and a hook file whose filter drops the call isn't listed. See [Multiple Hooks on the Same Method or Function](./hook-files.md#multiple-hooks-on-the-same-method-or-function).
 
@@ -316,14 +318,13 @@ These records make the output readable without the hook files and the terminal, 
 
 ### `session-start`
 
-| Field       | Description                                                                                                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `frooky`    | The version of frooky                                                                                                                                          |
-| `frida`     | The versions of Frida: `host`, `device` and the one the `agent` was built with                                                                                 |
-| `runtime`   | `qjs` or `v8`, see [JavaScript Runtime](./cli.md#javascript-runtime-quickjs-or-v8)                                                                             |
-| `device`    | `name`, `platform` (`Android` or `iOS`), and what the device reports: `os` (its version) and `arch`                                                            |
-| `target`    | `pid`, `spawned`, and what is known of the app: `identifier`, `name`, `version` and `build`, also with Frida Gadget                                            |
-| `hookFiles` | Each hook file: the `id` that [`hookFiles`](#hookfiles) of an event refers to, the `path` as given, the `sha256` of the file, and its `metadata` if it has any |
+| Field     | Description                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------- |
+| `frooky`  | The version of frooky                                                                                               |
+| `frida`   | The versions of Frida: `host`, `device` and the one the `agent` was built with                                      |
+| `runtime` | `qjs` or `v8`, see [JavaScript Runtime](./cli.md#javascript-runtime-quickjs-or-v8)                                  |
+| `device`  | `name`, `platform` (`Android` or `iOS`), and what the device reports: `os` (its version) and `arch`                 |
+| `target`  | `pid`, `spawned`, and what is known of the app: `identifier`, `name`, `version` and `build`, also with Frida Gadget |
 
 ```json
 {
@@ -341,34 +342,48 @@ These records make the output readable without the hook files and the terminal, 
     "spawned": false,
     "version": "1.0",
     "build": "1"
-  },
-  "hookFiles": [
-    {
-      "id": "crypto-ecb-mode",
-      "path": "hooks/ecb_mode.yaml",
-      "sha256": "ed7df8354f46254f3890c66f53e7bbe9732d8b4fb6ec594dcdad7420240f4717",
-      "metadata": {
-        "id": "crypto-ecb-mode",
-        "name": "Block Cipher in ECB Mode (Android)",
-        "platform": "Android",
-        "tags": ["MASVS-CRYPTO-1", "CWE-327"],
-        "version": 1,
-        "severity": "high",
-        "references": ["https://cwe.mitre.org/data/definitions/327.html"]
-      }
-    },
-    {
-      "id": "hooks/message_digest.yaml",
-      "path": "hooks/message_digest.yaml",
-      "sha256": "53f9c9919e53091264da2a830455c355d230f539ef50153bd5f165ba027f1ff8",
-      "metadata": { "name": "Message Digests (Android)", "platform": "Android", "version": 1 }
-    }
-  ]
+  }
 }
 ```
 
-- **The hook files are those of the start.** A hook file that changes in [watch mode](./cli.md#watch-mode) gets no new `session-start`: its [`hook`](#hook) records show which hooks were removed and added.
-- **Its `timestamp` and the one of `session-end` are from the computer that runs frooky,** all others from the device. The order of the lines is the order of the records.
+Its `timestamp` and those of `hook-file` and `session-end` are from the computer that runs frooky, all others from the device. The order of the lines is the order of the records.
+
+### `hook-file`
+
+One record for each hook file at the start, and one whenever frooky applies a changed hook file, in [watch mode](./cli.md#watch-mode) or with `r`.
+
+| Field      | Description                                                                                                                             |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `state`    | `loaded` at the start, `reloaded` for a changed version                                                                                 |
+| `hookFile` | The name that [`hookFiles`](#hookfiles) of an event refers to: the `id` of the [`metadata`](./hook-files.md#metadata), or else the path |
+| `path`     | The path as given on the command line                                                                                                   |
+| `sha256`   | The checksum of the file                                                                                                                |
+| `metadata` | The `metadata` of the hook file, if it has any                                                                                          |
+
+```json
+{
+  "id": "8a5c1d0e-54c1-4d43-9f0e-0d6a52a0f7c3",
+  "timestamp": "2026-12-22T10:57:13.474Z",
+  "type": "hook-file",
+  "state": "loaded",
+  "hookFile": "crypto-ecb-mode",
+  "path": "hooks/ecb_mode.yaml",
+  "sha256": "ed7df8354f46254f3890c66f53e7bbe9732d8b4fb6ec594dcdad7420240f4717",
+  "metadata": {
+    "id": "crypto-ecb-mode",
+    "name": "Block Cipher in ECB Mode (Android)",
+    "platform": "Android",
+    "tags": ["MASVS-CRYPTO-1", "CWE-327"],
+    "version": 1,
+    "severity": "high",
+    "references": ["https://cwe.mitre.org/data/definitions/327.html"]
+  }
+}
+```
+
+- **The last record of a `path` is the current version.** The `path` stays the same, while `hookFile` changes with the `id` of the `metadata`.
+- **The [`hook`](#hook) records of a reload follow it,** and show which hooks were removed and added. A few events from just before the reload can come after it too.
+- **A file that isn't applied has no new record,** e.g. an invalid one, or one in which only comments changed.
 
 ### `hook`
 
@@ -489,25 +504,28 @@ Tools that read one event per line, e.g. `tail -f` or a log collector, need the 
 
 ## Printing Events to the Terminal
 
-With `-e`/`--print-events`, frooky also prints each event as a box, but not the other records. Press `e` while frooky runs to show or hide them.
+With `-e`/`--print-events`, frooky also prints each event as a box that is as wide as the terminal, but not the other records. Press `e` while frooky runs to show or hide them.
 
 ```text
-┌─ java (instance) ─────────────────────────────────────────────┐
-│ time:         2026-12-04 07:15:55.688
+┌─ java (instance) ────────────────────────────────────────────────────────────────────────────────┐
+│ time:         2026-12-24 11:12:19.147
 │ class:        org.owasp.mastestapp.MastgTest
-│ method:       receiveOverloaded(java.lang.String, int)
-│ hashCode:     da3470a
+│ method:       receiveOverloaded(java.lang.String text, int number)
+│ hashCode:     f7b0ec7
 │
 │ arguments in:
-│     java.lang.String
+│     java.lang.String text
 │       'frooky'
-│     int
+│     int number
 │       42
 │
 │ returns:
 │     java.lang.String
 │       'frooky42'
-└───────────────────────────────────────────────────────────────┘
+│
+│ stack trace:  org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:486)
+│               org.owasp.mastestapp.MainActivityKt.MainScreen$lambda$4$0$0 (MainActivity.kt:101)
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 - `time` is in the time zone of the computer that runs frooky, while the output file has UTC.

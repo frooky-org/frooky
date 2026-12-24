@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from frooky.runner import RunnerOptions
-from frooky.runner.session_records import check_unique_hook_file_ids, describe_device, describe_target, hook_file_id, session_end, session_start
+from frooky.runner.session_records import check_unique_hook_file_ids, describe_device, describe_target, hook_file, hook_file_id, hook_file_sha256, session_end, session_start
 
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 
@@ -41,18 +41,12 @@ class TestCheckUniqueHookFileIds:
 
 
 class TestSessionStart:
-    def test_names_the_versions_the_device_the_target_and_each_hook_file(self, tmp_path, monkeypatch):
+    def test_names_the_versions_the_device_and_the_target(self, monkeypatch):
         monkeypatch.setattr("frooky.runner.session_records.frooky_version", "1.2.3")
         monkeypatch.setattr("frooky.runner.session_records.agent_frida_version", lambda: "17.0.2")
         monkeypatch.setattr("frooky.runner.session_records.frida.__version__", "17.0.1")
-        with_metadata = tmp_path / "ecb.yaml"
-        with_metadata.write_text("metadata: { id: crypto-ecb-mode }\nhookCollections: []\n")
-        without = tmp_path / "plain.yaml"
-        without.write_text("hookCollections: []\n")
-        metadata = {"id": "crypto-ecb-mode", "severity": "high", "tags": ["CWE-327"], "custom": {"cwe": 327}}
-        hook_files = {with_metadata: ("rules/ecb.yaml", {"metadata": metadata, "hookCollections": []}), without: ("plain.yaml", {"hookCollections": []})}
 
-        line = session_start(_options(runtime="v8"), hook_files, {"name": "Pixel 9", "platform": "Android"}, {"identifier": "com.example.shop", "pid": 7, "spawned": True}, "17.0.0")
+        line = session_start(_options(runtime="v8"), {"name": "Pixel 9", "platform": "Android"}, {"identifier": "com.example.shop", "pid": 7, "spawned": True}, "17.0.0")
 
         assert "\n" not in line
         record = json.loads(line)
@@ -65,25 +59,44 @@ class TestSessionStart:
             "runtime": "v8",
             "device": {"name": "Pixel 9", "platform": "Android"},
             "target": {"identifier": "com.example.shop", "pid": 7, "spawned": True},
-            "hookFiles": [
-                {"id": "crypto-ecb-mode", "path": "rules/ecb.yaml", "sha256": hashlib.sha256(with_metadata.read_bytes()).hexdigest(), "metadata": metadata},
-                {"id": "plain.yaml", "path": "plain.yaml", "sha256": hashlib.sha256(without.read_bytes()).hexdigest()},
-            ],
         }
 
-    def test_of_a_run_that_reached_no_device_has_neither_device_nor_target(self, tmp_path):
-        record = json.loads(session_start(_options(), {tmp_path / "gone.yaml": ("gone.yaml", {"hookCollections": []})}))
+    def test_of_a_run_that_reached_no_device_has_neither_device_nor_target(self):
+        record = json.loads(session_start(_options()))
 
         assert record["runtime"] == "qjs"
         assert record["frida"]["device"] == "unknown"
         assert "device" not in record and "target" not in record
-        assert record["hookFiles"] == [{"id": "gone.yaml", "path": "gone.yaml"}]
 
-    def test_keeps_text_that_utf8_cannot_encode(self, tmp_path):
-        line = session_start(_options(), {tmp_path / "a.yaml": ("a.yaml", {"metadata": {"name": "\ud83d"}})})
+
+class TestHookFile:
+    def test_names_the_file_as_the_events_do_with_its_metadata(self):
+        metadata = {"id": "crypto-ecb-mode", "severity": "high", "tags": ["CWE-327"], "custom": {"cwe": 327}}
+
+        record = json.loads(hook_file("reloaded", "rules/ecb.yaml", {"metadata": metadata, "hookCollections": []}, "ab12"))
+
+        assert re.fullmatch(UUID, record.pop("id"))
+        assert record.pop("timestamp").endswith("Z")
+        assert record == {"type": "hook-file", "state": "reloaded", "hookFile": "crypto-ecb-mode", "path": "rules/ecb.yaml", "sha256": "ab12", "metadata": metadata}
+
+    def test_leaves_out_what_is_not_known(self):
+        record = json.loads(hook_file("loaded", "plain.yaml", {"hookCollections": []}, None))
+
+        assert record["hookFile"] == "plain.yaml"
+        assert "sha256" not in record and "metadata" not in record
+
+    def test_keeps_text_that_utf8_cannot_encode(self):
+        line = hook_file("loaded", "a.yaml", {"metadata": {"name": "\ud83d"}}, None)
 
         line.encode("utf-8")
-        assert json.loads(line)["hookFiles"][0]["metadata"] == {"name": "\ud83d"}
+        assert json.loads(line)["metadata"] == {"name": "\ud83d"}
+
+    def test_the_checksum_is_the_one_of_the_file(self, tmp_path):
+        path = tmp_path / "a.yaml"
+        path.write_text("hookCollections: []\n")
+
+        assert hook_file_sha256(path) == hashlib.sha256(b"hookCollections: []\n").hexdigest()
+        assert hook_file_sha256(tmp_path / "gone.yaml") is None
 
 
 class TestDescribeDevice:

@@ -93,7 +93,7 @@ Editors can use the schema for autocompletion, e.g. VS Code with the [YAML exten
 
 ### Metadata
 
-`metadata` describes a hook file for its readers and for tools. frooky passes it on to the [output](./output.md#session-start) and doesn't act on it, except for `id` and `platform`. Every field is optional:
+`metadata` describes a hook file for its readers and for tools. frooky passes it on to the [output](./output.md#hook-file) and doesn't act on it, except for `id` and `platform`. Every field is optional:
 
 | Field         | Value                                         | Description                                                                                                   |
 | ------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |

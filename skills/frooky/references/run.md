@@ -153,11 +153,12 @@ jq -c 'select(.type == "call" and (.hookFiles | index("crypto-symmetric-encrypti
 
 The other records describe the run, so the output can be read without the terminal:
 
-| `type`          | Content                                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------------- |
-| `session-start` | First line: the versions, the device, the app, and each hook file with its `id`, hash and `metadata`            |
-| `hook`          | The `state` of a hook when it changes: `hooked`, `waiting`, `notFound`, `skipped` (with a `reason`), `removed`  |
-| `session-end`   | Last line: why the run ended (`reason`), and per hook the calls it `recorded` and the calls its filters dropped |
+| `type`          | Content                                                                                                                    |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `session-start` | First line: the versions, the device and the app                                                                           |
+| `hook-file`     | A hook file with its checksum (`sha256`) and `metadata`: `loaded` at the start, `reloaded` after a change with `-w` or `r` |
+| `hook`          | The `state` of a hook when it changes: `hooked`, `waiting`, `notFound`, `skipped` (with a `reason`), `removed`             |
+| `session-end`   | Last line: why the run ended (`reason`), and per hook the calls it `recorded` and the calls its filters dropped            |
 
 ```bash
 jq -c 'select(.type == "hook" and .state != "hooked")' output.ndjson   # hooks that aren't installed

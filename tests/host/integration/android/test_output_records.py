@@ -17,7 +17,7 @@ def _hook_file(tmp_path, name, metadata, hook):
 class TestOutputRecords:
     def test_output_names_the_session_the_hooks_and_the_hook_files_of_each_call(self, tmp_path, run_frooky, find_matched_events, output_records):
         """Several hook files on one method: a call they record in the same way is one record that lists them, and the
-        output starts with the hook files and their metadata and ends with the calls of each hook."""
+        output names the hook files with their metadata and ends with the calls of each hook."""
         receive_string = """\
             - method: receiveString
               params:
@@ -47,12 +47,13 @@ class TestOutputRecords:
         assert (start["type"], end["type"], end["reason"]) == ("session-start", "session-end", "user-interrupt")
         assert start["device"]["platform"] == "Android"
         assert start["target"]["pid"] > 0
-        assert [(hook_file["id"], hook_file["path"], hook_file.get("metadata")) for hook_file in start["hookFiles"]] == [
+        loaded = [record for record in records if record["type"] == "hook-file"]
+        assert [(record["hookFile"], record["path"], record.get("metadata")) for record in loaded] == [
             ("rule-a", str(hook_files[0]), {"id": "rule-a", "severity": "high", "tags": ["CWE-327"], "custom": {"cwe": 327}}),
             (without_id, without_id, None),
             ("rule-c", str(hook_files[2]), {"id": "rule-c"}),
         ]
-        assert all(len(hook_file["sha256"]) == 64 for hook_file in start["hookFiles"])
+        assert all(record["state"] == "loaded" and len(record["sha256"]) == 64 for record in loaded)
 
         states = sorted((record["hookFile"], record["method"], record["state"]) for record in records if record["type"] == "hook")
         assert states == sorted([("rule-a", "receiveString", "hooked"), (without_id, "receiveString", "hooked"), ("rule-c", "receiveString", "hooked"), ("rule-c", "noSuchMethod", "notFound")])

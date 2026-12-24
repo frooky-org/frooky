@@ -109,7 +109,7 @@ A status bar at the bottom of the terminal shows the hooks and the events:
   Output written to: output.ndjson
 ```
 
-The output file has the same information for tools: a [`hook`](./output.md#hook) record for each hook, and [`session-end`](./output.md#session-end) as its last line.
+The output file has the same information for tools: a [`hook-file`](./output.md#hook-file) record for each hook file, a [`hook`](./output.md#hook) record for each hook, and [`session-end`](./output.md#session-end) as its last line.
 
 Without a terminal, e.g. with the output piped to a file, there is no status bar. frooky then logs one line once the hooks are installed: `Hooks ready: 7 hooked, 1 waiting, 1 not found`.
 
@@ -141,6 +141,7 @@ frooky -U -f com.example.app -w hooks.yaml
 
 - **Unchanged hooks** stay installed, **removed hooks** are detached, and **new or changed hooks** are installed.
 - **If the file is invalid** or takes the [`id`](./hook-files.md#metadata) of another hook file, frooky shows the error and keeps the previous hooks.
+- **The output** has a [`hook-file`](./output.md#hook-file) record for each version of a hook file.
 - **Without `-w`**, press `r` to reload. This also retries hooks that weren't found, e.g. because of a misspelled name. Hooks that wait for their class or library keep waiting.
 
 ## Hook Statistics

@@ -52,7 +52,7 @@ frooky truncates the output file (`-o`, default `output.ndjson` or `output.json`
 > [!WARNING]
 > The events hold what the app passes to the hooked functions: keys, passwords, tokens and personal data. frooky creates the file with the default permissions, so with the usual `umask` other users of the computer can read it. Store, share and delete it like the data of the app.
 
-The file also names the device, the app with its version, and each hook file with its path as given and its `metadata`, see [`session-start`](./output.md#session-start). Look at it before you pass the file on. `--minimal` leaves these records out.
+The file also names the device, the app with its version, and each hook file with its path as given and its `metadata`, see [Session Records](./output.md#session-records). Look at it before you pass the file on. `--minimal` leaves these records out.
 
 ## Remote frida-server
 
