@@ -23,4 +23,4 @@ hookCollections:
 
 # Expected events:
 #   receiveBoolean: argsIn [{type: boolean, value: true}], returnValue {type: boolean, originalValue: true, value: false}
-#   receiveString:  returnValue {type: java.lang.String, originalValue: "Welcome the first OWASP MASCon 📱❤️", value: "patched"}
+#   receiveString:  returnValue {type: java.lang.String, originalValue: "Welcome to the first OWASP MASCon 📱❤️", value: "patched"}

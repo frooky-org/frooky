@@ -77,7 +77,7 @@ class TestSelectionAndShorthands:
                 devices=None,
                 platform="ios",
                 kind="device",
-                frida_host="192.168.1.50",
+                frida_host="192.0.2.50",
                 frida_target="Gadget",
                 udid=None,
                 team_id=None,
@@ -87,15 +87,15 @@ class TestSelectionAndShorthands:
             )
             [adhoc] = _device_selection.select_devices(args_wifi, default_all=False, probe_remote=False)
 
-        assert adhoc.frida_host == "192.168.1.50:27042"
+        assert adhoc.frida_host == "192.0.2.50:27042"
         assert adhoc.appium_udid == "00008110-0011223344556677"
         assert adhoc.team_id == "AB12CD34EF"
         env = _device_tests._integration_env(adhoc, "http://host.docker.internal:4723")
         assert env["DEVICE_UDID"] == "00008110-0011223344556677"
         assert env["IOS_TEAM_ID"] == "AB12CD34EF"
-        assert env["IOS_FRIDA_HOST"] == "192.168.1.50:27042"
+        assert env["IOS_FRIDA_HOST"] == "192.0.2.50:27042"
         assert env["IOS_FRIDA_TARGET"] == "Gadget"
-        assert env["IOS_WDA_URL"] == "http://192.168.1.50:8100"
+        assert env["IOS_WDA_URL"] == "http://192.0.2.50:8100"
 
     def test_rejects_ambiguous_shorthand_and_removed_config_flag(self):
         emu1 = _device.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
@@ -152,7 +152,7 @@ class TestAppiumRestartGadget:
             platform="ios",
             kind="device",
             frida_mode="gadget",
-            frida_host="192.168.1.50:27042",
+            frida_host="192.0.2.50:27042",
             appium_udid="00008110-0011223344556677",
             team_id="AB12CD34EF",
         )
@@ -178,9 +178,9 @@ class TestAppiumRestartGadget:
         assert {"value_passing.frooky.target.app", "value_passing_release.frooky.target.app"} <= set(driver.terminated)
         assert driver.activated == ["value_passing_release.frooky.target.app"]
         assert driver.closed
-        wait_closed.assert_called_once_with("192.168.1.50:27042")
-        wait_gadget.assert_called_once_with("192.168.1.50:27042", target="Gadget", timeout=_frida_gadget.GADGET_PORT_TIMEOUT)
-        gadget_id.assert_called_once_with("192.168.1.50:27042", target="Gadget")
+        wait_closed.assert_called_once_with("192.0.2.50:27042")
+        wait_gadget.assert_called_once_with("192.0.2.50:27042", target="Gadget", timeout=_frida_gadget.GADGET_PORT_TIMEOUT)
+        gadget_id.assert_called_once_with("192.0.2.50:27042", target="Gadget")
 
     def test_retries_when_first_launch_leaves_gadget_unresponsive_or_wrong_bundle(self):
         device = _device.Device(
@@ -213,7 +213,7 @@ class TestAppiumRestartGadget:
             platform="ios",
             kind="device",
             frida_mode="gadget",
-            frida_host="192.168.1.50:27042",
+            frida_host="192.0.2.50:27042",
         )
         driver = FakeDriver("frida_test.target.app")
 
@@ -239,7 +239,7 @@ class TestAppiumRestartGadget:
             platform="ios",
             kind="device",
             frida_mode="gadget",
-            frida_host="192.168.1.50:27042",
+            frida_host="192.0.2.50:27042",
         )
         driver = FakeDriver(
             "com.acme.foreground",
@@ -275,7 +275,7 @@ class TestAppiumRestartGadget:
             platform="ios",
             kind="device",
             frida_mode="gadget",
-            frida_host="192.168.1.50:27042",
+            frida_host="192.0.2.50:27042",
         )
         driver = FakeDriver("com.apple.springboard")
 
@@ -284,7 +284,7 @@ class TestAppiumRestartGadget:
             patch.object(_appium, "wait_for_tcp_closed", return_value=False),
             patch.object(_appium, "frida_gadget_bundle_id", return_value=None),
             patch.object(_appium, "frida_port_state", return_value="unresponsive"),
-            pytest.raises(RuntimeError, match=r"192\.168\.1\.50:27042 timed out after terminating .*another suspended app"),
+            pytest.raises(RuntimeError, match=r"192\.0\.2\.50:27042 timed out after terminating .*another suspended app"),
         ):
             _appium.appium_restart_app("http://host.docker.internal:4723", device, "value_passing.frooky.target.app", retries=1)
 

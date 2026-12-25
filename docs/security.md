@@ -60,7 +60,7 @@ frida-server gives anyone who can connect to it control over every process of th
 
 ```bash
 frida-server --listen=0.0.0.0:27042 --token=<secret> --certificate=server.pem   # on the device
-frooky -H 192.168.1.10:27042 --token <secret> --certificate server.pem -f com.example.app hooks.yaml
+frooky -H 192.0.2.10:27042 --token <secret> --certificate server.pem -f com.example.app hooks.yaml
 ```
 
 `--token` and `--certificate` only work together with `-H`. A token given on the command line is visible to other users of your computer, e.g. in `ps`.

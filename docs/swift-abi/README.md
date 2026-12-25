@@ -174,7 +174,7 @@ It has no device names, identifiers or paths, so a report can be added to the re
 cd frooky/agent
 npm run probe:ios:simulator                  # the app in the booted simulator on a Mac, launched with simctl
 npm run probe:ios -- -U                      # the app on a USB device, spawned, e.g. to measure arm64e
-npm run probe:ios -- -H 192.168.1.10:27042 -n Gadget  # an app with FridaGadget on a device, attached
+npm run probe:ios -- -H 192.0.2.10:27042 -n Gadget  # an app with FridaGadget on a device, attached
 npm run probe:ios -- -U -o device.json       # another report file than swift-abi-probe.json
 ```
 

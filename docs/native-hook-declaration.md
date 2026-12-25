@@ -81,10 +81,10 @@ hooks:
 
 This records, for example:
 
-| Call      | Arguments                                                           | Return value                                                           |
-| --------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `open`    | `path: "/data/.../token.txt"`, `flags: ["O_RDONLY", "O_CLOEXEC"]`   | `"value": { "fd": 42, "path": "/data/.../token.txt" }`                 |
-| `connect` | `fd: { "fd": 57, ... }`, `addr: "142.250.74.78:443"`, `addrlen: 16` | `"value": -1, "errno": { "number": 111, "name": "ECONNREFUSED", ... }` |
+| Call      | Arguments                                                         | Return value                                                           |
+| --------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `open`    | `path: "/data/.../token.txt"`, `flags: ["O_RDONLY", "O_CLOEXEC"]` | `"value": { "fd": 42, "path": "/data/.../token.txt" }`                 |
+| `connect` | `fd: { "fd": 57, ... }`, `addr: "192.0.2.1:443"`, `addrlen: 16`   | `"value": -1, "errno": { "number": 111, "name": "ECONNREFUSED", ... }` |
 
 If a call of the C library fails, [`errno`](./decoders-native.md#errno) tells why.
 

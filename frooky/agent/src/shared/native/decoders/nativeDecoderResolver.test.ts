@@ -242,8 +242,8 @@ describe("values of C", () => {
     it("is cut at maxLength bytes, but no character is", () => {
       expect(valueOf("char *", text("abcdef"), { maxLength: 3 })).toBe("abc...");
       expect(valueOf("char *", text("abc"), { maxLength: 3 })).toBe("abc");
-      expect(valueOf("char *", text("aüb"), { maxLength: 2 })).toBe("a...");
-      expect(valueOf("char *", text("aüb"), { maxLength: 3 })).toBe("aü...");
+      expect(valueOf("char *", text("Chuchichäschtli"), { maxLength: 9 })).toBe("Chuchich...");
+      expect(valueOf("char *", text("Chuchichäschtli"), { maxLength: 10 })).toBe("Chuchichä...");
       expect(valueOf("char *", text("abcdef"), { maxLength: 2 }, { length: 5 })).toBe("ab...");
     });
 

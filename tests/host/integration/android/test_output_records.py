@@ -4,7 +4,7 @@ import pytest
 
 TARGET_APP = "value-passing-java"
 MASTG_CLASS = "org.owasp.mastestapp.MastgTest"
-WELCOME = "Welcome the first OWASP MASCon 📱❤️"
+WELCOME = "Welcome to the first OWASP MASCon 📱❤️"
 
 
 def _hook_file(tmp_path, name, metadata, hook):

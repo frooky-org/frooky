@@ -32,7 +32,7 @@ def add_selection_args(parser: argparse.ArgumentParser, allow_all: bool = False)
     parser.add_argument("--platform", choices=("android", "ios"), help="Limit to one platform")
     if allow_all:
         parser.add_argument("-a", "--all", action="store_true", help="Run on every matching device")
-    parser.add_argument("--frida-host", metavar="HOST[:PORT]", help="Ad-hoc remote Frida host (e.g. 192.168.86.209:27042 or host.docker.internal:27042)")
+    parser.add_argument("--frida-host", metavar="HOST[:PORT]", help="Ad-hoc remote Frida host (e.g. 192.0.2.10:27042 or host.docker.internal:27042)")
     parser.add_argument("--frida-target", help="Process name for --frida-host Gadget targets (default: Gadget)")
     parser.add_argument("--udid", help="Appium UDID for an ad-hoc --frida-host target")
     parser.add_argument("--team-id", help="Apple Development Team ID for Appium WebDriverAgent on physical iOS devices")

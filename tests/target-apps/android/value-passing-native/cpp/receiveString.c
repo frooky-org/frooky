@@ -57,8 +57,8 @@ NOINLINE EXPORT int delete_cache(const char *path) { return unlink(path); }
 JNIEXPORT jstring JNICALL
 Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI(JNIEnv *env, jobject thiz)
 {
-    receive_cstring("Welcome the first OWASP MASCon, CString!");
-    receive_utf8("Welcome the first OWASP MASCon 📱❤️");
+    receive_cstring("Welcome to the first OWASP MASCon, CString!");
+    receive_utf8("Welcome to the first OWASP MASCon 📱❤️");
     track_event("button_click");
     sdk_flush();
     read_status();
@@ -71,5 +71,5 @@ Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI(JNIEnv *env, jobject thiz)
     receive_base64("SGVsbG8gZnJvb2t5|trailer", 16);
     receive_base64("AAECAwQFBgcICQoLDA0ODw==", 24);
 
-    return (*env)->NewStringUTF(env, "Called functions which receive C-Sting, UTF-8-String and UTF-16-String.");
+    return (*env)->NewStringUTF(env, "Called functions which receive C-String, UTF-8-String and UTF-16-String.");
 }

@@ -9,7 +9,7 @@ metadata:
 
 # Levels, from farthest to closest: default < file < hook collection < hook < parameter/return value.
 # See docs/hook-files.md#settings-precedence.
-# Target: the value-passing-native test app, which calls receive_cstring("Welcome the first OWASP MASCon, CString!") once from JNI.
+# Target: the value-passing-native test app, which calls receive_cstring("Welcome to the first OWASP MASCon, CString!") once from JNI.
 
 settings:
   javaStackTrace: true
@@ -30,5 +30,5 @@ hookCollections:
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in javaStackTrace and nativeStackTrace (hook: maxStackFrames 3); turning the stack traces on still comes from the file
-#   argsIn[0].value:   "Welcome the fir..."                     (hook collection: maxLength 15)
-#   returnValue.value: "Welcome the first OWASP MASCon..."      (return type: maxLength 30)
+#   argsIn[0].value:   "Welcome to the ..."                     (hook collection: maxLength 15)
+#   returnValue.value: "Welcome to the first OWASP MAS..."      (return type: maxLength 30)

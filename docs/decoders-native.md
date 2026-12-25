@@ -327,7 +327,7 @@ See [`01_strings_and_buffers.yaml`](./examples/android/native/03_decoders/01_str
 
 ```json
 { "fd": 42, "path": "/data/user/0/org.example.app/files/token.txt" }
-{ "fd": 57, "path": "socket:[123456]", "family": "AF_INET", "socketType": "SOCK_STREAM", "local": "10.0.2.16:41234", "peer": "142.250.74.78:443" }
+{ "fd": 57, "path": "socket:[123456]", "family": "AF_INET", "socketType": "SOCK_STREAM", "local": "10.0.2.16:41234", "peer": "192.0.2.1:443" }
 ```
 
 - `local` and `peer` are `IP:port`, `[IPv6]:port` or the path of a Unix socket, which starts with `@` in Android's abstract namespace. They are `null` without an address, e.g. `peer` before `connect`.
@@ -350,7 +350,7 @@ See [`03_file_descriptors.yaml`](./examples/android/native/03_decoders/03_file_d
 
 ## Socket Addresses
 
-A `struct sockaddr *` is decoded to its address: `"142.250.74.78:443"`, `"[::1]:443"` or the path of a Unix socket. Another family is shown by its number. A `slice` is optional and can only have a `length`. If the header only says `void *`, declare the parameter as a `struct sockaddr *` anyway. Known functions such as `connect` need no declaration.
+A `struct sockaddr *` is decoded to its address: `"192.0.2.1:443"`, `"[::1]:443"` or the path of a Unix socket. Another family is shown by its number. A `slice` is optional and can only have a `length`. If the header only says `void *`, declare the parameter as a `struct sockaddr *` anyway. Known functions such as `connect` need no declaration.
 
 ```yaml
 module: libfoo.so

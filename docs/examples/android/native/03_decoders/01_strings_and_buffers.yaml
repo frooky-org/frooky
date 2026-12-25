@@ -86,7 +86,7 @@ hookCollections:
           - [size_t, len]
 
 # Expected values (argsIn[0].value):
-#   receive_utf8: "Welcome the first OWASP MASCon 📱❤️"
+#   receive_utf8: "Welcome to the first OWASP MASCon 📱❤️"
 #   receive_utf16: "Grüezi", receive_utf16_cstring: "Hello UTF-16"
 #   sqlite3_bind_text16: argsIn[2].value "Hello SQLite" (decoder: utf16), and texts of Android's own, e.g. "en_US"
 #   receive_base64: "Hello frooky" and "0x000102030405060708090a0b0c0d0e0f", one event per call

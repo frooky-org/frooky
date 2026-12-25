@@ -43,4 +43,4 @@ hookCollections:
 #   receive_int:     minValue -2147483648, maxValue 2147483647
 #   receive_double:  minValue -1.7976931348623157e308, maxValue 1.7976931348623157e308
 #   receive_int_ref: the values the pointers point to, -2147483648 and 2147483647
-#   receive_cstring: s "Welcome the first OWASP MASCon, CString!"
+#   receive_cstring: s "Welcome to the first OWASP MASCon, CString!"

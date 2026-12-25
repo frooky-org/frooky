@@ -28,7 +28,7 @@ hookCollections:
       - setMessage
 
 # Expected events:
-#   receiveString:     argsIn [{type: java.lang.String, value: "Welcome the first OWASP MASCon 📱❤️"}], same returnValue
+#   receiveString:     argsIn [{type: java.lang.String, value: "Welcome to the first OWASP MASCon 📱❤️"}], same returnValue
 #   receiveInt:        argsIn [{type: int, value: 2147483647}]
 #   receiveOverloaded: 3 events, one per overload. Parameters have no names, since reflection doesn't provide them.
 #   AlertDialog.Builder: 2 events of `$init`, as one constructor calls the other; setTitle argsIn [{type: java.lang.CharSequence,

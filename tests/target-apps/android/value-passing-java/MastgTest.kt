@@ -148,7 +148,7 @@ class MastgTest(private val context: Context) {
 
                 keyPairGenerator.initialize(spec)
 
-                return "Initialized RAS Key Pair with Spec: ${spec.toString()}"
+                return "Initialized RSA Key Pair with Spec: ${spec.toString()}"
         }
 
         fun buildIntentWithFlags(): String {
@@ -361,8 +361,8 @@ class MastgTest(private val context: Context) {
                 Log.i(TEST_LOG_TAG, "mastgTest started")
                 val r = DemoResults("basic-parameter")
 
-                receiveString("Welcome the first OWASP MASCon 📱❤️")
-                r.add(Status.PASS, "Welcome the first OWASP MASCon 📱❤️")
+                receiveString("Welcome to the first OWASP MASCon 📱❤️")
+                r.add(Status.PASS, "Welcome to the first OWASP MASCon 📱❤️")
 
                 receiveBoolean(true)
                 r.add(Status.PASS, true.toString())
