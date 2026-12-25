@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { isJavaReference } from "./artReferences";
 import type { JniEnv } from "./jni";
-import { inLocalFrame, withWeakReference } from "./jni";
+import { inLocalFrame, readJavaString, withWeakReference } from "./jni";
 
 const jniEnv = (): JniEnv => Java.vm.getEnv();
 const STRING = "java/lang/String";
@@ -76,6 +76,7 @@ describe("isJavaReference()", () => {
         const strings = [...Array(2000).keys()].map((i) => jniEnv().newStringUtf(`text ${i}`));
         runtime.requestConcurrentGC();
         expect(strings.filter((string) => !isJavaReference(string, STRING) || !isJavaReference(string))).toEqual([]);
+        expect(strings.every((string, i) => readJavaString(string, 20) === `text ${i}`)).toBe(true);
       });
     }
   });

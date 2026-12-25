@@ -13,10 +13,12 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -25,7 +27,7 @@ IOS_DISCOVERY_DEFAULT_PORT = 4724
 GADGET_DEFAULT_PORT = 27042
 IOS_USB_GADGET_BASE_PORT = 27043
 USBMUXD_SOCKET_PATH = "/var/run/usbmuxd"
-XCRUN_TIMEOUT = 15
+XCRUN_TIMEOUT = 60
 
 # usbmuxd v1 binary framing: <length:u32, version:u32=1, message_type:u32=8 (XML plist), tag:u32>.
 _USBMUX_HEADER = struct.Struct("<IIII")
@@ -484,6 +486,9 @@ def _collect_simulators(xcrun_bin: str) -> list[dict[str, Any]]:
             text=True,
             timeout=XCRUN_TIMEOUT,
         )
+    except subprocess.TimeoutExpired as err:
+        print(f"Warning: {err}", file=sys.stderr)
+        return []
     except (OSError, subprocess.SubprocessError):
         return []
     if res.returncode != 0:
@@ -504,6 +509,9 @@ def _collect_physical_devices(xcrun_bin: str) -> list[dict[str, Any]]:
                 text=True,
                 timeout=XCRUN_TIMEOUT,
             )
+        except subprocess.TimeoutExpired as err:
+            print(f"Warning: {err}", file=sys.stderr)
+            return []
         except (OSError, subprocess.SubprocessError):
             return []
         if res.returncode != 0 or not out_file.is_file():
@@ -523,9 +531,13 @@ def collect_local_ios_devices(
     xcrun_bin = xcrun or shutil.which("xcrun")
     if not xcrun_bin:
         return []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        sim_future = pool.submit(_collect_simulators, xcrun_bin)
+        phys_future = pool.submit(_collect_physical_devices, xcrun_bin)
+        simulators, physical_entries = sim_future.result(), phys_future.result()
     merged: list[dict[str, Any]] = []
     seen_udids: set[str] = set()
-    for entry in [*_collect_simulators(xcrun_bin), *_collect_physical_devices(xcrun_bin)]:
+    for entry in [*simulators, *physical_entries]:
         udid = entry["udid"]
         if udid not in seen_udids:
             seen_udids.add(udid)

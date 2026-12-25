@@ -828,6 +828,28 @@ class TestIosHostDiscovery:
                 manager.close()
                 mux_srv.close()
 
+    def test_local_ios_discovery_warns_on_xcrun_timeout_and_keeps_other_results(self, capsys):
+        sim_json = json.dumps(
+            {
+                "devices": {
+                    "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+                        {"udid": "SIM-26-5", "name": "iPhone 17 Pro", "state": "Booted"},
+                    ]
+                }
+            }
+        )
+
+        def fake_run(cmd, **_kwargs):
+            if "devicectl" in cmd:
+                raise subprocess.TimeoutExpired(cmd, _ios_host_discovery.XCRUN_TIMEOUT)
+            return subprocess.CompletedProcess(cmd, 0, stdout=sim_json, stderr="")
+
+        with patch.object(_ios_host_discovery.subprocess, "run", side_effect=fake_run):
+            devices = _ios_host_discovery.collect_local_ios_devices("/usr/bin/xcrun")
+
+        assert [d["udid"] for d in devices] == ["SIM-26-5"]
+        assert "Warning: Command '['/usr/bin/xcrun', 'devicectl'" in capsys.readouterr().err
+
 
 CONFIG = """
 iphone: { gadget: 192.0.2.10 }

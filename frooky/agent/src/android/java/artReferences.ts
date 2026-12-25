@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
 import { logger } from "../../shared/logger";
+import { inRunnableThread } from "./javaBridgeWorkarounds";
 import type { JniEnv } from "./jni";
 import { inLocalFrame, isSameObject, withWeakReference } from "./jni";
 
@@ -82,8 +83,7 @@ function slotInTable({ entries, serialBits, size }: ReferenceTable, reference: N
   return entry.readU32() === serial ? entry.add(size === 8 ? 4 : 4 + 4 * serial) : undefined;
 }
 
-// The garbage collector fills memory that it moves objects to when it is first used, and until then, Frida can't read it or
-// reads zeros.
+// The garbage collector fills memory that it moves objects to when it is first used, and until then, Frida can't read it.
 function readAddress(address: NativePointer): number | "moving" {
   // E.g. a small number. Finding the range of an address takes milliseconds.
   if (address.compare(LOWEST_ADDRESS) < 0) throw new Error("no address");
@@ -207,9 +207,8 @@ function holdsObject({ address, isOfClass }: Slot, classOfClasses: number, wante
   const objectClass = readAddress(ptr(object));
   if (objectClass === "moving") return true;
   if (isOfClass) return objectClass === classOfClasses && (wantedClass ?? classOfClasses) === classOfClasses;
-  if (objectClass === 0) return true;
   if (wantedClass !== undefined) return objectClass === wantedClass;
-  return readAddress(ptr(objectClass)) === classOfClasses;
+  return objectClass !== 0 && readAddress(ptr(objectClass)) === classOfClasses;
 }
 
 // `jniName`: the class that the object must have, e.g. `java/lang/String`, for a final class. No exception may be pending. A
@@ -220,13 +219,20 @@ export function isJavaReference(value: NativePointer, jniName?: string): boolean
   if (classOfClasses === undefined) return true;
   const wantedClass = jniName === undefined ? undefined : addressOfClass(layout, jniName);
   try {
-    // Twice, as the garbage collector can move the object after its address was read.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const slot = slotOf(layout, value);
-      if (slot === undefined) return false;
-      // The object of a weak reference can be gone, and then it is the same as NULL.
-      if (slot === "unknown" || holdsObject(slot, classOfClasses, wantedClass)) return kindOf(value) !== WEAK || !isSameObject(value, NULL);
-    }
+    const slot = slotOf(layout, value);
+    if (slot === undefined) return false;
+    // Holds ART's shared mutator lock while reading the heap so MarkCompact cannot unmap `dalvik-main space` underneath.
+    const holds =
+      slot === "unknown" ||
+      inRunnableThread(() => {
+        try {
+          return holdsObject(slot, classOfClasses, wantedClass);
+        } catch {
+          return false;
+        }
+      });
+    // The object of a weak reference can be gone, and then it is the same as NULL.
+    return holds && (kindOf(value) !== WEAK || !isSameObject(value, NULL));
   } catch {}
   return false;
 }

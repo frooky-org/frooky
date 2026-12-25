@@ -359,9 +359,9 @@ describe("ruleFor()", () => {
     it("decodes a C enum, an option set and a typed constant in another value as on their own", () => {
       const nsString = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("key"));
       const cases: [string, (address: NativePointer) => void, unknown][] = [
-        ["NSDataWritingOptions", (address) => address.writeU64(5), 5],
-        ["NSURLRequestCachePolicy", (address) => address.writeU64(1), 1],
-        ["NSURLResourceKey", (address) => address.writePointer(nsString.handle), "key"],
+        ["NSDataBase64EncodingOptions", (address) => address.writeU64(5), 5],
+        ["NSComparisonResult", (address) => address.writeS64(-1), -1],
+        ["NSNotificationName", (address) => address.writePointer(nsString.handle), "key"],
       ];
       for (const [name, write, shown] of cases) {
         const mangled = `So${name.length}${name}V`;

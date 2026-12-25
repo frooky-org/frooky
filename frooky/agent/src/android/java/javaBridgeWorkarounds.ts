@@ -41,6 +41,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 13: Find the overloads that only a superclass declares
 //   - Issue 15: Get the JNI ids of fields and methods, also of hidden fields
 //   - Issue 16: Wrap an object or an array without a global reference
+//   - Issue 17: Read the memory of Java objects in ART's runnable thread state
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -733,4 +734,19 @@ type ArrayType = { fromJni(handle: NativePointer, env: Java.Env, owned: boolean)
 export function wrapPrimitiveArray(reference: NativePointer, type: string): Java.Wrapper {
   const classFactory = Java.classFactory as unknown as { _getType(typeName: string): ArrayType };
   return classFactory._getType(type).fromJni(reference, Java.vm.getEnv(), false);
+}
+
+// Issue 17, no bug (frida-java-bridge `lib/android.js`: `withRunnableArtThread()`):
+//   Need: read the memory of a Java object without letting ART's MarkCompact GC unmap the heap underneath the thread.
+//     Between `mremap(..., MREMAP_DONTUNMAP)` and `UFFDIO_REGISTER` in `MarkCompact::CompactionPause()`, `kRunnable`
+//     threads are suspended, and a read from `kNative` faults a zero page into `dalvik-main space`.
+//   Today: `withRunnableArtThread()` holds ART's shared `mutator_lock_` while `fn` runs, but is only in `lib/android.js`.
+//   Workaround: `inRunnableThread()` wraps `withRunnableArtThread()`.
+//   Upstream PR: Add a public `Java.vm.withRunnableThread(fn)` method.
+export function inRunnableThread<T>(fn: () => T): T {
+  let result!: T;
+  withRunnableArtThread(Java.vm, Java.vm.getEnv(), () => {
+    result = fn();
+  });
+  return result;
 }

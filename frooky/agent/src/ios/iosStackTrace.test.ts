@@ -60,7 +60,9 @@ describe("IosStackTrace", () => {
       for (const frame of stackTrace.nativeStackTrace) expect(frame).toMatch(/ \(.*:0x[0-9a-f]+\)$/);
       expect(stackTrace.skipped).toBeUndefined();
       expect(unsafe).toEqual([stackTrace, stackTrace]);
+      // The first DebugSymbol.fromAddress() call on iOS Simulator indexes the dyld shared cache via CoreSymbolication.
     },
+    120_000,
   );
 
   it("builds no frames without nativeStackTrace, a context or a frame limit", () => {

@@ -162,7 +162,7 @@ jobs:
           WDA_DERIVED_DATA_PATH: ${{ runner.temp }}/WebDriverAgent
         run: |
           bash .github/scripts/ios/start-appium.sh
-          python scripts/devices.py list
+          python scripts/devices.py list --platform ios
           python scripts/devices.py test-integration -d "${{ steps.simulator.outputs.udid }}" -- --maxfail=3 --report-log=test-results-ios.json
 
       # the simulator's crash reports land in the Mac's, e.g. of the target app when Frida's agent crashed it

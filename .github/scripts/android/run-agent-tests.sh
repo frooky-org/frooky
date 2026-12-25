@@ -8,7 +8,7 @@ set -uo pipefail
 # from a hung app, so the logs below are still saved within the job's time limit
 RUN_TIMEOUT=720
 
-python scripts/devices.py list
+python scripts/devices.py list --platform android
 timeout --kill-after=30 "$RUN_TIMEOUT" python scripts/devices.py test-agent --platform android -- -o test-results-agent-android.json
 status=$?
 

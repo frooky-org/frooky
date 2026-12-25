@@ -9,6 +9,7 @@ import {
   descriptorToClassName,
   dispatchersOfSuperclasses,
   enumerateLoadedClassNames,
+  inRunnableThread,
   installJavaHook,
   loadJvmti,
   publishInitializedClasses,
@@ -684,5 +685,18 @@ describe("dispatchersOfSuperclasses()", () => {
     expect(() => stream.read.overload("[B")).toThrow();
     expect([nearest, next].map((dispatcher) => dispatcher.holder.$className)).toEqual(["java.io.FilterInputStream", "java.io.InputStream"]);
     expect(nearest.overload("[B").argumentTypes.map((type) => type.className)).toEqual(["[B"]);
+  });
+});
+
+describe("inRunnableThread()", () => {
+  it("runs fn in ART's runnable thread state and returns its result", () => {
+    const thread = Java.vm.getEnv().handle.add(Process.pointerSize).readPointer();
+    const stateBefore = thread.readU32() >>> 24;
+    const stateInside = inRunnableThread(() => thread.readU32() >>> 24);
+    const stateAfter = thread.readU32() >>> 24;
+
+    expect(stateBefore).not.toBe(0);
+    expect(stateInside).toBe(0);
+    expect(stateAfter).toBe(stateBefore);
   });
 });

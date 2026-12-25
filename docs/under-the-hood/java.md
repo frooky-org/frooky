@@ -175,6 +175,7 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
 - **Overloads of superclasses:** the bridge looks a method up by its name and stops at the first class that declares one. `dispatchersOfSuperclasses()` also finds an overload that only a superclass declares, e.g. `BufferedInputStream.read(byte[])`.
 - **IDs of fields and methods:** `declaredMembersOf()` and `fieldIdOf()` read them from the bridge's own model of a class, which has no public interface.
 - **Wrappers without a global reference:** `borrowAs()` and `wrapPrimitiveArray()` create a wrapper that is only valid during the call. `Java.cast()` creates a global reference, whose deletion makes the threads of the app wait: 19.1 µs instead of 48.3 µs on an ARM64 emulator (2.5×).
+- **Reading object memory in runnable state:** `inRunnableThread()` enters ART's `kRunnable` state through the bridge's `withRunnableArtThread()` before reading the heap, so the MarkCompact GC cannot remap `dalvik-main space` underneath a check.
 
 **Source:**
 
