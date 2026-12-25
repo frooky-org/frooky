@@ -50,9 +50,9 @@ UI_TIMEOUT = 60
 NEW_COMMAND_TIMEOUT = 600
 
 IOS_TARGET_APPS_DIR = Path(__file__).resolve().parents[2] / "target-apps" / "ios"
-OUTPUT_SCHEMA_PATH = Path(__file__).resolve().parents[3] / "docs" / "schema" / "frooky-output.schema.json"
+OUTPUT_NDJSON_SCHEMA_PATH = Path(__file__).resolve().parents[3] / "docs" / "schema" / "frooky-output-ndjson.schema.json"
 OUTPUT_JSON_SCHEMA_PATH = Path(__file__).resolve().parents[3] / "docs" / "schema" / "frooky-output-json.schema.json"
-_OUTPUT_VALIDATOR = Draft7Validator(json.loads(OUTPUT_SCHEMA_PATH.read_text(encoding="utf-8")))
+_OUTPUT_VALIDATOR = Draft7Validator(json.loads(OUTPUT_NDJSON_SCHEMA_PATH.read_text(encoding="utf-8")))
 _OUTPUT_JSON_VALIDATOR = Draft7Validator(json.loads(OUTPUT_JSON_SCHEMA_PATH.read_text(encoding="utf-8")))
 
 FROOKY_READY_TIMEOUT = 120

@@ -691,8 +691,8 @@ export interface SessionEndRecord extends OutputRecordBase {
 }
 
 /**
- * One record of frooky's full output (`output.ndjson` line, or element of `output.json` with `--format json`).
- * Does not cover `--minimal` output, which omits session records and record metadata for compact human reading.
+ * One record (one line) of frooky's NDJSON output (`output.ndjson`). Does not cover `--minimal` output, which omits
+ * session records and record metadata for compact human reading.
  *
  * @public
  */

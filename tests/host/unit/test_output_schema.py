@@ -12,14 +12,14 @@ from frooky.runner.output import OutputWriter
 from frooky.runner.session_records import hook_file, session_end, session_start
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-OUTPUT_SCHEMA_PATH = REPO_ROOT / "docs" / "schema" / "frooky-output.schema.json"
+OUTPUT_NDJSON_SCHEMA_PATH = REPO_ROOT / "docs" / "schema" / "frooky-output-ndjson.schema.json"
 OUTPUT_JSON_SCHEMA_PATH = REPO_ROOT / "docs" / "schema" / "frooky-output-json.schema.json"
 OUTPUT_DOC_PATH = REPO_ROOT / "docs" / "output.md"
 
 
 @pytest.fixture(scope="module")
 def record_validator() -> Draft7Validator:
-    schema = json.loads(OUTPUT_SCHEMA_PATH.read_text(encoding="utf-8"))
+    schema = json.loads(OUTPUT_NDJSON_SCHEMA_PATH.read_text(encoding="utf-8"))
     Draft7Validator.check_schema(schema)
     return Draft7Validator(schema)
 

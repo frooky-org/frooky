@@ -27,7 +27,7 @@ frooky writes every recorded call as an event to `output.ndjson` (`output.json` 
 
 <!-- /TOC -->
 
-By default, the file is NDJSON: each line is one JSON object matching [`frooky-output.schema.json`](./schema/frooky-output.schema.json). `jq . output.ndjson` pretty-prints it, and log tools such as Grafana or Kibana can read it directly. Other formats:
+By default, the file is NDJSON: each line is one JSON object matching [`frooky-output-ndjson.schema.json`](./schema/frooky-output-ndjson.schema.json). `jq . output.ndjson` pretty-prints it, and log tools such as Grafana or Kibana can read it directly. Other formats:
 
 | Option                                               | Output                                                                                                                        |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |

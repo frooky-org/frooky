@@ -62,7 +62,7 @@ frooky writes every call to `output.ndjson`, one JSON event per line. One event 
 }
 ```
 
-Start with the [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured. Both have a JSON schema: [hook files](./docs/schema/frooky-config.schema.json) and [output records](./docs/schema/frooky-output.schema.json).
+Start with the [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured. Both have a JSON schema: [hook files](./docs/schema/frooky-config.schema.json) and [output records](./docs/schema/frooky-output-ndjson.schema.json).
 
 ## Installation
 

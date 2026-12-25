@@ -3,5 +3,5 @@
 frooky/ios-enums.json linguist-generated
 frooky/frooky-config.schema.json linguist-generated
 docs/schema/frooky-config.schema.json linguist-generated
-docs/schema/frooky-output.schema.json linguist-generated
+docs/schema/frooky-output-ndjson.schema.json linguist-generated
 docs/schema/frooky-output-json.schema.json linguist-generated

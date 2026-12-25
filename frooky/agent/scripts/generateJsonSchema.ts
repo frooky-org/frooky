@@ -8,7 +8,7 @@ const agentDir = path.join(rootDir, "..");
 const docsSchemaDir = path.join(agentDir, "..", "..", "docs", "schema");
 const docsConfigOutPath = path.join(docsSchemaDir, "frooky-config.schema.json");
 const packageConfigOutPath = path.join(agentDir, "..", "frooky-config.schema.json");
-const docsOutputOutPath = path.join(docsSchemaDir, "frooky-output.schema.json");
+const docsOutputNdjsonOutPath = path.join(docsSchemaDir, "frooky-output-ndjson.schema.json");
 const docsOutputJsonOutPath = path.join(docsSchemaDir, "frooky-output-json.schema.json");
 
 type JsonSchemaNode = {
@@ -186,7 +186,7 @@ const outputJsonSchemaText =
 const outputs: [string, string][] = [
   [docsConfigOutPath, configSchemaText],
   [packageConfigOutPath, configSchemaText],
-  [docsOutputOutPath, outputSchemaText],
+  [docsOutputNdjsonOutPath, outputSchemaText],
   [docsOutputJsonOutPath, outputJsonSchemaText],
 ];
 

@@ -12,5 +12,5 @@ The types in [`frookyOutput.ts`](./frookyOutput.ts) describe every record that f
 
 `npm run build:jsonSchema` generates two output schemas from `OutputRecord`:
 
-- `docs/schema/frooky-output.schema.json`, for one record (`output.ndjson` line)
+- `docs/schema/frooky-output-ndjson.schema.json`, for one record (`output.ndjson` line)
 - `docs/schema/frooky-output-json.schema.json`, for an array of records (`--format json`)
