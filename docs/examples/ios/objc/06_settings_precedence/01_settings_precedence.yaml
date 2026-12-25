@@ -1,7 +1,7 @@
 metadata:
   name: "Settings Precedence (iOS, Objective-C)"
   description: |
-    Settings cascade from the file over the collection and the hook to the parameter; the closest one wins.
+    Settings cascade from the file over the collection, the hook and `types` to the parameter or return value; the closest one wins.
   version: 1
   author: frooky dev
   platform: iOS

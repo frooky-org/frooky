@@ -186,12 +186,13 @@ hooks:
 - **`decoder: fields`** shows all of them, also those that are `null`. Without it, an object that is shown by its fields leaves these out.
 - **A field that is named twice** is shown once, as the first one says: `[[key, { decoder: hex }], "*"]` shows all fields, and `key` as hex.
 - **A field that doesn't exist** is left out with a warning, which lists the fields of the value. So a wrong name tells you the right ones.
-- **Java:** also private and inherited fields. Reading a field runs no code. `fields` can be combined with [`call`](#call-call-methods-of-an-object).
+- **Java:** also private and inherited fields. Reading a field runs no code.
 - **Objective-C:** the [instance variables](./decoders-objc.md#fields-of-an-object) of an object, e.g. `_token`, also those of its superclasses and those declared in Swift.
 - **Native and Objective-C:** the fields of a [struct](./decoders-native.md#structs) of `types` or of one that frooky knows, and of a struct that an Objective-C method gets by value.
 - **Swift:** the stored fields of a struct or a class, also those of its superclasses.
+- **With `call`:** on an object, `fields` can be combined with [`call`](#call-call-methods-of-an-object), e.g. `{ fields: [path], call: [exists] }`.
 
-Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml), [Objective-C](./examples/ios/objc/03_decoders/07_fields.yaml)
+Examples: [Java](./examples/android/java/03_decoders/08_fields_and_call.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml), [Objective-C](./examples/ios/objc/03_decoders/07_fields.yaml), [Swift](./examples/ios/swift/03_decoders/08_fields.yaml)
 
 ### `call`: Call Methods of an Object
 

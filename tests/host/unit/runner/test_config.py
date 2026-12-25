@@ -214,7 +214,7 @@ class TestLoadHookConfigs:
 
         validate_hook_config(config({"byteFormat": "hex"}, {"byteFormat": "auto"}, {"byteFormat": "string", "maxLength": 5}, {"decoder": "hex", "byteFormat": "hex", "maxLength": 3}))
         for level in ("file", "group", "hook"):
-            with pytest.raises(ValueError, match="'decoder' is a setting of a parameter or a return value"):
+            with pytest.raises(ValueError, match="'decoder' is a setting of a parameter, a return value or an entry in 'types'"):
                 validate_hook_config(config(**{level: {"decoder": "hex"}}))
 
     def test_accepts_types_only_at_the_top_of_the_file(self):
@@ -593,7 +593,7 @@ class TestForms:
             ({"symbol": "f", "params": [{"type": "int", "name": "fd", "decoder": "fd"}]}, r"params\[0\]: 'decoder' belongs in 'settings'"),
             ({"symbol": "f", "returns": {"type": "int", "errno": True}}, "returns: 'errno' belongs in 'settings'"),
             ({"symbol": "f", "params": [["int", "fd", {"callerFilter": None}]]}, r"params\[0\]\[2\]: 'callerFilter' is a setting of a hook, a hook collection or the file"),
-            (["f", {"decoder": "hex"}], "'decoder' is a setting of a parameter or a return value"),
+            (["f", {"decoder": "hex"}], "'decoder' is a setting of a parameter, a return value or an entry in 'types'"),
             ({"symbol": "f", "returns": ["int", {"direction": "out"}]}, "'direction' is a setting of a parameter"),
             ({"symbol": "f", "returns": ["int", {"argFilter": {"equals": 1}}]}, "'argFilter' is a setting of a parameter, use 'returnFilter' here"),
             ({"symbol": "f", "params": [["int", {"returnFilter": {"equals": 1}}]]}, "'returnFilter' is a setting of a return value, use 'argFilter' here"),

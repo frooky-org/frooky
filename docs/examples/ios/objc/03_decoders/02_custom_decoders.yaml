@@ -1,7 +1,7 @@
 metadata:
   name: "Decoders (iOS, Objective-C): Custom Decoders"
   description: |
-    `decoder` overrides the default: `string`, `hex` and `base64` for objects, native decoders for C values.
+    `decoder` overrides the default: `string`, `hex`, `base64` and `sha256` for objects, native decoders for C values.
   version: 1
   author: frooky dev
   platform: iOS
@@ -20,12 +20,20 @@ hookCollections:
       - method: "-receiveString:"
         params:
           - [NSString *, text, { decoder: hex }]
+      # `string`: an NSData always as text, even with non-printable bytes
       - method: "-receiveData:"
         params:
           - [NSData *, data, { decoder: string }]
-      - method: "-receiveURL:"
+      - method: "-receiveData:"
         params:
-          - [NSURL *, url, { decoder: string }]
+          - [NSData *, hashed, { decoder: sha256 }]
+      - method: "-receiveNumber:"
+        params:
+          - [NSNumber *, number, { decoder: hex }]
+      # `string` on a collection shows its `-description` instead of its elements
+      - method: "-receiveArray:"
+        params:
+          - [NSArray *, items, { decoder: string }]
       - method: "-receiveFlags:"
         params:
           - [NSInteger, flags, { decoder: { bitmask: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]
@@ -38,6 +46,7 @@ hookCollections:
 # Expected events:
 #   -receiveBase64: value "frooky"
 #   -receiveString: value "0x57656c636f6d65204f57415350204d4153436f6e"
-#   -receiveData:   value "frooky"
-#   -receiveURL:    value "https://mas.owasp.org/MASTG/"
+#   -receiveData:   data "frooky", and hashed "e710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"
+#   -receiveNumber: value "0x20000000000001"
+#   -receiveArray:  value "(\n    alpha,\n    beta,\n    gamma\n)"
 #   -receiveFlags:  value ["READ", "SHARE"], and options ["NSCaseInsensitiveSearch", "NSBackwardsSearch"]

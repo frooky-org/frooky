@@ -1,0 +1,33 @@
+metadata:
+  name: "Decoders (iOS, Swift, preview): Fields of a Struct or Class"
+  description: |
+    `fields` chooses which stored fields of a Swift struct or class instance are shown, under own names and with own
+    settings. Reading a field runs no code.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/08_fields.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/08_fields.yaml      (iOS Simulator)
+# See:    docs/decoders.md#fields-choose-the-fields-to-show
+
+settings:
+  callerFilter: { startsWith: MASTestApp }
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/calendar/range(of:in:for:)
+  - swiftType: Foundation.Calendar
+    hooks:
+      - method: range(of:in:for:)
+        returns: { decoder: { fields: [[upperBound, end]] } }
+
+  # A Swift class without CustomStringConvertible: its stored field with another name and a limit of its own.
+  - swiftType: MastgSDK.MastgAnalytics
+    hooks:
+      - method: init(apiKey:)
+        returns: { decoder: { fields: [[apiKey, key, { maxLength: 6 }]] } }
+
+# Expected events:
+#   Calendar range(of:in:for:): returnValue {type: Swift.Optional<Swift.Range<Swift.Int>>, value: {end: 32}}
+#   MastgAnalytics init(apiKey:): returnValue {type: MastgSDK.MastgAnalytics, value: {key: "frooky..."}}

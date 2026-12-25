@@ -101,7 +101,7 @@ See [`10_certificates.yaml`](./examples/ios/native/03_decoders/10_certificates.y
 | Decoder               | Fits                                                                                                                                                                               |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `string`              | An `NSData` as text, an `NSURL` by its absolute string, an `NSDate` by its time, and any other object by its `-description`                                                        |
-| `hex`                 | An `NSData`, the UTF-8 bytes of an `NSString`, and an `NSNumber` by the bits of its type                                                                                           |
+| `hex`                 | An `NSData`, the UTF-8 bytes of an `NSString`, a `SecCertificateRef` as DER, and an `NSNumber` by the bits of its type                                                             |
 | `base64`              | An `NSString` or an `NSData`, and any other object by its `-description`                                                                                                           |
 | `sha256`              | An `NSData`, an `NSString` or a `SecCertificateRef`                                                                                                                                |
 | `constant`, `bitmask` | An `NSNumber`                                                                                                                                                                      |

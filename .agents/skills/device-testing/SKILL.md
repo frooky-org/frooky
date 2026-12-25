@@ -84,7 +84,7 @@ This spawns `value_passing_java.frooky.target.app` (`FRIDA_TEST_APP=<package>` o
 
 ```bash
 npm run frida-test:android -- -U ./src/android/java/decoders
-npm run frida-test:android -- -U -g "JavaBundleDecoder" ./src/android
+npm run frida-test:android -- -U -g "decoding a ByteBuffer" ./src/android
 ```
 
 Set `FRIDA_TEST_REPORTER=failures` (or pass `--reporter failures`) when you only need the result: frida-test then prints the failed tests and the summary, not one line per test. `devices.py test-agent` on several devices at once and `pytest tests/agent/unit` set it themselves.

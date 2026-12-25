@@ -111,7 +111,7 @@ An instance is shown by the text of its `description` or `debugDescription` if i
 
 An enum or option set imported from C, e.g. `URLRequest.CachePolicy`, needs no decoder, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
 
-See [`03_custom_decoders.yaml`](./examples/ios/swift/03_decoders/03_custom_decoders.yaml).
+See [`03_custom_decoders.yaml`](./examples/ios/swift/03_decoders/03_custom_decoders.yaml), [`07_call.yaml`](./examples/ios/swift/03_decoders/07_call.yaml) and [`08_fields.yaml`](./examples/ios/swift/03_decoders/08_fields.yaml).
 
 ## Own Types
 

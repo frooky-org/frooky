@@ -20,7 +20,7 @@ A hook file only declares what to hook and how to decode values. frooky never ru
 - Every hook file is checked against the [JSON schema](./schema/frooky-config.schema.json) before frooky connects to the device, and is at most 4 MiB and nested at most 100 levels deep. Names of classes, methods, modules and symbols can't contain control characters.
 - The agent doesn't run anything from a hook file as code either: names and wildcard patterns are matched as text, and its native code for `callerFilter` is the same for every hook file.
 
-A hook file from someone else can still hook and slow down any function of the app it runs in. Read it before you run it against an app with data you care about.
+A hook file from someone else can still hook and slow down any function of the app, call methods of its objects with [`call`](./decoders.md#call-call-methods-of-an-object) or [`elements`](./decoders.md#elements-show-each-element), and change arguments or return values with [`set`](./set-values.md). Read it before you run it against an app with data you care about.
 
 ## Scripts Loaded With `-l` Are Code
 
@@ -28,7 +28,7 @@ A [user script](./cli.md#custom-scripts) runs inside the app with all of Frida's
 
 ## The App Is Not Trusted
 
-The analyzed app shares its process with the frooky agent. It can detect frooky, and change what the agent records or sends. It can also run code that frooky doesn't record: what frooky's decoders call runs without its hooks, e.g. a method that a hook file names with [`call`](./decoders.md#call-call-methods-of-an-object), or a `-description` on iOS.
+The analyzed app shares its process with the frooky agent. It can detect frooky, and change what the agent records or sends. It can also run code that frooky doesn't record: what frooky's decoders call runs without its hooks, e.g. a method that a hook file names with [`call`](./decoders.md#call-call-methods-of-an-object), or `toString()` and `-description`.
 
 frooky can show you what an app does, not prove what it doesn't do.
 

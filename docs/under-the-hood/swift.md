@@ -258,7 +258,7 @@ Swift hooks share [the way to a decoder](./decoders.md) with all other hooks. Th
 
 - [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts)
 - [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValues.ts) (the functions of its entries), [`swiftDecodingRules.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecodingRules.ts) (`ruleFor()`)
-- [`swiftValueTypes.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValueTypes.ts) (`metadataOfType()`, `storedFieldsOf()`), [`swiftMetadata.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftMetadata.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValues.ts)
+- [`swiftValueTypes.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValueTypes.ts) (`metadataOfType()`, `storedFieldsOf()`), [`swiftMetadata.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftMetadata.ts)
 
 ### Values and Bridging
 

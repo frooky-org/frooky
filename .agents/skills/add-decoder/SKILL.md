@@ -23,7 +23,7 @@ Make the smallest change that gives the output you want. Most classes and struct
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A class of an app or a library                                | Nothing in frooky: `types` in the hook file (`docs/decoders-java.md`, "Own Classes")                                                                                                |
 | A class of Android or Java that frooky doesn't show well      | An entry in `javaRegistry.ts`, in the form of `types`, see [below](#an-entry-in-the-java-registry)                                                                                  |
-| A kind of Java value, e.g. everything that is a `Map`         | Its entry in `javaRegistry.ts`, with the function that gets the data (`javaValues.ts`): `{ decoder: "elements", map: mapEntries }`                                                  |
+| A kind of Java value, e.g. everything that is a `Map`         | Its entry in `javaRegistry.ts`, with the function that gets the data (`helpers/javaValues.ts`): `{ decoder: "elements", map: mapEntries }`                                          |
 | Every type without an entry, e.g. an array or a struct        | The rules of its language: `<language>DecodingRules.ts`                                                                                                                             |
 | A name of a basic C type                                      | An entry in `types` of `androidNativeRegistry.ts`, `iosNativeRegistry.ts` or both. Only if it has the same size and sign on every architecture there                                |
 | A struct of the C library                                     | An entry in `scripts/native_functions/structs.yaml`, then the two `generate_*_sdk_tables.py` scripts (`scripts/AGENTS.md`)                                                          |
@@ -37,7 +37,7 @@ Make the smallest change that gives the output you want. Most classes and struct
 Every decoder meets all of these, also one that is only an entry in a registry:
 
 1. **It doesn't change the app:** neither its control flow nor the state of its objects, see [below](#no-change-of-the-app).
-2. **It never crashes or blocks the app.** It doesn't wait for a lock or another thread, e.g. the main thread. On iOS, check a pointer with `hasClass()` (`objcClassInfo.ts`) before using it as an object: a wrong one can end the app instead of throwing.
+2. **It never crashes or blocks the app.** It doesn't wait for a lock or another thread, e.g. the main thread. On iOS, check a pointer with `hasClass()` (`helpers/objcClassInfo.ts`) before using it as an object: a wrong one can end the app instead of throwing.
 3. **It is fast,** as it runs on every call, on the thread of the app. Look up classes, methods and constants once per type, and go to Java or Objective-C as rarely as possible on each call.
 4. **All decoder settings apply:** `maxItems`, `maxLength`, `maxBytesRead`, `maxDepth` and `byteFormat`, `slice` for a value with parts, and `types` for the values inside. Stop reading at the limit, instead of reading everything and cutting the result.
 5. **The event says what is missing:** `...` after a cut text, `"[truncated at N]"` after the last element, or a text such as `"[not read yet]"`.
@@ -102,7 +102,7 @@ It has a file of its own in `decoders/` (`java<Name>Decoder.ts`, `native<Name>De
 - **Decode values inside the value with the resolver:** `elementDecoder()`, `listDecoder()`, `mapDecoder()` (`elementsDecoder.ts`) or `resolver.decoderOf()`. They respect `types`, `maxItems` and `maxDepth`.
 - **Limits:** `settings.maxLength` for text and bytes, `settings.maxBytesRead` where a part of the bytes is no use (`allBytes()`), `settings.maxItems` for elements.
 - **Java:** call methods with `JavaMethod` and read fields with `JavaField` (`jni.ts`), which take 1/3 to 1/10 of the time of the bridge. `borrowAs()` (`javaBridgeWorkarounds.ts`) gives a wrapper without the global reference that `Java.cast()` creates, whose deletion makes the threads of the app wait. Free the references to many values with `inLocalFrame()`.
-- **C:** read memory with the functions of `nativeMemory.ts`. An address that can't be read throws, which is fine.
+- **C:** read memory with the functions of `helpers/nativeMemory.ts`. An address that can't be read throws, which is fine.
 - **A `slice`** arrives as the second argument of the function. The functions of the entry apply it; a decoder that doesn't take it sets `sliceRoles = []`.
 
 `javaCursorDecoder.ts` and `nativeFdDecoder.ts` are examples.
@@ -123,7 +123,7 @@ Add the name to `SharedDecoderName` or `NativeDecoderName` in `frookySettings.ts
 Their tests need an iOS device or the Simulator (`device-testing` skill).
 
 - **A class or a type that the rules don't show well:** an entry in `objcRegistry.ts` (the name of the class, also for its subclasses) or `swiftRegistry.ts` (the name of the type with its module, without generic arguments), in the form of `types`, e.g. `NSDecimalNumber: { decoder: "string" }`. A Swift type that is a class in Objective-C too needs nothing: it is shown by the text of that class.
-- **A kind of value that has to be read in another way,** e.g. a new collection: an entry with the functions that get its data (`list`, `map`, `text`, `bytes` or `number`), which are in `objcValues.ts` or `swiftValues.ts`. Read Objective-C objects with `objcMessages` (`objc/objcBridgeWorkarounds.ts`), not with `new ObjC.Object()`, which takes ~40 us.
+- **A kind of value that has to be read in another way,** e.g. a new collection: an entry with the functions that get its data (`list`, `map`, `text`, `bytes` or `number`), which are in `helpers/objcValues.ts` or `helpers/swiftValues.ts`. Read Objective-C objects with `objcMessages` (`objc/objcBridgeWorkarounds.ts`), not with `new ObjC.Object()`, which takes ~40 us.
 - **A named decoder** (`decoder: hex`) is shared by all languages, see [above](#a-decoder-with-code). Give the entry the function that the decoder needs. Its name is in `SharedDecoderName` (`frookySettings.ts`).
 - **Tests:** `objcDecoderResolver.test.ts`, `swiftDecodingRules.test.ts` and `swiftDecoderResolver.test.ts`. Add the row to `docs/decoders-objc.md` or `docs/decoders-swift.md`.
 

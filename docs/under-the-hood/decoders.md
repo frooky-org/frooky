@@ -21,10 +21,10 @@ Decoders turn a parameter or return value into JSON. `BaseDecoderResolver` picks
 flowchart TB
     subgraph android["src/android"]
         java["<b>javaDecoderResolver.ts</b><br/>javaRegistry.ts"]
-        androidC["androidNativeRegistry.ts<br/>jniReferences.ts"]
+        androidC["androidNativeRegistry.ts<br/>helpers/jniReferences.ts"]
     end
     subgraph ios["src/ios"]
-        iosC["iosNativeRegistry.ts<br/>coreFoundation.ts"]
+        iosC["iosNativeRegistry.ts<br/>helpers/coreFoundation.ts"]
         objc["<b>objcDecoderResolver.ts</b><br/>objcRegistry.ts"]
         swift["<b>swiftDecoderResolver.ts</b><br/>swiftRegistry.ts"]
     end
@@ -80,7 +80,7 @@ A registry is the list of what frooky knows about the types of one language on o
 | `ios/objc/decoders/objcRegistry.ts`                | Objective-C classes                                                                                                 |
 | `ios/swift/decoders/swiftRegistry.ts`              | Types of Swift and of Apple's frameworks                                                                            |
 
-- **An entry has the form of `types` in a hook file,** e.g. `{ decoder: { fields: [...] } }`, and the functions that get the data, if the decoder needs one: `{ decoder: "elements", map: mapEntries }`. They are next to the registry (`javaValues.ts`, `objcValues.ts`, `swiftValues.ts`).
+- **An entry has the form of `types` in a hook file,** e.g. `{ decoder: { fields: [...] } }`, and the functions that get the data, if the decoder needs one: `{ decoder: "elements", map: mapEntries }`. They are in `helpers/` (`javaValues.ts`, `objcValues.ts`, `swiftValues.ts`).
 - **It applies to every class that extends or implements the type,** and the closest one wins. If this would run code of the app, e.g. for a `Map` that the app has written, the rules decide instead (`withoutAppCode()`).
 - **An object that the rules show well has no entry,** e.g. one with a good `toString()`.
 - **The tables of C are generated** from the headers of the NDK and the iOS SDK (`*.generated.ts` next to the registry).

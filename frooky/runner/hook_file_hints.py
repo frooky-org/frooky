@@ -8,7 +8,7 @@ from typing import Any
 
 # The settings that only a single value can have, and which values.
 _VALUE_SETTINGS = {
-    "decoder": "a parameter or a return value",
+    "decoder": "a parameter, a return value or an entry in 'types'",
     "direction": "a parameter",
     "slice": "a parameter",
     "argFilter": "a parameter",
