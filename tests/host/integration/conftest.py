@@ -5,7 +5,6 @@ import os
 import plistlib
 import re
 import signal
-import socket
 import subprocess
 import threading
 import time
@@ -17,7 +16,8 @@ import pytest
 import urllib3
 from appium import webdriver
 from appium.webdriver.common.appiumby import AppiumBy
-from device_lib._appium import appium_options, ios_wda_bundle_id, missing_appium_driver_hint
+from device_lib._appium import appium_options, ios_wda_bundle_id, missing_appium_driver_hint, stop_ios_apps
+from device_lib._frida_gadget import wait_for_frida_gadget
 from jsonschema import Draft7Validator
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
@@ -356,14 +356,6 @@ def _app_bundle_id(target_app, platform=None):
     return f"{target_app.replace('-', '_')}.frooky.target.app"
 
 
-def _ios_target_bundle_ids(*extra):
-    bundles = [f"{path.name.replace('-', '_')}.frooky.target.app" for path in sorted(IOS_TARGET_APPS_DIR.iterdir()) if path.is_dir() and (path / "MastgTest.swift").is_file()]
-    if IOS_APP_BUNDLE_ID:
-        bundles.append(IOS_APP_BUNDLE_ID)
-    bundles.extend(app for app in extra if app)
-    return list(dict.fromkeys(bundles))
-
-
 def _ios_active_app_info(driver):
     try:
         return driver.execute_script("mobile: activeAppInfo") or {}
@@ -385,26 +377,6 @@ def _frooky_attach_args(platform, pid):
     return ["-p", str(pid)]
 
 
-def _frida_host_reachable(address):
-    host, port_s = address.rsplit(":", 1) if ":" in address else (address, "27042")
-    try:
-        with socket.create_connection((host, int(port_s)), timeout=1):
-            return True
-    except OSError:
-        return False
-
-
-def _frida_gadget_ready(address, target=None):
-    if not _frida_host_reachable(address):
-        return False
-    expected = target or IOS_FRIDA_TARGET or "Gadget"
-    try:
-        remote = frida.get_device_manager().add_remote_device(address)
-        return expected in {proc.name for proc in remote.enumerate_processes()}
-    except Exception:
-        return False
-
-
 def _poll_until(condition, timeout):
     deadline = time.monotonic() + timeout
     while time.monotonic() <= deadline:
@@ -417,7 +389,8 @@ def _poll_until(condition, timeout):
 
 def _wait_for_frida_host(address, timeout=APP_START_TIMEOUT):
     target = IOS_FRIDA_TARGET or "Gadget"
-    _wait_for(lambda: _frida_gadget_ready(address, target), f"Frida Gadget ({target}) at {address} to respond", timeout)
+    if not wait_for_frida_gadget(address, target=target, timeout=timeout):
+        pytest.fail(f"timed out after {timeout} s waiting for Frida Gadget ({target}) at {address} to respond")
 
 
 @pytest.fixture
@@ -529,27 +502,23 @@ def appium_drivers(active_apps):
 
 def _stop_apps(driver, platform, previous_app, app_bundle_id):
     if platform == "ios":
-        # Both iOS target apps embed Frida Gadget on the same port, so stop every target app before launching one.
-        active_bundle = _ios_active_app_info(driver).get("bundleId")
-        extra_active = active_bundle if active_bundle and active_bundle.endswith(".frooky.target.app") else None
-        apps = _ios_target_bundle_ids(previous_app, app_bundle_id, extra_active)
-    else:
-        apps = list(dict.fromkeys(app for app in (previous_app, app_bundle_id) if app))
+        # Every iOS target app embeds Frida Gadget on the same port; session teardown passes app_bundle_id=None.
+        frida_host = IOS_FRIDA_HOST if app_bundle_id is not None else None
+        if error := stop_ios_apps(
+            driver,
+            [previous_app, app_bundle_id, IOS_APP_BUNDLE_ID],
+            frida_host=frida_host,
+            gadget_target=IOS_FRIDA_TARGET or "Gadget",
+            close_timeout=GADGET_CLOSE_TIMEOUT,
+        ):
+            pytest.fail(error)
+        return
 
+    apps = list(dict.fromkeys(app for app in (previous_app, app_bundle_id) if app))
     for app in apps:
-        if platform == "ios":
-            driver.terminate_app(app)
-            continue
         # terminate_app of Appium reads all of `dumpsys activity processes`, during which the adb connection of a CI emulator can drop.
         _adb("shell", "am", "force-stop", app)
         _wait_for(lambda app=app: _android_pid(app) is None, f"{app} to stop", APP_START_TIMEOUT)
-
-    if platform == "ios" and IOS_FRIDA_HOST and apps and not _poll_until(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), GADGET_CLOSE_TIMEOUT):
-        holder = _on_device_app_id("ios", "")
-        for app in dict.fromkeys([*apps, *([holder] if holder else [])]):
-            driver.terminate_app(app)
-        held_by = f" (held by {holder})" if holder else ""
-        _wait_for(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), f"Frida Gadget at {IOS_FRIDA_HOST}{held_by} to close", GADGET_CLOSE_TIMEOUT)
 
 
 def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id):
@@ -583,7 +552,7 @@ def _launch_ios_app_once(driver, app_bundle_id, timeout):
         raise TimeoutException(f"{app_bundle_id} did not become foreground app (active: {active})")
     if IOS_FRIDA_HOST:
         target = IOS_FRIDA_TARGET or "Gadget"
-        if not _poll_until(lambda: _frida_gadget_ready(IOS_FRIDA_HOST, target), timeout):
+        if not wait_for_frida_gadget(IOS_FRIDA_HOST, target=target, timeout=timeout):
             raise TimeoutException(f"Frida Gadget ({target}) at {IOS_FRIDA_HOST} did not respond after launching {app_bundle_id}")
         active_after = _ios_active_app_info(driver).get("bundleId")
         if active_after and active_after != app_bundle_id:

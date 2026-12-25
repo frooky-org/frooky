@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from device_lib._device import Device, package_id, target_apps, with_port
-from device_lib._frida_gadget import GADGET_PORT_TIMEOUT, frida_gadget_bundle_id, wait_for_frida_gadget, wait_for_tcp_closed
+from device_lib._frida_gadget import GADGET_PORT_TIMEOUT, frida_gadget_bundle_id, frida_port_state, wait_for_frida_gadget, wait_for_tcp_closed
 from device_lib._ios_host_discovery import IOS_DISCOVERY_DEFAULT_PORT, detect_installed_appium_drivers
 
 if TYPE_CHECKING:
@@ -203,6 +203,9 @@ def appium_restart_app(appium_url: str, device: Device, bundle_id: str, retries:
             driver.quit()
 
 
+IOS_STOP_APP_TIMEOUT = 10.0
+
+
 def ios_target_bundle_ids(extra: Iterable[str | None] = ()) -> list[str]:
     bundles = [package_id(app) for app in target_apps("ios")]
     bundles.extend(b for b in extra if b)
@@ -219,6 +222,30 @@ def _ios_active_bundle_id(driver: WebDriver) -> str | None:
     return info.get("bundleId") if isinstance(info, dict) else None
 
 
+def _ios_app_running(driver: WebDriver, bundle_id: str) -> bool:
+    from selenium.common.exceptions import WebDriverException
+
+    if not hasattr(driver, "query_app_state"):
+        return False
+    try:
+        state = driver.query_app_state(bundle_id)
+    except WebDriverException:
+        return False
+    return isinstance(state, int) and not isinstance(state, bool) and state > 1
+
+
+def _terminate_ios_app(driver: WebDriver, bundle_id: str, timeout: float = IOS_STOP_APP_TIMEOUT) -> None:
+    from selenium.common.exceptions import WebDriverException
+
+    with contextlib.suppress(WebDriverException):
+        driver.terminate_app(bundle_id)
+    deadline = time.monotonic() + timeout
+    while _ios_app_running(driver, bundle_id) and time.monotonic() < deadline:
+        time.sleep(0.2)
+        with contextlib.suppress(WebDriverException):
+            driver.terminate_app(bundle_id)
+
+
 def _wait_for_ios_active_bundle(driver: WebDriver, bundle_id: str, timeout: float = 15.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -229,40 +256,73 @@ def _wait_for_ios_active_bundle(driver: WebDriver, bundle_id: str, timeout: floa
     return False
 
 
-def _close_gadget_port(driver: WebDriver, device: Device, gadget_target: str, bundles_to_stop: list[str]) -> str | None:
-    from selenium.common.exceptions import WebDriverException
-
-    if device.frida_mode != "gadget" or not device.frida_host or wait_for_tcp_closed(device.frida_host):
+def _close_gadget_port(
+    driver: WebDriver,
+    frida_host: str | None,
+    gadget_target: str,
+    bundles_to_stop: list[str],
+    *,
+    ios: bool,
+    close_timeout: float | None = None,
+) -> str | None:
+    if not frida_host:
         return None
-    holder = frida_gadget_bundle_id(device.frida_host, target=gadget_target) if device.platform == "ios" else None
-    if holder:
-        with contextlib.suppress(WebDriverException):
-            driver.terminate_app(holder)
+    closed = wait_for_tcp_closed(frida_host) if close_timeout is None else wait_for_tcp_closed(frida_host, timeout=close_timeout)
+    if closed:
+        return None
+    seen_holders: list[str] = []
+    while ios:
+        holder = frida_gadget_bundle_id(frida_host, target=gadget_target)
+        if not holder or holder in seen_holders:
+            break
+        seen_holders.append(holder)
+        _terminate_ios_app(driver, holder)
         if holder not in bundles_to_stop:
             bundles_to_stop.append(holder)
-        if wait_for_tcp_closed(device.frida_host):
+        closed = wait_for_tcp_closed(frida_host) if close_timeout is None else wait_for_tcp_closed(frida_host, timeout=close_timeout)
+        if closed:
             return None
-    held_by = f" (held by {holder})" if holder else ""
-    return f"Frida Gadget port {device.frida_host} stayed open{held_by} after terminating {', '.join(bundles_to_stop)}"
+    if seen_holders:
+        held_by = f" (held by {', '.join(seen_holders)})"
+        return f"Frida Gadget port {frida_host} stayed open{held_by} after terminating {', '.join(bundles_to_stop)}"
+    if frida_port_state(frida_host, timeout=1.0) == "unresponsive":
+        return f"Frida Gadget port {frida_host} timed out after terminating {', '.join(bundles_to_stop)} (another suspended app on the device may hold the port)"
+    return f"Frida Gadget port {frida_host} stayed open after terminating {', '.join(bundles_to_stop)}"
+
+
+def stop_ios_apps(
+    driver: WebDriver,
+    extra_bundles: Iterable[str | None] = (),
+    *,
+    frida_host: str | None = None,
+    gadget_target: str = "Gadget",
+    close_timeout: float | None = None,
+) -> str | None:
+    active = _ios_active_bundle_id(driver)
+    extra_active = active if active and active.endswith(".frooky.target.app") else None
+    bundles_to_stop = ios_target_bundle_ids([*extra_bundles, extra_active])
+    for candidate in bundles_to_stop:
+        _terminate_ios_app(driver, candidate)
+    return _close_gadget_port(driver, frida_host, gadget_target, bundles_to_stop, ios=True, close_timeout=close_timeout)
 
 
 def _restart_app(driver: WebDriver, device: Device, bundle_id: str, retries: int) -> None:
     from selenium.common.exceptions import WebDriverException
 
     gadget_target = device.frida_target or "Gadget"
+    frida_host = device.frida_host if device.frida_mode == "gadget" else None
     last_error = ""
     for _attempt in range(1, max(1, retries) + 1):
-        bundles_to_stop = [bundle_id]
         if device.platform == "ios":
-            active = _ios_active_bundle_id(driver)
-            extra_active = active if active and active.endswith(".frooky.target.app") else None
-            bundles_to_stop = ios_target_bundle_ids([device.bundle_id, bundle_id, extra_active])
-        for candidate in bundles_to_stop:
-            # Not every target app is installed on every device.
-            with contextlib.suppress(WebDriverException):
-                driver.terminate_app(candidate)
+            port_error = stop_ios_apps(driver, [device.bundle_id, bundle_id], frida_host=frida_host, gadget_target=gadget_target)
+        else:
+            bundles_to_stop = [bundle_id]
+            for candidate in bundles_to_stop:
+                with contextlib.suppress(WebDriverException):
+                    driver.terminate_app(candidate)
+            port_error = _close_gadget_port(driver, frida_host, gadget_target, bundles_to_stop, ios=False)
 
-        if port_error := _close_gadget_port(driver, device, gadget_target, bundles_to_stop):
+        if port_error:
             last_error = port_error
             continue
 

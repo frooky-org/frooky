@@ -51,8 +51,8 @@ class _BridgeHandler(BaseHTTPRequestHandler):
             args = (body or {}).get("args") or [{}]
             if script == "mobile: activeAppInfo":
                 return self._wda("GET", "/wda/activeAppInfo")
-            if script in ("mobile: terminateApp", "mobile: activateApp"):
-                action = "terminate" if script == "mobile: terminateApp" else "activate"
+            if script in ("mobile: terminateApp", "mobile: activateApp", "mobile: queryAppState"):
+                action = {"mobile: terminateApp": "terminate", "mobile: activateApp": "activate", "mobile: queryAppState": "state"}[script]
                 return self._wda("POST", f"/session/{session}/wda/apps/{action}", {"bundleId": args[0].get("bundleId")})
             return _error(404, "unknown command", f"scripts/device_lib/_wda_bridge.py doesn't support the script '{script}'")
         return self._wda(self.command, path, body)

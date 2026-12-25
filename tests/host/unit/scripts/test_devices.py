@@ -113,8 +113,9 @@ class TestSelectionAndShorthands:
 
 
 class FakeDriver:
-    def __init__(self, active: str):
+    def __init__(self, active: str, states: dict[str, list[int]] | None = None):
         self.active = active
+        self.states = {app: list(seq) for app, seq in (states or {}).items()}
         self.terminated: list[str] = []
         self.activated: list[str] = []
         self.closed = False
@@ -123,9 +124,17 @@ class FakeDriver:
         assert script == "mobile: activeAppInfo"
         return {"bundleId": self.active}
 
+    def query_app_state(self, app_id: str) -> int:
+        if seq := self.states.get(app_id):
+            return seq.pop(0) if len(seq) > 1 else seq[0]
+        return 4 if app_id == self.active else 1
+
     def terminate_app(self, app_id: str):
         self.terminated.append(app_id)
-        if app_id != self.active:
+        if app_id == self.active:
+            self.active = ""
+            return
+        if app_id not in self.states:
             raise WebDriverException("not running")
 
     def activate_app(self, app_id: str):
@@ -223,6 +232,61 @@ class TestAppiumRestartGadget:
         assert "frida_test.target.app" in driver.terminated
         assert driver.activated == ["value_passing.frooky.target.app"]
         assert wait_closed.call_count == 2
+
+    def test_waits_for_background_apps_to_exit_and_stops_multiple_gadget_holders(self):
+        device = _device.Device(
+            id="ios-phone",
+            platform="ios",
+            kind="device",
+            frida_mode="gadget",
+            frida_host="192.168.1.50:27042",
+        )
+        driver = FakeDriver(
+            "com.acme.foreground",
+            states={
+                "value_passing_release.frooky.target.app": [2, 1],
+                "app.holder.two": [2, 1],
+            },
+        )
+
+        with (
+            patch("appium.webdriver.Remote", return_value=driver),
+            patch.object(_appium.time, "sleep"),
+            patch.object(_appium, "wait_for_tcp_closed", side_effect=[False, False, True]) as wait_closed,
+            patch.object(_appium, "wait_for_frida_gadget", return_value=True),
+            patch.object(
+                _appium,
+                "frida_gadget_bundle_id",
+                side_effect=["app.holder.one", "app.holder.two", "value_passing.frooky.target.app"],
+            ),
+        ):
+            _appium.appium_restart_app("http://host.docker.internal:4723", device, "value_passing.frooky.target.app")
+
+        assert "com.acme.foreground" not in driver.terminated
+        assert driver.terminated.count("value_passing_release.frooky.target.app") == 2
+        assert driver.terminated.count("app.holder.two") == 2
+        assert {"app.holder.one", "app.holder.two"} <= set(driver.terminated)
+        assert driver.activated == ["value_passing.frooky.target.app"]
+        assert wait_closed.call_count == 3
+
+    def test_reports_timed_out_gadget_port_when_suspended_holder_cannot_be_queried(self):
+        device = _device.Device(
+            id="ios-phone",
+            platform="ios",
+            kind="device",
+            frida_mode="gadget",
+            frida_host="192.168.1.50:27042",
+        )
+        driver = FakeDriver("com.apple.springboard")
+
+        with (
+            patch("appium.webdriver.Remote", return_value=driver),
+            patch.object(_appium, "wait_for_tcp_closed", return_value=False),
+            patch.object(_appium, "frida_gadget_bundle_id", return_value=None),
+            patch.object(_appium, "frida_port_state", return_value="unresponsive"),
+            pytest.raises(RuntimeError, match=r"192\.168\.1\.50:27042 timed out after terminating .*another suspended app"),
+        ):
+            _appium.appium_restart_app("http://host.docker.internal:4723", device, "value_passing.frooky.target.app", retries=1)
 
     def test_reports_errors_of_the_appium_client_as_runtime_errors(self):
         device = _device.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
@@ -553,6 +617,13 @@ class TestSocketAndFridaProbes:
             for conn in held:
                 conn.close()
             srv.close()
+
+    def test_connect_timeout_reports_unresponsive_and_not_closed(self):
+        with patch.object(_frida_gadget.socket, "create_connection", side_effect=TimeoutError("timed out")):
+            assert _frida_gadget._probe_frida_websocket("192.0.2.10:27042", timeout=0.1) == "unresponsive"
+            assert _frida_gadget.wait_for_tcp_closed("192.0.2.10:27042", timeout=0.05) is False
+            dev = _device.Device(id="iphone", platform="ios", kind="device", frida_mode="gadget", frida_host="192.0.2.10:27042")
+            assert _frida_gadget.probe_remote_frida(dev).state == "unresponsive (timeout)"
 
 
 class TestIosHostDiscovery:
@@ -1007,6 +1078,7 @@ class TestWdaBridge:
                 status, value = {
                     "/session": (200, {"sessionId": "S1", "capabilities": {"device": "iphone"}}),
                     "/wda/activeAppInfo": (200, {"bundleId": "a.b", "pid": 7}),
+                    "/session/S1/wda/apps/state": (200, 2),
                     "/session/S1/element": (404, {"error": "no such element"}),
                 }.get(self.path, (200, None))
                 self.send_response(status)
@@ -1043,9 +1115,10 @@ class TestWdaBridge:
         [
             ("mobile: terminateApp", "terminate"),
             ("mobile: activateApp", "activate"),
+            ("mobile: queryAppState", "state"),
         ],
     )
-    def test_starts_and_stops_apps(self, calls, script, action):
+    def test_starts_stops_and_queries_apps(self, calls, script, action):
         body = {"script": script, "args": [{"appId": "a.b", "bundleId": "a.b"}]}
         assert self.request("POST", "/session/S1/execute/sync", body)[0] == 200
         assert calls == [("POST", f"/session/S1/wda/apps/{action}", {"bundleId": "a.b"})]

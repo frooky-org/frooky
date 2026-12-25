@@ -49,6 +49,8 @@ def _probe_frida_websocket(address: str, default_port: int = GADGET_DEFAULT_PORT
     host, port = parse_host_port(address, default_port)
     try:
         sock = socket.create_connection((host, port), timeout=timeout)
+    except TimeoutError:
+        return "unresponsive"
     except OSError:
         return "closed"
     with sock:
@@ -60,6 +62,10 @@ def _probe_frida_websocket(address: str, default_port: int = GADGET_DEFAULT_PORT
             return "unresponsive"
         except OSError:
             return "closed"
+
+
+def frida_port_state(address: str, default_port: int = GADGET_DEFAULT_PORT, timeout: float = 2.0) -> str:
+    return _probe_frida_websocket(address, default_port=default_port, timeout=timeout)
 
 
 def _run_frida_with_timeout[T](timeout: float, fn: Callable[[], T], *, remote_address: str | None = None) -> T:
