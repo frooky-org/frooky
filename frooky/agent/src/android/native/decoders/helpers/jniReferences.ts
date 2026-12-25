@@ -2,7 +2,7 @@ import { utf8EncodeLimited } from "../../../../shared/bytes";
 import { ObjectId } from "../../../../shared/decoders/decodedValue";
 import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
 import { isSetBytes, setBytes, setNotSupported } from "../../../../shared/hook/setValue";
-import { toJavaTypeName } from "../../../../shared/inputParsing/inputJavaNames";
+import { toJavaTypeName } from "../../../../shared/input/inputJavaNames";
 import type { NativeObjects } from "../../../../shared/native/decoders/nativeRegistry";
 import { formatHashCode, truncateString } from "../../../../shared/utils";
 import { isJavaReference } from "../../../java/artReferences";

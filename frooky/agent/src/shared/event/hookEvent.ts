@@ -1,4 +1,5 @@
 import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
+import type { CallRecord, CallTarget, OutputStackTrace } from "../output/frookyOutput";
 import type { Hook, HookKind } from "../hook/hook";
 import type { HookStackTrace } from "../platformStackTrace";
 import { BaseEvent } from "./baseEvent";
@@ -28,7 +29,7 @@ export abstract class HookEvent extends BaseEvent {
     this.exception = exception;
   }
 
-  protected abstract targetFields(fridaTypes: boolean): Record<string, unknown>;
+  protected abstract targetFields(fridaTypes: boolean): CallTarget;
   public abstract describeTarget(): string;
 
   // Values as shown in events; hook kinds override it to write types in their own syntax.
@@ -92,7 +93,7 @@ export abstract class HookEvent extends BaseEvent {
     );
   }
 
-  toJSON(): Record<string, unknown> {
+  toJSON(): CallRecord {
     return JSON.parse(this.toJsonText());
   }
 
@@ -126,7 +127,7 @@ function compactReturnValue(returnValue?: DecodedReturnValue): DecodedReturnValu
   return returnValue.errno === null ? { ...returnValue, errno: undefined } : returnValue;
 }
 
-function compactStackTrace(stackTrace?: HookStackTrace): Partial<HookStackTrace> | undefined {
+function compactStackTrace(stackTrace?: HookStackTrace): OutputStackTrace | undefined {
   if (!stackTrace) return undefined;
   const javaStackTrace = stackTrace.javaStackTrace.length > 0 ? stackTrace.javaStackTrace : undefined;
   const nativeStackTrace = stackTrace.nativeStackTrace.length > 0 ? stackTrace.nativeStackTrace : undefined;

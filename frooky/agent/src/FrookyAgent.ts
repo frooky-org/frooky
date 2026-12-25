@@ -11,8 +11,9 @@ import { EventSender } from "./shared/event/eventSender";
 import type { HookEvent } from "./shared/event/hookEvent";
 import type { HookState, HookStateDetails } from "./shared/event/hookStateEvent";
 import { HookStateEvent } from "./shared/event/hookStateEvent";
-import type { InputFrookyConfig } from "./shared/frookyConfig";
-import { mergeSettings } from "./shared/inputParsing/inputSettings";
+import type { InputFrookyConfig } from "./shared/input/frookyConfig";
+import type { HookTarget } from "./shared/output/frookyOutput";
+import { mergeSettings } from "./shared/input/inputSettings";
 import type { HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
 import { diffConfig } from "./shared/hook/configDiff";
 import type { Hook, HookKind } from "./shared/hook/hook";
@@ -308,13 +309,7 @@ export class FrookyAgent {
   }
 
   // Never dropped: the records of the calls that follow refer to it.
-  private recordHookState(
-    state: HookState,
-    hookFile: string | undefined,
-    kind: HookKind,
-    target: Record<string, unknown>,
-    details?: HookStateDetails,
-  ): void {
+  private recordHookState(state: HookState, hookFile: string | undefined, kind: HookKind, target: HookTarget, details?: HookStateDetails): void {
     this.eventSender.push(new HookStateEvent(state, hookFile, kind, target, details), true);
   }
 

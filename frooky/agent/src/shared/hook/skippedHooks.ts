@@ -1,6 +1,6 @@
-import type { HookKind } from "./hook";
+import type { HookKind, HookTarget } from "../output/frookyOutput";
 
-export type SkippedHook = { kind: HookKind; target: Record<string, unknown>; reason: string };
+export type SkippedHook = { kind: HookKind; target: HookTarget; reason: string };
 
 let collected: SkippedHook[] | undefined;
 
@@ -22,7 +22,7 @@ export function collectSkippedHooks<T>(run: () => T): { result: T; skipped: Skip
 const TARGET_KEYS = ["javaClass", "objcClass", "swiftType", "module", "method", "symbol", "offset"] as const;
 
 // The fields of a hook declaration that name what it hooks, which can be a pattern.
-export function declaredTargetFields(kind: HookKind, declaration: unknown): Record<string, unknown> {
+export function declaredTargetFields(kind: HookKind, declaration: unknown): HookTarget {
   const declared = declaration as Record<string, unknown>;
   const target: Record<string, unknown> = {};
   for (const key of TARGET_KEYS) {
@@ -31,5 +31,5 @@ export function declaredTargetFields(kind: HookKind, declaration: unknown): Reco
   const params = declared.params as { type?: unknown }[] | undefined;
   // Only in these kinds do the parameters choose the overload.
   if ((kind === "java" || kind === "swift") && Array.isArray(params)) target.params = params.map((param) => param.type);
-  return target;
+  return target as unknown as HookTarget;
 }

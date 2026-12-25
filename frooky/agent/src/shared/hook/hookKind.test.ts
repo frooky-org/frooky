@@ -1,8 +1,8 @@
 import type { Param } from "../decoders/decodable";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import type { ArgFilter, FrookySettings, HookSettings } from "../frookySettings";
-import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
-import { mergeSettings } from "../inputParsing/inputSettings";
+import { isObjcHookCollection } from "../input/inputObjcHookCollection";
+import { mergeSettings } from "../input/inputSettings";
 import { logger } from "../logger";
 import type { SupportedHookSettings } from "./hookKind";
 import {

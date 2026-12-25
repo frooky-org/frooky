@@ -2,7 +2,7 @@ import { ObjectId } from "../../../shared/decoders/decodedValue";
 import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { sliceBounds } from "../../../shared/decoders/decoderArgs";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
-import { isPrimitiveTypeName, PRIMITIVE_NAMES } from "../../../shared/inputParsing/inputJavaNames";
+import { isPrimitiveTypeName, PRIMITIVE_NAMES } from "../../../shared/input/inputJavaNames";
 import { arrayLength, JAVA_STRING, readByteArray, readPrimitiveArray, RuntimeClassName, visitArray } from "../jni";
 import { hasOwnText } from "./helpers/javaAppCode";
 import { BOXED, handleOf, javaIdentityHashCode, numberEntry, objectHandle, TO_JSON, toText } from "./helpers/javaValues";

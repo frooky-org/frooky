@@ -23,13 +23,13 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 AGENT_DIR = REPOSITORY / "frooky" / "agent"
 EM_DASH = "\u2014"
 JSDOC = re.compile(r"^\s*/\*\*")
-# The hook-file input types: generateJsonSchema.ts turns their JSDoc comments into the descriptions of the JSON schema.
+# The input and output types: generateJsonSchema.ts turns their JSDoc comments into the descriptions of the JSON schemas.
 JSDOC_FILES = (
-    "frooky/agent/src/shared/frookyConfig.ts",
     "frooky/agent/src/shared/frookyMetadata.ts",
     "frooky/agent/src/shared/frookySettings.ts",
     "frooky/agent/src/shared/decoders/decodable.ts",
-    "frooky/agent/src/shared/inputParsing/input*.ts",
+    "frooky/agent/src/shared/input/*.ts",
+    "frooky/agent/src/shared/output/*.ts",
 )
 # The tables generated from scripts/native_functions/: the platform and the lists each one is made from.
 SDK_TABLES = {
@@ -121,10 +121,10 @@ CHECKS = (
     Check("prettier", "formatting of TypeScript, JavaScript, JSON and Markdown", command("npm", "run", "--silent", "format:check", cwd=AGENT_DIR)),
     Check("markdownlint", "Markdown lint", command("npm", "run", "--silent", "lint:md", cwd=AGENT_DIR)),
     Check("docs", "links and tables of contents of the Markdown files", command(sys.executable, ".agents/skills/write-docs/check_docs.py")),
-    Check("schema", "the generated JSON schemas match the hook-file types", command("npm", "run", "--silent", "build:jsonSchema", "--", "--check", cwd=AGENT_DIR)),
+    Check("schema", "the generated JSON schemas match the input and output types", command("npm", "run", "--silent", "build:jsonSchema", "--", "--check", cwd=AGENT_DIR)),
     Check("sdk-tables", "the tables of known C functions, structs and system constants are generated from the current scripts/native_functions/", stale_sdk_tables),
     Check("em-dashes", "no em dash in any file", rule(em_dashes, fix="Use a colon, a comma, parentheses, a semicolon or a hyphen instead.")),
-    Check("jsdoc", "JSDoc comments only in the hook-file input types", rule(misplaced_jsdoc, "frooky/agent/*.ts", fix="Use // comments: JSDoc is for the hook-file input types, which become the JSON schema.")),
+    Check("jsdoc", "JSDoc comments only in the input and output schema types", rule(misplaced_jsdoc, "frooky/agent/*.ts", fix="Use // comments: JSDoc is for the input and output types, which become the JSON schemas.")),
 )
 
 

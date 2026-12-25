@@ -1,5 +1,5 @@
-import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
-import type { InputNativeHook } from "../src/shared/inputParsing/inputNativeHookCollection";
+import type { InputSettings } from "../src/shared/input/inputSettings";
+import type { InputNativeHook } from "../src/shared/input/inputNativeHookCollection";
 import type { BenchmarkCase, PrepareCalls, RunOnThread } from "./harness";
 import { endToEndCases, runOnNewThread } from "./harness";
 

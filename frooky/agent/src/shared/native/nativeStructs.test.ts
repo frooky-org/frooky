@@ -1,4 +1,4 @@
-import type { InputStructField, InputTypeDefinitions } from "../inputParsing/inputStructTypes";
+import type { InputStructField, InputTypeDefinitions } from "../input/inputStructTypes";
 import { EMPTY_NATIVE_REGISTRY } from "./decoders/nativeRegistry";
 import { StructLayouts } from "./nativeStructs";
 import { CTypes } from "./nativeTypes";

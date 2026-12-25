@@ -4,7 +4,7 @@ import { decodeWithItemBudget, MAX_DEPTH_MARKER, MAX_ITEMS_PER_VALUE_MARKER } fr
 import type { MemberChoice, MembersOptions } from "../../../shared/decoders/membersDecoder";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
-import { toJavaTypeName } from "../../../shared/inputParsing/inputJavaNames";
+import { toJavaTypeName } from "../../../shared/input/inputJavaNames";
 import { useDeclaredClass } from "../javaClassFactories";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 import { javaFields, javaMethods } from "./helpers/javaMembers";

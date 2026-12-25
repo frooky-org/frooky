@@ -1,6 +1,6 @@
 import type { HookKindDefinition } from "../../shared/hook/hookKind";
 import { defineHookKind, describeLookupName } from "../../shared/hook/hookKind";
-import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook } from "../../shared/inputParsing/inputSwiftHookCollection";
+import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook } from "../../shared/input/inputSwiftHookCollection";
 import { IosStackTrace } from "../iosStackTrace";
 import { SwiftHookManager } from "./hook/swiftHookManager";
 

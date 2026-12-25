@@ -1,13 +1,7 @@
+import type { UnsafeContext } from "./output/frookyOutput";
 import type { HookSettings } from "./frookySettings";
 
-export type UnsafeContext =
-  // Alternate signal stack (typically 32 KB); symbolizing or a Java walk can overflow it.
-  | "signal-stack"
-  // Another thread holds the linker lock (dlopen/dlclose); the accurate backtracer needs it via dl_iterate_phdr.
-  | "linker-busy"
-  | "low-stack"
-  // In spawn mode before app code runs, a native hook can fire on a thread still attaching to the VM.
-  | "before-ready";
+export type { UnsafeContext };
 
 export interface HookStackTrace {
   javaStackTrace: string[];

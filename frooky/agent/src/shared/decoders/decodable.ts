@@ -1,5 +1,5 @@
 import type { DecoderSettings } from "../frookySettings";
-import type { InputTypeDefinitions } from "../inputParsing/inputStructTypes";
+import type { InputTypeDefinitions } from "../input/inputStructTypes";
 import type { Author, SettingsByType } from "./decoderTypes";
 
 /**

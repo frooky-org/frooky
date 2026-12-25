@@ -1,7 +1,7 @@
 import type { HookKindDefinition } from "../../shared/hook/hookKind";
 import { defineHookKind, describeLookupName } from "../../shared/hook/hookKind";
-import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook } from "../../shared/inputParsing/inputObjcHookCollection";
-import { hasTypes } from "../../shared/inputParsing/inputTypes";
+import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook } from "../../shared/input/inputObjcHookCollection";
+import { hasTypes } from "../../shared/input/inputTypes";
 import { usableTypes } from "../../shared/native/hookFileTypes";
 import { IosStackTrace } from "../iosStackTrace";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";

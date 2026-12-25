@@ -1,3 +1,4 @@
+import type { JavaCallTarget } from "../output/frookyOutput";
 import type { Hook } from "../hook/hook";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import { closeCallGroup, mergeSameRecords, onCallGroupClosed, openCallGroup, openCallGroupOfThread } from "./callGroup";
@@ -23,11 +24,11 @@ class SampleEvent extends HookEvent {
     super({ in: [{ type: "java.lang.String", name, value }], out: [] }, { type: "int", value: 1 });
   }
 
-  protected targetFields(): Record<string, unknown> {
-    return { javaClass: "com.example.Foo", method: "bar" };
+  protected override targetFields(): JavaCallTarget {
+    return { javaClass: "com.example.Foo", method: "bar", methodType: "instance" };
   }
 
-  describeTarget(): string {
+  override describeTarget(): string {
     return "com.example.Foo.bar";
   }
 }
@@ -54,6 +55,7 @@ describe("mergeSameRecords()", () => {
       hookFiles: ["rule-a", "rules/b.yaml", "rule-c"],
       javaClass: "com.example.Foo",
       method: "bar",
+      methodType: "instance",
       argsIn: [{ type: "java.lang.String", name: "text", value: "x" }],
       returnValue: { type: "int", value: 1 },
     });

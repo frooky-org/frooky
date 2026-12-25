@@ -2,7 +2,7 @@ import { FrookyAgent } from "../src/FrookyAgent";
 import { moduleRegistry } from "../src/shared/gum/moduleRegistry";
 import { moduleExports } from "../src/shared/native/hook/nativeAddressResolver";
 import type { PlatformSpec } from "../src/shared/entryPoint";
-import type { InputFrookyConfig } from "../src/shared/frookyConfig";
+import type { InputFrookyConfig } from "../src/shared/input/frookyConfig";
 import type { Hook } from "../src/shared/hook/hook";
 import { compileNamePattern } from "../src/shared/namePattern";
 import { sleepMilliseconds } from "../src/shared/utils";

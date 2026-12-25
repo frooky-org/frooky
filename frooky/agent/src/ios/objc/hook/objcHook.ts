@@ -1,9 +1,10 @@
 import type { Param, RetType } from "../../../shared/decoders/decodable";
+import type { ObjcMethodType } from "../../../shared/output/frookyOutput";
 import type { Hook } from "../../../shared/hook/hook";
 import type { ObjcDecodable } from "../decoders/objcDecoderResolver";
 import type { ObjcMethodSignature } from "../objcBridgeWorkarounds";
 
-export type ObjcMethodType = "instance" | "class";
+export type { ObjcMethodType };
 
 export interface ObjcHook extends Hook {
   objcClass: string;

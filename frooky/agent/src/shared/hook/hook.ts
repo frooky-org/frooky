@@ -1,9 +1,8 @@
 import type { Param, RetType } from "../decoders/decodable";
+import type { HookKind, MethodType } from "../output/frookyOutput";
 import type { HookSettings, BaseDecoderSettings } from "../frookySettings";
 
-export type HookKind = "java" | "objc" | "swift" | "native";
-
-export type MethodType = "static" | "instance";
+export type { HookKind, MethodType };
 
 export interface Hook {
   hookSettings: HookSettings;

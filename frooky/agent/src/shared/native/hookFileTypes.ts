@@ -1,10 +1,10 @@
 import type { Decodable } from "../decoders/decodable";
 import type { ValueSettings } from "../decoders/decoderTypes";
 import type { NativeHookDeclaration } from "../hook/hookDeclaration";
-import { paramNameHint } from "../inputParsing/inputDecodableTypes";
-import type { InputTypeDefinitions } from "../inputParsing/inputStructTypes";
-import { structFieldParts } from "../inputParsing/inputStructTypes";
-import type { HookFileTypes } from "../inputParsing/inputTypes";
+import { paramNameHint } from "../input/inputDecodableTypes";
+import type { InputTypeDefinitions } from "../input/inputStructTypes";
+import { structFieldParts } from "../input/inputStructTypes";
+import type { HookFileTypes } from "../input/inputTypes";
 import { logger } from "../logger";
 import { errorMessage } from "../utils";
 import { isCStructText, parseCStruct } from "./cStructText";

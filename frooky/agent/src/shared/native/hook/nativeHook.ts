@@ -1,5 +1,5 @@
 import type { Hook } from "../../hook/hook";
-import type { HookFileTypes } from "../../inputParsing/inputTypes";
+import type { HookFileTypes } from "../../input/inputTypes";
 
 export interface NativeHook extends Hook {
   moduleName: string;

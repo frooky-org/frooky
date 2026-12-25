@@ -13,6 +13,7 @@ import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable, Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
+import type { ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
@@ -21,7 +22,7 @@ import type { RunningCall, UnwindHandler } from "../../../shared/hook/unwoundCal
 import { unwoundCalls } from "../../../shared/hook/unwoundCalls";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { HookManager } from "../../../shared/hook/hookManager";
-import { parseObjcMethodName } from "../../../shared/inputParsing/inputObjcHookCollection";
+import { parseObjcMethodName } from "../../../shared/input/inputObjcHookCollection";
 import { logger } from "../../../shared/logger";
 import type { CTypes } from "../../../shared/native/nativeTypes";
 import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
@@ -484,7 +485,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     }
   }
 
-  protected targetOf(hook: ObjcHook): Record<string, unknown> {
+  protected override targetOf(hook: ObjcHook): ObjcHookTarget {
     return ObjcHookEvent.targetOf(hook);
   }
 

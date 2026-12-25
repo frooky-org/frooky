@@ -1,6 +1,6 @@
 import type { NativeHookDeclaration } from "../../hook/hookDeclaration";
 import { reportSkippedHook } from "../../hook/skippedHooks";
-import { describeNativeTarget } from "../../inputParsing/inputNativeHookCollection";
+import { describeNativeTarget } from "../../input/inputNativeHookCollection";
 import { logger } from "../../logger";
 import type { TargetPlatform } from "../../platform";
 import { CURRENT_PLATFORM } from "../../platform";

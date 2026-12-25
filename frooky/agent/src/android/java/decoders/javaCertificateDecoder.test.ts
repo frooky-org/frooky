@@ -1,8 +1,8 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
-import type { InputTypes } from "../../../shared/inputParsing/inputTypes";
-import { readTypes } from "../../../shared/inputParsing/inputTypes";
+import type { InputTypes } from "../../../shared/input/inputTypes";
+import { readTypes } from "../../../shared/input/inputTypes";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 
 type TestSettings = Partial<DecoderSettings> & { types?: InputTypes };

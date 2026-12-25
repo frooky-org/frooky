@@ -18,6 +18,7 @@ import urllib3
 from appium import webdriver
 from appium.webdriver.common.appiumby import AppiumBy
 from device_lib._appium import appium_options, ios_wda_bundle_id, missing_appium_driver_hint
+from jsonschema import Draft7Validator
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -49,6 +50,10 @@ UI_TIMEOUT = 60
 NEW_COMMAND_TIMEOUT = 600
 
 IOS_TARGET_APPS_DIR = Path(__file__).resolve().parents[2] / "target-apps" / "ios"
+OUTPUT_SCHEMA_PATH = Path(__file__).resolve().parents[3] / "docs" / "schema" / "frooky-output.schema.json"
+OUTPUT_JSON_SCHEMA_PATH = Path(__file__).resolve().parents[3] / "docs" / "schema" / "frooky-output-json.schema.json"
+_OUTPUT_VALIDATOR = Draft7Validator(json.loads(OUTPUT_SCHEMA_PATH.read_text(encoding="utf-8")))
+_OUTPUT_JSON_VALIDATOR = Draft7Validator(json.loads(OUTPUT_JSON_SCHEMA_PATH.read_text(encoding="utf-8")))
 
 FROOKY_READY_TIMEOUT = 120
 MASTG_TEST_TIMEOUT = 120
@@ -809,6 +814,17 @@ def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
     _wait_for(lambda: _mastg_lines(pid).count(MASTG_FINISHED) > runs, "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
 
 
+def _validate_output_schema(output_file_path, frooky_args):
+    if "-m" in frooky_args or "--minimal" in frooky_args or not output_file_path.is_file():
+        return
+    args = list(frooky_args)
+    if "--format" in args and args[args.index("--format") + 1] == "json":
+        _OUTPUT_JSON_VALIDATOR.validate(json.loads(output_file_path.read_text(encoding="utf8")))
+        return
+    for record in _iter_records(output_file_path):
+        _OUTPUT_VALIDATOR.validate(record)
+
+
 @pytest.fixture
 def output_file_path(tmp_path):
     return tmp_path / FROOKY_OUTPUT_NAME
@@ -957,6 +973,7 @@ def run_frooky(platform, output_file_path, app_session, tmp_path):
 
         if expect_events and _count_events(output_file_path) == 0:
             _fail(f"no events written to {output_file_path}", chunks)
+        _validate_output_schema(output_file_path, frooky_args)
         return output_file_path
 
     return _run_frooky
@@ -1046,6 +1063,7 @@ def run_frooky_spawn(request, platform, output_file_path, appium_drivers, active
 
         if _count_events(output_file_path) == 0:
             _fail(f"no events written to {output_file_path}", chunks)
+        _validate_output_schema(output_file_path, frooky_args)
         return output_file_path
 
     return _run_frooky_spawn

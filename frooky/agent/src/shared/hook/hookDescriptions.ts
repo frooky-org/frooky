@@ -1,4 +1,5 @@
-import type { InputFrookyConfig } from "../frookyConfig";
+import type { InputFrookyConfig } from "../input/frookyConfig";
+import type { HookSummaryState, HookTarget } from "../output/frookyOutput";
 import type { HookKind } from "../hook/hook";
 import { plural } from "../utils";
 
@@ -27,8 +28,8 @@ export type HookStatistic = {
 export type HookSummary = {
   hookFile?: string;
   kind: HookKind;
-  target: Record<string, unknown>;
-  state: "hooked" | "waiting" | "notFound" | "skipped";
+  target: HookTarget;
+  state: HookSummaryState;
   recorded: number;
   filtered: number;
   waitsFor?: string;

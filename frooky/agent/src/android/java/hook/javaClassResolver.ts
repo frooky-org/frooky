@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import type { LookupHandlers } from "../../../shared/hook/watchLookup";
-import { classNameCandidates } from "../../../shared/inputParsing/inputJavaNames";
+import { classNameCandidates } from "../../../shared/input/inputJavaNames";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { logger } from "../../../shared/logger";
 import { logTypeName } from "../../../shared/logTypeName";

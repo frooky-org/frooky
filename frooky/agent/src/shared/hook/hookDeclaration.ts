@@ -1,7 +1,10 @@
 import type { Direction, Param, RetType } from "../decoders/decodable";
 import type { SettingsByType } from "../decoders/decoderTypes";
+import type { SwiftTypeKind } from "../output/frookyOutput";
 import type { DecoderSettings, HookSettings, BaseDecoderSettings } from "../frookySettings";
-import type { HookFileTypes } from "../inputParsing/inputTypes";
+import type { HookFileTypes } from "../input/inputTypes";
+
+export type { SwiftTypeKind };
 
 export interface JavaHookDeclaration {
   javaClass: string;
@@ -47,8 +50,6 @@ export interface ObjcHookDeclaration {
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;
 }
-
-export type SwiftTypeKind = "class" | "struct" | "enum";
 
 // Without `name` or `direction`, the hook takes them from the method's symbol.
 export interface SwiftParamDeclaration {

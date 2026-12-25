@@ -1,4 +1,5 @@
 import { SEND_INTERVAL_MS } from "../defaultValues";
+import type { JavaCallTarget } from "../output/frookyOutput";
 import { isJsThread } from "../jsThread";
 import { BaseEvent } from "./baseEvent";
 import type { EventSenderOptions } from "./eventSender";
@@ -470,11 +471,11 @@ describe("EventSender", () => {
     class SampleHookEvent extends HookEvent {
       readonly kind = "java";
 
-      protected targetFields(): Record<string, unknown> {
-        return { javaClass: "com.example.Foo", method: "bar" };
+      protected override targetFields(): JavaCallTarget {
+        return { javaClass: "com.example.Foo", method: "bar", methodType: "instance" };
       }
 
-      describeTarget(): string {
+      override describeTarget(): string {
         return "com.example.Foo.bar";
       }
     }

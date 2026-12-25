@@ -1,0 +1,1571 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "frooky output in JSON array format (`--format json`). Does not cover `--minimal` output, which omits session records and record metadata.",
+  "type": "array",
+  "items": {
+    "anyOf": [
+      {
+        "$ref": "#/definitions/SessionStartRecord"
+      },
+      {
+        "$ref": "#/definitions/HookFileRecord"
+      },
+      {
+        "$ref": "#/definitions/HookRecord"
+      },
+      {
+        "$ref": "#/definitions/CallRecord"
+      },
+      {
+        "$ref": "#/definitions/SessionEndRecord"
+      }
+    ]
+  },
+  "definitions": {
+    "SessionStartRecord": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "session-start",
+          "description": "Discriminator of the record type."
+        },
+        "frooky": {
+          "type": "string",
+          "description": "Version of frooky."
+        },
+        "frida": {
+          "$ref": "#/definitions/FridaVersions",
+          "description": "Versions of Frida on the host, on the device and in the agent."
+        },
+        "runtime": {
+          "$ref": "#/definitions/JsRuntime",
+          "description": "JavaScript runtime used by Frida."
+        },
+        "device": {
+          "$ref": "#/definitions/DeviceInfo",
+          "description": "Target device, if reached."
+        },
+        "target": {
+          "$ref": "#/definitions/TargetInfo",
+          "description": "Target process and app, if reached."
+        }
+      },
+      "required": [
+        "frida",
+        "frooky",
+        "id",
+        "runtime",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "First record of a session: versions, runtime, device and target app."
+    },
+    "FridaVersions": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "Frida version of the Python host."
+        },
+        "device": {
+          "type": "string",
+          "description": "Frida version reported by the device (`\"unknown\"` if unreachable)."
+        },
+        "agent": {
+          "type": "string",
+          "description": "Frida version the injected agent was built with."
+        }
+      },
+      "required": [
+        "host",
+        "device",
+        "agent"
+      ],
+      "additionalProperties": false,
+      "description": "Versions of Frida on the host, on the device and bundled in the agent."
+    },
+    "JsRuntime": {
+      "type": "string",
+      "enum": [
+        "qjs",
+        "v8"
+      ],
+      "description": "JavaScript runtime inside Frida."
+    },
+    "DeviceInfo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Display name of the device."
+        },
+        "platform": {
+          "$ref": "#/definitions/Platform",
+          "description": "Operating system family of the target app."
+        },
+        "os": {
+          "type": "string",
+          "description": "Operating system version reported by the device."
+        },
+        "arch": {
+          "type": "string",
+          "description": "CPU architecture reported by the device, e.g. `arm64` or `x64`."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Information about the target device."
+    },
+    "Platform": {
+      "type": "string",
+      "enum": [
+        "Android",
+        "iOS"
+      ],
+      "description": "Target platform for hooks."
+    },
+    "TargetInfo": {
+      "type": "object",
+      "properties": {
+        "identifier": {
+          "type": "string",
+          "description": "Bundle or package identifier of the app."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the app or process."
+        },
+        "pid": {
+          "$ref": "#/definitions/OutputInteger",
+          "description": "Process ID of the instrumented target."
+        },
+        "spawned": {
+          "type": "boolean",
+          "description": "Whether frooky spawned the app (`true`) or attached to a running process (`false`)."
+        },
+        "version": {
+          "type": "string",
+          "description": "Marketing version of the app, if reported."
+        },
+        "build": {
+          "type": "string",
+          "description": "Build number or version code of the app, if reported."
+        }
+      },
+      "required": [
+        "spawned"
+      ],
+      "additionalProperties": false,
+      "description": "Information about the instrumented target process and app."
+    },
+    "OutputInteger": {
+      "type": "integer",
+      "description": "A whole number, e.g. a process ID or an error number."
+    },
+    "HookFileRecord": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "hook-file",
+          "description": "Discriminator of the record type."
+        },
+        "state": {
+          "$ref": "#/definitions/HookFileState",
+          "description": "Whether the file was loaded at session start or reloaded after a change."
+        },
+        "hookFile": {
+          "type": "string",
+          "description": "Identifier referenced in `hookFiles` of `call` records and `hookFile` of `hook` records (`metadata.id`, else `path`)."
+        },
+        "path": {
+          "type": "string",
+          "description": "Path of the hook file as given on the command line."
+        },
+        "sha256": {
+          "type": "string",
+          "description": "SHA-256 checksum of the hook file in hex."
+        },
+        "metadata": {
+          "$ref": "#/definitions/FrookyMetadata",
+          "description": "Descriptive `metadata` block of the hook file, if present."
+        }
+      },
+      "required": [
+        "hookFile",
+        "id",
+        "path",
+        "state",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "Record written for each loaded or reloaded hook file, with its checksum and `metadata`."
+    },
+    "HookFileState": {
+      "type": "string",
+      "enum": [
+        "loaded",
+        "reloaded"
+      ],
+      "description": "Whether a hook file was loaded at the start of the session or reloaded after a change."
+    },
+    "FrookyMetadata": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/HookFileId",
+          "description": "Identifier of the hook file. The `hookFiles` of a recorded call name it. Hook files of one run need different identifiers. Default: the path of the file."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the hook file."
+        },
+        "description": {
+          "type": "string",
+          "description": "Short description of what the hooks capture."
+        },
+        "platform": {
+          "$ref": "#/definitions/Platform",
+          "description": "Platform the hook file is written for."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tags of the hook file, e.g. `[MASVS-CRYPTO-1, CWE-327]`."
+        },
+        "version": {
+          "$ref": "#/definitions/MetadataVersion",
+          "description": "Version of the hook file, a whole number."
+        },
+        "author": {
+          "type": "string",
+          "description": "Author or organization that maintains the hook file."
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Severity of the risk the hook file tests for. frooky passes it on and doesn't use it."
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Where to read more, e.g. a URL or the name of a test."
+        },
+        "custom": {
+          "$ref": "#/definitions/Record_string_unknown",
+          "description": "Own fields of any form. frooky passes them on and doesn't check them."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Descriptive information about a hook file. Informational: it doesn't change the hooks. The output names the `id` in every recorded call, and has the whole block in the `hook-file` record. Own fields go into `custom`."
+    },
+    "HookFileId": {
+      "type": "string",
+      "description": "Identifier of a hook file, e.g. `weak-ciphers`: letters, digits, `.`, `_` and `-`.",
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "MetadataVersion": {
+      "type": "integer",
+      "description": "Version of a hook file: a whole number, e.g. `1`."
+    },
+    "Severity": {
+      "type": "string",
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "How severe the risk is that a hook file tests for, as its author rates it."
+    },
+    "Record_string_unknown": {
+      "type": "object",
+      "additionalProperties": {}
+    },
+    "HookRecord": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/JavaHookRecord"
+        },
+        {
+          "$ref": "#/definitions/NativeHookRecord"
+        },
+        {
+          "$ref": "#/definitions/ObjcHookRecord"
+        },
+        {
+          "$ref": "#/definitions/SwiftHookRecord"
+        }
+      ],
+      "description": "Record written whenever a hook changes state (`hooked`, `waiting`, `notFound`, `skipped` or `removed`)."
+    },
+    "JavaHookRecord": {
+      "type": "object",
+      "properties": {
+        "javaClass": {
+          "type": "string",
+          "description": "Hooked Java or Kotlin class (or pattern if not yet resolved)."
+        },
+        "declaringClass": {
+          "type": "string",
+          "description": "Superclass that declares the method, only when hooked as an inherited method on a subclass."
+        },
+        "method": {
+          "type": "string",
+          "description": "Method name or pattern, `$init` for constructors."
+        },
+        "methodType": {
+          "$ref": "#/definitions/MethodType",
+          "description": "Whether the method is an `instance` or `static` method (present once installed)."
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Parameter types of the overload (present once installed, or when declared in `params`)."
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "hook",
+          "description": "Discriminator of the record type."
+        },
+        "state": {
+          "$ref": "#/definitions/HookState",
+          "description": "New state of the hook."
+        },
+        "hookFile": {
+          "type": "string",
+          "description": "Identifier of the hook file that owns this hook."
+        },
+        "waitsFor": {
+          "type": "string",
+          "description": "Class or module not yet loaded, when `state` is `\"waiting\"`."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the hook was skipped or could not be found, when known."
+        },
+        "kind": {
+          "type": "string",
+          "const": "java",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "id",
+        "javaClass",
+        "kind",
+        "method",
+        "state",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "State change of a Java or Kotlin hook."
+    },
+    "MethodType": {
+      "type": "string",
+      "enum": [
+        "static",
+        "instance"
+      ],
+      "description": "Whether a Java or Swift method is an instance method or a static/class method."
+    },
+    "HookState": {
+      "type": "string",
+      "enum": [
+        "hooked",
+        "waiting",
+        "notFound",
+        "skipped",
+        "removed"
+      ],
+      "description": "State of a hook in a `hook` record."
+    },
+    "HookSummaryState": {
+      "type": "string",
+      "enum": [
+        "hooked",
+        "waiting",
+        "notFound",
+        "skipped"
+      ],
+      "description": "State of a hook at the end of a session."
+    },
+    "NativeHookRecord": {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string",
+          "description": "Module name (or pattern if not yet resolved)."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Symbol name or pattern, for hooks declared by `symbol`."
+        },
+        "offset": {
+          "type": "string",
+          "description": "Hex offset from the module base address, for hooks declared by `offset`."
+        },
+        "address": {
+          "type": "string",
+          "description": "Runtime memory address of the function in hex (present once installed)."
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "hook",
+          "description": "Discriminator of the record type."
+        },
+        "state": {
+          "$ref": "#/definitions/HookState",
+          "description": "New state of the hook."
+        },
+        "hookFile": {
+          "type": "string",
+          "description": "Identifier of the hook file that owns this hook."
+        },
+        "waitsFor": {
+          "type": "string",
+          "description": "Class or module not yet loaded, when `state` is `\"waiting\"`."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the hook was skipped or could not be found, when known."
+        },
+        "kind": {
+          "type": "string",
+          "const": "native",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "module",
+        "state",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "State change of a native (C/C++) hook.",
+      "oneOf": [
+        {
+          "required": [
+            "symbol"
+          ]
+        },
+        {
+          "required": [
+            "offset"
+          ]
+        }
+      ]
+    },
+    "ObjcHookRecord": {
+      "type": "object",
+      "properties": {
+        "objcClass": {
+          "type": "string",
+          "description": "Objective-C class (or pattern if not yet resolved)."
+        },
+        "declaringClass": {
+          "type": "string",
+          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+        },
+        "method": {
+          "type": "string",
+          "description": "Objective-C selector or declaration pattern."
+        },
+        "methodType": {
+          "$ref": "#/definitions/ObjcMethodType",
+          "description": "Whether the method is an `instance` (`-`) or `class` (`+`) method (present once installed)."
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "hook",
+          "description": "Discriminator of the record type."
+        },
+        "state": {
+          "$ref": "#/definitions/HookState",
+          "description": "New state of the hook."
+        },
+        "hookFile": {
+          "type": "string",
+          "description": "Identifier of the hook file that owns this hook."
+        },
+        "waitsFor": {
+          "type": "string",
+          "description": "Class or module not yet loaded, when `state` is `\"waiting\"`."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the hook was skipped or could not be found, when known."
+        },
+        "kind": {
+          "type": "string",
+          "const": "objc",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "method",
+        "objcClass",
+        "state",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "State change of an Objective-C hook (iOS)."
+    },
+    "ObjcMethodType": {
+      "type": "string",
+      "enum": [
+        "instance",
+        "class"
+      ],
+      "description": "Whether an Objective-C method is an instance (`-`) or class (`+`) method."
+    },
+    "SwiftHookRecord": {
+      "type": "object",
+      "properties": {
+        "swiftType": {
+          "type": "string",
+          "description": "Swift type name (or pattern if not yet resolved)."
+        },
+        "declaringClass": {
+          "type": "string",
+          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+        },
+        "swiftKind": {
+          "$ref": "#/definitions/SwiftTypeKind",
+          "description": "Whether the Swift type is a `class`, `struct` or `enum` (present once installed)."
+        },
+        "method": {
+          "type": "string",
+          "description": "Swift method name, pattern or mangled symbol."
+        },
+        "methodType": {
+          "$ref": "#/definitions/MethodType",
+          "description": "Whether the method is `instance` or `static` (present once installed)."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Mangled Swift symbol without a leading `_`, when present in the binary's symbol table."
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Parameter types of the overload (present once installed, or when declared in `params`)."
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "hook",
+          "description": "Discriminator of the record type."
+        },
+        "state": {
+          "$ref": "#/definitions/HookState",
+          "description": "New state of the hook."
+        },
+        "hookFile": {
+          "type": "string",
+          "description": "Identifier of the hook file that owns this hook."
+        },
+        "waitsFor": {
+          "type": "string",
+          "description": "Class or module not yet loaded, when `state` is `\"waiting\"`."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the hook was skipped or could not be found, when known."
+        },
+        "kind": {
+          "type": "string",
+          "const": "swift",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "method",
+        "state",
+        "swiftType",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "State change of a Swift hook (iOS, preview; fields may change before 1.0.0)."
+    },
+    "SwiftTypeKind": {
+      "type": "string",
+      "enum": [
+        "class",
+        "struct",
+        "enum"
+      ],
+      "description": "Kind of Swift nominal type (iOS, preview)."
+    },
+    "CallRecord": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/JavaCallRecord"
+        },
+        {
+          "$ref": "#/definitions/NativeCallRecord"
+        },
+        {
+          "$ref": "#/definitions/ObjcCallRecord"
+        },
+        {
+          "$ref": "#/definitions/SwiftCallRecord"
+        }
+      ],
+      "description": "Event record written for a hooked method or function call."
+    },
+    "JavaCallRecord": {
+      "type": "object",
+      "properties": {
+        "javaClass": {
+          "type": "string",
+          "description": "Hooked Java or Kotlin class."
+        },
+        "declaringClass": {
+          "type": "string",
+          "description": "Superclass that declares the method, only when hooked as an inherited method on a subclass."
+        },
+        "method": {
+          "type": "string",
+          "description": "Method name, or `$init` for constructors."
+        },
+        "methodType": {
+          "$ref": "#/definitions/MethodType",
+          "description": "Whether the method is an `instance` or `static` method."
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "call",
+          "description": "Discriminator of the record type."
+        },
+        "hookFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Identifiers of the hook files whose hooks recorded this call with identical output."
+        },
+        "hashCode": {
+          "type": "string",
+          "description": "Identity hash or address of the receiver object or function in hex."
+        },
+        "argsIn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecodedValue"
+          },
+          "description": "Arguments decoded on entry (`direction: in` or `inout`)."
+        },
+        "argsOut": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecodedValue"
+          },
+          "description": "Arguments decoded on return (`direction: out` or `inout`)."
+        },
+        "returnValue": {
+          "$ref": "#/definitions/DecodedReturnValue",
+          "description": "Return value of the call (absent for `void` by default, and absent when `exception` is set)."
+        },
+        "exception": {
+          "type": "string",
+          "description": "Uncaught exception or error that left the call, instead of a `returnValue`."
+        },
+        "stackTrace": {
+          "$ref": "#/definitions/OutputStackTrace",
+          "description": "Captured stack trace of the call, when stack traces are enabled."
+        },
+        "kind": {
+          "type": "string",
+          "const": "java",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "id",
+        "javaClass",
+        "kind",
+        "method",
+        "methodType",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "Recorded call to a Java or Kotlin method (Android).",
+      "not": {
+        "required": [
+          "returnValue",
+          "exception"
+        ]
+      }
+    },
+    "DecodedValue": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Declared type of the parameter or return value."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the parameter, if declared or known from the function signature."
+        },
+        "originalValue": {
+          "$ref": "#/definitions/JsonValue",
+          "description": "Value that `set` replaced, when `set` modified this argument or return value."
+        },
+        "value": {
+          "$ref": "#/definitions/JsonValue",
+          "description": "Decoded value passed to or returned by the call."
+        },
+        "hashCode": {
+          "type": "string",
+          "description": "Hash code of the object (`decoder: hashCode`), matching `hashCode` on events about the same object."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "A decoded argument or return value of a hooked call."
+    },
+    "JsonValue": {
+      "description": "Any JSON value inside a decoded argument or return value.",
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "null",
+        "array",
+        "object"
+      ],
+      "items": {
+        "$ref": "#/definitions/JsonValue"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/JsonValue"
+      }
+    },
+    "DecodedReturnValue": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Declared type of the parameter or return value."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the parameter, if declared or known from the function signature."
+        },
+        "originalValue": {
+          "$ref": "#/definitions/JsonValue",
+          "description": "Value that `set` replaced, when `set` modified this argument or return value."
+        },
+        "value": {
+          "$ref": "#/definitions/JsonValue",
+          "description": "Decoded value passed to or returned by the call."
+        },
+        "hashCode": {
+          "type": "string",
+          "description": "Hash code of the object (`decoder: hashCode`), matching `hashCode` on events about the same object."
+        },
+        "errno": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DecodedErrno"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Captured `errno` of a failed native call when `errno: true` is enabled (`null` only with `--keep-empty-fields`)."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "description": "Decoded return value of a hooked call."
+    },
+    "DecodedErrno": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "$ref": "#/definitions/OutputInteger",
+          "description": "Error number (`errno`)."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Symbolic name of the error, e.g. `ENOENT`, or `null` if unknown."
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Description of the error from the system, or `null` if unavailable."
+        }
+      },
+      "required": [
+        "number",
+        "name",
+        "message"
+      ],
+      "additionalProperties": false,
+      "description": "Error number (`errno`) captured when a native function failed."
+    },
+    "OutputStackTrace": {
+      "type": "object",
+      "properties": {
+        "javaStackTrace": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Java and Kotlin stack frames (Android)."
+        },
+        "nativeStackTrace": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Native stack frames."
+        },
+        "skipped": {
+          "$ref": "#/definitions/UnsafeContext",
+          "description": "Reason why unsafe stack frames were left out of this call."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Stack trace of a hooked call, starting with its caller."
+    },
+    "UnsafeContext": {
+      "type": "string",
+      "enum": [
+        "signal-stack",
+        "linker-busy",
+        "low-stack",
+        "before-ready"
+      ],
+      "description": "Why walking the stack was unsafe in a hooked call and frames were left out."
+    },
+    "NativeCallRecord": {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string",
+          "description": "Module (shared library or executable) containing the function."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Exported or debug symbol name, for hooks declared by `symbol`."
+        },
+        "offset": {
+          "type": "string",
+          "description": "Hex offset from the module base address, for hooks declared by `offset`."
+        },
+        "address": {
+          "type": "string",
+          "description": "Runtime memory address of the function in hex."
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "call",
+          "description": "Discriminator of the record type."
+        },
+        "hookFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Identifiers of the hook files whose hooks recorded this call with identical output."
+        },
+        "hashCode": {
+          "type": "string",
+          "description": "Hash of the function address in hex."
+        },
+        "argsIn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecodedValue"
+          },
+          "description": "Arguments decoded on entry (`direction: in` or `inout`)."
+        },
+        "argsOut": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecodedValue"
+          },
+          "description": "Arguments decoded on return (`direction: out` or `inout`)."
+        },
+        "returnValue": {
+          "$ref": "#/definitions/DecodedReturnValue",
+          "description": "Return value of the call (absent for `void` by default, and absent when `exception` is set)."
+        },
+        "exception": {
+          "type": "string",
+          "description": "Uncaught exception or error that left the call, instead of a `returnValue`."
+        },
+        "stackTrace": {
+          "$ref": "#/definitions/OutputStackTrace",
+          "description": "Captured stack trace of the call, when stack traces are enabled."
+        },
+        "kind": {
+          "type": "string",
+          "const": "native",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "address",
+        "hashCode",
+        "id",
+        "kind",
+        "module",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "Recorded call to a native (C/C++) function.",
+      "not": {
+        "required": [
+          "returnValue",
+          "exception"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "symbol"
+          ]
+        },
+        {
+          "required": [
+            "offset"
+          ]
+        }
+      ]
+    },
+    "ObjcCallRecord": {
+      "type": "object",
+      "properties": {
+        "objcClass": {
+          "type": "string",
+          "description": "Objective-C class of the hooked method."
+        },
+        "declaringClass": {
+          "type": "string",
+          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+        },
+        "method": {
+          "type": "string",
+          "description": "Objective-C selector, e.g. `setObject:forKey:`."
+        },
+        "methodType": {
+          "$ref": "#/definitions/ObjcMethodType",
+          "description": "Whether the method is an `instance` (`-`) or `class` (`+`) method."
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "call",
+          "description": "Discriminator of the record type."
+        },
+        "hookFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Identifiers of the hook files whose hooks recorded this call with identical output."
+        },
+        "hashCode": {
+          "type": "string",
+          "description": "Identity hash or address of the receiver object or function in hex."
+        },
+        "argsIn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecodedValue"
+          },
+          "description": "Arguments decoded on entry (`direction: in` or `inout`)."
+        },
+        "argsOut": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecodedValue"
+          },
+          "description": "Arguments decoded on return (`direction: out` or `inout`)."
+        },
+        "returnValue": {
+          "$ref": "#/definitions/DecodedReturnValue",
+          "description": "Return value of the call (absent for `void` by default, and absent when `exception` is set)."
+        },
+        "exception": {
+          "type": "string",
+          "description": "Uncaught exception or error that left the call, instead of a `returnValue`."
+        },
+        "stackTrace": {
+          "$ref": "#/definitions/OutputStackTrace",
+          "description": "Captured stack trace of the call, when stack traces are enabled."
+        },
+        "kind": {
+          "type": "string",
+          "const": "objc",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "method",
+        "methodType",
+        "objcClass",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "Recorded call to an Objective-C method (iOS).",
+      "not": {
+        "required": [
+          "returnValue",
+          "exception"
+        ]
+      }
+    },
+    "SwiftCallRecord": {
+      "type": "object",
+      "properties": {
+        "swiftType": {
+          "type": "string",
+          "description": "Module-qualified Swift type name, including concrete generic arguments of the call."
+        },
+        "declaringClass": {
+          "type": "string",
+          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+        },
+        "swiftKind": {
+          "$ref": "#/definitions/SwiftTypeKind",
+          "description": "Whether the Swift type is a `class`, `struct` or `enum`."
+        },
+        "method": {
+          "type": "string",
+          "description": "Swift method name with argument labels, e.g. `authenticate(user:password:)` or `init()`."
+        },
+        "methodType": {
+          "$ref": "#/definitions/MethodType",
+          "description": "Whether the method is `instance` or `static` (includes `class` methods)."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Mangled Swift symbol without a leading `_`, when present in the binary's symbol table."
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "call",
+          "description": "Discriminator of the record type."
+        },
+        "hookFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Identifiers of the hook files whose hooks recorded this call with identical output."
+        },
+        "hashCode": {
+          "type": "string",
+          "description": "Identity hash or address of the receiver object or function in hex."
+        },
+        "argsIn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecodedValue"
+          },
+          "description": "Arguments decoded on entry (`direction: in` or `inout`)."
+        },
+        "argsOut": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DecodedValue"
+          },
+          "description": "Arguments decoded on return (`direction: out` or `inout`)."
+        },
+        "returnValue": {
+          "$ref": "#/definitions/DecodedReturnValue",
+          "description": "Return value of the call (absent for `void` by default, and absent when `exception` is set)."
+        },
+        "exception": {
+          "type": "string",
+          "description": "Uncaught exception or error that left the call, instead of a `returnValue`."
+        },
+        "stackTrace": {
+          "$ref": "#/definitions/OutputStackTrace",
+          "description": "Captured stack trace of the call, when stack traces are enabled."
+        },
+        "kind": {
+          "type": "string",
+          "const": "swift",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "method",
+        "methodType",
+        "swiftKind",
+        "swiftType",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "Recorded call to a Swift method (iOS, preview; fields may change before 1.0.0).",
+      "not": {
+        "required": [
+          "returnValue",
+          "exception"
+        ]
+      }
+    },
+    "SessionEndRecord": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the record (UUID)."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "UTC timestamp in ISO 8601 format (`YYYY-MM-DDTHH:mm:ss.sssZ`)."
+        },
+        "type": {
+          "type": "string",
+          "const": "session-end",
+          "description": "Discriminator of the record type."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the session ended, e.g. `\"user-interrupt\"`, `\"error\"` or `\"process-terminated\"`."
+        },
+        "message": {
+          "type": "string",
+          "description": "Error or crash summary when the session ended due to an error or crash."
+        },
+        "duration": {
+          "type": "number",
+          "description": "Seconds since frooky attached to the target app."
+        },
+        "hooks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HookSummaryRow"
+          },
+          "description": "Final state and call counts of each hook (omitted if the target process was already gone)."
+        }
+      },
+      "required": [
+        "id",
+        "reason",
+        "timestamp",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "Last record of a session: why it ended, its duration and the call counts of each hook."
+    },
+    "HookSummaryRow": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/JavaHookSummary"
+        },
+        {
+          "$ref": "#/definitions/NativeHookSummary"
+        },
+        {
+          "$ref": "#/definitions/ObjcHookSummary"
+        },
+        {
+          "$ref": "#/definitions/SwiftHookSummary"
+        }
+      ],
+      "description": "Summary of one hook in `session-end.hooks`."
+    },
+    "JavaHookSummary": {
+      "type": "object",
+      "properties": {
+        "javaClass": {
+          "type": "string",
+          "description": "Hooked Java or Kotlin class (or pattern if not yet resolved)."
+        },
+        "declaringClass": {
+          "type": "string",
+          "description": "Superclass that declares the method, only when hooked as an inherited method on a subclass."
+        },
+        "method": {
+          "type": "string",
+          "description": "Method name or pattern, `$init` for constructors."
+        },
+        "methodType": {
+          "$ref": "#/definitions/MethodType",
+          "description": "Whether the method is an `instance` or `static` method (present once installed)."
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Parameter types of the overload (present once installed, or when declared in `params`)."
+        },
+        "hookFile": {
+          "type": "string",
+          "description": "Identifier of the hook file that owns this hook."
+        },
+        "state": {
+          "$ref": "#/definitions/HookSummaryState",
+          "description": "Final state of the hook at the end of the session."
+        },
+        "recorded": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls recorded by this hook."
+        },
+        "filtered": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls dropped by this hook's filters."
+        },
+        "waitsFor": {
+          "type": "string",
+          "description": "Class or module still not loaded when the session ended, if `state` is `\"waiting\"`."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the hook was skipped or not found, when known."
+        },
+        "kind": {
+          "type": "string",
+          "const": "java",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "filtered",
+        "javaClass",
+        "kind",
+        "method",
+        "recorded",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "Summary of a Java or Kotlin hook at session end."
+    },
+    "NonNegativeInteger": {
+      "type": "integer",
+      "description": "A non-negative whole number, e.g. a count of recorded or filtered calls.",
+      "minimum": 0
+    },
+    "NativeHookSummary": {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string",
+          "description": "Module name (or pattern if not yet resolved)."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Symbol name or pattern, for hooks declared by `symbol`."
+        },
+        "offset": {
+          "type": "string",
+          "description": "Hex offset from the module base address, for hooks declared by `offset`."
+        },
+        "address": {
+          "type": "string",
+          "description": "Runtime memory address of the function in hex (present once installed)."
+        },
+        "hookFile": {
+          "type": "string",
+          "description": "Identifier of the hook file that owns this hook."
+        },
+        "state": {
+          "$ref": "#/definitions/HookSummaryState",
+          "description": "Final state of the hook at the end of the session."
+        },
+        "recorded": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls recorded by this hook."
+        },
+        "filtered": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls dropped by this hook's filters."
+        },
+        "waitsFor": {
+          "type": "string",
+          "description": "Class or module still not loaded when the session ended, if `state` is `\"waiting\"`."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the hook was skipped or not found, when known."
+        },
+        "kind": {
+          "type": "string",
+          "const": "native",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "filtered",
+        "kind",
+        "module",
+        "recorded",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "Summary of a native (C/C++) hook at session end.",
+      "oneOf": [
+        {
+          "required": [
+            "symbol"
+          ]
+        },
+        {
+          "required": [
+            "offset"
+          ]
+        }
+      ]
+    },
+    "ObjcHookSummary": {
+      "type": "object",
+      "properties": {
+        "objcClass": {
+          "type": "string",
+          "description": "Objective-C class (or pattern if not yet resolved)."
+        },
+        "declaringClass": {
+          "type": "string",
+          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+        },
+        "method": {
+          "type": "string",
+          "description": "Objective-C selector or declaration pattern."
+        },
+        "methodType": {
+          "$ref": "#/definitions/ObjcMethodType",
+          "description": "Whether the method is an `instance` (`-`) or `class` (`+`) method (present once installed)."
+        },
+        "hookFile": {
+          "type": "string",
+          "description": "Identifier of the hook file that owns this hook."
+        },
+        "state": {
+          "$ref": "#/definitions/HookSummaryState",
+          "description": "Final state of the hook at the end of the session."
+        },
+        "recorded": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls recorded by this hook."
+        },
+        "filtered": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls dropped by this hook's filters."
+        },
+        "waitsFor": {
+          "type": "string",
+          "description": "Class or module still not loaded when the session ended, if `state` is `\"waiting\"`."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the hook was skipped or not found, when known."
+        },
+        "kind": {
+          "type": "string",
+          "const": "objc",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "filtered",
+        "kind",
+        "method",
+        "objcClass",
+        "recorded",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "Summary of an Objective-C hook at session end (iOS)."
+    },
+    "SwiftHookSummary": {
+      "type": "object",
+      "properties": {
+        "swiftType": {
+          "type": "string",
+          "description": "Swift type name (or pattern if not yet resolved)."
+        },
+        "declaringClass": {
+          "type": "string",
+          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+        },
+        "swiftKind": {
+          "$ref": "#/definitions/SwiftTypeKind",
+          "description": "Whether the Swift type is a `class`, `struct` or `enum` (present once installed)."
+        },
+        "method": {
+          "type": "string",
+          "description": "Swift method name, pattern or mangled symbol."
+        },
+        "methodType": {
+          "$ref": "#/definitions/MethodType",
+          "description": "Whether the method is `instance` or `static` (present once installed)."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Mangled Swift symbol without a leading `_`, when present in the binary's symbol table."
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Parameter types of the overload (present once installed, or when declared in `params`)."
+        },
+        "hookFile": {
+          "type": "string",
+          "description": "Identifier of the hook file that owns this hook."
+        },
+        "state": {
+          "$ref": "#/definitions/HookSummaryState",
+          "description": "Final state of the hook at the end of the session."
+        },
+        "recorded": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls recorded by this hook."
+        },
+        "filtered": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls dropped by this hook's filters."
+        },
+        "waitsFor": {
+          "type": "string",
+          "description": "Class or module still not loaded when the session ended, if `state` is `\"waiting\"`."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the hook was skipped or not found, when known."
+        },
+        "kind": {
+          "type": "string",
+          "const": "swift",
+          "description": "Hook kind."
+        }
+      },
+      "required": [
+        "filtered",
+        "kind",
+        "method",
+        "recorded",
+        "state",
+        "swiftType"
+      ],
+      "additionalProperties": false,
+      "description": "Summary of a Swift hook at session end (iOS, preview; fields may change before 1.0.0)."
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { moduleRegistry } from "../../gum/moduleRegistry";
 import type { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../hook/hookDeclaration";
-import { describeNativeTarget } from "../../inputParsing/inputNativeHookCollection";
+import { describeNativeTarget } from "../../input/inputNativeHookCollection";
 import { logger } from "../../logger";
 import { CURRENT_PLATFORM } from "../../platform";
 import { compileNamePattern } from "../../namePattern";

@@ -27,15 +27,15 @@ frooky writes every recorded call as an event to `output.ndjson` (`output.json` 
 
 <!-- /TOC -->
 
-By default, the file is NDJSON: each line is one JSON object. `jq . output.ndjson` pretty-prints it, and log tools such as Grafana or Kibana can read it directly. Other formats:
+By default, the file is NDJSON: each line is one JSON object matching [`frooky-output.schema.json`](./schema/frooky-output.schema.json). `jq . output.ndjson` pretty-prints it, and log tools such as Grafana or Kibana can read it directly. Other formats:
 
-| Option                                               | Output                                                                 |
-| ---------------------------------------------------- | ---------------------------------------------------------------------- |
-| [`--format json`](#json-output)                      | One JSON array, formatted to be readable                               |
-| [`--minimal`](#minimal-output)                       | Only the events, with their essential fields                           |
-| `--keep-empty-fields`                                | Also the [fields that are empty](#common-event-fields)                 |
-| [`--frida-types`](#java-types-in-events)             | Java types in the syntax of Frida                                      |
-| [`--print-events`](#printing-events-to-the-terminal) | Events in the terminal too. Not affected by `--format` and `--minimal` |
+| Option                                               | Output                                                                                                                        |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [`--format json`](#json-output)                      | One JSON array matching [`frooky-output-json.schema.json`](./schema/frooky-output-json.schema.json), formatted to be readable |
+| [`--minimal`](#minimal-output)                       | Only the events, with their essential fields                                                                                  |
+| `--keep-empty-fields`                                | Also the [fields that are empty](#common-event-fields)                                                                        |
+| [`--frida-types`](#java-types-in-events)             | Java types in the syntax of Frida                                                                                             |
+| [`--print-events`](#printing-events-to-the-terminal) | Events in the terminal too. Not affected by `--format` and `--minimal`                                                        |
 
 ## Records
 
@@ -481,7 +481,7 @@ The example of a [Java event](#java-events) becomes:
 }
 ```
 
-Without `timestamp`, the order of the events is what is left of their timing: it is the order in which frooky received them. `--minimal` can't be combined with `--keep-empty-fields`.
+Without `timestamp`, the order of the events is what is left of their timing: it is the order in which frooky received them. `--minimal` can't be combined with `--keep-empty-fields`, and isn't covered by the output JSON schemas, which describe the full records for tools.
 
 ## JSON Output
 

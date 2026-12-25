@@ -1,6 +1,6 @@
 import type { NativeArgSlot } from "../../shared/gum/nativeFloatArgs";
 import { planArgSlots } from "../../shared/gum/nativeFloatArgs";
-import type { InputStructField, InputTypeDefinitions } from "../../shared/inputParsing/inputStructTypes";
+import type { InputStructField, InputTypeDefinitions } from "../../shared/input/inputStructTypes";
 import type { NativeRegistry } from "../../shared/native/decoders/nativeRegistry";
 import type { TypeShape } from "../../shared/native/nativeTypes";
 import { CTypes } from "../../shared/native/nativeTypes";

@@ -6,10 +6,10 @@ import { asSwiftObject, ClassInstance, metadataFor, metadataOf, MetadataKind, Va
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderChoice } from "../../../shared/frookySettings";
-import type { InputParamSettings } from "../../../shared/inputParsing/inputSettings";
-import { normalizeValueSettings } from "../../../shared/inputParsing/inputSettings";
-import type { InputTypes } from "../../../shared/inputParsing/inputTypes";
-import { readTypes } from "../../../shared/inputParsing/inputTypes";
+import type { InputParamSettings } from "../../../shared/input/inputSettings";
+import { normalizeValueSettings } from "../../../shared/input/inputSettings";
+import type { InputTypes } from "../../../shared/input/inputTypes";
+import { readTypes } from "../../../shared/input/inputTypes";
 import { logger } from "../../../shared/logger";
 import { addressHashCode } from "../../../shared/utils";
 import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/helpers/importedCTypes";

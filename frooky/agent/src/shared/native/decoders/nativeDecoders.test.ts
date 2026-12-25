@@ -1,11 +1,11 @@
 import type { DecoderArgValues } from "../../decoders/decoderArgs";
 import { logger } from "../../logger";
 import { CURRENT_PLATFORM } from "../../platform";
-import type { InputParamSettings } from "../../inputParsing/inputSettings";
-import { normalizeValueSettings } from "../../inputParsing/inputSettings";
+import type { InputParamSettings } from "../../input/inputSettings";
+import { normalizeValueSettings } from "../../input/inputSettings";
 import type { DecoderChoice, Slice } from "../../frookySettings";
-import type { InputTypes } from "../../inputParsing/inputTypes";
-import { readTypes } from "../../inputParsing/inputTypes";
+import type { InputTypes } from "../../input/inputTypes";
+import { readTypes } from "../../input/inputTypes";
 import type { NativeRegistry } from "./nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "./nativeRegistry";
 import type { DecodedValue } from "../../decoders/decodedValue";

@@ -1,5 +1,6 @@
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
+import type { ObjcCallTarget, ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { HookStackTrace } from "../../../shared/platformStackTrace";
 import type { ObjcHook, ObjcMethodType } from "./objcHook";
 
@@ -38,15 +39,15 @@ export class ObjcHookEvent extends HookEvent {
     return this.hook.methodType;
   }
 
-  protected targetFields(): Record<string, unknown> {
+  protected override targetFields(): ObjcCallTarget {
     return { objcClass: this.objcClass, declaringClass: this.declaringClass, method: this.method, methodType: this.methodType };
   }
 
-  static targetOf(hook: ObjcHook): Record<string, unknown> {
+  static targetOf(hook: ObjcHook): ObjcHookTarget {
     return new ObjcHookEvent(hook, undefined).targetFields();
   }
 
-  describeTarget(): string {
+  override describeTarget(): string {
     return `${this.methodType === "class" ? "+" : "-"}[${this.objcClass} ${this.method}]`;
   }
 }

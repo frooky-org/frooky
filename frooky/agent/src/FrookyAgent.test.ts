@@ -1,9 +1,10 @@
 import { FrookyAgent } from "./FrookyAgent";
 import { DEFAULT_HOOK_SETTINGS, DEFAULT_BASE_DECODER_SETTINGS } from "./shared/defaultValues";
+import type { NativeCallTarget, NativeHookTarget } from "./shared/output/frookyOutput";
 import type { Hook } from "./shared/hook/hook";
 import { countFilteredCall } from "./shared/hook/hook";
 import type { HookManager, LaterHooks } from "./shared/hook/hookManager";
-import { normalizeInputParams } from "./shared/inputParsing/inputDecodableTypes";
+import { normalizeInputParams } from "./shared/input/inputDecodableTypes";
 import { hookedAddresses } from "./shared/gum/hookedAddresses";
 import { detectUnsafeContext } from "./shared/gum/unsafeContext";
 import { nativeHookKind } from "./shared/native/nativeHookKind";
@@ -14,15 +15,15 @@ import type { Readiness } from "./shared/platform";
 import { ImmediateReadiness } from "./shared/platform";
 import type { PlatformStackTrace } from "./shared/platformStackTrace";
 import type { BaseEvent } from "./shared/event/baseEvent";
-import type { InputFrookyConfig } from "./shared/frookyConfig";
+import type { InputFrookyConfig } from "./shared/input/frookyConfig";
 import type { FrookyMetadata } from "./shared/frookyMetadata";
 import type { LogLevel } from "./shared/logger";
 import { logger } from "./shared/logger";
 import { sleepMilliseconds } from "./shared/utils";
 import type { HookKindDefinition } from "./shared/hook/hookKind";
 import { defineHookKind } from "./shared/hook/hookKind";
-import type { InputJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
-import { isJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
+import type { InputJavaHookCollection } from "./shared/input/inputJavaHookCollection";
+import { isJavaHookCollection } from "./shared/input/inputJavaHookCollection";
 import { HookEvent } from "./shared/event/hookEvent";
 import { cModuleUnavailableReason } from "./shared/gum/cModule";
 
@@ -163,11 +164,11 @@ class TestEvent extends HookEvent {
     super();
   }
 
-  protected targetFields(): Record<string, unknown> {
-    return { label: this.label };
+  protected override targetFields(): NativeCallTarget {
+    return { module: "libtest.so", symbol: this.label, address: "0x0" };
   }
 
-  describeTarget(): string {
+  override describeTarget(): string {
     return this.label;
   }
 }
@@ -1163,7 +1164,10 @@ describe("FrookyAgent", () => {
         await untilHooksRecord();
         const recorded = callsWith("1").length;
 
-        const rows = agent.hookSummary().map(({ target: { address: _address, ...target }, ...row }) => ({ ...row, target }));
+        const rows = agent.hookSummary().map(({ target, ...row }) => {
+          const { address: _address, ...nativeTarget } = target as NativeHookTarget;
+          return { ...row, target: nativeTarget };
+        });
 
         expect(bySymbol(rows.map((row) => ({ ...row, symbol: row.target.symbol })))).toEqual([
           {

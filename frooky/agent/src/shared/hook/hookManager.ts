@@ -3,6 +3,7 @@ import type { Decoder } from "../decoders/baseDecoder";
 import type { Decodable, Direction, Param, RetType } from "../decoders/decodable";
 import type { DecodedValue } from "../decoders/decodedValue";
 import { decodeWithItemBudget } from "../decoders/expansionLimit";
+import type { HookTarget } from "../output/frookyOutput";
 import type { DecoderSettings } from "../frookySettings";
 import type { CrashHookLookup } from "../crashReporter";
 import type { DecoderArgRole, DecoderArgValues } from "../decoders/decoderArgs";
@@ -87,10 +88,10 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   public abstract unregisterHooks(hooks: THook[]): void;
   public abstract describeInstalledHook(hook: THook): string | undefined;
   // The fields that name the hooked method or function in the output, or undefined if the hook isn't installed.
-  public hookTarget(hook: THook, fridaTypes: boolean): Record<string, unknown> | undefined {
+  public hookTarget(hook: THook, fridaTypes: boolean): HookTarget | undefined {
     return this.describeInstalledHook(hook) === undefined ? undefined : this.targetOf(hook, fridaTypes);
   }
-  protected abstract targetOf(hook: THook, fridaTypes: boolean): Record<string, unknown>;
+  protected abstract targetOf(hook: THook, fridaTypes: boolean): HookTarget;
   public abstract otherHooksOnSameFunction(hook: THook): THook[];
   // Override when hooks modify runtime state that script unload does not revert (e.g. Java replacements, Objective-C swizzles).
   public async prepareDetach(): Promise<void> {}

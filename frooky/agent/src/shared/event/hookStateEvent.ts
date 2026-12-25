@@ -1,7 +1,7 @@
-import type { HookKind } from "../hook/hook";
+import type { HookKind, HookRecord, HookState, HookTarget } from "../output/frookyOutput";
 import { BaseEvent } from "./baseEvent";
 
-export type HookState = "hooked" | "waiting" | "notFound" | "skipped" | "removed";
+export type { HookState };
 
 export type HookStateDetails = { waitsFor?: string; reason?: string };
 
@@ -14,14 +14,14 @@ export class HookStateEvent extends BaseEvent {
     readonly hookFile: string | undefined,
     readonly kind: HookKind,
     // The fields that name the method or function, as in the records of its calls.
-    readonly target: Record<string, unknown>,
+    readonly target: HookTarget,
     readonly details: HookStateDetails = {},
   ) {
     super();
   }
 
-  toJSON(): Record<string, unknown> {
+  toJSON(): HookRecord {
     const { id, timestamp, type, state, hookFile, kind, target, details } = this;
-    return { id, timestamp, type, state, hookFile, kind, ...target, ...details };
+    return { id, timestamp, type, state, hookFile, kind, ...target, ...details } as HookRecord;
   }
 }

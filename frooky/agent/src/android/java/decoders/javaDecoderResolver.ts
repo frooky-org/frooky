@@ -2,7 +2,7 @@ import type Java from "frida-java-bridge";
 import { BaseDecoderResolver } from "../../../shared/decoders/baseDecoderResolver";
 import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecoderContext, Member, TypeEntry } from "../../../shared/decoders/decoderTypes";
-import { isPrimitiveTypeName, toJavaTypeName, withoutPackage } from "../../../shared/inputParsing/inputJavaNames";
+import { isPrimitiveTypeName, toJavaTypeName, withoutPackage } from "../../../shared/input/inputJavaNames";
 import { borrowAs } from "../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../jni";
 import { runsAppCode, typeNames } from "./helpers/javaAppCode";

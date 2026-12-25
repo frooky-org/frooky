@@ -152,8 +152,13 @@ def test_sdk_tables_of_the_repository_are_not_stale():
     assert stale_sdk_tables() == (True, "")
 
 
-def test_misplaced_jsdoc_allows_only_the_input_types(tmp_path):
-    names = ["frooky/agent/src/shared/inputParsing/inputSettings.ts", "frooky/agent/src/shared/frookySettings.ts", "frooky/agent/src/shared/native/hook/nativeHook.ts"]
+def test_misplaced_jsdoc_allows_only_the_schema_types(tmp_path):
+    names = [
+        "frooky/agent/src/shared/input/inputSettings.ts",
+        "frooky/agent/src/shared/output/frookyOutput.ts",
+        "frooky/agent/src/shared/frookySettings.ts",
+        "frooky/agent/src/shared/native/hook/nativeHook.ts",
+    ]
     for name in names:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("const a = 1;\n  /** Documented. */\nconst b = 2;\n", encoding="utf-8")

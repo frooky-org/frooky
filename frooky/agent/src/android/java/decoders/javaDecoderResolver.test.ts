@@ -3,9 +3,9 @@ import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
-import { normalizeValueSettings } from "../../../shared/inputParsing/inputSettings";
-import type { InputTypes } from "../../../shared/inputParsing/inputTypes";
-import { readTypes } from "../../../shared/inputParsing/inputTypes";
+import { normalizeValueSettings } from "../../../shared/input/inputSettings";
+import type { InputTypes } from "../../../shared/input/inputTypes";
+import { readTypes } from "../../../shared/input/inputTypes";
 import { logger } from "../../../shared/logger";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 

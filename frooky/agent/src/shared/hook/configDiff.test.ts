@@ -2,9 +2,9 @@ import type { LoadedHookEntry } from "./configDiff";
 import { diffConfig } from "./configDiff";
 import type { HookKindMeta } from "./hookKind";
 import { describeLookupName } from "./hookKind";
-import { describeNativeTarget } from "../inputParsing/inputNativeHookCollection";
-import { describeObjcTarget } from "../inputParsing/inputObjcHookCollection";
-import { describeSwiftTarget } from "../inputParsing/inputSwiftHookCollection";
+import { describeNativeTarget } from "../input/inputNativeHookCollection";
+import { describeObjcTarget } from "../input/inputObjcHookCollection";
+import { describeSwiftTarget } from "../input/inputSwiftHookCollection";
 
 const javaKind: HookKindMeta<{ javaClass: string; classLoader?: string; method: string }> = {
   kind: "java",

@@ -9,6 +9,7 @@ import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable, Param } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
+import type { SwiftHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
@@ -467,7 +468,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     return this.hookIndex;
   }
 
-  protected targetOf(hook: SwiftHook): Record<string, unknown> {
+  protected override targetOf(hook: SwiftHook): SwiftHookTarget {
     return SwiftHookEvent.targetOf(hook);
   }
 

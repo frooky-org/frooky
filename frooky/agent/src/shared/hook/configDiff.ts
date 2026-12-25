@@ -1,3 +1,4 @@
+import type { HookTarget } from "../output/frookyOutput";
 import { logger } from "../logger";
 import { stableStringify } from "../utils";
 import type { Hook, HookKind } from "./hook";
@@ -10,7 +11,7 @@ export type LoadedHookEntry = {
   state: "resolving" | "waiting" | "installed" | "notFound" | "removed";
   target: string;
   // What the declaration names, as the output shows it while no hook is installed.
-  declaredTarget: Record<string, unknown>;
+  declaredTarget: HookTarget;
   lookup: string;
   waitsFor: string;
   hooks?: Hook[];

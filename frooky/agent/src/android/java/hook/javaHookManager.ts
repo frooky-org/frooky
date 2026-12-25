@@ -3,6 +3,7 @@ import type { AgentContext } from "../../../shared/hook/agentContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { JavaHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { closeCallGroup, openCallGroup } from "../../../shared/event/callGroup";
@@ -211,7 +212,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     return this.installedHook(hook)?.target;
   }
 
-  protected targetOf(hook: JavaHook, fridaTypes: boolean): Record<string, unknown> {
+  protected override targetOf(hook: JavaHook, fridaTypes: boolean): JavaHookTarget {
     return JavaHookEvent.targetOf(hook, fridaTypes);
   }
 

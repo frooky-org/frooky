@@ -49,7 +49,7 @@ frooky multiplexes every hook on the same method address through one listener (`
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts)
-- [`swiftHookKind.ts`](../../frooky/agent/src/ios/swift/swiftHookKind.ts), [`inputSwiftHookCollection.ts`](../../frooky/agent/src/shared/inputParsing/inputSwiftHookCollection.ts)
+- [`swiftHookKind.ts`](../../frooky/agent/src/ios/swift/swiftHookKind.ts), [`inputSwiftHookCollection.ts`](../../frooky/agent/src/shared/input/inputSwiftHookCollection.ts)
 - [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)
 - [Swift Calling Convention](../swift-abi.md)
 

@@ -1,9 +1,9 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import type { InputFrookyConfig } from "../../shared/frookyConfig";
+import type { InputFrookyConfig } from "../../shared/input/frookyConfig";
 import type { FrookySettings } from "../../shared/frookySettings";
 import { normalizeKindHooks } from "../../shared/hook/hookKind";
-import type { InputJavaHookCollection } from "../../shared/inputParsing/inputJavaHookCollection";
-import { mergeSettings } from "../../shared/inputParsing/inputSettings";
+import type { InputJavaHookCollection } from "../../shared/input/inputJavaHookCollection";
+import { mergeSettings } from "../../shared/input/inputSettings";
 import { logger } from "../../shared/logger";
 import { javaHookKind } from "./javaHookKind";
 

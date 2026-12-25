@@ -1,4 +1,5 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
+import type { HookTarget } from "../output/frookyOutput";
 import type { LoadedHookEntry } from "./configDiff";
 import type { Hook, HookKind } from "./hook";
 import { countRecordedCall } from "./hook";
@@ -96,7 +97,7 @@ describe("HookRegistry", () => {
     registry.setHookFile("rules/a.yaml", "rule-a");
     registry.set("rules/b.yaml", entries(nativeEntry("installed", { hooks: [untagged, fakeHook()] })));
     registry.setHookFile("rules/b.yaml", "rules/b.yaml");
-    const targets = new Map<Hook, Record<string, unknown>>([
+    const targets = new Map<Hook, HookTarget>([
       [first, { javaClass: "com.example.Foo", method: "bar", params: [] }],
       [second, { javaClass: "com.example.Foo", method: "bar", params: ["int"] }],
       [untagged, { module: "libfoo.so", symbol: "open" }],

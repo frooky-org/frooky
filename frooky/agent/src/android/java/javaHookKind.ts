@@ -1,6 +1,6 @@
 import type { HookKindDefinition } from "../../shared/hook/hookKind";
 import { defineHookKind } from "../../shared/hook/hookKind";
-import { isJavaHookCollection, normalizeJavaHook } from "../../shared/inputParsing/inputJavaHookCollection";
+import { isJavaHookCollection, normalizeJavaHook } from "../../shared/input/inputJavaHookCollection";
 import { AndroidStackTrace } from "../androidStackTrace";
 import { filterBlockedMethods } from "./hook/javaBlockedMethods";
 import { JavaHookManager } from "./hook/javaHookManager";

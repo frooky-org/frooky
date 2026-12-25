@@ -121,6 +121,7 @@ The [session records](../output.md#session-records) take the same way as the eve
 
 **Sources:**
 
+- [`frookyOutput.ts`](../../frooky/agent/src/shared/output/frookyOutput.ts) (output record types and JSON schemas)
 - [`eventSender.ts`](../../frooky/agent/src/shared/event/eventSender.ts) (event batches)
 - [`hookStateEvent.ts`](../../frooky/agent/src/shared/event/hookStateEvent.ts), [`skippedHooks.ts`](../../frooky/agent/src/shared/hook/skippedHooks.ts), [`session_records.py`](../../frooky/runner/session_records.py) (session records)
 - [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `FLUSH_BUDGET_MS`, `PAUSE_MS`, `BREAK_INTERVAL_MS`, `BUSY_EVENTS_PER_MS`, `PROGRESS_INTERVAL_MS`)

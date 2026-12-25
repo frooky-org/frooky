@@ -1,5 +1,5 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import type { InputFrookyConfig } from "../frookyConfig";
+import type { InputFrookyConfig } from "../input/frookyConfig";
 import type { FrookySettings } from "../frookySettings";
 import { normalizeKindHooks } from "../hook/hookKind";
 import { logger } from "../logger";

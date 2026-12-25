@@ -14,7 +14,7 @@ import {
 } from "frida-swift-bridge/abi";
 import { iosPlatform } from "../src/ios/platform";
 import { instanceFromJSNoJit } from "../src/ios/swift/swiftBridgeWorkarounds";
-import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
+import type { InputSettings } from "../src/shared/input/inputSettings";
 import type { BenchmarkCase, PrepareCalls, StressCase } from "./harness";
 import { callFromDeepStack, createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";
 import { callThroughLfind, MANY_MODULES, MATCHING, NEGATED, nativeCases, nativeRequestCases, NOT_MATCHING } from "./nativeCases";

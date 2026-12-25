@@ -1,4 +1,4 @@
-import type { InputStructField } from "../../../shared/inputParsing/inputStructTypes";
+import type { InputStructField } from "../../../shared/input/inputStructTypes";
 import type { NativeRegistry } from "../../../shared/native/decoders/nativeRegistry";
 import { typesOfFunctions } from "../../../shared/native/knownFunctions";
 import type { KnownStruct } from "../../../shared/native/nativeStructs";

@@ -4,8 +4,8 @@ import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_BASE_DECODER_S
 import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import type { LaterHooks, Resolution } from "../../../shared/hook/hookManager";
 import { isWaiting } from "../../../shared/hook/hookManager";
-import type { InputParam } from "../../../shared/inputParsing/inputDecodableTypes";
-import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
+import type { InputParam } from "../../../shared/input/inputDecodableTypes";
+import { normalizeInputParams } from "../../../shared/input/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { sleepMilliseconds } from "../../../shared/utils";

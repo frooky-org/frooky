@@ -1,8 +1,8 @@
 import type { BaseDecoderSettings, TableDecoderName } from "../frookySettings";
 import type { NativeHookDeclaration } from "../hook/hookDeclaration";
-import type { InputParam, InputValue, NativeValueType } from "../inputParsing/inputDecodableTypes";
-import { normalizeInputParams, normalizeInputReturn } from "../inputParsing/inputDecodableTypes";
-import type { InputNativeDecoder, InputReturnSettings } from "../inputParsing/inputSettings";
+import type { InputParam, InputValue, NativeValueType } from "../input/inputDecodableTypes";
+import { normalizeInputParams, normalizeInputReturn } from "../input/inputDecodableTypes";
+import type { InputNativeDecoder, InputReturnSettings } from "../input/inputSettings";
 import { compileNamePattern } from "../namePattern";
 
 type TableDecoder = InputNativeDecoder | TableDecoderName;

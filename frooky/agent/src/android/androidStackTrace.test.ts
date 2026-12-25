@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { nativeStackFrames } from "../shared/gum/nativeStackTrace";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import type { CallerFilter, HookSettings } from "../shared/frookySettings";
-import { normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
+import { normalizeJavaHook } from "../shared/input/inputJavaHookCollection";
 import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
 import type { UnsafeContext } from "../shared/platformStackTrace";
 import { FilterMismatchError, sleepMilliseconds } from "../shared/utils";

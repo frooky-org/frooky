@@ -1,7 +1,7 @@
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import type { DecoderChoice } from "../frookySettings";
-import type { InputParamSettings } from "../inputParsing/inputSettings";
-import { normalizeValueSettings } from "../inputParsing/inputSettings";
+import type { InputParamSettings } from "../input/inputSettings";
+import { normalizeValueSettings } from "../input/inputSettings";
 import { logger } from "../logger";
 import { BaseDecoderResolver } from "./baseDecoderResolver";
 import type { Decodable } from "./decodable";

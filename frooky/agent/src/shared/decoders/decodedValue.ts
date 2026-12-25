@@ -1,19 +1,17 @@
-export interface DecodedValue {
-  type: string;
-  name?: string;
-  // What `set` replaced. `value` is then what the app got.
+import type { DecodedErrno, DecodedReturnValue as OutputDecodedReturnValue, DecodedValue as OutputDecodedValue } from "../output/frookyOutput";
+
+export type { DecodedErrno };
+
+// Before serialization, `value` and `originalValue` can hold `TypedValue` or Frida 64-bit integer wrappers.
+export type DecodedValue = Omit<OutputDecodedValue, "value" | "originalValue"> & {
   originalValue?: any;
   value?: any;
-  // Of `decoder: hashCode`: the `hashCode` of the events about this object. `value` is then its class.
-  hashCode?: string;
-}
+};
 
-export type DecodedErrno = { number: number; name: string | null; message: string | null };
-
-export interface DecodedReturnValue extends DecodedValue {
-  // Only of native hooks with `errno: true`: `null` if the call didn't fail.
-  errno?: DecodedErrno | null;
-}
+export type DecodedReturnValue = Omit<OutputDecodedReturnValue, "value" | "originalValue"> & {
+  originalValue?: any;
+  value?: any;
+};
 
 export const VOID_RETURN_VALUE: DecodedReturnValue = Object.freeze({ type: "void", value: null });
 

@@ -73,7 +73,7 @@ A **Java class**, e.g. `javax.crypto.Cipher` or `org.owasp.mastestapp.MainActivi
    - From `targetReady` on, it watches the constructors of `BaseDexClassLoader` and its subclasses, which every class loader that reads dex files runs.
    - The watch is an observer on the constructor's `HookedOverload`, which runs after the original constructor, next to any hooks on it.
 
-In each of these places, a nested class written with `.` is tried with `$` as well, see [Nested Classes](../java-hook-declaration.md#nested-classes). [`inputJavaNames.ts`](../../frooky/agent/src/shared/inputParsing/inputJavaNames.ts) holds the rules for these names.
+In each of these places, a nested class written with `.` is tried with `$` as well, see [Nested Classes](../java-hook-declaration.md#nested-classes). [`inputJavaNames.ts`](../../frooky/agent/src/shared/input/inputJavaNames.ts) holds the rules for these names.
 
 With `classLoader`, the class is only looked up in instances of that class loader class, also from `targetReady` on: in those that exist by then, and in every class that one of them loads later. For the latter, frooky hooks its `loadClass(String)`, or the one it inherits, and checks each class it returns, before the app gets it.
 
@@ -252,7 +252,7 @@ The walk needs the Java VM and a safe context. So the filter can't be checked on
 - [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts) (`hasMatchingCaller()`, `forgetMethods()`)
 - [`jni.ts`](../../frooky/agent/src/android/java/jni.ts) (`stackMethods()`)
 - [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
-- [`inputJavaNames.ts`](../../frooky/agent/src/shared/inputParsing/inputJavaNames.ts) (`toJavaCallerFilter()`)
+- [`inputJavaNames.ts`](../../frooky/agent/src/shared/input/inputJavaNames.ts) (`toJavaCallerFilter()`)
 
 ### Inherited Methods
 

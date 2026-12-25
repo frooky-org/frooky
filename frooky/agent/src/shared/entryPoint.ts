@@ -1,6 +1,7 @@
 import { FrookyAgent } from "../FrookyAgent";
 import { DEFAULT_SETTING_LOG_LEVEL } from "./defaultValues";
-import type { InputFrookyConfig } from "./frookyConfig";
+import type { InputFrookyConfig } from "./input/frookyConfig";
+import type { HookSummaryRow } from "./output/frookyOutput";
 import type { Hook } from "./hook/hook";
 import type { HookKindDefinition } from "./hook/hookKind";
 import type { LogLevel } from "./logger";
@@ -75,19 +76,22 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
     hookStatistics() {
       return initializedFrookyAgent().hookStatistics();
     },
-    hookSummary() {
+    hookSummary(): HookSummaryRow[] {
       return initializedFrookyAgent()
         .hookSummary()
-        .map(({ hookFile, kind, target, state, recorded, filtered, waitsFor, reason }) => ({
-          hookFile,
-          kind,
-          ...target,
-          state,
-          recorded,
-          filtered,
-          waitsFor,
-          reason,
-        }));
+        .map(
+          ({ hookFile, kind, target, state, recorded, filtered, waitsFor, reason }) =>
+            ({
+              hookFile,
+              kind,
+              ...target,
+              state,
+              recorded,
+              filtered,
+              waitsFor,
+              reason,
+            }) as HookSummaryRow,
+        );
     },
     checkFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
       return initializedFrookyAgent().checkFrookyConfigs(frookyConfigs, configIds);

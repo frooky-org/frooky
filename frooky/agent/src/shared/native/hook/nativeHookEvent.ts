@@ -1,6 +1,7 @@
 import type { DecodedArgs, DecodedReturnValue } from "../../decoders/decodedValue";
 import { HookEvent } from "../../event/hookEvent";
-import { describeNativeTarget } from "../../inputParsing/inputNativeHookCollection";
+import type { NativeCallTarget, NativeHookTarget } from "../../output/frookyOutput";
+import { describeNativeTarget } from "../../input/inputNativeHookCollection";
 import type { HookStackTrace } from "../../platformStackTrace";
 import type { NativeHook } from "./nativeHook";
 
@@ -39,15 +40,15 @@ export class NativeHookEvent extends HookEvent {
     return this.hook.address.toString();
   }
 
-  protected targetFields(): Record<string, unknown> {
+  protected override targetFields(): NativeCallTarget {
     return { module: this.module, symbol: this.symbol, offset: this.offset, address: this.address };
   }
 
-  static targetOf(hook: NativeHook): Record<string, unknown> {
+  static targetOf(hook: NativeHook): NativeHookTarget {
     return new NativeHookEvent(hook, "").targetFields();
   }
 
-  describeTarget(): string {
+  override describeTarget(): string {
     return describeNativeTarget(this.module, this);
   }
 }

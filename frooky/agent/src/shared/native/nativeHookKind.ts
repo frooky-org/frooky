@@ -1,7 +1,7 @@
 import type { HookKindDefinition } from "../hook/hookKind";
 import { defineHookKind, describeLookupName } from "../hook/hookKind";
-import { describeNativeTarget, isNativeHookCollection, normalizeNativeHook } from "../inputParsing/inputNativeHookCollection";
-import { hasTypes } from "../inputParsing/inputTypes";
+import { describeNativeTarget, isNativeHookCollection, normalizeNativeHook } from "../input/inputNativeHookCollection";
+import { hasTypes } from "../input/inputTypes";
 import type { TargetPlatform } from "../platform";
 import type { PlatformStackTrace } from "../platformStackTrace";
 import { finalizeNativeHook, skipBlockedFunction } from "./hook/nativeHookChecks";

@@ -175,7 +175,7 @@ The agent of a platform is built from the folder of the platform and `src/shared
 | Folder                     | In the agent of | Holds                                                                                                                                      |
 | -------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/android/`, `src/ios/` | one platform    | the platform's entry point, stack trace and readiness, its hook kinds, and the [registries](./decoders.md#registries) of what frooky knows |
-| `src/shared/`              | both            | hook-file types, settings, `HookManager`, the decoder resolver, filters and events                                                         |
+| `src/shared/`              | both            | input and output types (`input/`, `output/`), settings, `HookManager`, the decoder resolver, filters and events                            |
 | `src/shared/native/`       | both            | the native hook kind: how a C function is hooked and a C value is read                                                                     |
 | `src/shared/gum/`          | both            | what several hook kinds need of Frida Gum, e.g. listeners and caller filters                                                               |
 
@@ -298,7 +298,7 @@ flowchart LR
 
 The hook-file format is described twice in TypeScript, once for the user and once for the code that processes it:
 
-- **Input types** (the public interface, `Input*` in `frooky/agent/src/shared/inputParsing/`) describe what a hook file may contain.
+- **Input types** (the public interface, `Input*` in `frooky/agent/src/shared/input/`) describe what a hook file may contain.
   - They are loose on purpose: most things can be written in several forms, e.g. a hook as just a method or symbol name or as an object, and settings can be left out.
   - `npm run build:jsonSchema` generates two schemas directly from them: [`docs/schema/frooky-config.schema.json`](../schema/frooky-config.schema.json), which editors use to check and autocomplete hook files, and `frooky/frooky-config.schema.json`, which the Python host validates hook files against.
 - **Normalized types** (`JavaHookDeclaration`, `NativeHookDeclaration`, `ObjcHookDeclaration` and `SwiftHookDeclaration` in `frooky/agent/src/shared/hook/hookDeclaration.ts`, with `Param` and `RetType`) are what the rest of the agent works with. They are not part of the schema.
@@ -342,7 +342,7 @@ A hook file is checked in two places, on the Python host before connecting to th
 
 - [`config.py`](../../frooky/runner/config.py) (`validate_hook_config()`)
 - [`hook_file_hints.py`](../../frooky/runner/hook_file_hints.py) (what the error of a rejected hook file says to write instead)
-- [`inputParsing/`](../../frooky/agent/src/shared/inputParsing/)
+- [`input/`](../../frooky/agent/src/shared/input/)
 - [`hookDeclaration.ts`](../../frooky/agent/src/shared/hook/hookDeclaration.ts)
 - [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts), [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts), [`nativeHookChecks.ts`](../../frooky/agent/src/shared/native/hook/nativeHookChecks.ts)
 

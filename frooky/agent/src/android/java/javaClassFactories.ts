@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { classNameCandidates } from "../../shared/inputParsing/inputJavaNames";
+import { classNameCandidates } from "../../shared/input/inputJavaNames";
 
 const factoriesByHashCode = new Map<number, Java.ClassFactory[]>();
 let javaSystem: Java.Wrapper | undefined;

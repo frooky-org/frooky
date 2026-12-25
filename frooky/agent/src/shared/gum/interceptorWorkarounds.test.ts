@@ -1,6 +1,6 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import type { AgentContext } from "../hook/agentContext";
-import { normalizeInputReturn } from "../inputParsing/inputDecodableTypes";
+import { normalizeInputReturn } from "../input/inputDecodableTypes";
 import { logger } from "../logger";
 import type { NativeHook } from "../native/hook/nativeHook";
 import type { NativeHookEvent } from "../native/hook/nativeHookEvent";

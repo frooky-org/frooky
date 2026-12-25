@@ -22,6 +22,7 @@ import type { Decoder } from "../../decoders/baseDecoder";
 import type { Decodable } from "../../decoders/decodable";
 import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../../decoders/decodedValue";
 import { VOID_RETURN_VALUE } from "../../decoders/decodedValue";
+import type { NativeHookTarget } from "../../output/frookyOutput";
 import type { ArgMatcher } from "../../hook/argFilter";
 import { countFilteredCall } from "../../hook/hook";
 import { guardHookCode } from "../../hook/hookCodeGuard";
@@ -31,7 +32,7 @@ import { HookManager } from "../../hook/hookManager";
 import type { RunningCall, UnwindHandler } from "../../hook/unwoundCalls";
 import { unwoundCalls } from "../../hook/unwoundCalls";
 import { cancelWhenAllRemoved } from "../../hook/watchLookup";
-import { describeNativeTarget } from "../../inputParsing/inputNativeHookCollection";
+import { describeNativeTarget } from "../../input/inputNativeHookCollection";
 import { logger } from "../../logger";
 import type { HookStackTrace, PlatformStackTrace } from "../../platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../platformStackTrace";
@@ -447,7 +448,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     return this.hookIndex;
   }
 
-  protected targetOf(hook: NativeHook): Record<string, unknown> {
+  protected override targetOf(hook: NativeHook): NativeHookTarget {
     return NativeHookEvent.targetOf(hook);
   }
 

@@ -10,6 +10,7 @@ import type { Slice } from "../frookySettings";
 import { logger } from "../logger";
 import type { PlatformStackTrace } from "../platformStackTrace";
 import { FilterMismatchError } from "../utils";
+import type { JavaHookTarget } from "../output/frookyOutput";
 import type { Hook } from "./hook";
 import { filteredCallCount } from "./hook";
 import type { ParamDecoder, Resolution } from "./hookManager";
@@ -78,8 +79,8 @@ class TestHookManager extends HookManager<unknown, Hook, TestValue> {
     return 0;
   }
 
-  protected targetOf(): Record<string, unknown> {
-    return {};
+  protected override targetOf(): JavaHookTarget {
+    return { javaClass: "com.example.Foo", method: "bar" };
   }
 
   public unregisterHooks(): void {}

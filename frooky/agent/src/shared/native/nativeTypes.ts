@@ -1,5 +1,5 @@
 import type { Author } from "../decoders/decoderTypes";
-import type { InputTypeDefinitions } from "../inputParsing/inputStructTypes";
+import type { InputTypeDefinitions } from "../input/inputStructTypes";
 import type { FridaFundamentalType } from "./decoders/helpers/nativeFridaType";
 import { basicType } from "./decoders/helpers/nativeFridaType";
 import type { NativeRegistry } from "./decoders/nativeRegistry";

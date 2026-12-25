@@ -1,6 +1,6 @@
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { TypedValue } from "../../../shared/decoders/decodedValue";
-import { toJavaTypeName } from "../../../shared/inputParsing/inputJavaNames";
+import { toJavaTypeName } from "../../../shared/input/inputJavaNames";
 import { addEntry } from "../../../shared/utils";
 
 function withJavaTypes(value: unknown): unknown {

@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import { toFridaTypeName } from "../../../shared/inputParsing/inputJavaNames";
+import { toFridaTypeName } from "../../../shared/input/inputJavaNames";
 import { logger } from "../../../shared/logger";
 import { setFridaTypesInLogs } from "../../../shared/logTypeName";
 import { resolveMethodHooks } from "./javaMethodResolver";

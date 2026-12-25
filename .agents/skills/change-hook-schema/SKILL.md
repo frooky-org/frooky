@@ -24,17 +24,17 @@ A hook file should be clear by reading it, without the docs: clarity and simplic
 
 | What you change                                                                 | File                                                                             |
 | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Top level (`schemaVersion`, `metadata`, `settings`, `types`, `hookCollections`) | `frooky/agent/src/shared/frookyConfig.ts`                                        |
+| Top level (`schemaVersion`, `metadata`, `settings`, `types`, `hookCollections`) | `frooky/agent/src/shared/input/frookyConfig.ts`                                  |
 | Metadata fields                                                                 | `frooky/agent/src/shared/frookyMetadata.ts`                                      |
 | Normalized settings (`DecoderSettings`, `HookSettings`)                         | `frooky/agent/src/shared/frookySettings.ts`, with defaults in `defaultValues.ts` |
-| Settings, `decoder` and hook shorthands in YAML                                 | `frooky/agent/src/shared/inputParsing/inputSettings.ts`                          |
-| `types`: classes and C type names, and structs                                  | `frooky/agent/src/shared/inputParsing/inputTypes.ts`, `inputStructTypes.ts`      |
-| Java hook declarations                                                          | `frooky/agent/src/shared/inputParsing/inputJavaHookCollection.ts`                |
-| Java type and class names, Java `callerFilter` conditions                       | `frooky/agent/src/shared/inputParsing/inputJavaNames.ts`                         |
-| Native hook declarations                                                        | `frooky/agent/src/shared/inputParsing/inputNativeHookCollection.ts`              |
-| Objective-C hook declarations                                                   | `frooky/agent/src/shared/inputParsing/inputObjcHookCollection.ts`                |
-| Swift hook declarations                                                         | `frooky/agent/src/shared/inputParsing/inputSwiftHookCollection.ts`               |
-| Params / returns shorthands                                                     | `frooky/agent/src/shared/inputParsing/inputDecodableTypes.ts`                    |
+| Settings, `decoder` and hook shorthands in YAML                                 | `frooky/agent/src/shared/input/inputSettings.ts`                                 |
+| `types`: classes and C type names, and structs                                  | `frooky/agent/src/shared/input/inputTypes.ts`, `inputStructTypes.ts`             |
+| Java hook declarations                                                          | `frooky/agent/src/shared/input/inputJavaHookCollection.ts`                       |
+| Java type and class names, Java `callerFilter` conditions                       | `frooky/agent/src/shared/input/inputJavaNames.ts`                                |
+| Native hook declarations                                                        | `frooky/agent/src/shared/input/inputNativeHookCollection.ts`                     |
+| Objective-C hook declarations                                                   | `frooky/agent/src/shared/input/inputObjcHookCollection.ts`                       |
+| Swift hook declarations                                                         | `frooky/agent/src/shared/input/inputSwiftHookCollection.ts`                      |
+| Params / returns shorthands                                                     | `frooky/agent/src/shared/input/inputDecodableTypes.ts`                           |
 | Normalized params and returns (`Decodable`, `Param`, `RetType`, `Direction`)    | `frooky/agent/src/shared/decoders/decodable.ts`                                  |
 
 Input types allow shorthands and partial settings (`InputSettings`, `InputParamSettings`). Never use a normalized type (`HookSettings`, `DecoderSettings`, `Param`, `RetType`) in an input type, or the schema requires fields hook files leave out. Every new shorthand needs a matching branch in the `normalize*` function in the same file, so that internal code only ever sees the normalized form in `frooky/agent/src/shared/hook/hookDeclaration.ts`. Add a case to the neighboring `*.test.ts`. A new field of the hook declaration also goes into `hookDeclaration.ts`.
@@ -53,11 +53,11 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/f
 ## 3. Wire up runtime behavior
 
 - Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `frooky/agent/scripts/generateJsonSchema.ts`). If the schema's error for a common mistake doesn't say what to write instead, add a hint to `frooky/runner/hook_file_hints.py`.
-- Settings & normalization: `frooky/agent/src/FrookyAgent.ts`, `frooky/agent/src/shared/hook/hookKind.ts` and `frooky/agent/src/shared/inputParsing/input*HookCollection.ts`.
+- Settings & normalization: `frooky/agent/src/FrookyAgent.ts`, `frooky/agent/src/shared/hook/hookKind.ts` and `frooky/agent/src/shared/input/input*HookCollection.ts`.
 - Java: `frooky/agent/src/android/java/javaHookKind.ts`, `frooky/agent/src/android/java/hook/javaBlockedMethods.ts` and `javaHookManager.ts`.
 - Native: `frooky/agent/src/shared/native/nativeHookKind.ts`, `frooky/agent/src/shared/native/hook/nativeHookChecks.ts` and `nativeHookManager.ts`.
 - Objective-C and Swift: `frooky/agent/src/ios/objc/objcHookKind.ts` and `frooky/agent/src/ios/swift/swiftHookKind.ts`, and the hook managers in their `hook/` folders.
-- If the change affects emitted events, update the event types in `src/shared/event/`, the host's pretty printer `frooky/pp_hook_event.py`, and `docs/output.md`.
+- If the change affects emitted events, update `src/shared/output/frookyOutput.ts`, the event types in `src/shared/event/`, the host's pretty printer `frooky/pp_hook_event.py`, and `docs/output.md`, and run `npm run build:jsonSchema`.
 
 ## 4. Docs and examples
 

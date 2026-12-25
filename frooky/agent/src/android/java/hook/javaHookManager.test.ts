@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import type { FrookyAgent } from "../../../FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
+import { normalizeInputParams } from "../../../shared/input/inputDecodableTypes";
 import type { JavaHook } from "./javaHook";
 import type { HookSettings } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";

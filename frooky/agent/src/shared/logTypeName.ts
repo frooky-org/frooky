@@ -1,4 +1,4 @@
-import { toJavaTypeName } from "./inputParsing/inputJavaNames";
+import { toJavaTypeName } from "./input/inputJavaNames";
 
 let fridaTypes = false;
 

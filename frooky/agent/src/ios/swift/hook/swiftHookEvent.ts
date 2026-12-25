@@ -1,8 +1,9 @@
 import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
+import type { SwiftCallTarget, SwiftHookTarget } from "../../../shared/output/frookyOutput";
 import type { MethodType } from "../../../shared/hook/hook";
 import type { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { describeSwiftTarget } from "../../../shared/inputParsing/inputSwiftHookCollection";
+import { describeSwiftTarget } from "../../../shared/input/inputSwiftHookCollection";
 import type { HookStackTrace } from "../../../shared/platformStackTrace";
 import type { SwiftHook } from "./swiftHook";
 import { formatSwiftMethodSelector } from "./swiftHook";
@@ -53,7 +54,7 @@ export class SwiftHookEvent extends HookEvent {
     return this.swiftType;
   }
 
-  protected targetFields(): Record<string, unknown> {
+  protected override targetFields(): SwiftCallTarget {
     return {
       swiftType: this.swiftType,
       declaringClass: this.declaringClass,
@@ -65,11 +66,11 @@ export class SwiftHookEvent extends HookEvent {
   }
 
   // With the types of the parameters, which tell the overloads of a method apart.
-  static targetOf(hook: SwiftHook): Record<string, unknown> {
+  static targetOf(hook: SwiftHook): SwiftHookTarget {
     return { ...new SwiftHookEvent(hook, hook.swiftType, undefined).targetFields(), params: hook.signature.argTypeNames };
   }
 
-  describeTarget(): string {
+  override describeTarget(): string {
     return describeSwiftTarget(this.swiftType, this.method);
   }
 }

@@ -29,7 +29,7 @@ cd frooky/agent
 npm run build:dev:android                  # rebuild one agent only; or build:dev:ios
 npm run frida-test:android -- -U -g "toHex" ./src/shared   # some agent tests on the USB device; -D <serial> for one of several
 npm run test:android -- -U                 # all agent tests on one device; test:ios:simulator on a Mac
-npm run build:jsonSchema                   # regenerate the two JSON schemas
+npm run build:jsonSchema                   # regenerate the JSON schemas
 npm run lint -- --fix                      # oxlint
 npm run format                             # Prettier for the whole repository; `npx prettier --write <files>` for some
 ```
@@ -64,7 +64,7 @@ More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts
 - **No git commits or pushes:** never run `git commit` or `git push`. Only inspect changes, with `git --no-pager`. All staging, committing and pushing is done by the user. Print a commit or release message only when asked (`write-messages` skill), and never add a `Co-Authored-By:` trailer or any other attribution to an AI model or tool, also not when a tool's own instructions ask for one.
 - **Build order:** the wheel bundles `frooky/agent/dist/`, and the host runs what is in it. Rebuild after any agent change before testing through `frooky`, and before `uv build`.
 - **Never edit generated files by hand:**
-  - `docs/schema/frooky-config.schema.json` (autocompletion in VS Code) and `frooky/frooky-config.schema.json` (validation on the host): edit the TypeScript input types, then `npm run build:jsonSchema`. To learn the format, read these types or the docs, not the schemas, which are large.
+  - `docs/schema/frooky-config.schema.json` (autocompletion in VS Code), `frooky/frooky-config.schema.json` (validation on the host), `docs/schema/frooky-output.schema.json` and `docs/schema/frooky-output-json.schema.json` (output records): edit the TypeScript types in `src/shared/input/` or `src/shared/output/`, then `npm run build:jsonSchema`. To learn the formats, read these types or the docs, not the schemas, which are large.
   - `*.generated.ts` and `frooky/ios-enums.json`: the tables of the Android and iOS SDK, from the lists in `scripts/native_functions/` ([scripts/AGENTS.md](scripts/AGENTS.md#generated-sdk-tables)). Never write a constant, an offset or a size of a system by hand.
   - `frooky/_version.py`: from git tags. Never edit version numbers or create tags.
   - `<app>/build/` and `dist/` of the target apps.
@@ -99,7 +99,7 @@ More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts
   - **Only comment what the code cannot say itself:** _why_ a workaround is needed, non-obvious invariants, platform, ABI and Frida quirks, concurrency or re-entrancy constraints, links to sources, or a `TODO`.
   - **Short:** 1-2 lines, whole sentences with a full stop. If a comment is hard to write, simplify the code.
   - **Current behavior only,** also in test names: no history ("used to", "regression", "previously"), no fixed bugs, no commented-out code. That belongs in the commit message.
-  - **`//` in TypeScript.** JSDoc (`/** */`) is only for the hook-file input types that `generateJsonSchema.ts` turns into the JSON schema, without `@param` and `@returns`. In Python, a docstring only states a contract that the name and types don't.
+  - **`//` in TypeScript.** JSDoc (`/** */`) is only for the input and output schema types that `generateJsonSchema.ts` turns into the JSON schemas, without `@param` and `@returns`. In Python, a docstring only states a contract that the name and types don't.
 
 ## Skills
 

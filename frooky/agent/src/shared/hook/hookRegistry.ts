@@ -1,3 +1,4 @@
+import type { HookTarget } from "../output/frookyOutput";
 import type { LoadedHookEntry } from "./configDiff";
 import type { Hook, HookKind } from "./hook";
 import { filteredCallCount } from "./hook";
@@ -50,7 +51,7 @@ export class HookRegistry {
   }
 
   // One row per installed hook, i.e. per overload, and one per declaration without a hook.
-  summary(targetOf: (kind: HookKind, hook: Hook) => Record<string, unknown> | undefined): HookSummary[] {
+  summary(targetOf: (kind: HookKind, hook: Hook) => HookTarget | undefined): HookSummary[] {
     const rows: HookSummary[] = [];
     for (const [configId, entries] of this.configs) {
       const hookFile = this.hookFiles.get(configId);

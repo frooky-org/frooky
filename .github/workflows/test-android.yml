@@ -18,6 +18,7 @@ on:
       - tests/conftest.py
       - tests/target-apps/android/**
       - docs/examples/android/**
+      - docs/schema/frooky-output*.schema.json
       - pyproject.toml
       - uv.lock
       - MANIFEST.in

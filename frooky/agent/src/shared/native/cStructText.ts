@@ -1,4 +1,4 @@
-import type { InputStructField, InputStructType } from "../inputParsing/inputStructTypes";
+import type { InputStructField, InputStructType } from "../input/inputStructTypes";
 
 const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
 
