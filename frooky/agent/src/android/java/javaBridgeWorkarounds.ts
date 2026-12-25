@@ -20,7 +20,8 @@ declare module "frida-java-bridge/lib/android.js" {
 }
 
 // Numbered workarounds for what only frida-java-bridge and frida-gum can really solve, as the basis of pull requests.
-// Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause, and PR).
+// Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause or
+// need, and `Upstream PR` where applicable).
 // `Gain` is the time with the public functions of the bridge and with the workaround: medians of 7 rounds in a loop, with
 // QuickJS, on an ARM64 emulator and, in brackets, an x86_64 one (Android 16).
 // Bugs:
@@ -742,7 +743,6 @@ export function wrapPrimitiveArray(reference: NativePointer, type: string): Java
 //     threads are suspended, and a read from `kNative` faults a zero page into `dalvik-main space`.
 //   Today: `withRunnableArtThread()` holds ART's shared `mutator_lock_` while `fn` runs, but is only in `lib/android.js`.
 //   Workaround: `inRunnableThread()` wraps `withRunnableArtThread()`.
-//   Upstream PR: Add a public `Java.vm.withRunnableThread(fn)` method.
 export function inRunnableThread<T>(fn: () => T): T {
   let result!: T;
   withRunnableArtThread(Java.vm, Java.vm.getEnv(), () => {

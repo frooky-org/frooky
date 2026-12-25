@@ -45,7 +45,8 @@ import { unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
 import { mangledNameAt } from "./swiftMethodSymbols";
 
 // Numbered workarounds for what only frida-swift-bridge (4.0.0-preview.1) can really solve, as the basis of pull requests.
-// Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause, and PR).
+// Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause or
+// need, and `Upstream PR` where applicable).
 // `Gain` is the time with the public functions of the bridge and with the workaround: medians of 7 rounds in a loop, with
 // QuickJS, on an iPhone and, in brackets, in the iOS Simulator (iOS 27.3).
 // Bugs:
