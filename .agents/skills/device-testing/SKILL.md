@@ -106,7 +106,7 @@ uv run scripts/devices.py test-integration -k <pattern>   # -d <id> | --platform
 ```
 
 - **One device:** the script chooses it like adb: `-s <serial>`, else `$ANDROID_SERIAL`, else the only attached one. It passes it to the tests as `ANDROID_SERIAL`, so frooky, frida, adb and Appium all use this device.
-- **All devices (`-a`):** Android and iOS run in parallel, and a summary comes last. Several Android devices run one after the other, as they share the `adb` server, unless you pass `-j N`. Each one then gets its own `APPIUM_SYSTEM_PORT`.
+- **All devices (`-a`):** Android and iOS run in parallel, and a summary comes last. Pass `-j <N>` when several Android devices share one `adb` server so they run in parallel too (each one gets its own `APPIUM_SYSTEM_PORT`).
 - **Plain `pytest tests/host/integration/android`** works too, with `ANDROID_SERIAL` set when several devices are attached.
 - Appium is `$APPIUM_URL`, else `127.0.0.1:4723`; `--appium <ip>[:<port>]` overrides it. The script stops right away if Appium isn't reachable.
 - `uv run scripts/target_apps.py build -p android <app>` and `uv run scripts/devices.py install <app> -d <id>` narrow building and installing to one app or device (`-c` on `target_apps.py build` forces a clean rebuild). `uv run scripts/devices.py delete [<app>] -d <id>` uninstalls them.
@@ -171,14 +171,12 @@ jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0) | [.ho
 - examples that crash or end the app, and options that hold for the whole run (`-m`, `--runtime`, spawn or attach)
 - a benchmark, and the one hook file that you suspect when a bundle fails: halve the bundle to find it
 
-**Use every device:** different apps, or two halves of the hook files, on two emulators at once. `scripts/devices.py test-agent -a`, `test-integration -a`, `prepare`, `install` and `delete` already work on all devices in parallel where it's safe: use them instead of one call per device.
+**Use every device in parallel, also on the same machine:** run unit and integration tests across all available emulators, simulators and devices at the same time. `scripts/devices.py test-agent`, `prepare`, `install` and `delete` already run across all selected devices in parallel; for `scripts/devices.py test-integration`, pass `-j <N>` when several Android devices share one `adb` server so they run in parallel too (each gets its own `APPIUM_SYSTEM_PORT`). Pipeline per device: as soon as one device finishes `test-agent` (or its platform's target apps are ready), start `test-integration` on it without waiting for slower devices or another platform's build.
 
 **One after the other**, as they disturb each other:
 
-- **Several tests or frooky runs on the same app of one device:** each restarts the app and kills the other's, so the results of both are wrong. Bundle them into one run, or use another device.
-- **Two test suites on one device,** also with different apps, as only one app is in the foreground.
-- **Integration tests on several Android devices of one adb server,** so leave out `-j`.
-- **Benchmarks and stress runs:** only at the same time on different physical devices, with nothing else running there (`benchmarks` skill).
+- **Never several tests or frooky runs on the same device at the same time:** each restarts the app and kills the other's, so the results of both are wrong, and only one app is in the foreground. Bundle hook files into one run instead, or use another device; on a single device, run `test-agent` and `test-integration` one after the other while other devices run in parallel.
+- **Only benchmarks and stress runs are serial per machine:** run at most one benchmark device per computer at a time, never on two emulators or simulators of one computer, and with nothing else running on that machine, or the numbers are wrong (`benchmarks` skill). Only separate machines or physical devices on separate hosts run benchmarks in parallel; unit and integration tests run in parallel on the same machine.
 
 ## Troubleshooting
 
