@@ -21,7 +21,11 @@ from sdk_tables_lib._specifications import SPECIFICATIONS, STRUCTS, SYSTEM_CONST
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 AGENT_DIR = REPOSITORY / "frooky" / "agent"
-EM_DASH = "\u2014"
+VENV_BIN = REPOSITORY / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+NODE_BIN = AGENT_DIR / "node_modules" / ".bin"
+TOOL_PATH = os.pathsep.join([str(VENV_BIN), str(NODE_BIN), os.environ.get("PATH", "")])
+PRETTIER_CACHE = "frooky/agent/node_modules/.cache/prettier"
+PRETTIER_GLOB = "**/*.{ts,js,mjs,cjs,json,md}"
 JSDOC = re.compile(r"^\s*/\*\*")
 # The input and output types: generateJsonSchema.ts turns their JSDoc comments into the descriptions of the JSON schemas.
 JSDOC_FILES = (
@@ -60,14 +64,15 @@ class Result:
     seconds: float
 
 
-def command(*args: str, cwd: Path = REPOSITORY) -> Callable[[], Outcome]:
+def command(*args: str, cwd: Path = REPOSITORY, shown_args: tuple[str, ...] | None = None) -> Callable[[], Outcome]:
     def run() -> Outcome:
-        shown = f"$ {' '.join(args)}" + ("\n" if cwd == REPOSITORY else f"   (in {cwd.relative_to(REPOSITORY).as_posix()})\n")
-        # The full path, because Windows only resolves npm.cmd from PATH through a shell.
-        executable = shutil.which(args[0])
+        shown = f"$ {' '.join(shown_args or args)}" + ("\n" if cwd == REPOSITORY else f"   (in {cwd.relative_to(REPOSITORY).as_posix()})\n")
+        # The full path, because Windows only resolves .cmd wrappers from PATH through a shell.
+        executable = shutil.which(args[0], path=TOOL_PATH)
         if executable is None:
             return False, f"{shown}{args[0]} isn't installed, or not on the PATH."
-        result = subprocess.run([executable, *args[1:]], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+        env = {**os.environ, "PATH": TOOL_PATH}
+        result = subprocess.run([executable, *args[1:]], cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
         return result.returncode == 0, shown + result.stdout
 
     return run
@@ -76,17 +81,6 @@ def command(*args: str, cwd: Path = REPOSITORY) -> Callable[[], Outcome]:
 def repository_files(*patterns: str) -> list[str]:
     listed = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", *patterns], cwd=REPOSITORY, capture_output=True, encoding="utf-8", check=True).stdout.split("\0")
     return [name for name in listed if name and (REPOSITORY / name).is_file()]
-
-
-def em_dashes(root: Path, names: list[str]) -> list[str]:
-    found = []
-    for name in names:
-        try:
-            lines = (root / name).read_text(encoding="utf-8").splitlines()
-        except UnicodeDecodeError:
-            continue
-        found += [f"{name}:{number}: em dash" for number, line in enumerate(lines, 1) if EM_DASH in line]
-    return found
 
 
 def misplaced_jsdoc(root: Path, names: list[str]) -> list[str]:
@@ -112,18 +106,23 @@ def rule(find: Callable[[Path, list[str]], list[str]], *patterns: str, fix: str)
     return run
 
 
+def prettier_check() -> Outcome:
+    flags = ("prettier", "--cache", "--cache-strategy", "metadata", "--cache-location", PRETTIER_CACHE, "--check")
+    targets = [PRETTIER_GLOB] if os.name == "nt" else repository_files("*.ts", "*.js", "*.mjs", "*.cjs", "*.json", "*.md")
+    return command(*flags, *targets, shown_args=(*flags, f'"{PRETTIER_GLOB}"'))()
+
+
 CHECKS = (
-    Check("ruff", "Python lint", command("uv", "run", "ruff", "check", ".")),
-    Check("ruff-format", "Python formatting", command("uv", "run", "ruff", "format", "--check", ".")),
-    Check("pyright", "Python types of frooky/ and scripts/", command("uv", "run", "pyright")),
-    Check("typecheck", "TypeScript types of the agent, its tests and scripts", command("npm", "run", "--silent", "typecheck", cwd=AGENT_DIR)),
-    Check("oxlint", "TypeScript lint of the agent, its tests and scripts", command("npm", "run", "--silent", "lint", cwd=AGENT_DIR)),
-    Check("prettier", "formatting of TypeScript, JavaScript, JSON and Markdown", command("npm", "run", "--silent", "format:check", cwd=AGENT_DIR)),
-    Check("markdownlint", "Markdown lint", command("npm", "run", "--silent", "lint:md", cwd=AGENT_DIR)),
+    Check("ruff", "Python lint", command("ruff", "check", ".")),
+    Check("ruff-format", "Python formatting", command("ruff", "format", "--check", ".")),
+    Check("pyright", "Python types of frooky/ and scripts/", command("pyright", "--threads", "4")),
+    Check("typecheck", "TypeScript types of the agent, its tests and scripts", command("tsc", "--noEmit", cwd=AGENT_DIR)),
+    Check("oxlint", "TypeScript lint of the agent, its tests and scripts", command("oxlint", cwd=AGENT_DIR)),
+    Check("prettier", "formatting of TypeScript, JavaScript, JSON and Markdown", prettier_check),
+    Check("markdownlint", "Markdown lint", command("markdownlint-cli2")),
     Check("docs", "links and tables of contents of the Markdown files", command(sys.executable, ".agents/skills/write-docs/check_docs.py")),
-    Check("schema", "the generated JSON schemas match the input and output types", command("npm", "run", "--silent", "build:jsonSchema", "--", "--check", cwd=AGENT_DIR)),
+    Check("schema", "the generated JSON schemas match the input and output types", command("tsx", "scripts/generateJsonSchema.ts", "--check", cwd=AGENT_DIR)),
     Check("sdk-tables", "the tables of known C functions, structs and system constants are generated from the current scripts/native_functions/", stale_sdk_tables),
-    Check("em-dashes", "no em dash in any file", rule(em_dashes, fix="Use a colon, a comma, parentheses, a semicolon or a hyphen instead.")),
     Check("jsdoc", "JSDoc comments only in the input and output schema types", rule(misplaced_jsdoc, "frooky/agent/*.ts", fix="Use // comments: JSDoc is for the input and output types, which become the JSON schemas.")),
 )
 

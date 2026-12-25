@@ -10,10 +10,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
 import format_and_lint
-from format_and_lint import SDK_TABLES, Check, command, em_dashes, main, misplaced_jsdoc, stale_sdk_tables
+from format_and_lint import SDK_TABLES, Check, command, main, misplaced_jsdoc, stale_sdk_tables
 from sdk_tables_lib._specifications import FUNCTIONS_DIR, PLATFORMS, SPECIFICATIONS, STRUCTS, SYSTEM_CONSTANTS, platform_lines, specifications_hash
-
-EM_DASH = "\u2014"
 
 
 def passing(name: str = "passing") -> Check:
@@ -32,17 +30,6 @@ def checks(monkeypatch, tmp_path):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(format_and_lint.tempfile, "gettempdir", lambda: str(tmp_path))
     return use
-
-
-def test_em_dashes_names_file_and_line(tmp_path):
-    (tmp_path / "clean.md").write_text("a - b\n", encoding="utf-8")
-    (tmp_path / "dashes.ts").write_text(f"// one\n// two {EM_DASH} three\n", encoding="utf-8")
-    assert em_dashes(tmp_path, ["clean.md", "dashes.ts"]) == ["dashes.ts:2: em dash"]
-
-
-def test_em_dashes_skips_binary_files(tmp_path):
-    (tmp_path / "image.png").write_bytes(b"\x89PNG\xff\xfe")
-    assert em_dashes(tmp_path, ["image.png"]) == []
 
 
 LISTS = """\

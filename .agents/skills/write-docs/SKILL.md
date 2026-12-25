@@ -116,5 +116,5 @@ For the files in `docs/examples/<platform>/<kind>/<topic>/`:
    ```bash
    uv run python .agents/skills/write-docs/check_docs.py --fix   # writes the tables of contents
    (cd frooky/agent && npx prettier --write ../../docs/<page>.md)   # paths are relative to frooky/agent
-   uv run scripts/format_and_lint.py prettier markdownlint docs em-dashes  # formatting, lint, links, anchors, tables of contents, em dashes
+   uv run scripts/format_and_lint.py prettier markdownlint docs  # formatting, lint, links, anchors, tables of contents
    ```

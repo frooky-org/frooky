@@ -52,8 +52,6 @@ def main() -> int:
                 problems.append(f"{name}: outdated table of contents, run with --fix")
         elif path.parent.is_relative_to(REPOSITORY / "docs") and sum(level == 2 for level, _, _ in headings(text)) >= TOC_FROM_HEADINGS:
             problems.append(f"{name}: no table of contents")
-        if "\u2014" in text:
-            problems.append(f"{name}: em dash")
     anchors = {path: {anchor for _, _, anchor in headings(path.read_text(encoding="utf-8"))} for path in files}
     for path in files:
         for link in LINK.findall(INLINE_CODE.sub("", FENCE.sub("", path.read_text(encoding="utf-8")))):

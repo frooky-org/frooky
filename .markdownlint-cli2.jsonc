@@ -2,5 +2,5 @@
 {
   "globs": ["**/*.md"],
   "gitignore": true,
-  "ignores": ["**/node_modules/**"]
+  "ignores": ["**/node_modules/**", "**/.venv/**", "**/build/**", "**/dist/**"],
 }
