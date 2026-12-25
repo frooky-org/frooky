@@ -19,10 +19,10 @@ frooky picks a decoder for every parameter and return value, and for every value
 
 The first level that has a decoder for a value decides how it is shown. The order is the same for every language:
 
-| Level | Name                         | Where                                                                                            | Applies to                                                            |
+| Level | Name                         | Where                                                                                            | Scope                                                                 |
 | :---: | ---------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-|   1   | **`decoder` at the value**   | [`decoder`](./decoders.md#decoder-override-the-default-decoder) of the parameter or return value | This one value                                                        |
-|   2   | **`types` in the hook file** | [`types`](./decoders.md#types-decode-all-values-of-a-type) at the top of the hook file           | Every value of the type in the hook file, also inside other values    |
+|   1   | **`decoder` at the value**   | [`decoder`](./decoders.md#decoder-override-the-default-decoder) of the parameter or return value | This single value                                                     |
+|   2   | **`types` in the hook file** | [`types`](./decoders.md#types-decode-all-values-of-a-type) at the top of the hook file           | Every value of the type in this hook file, also inside other values   |
 |   3   | **Known by frooky**          | The [registries](./under-the-hood/decoders.md#registries) that frooky includes                   | Every value of a type or of a function that frooky knows              |
 |   4   | **Rules of the language**    | [The Rules of Each Language](#the-rules-of-each-language)                                        | Every other value, by its type at runtime. In C, by its declared type |
 
@@ -142,7 +142,7 @@ An object can have several types. frooky looks for each of them in `types`, then
 
 ## Settings
 
-`maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and `slice` follow the same levels, but **each setting is looked up on its own.** A parameter with only `{ maxLength: 20 }` keeps the decoder from `types`, from frooky or from a rule. [Settings Precedence](./hook-files.md#settings-precedence) also has the settings of the hook, the collection and the file.
+`maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and `slice` follow the same levels, and **each setting is looked up on its own.** A parameter with only `{ maxLength: 20 }` keeps the decoder from `types`, from frooky or from a rule. [Scope of Settings and Decoders](./hook-files.md#scope-of-settings-and-decoders) and [Settings Precedence](./hook-files.md#settings-precedence) also cover the settings of the hook, the collection and the file.
 
 ## The Rules of Each Language
 

@@ -66,7 +66,7 @@ Every hook, parameter and native return value has a compact and a verbose form w
 
 Several hooks, also from different hook files, can hook the same method or function. It still runs once per call:
 
-- **Each hook records the call in its own way,** with its own `params`, `returns` and `settings`. Hooks that record it in exactly the same way share one event, which lists their hook files in `hookFiles`. A hook that shows the call differently has its own event, so one call can have several.
+- **Each hook records the call in its own scope,** with its own `params`, `returns`, `settings` and file `types`. Hooks that record it in exactly the same way share one event, which lists their hook files in `hookFiles`. A hook that shows the call differently has its own event, so one call can have several.
 - **Each hook applies its own filters.** If one drops the call, the others still record it, and the event doesn't list its hook file.
 - **Don't write a general and a specific hook for the same call** unless you want both events, e.g. `- init` next to an `init` with `params`: a call of that overload is recorded twice.
 - **Two native symbols can be the same function,** e.g. `memcpy` and `memmove` in some C libraries. Hooking both records each call twice, and frooky warns.
@@ -75,7 +75,7 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 
 ## Settings
 
-`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. The closest level wins, and a level only needs the fields it changes. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and, for C types, a `slice` with numbers, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work.
+`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. Each has its own scope (`settings` and `types` of a file never affect other hook files in the same run; limit settings and `byteFormat` flow into nested values, while `decoder` applies only to its single value), and the closest level wins. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and, for C types, a `slice` with numbers, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work. See [Scope of Settings and Decoders](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#scope-of-settings-and-decoders).
 
 | Setting            |  Default  | What it does                                                                 | File, collection, hook | Parameter | Return value |
 | ------------------ | :-------: | ---------------------------------------------------------------------------- | :--------------------: | :-------: | :----------: |

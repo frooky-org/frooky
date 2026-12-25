@@ -417,10 +417,10 @@ Examples: [Java](./examples/android/java/03_decoders/06_hash_code.yaml), [native
 
 ## Choose a Decoder
 
-You can choose the decoder in two places:
+You can choose a decoder in two scopes, see [Scope of Settings and Decoders](./hook-files.md#scope-of-settings-and-decoders):
 
-- **[`decoder`](#decoder-override-the-default-decoder) on a parameter or a return value:** use this decoder for this value.
-- **[`types`](#types-decode-all-values-of-a-type) at the top of the hook file:** use this decoder for this type, everywhere in this file, also inside other values.
+- **[`decoder`](#decoder-override-the-default-decoder) on a parameter, `returns` or a member (value scope):** use this decoder for this single value.
+- **[`types`](#types-decode-all-values-of-a-type) at the top of the hook file (file scope):** use this decoder for every value of this type in this hook file, also inside other values, without affecting other hook files in the same run.
 
 If both fit a value, `decoder` wins.
 
@@ -507,7 +507,7 @@ hookCollections:
           - ["byte[]", input, { decoder: string }]   # ... but this one as text
 ```
 
-[All Settings](./hook-files.md#all-settings) lists the defaults, and [Settings Precedence](./hook-files.md#settings-precedence) which level wins.
+[All Settings](./hook-files.md#all-settings) lists the defaults, [Scope of Settings and Decoders](./hook-files.md#scope-of-settings-and-decoders) what each setting reaches, and [Settings Precedence](./hook-files.md#settings-precedence) which level wins.
 
 ### `direction`: Declare the Time of Decoding
 

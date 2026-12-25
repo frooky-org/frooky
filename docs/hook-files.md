@@ -13,6 +13,7 @@ A hook file is a YAML file that declares which methods and functions frooky hook
   - [Optional Arguments](#optional-arguments)
 - [Return Values](#return-values)
 - [`set`: Change a Value](#set-change-a-value)
+- [Scope of Settings and Decoders](#scope-of-settings-and-decoders)
 - [Settings Precedence](#settings-precedence)
   - [All Settings](#all-settings)
 - [Multiple Hooks on the Same Method or Function](#multiple-hooks-on-the-same-method-or-function)
@@ -37,13 +38,13 @@ hookCollections:                  # Required. What to hook
       - doFinal
 ```
 
-| Key               | Description                                                                                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                                                    |
-| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                                                 |
-| `settings`        | Defaults for all hooks, see [Settings Precedence](#settings-precedence).                                                                                                   |
-| `types`           | How all values of a type are decoded: a class of Java or Objective-C, a type of Swift or C, or a C struct, see [`types`](./decoders.md#types-decode-all-values-of-a-type). |
-| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks.                               |
+| Key               | Description                                                                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                                                                |
+| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                                                             |
+| `settings`        | Defaults for all hooks of the file, see [Scope of Settings and Decoders](#scope-of-settings-and-decoders) and [Settings Precedence](#settings-precedence).                             |
+| `types`           | How all values of a type are decoded in the file: a class of Java or Objective-C, a type of Swift or C, or a C struct, see [`types`](./decoders.md#types-decode-all-values-of-a-type). |
+| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks.                                           |
 
 The key of a hook collection tells its kind:
 
@@ -249,6 +250,25 @@ Without `params`, `returns` applies to every overload.
 
 `set` in the settings of a parameter or of `returns` gives the app a fixed value instead of its own, e.g. `[int, arg, { set: 7 }]`. The call still runs, and the event has both values. [Set Values](./set-values.md) describes which value each type takes, which hooks can change one, and the risks.
 
+## Scope of Settings and Decoders
+
+Every `settings` block, `types` entry and `decoder` has a scope: the hooks and values that it reaches. Nothing in one hook file changes what another hook file records in the [same run](./cli.md#several-hook-files).
+
+| Where you write it                                   | What goes there                                                   | Scope                                                                                      |
+| ---------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Top of the hook file                                 | `settings`                                                        | Every hook in this hook file, and the values it decodes                                    |
+| Top of the hook file                                 | [`types`](./decoders.md#types-decode-all-values-of-a-type)        | Every value of that type in this hook file, across all hook kinds and inside other values  |
+| Hook collection                                      | `settings`                                                        | Every hook in that `javaClass`, `module`, `objcClass` or `swiftType` entry, and its values |
+| Hook                                                 | `settings`                                                        | That hook (all matched methods or overloads), and the values it decodes                    |
+| Parameter, `returns`, or a member in `fields`/`call` | `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` | That value and the values nested inside it                                                 |
+| Parameter, `returns`, or a member in `fields`/`call` | [`decoder`](./decoders.md#decoder-override-the-default-decoder)   | That single value only                                                                     |
+
+`direction`, `slice`, `argFilter`, `returnFilter`, `errno` and `set` also apply only to the parameter or `returns` where they are set, see [All Settings](#all-settings).
+
+- **One hook file at a time:** `settings` and `types` stop at the file boundary. Two hook files loaded together can decode the same type differently, see [Multiple Hooks on the Same Method or Function](#multiple-hooks-on-the-same-method-or-function).
+- **Inside a value:** limit settings and `byteFormat` flow into nested elements, map values and fields until a closer scope overrides them. A `decoder` on a parameter, `returns` or member applies only to that value, or to its direct elements if the decoder only fits elements, see [Values Inside a Value](./decoder-resolution.md#values-inside-a-value).
+- **Map keys are names:** neither `settings`, `types` nor `decoder` changes how the keys of a map are decoded.
+
 ## Settings Precedence
 
 `settings` are defaults that can be set at several levels. The closest level wins, and a level only needs the fields it changes:
@@ -321,7 +341,7 @@ frooky rejects a setting in a place where it can't work, and says where it belon
 
 Several hooks, also from different hook files, can hook the same method or function:
 
-- The method or function still runs once per call, and every hook records the call with its own `params`, `returns` and `settings`.
+- The method or function still runs once per call, and every hook decodes and records the call once in its own [scope](#scope-of-settings-and-decoders): with its own `params`, `returns`, `settings` and file `types`.
 - Hooks that record a call in exactly the same way share one event, which lists their hook files in [`hookFiles`](./output.md#hookfiles). A hook that shows the call differently has its own event.
 - Each hook applies its own filters. If one drops the call, the others still record it, and the event doesn't list its hook file.
 - Removing a hook, e.g. with [watch mode](./cli.md#watch-mode), stops only its events. The method or function is restored once its last hook is gone, with [exceptions on iPhones without a jailbreak](./ios.md#features-that-work-differently).
@@ -341,5 +361,31 @@ hookCollections:
 ```
 
 A call of `init(int, Key)` produces two events, one with the raw `opmode` (`1`) and one with its name (`"ENCRYPT_MODE"`). Calls of other overloads produce one.
+
+Two hook files in the same run can also hook the same method with different `types`, e.g. one to follow a key by its [`hashCode`](./decoders.md#hashcode-follow-an-object) and one to inspect its properties:
+
+```yaml
+# follow-keys.yaml
+metadata:
+  id: follow-keys
+types:
+  java.security.PrivateKey: { decoder: hashCode }
+hookCollections:
+  - javaClass: java.security.Signature
+    hooks:
+      - initSign
+```
+
+```yaml
+# inspect-keys.yaml
+metadata:
+  id: inspect-keys
+hookCollections:
+  - javaClass: java.security.Signature
+    hooks:
+      - initSign
+```
+
+A call of `initSign` runs each file's decoder once on the `PrivateKey` and writes two `call` events: one with `"hookFiles": ["follow-keys"]` and the key's `hashCode`, and one with `"hookFiles": ["inspect-keys"]` and its properties. If the argument is `null`, both hooks record the same content and share one event with `"hookFiles": ["follow-keys", "inspect-keys"]`.
 
 Examples: [Java](./examples/android/java/07_multiple_hooks/), [native](./examples/android/native/07_multiple_hooks/), [Objective-C](./examples/ios/objc/07_multiple_hooks/), [Swift](./examples/ios/swift/07_multiple_hooks/)

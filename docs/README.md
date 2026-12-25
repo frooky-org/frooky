@@ -18,7 +18,7 @@ What applies to every platform and language.
 | Page                                                      | Content                                                                               |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents                                         |
-| [Hook Files](./hook-files.md)                             | Structure, parameters, return values, settings                                        |
+| [Hook Files](./hook-files.md)                             | Structure, parameters, return values, scope and settings                              |
 | [Skill for AI agents](../skills/README.md)                | Rules for good hook files, and a skill for AI agents                                  |
 | [Decoders](./decoders.md)                                 | Decoder settings, and the decoders of all languages                                   |
 | [How frooky Picks a Decoder](./decoder-resolution.md)     | The four levels: your `decoder`, `types`, the registry, and the rules of the language |
