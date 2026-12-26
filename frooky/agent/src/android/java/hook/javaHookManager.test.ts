@@ -1599,6 +1599,53 @@ describe("JavaHookManager", () => {
       }
     });
 
+    it("decodes constants from the declared javaClass when hooking concrete implementations", async () => {
+      const { events, manager } = setupSubclasses();
+      const warnSpy = spyOn(logger, "warn");
+      const declarations: JavaHookDeclaration[] = [
+        {
+          ...subclassHook("android.content.pm.PackageManager", "getPackageInfo"),
+          params: normalizeInputParams(["java.lang.String", ["int", "flags", { decoder: { bitmask: { fields: "GET_*" } } }]]),
+        },
+        {
+          ...subclassHook("android.database.Cursor", "getType"),
+          returns: { ...DEFAULT_DECODER_SETTINGS, decoder: { constant: { fields: "FIELD_TYPE_*" } } },
+        },
+      ];
+      const pm = Java.use("android.app.ActivityThread").currentApplication().getPackageManager();
+      const packageName = `frooky.test.pkg.${Date.now()}`;
+      const cursor = Java.use("android.database.MatrixCursor").$new(Java.array("java.lang.String", ["col"]));
+      cursor.addRow(Java.array("java.lang.Object", ["hello"]));
+      cursor.moveToFirst();
+
+      try {
+        const hooks = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((h) => h ?? []);
+        expect(manager.registerHooks(hooks)).toBe(hooks.length);
+
+        for (const flags of [128, 0]) {
+          try {
+            pm.getPackageInfo(packageName, flags);
+          } catch {}
+        }
+        expect(cursor.getType(0)).toBe(3);
+
+        expect(warnSpy).not.toHaveBeenCalled();
+        const pkgEvents = events.filter((e) => e.method === "getPackageInfo" && e.argsIn?.[0]?.value === packageName);
+        expect(pkgEvents.map((e) => [e.javaClass, e.declaringClass, e.argsIn?.[1]?.value])).toEqual([
+          ["android.app.ApplicationPackageManager", undefined, ["GET_META_DATA"]],
+          ["android.app.ApplicationPackageManager", undefined, []],
+        ]);
+        const cursorEvents = events.filter((e) => e.method === "getType" && e.hashCode === formatHashCode(identityHashCode(cursor)));
+        expect(cursorEvents.map((e) => [e.javaClass, e.declaringClass, e.returnValue?.value])).toEqual([
+          ["android.database.MatrixCursor", undefined, "FIELD_TYPE_STRING"],
+        ]);
+      } finally {
+        cursor.close();
+        warnSpy.mockRestore();
+        await manager.prepareDetach();
+      }
+    });
+
     it("hooks abstract and concrete base classes with inheriting, overriding, and super-calling subclasses once per call", async () => {
       const suffix = Date.now();
       const BaseClient = registerTestClass({

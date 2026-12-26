@@ -4,31 +4,41 @@ import { classObjectOf, declaredMembersOf } from "../../javaBridgeWorkarounds";
 import { JAVA_OBJECT } from "../../jni";
 import { useClassObject, useJavaClass } from "./javaValues";
 
-const superclassesOf = cached((type) => {
+function superclassObjectsOf(javaClass: Java.Wrapper): Java.Wrapper[] {
   const classes: Java.Wrapper[] = [];
-  for (let current = useJavaClass(type); current.$className !== JAVA_OBJECT;) {
+  for (
+    let current: Java.Wrapper | null = classObjectOf(javaClass);
+    current !== null && current.getName() !== JAVA_OBJECT;
+    current = current.getSuperclass()
+  ) {
     classes.push(current);
-    const superclass = classObjectOf(current).getSuperclass();
-    if (superclass === null) break;
-    current = useClassObject(superclass);
   }
   return classes;
-});
+}
 
-// The class and its superclasses, then its interfaces, each before those that it extends, and java.lang.Object at the end.
-export const typeNames = cached((type) => {
-  const interfaces: string[] = [];
-  const add = (javaClass: Java.Wrapper) => {
-    for (const parent of javaClass.getInterfaces()) {
-      interfaces.push(parent.getName());
+// The class, its superclasses and their interfaces, as java.lang.Class objects, each before those that it extends.
+export function classHierarchy(javaClass: Java.Wrapper): Java.Wrapper[] {
+  const classes = superclassObjectsOf(javaClass);
+  const interfaces: Java.Wrapper[] = [];
+  const add = (cls: Java.Wrapper) => {
+    for (const parent of cls.getInterfaces()) {
+      interfaces.push(parent);
       add(parent);
     }
   };
-  const classes = superclassesOf(type);
-  for (const javaClass of classes) add(classObjectOf(javaClass));
-  const names = classes.map(({ $className }) => $className);
-  return [...names, ...interfaces.filter((name, i) => interfaces.lastIndexOf(name) === i), JAVA_OBJECT];
+  for (const cls of classes) add(cls);
+  const names = interfaces.map((iface) => iface.getName() as string);
+  return [...classes, ...interfaces.filter((_, i) => names.lastIndexOf(names[i]) === i)];
+}
+
+const superclassesOf = cached((type) => {
+  if (type === JAVA_OBJECT) return [];
+  const first = useJavaClass(type);
+  return [first, ...superclassObjectsOf(first).slice(1).map(useClassObject)];
 });
+
+// The class and its superclasses, then its interfaces, each before those that it extends, and java.lang.Object at the end.
+export const typeNames = cached((type) => [...classHierarchy(useJavaClass(type)).map((cls) => cls.getName() as string), JAVA_OBJECT]);
 
 // android.webkit is implemented in an app of its own, WebView, which has its own class loader.
 function isWebViewLoader(loader: Java.Wrapper): boolean {

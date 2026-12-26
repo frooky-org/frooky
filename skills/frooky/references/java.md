@@ -48,7 +48,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 
 - **A buffer the method fills** needs `direction: out`, e.g. the `output` of `Cipher.doFinal(byte[] output, int outputOffset)`. One that it changes in place needs `inout`.
 - **A part of an array** (`byte[] b, int off, int len`) needs `{ slice: { offset: off, length: len } }`, with the names of the other parameters.
-- **A number with names:** `constant` and `bitmask` read the `static final` fields of the hooked class, or of a `class`, filtered by the pattern `fields`:
+- **A number with names:** `constant` and `bitmask` read the `static final` fields of the hooked class (or the collection's `javaClass` with `includeSubclasses: true`) and its superclasses and interfaces, or of a `class`, filtered by the pattern `fields`:
 
   ```yaml
   - javaClass: javax.crypto.Cipher

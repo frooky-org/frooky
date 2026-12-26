@@ -3,6 +3,7 @@ import Java from "frida-java-bridge";
 import { logTypeName } from "../../../../shared/logTypeName";
 import { compileNamePattern } from "../../../../shared/namePattern";
 import { classFactoryOf, useDeclaredClass } from "../../javaClassFactories";
+import { classHierarchy } from "./javaAppCode";
 
 type Constants = Record<string, unknown>;
 
@@ -48,13 +49,24 @@ export function classConstants(className: string, pattern: string, type: string,
 }
 
 function readConstants(javaClass: Java.Wrapper, pattern: string, type: string): Constants {
+  const read = FIELD_READERS[type];
+  if (!read) return {};
   const names = compileNamePattern(pattern);
   const constants: Constants = {};
-  for (const field of javaClass.class.getDeclaredFields()) {
-    const name: string = field.getName();
-    if (!names.test(name) || (field.getModifiers() & STATIC_FINAL) !== STATIC_FINAL || field.getType().getName() !== type) continue;
-    field.setAccessible(true);
-    constants[name] = FIELD_READERS[type](field);
+  for (const cls of classHierarchy(javaClass)) {
+    for (const field of cls.getDeclaredFields()) {
+      const name: string = field.getName();
+      if (
+        Object.hasOwn(constants, name) ||
+        !names.test(name) ||
+        (field.getModifiers() & STATIC_FINAL) !== STATIC_FINAL ||
+        field.getType().getName() !== type
+      ) {
+        continue;
+      }
+      field.setAccessible(true);
+      constants[name] = read(field);
+    }
   }
   return constants;
 }

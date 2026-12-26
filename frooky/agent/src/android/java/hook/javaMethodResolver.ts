@@ -41,6 +41,7 @@ export function resolveMethodHooks(
   baseClassNames?: ReadonlySet<string>,
 ): JavaHook[] | null {
   const includeSubclasses = Boolean(declaration.includeSubclasses);
+  const baseClassName = baseClassNames?.size === 1 ? [...baseClassNames][0] : undefined;
   const pattern = declaration.method.includes("*") ? compileNamePattern(declaration.method) : undefined;
   const classNames = new Set(javaClasses.map((javaClass) => String(javaClass.$className)));
   const hooks: JavaHook[] = [];
@@ -66,7 +67,9 @@ export function resolveMethodHooks(
         }
         const method = resolveMethod(javaClass, declaration);
         const inheritedBy = isSubtype ? undefined : iface ? undefined : inheritingClass(javaClass, method, declaration, classNames);
-        if (inheritedBy !== null) hooks.push(...resolveOverloads(method, declaration, isSubtype, javaClass, inheritedBy, declaration, declaredOnly));
+        if (inheritedBy !== null) {
+          hooks.push(...resolveOverloads(method, declaration, isSubtype, javaClass, inheritedBy, declaration, declaredOnly, baseClassName));
+        }
         continue;
       }
 
@@ -78,8 +81,11 @@ export function resolveMethodHooks(
       const before = hooks.length;
       for (const methodName of methodNames) {
         const method: Java.MethodDispatcher | undefined = javaClass[methodName];
-        if (method)
-          hooks.push(...resolveOverloads(method, { ...declaration, method: methodName }, true, javaClass, undefined, declaration, declaredOnly));
+        if (method) {
+          hooks.push(
+            ...resolveOverloads(method, { ...declaration, method: methodName }, true, javaClass, undefined, declaration, declaredOnly, baseClassName),
+          );
+        }
       }
       if (!isSubtype && !includeSubclasses && hooks.length === before) {
         warnNoOwnImplementation(className, declaration.method, isInterface(javaClass));
@@ -248,6 +254,18 @@ function resolveMethod(javaClass: Java.Wrapper, declaration: JavaHookDeclaration
   }
 }
 
+function declaringClassOf(
+  groupDeclaration: JavaHookDeclaration,
+  declaredOnlyClass: string | undefined,
+  fallback: Java.Wrapper,
+  baseClassName?: string,
+): string {
+  if (declaredOnlyClass && !groupDeclaration.javaClass.includes("*")) {
+    return baseClassName ?? groupDeclaration.javaClass;
+  }
+  return declaredOnlyClass ?? String(fallback.$className);
+}
+
 function resolveOverloads(
   method: Java.MethodDispatcher,
   declaration: JavaHookDeclaration,
@@ -256,6 +274,7 @@ function resolveOverloads(
   inheritedBy?: Java.Wrapper,
   groupDeclaration: JavaHookDeclaration = declaration,
   declaredOnlyClass?: string,
+  baseClassName?: string,
 ): JavaHook[] {
   if (declaration.params) {
     const hook = resolveDeclaredOverload(
@@ -267,6 +286,7 @@ function resolveOverloads(
       inheritedBy,
       groupDeclaration,
       declaredOnlyClass,
+      baseClassName,
     );
     return hook ? [hook] : [];
   }
@@ -283,7 +303,7 @@ function resolveOverloads(
   }
   const nonBridgeOverloads = concreteOverloads.filter((javaMethod) => !isBridgeMethod(javaMethod));
   const overloadsToHook = nonBridgeOverloads.length > 0 ? nonBridgeOverloads : concreteOverloads;
-  const hookedClass = declaredOnlyClass ?? String((inheritedBy ?? method.holder).$className);
+  const declaringClass = declaringClassOf(groupDeclaration, declaredOnlyClass, inheritedBy ?? method.holder, baseClassName);
   const result: JavaHook[] = [];
   for (const javaMethod of overloadsToHook) {
     const methodHolder = String(javaMethod.holder.$className);
@@ -293,7 +313,7 @@ function resolveOverloads(
       warnBlockedMethod(methodHolder, methodName, blocked, paramTypes);
       continue;
     }
-    const returns = buildRetType(javaMethod, declaration, hookedClass);
+    const returns = buildRetType(javaMethod, declaration, declaringClass);
     const methodType = methodTypeOf(javaMethod);
     result.push({
       methodName,
@@ -301,7 +321,7 @@ function resolveOverloads(
       method: javaMethod,
       inheritedBy: declaredOnlyClass ? undefined : inheritedBy,
       sameHookCalls: javaSameHookCalls(groupDeclaration, methodType, methodName),
-      params: buildParamsFromArgumentTypes(javaMethod.argumentTypes, declaration, hookedClass),
+      params: buildParamsFromArgumentTypes(javaMethod.argumentTypes, declaration, declaringClass),
       ...(returns && { returns }),
       hookSettings,
       decoderSettings,
@@ -326,6 +346,7 @@ function resolveDeclaredOverload(
   inheritedBy?: Java.Wrapper,
   groupDeclaration: JavaHookDeclaration = declaration,
   declaredOnlyClass?: string,
+  baseClassName?: string,
 ): JavaHook | undefined {
   // Keep the declared name (e.g. "$init"), since Frida names constructor Method objects after the class.
   const { method: methodName, hookSettings, decoderSettings, settingsByType } = declaration;
@@ -375,8 +396,13 @@ function resolveDeclaredOverload(
     }
     noteInherited(className, signature, overloadClass);
   }
-  const hookedClass = String((inherited ? (inheritedBy ?? javaClass) : overload.holder).$className);
-  const returns = buildRetType(overload, declaration, hookedClass);
+  const declaringClass = declaringClassOf(
+    groupDeclaration,
+    declaredOnlyClass,
+    inherited ? (inheritedBy ?? javaClass) : overload.holder,
+    baseClassName,
+  );
+  const returns = buildRetType(overload, declaration, declaringClass);
   const methodType = methodTypeOf(overload);
   return {
     methodName,
@@ -387,7 +413,7 @@ function resolveDeclaredOverload(
     params: declaredParams.map((param, i) => ({
       ...param,
       type: overloadTypes[i],
-      declaringClass: hookedClass,
+      declaringClass,
       ...(settingsByType && { settingsByType }),
     })),
     ...(returns && { returns }),

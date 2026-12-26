@@ -328,6 +328,7 @@ hookCollections:
           - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
 ```
 
+- **Inherited constants are included:** frooky reads the `static final` fields of the class, then those of its superclasses and interfaces. With [`includeSubclasses: true`](./java-hook-declaration.md#subclasses-abstract-classes-and-interfaces), lookup starts at the collection's `javaClass`, e.g. `PackageManager` rather than `ApplicationPackageManager`.
 - **Use `fields` if several constants have the same value.** `Cipher` also declares `PUBLIC_KEY`, which is `1` like `ENCRYPT_MODE`. Otherwise the first one of the class is shown.
 - **Only fields of the value's type are used**, e.g. `int` fields for an `int`. `String` constants are never matched.
 - **The class** is searched in the app's default class loader, then in the one of the hooked class. If it isn't found or has no matching field, frooky logs a warning and shows the number.

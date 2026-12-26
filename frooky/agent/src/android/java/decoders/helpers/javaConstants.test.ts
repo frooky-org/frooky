@@ -16,6 +16,26 @@ describe("classConstants()", () => {
     expect(classConstants("android.os.Build.VERSION_CODES", "N", "int")).toEqual({ N: 24 });
   });
 
+  it("includes constants inherited from superclasses and implemented interfaces", () => {
+    expect(classConstants("android.app.Activity", "MODE_PRIVATE", "int")).toEqual({ MODE_PRIVATE: 0 });
+    expect(classConstants("android.database.sqlite.SQLiteCursor", "FIELD_TYPE_*", "int")).toEqual({
+      FIELD_TYPE_NULL: 0,
+      FIELD_TYPE_INTEGER: 1,
+      FIELD_TYPE_FLOAT: 2,
+      FIELD_TYPE_STRING: 3,
+      FIELD_TYPE_BLOB: 4,
+    });
+  });
+
+  it("lets a constant on a subtype win over a same-named constant on its superclass or interface", () => {
+    // Serializable classes and interfaces each declare their own `static final long serialVersionUID`.
+    expect(classConstants("java.util.Vector", "serialVersionUID", "long")).toEqual({ serialVersionUID: "-2767605614048989439" });
+    expect(classConstants("java.util.Stack", "serialVersionUID", "long")).toEqual({ serialVersionUID: "1224463164541339165" });
+    expect(classConstants("java.security.Key", "serialVersionUID", "long")).toEqual({ serialVersionUID: "6603384152749567654" });
+    expect(classConstants("javax.crypto.SecretKey", "serialVersionUID", "long")).toEqual({ serialVersionUID: "-4795878709595146952" });
+    expect(classConstants("javax.crypto.spec.SecretKeySpec", "serialVersionUID", "long")).toEqual({ serialVersionUID: "6577238317307289933" });
+  });
+
   it("reads the fields of a class only once", () => {
     expect(classConstants("android.view.MotionEvent", "ACTION_*", "int")).toBe(classConstants("android.view.MotionEvent", "ACTION_*", "int"));
   });

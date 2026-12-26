@@ -354,7 +354,9 @@ describe("resolveMethodHooks()", () => {
         const compareHooks = resolveMethodHooks([Java.use("java.lang.Integer")], javaHook("compareTo", { javaClass: "java.lang.Integer" }))!;
 
         expect(warnSpy).not.toHaveBeenCalled();
-        expect(uriHooks.map((h) => [h.method.holder.$className, h.inheritedBy])).toEqual([["android.net.Uri$StringUri", undefined]]);
+        expect(uriHooks.map((h) => [h.method.holder.$className, h.inheritedBy, h.returns?.declaringClass])).toEqual([
+          ["android.net.Uri$StringUri", undefined, "android.net.Uri"],
+        ]);
         expect(compareHooks.map((h) => h.method.argumentTypes.map((t) => t.className))).toEqual([["java.lang.Integer"]]);
       } finally {
         warnSpy.mockRestore();
