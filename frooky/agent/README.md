@@ -68,7 +68,7 @@ script.exports_sync.load_frooky_configs([hook_config], ["hooks.yaml"])
 npm run build:watch:android hooks.yaml
 ```
 
-`build:watch:ios` does the same for iOS. For a single build without watching, run `node build.js android -t frida hooks.yaml`. The hook files are checked against the same JSON schema as in frooky (`frooky/frooky-config.schema.json`). An invalid hook file stops the build; while watching, the last agent stays until the file is valid again.
+`build:watch:ios` does the same for iOS. For a single build without watching, run `node scripts/build.js android -t frida hooks.yaml`. The hook files are checked against the same JSON schema as in frooky (`frooky/frooky-config.schema.json`). An invalid hook file stops the build; while watching, the last agent stays until the file is valid again.
 
 Then start Frida with the agent:
 
@@ -76,4 +76,4 @@ Then start Frida with the agent:
 frida -U -f org.owasp.mytargetapp -l dist/agent-android.js
 ```
 
-`node build.js --help` lists all build options.
+`node scripts/build.js --help` lists all build options.

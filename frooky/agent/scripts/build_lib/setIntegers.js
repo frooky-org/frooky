@@ -1,4 +1,5 @@
-// Keeps the large integers of `set` exact, as frooky/runner/set_values.py does on the host, which explains it.
+// Part of build.js, not of the agent: keeps the large integers of `set` exact, as frooky/runner/set_values.py does on the
+// host, which explains it.
 // tests/host/unit/runner/test_set_values.py compares the two.
 
 import { CORE_SCHEMA, intCoreTag, load } from "js-yaml";

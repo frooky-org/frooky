@@ -148,9 +148,9 @@ The probe finds out where a function's values really are, without frooky's rules
 
 It isn't needed to hook anything: frooky never reads its reports, and a function or type that isn't in them is hooked by the same rules. Neither is it a test: frooky's agent tests check its hooks (`swiftHookManager.test.ts`, `swiftDecodingRules.test.ts`), also on a device (`npm run test:ios -- -U`).
 
-It is a Frida script ([`swiftAbiProbe.ts`](../../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It has two parts.
+It is a Frida script ([`swiftAbiProbe.ts`](../../frooky/agent/scripts/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../../frooky/agent/scripts/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It has two parts.
 
-**The type catalog** ([`swiftAbiCatalog.ts`](../../frooky/agent/probes/ios/swiftAbiCatalog.ts)) has the kinds of values in the [table above](#measured-type-catalog), also in other orders and with more parameters than argument registers:
+**The type catalog** ([`swiftAbiCatalog.ts`](../../frooky/agent/scripts/probes/ios/swiftAbiCatalog.ts)) has the kinds of values in the [table above](#measured-type-catalog), also in other orders and with more parameters than argument registers:
 
 - Each entry is a function of the app's `MastgAbiCatalog` that returns what it gets. The app calls it with markers, values whose bits the probe looks for.
 - The probe looks for each part of each value, e.g. both words of a `String`: in the registers (x0 to x8, x20, x21, d0 to d7 and s0 to s7) and the stack words on entry, and in the registers on leave, directly or at an address one of them holds.

@@ -2,10 +2,10 @@
 // writes the report as JSON, see docs/swift-abi/README.md. A diagnostic, not a test: it exits with 1 only if it can't call an
 // app function or one returns another value.
 //
-//   tsx probes/ios/runSwiftAbiProbe.ts --simulator [-o <report>]            the app in the booted iOS Simulator, launched
-//   tsx probes/ios/runSwiftAbiProbe.ts -U [-o <report>]                     the app on the USB device, spawned
-//   tsx probes/ios/runSwiftAbiProbe.ts -D <id> [-o <report>]                the app on the device with this id, spawned
-//   tsx probes/ios/runSwiftAbiProbe.ts -H <host> -n <name> [-o <report>]    an already-running app (e.g. FridaGadget), attached
+//   tsx scripts/probes/ios/runSwiftAbiProbe.ts --simulator [-o <report>]            the app in the booted iOS Simulator, launched
+//   tsx scripts/probes/ios/runSwiftAbiProbe.ts -U [-o <report>]                     the app on the USB device, spawned
+//   tsx scripts/probes/ios/runSwiftAbiProbe.ts -D <id> [-o <report>]                the app on the device with this id, spawned
+//   tsx scripts/probes/ios/runSwiftAbiProbe.ts -H <host> -n <name> [-o <report>]    an already-running app (e.g. FridaGadget), attached
 //
 // -n <name> or -p <pid> attaches instead of spawning on -U, -D or -H. FRIDA_TEST_APP names another app to spawn than
 // the target app, DEVICE_UDID another simulator than the booted one.
@@ -18,8 +18,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import frida from "frida";
 
-const AGENT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const PROBE_SOURCE = path.join(AGENT_DIR, "probes", "ios", "swiftAbiProbe.ts");
+const AGENT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const PROBE_SOURCE = path.join(AGENT_DIR, "scripts", "probes", "ios", "swiftAbiProbe.ts");
 const PROBE_BUNDLE = path.join(AGENT_DIR, "dist", "probe-swift-abi-ios.js");
 const TARGET_APP = process.env.FRIDA_TEST_APP || "value_passing.frooky.target.app";
 // how long a spawned app may take to load its Swift types

@@ -72,7 +72,7 @@ class StartupProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int = 0
 }
 
-// The benchmarks (frooky/agent/benchmarks/) hook receive() with more and more features. cpp/benchmark.c has the same for
+// The benchmarks (frooky/agent/scripts/benchmarks/) hook receive() with more and more features. cpp/benchmark.c has the same for
 // native hooks. Nothing in the app uses this class.
 object Benchmark {
     init {

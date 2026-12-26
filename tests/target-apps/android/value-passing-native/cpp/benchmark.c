@@ -12,7 +12,7 @@ static int64_t now_ns(void)
     return now.tv_sec * 1000000000LL + now.tv_nsec;
 }
 
-// The benchmarks (frooky/agent/benchmarks/) hook this function with more and more features. It works for 1 us, so that the
+// The benchmarks (frooky/agent/scripts/benchmarks/) hook this function with more and more features. It works for 1 us, so that the
 // time of a hook can be compared with that of a function. The system wakes up a sleeping thread much later than that.
 NOINLINE EXPORT int receive_request(int number, const struct sockaddr *address, void *buffer)
 {

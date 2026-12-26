@@ -10,9 +10,9 @@ on:
       - "!frooky/agent/src/android/**"
       - "!frooky/agent/**/*.test.ts"
       # the device tests use none of these
-      - "!frooky/agent/benchmarks/**"
-      - "!frooky/agent/probes/**"
-      - "!frooky/agent/scripts/**"
+      - "!frooky/agent/scripts/benchmarks/**"
+      - "!frooky/agent/scripts/probes/**"
+      - "!frooky/agent/scripts/generateJsonSchema.ts"
       - tests/host/integration/*.py
       - tests/host/integration/ios/**
       - tests/conftest.py

@@ -1,11 +1,11 @@
 import type ObjC from "frida-objc-bridge";
-import { loadedClassesMatching } from "../src/ios/objc/hook/objcHookManager";
-import { loadedObjcClassNames } from "../src/ios/objc/objcBridgeWorkarounds";
-import { loadedSubclasses } from "../src/ios/objc/objcSubclasses";
-import { iosPlatform } from "../src/ios/platform";
-import { findTypeMethods } from "../src/ios/swift/swiftMethodSymbols";
-import { findSwiftTypes } from "../src/ios/swift/swiftRuntimeTypes";
-import { compileNamePattern } from "../src/shared/namePattern";
+import { loadedClassesMatching } from "../../src/ios/objc/hook/objcHookManager";
+import { loadedObjcClassNames } from "../../src/ios/objc/objcBridgeWorkarounds";
+import { loadedSubclasses } from "../../src/ios/objc/objcSubclasses";
+import { iosPlatform } from "../../src/ios/platform";
+import { findTypeMethods } from "../../src/ios/swift/swiftMethodSymbols";
+import { findSwiftTypes } from "../../src/ios/swift/swiftRuntimeTypes";
+import { compileNamePattern } from "../../src/shared/namePattern";
 import type { FindTypes, InstallCase } from "./installHarness";
 import { createInstallExports, functionCases } from "./installHarness";
 import { IOS_FUNCTIONS, OBJC_CLASSES, SWIFT_TYPES } from "./installTargets";

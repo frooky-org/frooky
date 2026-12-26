@@ -9,7 +9,7 @@ Read "The Rules" in `docs/swift-abi.md` and "The Swift ABI Probe" in `docs/swift
 
 frooky hooks Swift by rules: `frida-swift-bridge` lays out each type by its metadata at run time and lowers its registers by the calling convention (`Swift.Interceptor.attach` / `attachAsync`, wrapped by `attachSwiftHook()` in `hook/swiftHook.ts`).
 
-The Swift ABI probe (`frooky/agent/probes/ios/`) checks the rules without them: it calls functions of the target app with markers, values with bit patterns it can recognize, and searches the registers and the stack for them. frooky never reads its reports.
+The Swift ABI probe (`frooky/agent/scripts/probes/ios/`) checks the rules without them: it calls functions of the target app with markers, values with bit patterns it can recognize, and searches the registers and the stack for them. frooky never reads its reports.
 
 Three things the running app can't tell frooky or the bridge come from the iOS SDK instead, as generated tables:
 
@@ -20,7 +20,7 @@ Three things the running app can't tell frooky or the bridge come from the iOS S
 | `frooky/ios-enums.json`                                            | The names and values of the SDK's C enums and option sets, for `{ constant: { enum: LAPolicy } }`                                                                                    | The SDK's C headers               |
 
 - **Why `importedCTypes` is needed:** Swift keeps no metadata of these types in the framework that declares them, only in a binary that happens to need it.
-- **`ios-enums.json` isn't part of the agent:** the host (`frooky/runner/sdk_enums.py`) and the standalone build (`frooky/agent/sdkEnums.js`) replace an enum in a hook file by its constants. `scripts/sdk_tables_lib/_c_enums.py` finds the names in the headers and lets clang compute the values.
+- **`ios-enums.json` isn't part of the agent:** the host (`frooky/runner/sdk_enums.py`) and the standalone build (`frooky/agent/scripts/build_lib/sdkEnums.js`) replace an enum in a hook file by its constants. `scripts/sdk_tables_lib/_c_enums.py` finds the names in the headers and lets clang compute the values.
 - **The script also writes the tables of the known C functions, structs and system constants,** see `scripts/AGENTS.md#generated-sdk-tables`.
 
 All of this is the developer's job, on a Mac: no CI workflow generates the tables or runs the probe, so they stay as they are until someone runs this skill. Commit the tables and reports with the change that needs them.
@@ -111,7 +111,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
      3. Change the rule or workaround, not one type: frooky has no list of types besides the two tables of the SDK, and must keep none. If the old behavior still holds on older iOS versions, make the rule depend on what the metadata or the runtime says, not on the iOS version.
    - **An addition**, a new kind of value or function:
      1. In `MastgAbiCatalog` in `tests/target-apps/ios/value-passing/MastgTest.swift`, add a `pass...` function and a `call...` function that calls it with the markers, with a comment and a row in the app's README.
-     2. Add an entry to `CATALOG` in `frooky/agent/probes/ios/swiftAbiCatalog.ts` with the parts to look for (see the comments at its top).
+     2. Add an entry to `CATALOG` in `frooky/agent/scripts/probes/ios/swiftAbiCatalog.ts` with the parts to look for (see the comments at its top).
      3. Rebuild and reinstall the app, and measure on the simulator and a device.
      4. Read the rule from the measurement together with Swift's `docs/ABI/`, Clang's `SwiftCallingConv.cpp` and LLVM's AArch64 calling convention.
      5. Implement or wire it up where it belongs (above). If frooky can't support it yet, keep the method skipped with a warning that says why.

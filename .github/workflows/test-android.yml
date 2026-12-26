@@ -10,9 +10,9 @@ on:
       - "!frooky/agent/src/ios/**"
       - "!frooky/ios-enums.json"
       # the device tests use none of these
-      - "!frooky/agent/benchmarks/**"
-      - "!frooky/agent/probes/**"
-      - "!frooky/agent/scripts/**"
+      - "!frooky/agent/scripts/benchmarks/**"
+      - "!frooky/agent/scripts/probes/**"
+      - "!frooky/agent/scripts/generateJsonSchema.ts"
       - tests/host/integration/*.py
       - tests/host/integration/android/**
       - tests/conftest.py

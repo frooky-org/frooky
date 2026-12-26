@@ -9,9 +9,9 @@ on:
       - frooky/agent/**
       - "!frooky/agent/src/android/**"
       # the device tests use none of these
-      - "!frooky/agent/benchmarks/**"
-      - "!frooky/agent/probes/**"
-      - "!frooky/agent/scripts/**"
+      - "!frooky/agent/scripts/benchmarks/**"
+      - "!frooky/agent/scripts/probes/**"
+      - "!frooky/agent/scripts/generateJsonSchema.ts"
       - tests/target-apps/ios/**
       - .github/workflows/test-agent-ios.yml
       - .github/workflows/build-target-apps-ios.yml

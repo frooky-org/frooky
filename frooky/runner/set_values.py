@@ -1,6 +1,6 @@
 """Keeps the large integers of `set` exact on their way to the agent, whose JavaScript numbers round above 2^53.
 
-frooky/agent/setIntegers.js does the same for an agent that is built with its hook files.
+frooky/agent/scripts/build_lib/setIntegers.js does the same for an agent that is built with its hook files.
 """
 
 from __future__ import annotations

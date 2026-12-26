@@ -1,6 +1,6 @@
 """The names of Apple's enums, which a running app doesn't have: for the enums a hook file names, and for those only an event does.
 
-The agent only gets the constants of a hook file, so it needs no table. frooky/agent/sdkEnums.js does the same for an agent that is built
+The agent only gets the constants of a hook file, so it needs no table. frooky/agent/scripts/build_lib/sdkEnums.js does the same for an agent that is built
 with its hook files.
 """
 

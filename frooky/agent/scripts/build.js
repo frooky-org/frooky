@@ -6,8 +6,8 @@ import { createRequire } from "module";
 import path, { join } from "path";
 import { fileURLToPath } from "url";
 import { parseArgs } from "util";
-import { resolveEnums } from "./sdkEnums.js";
-import { loadYaml } from "./setIntegers.js";
+import { resolveEnums } from "./build_lib/sdkEnums.js";
+import { loadYaml } from "./build_lib/setIntegers.js";
 
 const VALID_PLATFORMS = ["android", "ios"];
 
@@ -32,12 +32,12 @@ function parseConfig(argv) {
       },
     });
   } catch (error) {
-    console.error(`${error.message}\nSee 'node build.js --help'.`);
+    console.error(`${error.message}\nSee 'node scripts/build.js --help'.`);
     process.exit(1);
   }
   const { values: args, positionals } = parsed;
 
-  const rootDir = path.dirname(fileURLToPath(import.meta.url));
+  const rootDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
   const platform = positionals[0];
   const target = args.target;
   const distDir = path.join(rootDir, "dist");
@@ -65,7 +65,7 @@ function parseConfig(argv) {
 
 function showHelp() {
   console.log(`
-    Usage: node build.js <platform> [hook-files...] [options]
+    Usage: node scripts/build.js <platform> [hook-files...] [options]
 
     Arguments:
     <platform>                Platform to target (android, ios)

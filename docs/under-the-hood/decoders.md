@@ -145,4 +145,4 @@ For example, the agent gets `[LAPolicy, policy]` with all constants of `LAPolicy
 **Sources:**
 
 - [`sdk_enums.py`](../../frooky/runner/sdk_enums.py) (`resolve_enums()`, `name_enums_in_events()`), [`ios-enums.json`](../../frooky/ios-enums.json)
-- [`sdkEnums.js`](../../frooky/agent/sdkEnums.js) (agents built with their hook files)
+- [`sdkEnums.js`](../../frooky/agent/scripts/build_lib/sdkEnums.js) (agents built with their hook files)

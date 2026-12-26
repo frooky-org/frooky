@@ -43,7 +43,7 @@ def test_the_build_of_a_standalone_agent_reads_them_like_the_host(tmp_path: Path
     path = tmp_path / "hooks.yaml"
     path.write_text(text)
     script = f"""
-        import {{ loadYaml }} from {json.dumps((REPOSITORY / "frooky" / "agent" / "setIntegers.js").as_uri())};
+        import {{ loadYaml }} from {json.dumps((REPOSITORY / "frooky" / "agent" / "scripts" / "build_lib" / "setIntegers.js").as_uri())};
         let input = "";
         for await (const chunk of process.stdin) input += chunk;
         console.log(JSON.stringify(loadYaml(input)));

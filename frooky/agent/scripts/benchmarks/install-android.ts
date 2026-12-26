@@ -1,8 +1,8 @@
 import Java from "frida-java-bridge";
-import { JavaClassResolver } from "../src/android/java/hook/javaClassResolver";
-import { enumerateLoadedClassNames } from "../src/android/java/javaBridgeWorkarounds";
-import { androidPlatform } from "../src/android/platform";
-import { compileClassPattern } from "../src/shared/namePattern";
+import { JavaClassResolver } from "../../src/android/java/hook/javaClassResolver";
+import { enumerateLoadedClassNames } from "../../src/android/java/javaBridgeWorkarounds";
+import { androidPlatform } from "../../src/android/platform";
+import { compileClassPattern } from "../../src/shared/namePattern";
 import type { FindTypes, InstallCase } from "./installHarness";
 import { createInstallExports, functionCases } from "./installHarness";
 import { ANDROID_FUNCTIONS, JAVA_CLASSES } from "./installTargets";

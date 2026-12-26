@@ -1,11 +1,11 @@
-import { FrookyAgent } from "../src/FrookyAgent";
-import type { BaseEvent } from "../src/shared/event/baseEvent";
-import { serializeEvents } from "../src/shared/event/eventSender";
-import type { PlatformSpec } from "../src/shared/entryPoint";
-import type { InputFrookyConfig } from "../src/shared/input/frookyConfig";
-import { HookManager } from "../src/shared/hook/hookManager";
-import type { InputSettings } from "../src/shared/input/inputSettings";
-import { sleepMilliseconds } from "../src/shared/utils";
+import { FrookyAgent } from "../../src/FrookyAgent";
+import type { BaseEvent } from "../../src/shared/event/baseEvent";
+import { serializeEvents } from "../../src/shared/event/eventSender";
+import type { PlatformSpec } from "../../src/shared/entryPoint";
+import type { InputFrookyConfig } from "../../src/shared/input/frookyConfig";
+import { HookManager } from "../../src/shared/hook/hookManager";
+import type { InputSettings } from "../../src/shared/input/inputSettings";
+import { sleepMilliseconds } from "../../src/shared/utils";
 import { CLOCK_MONOTONIC, clockReader } from "./clock";
 
 export type Calls = "recorded" | "dropped" | "notHooked";

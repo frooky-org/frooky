@@ -190,7 +190,7 @@ def test_the_build_of_a_standalone_agent_replaces_enums_like_the_host() -> None:
     spelled = {"types": {"LAPolicy": {"decoder": "hex"}, "NSURLRequestCachePolicy": {"decoder": "hex"}, "java.lang.Integer": {"decoder": "constant"}}}
     configs = [NATIVE, {**NATIVE, **own}, {**SWIFT, **spelled}, {**JAVA, **spelled}, STRUCTS, OBJC, {**OBJC, **own}, SWIFT, {**SWIFT, **own}, JAVA, *(parse_hook_config(path) for path in IOS_EXAMPLES)]
     script = f"""
-        import {{ resolveEnums }} from {json.dumps((REPOSITORY / "frooky" / "agent" / "sdkEnums.js").as_uri())};
+        import {{ resolveEnums }} from {json.dumps((REPOSITORY / "frooky" / "agent" / "scripts" / "build_lib" / "sdkEnums.js").as_uri())};
         let input = "";
         for await (const chunk of process.stdin) input += chunk;
         console.log(JSON.stringify(JSON.parse(input).map(resolveEnums)));

@@ -12,15 +12,15 @@ import {
   ValueInstance,
   readValue,
 } from "frida-swift-bridge/abi";
-import { iosPlatform } from "../src/ios/platform";
-import { instanceFromJSNoJit } from "../src/ios/swift/swiftBridgeWorkarounds";
-import type { InputSettings } from "../src/shared/input/inputSettings";
+import { iosPlatform } from "../../src/ios/platform";
+import { instanceFromJSNoJit } from "../../src/ios/swift/swiftBridgeWorkarounds";
+import type { InputSettings } from "../../src/shared/input/inputSettings";
 import type { BenchmarkCase, PrepareCalls, StressCase } from "./harness";
 import { callFromDeepStack, createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";
 import { callThroughLfind, MANY_MODULES, MATCHING, NEGATED, nativeCases, nativeRequestCases, NOT_MATCHING } from "./nativeCases";
-import type { DecoderSettings } from "../src/shared/frookySettings";
-import { SwiftDecoderResolver } from "../src/ios/swift/decoders/swiftDecoderResolver";
-import { DEFAULT_DECODER_SETTINGS } from "../src/shared/defaultValues";
+import type { DecoderSettings } from "../../src/shared/frookySettings";
+import { SwiftDecoderResolver } from "../../src/ios/swift/decoders/swiftDecoderResolver";
+import { DEFAULT_DECODER_SETTINGS } from "../../src/shared/defaultValues";
 
 const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
   new SwiftDecoderResolver({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } }).resolveDecoder();

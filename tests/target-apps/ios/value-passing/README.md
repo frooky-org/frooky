@@ -160,7 +160,7 @@ These functions are for frooky's Swift agent tests and the type catalog of the S
 
 ## Functions for the benchmarks (`MastgBenchmark`)
 
-For the benchmarks in `frooky/agent/benchmarks/`, the C function `receive_request` takes a number, an address and a buffer, and `MastgBenchmark.receive` a `Bool`, a `String` and a `Double`. Both work for 1 µs. `MastgBenchmark.callReceive` calls the second one. `mastgTest` doesn't call them.
+For the benchmarks in `frooky/agent/scripts/benchmarks/`, the C function `receive_request` takes a number, an address and a buffer, and `MastgBenchmark.receive` a `Bool`, a `String` and a `Double`. Both work for 1 µs. `MastgBenchmark.callReceive` calls the second one. `mastgTest` doesn't call them.
 
 ## `MastgObjcTest` and `MastgObjcChild` (Objective-C classes)
 

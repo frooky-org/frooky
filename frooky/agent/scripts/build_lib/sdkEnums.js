@@ -1,5 +1,5 @@
-// Replaces Apple's enums in a hook file by their names and values, as frooky/runner/sdk_enums.py does on the host, which
-// explains it. tests/host/unit/runner/test_sdk_enums.py compares the two.
+// Part of build.js, not of the agent: replaces Apple's enums in a hook file by their names and values, as
+// frooky/runner/sdk_enums.py does on the host, which explains it. tests/host/unit/runner/test_sdk_enums.py compares the two.
 
 import fs from "fs";
 
@@ -8,7 +8,7 @@ const DECODERS = ["constant", "bitmask"];
 let table;
 
 function findEnum(name, onlyApples = false) {
-  table ??= JSON.parse(fs.readFileSync(new URL("../ios-enums.json", import.meta.url), "utf8"));
+  table ??= JSON.parse(fs.readFileSync(new URL("../../../ios-enums.json", import.meta.url), "utf8"));
   const parts = name.replace(/\?+$/, "").split(".");
   for (let start = 0; start < Math.min(2, parts.length); start++) {
     const cName = parts.slice(start).join("");

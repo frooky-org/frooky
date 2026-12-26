@@ -1,6 +1,6 @@
 ---
 name: benchmarks
-description: Use when running a frooky benchmark or stress run (scripts/benchmark.py), when changing these scripts or their cases in frooky/agent/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md and docs/under-the-hood/performance.md.
+description: Use when running a frooky benchmark or stress run (scripts/benchmark.py), when changing these scripts or their cases in frooky/agent/scripts/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md and docs/under-the-hood/performance.md.
 ---
 
 # Benchmarks and the performance pages
@@ -29,7 +29,7 @@ uv run scripts/benchmark.py tables results/*.json      # only write the numbers 
 
 ## Where the code is
 
-1. `frooky/agent/benchmarks/*.ts`: the cases, which run inside the target app.
+1. `frooky/agent/scripts/benchmarks/*.ts`: the cases, which run inside the target app.
 2. `scripts/benchmark.py` with `scripts/benchmark_lib/_benchmark.py`: one worker per device, print Markdown tables, `-o <file>` writes JSON.
 3. `scripts/benchmark.py tables`: writes the numbers into the pages, from `_performance_rows.py` (rows of the tables and charts, and their cases), `_performance_sentences.py` (numbers in the text) and `_performance_charts.py` (charts).
 

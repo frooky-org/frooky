@@ -34,7 +34,7 @@ class AppHangs(Exception):
 def compile_benchmark(platform: str) -> Path:
     bundle = AGENT_DIR / "dist" / f"benchmark-{platform}.js"
     cli = AGENT_DIR / "node_modules" / "frida-compile" / "dist" / "cli.js"
-    subprocess.run(["node", str(cli), f"benchmarks/{platform}.ts", "-o", str(bundle), "-c", "-S"], cwd=AGENT_DIR, check=True)
+    subprocess.run(["node", str(cli), f"scripts/benchmarks/{platform}.ts", "-o", str(bundle), "-c", "-S"], cwd=AGENT_DIR, check=True)
     return bundle
 
 

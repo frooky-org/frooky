@@ -1,6 +1,6 @@
 # Agent (TypeScript) notes
 
-This is the Frida agent that runs inside the target process. It is compiled with `frida-compile` through `build.js` (`node build.js <android|ios>`), once per platform into `dist/agent-<platform>.js`. It copies `src/<platform>` into `src/build-<platform>/`, which imports `src/shared` and `src/FrookyAgent.ts` through `../`. The Android build never includes `src/ios` and the iOS build never includes `src/android`.
+This is the Frida agent that runs inside the target process. It is compiled with `frida-compile` through `scripts/build.js` (`node scripts/build.js <android|ios>`), once per platform into `dist/agent-<platform>.js`. It copies `src/<platform>` into `src/build-<platform>/`, which imports `src/shared` and `src/FrookyAgent.ts` through `../`. The Android build never includes `src/ios` and the iOS build never includes `src/android`.
 
 ## Layout
 
@@ -10,6 +10,7 @@ Where each part of a hook kind is, and what the folders hold, is in [Source Layo
 - **What frooky knows about the C types and functions of a platform** is in the folder of this platform (`android/native/decoders/`, `ios/native/decoders/`), not in `src/shared/native/`.
 - **`platform.ts`** in `src/android/` and `src/ios/` wires the `PlatformSpec`: readiness, stack trace and hook kinds. iOS has no `targetReady`, so `typeLookup.ts` looks classes and types up again when `ModuleRegistry` settles after a module load.
 - **`src/FrookyAgent.ts`** wires normalization, managers and the event sender together from the platform's `HookKindDefinition[]` (`src/shared/hook/hookKind.ts`). Fingerprints and `ConfigDiff.toResolve` are keyed by `HookKind`.
+- **`src/` is the agent, `scripts/` is everything else:** `build.js` with its helpers in `build_lib/`, `generateJsonSchema.ts`, the benchmarks and the [probes](scripts/probes/README.md), diagnostic tools that a developer runs by hand.
 - **Swift code may import from `ios/objc/`,** as Swift values bridge to Objective-C objects, but not the other way around, except `objcDecoderResolver.ts` for the Swift fields of an object. Swift hooks need `frida-swift-bridge` (`4.0.0-preview.1`), arm64 only.
 
 ## Decisions

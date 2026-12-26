@@ -68,7 +68,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: frooky/agent
         run: |
-          build() { find "../../docs/examples/$1" -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js "$1" -t frida; }
+          build() { find "../../docs/examples/$1" -name '*.y*ml' -print0 | sort -z | xargs -0 node scripts/build.js "$1" -t frida; }
           build android & android=$!
           build ios & ios=$!
           wait "$android" && wait "$ios"
