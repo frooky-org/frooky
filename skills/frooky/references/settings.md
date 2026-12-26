@@ -150,14 +150,15 @@ A field or a method can have settings of its own, like a parameter: `{ fields: [
 
 With several filters, a call is only recorded if all of them match. A dropped call still runs in the app, but has no event. Each filter takes one condition, and a `returnFilter` the same ones as an `argFilter`:
 
-| Condition                  | Matches                                                                                   | `argFilter`, `returnFilter` | `callerFilter` |
-| -------------------------- | ----------------------------------------------------------------------------------------- | :-------------------------: | :------------: |
-| `{ equals: 7 }`            | The whole value or name. In an `argFilter` or a `returnFilter` also a number or a boolean |             ✅              |       ✅       |
-| `{ startsWith: com.app. }` | Text that starts with this                                                                |             ✅              |       ✅       |
-| `{ contains: "token=" }`   | Text that contains this                                                                   |             ✅              |       ✅       |
-| `{ matches: "^(3\|5)$" }`  | A JavaScript regular expression, anywhere in the text unless it uses `^` and `$`          |             ✅              |       ✅       |
-| `{ min: 10, max: 34 }`     | A number in this range, both included. Either can be left out                             |             ✅              |       ❌       |
-| `{ not: <condition> }`     | Everything that the condition doesn't match                                               |             ✅              |       ✅       |
+| Condition                             | Matches                                                                                   | `argFilter`, `returnFilter` | `callerFilter` |
+| ------------------------------------- | ----------------------------------------------------------------------------------------- | :-------------------------: | :------------: |
+| `{ equals: 7 }`                       | The whole value or name. In an `argFilter` or a `returnFilter` also a number or a boolean |             ✅              |       ✅       |
+| `{ startsWith: com.app. }`            | Text that starts with this                                                                |             ✅              |       ✅       |
+| `{ contains: "token=" }`              | Text that contains this                                                                   |             ✅              |       ✅       |
+| `{ matches: "^(3\|5)$" }`             | A JavaScript regular expression, anywhere in the text unless it uses `^` and `$`          |             ✅              |       ✅       |
+| `{ min: 10, max: 34 }`                | A number in this range, both included. Either can be left out                             |             ✅              |       ❌       |
+| `{ fields: { <name>: <condition> } }` | An object, map or struct whose named fields all match their conditions                    |             ✅              |       ❌       |
+| `{ not: <condition> }`                | Everything that the condition doesn't match                                               |             ✅              |       ✅       |
 
 Text is compared case-sensitively. For several names, use `matches`. Inline flags such as `(?i)` are invalid.
 
@@ -171,6 +172,8 @@ Text is compared case-sensitively. For several names, use `matches`. Inline flag
         - [java.lang.String, spec, { argFilter: { not: { startsWith: "https://" } } }]
 ```
 
+- **Specific fields of an object, map or struct:** `{ argFilter: { fields: { isForMainFrame: { equals: true } } } }` checks only the named fields (also nested); missing fields never match, even with `not`.
+- **Internal overload or `super` delegation:** when a hooked method delegates to another overload of itself or `super` on the same object, frooky records only the outer call.
 - A list matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: { bitmask: openFlags }`.
 - `null` matches no condition, so it is only recorded with `not`.
 - Write a whole number beyond 2^53 in quotes.

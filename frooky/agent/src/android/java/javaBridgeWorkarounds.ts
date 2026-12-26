@@ -251,6 +251,18 @@ function setMethodImplementation(method: Java.Method, implementation: Java.Metho
 //     `originalFlags & kAccIntrinsic` (else clear `kAccPreCompiled`) before adding `kAccNative | kAccCompileDontBother`,
 //     and on `hookedMethodId` replace `kAccIntrinsic` + ordinal bits with `kAccPublicApi | kAccCompileDontBother`
 //     (except signature-polymorphic native methods on `MethodHandle`/`VarHandle`); `revert()` already restores `originalMethod`.
+export function methodAccessFlags(method: Java.Method): number {
+  const api = getApi() as ArtHookApi | null;
+  if (api?.flavor === "art") {
+    const spec = getArtMethodSpec(Java.vm);
+    const artMethod = resolveArtMethod(method);
+    if (artMethod) {
+      return withFaultedInMethod(method, spec.size, () => artMethod.add(spec.offset.accessFlags).readU32() & ACCESS_FLAGS_MASK);
+    }
+  }
+  return 0;
+}
+
 export function repairAccessFlags(method: Java.Method, target: string): void {
   const mangler = manglerOf(method);
   const { hookedMethodId, replacementMethodId, originalMethod } = mangler ?? {};
@@ -492,6 +504,31 @@ type ArtClassEnumApi = {
   $delete?: (ptr: NativePointer) => void;
 };
 
+export function withClassDescriptorReader<T>(
+  api: Pick<ArtClassEnumApi, "art::mirror::Class::GetDescriptor" | "$delete">,
+  fn: (readDescriptor: (klass: NativePointer) => string | null) => T,
+): T | undefined {
+  const getDescriptorAddr = api["art::mirror::Class::GetDescriptor"];
+  if (!getDescriptorAddr) return undefined;
+  cachedGetDescriptor ??= new NativeFunction(getDescriptorAddr, "pointer", ["pointer", "pointer"]);
+  const getDescriptor = cachedGetDescriptor;
+  // Zero-initialized 3-pointer buffer is a valid empty libc++ std::string, reused across visits.
+  const storage = Memory.alloc(STD_STRING_SIZE);
+  try {
+    return fn((klass) => {
+      const descPtr = getDescriptor(klass, storage);
+      return descPtr.isNull() ? null : descPtr.readUtf8String();
+    });
+  } finally {
+    const destructor = getStdStringDestructor();
+    if (destructor) {
+      destructor(storage);
+    } else if ((storage.readU8() & 1) !== 0 && api.$delete) {
+      api.$delete(storage.add(2 * Process.pointerSize).readPointer());
+    }
+  }
+}
+
 // Issue 7 (frida-java-bridge `index.js`: `_enumerateLoadedClasses()`):
 //   Symptom: `Java.enumerateLoadedClassesSync()` deadlocks on Android 15 when another thread runs `DefineClass()` or
 //     `MarkCompact` GC requests `SuspendAll`.
@@ -505,40 +542,26 @@ export function enumerateLoadedClassNames(): string[] {
   const api = getApi() as ArtClassEnumApi | null;
   const visitClasses = api?.["art::ClassLinker::VisitClasses"];
   const classLinker = api?.artClassLinker?.address;
-  const getDescriptorAddr = api?.["art::mirror::Class::GetDescriptor"];
-  if (!api || api.flavor !== "art" || !visitClasses || !classLinker || !getDescriptorAddr) {
+  if (!api || api.flavor !== "art" || !visitClasses || !classLinker) {
     return Java.enumerateLoadedClassesSync();
   }
-
-  cachedGetDescriptor ??= new NativeFunction(getDescriptorAddr, "pointer", ["pointer", "pointer"]);
-  const getDescriptor = cachedGetDescriptor;
-  const names: string[] = [];
-  // Zero-initialized 3-pointer buffer is a valid empty libc++ std::string, reused across visits.
-  const storage = Memory.alloc(STD_STRING_SIZE);
-  try {
+  const names = withClassDescriptorReader(api, (readDescriptor) => {
+    const collected: string[] = [];
     Java.vm.perform(() => {
-      const env = Java.vm.getEnv();
-      withRunnableArtThread(Java.vm, env, () => {
-        const visitor = makeArtClassVisitor((klass) => {
-          const descPtr = getDescriptor(klass, storage);
-          if (!descPtr.isNull()) {
-            const desc = descPtr.readUtf8String();
-            if (desc) names.push(descriptorToClassName(desc));
-          }
-          return true;
-        });
-        visitClasses(classLinker, visitor);
+      withRunnableArtThread(Java.vm, Java.vm.getEnv(), () => {
+        visitClasses(
+          classLinker,
+          makeArtClassVisitor((klass) => {
+            const desc = readDescriptor(klass);
+            if (desc) collected.push(descriptorToClassName(desc));
+            return true;
+          }),
+        );
       });
     });
-  } finally {
-    const destructor = getStdStringDestructor();
-    if (destructor) {
-      destructor(storage);
-    } else if ((storage.readU8() & 1) !== 0 && api.$delete) {
-      api.$delete(storage.add(2 * Process.pointerSize).readPointer());
-    }
-  }
-  return names;
+    return collected;
+  });
+  return names ?? Java.enumerateLoadedClassesSync();
 }
 
 // Issue 8 (frida-java-bridge `lib/env.js`: `Env.prototype.getArrayTypeName()`):
@@ -687,13 +710,27 @@ export function* dispatchersOfSuperclasses(javaClass: Java.Wrapper, methodName: 
 }
 
 // Issue 14 (frida-java-bridge `lib/class-factory.js`: `Symbol.for('class')` of `Wrapper`):
-//   Symptom: `.class.getInterfaces()`, `getDeclaredMethods()` and `getDeclaredFields()` throw `ClassNotFoundException: Didn't
+//   Symptom: `.class` throws `ClassNotFoundException: java.lang.Class` when a custom class loader does not load boot classes,
+//     and `.class.getInterfaces()`, `getDeclaredMethods()` and `getDeclaredFields()` throw `ClassNotFoundException: Didn't
 //     find class "[Ljava/lang/Class;"` for a class of some class loaders, e.g. of a `PathClassLoader` without a parent.
-//   Root cause: `.class` is a wrapper of `java.lang.Class` from the class factory of the class, so the bridge looks for the types
-//     of its methods in the class loader of that class.
-//   Workaround: `classObjectOf()` casts it to the `java.lang.Class` of the default class factory.
+//   Root cause: `.class` looks up `java.lang.Class` in the class factory of the class itself instead of the default class factory.
+//   Workaround: `withClassHandle()` borrows the raw `jclass` handle directly, and `classObjectOf()` casts it to the
+//     `java.lang.Class` of the default class factory.
 //   Upstream PR: Always use the `java.lang.Class` of the default class factory.
-export const classObjectOf = (javaClass: Java.Wrapper): Java.Wrapper => Java.cast(javaClass.class, Java.use("java.lang.Class"));
+type ClassHandleBorrower = { $borrowClassHandle(env: Java.Env): { value: NativePointer; unref(env: Java.Env): void } };
+
+export function withClassHandle<T>(javaClass: Java.Wrapper, fn: (classHandle: NativePointer) => T): T {
+  const env = Java.vm.getEnv();
+  const borrowed = (javaClass as unknown as ClassHandleBorrower).$borrowClassHandle(env);
+  try {
+    return fn(borrowed.value);
+  } finally {
+    borrowed.unref(env);
+  }
+}
+
+export const classObjectOf = (javaClass: Java.Wrapper): Java.Wrapper =>
+  withClassHandle(javaClass, (handle) => Java.cast(handle, Java.use("java.lang.Class")));
 
 // Issue 15, no bug (frida-java-bridge `lib/class-model.js`: `Model`; `lib/class-factory.js`: `$l` of `Wrapper`, `_p` of `Field`):
 //   Need: the names and JNI ids of the fields and methods that a class declares, to read them with one JNI call each. Android

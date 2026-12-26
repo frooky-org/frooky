@@ -14,6 +14,8 @@ import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { SwiftHookDeclaration, SwiftParamDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
+import { SameHookCalls, sameHookCallsOf } from "../../../shared/hook/sameHookCalls";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { HookManager } from "../../../shared/hook/hookManager";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
@@ -168,6 +170,7 @@ type SwiftHookCall = {
   retTypeDecoder?: Decoder<SwiftHookValue>;
   stackTrace: HookStackTrace;
   decodeMs: number;
+  activeSameHook?: ActiveSameHookCall<SwiftHook, NativePointer>;
 };
 
 function createGenericSpecializer(
@@ -223,6 +226,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
   private readonly failedHooks = new WeakSet<SwiftHook>();
   private readonly hookIndex = new HookedCodeIndex<SwiftHook>("swift");
+  private readonly sameHookGroups = new WeakMap<SwiftHookDeclaration, Map<string, SameHookCalls<SwiftHook, NativePointer>>>();
   private readonly listeners = new FunctionListeners<unknown[], SwiftLeaveResult, InstalledSwiftHook>((address, callbacks, installedHook, hooks) =>
     attachSwiftHook(
       address,
@@ -399,11 +403,18 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         settings: declared?.settings ?? decoderSettings,
       };
     });
+    const methodType = method.isStatic ? "static" : "instance";
+    const hasInstanceSelf =
+      entry.kind === "class" && methodType === "instance" && signature.methodName !== "init" && signature.methodName !== "__allocating_init";
+    const sameHookCalls = sameHookCallsOf(this.sameHookGroups, declaration, `${methodType}:${signature.methodName}`, () =>
+      hasInstanceSelf ? new SameHookCalls((a, b) => a.equals(b)) : new SameHookCalls(),
+    );
     return {
       swiftType: typeName,
       swiftKind: entry.kind,
       methodName: signature.methodName,
-      methodType: method.isStatic ? "static" : "instance",
+      methodType,
+      sameHookCalls,
       methodSymbol: method.name,
       mangledSymbol: method.mangledName ?? mangledNameAt(method.address),
       address: method.address,
@@ -459,6 +470,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         this.listeners.remove(hook.allocatingAddress, installedHook.allocatingHook);
       }
       installedHook.callerFilter?.dispose();
+      hook.sameHookCalls?.removeHook();
       this.installedHooks.delete(hook);
       this.hookIndex.delete(hook);
     }
@@ -534,6 +546,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       ...(installedHook.attachedAllocating && hook.allocatingAddress ? [hook.allocatingAddress] : []),
     ];
     this.installedHooks.set(hook, installedHook);
+    hook.sameHookCalls?.addHook();
     this.hookIndex.add(hook, {
       description: target,
       address: attachedAddresses[0] ?? hook.address,
@@ -553,6 +566,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     let warnedAboutResult = false;
     const recordsOnLeave =
       hook.isAsync === true || hook.returns !== undefined || hook.throws === true || installedHook.outArgDecoders.length > 0 || classInit;
+    const needsLeave = recordsOnLeave || hook.sameHookCalls !== undefined;
     // Release callers invoke `init` directly while unoptimized/vtable callers invoke `__allocating_init`, which may
     // either inline `init` or delegate to it; suppress the delegated `init` entry on the same thread.
     const pendingInnerInit = hook.allocatingAddress ? new Set<number>() : undefined;
@@ -570,11 +584,15 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           countFilteredCall(hook);
           return undefined;
         }
+        // Class instance methods pass the instance reference in x20 on arm64; class initializers derive hashCode from the returned instance.
+        const self = hook.swiftKind === "class" && hook.methodType === "instance" && !classInit ? selfOf(context.context) : undefined;
+        if (hook.sameHookCalls?.isSuppressed(context.threadId, hook, self, context.context.sp)) {
+          countFilteredCall(hook);
+          return undefined;
+        }
         const tid = enterHookCode();
         if (tid === undefined) return undefined;
         try {
-          // Class instance methods pass the instance reference in x20 on arm64; class initializers derive hashCode from the returned instance.
-          const self = hook.swiftKind === "class" && hook.methodType === "instance" && !classInit ? selfOf(context.context) : undefined;
           const logTarget = hookManager.callLogTarget(target);
           const decodeStart = Date.now();
           const specialized = installedHook.specialize?.(context);
@@ -588,6 +606,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
                 isJavaHook: false,
               })
             : EMPTY_STACK_TRACE;
+          const activeSameHook = hook.sameHookCalls?.enter(context.threadId, hook, self, context.context.sp);
           const call: SwiftHookCall = {
             logTarget,
             swiftType: specialized?.swiftType ?? hook.swiftType,
@@ -598,12 +617,14 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             retTypeDecoder: specialized ? specialized.retTypeDecoder : installedHook.retTypeDecoder,
             stackTrace,
             decodeMs,
+            activeSameHook,
           };
           if (recordsOnLeave) {
             if (isAllocatingEntry) pendingInnerInit!.add(context.threadId);
             return call;
           }
           hookManager.leave(installedHook, call, undefined, false);
+          return activeSameHook ? call : undefined;
         } catch (e) {
           hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
         } finally {
@@ -613,7 +634,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       };
 
       const leave = (context: InvocationContext, { retval, error }: SwiftLeaveResult, call: SwiftHookCall) => {
+        if (call.activeSameHook) hook.sameHookCalls?.leave(call.activeSameHook);
         if (isAllocatingEntry) pendingInnerInit!.delete(context.threadId);
+        if (!recordsOnLeave) return;
         const tid = enterHookCode();
         if (tid === undefined) return;
         try {
@@ -637,7 +660,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         }
       };
 
-      return { dropsCall, enter, ...(recordsOnLeave && { leave }) };
+      return { dropsCall, enter, ...(needsLeave && { leave }) };
     };
 
     const primary = buildHooks(false);

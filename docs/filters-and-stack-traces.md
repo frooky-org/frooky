@@ -8,6 +8,7 @@ Filters decide which calls frooky records, and stack traces show where a call co
 - [Conditions](#conditions)
 - [Argument Filters](#argument-filters)
 - [Return Filters](#return-filters)
+- [Overloads and Super Calls](#overloads-and-super-calls)
 - [Caller Filters](#caller-filters)
   - [Java Hooks](#java-hooks)
   - [Native, Objective-C and Swift Hooks](#native-objective-c-and-swift-hooks)
@@ -34,14 +35,15 @@ On Java hooks, prefer an `argFilter`: a `callerFilter` reads the Java stack in e
 
 Each filter has one condition. A `returnFilter` takes the same ones as an `argFilter`:
 
-| Condition                  | Matches                                                                                                | `argFilter`, `returnFilter` | `callerFilter` |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ | :-------------------------: | :------------: |
-| `{ equals: 7 }`            | The whole value or name. In an `argFilter` or a `returnFilter` also a number or a boolean              |             ✅              |       ✅       |
-| `{ startsWith: com.app. }` | Text that starts with this                                                                             |             ✅              |       ✅       |
-| `{ contains: "token=" }`   | Text that contains this                                                                                |             ✅              |       ✅       |
-| `{ matches: "^(3\|5)$" }`  | A JavaScript regular expression, anywhere in the text unless it uses `^` and `$`                       |             ✅              |       ✅       |
-| `{ min: 10, max: 34 }`     | A number in this range, both included. Either can be left out                                          |             ✅              |       ❌       |
-| `{ not: <condition> }`     | Everything that the condition doesn't match, e.g. `{ not: { min: 10, max: 34 } }` below 10 or above 34 |             ✅              |       ✅       |
+| Condition                             | Matches                                                                                                | `argFilter`, `returnFilter` | `callerFilter` |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------ | :-------------------------: | :------------: |
+| `{ equals: 7 }`                       | The whole value or name. In an `argFilter` or a `returnFilter` also a number or a boolean              |             ✅              |       ✅       |
+| `{ startsWith: com.app. }`            | Text that starts with this                                                                             |             ✅              |       ✅       |
+| `{ contains: "token=" }`              | Text that contains this                                                                                |             ✅              |       ✅       |
+| `{ matches: "^(3\|5)$" }`             | A JavaScript regular expression, anywhere in the text unless it uses `^` and `$`                       |             ✅              |       ✅       |
+| `{ min: 10, max: 34 }`                | A number in this range, both included. Either can be left out                                          |             ✅              |       ❌       |
+| `{ fields: { <name>: <condition> } }` | An object, map or struct whose named fields all match their conditions                                 |             ✅              |       ❌       |
+| `{ not: <condition> }`                | Everything that the condition doesn't match, e.g. `{ not: { min: 10, max: 34 } }` below 10 or above 34 |             ✅              |       ✅       |
 
 Text is compared case-sensitively. For several names, use `matches`. frooky skips a hook with an invalid regular expression, e.g. `(?i)text`, as JavaScript has no inline flags, or with a `min` greater than `max`, and logs a warning.
 
@@ -57,10 +59,28 @@ params:
   - [java.lang.String, method, { argFilter: { matches: "^(GET|POST)$" } }]
 ```
 
+To check specific fields of a decoded object, map or struct, use `fields`:
+
+```yaml
+javaClass: android.webkit.WebViewClient
+includeSubclasses: true
+hooks:
+  - method: shouldInterceptRequest
+    params:
+      - [android.webkit.WebView, view]
+      - [android.webkit.WebResourceRequest, request, { argFilter: { fields: { isForMainFrame: { equals: true } } } }]
+```
+
+```json
+{ "type": "android.webkit.WebResourceRequest", "name": "request", "value": { "url": "https://example.com/", "isForMainFrame": true, "isRedirect": false, "method": "GET" } }
+```
+
+Only `isForMainFrame` is checked, so other boolean fields such as `isRedirect` cannot match by accident. If `fields` lists several entries, all of them must match. A missing field never matches, even with `not`. `fields` can be nested for inner objects and maps.
+
 | Value                       | How it is compared                                                                                                                                                                                                         |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A list                      | Matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: { bitmask: openFlags }`. With `not`, no element may match                                                                                        |
-| An object or map            | Matches if one field matches, e.g. the `path` of `decoder: fd`. Field names, map keys and deeper levels aren't compared                                                                                                    |
+| An object or map            | With `fields`, checks each named field (also nested). With another condition, matches if any field value at the top level matches, e.g. the `path` of `decoder: fd`                                                        |
 | A value with a runtime type | By its inner value, e.g. a `String` passed as a `java.lang.Object`                                                                                                                                                         |
 | `null`                      | Matches no condition, so it is only recorded with `not`                                                                                                                                                                    |
 | A number                    | `equals`, `min` and `max` compare the number, also if the event shows it as hex, as text or as the name of a constant: `{ equals: 0xc }` matches `"0xc"`. `startsWith`, `contains` and `matches` compare it as it is shown |
@@ -94,6 +114,18 @@ A native hook declares the type of the return value with it. The other hooks onl
 - **With [`set`](./set-values.md#where-set-applies)**, it compares the value that the method or function returned, not the one the app gets.
 
 Examples: [Java](./examples/android/java/04_decoder_settings/06_return_filter.yaml), [native](./examples/android/native/04_decoder_settings/04_return_filter.yaml), [Objective-C](./examples/ios/objc/04_decoder_settings/05_return_filter.yaml), [Swift](./examples/ios/swift/04_decoder_settings/05_return_filter.yaml)
+
+## Overloads and Super Calls
+
+Many platform methods delegate to another overload of the same method or to `super` on the same object, for example `Cipher.init(int, Key)` calling `Cipher.init(int, Key, SecureRandom)` or `FileOutputStream(File)` calling `FileOutputStream(File, boolean)`.
+
+When one hook covers both, frooky records only the outer call and counts the inner call as filtered:
+
+- **Same object, same hook:** suppressed for instance methods and constructors on the same receiver, and for static or class methods on the same thread.
+- **Different object or different method:** recorded as usual, e.g. a view calling a child view, a class loader delegating to its parent, or `login` calling `verifyPin`.
+- **Filtered outer call:** if an `argFilter` or `callerFilter` drops the outer call, a matching inner overload is still recorded.
+
+See [Capture an Event](./under-the-hood/events.md#capture-an-event) in Under the Hood.
 
 ## Caller Filters
 

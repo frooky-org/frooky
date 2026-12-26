@@ -21,13 +21,13 @@ export function javaHookKind(): HookKindDefinition {
     },
     normalizeCollection: (collection, settings, types) =>
       collection.hooks
-        .map((hook) => normalizeJavaHook(collection.javaClass, hook, settings, collection.classLoader))
+        .map((hook) => normalizeJavaHook(collection.javaClass, hook, settings, collection.classLoader, collection.includeSubclasses))
         .map((hook) => (Object.keys(types.settings).length > 0 ? { ...hook, settingsByType: types.settings } : hook))
         .map(filterBlockedMethods)
         .filter((hook) => hook !== null),
     createManager: (frookyAgent) => new JavaHookManager(AndroidStackTrace, frookyAgent),
     describeTarget: (hook) => `${logTypeName(hook.javaClass)}.${hook.method}`,
-    lookupKey: (hook) => (hook.classLoader ? `${hook.javaClass}@${hook.classLoader}` : hook.javaClass),
+    lookupKey: (hook) => `${hook.javaClass}${hook.classLoader ? `@${hook.classLoader}` : ""}${hook.includeSubclasses ? "+subclasses" : ""}`,
     describeLookup: (hook) =>
       `Java class '${logTypeName(hook.javaClass)}'${hook.classLoader ? ` from class loader '${logTypeName(hook.classLoader)}'` : ""}`,
   });

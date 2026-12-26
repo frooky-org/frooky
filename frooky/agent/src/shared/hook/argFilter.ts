@@ -1,9 +1,10 @@
-import type { ArgFilter, ArgFilterCondition, ConstantValues } from "../frookySettings";
+import type { ArgFilter, ArgFilterCondition, ConstantValues, FieldsCondition } from "../frookySettings";
 
 // Whether a call with this decoded argument is recorded.
 export type ArgMatcher = (decodedValue: unknown) => boolean;
 
 type Scalar = string | number | boolean;
+type ScalarCondition = Exclude<ArgFilterCondition, FieldsCondition>;
 
 const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 // What `decoder: hex` makes of a number, and an address.
@@ -12,11 +13,24 @@ const HEX_NUMBER = /^0x[0-9a-f]+$/i;
 // With the constants of the argument's decoder, a number also matches the constant that has it, e.g. `1` the name of it.
 export function compileArgFilter(filter: ArgFilter, constants: ConstantValues = {}): ArgMatcher {
   const negated = "not" in filter;
-  const matchesScalar = compileCondition(negated ? filter.not : filter, constants);
+  const condition = negated ? filter.not : filter;
+  if ("fields" in condition) {
+    const entries = Object.entries(condition.fields).map(([name, subFilter]) => [name, compileArgFilter(subFilter, constants)] as const);
+    if (entries.length === 0) throw new Error("'fields' in a filter must name at least one field");
+    return (decodedValue) => matchesFields(decodedValue, entries) !== negated;
+  }
+  const matchesScalar = compileCondition(condition, constants);
   return (decodedValue) => scalarsOf(decodedValue).some(matchesScalar) !== negated;
 }
 
-export function compileCondition(condition: ArgFilterCondition, constants: ConstantValues = {}): (value: Scalar) => boolean {
+function matchesFields(decodedValue: unknown, entries: readonly (readonly [string, ArgMatcher])[]): boolean {
+  const value = unwrapTyped(decodedValue);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return entries.every(([name, matchesField]) => Object.hasOwn(record, name) && matchesField(record[name]));
+}
+
+export function compileCondition(condition: ScalarCondition, constants: ConstantValues = {}): (value: Scalar) => boolean {
   const named = (value: Scalar): Scalar => (typeof value === "string" && Object.hasOwn(constants, value) ? constants[value] : value);
   if ("equals" in condition) {
     const { equals } = condition;

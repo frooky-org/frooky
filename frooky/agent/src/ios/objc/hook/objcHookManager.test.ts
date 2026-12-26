@@ -860,6 +860,47 @@ describe("ObjcHookManager", () => {
 
       expect([events[0].objcClass, ...valuesOf(events)]).toEqual(["MastgObjcChild", ["child"], { type: "NSString", value: "CHILD" }]);
     });
+
+    it("suppresses super delegation on the same instance under includeSubclasses: true", async () => {
+      const suffix = Date.now();
+      const SuperBase = ObjC.registerClass({
+        name: `FrookySuperBase${suffix}`,
+        super: ObjC.classes.NSObject,
+        methods: {
+          "- step:": {
+            retType: "int",
+            argTypes: ["int"],
+            implementation: (x: number) => x + 1,
+          },
+        },
+      });
+      const SuperChild = ObjC.registerClass({
+        name: `FrookySuperChild${suffix}`,
+        super: SuperBase,
+        methods: {
+          "- step:": {
+            retType: "int",
+            argTypes: ["int"],
+            implementation: function (this: { super: ObjC.Object }, x: number) {
+              return (this.super.step_(x) as number) * 10;
+            },
+          },
+        },
+      });
+
+      const child = SuperChild.alloc().init();
+      const base = SuperBase.alloc().init();
+      const declaration = objcHook("-step:", { objcClass: SuperBase.$className, includeSubclasses: true });
+      const events = await eventsOf(declaration, () => {
+        expect(child.step_(4)).toBe(50);
+        expect(base.step_(2)).toBe(3);
+      });
+
+      expect(events.map((e) => [e.objcClass, e.argsIn?.[0]?.value, e.returnValue?.value])).toEqual([
+        [SuperChild.$className, 4, 50],
+        [SuperBase.$className, 2, 3],
+      ]);
+    });
   });
 
   describe("Apple framework APIs", () => {

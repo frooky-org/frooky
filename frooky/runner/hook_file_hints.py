@@ -74,6 +74,19 @@ def _platform_hints(config: Any, collection: dict[str, Any], err) -> list[str]:
 
 def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:
     """Where the settings belong that the schema only calls unexpected."""
+    if err.validator not in ("additionalProperties", "not") or not isinstance(err.instance, dict):
+        return []
+    path = list(err.absolute_path)
+    collection = config["hookCollections"][path[1]] if path[:1] == ["hookCollections"] and len(path) > 1 and isinstance(config["hookCollections"][path[1]], dict) else {}
+    if "includeSubclasses" in err.instance:
+        if len(path) == 2 and path[0] == "hookCollections":
+            return ["'includeSubclasses' is only for 'javaClass' and 'objcClass' collections"]
+        if "javaClass" in collection:
+            return ["'includeSubclasses' belongs on the hook collection, next to 'javaClass', not here"]
+        if "objcClass" in collection:
+            return ["'includeSubclasses' belongs on the hook collection, next to 'objcClass', not here"]
+        where = "in 'settings'" if "settings" in path else "here"
+        return [f"'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not {where}"]
     if err.validator != "additionalProperties":
         return []
     allowed = err.schema["properties"]
@@ -187,13 +200,18 @@ def _first_setting(settings: Any, default: str) -> str:
     return default
 
 
-_CONDITIONS = ("equals", "min", "max", "startsWith", "contains", "matches", "not")
+_CONDITIONS = ("equals", "min", "max", "startsWith", "contains", "matches", "fields", "not")
 
 
 def _filter_hints(err) -> list[str]:
-    key = err.absolute_path[-1] if err.absolute_path else None
+    path = list(err.absolute_path)
+    if not any(part in ("argFilter", "returnFilter", "callerFilter") for part in path):
+        return []
+    key = path[-1]
     value = err.instance
-    if key not in ("argFilter", "returnFilter", "callerFilter", "not"):
+    if key == "fields" and "callerFilter" not in path and err.validator == "type" and not isinstance(value, dict):
+        return ["'fields' in a filter maps each field name to a condition, e.g. fields: { isForMainFrame: { equals: true } }"]
+    if key not in ("argFilter", "returnFilter", "callerFilter", "not") and path[-2:-1] != ["fields"]:
         return []
     if err.validator == "type" and not isinstance(value, dict):
         if isinstance(value, list) and value and all(type(item) in (str, int) for item in value):
@@ -201,9 +219,14 @@ def _filter_hints(err) -> list[str]:
             return [f"'{key}' takes one condition. For one of several values: {key}: {{ matches: '^({pattern})$' }}"]
         others = "'min' and 'max'" if type(value) in (int, float) else "'startsWith', 'contains' or 'matches'"
         return [f"'{key}' needs a condition, e.g. {key}: {{ equals: {_yaml(value)} }}, or {others} instead of 'equals'"]
-    if err.validator == "additionalProperties" and len(conditions := [name for name in _CONDITIONS if name in value]) > 1:
-        names = " and ".join(f"'{name}'" for name in conditions)
-        return [f"'{key}' takes one condition, not {names}. Only 'min' and 'max' of an 'argFilter' or a 'returnFilter' can be combined"]
+    if err.validator == "additionalProperties" and isinstance(value, dict):
+        if "callerFilter" in path and ("fields" in value or "field" in value):
+            return ["'fields' is only for 'argFilter' and 'returnFilter': 'callerFilter' compares the caller's name"]
+        if "field" in value and "callerFilter" not in path:
+            return ["'field' is called 'fields', e.g. { fields: { isForMainFrame: { equals: true } } }"]
+        if len(conditions := [name for name in _CONDITIONS if name in value]) > 1:
+            names = " and ".join(f"'{name}'" for name in conditions)
+            return [f"'{key}' takes one condition, not {names}. Only 'min' and 'max' of an 'argFilter' or a 'returnFilter' can be combined"]
     return []
 
 

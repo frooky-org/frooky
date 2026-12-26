@@ -529,7 +529,7 @@ An `argFilter` drops a call by the decoded value of one of its parameters, a `re
 - **What is compared:** `not` inverts the result for the whole value, and one match is enough in a list or an object.
   - A value decoded by its runtime type, e.g. `{ type: "java.lang.String", value: "..." }` or an Objective-C object declared as `id`, is unwrapped to its inner value first.
   - Of a list, its elements are compared.
-  - Of an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, its fields are.
+  - Of an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, its fields are. With `{ fields: { <name>: <condition> } }`, each named field must exist (`Object.hasOwn()`) and match its compiled sub-filter after unwrapping `{ type, value }` wrappers, so missing fields return `false` even under `not`.
 - **Integers beyond 2^53** are decoded as decimal text (`exactInteger()`). `equals` compares them as text, so they stay exact. `min` and `max` compare them as numbers, which is exact too, as these two limits are within ±2^53.
 
 **What an `argFilter` saves:** it needs the decoded value, so it doesn't save the cost of decoding its own parameter, only of the parameters without a filter, the stack trace and the event.

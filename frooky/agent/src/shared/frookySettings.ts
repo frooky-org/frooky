@@ -349,11 +349,26 @@ export interface MatchesCondition {
 }
 
 /**
+ * The value is an object or a map whose named fields each match their filter.
+ *
+ * @public
+ */
+export interface FieldsCondition {
+  /**
+   * The fields to check, each with its own filter, e.g. `{ isForMainFrame: { equals: true } }`. Every named field must
+   * exist and match.
+   *
+   * @minProperties 1
+   */
+  fields: Record<string, ArgFilter>;
+}
+
+/**
  * One condition on the decoded value of an argument or a return value.
  *
  * @public
  */
-export type ArgFilterCondition = EqualsCondition | RangeCondition | StartsWithCondition | ContainsCondition | MatchesCondition;
+export type ArgFilterCondition = EqualsCondition | RangeCondition | StartsWithCondition | ContainsCondition | MatchesCondition | FieldsCondition;
 
 /**
  * The opposite of a condition.

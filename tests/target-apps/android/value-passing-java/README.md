@@ -25,6 +25,7 @@ For the examples in `docs/examples/android/java/`, the app also has:
 - `trackEvent`, called both directly and through `ThirdPartySdk`, for stack traces and stack trace filters
 - `CloudBackup.upload` and `LocalBackup.upload`, two classes with the same method, for class wildcards
 - `Headers`, which inherits `put` from `java.util.HashMap`. The app calls `put` on a `Headers` and on a plain `LinkedHashMap`, for hooks on inherited methods
+- `AppTrustManager` (`X509TrustManager`), `AppWebViewClient` (`WebViewClient`) and `Uri.getHost`, for hooks on interfaces, abstract classes and base classes with `includeSubclasses: true`
 - `session.txt`, a file that the app deletes and then writes twice, and `Uri.parse` with a link that has a query, for `fields` and `call` on objects of Android
 - `parsePort`, called with a number and with text that makes it throw a `NumberFormatException`, for hooks on methods that throw
 - `callPlatformApis`, which calls APIs of Android as other apps do: a dialog, logcat, preferences, a database in memory, intents (one for an activity that doesn't exist), files, cryptography, Base64, socket addresses and the Android ID. The example hooks on platform APIs record these calls

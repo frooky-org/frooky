@@ -49,6 +49,7 @@ A recorded call goes through the same steps for every hook kind. Only the hooks 
 
 1. **Re-entry guard:** `enterHookCode()` marks the thread as running hook code. A hooked function or method that frooky's own code calls on this thread runs without its hooks, which would otherwise recurse until the stack overflows. Examples are `Map.entrySet()` while decoding a Java map, `-description` while decoding an Objective-C object, or `readlink` in `decoder: fd`. All hook kinds share the guard.
 2. **On enter:** the filters, the `in` and `inout` arguments, and the stack trace if the hook needs one, after checking for an [unsafe context](#stack-traces):
+   - **Same-hook delegation (`SameHookCalls`):** when one normalized declaration installs hooks on several overloads or subclass/superclass implementations of the same method name, an active outer call that already passed its entry filters suppresses re-entrant inner calls of that declaration on the same thread (for instance methods and constructors only when the receiver is the same object, compared via JNI `IsSameObject` on a temporary global reference in Java so uninitialized `<init>` receivers are never invoked, and by `self` pointer in Objective-C and Swift). Suppressed inner calls count as filtered before decoding arguments or walking the stack, and unwind cleanup (`finally` in Java, `leave` and `unwoundCalls.ts` on iOS) releases the active state.
    - **Native, Objective-C and Swift:** the `callerFilter`, then the arguments, decoded and checked against their `argFilter`, then the stack trace.
    - **Java:** the arguments with an `argFilter`, then the Java stack for the stack trace and the `callerFilter`, then the other arguments.
 3. **The original runs:** a native function, a Swift method or an Objective-C method hooked with the Interceptor returns to the Interceptor. A Java dispatcher or a swizzled Objective-C implementation calls the original method once for all hooks.
@@ -64,7 +65,7 @@ A recorded call goes through the same steps for every hook kind. Only the hooks 
 
 **Sources:**
 
-- [`hookCodeGuard.ts`](../../frooky/agent/src/shared/hook/hookCodeGuard.ts)
+- [`hookCodeGuard.ts`](../../frooky/agent/src/shared/hook/hookCodeGuard.ts), [`sameHookCalls.ts`](../../frooky/agent/src/shared/hook/sameHookCalls.ts)
 - [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`decodeArgs()`, `decodeReturnValue()`)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`addEventToLog()`)
 

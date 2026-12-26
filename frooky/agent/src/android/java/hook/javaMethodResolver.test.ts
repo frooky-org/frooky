@@ -315,4 +315,50 @@ describe("resolveMethodHooks()", () => {
       expect(messages).toEqual(["Skipping overload for method 'read(java.lang.String)'. The overload does not exist."]);
     });
   });
+
+  describe("interfaces, abstract methods, and includeSubclasses", () => {
+    it("skips interface instance methods and abstract methods when includeSubclasses is false, suggesting includeSubclasses: true", () => {
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        const ifaceHooks = resolveMethodHooks(
+          [Java.use("javax.net.ssl.X509TrustManager")],
+          javaHook("checkServerTrusted", { javaClass: "javax.net.ssl.X509TrustManager" }),
+        );
+        const abstractHooks = resolveMethodHooks(
+          [Java.use("android.webkit.WebSettings")],
+          javaHook("setJavaScriptEnabled", { javaClass: "android.webkit.WebSettings" }),
+        );
+        const warnings = warnSpy.mock.calls.map(([message]) => String(message));
+
+        expect(ifaceHooks).toBeNull();
+        expect(abstractHooks).toBeNull();
+        expect(warnings).toHaveLength(2);
+        expect(warnings[0]).toContain("on interface 'javax.net.ssl.X509TrustManager'");
+        expect(warnings[0]).toContain("includeSubclasses: true");
+        expect(warnings[1]).toContain("abstract method 'setJavaScriptEnabled' of 'android.webkit.WebSettings'");
+        expect(warnings[1]).toContain("includeSubclasses: true");
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("resolves concrete subtype implementations without warnings and skips synthetic bridge overloads", () => {
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        const uriHooks = resolveMethodHooks(
+          [Java.use("android.net.Uri"), Java.use("android.net.Uri$StringUri")],
+          javaHook("getScheme", { javaClass: "android.net.Uri", includeSubclasses: true }),
+          new Set(["android.net.Uri"]),
+        )!;
+        // Integer implements Comparable<Integer> with compareTo(Integer) and a synthetic bridge compareTo(Object).
+        const compareHooks = resolveMethodHooks([Java.use("java.lang.Integer")], javaHook("compareTo", { javaClass: "java.lang.Integer" }))!;
+
+        expect(warnSpy).not.toHaveBeenCalled();
+        expect(uriHooks.map((h) => [h.method.holder.$className, h.inheritedBy])).toEqual([["android.net.Uri$StringUri", undefined]]);
+        expect(compareHooks.map((h) => h.method.argumentTypes.map((t) => t.className))).toEqual([["java.lang.Integer"]]);
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+  });
 });

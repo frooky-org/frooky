@@ -598,12 +598,26 @@ class TestForms:
             ({"symbol": "f", "returns": ["int", {"argFilter": {"equals": 1}}]}, "'argFilter' is a setting of a parameter, use 'returnFilter' here"),
             ({"symbol": "f", "params": [["int", {"returnFilter": {"equals": 1}}]]}, "'returnFilter' is a setting of a return value, use 'argFilter' here"),
             ({"symbol": "f", "settings": {"returnFilter": {"equals": 1}}}, "'returnFilter' is a setting of a return value, not possible here"),
+            ({"symbol": "f", "settings": {"includeSubclasses": True}}, "'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not in 'settings'"),
+            ({"symbol": "f", "includeSubclasses": True}, "'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not here"),
         ],
     )
     def test_says_where_a_misplaced_setting_belongs(self, hook, message):
         with pytest.raises(ValueError, match=message) as error:
             self.validate(self.NATIVE, hook)
         assert ";" not in str(error.value)
+
+    def test_accepts_include_subclasses_on_java_and_objc_collections_only(self):
+        for key in ("javaClass", "objcClass"):
+            validate_hook_config({"hookCollections": [{key: "Foo", "includeSubclasses": True, "hooks": ["f"]}]})
+            validate_hook_config({"hookCollections": [{key: "Foo", "includeSubclasses": False, "hooks": ["f"]}]})
+            with pytest.raises(ValueError, match=f"belongs on the hook collection, next to '{key}', not here"):
+                validate_hook_config({"hookCollections": [{key: "Foo", "hooks": [{"method": "f", "includeSubclasses": True}]}]})
+        for key in ("module", "swiftType"):
+            with pytest.raises(ValueError, match="'includeSubclasses' is only for 'javaClass' and 'objcClass' collections"):
+                validate_hook_config({"hookCollections": [{key: "Foo", "includeSubclasses": True, "hooks": ["f"]}]})
+        with pytest.raises(ValueError, match="'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not in 'settings'"):
+            validate_hook_config({"settings": {"includeSubclasses": True}, "hookCollections": [{"javaClass": "Foo", "hooks": ["f"]}]})
 
     @pytest.mark.parametrize(
         ("platform", "keys", "message"),
@@ -678,12 +692,33 @@ class TestForms:
             (["a.b", 8], r"argFilter: 'argFilter' takes one condition. For one of several values: argFilter: { matches: '^(a\.b|8)$' }"),
             ({"not": 7}, "argFilter.not: 'not' needs a condition, e.g. not: { equals: 7 }, or 'min' and 'max' instead of 'equals'"),
             ({"startsWith": "a", "contains": "b"}, "argFilter: 'argFilter' takes one condition, not 'startsWith' and 'contains'. Only 'min' and 'max' of an 'argFilter' or a 'returnFilter' can be combined"),
+            ({"field": {"isForMainFrame": {"equals": True}}}, "argFilter: 'field' is called 'fields', e.g. { fields: { isForMainFrame: { equals: true } } }"),
+            ({"not": {"field": {"x": {"equals": 1}}}}, "argFilter.not: 'field' is called 'fields', e.g. { fields: { isForMainFrame: { equals: true } } }"),
+            ({"fields": {"outer": {"field": {"inner": {"equals": 1}}}}}, "argFilter.fields.outer: 'field' is called 'fields', e.g. { fields: { isForMainFrame: { equals: true } } }"),
+            ({"fields": {"isForMainFrame": True}}, "argFilter.fields.isForMainFrame: 'isForMainFrame' needs a condition, e.g. isForMainFrame: { equals: true }, or 'startsWith', 'contains' or 'matches' instead of 'equals'"),
+            ({"fields": ["a"]}, "argFilter.fields: 'fields' in a filter maps each field name to a condition, e.g. fields: { isForMainFrame: { equals: true } }"),
         ],
     )
     def test_shows_the_condition_of_a_filter(self, value, message):
         with pytest.raises(ValueError) as error:
             self.validate(self.NATIVE, {"symbol": "f", "params": [["int", "x", {"argFilter": value}]]})
         assert str(error.value) == f"hookCollections[0].hooks[0].params[0][2].{message}"
+
+    def test_validates_fields_conditions_in_arg_and_return_filters(self):
+        nested = {"fields": {"isForMainFrame": {"equals": True}, "url": {"fields": {"scheme": {"not": {"equals": "http"}}}}}}
+        self.validate(self.JAVA, {"method": "f", "params": [["Object", "req", {"argFilter": nested}]], "returns": {"returnFilter": {"not": nested}}})
+        with pytest.raises(ValueError, match="non-empty"):
+            self.validate(
+                self.JAVA,
+                {
+                    "method": "f",
+                    "params": [["Object", "req", {"argFilter": {"fields": {}}}]],
+                },
+            )
+        with pytest.raises(ValueError, match="'field' is called 'fields'"):
+            self.validate(self.JAVA, {"method": "f", "returns": {"returnFilter": {"field": {"ok": {"equals": True}}}}})
+        with pytest.raises(ValueError, match="'fields' is only for 'argFilter' and 'returnFilter'"):
+            validate_hook_config({"settings": {"callerFilter": {"fields": {"cls": {"equals": "a"}}}}, "hookCollections": [{**self.JAVA, "hooks": ["f"]}]})
 
     def test_shows_the_condition_of_a_return_filter(self):
         with pytest.raises(ValueError, match=r"returns\[1\].returnFilter: 'returnFilter' needs a condition, e.g. returnFilter: \{ equals: -1 \}"):

@@ -313,9 +313,10 @@ export interface InputValueSettings<TDecoder> extends InputDecoding<TDecoder> {
 export interface InputReturnSettings<TDecoder> extends InputValueSettings<TDecoder> {
   /**
    * Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`,
-   * `{ startsWith: /data/ }`, `{ contains: token }` or `{ matches: "^TLSv1" }`, or the opposite with
-   * `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object if one of its fields does. A call
-   * that ends with an exception has no return value and isn't recorded.
+   * `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: "^TLSv1" }` or
+   * `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches
+   * if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an
+   * exception has no return value and isn't recorded.
    */
   returnFilter?: ArgFilter;
 }
@@ -345,8 +346,9 @@ export interface InputParamSettings<TDecoder> extends InputValueSettings<TDecode
 
   /**
    * Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`,
-   * `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET|POST)$" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements
-   * does, an object if one of its fields does.
+   * `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: "^(GET|POST)$" }` or
+   * `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches
+   * if one of its elements does, an object without `fields` if one of its scalar fields does.
    */
   argFilter?: ArgFilter;
 }

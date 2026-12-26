@@ -10,6 +10,7 @@ export type WatchLookup<TFound, THook> = {
   keepMatching: boolean;
   findNow: () => TFound | null;
   hooksFor: (index: number, found: TFound) => THook[] | null;
+  keepWaiting?: (index: number, found: TFound) => boolean;
   install: (hooks: THook[]) => number;
   installFirstLate?: boolean;
   laterHooks?: LaterHooks<THook[]>;
@@ -27,15 +28,13 @@ export function cancelWhenAllRemoved(indices: readonly number[], laterHooks: Lat
 }
 
 export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): Resolution<THook[] | null>[] {
-  const { indices, keepMatching, findNow, hooksFor, install, installFirstLate = false, laterHooks, subscribe } = lookup;
+  const { indices, keepMatching, findNow, hooksFor, keepWaiting, install, installFirstLate = false, laterHooks, subscribe } = lookup;
   const wanted = (index: number) => !laterHooks || laterHooks.wanted(index);
-  const installLater = (found: TFound) => {
-    for (const index of indices.filter(wanted)) {
-      const hooks = hooksFor(index, found);
-      if (!hooks) continue;
-      const hookedCount = install(hooks);
-      laterHooks!.installed(index, hooks, hookedCount);
-    }
+  const installLater = (index: number, found: TFound) => {
+    const hooks = hooksFor(index, found);
+    if (!hooks) return;
+    const hookedCount = install(hooks);
+    laterHooks!.installed(index, hooks, hookedCount);
   };
 
   const first = findNow();
@@ -55,7 +54,7 @@ export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): 
             stopOnce();
             return;
           }
-          installLater(found);
+          for (const index of indices.filter(wanted)) installLater(index, found);
         },
         markWaiting: () => {},
       });
@@ -78,7 +77,7 @@ export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): 
         slot.reject = reject;
       }),
   );
-  let settled = false;
+  const settledSlots = new Set<number>();
   let waitingMarked = false;
   let stopped = false;
   let stop: () => void = () => {};
@@ -88,9 +87,11 @@ export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): 
     stop();
   };
   const markWaiting = () => {
-    if (waitingMarked || settled) return;
+    if (waitingMarked || settledSlots.size === slots.length) return;
     waitingMarked = true;
-    for (const slot of slots) {
+    for (let i = 0; i < slots.length; i++) {
+      if (settledSlots.has(i)) continue;
+      const slot = slots[i];
       const resolveOuter = slot.resolveInitial;
       if (!resolveOuter) continue;
       slot.resolveInitial = undefined;
@@ -103,26 +104,33 @@ export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): 
   };
   stop = subscribe({
     onFound: (found) => {
-      if (settled) {
-        if (laterHooks && indices.some(wanted)) installLater(found);
-        else stopOnce();
+      if (!indices.some(wanted) && settledSlots.size === slots.length) {
+        stopOnce();
         return;
       }
-      settled = true;
-      if (!keepMatching || !laterHooks) stopOnce();
       indices.forEach((index, i) => {
+        if (settledSlots.has(i)) {
+          if (laterHooks && wanted(index)) installLater(index, found);
+          return;
+        }
         const slot = slots[i];
-        const resolve = slot.resolveInitial ?? slot.resolveWaiting;
-        const { reject } = slot;
-        slot.resolveInitial = slot.resolveWaiting = slot.reject = undefined;
         try {
-          const hooks = wanted(index) ? hooksFor(index, found) : null;
+          const isWanted = wanted(index);
+          const hooks = isWanted ? hooksFor(index, found) : null;
+          if (isWanted && !hooks && keepWaiting?.(index, found)) return;
+          settledSlots.add(i);
+          const resolve = slot.resolveInitial ?? slot.resolveWaiting;
+          slot.resolveInitial = slot.resolveWaiting = slot.reject = undefined;
           if (hooks && installFirstLate) install(hooks);
           resolve?.(hooks);
         } catch (e) {
+          settledSlots.add(i);
+          const { reject } = slot;
+          slot.resolveInitial = slot.resolveWaiting = slot.reject = undefined;
           reject?.(e);
         }
       });
+      if (settledSlots.size === slots.length && (!keepMatching || !laterHooks)) stopOnce();
     },
     markWaiting,
   });

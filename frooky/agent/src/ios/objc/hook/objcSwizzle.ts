@@ -25,8 +25,9 @@ export type SwizzledObjcHook<C = unknown> = {
   callerFilter?: NativeCallerFilter;
   needsStackTrace: boolean;
   maxStackFrames: number;
-  enterSwizzled(self: NativePointer, args: NativePointer[], buildStackTrace: () => HookStackTrace): C | undefined;
+  enterSwizzled(self: NativePointer, args: NativePointer[], buildStackTrace: () => HookStackTrace, tid: number, sp: NativePointer): C | undefined;
   leaveSwizzled(returnValue: NativePointer, call: C): void;
+  releaseSwizzled?(call: C): void;
   unwindHandler: UnwindHandler<C>;
   // `set` writes into the arguments the original implementation is called with, and replaces its result.
   changeSwizzledArgs?(rawArgs: (NativePointer | number)[], call: C): void;
@@ -246,7 +247,7 @@ export class ObjcSwizzler<C = unknown> {
               return { javaStackTrace: [], nativeStackTrace: frames.slice(0, h.maxStackFrames), ...(skipped && { skipped }) };
             };
           }
-          const call = h.enterSwizzled(self, methodArgs, buildStackTrace);
+          const call = h.enterSwizzled(self, methodArgs, buildStackTrace, tid, ctx.sp);
           if (call !== undefined) calls.push([h, call]);
         }
         // After all hooks have read the arguments, so that each one records what the caller passed.
@@ -277,6 +278,7 @@ export class ObjcSwizzler<C = unknown> {
             const retPtr = rawToPointer(retVal as NativePointer | number, retFridaType, structLayouts?.returns);
             for (let i = 0; i < calls.length; i++) {
               const [h, call] = calls[i];
+              h.releaseSwizzled?.(call);
               if (!entry.hooks.includes(h)) continue;
               h.leaveSwizzled(retPtr, call);
               try {

@@ -10,6 +10,7 @@ A Java hook collection hooks methods of one Java class.
 - [Method Wildcards](#method-wildcards)
 - [Method Overloads](#method-overloads)
 - [Inherited Methods](#inherited-methods)
+- [Subclasses, Abstract Classes and Interfaces](#subclasses-abstract-classes-and-interfaces)
 - [Class Loaders](#class-loaders)
   - [Classes of Custom Class Loaders](#classes-of-custom-class-loaders)
 - [Settings](#settings)
@@ -24,6 +25,7 @@ A Java hook collection hooks methods of one Java class.
 
 ```yaml
 javaClass: <fully qualified class name>
+includeSubclasses: true                                 # Optional. Also hook concrete subclasses and implementations
 classLoader: <fully qualified ClassLoader class name>   # Optional, see Classes of Custom Class Loaders
 settings:                             # Optional. Override the file's settings for this collection
   <settings>
@@ -160,6 +162,40 @@ An inherited method exists once, in the class that declares it, so frooky hooks 
 - **An inherited static method** has no instance to tell its calls apart by, so frooky skips the hook with a warning that names the declaring class. Hook the method there.
 
 See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
+
+## Subclasses, Abstract Classes and Interfaces
+
+By default, frooky hooks only the named class. That misses implementations of interfaces (such as `X509TrustManager`), implementations of `abstract` methods (such as `WebSettings.setJavaScriptEnabled`), and subclasses that override a base method (such as `WebViewClient`).
+
+Set `includeSubclasses: true` on the collection to hook concrete implementations and overrides:
+
+```yaml
+javaClass: javax.net.ssl.X509TrustManager
+includeSubclasses: true
+hooks:
+  - checkServerTrusted
+```
+
+```json
+{
+  "type": "call",
+  "kind": "java",
+  "javaClass": "org.owasp.mastestapp.AppTrustManager",
+  "method": "checkServerTrusted",
+  "argsIn": [
+    { "type": "java.security.cert.X509Certificate[]", "value": [{ "subject": "CN=...", "..." : "..." }] },
+    { "type": "java.lang.String", "value": "ECDHE_ECDSA" }
+  ]
+}
+```
+
+- **Interfaces and `abstract` methods:** hooked in every concrete class that implements them. Without `includeSubclasses: true`, frooky skips them and logs a warning, as they have no implementation of their own.
+- **Concrete base classes:** frooky hooks the base method (for subclasses that inherit it without overriding) and every concrete subclass that overrides it. If an override calls `super`, only the outer call is recorded, see [Overloads and Super Calls](./filters-and-stack-traces.md#overloads-and-super-calls). Without `includeSubclasses: true`, frooky warns when loaded subclasses override the method.
+- **In the event:** `javaClass` names the concrete class whose method ran, e.g. `org.owasp.mastestapp.AppTrustManager` or `org.owasp.mastestapp.AppWebViewClient`.
+- **Classes that load later**, e.g. from `DexClassLoader`, `InMemoryDexClassLoader` or the WebView APK, are hooked when their class loader is created.
+- **Limits:** `java.lang.Object` with `includeSubclasses: true` is skipped with a warning. frooky also warns when one hook matches more than 50 classes, e.g. `java.util.Iterator`, as hooking many implementations can slow the app down.
+
+See [`09_subclasses.yaml`](./examples/android/java/01_basic_hooking/09_subclasses.yaml), and [Java Hooks: Resolve the Class](./under-the-hood/java.md#resolve-the-class) in Under the Hood.
 
 ## Class Loaders
 

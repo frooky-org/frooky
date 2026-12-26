@@ -69,6 +69,7 @@ In a few places, frooky compiles C code in the app's process with Frida's `CModu
 | The `callerFilter` of native and Objective-C hooks (`NativeFilteredListener`)                     | A dropped call never enters JavaScript, see [Caller Filter](./performance.md#caller-filter)                         | The JS listener checks the filter, see [Which Listener a Function Gets](./native.md#which-listener-a-function-gets)                         |
 | The filter and the wait of the [self-termination reporter](./events.md#self-termination-reporter) | A forked child must not enter JavaScript                                                                            | `watchInJs()`, only on an iPhone without a jailbreak, whose apps can't fork. If compiling fails elsewhere, frooky warns and reports nothing |
 | The index of Objective-C subclasses (`includeSubclasses`, overriding subclasses)                  | Built in about 7 ms instead of 110 ms for 100,000 classes in the iOS Simulator, again whenever their number changes | The same index in JavaScript                                                                                                                |
+| Scanning ART's loaded `mirror::Class` table and in-memory DEX `class_def_item` tables (Android)   | Finds Java subclasses and interface implementations in milliseconds without loading classes or running `<clinit>`   | Android only, where it always compiles                                                                                                      |
 | Reading the pages of an `ArtMethod` before a Java hook patches it (Android 15+)                   | A fault in JavaScript throws an error, one in native code is handled by ART                                         | Android only, where it always compiles                                                                                                      |
 
 [frooky on iOS](../ios.md#features-that-work-differently) says what changes for the user.
@@ -76,7 +77,7 @@ In a few places, frooky compiles C code in the app's process with Frida's `CModu
 **Sources:**
 
 - [`cModule.ts`](../../frooky/agent/src/shared/gum/cModule.ts) (`compileCModule()`, `cModuleUnavailableReason()`)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts), [`selfTermination.ts`](../../frooky/agent/src/shared/gum/selfTermination.ts), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts), [`selfTermination.ts`](../../frooky/agent/src/shared/gum/selfTermination.ts), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`javaSubclasses.ts`](../../frooky/agent/src/android/java/javaSubclasses.ts), [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts)
 
 ## Detaching
 

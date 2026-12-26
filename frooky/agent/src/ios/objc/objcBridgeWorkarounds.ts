@@ -94,6 +94,7 @@ export const objcMessages = {
   objectEnumerator: message<NativePointer>("objectEnumerator", "pointer"),
   keyEnumerator: message<NativePointer>("keyEnumerator", "pointer"),
   nextObject: message<NativePointer>("nextObject", "pointer"),
+  respondsToSelector: message<number>("respondsToSelector:", "bool", ["pointer"]),
 };
 
 // Issue 3, no bug (frida-objc-bridge `index.js`: `parseSignature()`, `parseType()`):

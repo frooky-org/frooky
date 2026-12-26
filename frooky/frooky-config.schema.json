@@ -1434,6 +1434,10 @@
           "description": "Fully qualified name of a custom `ClassLoader` subclass, e.g. `com.example.PluginLoader`. The class is then only hooked as loaded by instances of this class loader, also when one of them loads it later. Only needed for a class loader that doesn't extend `BaseDexClassLoader` (e.g. one that defines classes with `DexFile.loadClass()`), or to hook a class that also exists in another class loader.",
           "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
         },
+        "includeSubclasses": {
+          "type": "boolean",
+          "description": "Also hook the subclasses and interface implementations that declare or override a method themselves, also those loaded later. Meant for interfaces (e.g. `javax.net.ssl.X509TrustManager`), `abstract` classes (e.g. `android.webkit.WebSettings`), and base classes whose methods apps override (e.g. `android.webkit.WebViewClient`). Default: `false`."
+        },
         "hooks": {
           "type": "array",
           "items": {
@@ -1669,7 +1673,7 @@
         },
         "argFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: \"^(GET|POST)$\" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object if one of its fields does."
+          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
         }
       },
       "additionalProperties": false,
@@ -1772,6 +1776,9 @@
         },
         {
           "$ref": "#/definitions/MatchesCondition"
+        },
+        {
+          "$ref": "#/definitions/FieldsCondition"
         }
       ],
       "description": "One condition on the decoded value of an argument or a return value."
@@ -1821,6 +1828,30 @@
       "additionalProperties": false,
       "description": "The value is a number from `min` to `max`. Either can be left out.",
       "minProperties": 1
+    },
+    "FieldsCondition": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "description": "The fields to check, each with its own filter, e.g. `{ isForMainFrame: { equals: true } }`. Every named field must exist and match.",
+          "minProperties": 1,
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/ArgFilter"
+          }
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "additionalProperties": false,
+      "description": "The value is an object or a map whose named fields each match their filter."
+    },
+    "Record_string_ArgFilter": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/ArgFilter"
+      }
     },
     "NotCondition_ArgFilterCondition": {
       "type": "object",
@@ -1915,7 +1946,7 @@
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }` or `{ matches: \"^TLSv1\" }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object if one of its fields does. A call that ends with an exception has no return value and isn't recorded."
+          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
         }
       },
       "additionalProperties": false,
@@ -2119,7 +2150,7 @@
         },
         "argFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: \"^(GET|POST)$\" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object if one of its fields does."
+          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
         }
       },
       "additionalProperties": false,
@@ -2241,7 +2272,7 @@
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }` or `{ matches: \"^TLSv1\" }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object if one of its fields does. A call that ends with an exception has no return value and isn't recorded."
+          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
         },
         "errno": {
           "type": "boolean",
@@ -2566,7 +2597,7 @@
         },
         "argFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: \"^(GET|POST)$\" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object if one of its fields does."
+          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
         }
       },
       "additionalProperties": false,
@@ -2651,7 +2682,7 @@
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }` or `{ matches: \"^TLSv1\" }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object if one of its fields does. A call that ends with an exception has no return value and isn't recorded."
+          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
         }
       },
       "additionalProperties": false,
@@ -2894,7 +2925,7 @@
         },
         "argFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: \"^(GET|POST)$\" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object if one of its fields does."
+          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
         }
       },
       "additionalProperties": false,
@@ -2979,7 +3010,7 @@
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }` or `{ matches: \"^TLSv1\" }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object if one of its fields does. A call that ends with an exception has no return value and isn't recorded."
+          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
         }
       },
       "additionalProperties": false,

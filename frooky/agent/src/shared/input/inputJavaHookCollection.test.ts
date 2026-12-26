@@ -84,9 +84,13 @@ describe("inputJavaHookCollection", () => {
       expect(frida.params!.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
     });
 
-    it("keeps classLoader when set and omits it when undefined", () => {
-      expect(normalizeJavaHook("com.example.Foo", "bar", settings, "com.example.Loader").classLoader).toBe("com.example.Loader");
+    it("keeps classLoader and includeSubclasses when set and omits them when unset or false", () => {
+      expect(normalizeJavaHook("com.example.Foo", "bar", settings, "com.example.Loader", true)).toMatchObject({
+        classLoader: "com.example.Loader",
+        includeSubclasses: true,
+      });
       expect("classLoader" in normalizeJavaHook("com.example.Foo", "bar", settings)).toBe(false);
+      expect("includeSubclasses" in normalizeJavaHook("com.example.Foo", "bar", settings, undefined, false)).toBe(false);
     });
 
     it("normalizes a [method, settings] tuple, merging its settings on top of the collection's", () => {

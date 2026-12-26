@@ -95,10 +95,17 @@ frooky doesn't use the bridge's `Java.enumerateMethods()` for this:
 
 As soon as the class is found, frooky resolves the [method](#resolve-the-method) in it, in the same callback: for a class loader that is created later, on the app's thread, before the app uses its classes.
 
+With **`includeSubclasses: true`**, `JavaClassResolver` discovers concrete subclasses and interface implementations without loading unrelated classes or running their `<clinit>` static initializers:
+
+1. **Already-loaded classes:** `loadedSubtypesOf()` visits `mirror::Class` entries in ART's `ClassLinker::VisitClasses`, walking `superClass` and `ifTable` pointers in native code (`compileCModule()`) inside `withRunnableArtThread()`.
+2. **Unloaded DEX classes:** `dexSubtypesInLoaders()` scans the in-memory DEX `class_def_item` tables (`superclass_idx` and `interfaces_off` transitive closure across standard DEX, DEX v041 containers and CompactDex) and checks `class_data_item` method names, calling `Java.use()` only on subtypes that declare a matching concrete method.
+3. **Classes loaded later:** new `BaseDexClassLoader` instances are scanned in `onNewLoader()`, and custom `classLoader` targets check `isAssignableFrom()` in `onLoadClass()`.
+
 **Sources:**
 
 - [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`resolveHooks()`)
 - [`javaClassResolver.ts`](../../frooky/agent/src/android/java/hook/javaClassResolver.ts) (`findImmediate()`, `watch()`, `matchPatterns()`)
+- [`javaSubclasses.ts`](../../frooky/agent/src/android/java/javaSubclasses.ts) (`loadedSubtypesOf()`, `dexSubtypesInLoaders()`, `subclassesOverridingBatch()`)
 
 ### Resolve the Method
 
@@ -111,6 +118,8 @@ A **Java method** is resolved by `resolveMethodHooks()`:
    - Nested classes written with `.` and classes without their package (`String`) are compared with the argument types of the overloads.
 
 frida-java-bridge also finds a method that the class inherits, as a method of the class that declares it. frooky hooks it there, with a check for the class, see [Inherited Methods](#inherited-methods).
+
+Interfaces and `abstract` methods have no implementation of their own (ART copies `default` interface methods into implementing classes). Without `includeSubclasses: true`, frooky skips them and warns; on concrete classes, `warnAboutOverridingSubclasses()` warns when already-loaded subclasses override a hooked method. With `includeSubclasses: true`, `resolveMethodHooks()` hooks concrete implementations declared on each subtype and skips synthetic compiler `bridge` methods (`ACC_BRIDGE`) when concrete non-bridge overloads exist, so generic interface and superclass calls record once with concrete parameter types. `java.lang.Object` with `includeSubclasses: true` is blocked in `javaBlockedMethods.ts`.
 
 A method that doesn't exist, or a declaration whose `params` fit no overload, is logged as a warning, and the declaration is `not found`.
 

@@ -18,6 +18,8 @@ import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
+import { SameHookCalls, sameHookCallsOf } from "../../../shared/hook/sameHookCalls";
 import type { RunningCall, UnwindHandler } from "../../../shared/hook/unwoundCalls";
 import { unwoundCalls } from "../../../shared/hook/unwoundCalls";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
@@ -133,6 +135,7 @@ type ObjcHookCall = RunningCall & {
   // Only of a hook that sets the return value: what the method returned, and what the caller gets instead.
   result?: { returnValue?: DecodedValue };
   setReturnValue?: ObjcSetValue;
+  activeSameHook?: ActiveSameHookCall<ObjcHook, NativePointer>;
 };
 
 function inFloatRegister(type: string, types?: CTypes): boolean {
@@ -198,6 +201,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   private readonly codeSigningPolicy: CodeSigningPolicy;
   // Modules where Interceptor patching failed (e.g. dyld shared cache under Gadget); subsequent methods swizzle directly.
   private readonly unpatchableModules = new Set<string>();
+  private readonly sameHookGroups = new WeakMap<ObjcHookDeclaration, Map<string, SameHookCalls<ObjcHook, NativePointer>>>();
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext, options: ObjcHookOptions = {}) {
     super(platformStackTrace, frookyAgent);
@@ -407,11 +411,18 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       });
     }
 
+    const methodType = methodName[0] === "+" ? "class" : "instance";
+    const selector = methodName.slice(2);
+    const sameHookCalls = sameHookCallsOf(this.sameHookGroups, declaration, `${methodType}:${selector}`, () =>
+      methodType === "instance" ? new SameHookCalls((a, b) => a.equals(b)) : new SameHookCalls(),
+    );
+
     return {
       objcClass: objcClassName,
       ...(declaringClass && { declaringClass }),
-      selector: methodName.slice(2),
-      methodType: methodName[0] === "+" ? "class" : "instance",
+      selector,
+      methodType,
+      sameHookCalls,
       address: method.implementation,
       methodHandle: method.handle,
       classHandle,
@@ -466,6 +477,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         this.listeners.remove(hook.address, installedHook);
       }
       installedHook.callerFilter?.dispose();
+      hook.sameHookCalls?.removeHook();
       this.installedHooks.delete(hook);
       this.hookIndex.delete(hook);
     }
@@ -508,6 +520,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       throw e;
     }
     this.installedHooks.set(hook, installedHook);
+    hook.sameHookCalls?.addHook();
     watchExceptions();
     const callback = installedHook.swizzled && hook.methodHandle ? this.swizzler.callbackAt(hook.methodHandle) : undefined;
     const range: HookedCodeRange = callback
@@ -628,22 +641,31 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         changeSwizzledReturn: (_returnValue, call) => this.swizzledReturnOf(plan, call),
       }),
       // The swizzler is in hook code already when it calls these.
-      enterSwizzled: (self, args, buildStackTrace) => {
+      enterSwizzled: (self, args, buildStackTrace, tid, sp) => {
         try {
-          return this.enterSwizzled(plan, self, args, buildStackTrace);
+          return this.enterSwizzled(plan, self, args, buildStackTrace, tid, sp);
         } catch (e) {
           enterError(e);
           return undefined;
         }
       },
       leaveSwizzled: this.leaveSwizzled.bind(this, plan),
+      releaseSwizzled: (call) => {
+        if (call.activeSameHook) plan.hook.sameHookCalls?.leave(call.activeSameHook);
+      },
       unwindHandler: plan.unwindHandler,
     };
   }
 
   private enter(plan: ObjcCallPlan, context: InvocationContext, args: InvocationArguments): ObjcHookCall | undefined {
     const { hook, argSlots, inRegisterDecoders } = plan;
-    if (!isReceiverOf(hook, args[0])) return undefined;
+    const self = args[0];
+    if (!isReceiverOf(hook, self)) return undefined;
+    const isInstance = hook.methodType === "instance";
+    if (hook.sameHookCalls?.isSuppressed(context.threadId, hook, isInstance ? self : undefined, context.context.sp)) {
+      countFilteredCall(hook);
+      return undefined;
+    }
     let methodArgs: NativePointer[] = [];
     if (plan.needsArgs) {
       methodArgs = collectArgs(args, context.context, argSlots);
@@ -663,16 +685,18 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           isJavaHook: false,
         })
       : EMPTY_STACK_TRACE;
+    const activeSameHook = hook.sameHookCalls?.enter(context.threadId, hook, isInstance ? self : undefined, context.context.sp);
     const call: ObjcHookCall = {
       sp: context.context.sp,
       logTarget,
-      self: args[0],
+      self,
       args: methodArgs,
       argsIn,
       outArgDecoders: plan.outRegisterDecoders,
       returnedStruct: plan.returnedInMemory ? (context.context as Arm64CpuContext).x8 : undefined,
       stackTrace,
       decodeMs,
+      activeSameHook,
     };
     unwoundCalls.enter(call, plan.unwindHandler);
     return call;
@@ -689,6 +713,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private leave(plan: ObjcCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: ObjcHookCall): void {
+    if (call.activeSameHook) plan.hook.sameHookCalls?.leave(call.activeSameHook);
     if (!unwoundCalls.leave(call)) return;
     const { floatRetSlot, returnLayout } = plan;
     let value: NativePointer = floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue;
@@ -712,14 +737,22 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     self: NativePointer,
     args: NativePointer[],
     buildStackTrace: () => HookStackTrace,
+    tid: number,
+    sp: NativePointer,
   ): ObjcHookCall | undefined {
-    const { inArgDecoders, outArgDecoders } = plan;
-    if (!isReceiverOf(plan.hook, self)) return undefined;
+    const { hook, inArgDecoders, outArgDecoders } = plan;
+    if (!isReceiverOf(hook, self)) return undefined;
+    const isInstance = hook.methodType === "instance";
+    if (hook.sameHookCalls?.isSuppressed(tid, hook, isInstance ? self : undefined, sp)) {
+      countFilteredCall(hook);
+      return undefined;
+    }
     const logTarget = this.callLogTarget(plan.target);
     const decodeStart = Date.now();
     const argsIn = inArgDecoders.length > 0 ? this.decodeArgs(args, inArgDecoders, logTarget) : [];
     const decodeMs = Date.now() - decodeStart;
-    return { sp: NULL, logTarget, self, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), decodeMs };
+    const activeSameHook = hook.sameHookCalls?.enter(tid, hook, isInstance ? self : undefined, sp);
+    return { sp: NULL, logTarget, self, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), decodeMs, activeSameHook };
   }
 
   private changeSwizzledArgs({ inArgDecoders, changes, swizzleTypes }: ObjcCallPlan, rawArgs: (NativePointer | number)[], call: ObjcHookCall): void {
@@ -780,6 +813,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   // Without the return value, which frooky didn't see. The `out` arguments are those when the exception was thrown, so a method
   // that caught it has none.
   private recordEnded(plan: ObjcCallPlan, call: ObjcHookCall, exception?: string): void {
+    if (call.activeSameHook) plan.hook.sameHookCalls?.leave(call.activeSameHook);
     const { hook } = plan;
     if (!this.installedHooks.has(hook)) return;
     if (plan.matchesReturnFilter) countFilteredCall(hook);

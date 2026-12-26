@@ -244,6 +244,18 @@ export function isSameObject(a: NativePointer, b: NativePointer): boolean {
   return jniFunctions(env).isSameObject(env.handle, a, b) !== 0;
 }
 
+export function newGlobalRef(object: NativePointer): NativePointer {
+  if (object.isNull()) return NULL;
+  const env: JniEnv = Java.vm.getEnv();
+  return env.newGlobalRef(object);
+}
+
+export function deleteGlobalRef(reference: NativePointer): void {
+  if (reference.isNull()) return;
+  const env: JniEnv = Java.vm.getEnv();
+  env.deleteGlobalRef(reference);
+}
+
 export function isInstanceOf(object: NativePointer, classRef: NativePointer): boolean {
   const env: JniEnv = Java.vm.getEnv();
   return jniFunctions(env).isInstanceOf(env.handle, object, classRef) !== 0;
@@ -458,6 +470,19 @@ export function visitEntries(
 export function arrayLength(array: NativePointer): number {
   const env: JniEnv = Java.vm.getEnv();
   return jniFunctions(env).getArrayLength(env.handle, array);
+}
+
+export function readLongArrayPointers(array: NativePointer): NativePointer[] {
+  if (array.isNull()) return [];
+  const env: JniEnv = Java.vm.getEnv();
+  const { getArrayLength, arrayRegions } = jniFunctions(env);
+  const count = getArrayLength(env.handle, array);
+  if (count <= 0) return [];
+  const buffer = Memory.alloc(count * 8);
+  arrayRegions.long(env.handle, array, 0, count, buffer);
+  const pointers: NativePointer[] = new Array(count);
+  for (let i = 0; i < count; i++) pointers[i] = buffer.add(i * 8).readPointer();
+  return pointers;
 }
 
 export function visitArray(array: NativePointer, start: number, count: number, visit: (element: NativePointer) => void): void {

@@ -112,6 +112,27 @@ See [`10_certificates.yaml`](./examples/ios/native/03_decoders/10_certificates.y
 
 On a collection, `hex`, `sha256`, `constant` and `bitmask` apply to its elements: `hex` on an `NSDictionary` shows the bytes of its values. `string` and `base64` take the `-description` of the whole collection, so use [`types`](#own-classes) to decode each text in it, e.g. `NSString: { decoder: base64 }`. [Built-in Decoders](./decoders.md#built-in-decoders) describes each of them.
 
+`call` also resolves protocol getters that a class forwards at runtime, such as `UITextInputTraits` on `UITextField` and `UITextView`:
+
+```yaml
+objcClass: UITextField
+hooks:
+  - method: "-resignFirstResponder"
+    params: []
+types:
+  UITextField:
+    decoder:
+      call:
+        - isSecureTextEntry
+        - [autocorrectionType, { decoder: { constant: { enum: UITextAutocorrectionType } } }]
+```
+
+```json
+{ "isSecureTextEntry": true, "autocorrectionType": "UITextAutocorrectionTypeNo" }
+```
+
+If an instance does not implement an `@optional` protocol method, frooky omits that entry.
+
 See [`02_custom_decoders.yaml`](./examples/ios/objc/03_decoders/02_custom_decoders.yaml).
 
 ## Own Classes

@@ -61,4 +61,13 @@ describe("filterBlockedMethods()", () => {
     expect(hooksOf("java.lang.Class", ["forName"]).map((hook) => hook.method)).toEqual(["forName"]);
     expect(warnings()).toEqual([]);
   });
+
+  it("skips java.lang.Object with includeSubclasses: true and warns", () => {
+    const hooked = filterBlockedMethods(normalizeJavaHook("java.lang.Object", "toString", DEFAULT_FROOKY_SETTINGS, undefined, true));
+
+    expect(hooked).toBeNull();
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toContain("includeSubclasses: true");
+    expect(warnings()[0]).toContain("java.lang.Object");
+  });
 });

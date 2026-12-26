@@ -68,7 +68,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
    - A native hook doesn't see Java callers.
    - A Swift class that is `@objc` can also be hooked as Objective-C, which isn't a preview.
 5. **Hook the function the app calls.** libc's `fopen` calls `open` itself, and fortified builds call `__open_2`, so a hook on `open` with a `callerFilter` misses both.
-6. **Know what `params` does for your hook kind (table above).** In Java and Swift it narrows the hook to one overload, so check that you don't lose overloads you need.
+6. **Know what `params` and `includeSubclasses` do for your hook kind.** In Java and Swift, `params` narrows the hook to one overload, so check that you don't lose overloads you need. In Java and Objective-C, set `includeSubclasses: true` on the collection when hooking an interface (e.g. `X509TrustManager`), an `abstract` class (e.g. `WebSettings`), an overridden base class (e.g. `WebViewClient`) or an Objective-C class cluster (e.g. `NSData`).
 7. **Spawn with `-f` to record the startup. Only Android has a setting for it.**
    - **Android:** hooks wait for `targetReady`. That is early enough for most apps. `installEarly: true` installs native hooks before it, for a component factory or the startup of the runtime; give frequent libc functions a `callerFilter` then. Java hooks have no such setting.
    - **iOS:** there is no `targetReady`, and no `installEarly`. What is already loaded is hooked right away; Objective-C and Swift hooks on code that loads later can miss the first calls. Only a jailbroken iPhone starts the app suspended.
@@ -96,7 +96,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 ### 3. All Relevant Events, No Noise
 
-1. **Choose the filter by what you want.** Use `argFilter` for certain values, `returnFilter` for certain results, e.g. failed calls, `callerFilter` for the app's own code or one SDK, and a stack trace only to see where a call comes from.
+1. **Choose the filter by what you want.** Use `argFilter` for certain values (with `{ fields: { <name>: <condition> } }` to match specific fields of an object, map or struct), `returnFilter` for certain results, e.g. failed calls, `callerFilter` for the app's own code or one SDK, and a stack trace only to see where a call comes from.
 2. **A `callerFilter` says where a call comes from:** in a Java hook a class or method anywhere on the Java stack, in the others the module of the direct caller. Set it per hook collection in a file with both. The others only see the direct caller, so a call that goes through a framework has that framework as its caller.
 3. **End a package in a filter with a dot.** `startsWith: com.myapp` also matches `com.myapp2`.
 4. **Filter as narrowly as the question, not narrower.** A dropped call leaves no trace, so run once without the filter and compare the counts.

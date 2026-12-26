@@ -23,6 +23,7 @@ hookCollections:
 - **A nested class is written with `.`**, as in the API reference: `android.security.keystore.KeyGenParameterSpec.Builder`. Classes nested in one whose name starts with a lowercase letter (apps minified with R8, e.g. `a.b$c`), and anonymous classes (`MastgTest$1`), need the `$`.
 - **A constructor is `$init`.**
 - **An inherited method is found by its name too.** frooky then records only the calls on instances of the hooked class and its subclasses. The hook still runs for every call of the method in the process.
+- **Interfaces, `abstract` classes and overridden base classes need `includeSubclasses: true`** next to `javaClass`, e.g. for `javax.net.ssl.X509TrustManager`, `android.webkit.WebSettings` or `android.webkit.WebViewClient`. frooky hooks every concrete implementation or override (also in class loaders created later) and names the concrete class in `javaClass` of the event. Without it, frooky skips interfaces and `abstract` methods with a warning, and warns if loaded subclasses override a concrete method. Don't set it on a type with many implementations (and `java.lang.Object` is blocked).
 - **A class of a custom class loader** needs `classLoader: <fully qualified ClassLoader class>` next to `javaClass`.
 
 ## Overloads and Types

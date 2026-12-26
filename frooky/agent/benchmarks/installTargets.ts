@@ -24,7 +24,7 @@ export const JAVA_CLASSES = words(`
   java.nio.IntBuffer java.nio.ShortBuffer java.nio.charset.Charset java.nio.charset.CodingErrorAction
   java.security.AlgorithmParameters java.security.DigestInputStream java.security.SecureRandom java.security.Timestamp
   java.security.cert.CertPath java.security.cert.CollectionCertStoreParameters java.security.cert.PKIXParameters
-  java.security.cert.X509CRLEntry java.security.spec.MGF1ParameterSpec java.text.FieldPosition java.time.Duration
+  java.security.CodeSource java.security.spec.MGF1ParameterSpec java.text.FieldPosition java.time.Duration
   java.time.LocalDate java.time.LocalTime java.time.Period java.time.ZoneId java.time.ZonedDateTime java.time.format.DecimalStyle
   java.time.temporal.ChronoUnit java.time.zone.ZoneOffsetTransition java.time.zone.ZoneRules java.util.BitSet java.util.Currency
   java.util.DoubleSummaryStatistics java.util.Formatter java.util.HexFormat java.util.LongSummaryStatistics java.util.Optional

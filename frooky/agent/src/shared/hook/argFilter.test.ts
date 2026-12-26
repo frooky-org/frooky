@@ -165,8 +165,66 @@ describe("compileArgFilter()", () => {
     expect(matches({ equals: 1 }, "ONE")).toBe(false);
   });
 
-  it("throws for an invalid regular expression and for a min greater than max", () => {
+  it("matches specific named fields of an object or map with fields", () => {
+    const request = { isForMainFrame: false, isRedirect: true, method: "POST", url: "https://example.org/login" };
+
+    expect(matches({ fields: { isForMainFrame: { equals: false } } }, request)).toBe(true);
+    expect(matches({ fields: { isForMainFrame: { equals: true } } }, request)).toBe(false);
+    expect(matches({ fields: { isRedirect: { equals: true }, method: { equals: "POST" } } }, request)).toBe(true);
+    expect(matches({ fields: { isRedirect: { equals: true }, method: { equals: "GET" } } }, request)).toBe(false);
+  });
+
+  it("matches nested fields and runtime-typed wrappers at every level", () => {
+    const wrapped = {
+      type: "com.example.Session",
+      value: {
+        token: { type: "java.lang.String", value: "tok_secret" },
+        user: {
+          type: "com.example.AdminUser",
+          value: { name: "alice", roles: ["viewer", "admin"] },
+        },
+      },
+    };
+
+    expect(matches({ fields: { token: { startsWith: "tok_" } } }, wrapped)).toBe(true);
+    expect(matches({ fields: { user: { fields: { name: { equals: "alice" }, roles: { equals: "admin" } } } } }, wrapped)).toBe(true);
+    expect(matches({ fields: { user: { fields: { name: { equals: "bob" } } } } }, wrapped)).toBe(false);
+  });
+
+  it("supports not around fields and inside fields, while returning false when a named field is missing", () => {
+    const request = { isForMainFrame: false, status: 200 };
+
+    expect(matches({ not: { fields: { isForMainFrame: { equals: true } } } }, request)).toBe(true);
+    expect(matches({ not: { fields: { isForMainFrame: { equals: false } } } }, request)).toBe(false);
+    expect(matches({ fields: { status: { not: { equals: 404 } } } }, request)).toBe(true);
+    expect(matches({ fields: { status: { not: { equals: 200 } } } }, request)).toBe(false);
+    expect(matches({ fields: { missing: { not: { equals: 1 } } } }, request)).toBe(false);
+    expect(matches({ fields: { toString: { not: { equals: 1 } } } }, request)).toBe(false);
+  });
+
+  it("rejects arrays, null and primitives for fields, unless negated at the top level", () => {
+    const byIndex = { fields: { "0": { equals: "a" } } };
+    const byLength = { fields: { length: { equals: 1 } } };
+
+    for (const value of [["a"], [], null, undefined, "a", 42, true]) {
+      expect(matches(byIndex, value)).toBe(false);
+      expect(matches(byLength, value)).toBe(false);
+    }
+    expect(matches({ not: byIndex }, null)).toBe(true);
+    expect(matches({ not: byIndex }, ["a"])).toBe(true);
+  });
+
+  it("passes filter constants to nested fields", () => {
+    const matchesNamed = (filter: ArgFilter, value: unknown) => compileArgFilter(filter, { READ: 1, WRITE: 2 })(value);
+
+    expect(matchesNamed({ fields: { mode: { equals: 2 } } }, { mode: "WRITE" })).toBe(true);
+    expect(matchesNamed({ fields: { mode: { equals: 1 } } }, { mode: "WRITE" })).toBe(false);
+  });
+
+  it("throws for an invalid regular expression, min greater than max, or empty fields", () => {
     expect(() => compileArgFilter({ matches: "(?i)text" })).toThrow();
     expect(() => compileArgFilter({ not: { min: 34, max: 10 } })).toThrow("min 34 is greater than max 10");
+    expect(() => compileArgFilter({ fields: { url: { matches: "(?i)http" } } })).toThrow();
+    expect(() => compileArgFilter({ fields: {} })).toThrow("at least one field");
   });
 });

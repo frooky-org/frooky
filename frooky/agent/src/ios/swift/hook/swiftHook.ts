@@ -3,6 +3,7 @@ import Swift, { SwiftError } from "frida-swift-bridge";
 import type { Param } from "../../../shared/decoders/decodable";
 import type { Hook, MethodType } from "../../../shared/hook/hook";
 import type { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import type { SameHookCalls } from "../../../shared/hook/sameHookCalls";
 import {
   attachAsyncWithOneContext,
   attachAsyncWithoutNewCode,
@@ -32,6 +33,7 @@ export interface SwiftHook extends Hook {
   params: Param[];
   throws?: boolean;
   isAsync?: boolean;
+  sameHookCalls?: SameHookCalls<SwiftHook, NativePointer>;
 }
 
 export function formatSwiftMethodSelector(methodName: string, argLabels: readonly string[]): string {

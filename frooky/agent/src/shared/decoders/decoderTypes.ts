@@ -78,5 +78,6 @@ export interface Member<T> {
   // Of a value in another language, e.g. in a field that a class declares in Swift. `read` then gives a value of this resolver.
   resolver?: BaseDecoderResolver<any>;
   slice?(object: T): DecoderArgValues;
+  isAvailable?(object: T): boolean;
   read(object: T): T | Placeholder | null;
 }

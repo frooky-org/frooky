@@ -1,0 +1,40 @@
+metadata:
+  name: "Basic Hooking (Android): Subclasses, Abstract Classes and Interfaces"
+  description: |
+    `includeSubclasses: true` hooks concrete implementations of interfaces and `abstract` methods, and subclasses
+    that override a base method.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/09_subclasses.yaml
+# See:    docs/java-hook-declaration.md#subclasses-abstract-classes-and-interfaces
+
+hookCollections:
+  # An interface: hooks concrete classes that implement X509TrustManager
+  # Docs: https://developer.android.com/reference/javax/net/ssl/X509TrustManager#checkServerTrusted(java.security.cert.X509Certificate[],%20java.lang.String)
+  - javaClass: javax.net.ssl.X509TrustManager
+    includeSubclasses: true
+    hooks:
+      - checkServerTrusted
+
+  # An abstract method: android.net.Uri is abstract, and subclasses implement getHost()
+  # Docs: https://developer.android.com/reference/android/net/Uri#getHost()
+  - javaClass: android.net.Uri
+    includeSubclasses: true
+    hooks:
+      - getHost
+
+  # A concrete base class: hooks WebViewClient and subclasses such as AppWebViewClient that override shouldOverrideUrlLoading
+  # Docs: https://developer.android.com/reference/android/webkit/WebViewClient#shouldOverrideUrlLoading(android.webkit.WebView,%20java.lang.String)
+  - javaClass: android.webkit.WebViewClient
+    includeSubclasses: true
+    hooks:
+      - shouldOverrideUrlLoading
+
+# Expected events:
+#   getHost:                  javaClass "android.net.Uri.AbstractHierarchicalUri", returnValue "mas.owasp.org"
+#   checkServerTrusted:       javaClass "org.owasp.mastestapp.AppTrustManager", authType "ECDHE_ECDSA"
+#   shouldOverrideUrlLoading: javaClass "org.owasp.mastestapp.AppWebViewClient", url "https://mas.owasp.org/",
+#                             returnValue false

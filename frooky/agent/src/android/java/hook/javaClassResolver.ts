@@ -8,18 +8,30 @@ import type { NamePattern } from "../../../shared/namePattern";
 import { compileClassPattern } from "../../../shared/namePattern";
 import { plural } from "../../../shared/utils";
 import { useJavaClass } from "../decoders/helpers/javaValues";
-import { enumerateLoadedClassNames } from "../javaBridgeWorkarounds";
+import { enumerateLoadedClassNames, withClassHandle } from "../javaBridgeWorkarounds";
 import { classFactoryOf, useDeclaredClass } from "../javaClassFactories";
-import { dexClassNames } from "../jni";
+import { classNameToDescriptor, dexSubtypesInLoaders, loadedSubtypesOf } from "../javaSubclasses";
+import { dexClassNames, identityHashCode, isSameObject } from "../jni";
 
 export type MethodObserver = (instance: Java.Wrapper, args: any[], returnValue: any) => void;
 export type ObserveMethod = (method: Java.Method, methodName: string, observer: MethodObserver) => void;
+
+export type WatchClassOptions = {
+  includeSubclasses?: boolean;
+  methodMatcher?: (dexMethodName: string) => boolean;
+  baseClassNames?: Set<string>;
+};
 
 type Lookup = {
   javaClass: string;
   names: string[];
   pattern?: NamePattern;
   classLoader?: string;
+  includeSubclasses: boolean;
+  methodMatcher?: (dexMethodName: string) => boolean;
+  baseClassNames?: Set<string>;
+  baseClasses: Java.Wrapper[];
+  knownDescriptors: Set<string>;
   onFound: (classes: Java.Wrapper[]) => void;
   matched: Set<string>;
 };
@@ -58,7 +70,12 @@ export class JavaClassResolver {
     return javaClassWrapper;
   }
 
-  watch(javaClass: string, classLoader: string | undefined, { onFound, markWaiting }: LookupHandlers<Java.Wrapper[]>): () => void {
+  watch(
+    javaClass: string,
+    classLoader: string | undefined,
+    { onFound, markWaiting }: LookupHandlers<Java.Wrapper[]>,
+    options?: WatchClassOptions,
+  ): () => void {
     const pattern = javaClass.includes("*") ? compileClassPattern(javaClass) : undefined;
     let matchedOnce = false;
     const lookup: Lookup = {
@@ -66,6 +83,11 @@ export class JavaClassResolver {
       names: classNameCandidates(javaClass),
       pattern,
       classLoader,
+      includeSubclasses: Boolean(options?.includeSubclasses),
+      methodMatcher: options?.methodMatcher,
+      baseClassNames: options?.baseClassNames,
+      baseClasses: [],
+      knownDescriptors: new Set(),
       matched: new Set(),
       onFound: (classes) => {
         matchedOnce = true;
@@ -110,7 +132,10 @@ export class JavaClassResolver {
         patterns.push(targetReadyLookup);
         continue;
       }
-      if (!lookup.pattern && this.lookups.has(lookup)) this.findInLoaders(lookup, existingLoaders());
+      if (!lookup.pattern && this.lookups.has(lookup)) {
+        if (lookup.includeSubclasses) this.findWithSubclasses(lookup, existingLoaders());
+        else this.findInLoaders(lookup, existingLoaders());
+      }
       done();
     }
     if (patterns.length === 0) return;
@@ -140,7 +165,7 @@ export class JavaClassResolver {
     }
   }
 
-  private existingLoaders(): Java.Wrapper[] {
+  existingLoaders(): Java.Wrapper[] {
     try {
       return Java.enumerateClassLoadersSync();
     } catch (e) {
@@ -154,22 +179,69 @@ export class JavaClassResolver {
     return !!loaderClass && loaderClass.class.isInstance(loader);
   }
 
-  private findInLoaders(lookup: Lookup, loaders: Java.Wrapper[]): void {
+  private recordBaseClass(lookup: Lookup, wrapper: Java.Wrapper): void {
+    const className = String(wrapper.$className);
+    lookup.baseClassNames?.add(className);
+    const isRecorded = withClassHandle(wrapper, (b) => lookup.baseClasses.some((existing) => withClassHandle(existing, (a) => isSameObject(a, b))));
+    if (!isRecorded) lookup.baseClasses.push(wrapper);
+    lookup.knownDescriptors.add(classNameToDescriptor(className));
+  }
+
+  private firstInLoaders(lookup: Lookup, loaders: Java.Wrapper[]): Java.Wrapper | null {
     for (const loader of loaders) {
       if (lookup.classLoader && !this.isInstanceOf(loader, lookup.classLoader)) continue;
       const javaClassWrapper = this.use(lookup.javaClass, loader);
       if (javaClassWrapper) {
         logger.debug(`Java class '${logTypeName(lookup.javaClass)}' resolved in class loader ${logTypeName(loader.$className)}.`);
-        lookup.onFound([javaClassWrapper]);
-        return;
+        return javaClassWrapper;
       }
     }
+    return null;
+  }
+
+  private findInLoaders(lookup: Lookup, loaders: Java.Wrapper[]): void {
+    const javaClassWrapper = this.firstInLoaders(lookup, loaders);
+    if (javaClassWrapper) lookup.onFound([javaClassWrapper]);
+  }
+
+  private findWithSubclasses(lookup: Lookup, loaders: Java.Wrapper[]): void {
+    const baseWrapper = (!lookup.classLoader ? this.use(lookup.javaClass) : null) ?? this.firstInLoaders(lookup, loaders);
+    if (!baseWrapper) return;
+    this.recordBaseClass(lookup, baseWrapper);
+    this.foundMatches(lookup, [baseWrapper, ...this.resolveSubtypes(lookup, loaders, true)]);
+  }
+
+  private resolveSubtypes(lookup: Lookup, loaders: Java.Wrapper[], includeLoaded: boolean): Java.Wrapper[] {
+    if (lookup.knownDescriptors.size === 0) return [];
+    const { classLoader } = lookup;
+    const targetLoaders = classLoader ? loaders.filter((loader) => this.isInstanceOf(loader, classLoader)) : loaders;
+    const candidates = new Map<string, Java.Wrapper | null>();
+
+    if (includeLoaded && lookup.baseClasses.length > 0) {
+      for (const loaded of loadedSubtypesOf(lookup.baseClasses)) {
+        if (lookup.classLoader && (!loaded.loader || !this.isInstanceOf(loaded.loader, lookup.classLoader))) continue;
+        lookup.knownDescriptors.add(loaded.descriptor);
+        if (!candidates.has(loaded.className)) candidates.set(loaded.className, loaded.loader);
+      }
+    }
+
+    const dexScan = dexSubtypesInLoaders(targetLoaders, lookup.knownDescriptors, lookup.methodMatcher);
+    for (const descriptor of dexScan.allDescriptors) lookup.knownDescriptors.add(descriptor);
+    for (const subtype of dexScan.matching) {
+      if (!candidates.has(subtype.className)) candidates.set(subtype.className, subtype.loader);
+    }
+
+    const resolved: Java.Wrapper[] = [];
+    for (const [name, loader] of candidates) {
+      const wrapper = this.use(name, loader);
+      if (wrapper) resolved.push(wrapper);
+    }
+    return resolved;
   }
 
   private foundMatches(lookup: Lookup, classes: Java.Wrapper[]): void {
-    const javaSystem = useJavaClass("java.lang.System");
     const newClasses = classes.filter((javaClass) => {
-      const key = `${javaClass.$className}@${javaSystem.identityHashCode(javaClass.class)}`;
+      const key = `${javaClass.$className}@${withClassHandle(javaClass, identityHashCode)}`;
       if (lookup.matched.has(key)) return false;
       lookup.matched.add(key);
       return true;
@@ -212,8 +284,26 @@ export class JavaClassResolver {
     const patternLookups: Lookup[] = [];
     for (const lookup of [...this.lookups]) {
       if (lookup.classLoader) continue;
-      if (lookup.pattern) patternLookups.push(lookup);
-      else this.findInLoaders(lookup, [loader]);
+      if (lookup.pattern) {
+        patternLookups.push(lookup);
+        continue;
+      }
+      if (lookup.includeSubclasses) {
+        const classes: Java.Wrapper[] = [];
+        if (lookup.baseClasses.length === 0) {
+          const baseWrapper = this.use(lookup.javaClass, loader);
+          if (baseWrapper) {
+            this.recordBaseClass(lookup, baseWrapper);
+            classes.push(baseWrapper);
+          }
+        }
+        if (lookup.knownDescriptors.size > 0) {
+          classes.push(...this.resolveSubtypes(lookup, [loader], false));
+        }
+        if (classes.length > 0) this.foundMatches(lookup, classes);
+        continue;
+      }
+      this.findInLoaders(lookup, [loader]);
     }
     this.matchPatterns(patternLookups, [loader], false);
   }
@@ -242,8 +332,15 @@ export class JavaClassResolver {
       for (const [name, loader] of candidates) {
         if (!lookup.pattern!.test(name)) continue;
         const javaClassWrapper = this.use(name, loader);
-        if (javaClassWrapper) classes.push(javaClassWrapper);
-        else logger.debug(`Failed to resolve matched Java class '${logTypeName(name)}'.`);
+        if (javaClassWrapper) {
+          classes.push(javaClassWrapper);
+          if (lookup.includeSubclasses) this.recordBaseClass(lookup, javaClassWrapper);
+        } else {
+          logger.debug(`Failed to resolve matched Java class '${logTypeName(name)}'.`);
+        }
+      }
+      if (lookup.includeSubclasses && lookup.knownDescriptors.size > 0) {
+        classes.push(...this.resolveSubtypes(lookup, loaders, includeLoaded));
       }
       if (classes.length === 0) continue;
       logger.debug(`${plural(classes.length, "Java class", "Java classes")} matching wildcard pattern '${lookup.javaClass}' resolved.`);
@@ -314,11 +411,15 @@ export class JavaClassResolver {
     let javaClassWrapper: Java.Wrapper | null | undefined;
     for (const lookup of [...this.lookups]) {
       if (lookup.classLoader !== classLoader) continue;
-      if (lookup.pattern ? !lookup.pattern.test(name) : !lookup.names.includes(name)) continue;
+      const matchesBase = lookup.pattern ? lookup.pattern.test(name) : lookup.names.includes(name);
+      const matchesSub =
+        !matchesBase && lookup.includeSubclasses && lookup.baseClasses.some((base) => Boolean(base.class.isAssignableFrom(loadedClass)));
+      if (!matchesBase && !matchesSub) continue;
       javaClassWrapper ??= this.use(loadedClass.getName(), loadedClass.getClassLoader());
       if (!javaClassWrapper) return;
+      if (matchesBase && lookup.includeSubclasses) this.recordBaseClass(lookup, javaClassWrapper);
       logger.debug(`Java class '${logTypeName(name)}' loaded by class loader '${logTypeName(classLoader)}'.`);
-      if (lookup.pattern) this.foundMatches(lookup, [javaClassWrapper]);
+      if (lookup.pattern || lookup.includeSubclasses) this.foundMatches(lookup, [javaClassWrapper]);
       else lookup.onFound([javaClassWrapper]);
     }
   }

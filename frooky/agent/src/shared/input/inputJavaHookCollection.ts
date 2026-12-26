@@ -76,6 +76,14 @@ export interface InputJavaHookCollection {
    */
   classLoader?: string;
 
+  /**
+   * Also hook the subclasses and interface implementations that declare or override a method themselves, also those
+   * loaded later. Meant for interfaces (e.g. `javax.net.ssl.X509TrustManager`), `abstract` classes (e.g.
+   * `android.webkit.WebSettings`), and base classes whose methods apps override (e.g. `android.webkit.WebViewClient`).
+   * Default: `false`.
+   */
+  includeSubclasses?: boolean;
+
   /** Methods to hook. */
   hooks: InputJavaHook[];
 
@@ -92,6 +100,7 @@ export function normalizeJavaHook(
   inputHook: InputJavaHook,
   inheritedSettings: FrookySettings,
   classLoader?: string,
+  includeSubclasses = false,
 ): JavaHookDeclaration {
   const { method, params, returns, settings } = toHookDetails<InputJavaHookDetails>(inputHook, (method) => ({ method }));
   const { hookSettings, decoderSettings } = mergeSettings(inheritedSettings, settings);
@@ -99,6 +108,8 @@ export function normalizeJavaHook(
   return {
     javaClass,
     ...(classLoader !== undefined && { classLoader }),
+    // Omit when false so declarations without includeSubclasses keep the same fingerprint.
+    ...(includeSubclasses && { includeSubclasses: true }),
     method,
     ...(params && {
       params: normalizeInputParams(params, decoderSettings).map((param) => ({ ...param, type: toFridaTypeName(param.type) })),

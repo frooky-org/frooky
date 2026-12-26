@@ -66,8 +66,25 @@ export function warnBlockedMethod(javaClass: string, method: string, blocked: Bl
   });
 }
 
+export const OBJECT_SUBCLASSES_REASON =
+  "every Java class extends 'java.lang.Object', so 'includeSubclasses: true' on it would hook the whole VM and stall or crash the app";
+
+export function warnObjectSubclasses(method: string, paramTypes?: string[]): void {
+  const target = paramTypes ? `${method}(${logTypeNames(paramTypes)})` : method;
+  logger.warn(`Skipping hook for java method '${target}' from class 'java.lang.Object': ${OBJECT_SUBCLASSES_REASON}.`);
+  reportSkippedHook({
+    kind: "java",
+    target: { javaClass: "java.lang.Object", method, ...(paramTypes && { params: paramTypes }) },
+    reason: OBJECT_SUBCLASSES_REASON,
+  });
+}
+
 export function filterBlockedMethods(hook: JavaHookDeclaration): JavaHookDeclaration | null {
   const paramTypes = hook.params?.map((param) => param.type);
+  if (hook.includeSubclasses && hook.javaClass === "java.lang.Object") {
+    warnObjectSubclasses(hook.method, paramTypes);
+    return null;
+  }
   const blocked = findBlockedMethod(hook.javaClass, hook.method, paramTypes);
   if (!blocked) return hook;
   warnBlockedMethod(hook.javaClass, hook.method, blocked, paramTypes);

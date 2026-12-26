@@ -2,7 +2,8 @@ metadata:
   name: "Decoder Settings (Android): argFilter"
   description: |
     `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `startsWith`,
-    `contains` or `matches` (a regular expression), or `not` with one of these.
+    `contains`, `matches` (a regular expression), `fields` (specific fields of an object, map or struct), or
+    `not` with one of these.
   version: 1
   author: frooky dev
   platform: Android
@@ -57,6 +58,14 @@ hookCollections:
           - [java.net.InetAddress, addr]
           - [int, port, { argFilter: { max: 1024 } }]
 
+  # Specific fields of a decoded object (also nested)
+  # Docs: https://developer.android.com/reference/android/content/ContextWrapper#sendBroadcast(android.content.Intent)
+  - javaClass: android.content.ContextWrapper
+    hooks:
+      - method: sendBroadcast
+        params:
+          - [android.content.Intent, intent, { argFilter: { fields: { action: { equals: org.owasp.mastestapp.SYNC }, extras: { fields: { admin: { equals: true } } } } } }]
+
 # Expected events:
 #   trackEvent:    only name "button_click"
 #   receiveString: welcome "Welcome to the first OWASP MASCon 📱❤️"
@@ -64,3 +73,4 @@ hookCollections:
 #   receiveLong:   one event, max "9223372036854775807" (an integer beyond 2^53 as a string)
 #   getString:       key "token", defValue null, returnValue "abc123" (none for the key "theme")
 #   InetSocketAddress.$init: addr "ip6-localhost/::1", port 443 (none for the port 8080)
+#   sendBroadcast: intent with action "org.owasp.mastestapp.SYNC" and extras.admin true

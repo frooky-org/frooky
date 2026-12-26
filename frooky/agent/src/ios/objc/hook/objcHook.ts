@@ -1,6 +1,7 @@
 import type { Param, RetType } from "../../../shared/decoders/decodable";
 import type { ObjcMethodType } from "../../../shared/output/frookyOutput";
 import type { Hook } from "../../../shared/hook/hook";
+import type { SameHookCalls } from "../../../shared/hook/sameHookCalls";
 import type { ObjcDecodable } from "../decoders/objcDecoderResolver";
 import type { ObjcMethodSignature } from "../objcBridgeWorkarounds";
 
@@ -23,6 +24,7 @@ export interface ObjcHook extends Hook {
   encodedReturnType: string;
   structCallTypes?: ObjcMethodSignature["structCallTypes"];
   structLayouts?: ObjcMethodSignature["structLayouts"];
+  sameHookCalls?: SameHookCalls<ObjcHook, NativePointer>;
 }
 
 export function describeObjcHook(hook: ObjcHook): string {

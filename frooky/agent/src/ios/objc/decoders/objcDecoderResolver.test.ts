@@ -165,6 +165,111 @@ describe("ObjcDecoderResolver", () => {
         expect(String(warnSpy.mock.calls.at(-1))).toContain(`no method '${name}' without arguments`);
       }
     });
+
+    it("calls protocol methods forwarded at runtime on UITextField and UITextView", async () => {
+      const runOnMain = <T>(work: () => T): Promise<T> => {
+        if (ObjC.classes.NSThread.isMainThread()) return Promise.resolve(work());
+        return new Promise<T>((resolve, reject) => {
+          ObjC.schedule(ObjC.mainQueue, () => {
+            try {
+              resolve(work());
+            } catch (e) {
+              reject(e);
+            }
+          });
+        });
+      };
+
+      const callSpec = [
+        "isSecureTextEntry",
+        [
+          "autocorrectionType",
+          {
+            decoder: {
+              constant: {
+                UITextAutocorrectionTypeDefault: 0,
+                UITextAutocorrectionTypeNo: 1,
+                UITextAutocorrectionTypeYes: 2,
+              },
+            },
+          },
+        ],
+      ];
+
+      const { fieldResult, viewResult, hasDirectMethod } = await runOnMain(() => {
+        const textField = ObjC.classes.UITextField.alloc().init();
+        textField.setSecureTextEntry_(true);
+        textField.setAutocorrectionType_(1);
+
+        const textView = ObjC.classes.UITextView.alloc().init();
+        textView.setSecureTextEntry_(false);
+        textView.setAutocorrectionType_(2);
+
+        return {
+          hasDirectMethod: !ObjC.api.class_getInstanceMethod(ObjC.classes.UITextField.handle, ObjC.selector("isSecureTextEntry")).isNull(),
+          fieldResult: decode("UITextField *", textField, { decoder: { call: callSpec } }),
+          viewResult: decode("UITextView *", textView, { decoder: { call: callSpec } }),
+        };
+      });
+
+      expect(hasDirectMethod).toBe(false);
+      expect(fieldResult).toEqual({ isSecureTextEntry: true, autocorrectionType: "UITextAutocorrectionTypeNo" });
+      expect(viewResult).toEqual({ isSecureTextEntry: false, autocorrectionType: "UITextAutocorrectionTypeYes" });
+      expect(warnings()).toEqual([]);
+    });
+
+    it("omits unimplemented @optional protocol methods cleanly without throwing unrecognized selector", () => {
+      const suffix = Date.now();
+      const protoName = `FrookyOptionalTraits${suffix}`;
+      const allocateProtocol = new NativeFunction(Module.getGlobalExportByName("objc_allocateProtocol"), "pointer", ["pointer"]);
+      const addMethodDescription = new NativeFunction(Module.getGlobalExportByName("protocol_addMethodDescription"), "void", [
+        "pointer",
+        "pointer",
+        "pointer",
+        "bool",
+        "bool",
+      ]);
+      const registerProtocol = new NativeFunction(Module.getGlobalExportByName("objc_registerProtocol"), "void", ["pointer"]);
+      const addProtocol = new NativeFunction(Module.getGlobalExportByName("class_addProtocol"), "bool", ["pointer", "pointer"]);
+
+      const proto = allocateProtocol(Memory.allocUtf8String(protoName));
+      // Required `label` and `@optional` `optionalHint` (`isRequiredMethod = 0`, `isInstanceMethod = 1`).
+      addMethodDescription(proto, ObjC.selector("label"), Memory.allocUtf8String("@@:"), 1, 1);
+      addMethodDescription(proto, ObjC.selector("optionalHint"), Memory.allocUtf8String("@@:"), 0, 1);
+      registerProtocol(proto);
+
+      const PartialClass = ObjC.registerClass({
+        name: `FrookyPartialConformer${suffix}`,
+        super: ObjC.classes.NSObject,
+        methods: {
+          "- label": { retType: "object", argTypes: [], implementation: () => nsString("partial") as any },
+        },
+      });
+      addProtocol(PartialClass.handle, proto);
+
+      const FullClass = ObjC.registerClass({
+        name: `FrookyFullConformer${suffix}`,
+        super: ObjC.classes.NSObject,
+        methods: {
+          "- label": { retType: "object", argTypes: [], implementation: () => nsString("full") as any },
+          "- optionalHint": { retType: "object", argTypes: [], implementation: () => nsString("present") as any },
+        },
+      });
+      addProtocol(FullClass.handle, proto);
+
+      const partial = PartialClass.alloc().init();
+      const full = FullClass.alloc().init();
+
+      expect(decode(`${PartialClass.$className} *`, partial, { decoder: { call: ["label", "optionalHint"] } })).toEqual({
+        label: { type: "NSString", value: "partial" },
+      });
+      expect(decode(`${PartialClass.$className} *`, partial, { decoder: { call: ["optionalHint"] } })).toEqual({});
+      expect(decode(`${FullClass.$className} *`, full, { decoder: { call: ["label", "optionalHint"] } })).toEqual({
+        label: { type: "NSString", value: "full" },
+        optionalHint: { type: "NSString", value: "present" },
+      });
+      expect(warnings()).toEqual([]);
+    });
   });
 
   describe("objects without a description of their own", () => {

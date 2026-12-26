@@ -22,6 +22,8 @@ import android.security.keystore.KeyProperties
 import java.math.BigDecimal
 import java.math.BigInteger
 import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.biometric.BiometricPrompt as AndroidXBiometricPrompt
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -44,6 +46,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import javax.net.ssl.X509TrustManager
 
 // The integration tests wait for these logcat lines of mastgTest(): "mastgTest started" shows that the tap on "Start"
 // arrived, "mastgTest finished" that every call of mastgTest() has happened.
@@ -116,6 +119,19 @@ class LocalBackup {
 // Stands in for a third-party library that calls into the app, for stack trace filters.
 class ThirdPartySdk {
         fun flush(test: MastgTest): String = test.trackEvent("sdk_flush")
+}
+
+// Implements X509TrustManager, for hooks on interfaces with `includeSubclasses: true`.
+class AppTrustManager : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
+        override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+}
+
+// Overrides WebViewClient.shouldOverrideUrlLoading, for hooks on base classes with `includeSubclasses: true`.
+class AppWebViewClient : WebViewClient() {
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun shouldOverrideUrlLoading(view: WebView?, url: String): Boolean = !url.startsWith("https://")
 }
 
 class MastgTest(private val context: Context) {
@@ -300,6 +316,7 @@ class MastgTest(private val context: Context) {
                         CertificateFactory.getInstance("X.509")
                                 .generateCertificate(ByteArrayInputStream(appSignature.toByteArray())) as X509Certificate
                 receiveCertificate(certificate)
+                AppTrustManager().checkServerTrusted(arrayOf(certificate), "ECDHE_ECDSA")
                 receiveCryptoObject(BiometricPrompt.CryptoObject(cipher))
                 // most apps use the AndroidX Biometric library, whose CryptoObject is an app class
                 receiveAndroidXCryptoObject(AndroidXBiometricPrompt.CryptoObject(cipher))
@@ -353,6 +370,8 @@ class MastgTest(private val context: Context) {
 
                 InetSocketAddress(InetAddress.getLoopbackAddress(), 443)
                 InetSocketAddress(InetAddress.getLoopbackAddress(), 8080)
+                @Suppress("DEPRECATION")
+                AppWebViewClient().shouldOverrideUrlLoading(null, "https://mas.owasp.org/")
                 Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
                 return "platform APIs"
         }
@@ -557,7 +576,7 @@ class MastgTest(private val context: Context) {
                 // a file that doesn't exist yet, and then one with 12 bytes
                 val sessionFile = File(context.filesDir, "session.txt").apply { delete() }
                 repeat(2) { FileOutputStream(sessionFile, false).use { it.write("Hello frooky".toByteArray()) } }
-                Uri.parse("https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/?token=abc123")
+                Uri.parse("https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/?token=abc123").host
                 r.add(Status.PASS, "files and links")
 
                 r.add(Status.PASS, useCryptoTypes())

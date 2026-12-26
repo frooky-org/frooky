@@ -66,8 +66,8 @@ export class ObjcDecoderResolver extends NativeDecoderResolver {
     return method && this.memberOf(method);
   }
 
-  private memberOf({ name, encoding, call }: ObjcMethod): Member<NativePointer> | undefined {
+  private memberOf({ name, encoding, isAvailable, call }: ObjcMethod): Member<NativePointer> | undefined {
     const type = this.types.typeOfField(encoding);
-    return type === undefined ? undefined : { name, type, read: call };
+    return type === undefined ? undefined : { name, type, ...(isAvailable && { isAvailable }), read: call };
   }
 }

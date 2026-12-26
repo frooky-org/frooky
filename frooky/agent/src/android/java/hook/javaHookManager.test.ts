@@ -1179,21 +1179,20 @@ describe("JavaHookManager", () => {
       const events = (agent.addEventToLog as unknown as Mock).mock.calls
         .map(([event]) => JSON.parse(JSON.stringify(event)))
         .filter((event) => ["42", "frooky-no-number"].includes(event.argsIn[0].value));
-      // parseInt(String) calls parseInt(String, int), which is hooked too
+      // parseInt(String) calls parseInt(String, int), whose inner call is suppressed; after throwing, the next call records again
       const returned = events.filter((event) => event.argsIn[0].value === "42");
       const threw = events.filter((event) => event.argsIn[0].value === "frooky-no-number");
-      for (const event of returned) {
-        expect(event.returnValue.value).toBe(42);
-        expect(event).not.toHaveProperty("exception");
-      }
-      expect(threw).toHaveLength(returned.length);
-      for (const event of threw) {
-        expect(event.exception).toContain("java.lang.NumberFormatException");
-        expect(event.exception).toContain("frooky-no-number");
-        expect(event).not.toHaveProperty("returnValue");
-        expect(event.javaClass).toBe("java.lang.Integer");
-        expect(event.methodType).toBe("static");
-      }
+      expect(returned).toHaveLength(1);
+      expect(returned[0].argsIn).toHaveLength(1);
+      expect(returned[0].returnValue.value).toBe(42);
+      expect(returned[0]).not.toHaveProperty("exception");
+      expect(threw).toHaveLength(1);
+      expect(threw[0].argsIn).toHaveLength(1);
+      expect(threw[0].exception).toContain("java.lang.NumberFormatException");
+      expect(threw[0].exception).toContain("frooky-no-number");
+      expect(threw[0]).not.toHaveProperty("returnValue");
+      expect(threw[0].javaClass).toBe("java.lang.Integer");
+      expect(threw[0].methodType).toBe("static");
       expect(errors).toBe(0);
     });
 
@@ -1307,11 +1306,124 @@ describe("JavaHookManager", () => {
         manager.unregisterHooks(hooks.flat());
       }
 
-      // add(Object) and append(String) also call other overloads of themselves, which are recorded too
+      // add(Object) and append(String) call inner overloads on the same instance, which are suppressed
       expect(list.size()).toBe(1);
-      expect(eventsOf(agent, "add", list).map((event) => event.argsIn!.length)).toContain(1);
-      expect(eventsOf(agent, "append", builder).map((event) => event.argsIn![0].type)).toContain("java.lang.String");
+      expect(eventsOf(agent, "add", list).map((event) => event.argsIn!.length)).toEqual([1]);
+      expect(eventsOf(agent, "append", builder).map((event) => event.argsIn![0].type)).toEqual(["java.lang.Object"]);
       expect(eventsOf(agent, "toString", builder)).toHaveLength(1);
+    });
+
+    it("suppresses re-entrant overload delegation on Cipher.init and FileOutputStream.$init, but not across declarations", async () => {
+      const events: JavaHookEvent[] = [];
+      const agent = { addEventToLog: (event: JavaHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const [cipherHooksA, cipherHooksB, fosHooks] = (await resultsOf(
+        await manager.resolveHooks([
+          javaHook("javax.crypto.Cipher", "init"),
+          javaHook("javax.crypto.Cipher", "init"),
+          javaHook("java.io.FileOutputStream", "$init"),
+        ]),
+      )) as JavaHook[][];
+
+      const Cipher = Java.use("javax.crypto.Cipher");
+      const SecretKeySpec = Java.use("javax.crypto.spec.SecretKeySpec");
+      const File = Java.use("java.io.File");
+      const FileOutputStream = Java.use("java.io.FileOutputStream");
+      const cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
+      const key = SecretKeySpec.$new(Java.array("byte", new Array(16).fill(1)), "AES");
+      const cacheDir = Java.use("android.app.ActivityThread").currentApplication().getCacheDir();
+      const tempFile = File.$new(cacheDir, `frooky-dedup-${Date.now()}.tmp`);
+
+      try {
+        manager.registerHooks(cipherHooksA);
+        manager.registerHooks(cipherHooksB);
+        manager.registerHooks(fosHooks);
+
+        cipher.init(1, key);
+        const fos = FileOutputStream.$new(tempFile);
+        fos.close();
+      } finally {
+        manager.unregisterHooks([...cipherHooksA, ...cipherHooksB, ...fosHooks]);
+        tempFile.delete();
+      }
+
+      const cipherHash = formatHashCode(identityHashCode(cipher));
+      const cipherEvents = events.filter((e) => e.javaClass === "javax.crypto.Cipher" && e.hashCode === cipherHash);
+      expect(cipherEvents.map((e) => e.argsIn!.length)).toEqual([2, 2]);
+
+      const fosEvents = events.filter((e) => e.javaClass === "java.io.FileOutputStream" && String(e.argsIn?.[0]?.value).includes("frooky-dedup-"));
+      expect(fosEvents).toHaveLength(1);
+      expect(fosEvents[0].argsIn).toHaveLength(1);
+      expect(fosHooks.reduce((sum, h) => sum + filteredCallCount(h), 0)).toBeGreaterThanOrEqual(1);
+    });
+
+    it("records delegation to another instance, inner overload when outer fails argFilter, sibling methods, and calls after throw", async () => {
+      const suffix = Date.now();
+      const method = (returnType: string, argumentTypes: string[], implementation: Java.MethodImplementation) => ({
+        returnType,
+        argumentTypes,
+        implementation,
+      });
+      const Node = registerTestClass({
+        name: `frooky.test.OverloadNode${suffix}`,
+        methods: {
+          compute: [
+            method("int", ["int"], function (this: Java.Wrapper, x: number) {
+              return this.compute(x, 10);
+            }),
+            method("int", ["int", "int"], (x: number, bonus: number) => {
+              if (x < 0) throw Java.use("java.lang.IllegalArgumentException").$new("negative");
+              return x + bonus;
+            }),
+          ],
+          tag: [
+            method("java.lang.String", ["java.lang.String"], function (this: Java.Wrapper, label: string) {
+              return this.tag(label === "skip" ? "match" : label, 1);
+            }),
+            method("java.lang.String", ["java.lang.String", "int"], (label: string, n: number) => `${label}:${n}`),
+          ],
+          forwardTo: method("int", ["java.lang.Object", "int"], function (this: Java.Wrapper, child: Java.Wrapper, x: number) {
+            return this.compute(x) + (Java.cast(child, Java.use(`frooky.test.OverloadNode${suffix}`)).compute(x + 1, 20) as number);
+          }),
+        },
+      });
+      const events: JavaHookEvent[] = [];
+      const agent = { addEventToLog: (event: JavaHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const [wildcardHooks, filteredTagHooks] = (await resultsOf(
+        await manager.resolveHooks([javaHook(Node.$className, "*"), javaHook(Node.$className, "tag")]),
+      )) as JavaHook[][];
+      for (const hook of filteredTagHooks) {
+        hook.params![0].settings = { ...DEFAULT_DECODER_SETTINGS, argFilter: { equals: "match" } };
+      }
+      const parent = Node.$new();
+      const child = Node.$new();
+
+      try {
+        manager.registerHooks(wildcardHooks);
+        expect(() => parent.compute(-1)).toThrow("IllegalArgumentException");
+        expect(parent.forwardTo(child, 5)).toBe(41);
+        manager.unregisterHooks(wildcardHooks);
+
+        manager.registerHooks(filteredTagHooks);
+        expect(parent.tag("skip")).toBe("match:1");
+        manager.unregisterHooks(filteredTagHooks);
+      } finally {
+        await manager.prepareDetach();
+      }
+
+      const parentHash = formatHashCode(identityHashCode(parent));
+      const childHash = formatHashCode(identityHashCode(child));
+      const summary = events
+        .filter((e) => e.hashCode === parentHash || e.hashCode === childHash)
+        .map((e) => [e.hashCode === parentHash ? "parent" : "child", e.method, e.argsIn!.length, Boolean(e.exception)]);
+      expect(summary).toEqual([
+        ["parent", "compute", 1, true],
+        ["parent", "compute", 1, false],
+        ["child", "compute", 2, false],
+        ["parent", "forwardTo", 2, false],
+        ["parent", "tag", 2, false],
+      ]);
     });
 
     it("hooks the methods that a stack trace is read with, with a stack trace and a callerFilter", async () => {
@@ -1424,6 +1536,231 @@ describe("JavaHookManager", () => {
 
       const uriEvent = events.find((e) => e.javaClass === "android.net.Uri" && e.argsIn?.[0]?.value === "https://example.org/frooky-unit");
       expect(uriEvent?.returnValue?.value).toMatchObject({ getHost: "example.org", getScheme: "https" });
+    });
+  });
+
+  describe("includeSubclasses", () => {
+    const spec = (returnType: string, argumentTypes: string[], implementation: Java.MethodImplementation) => ({
+      returnType,
+      argumentTypes,
+      implementation,
+    });
+    const subclassHook = (javaClass: string, method: string): JavaHookDeclaration => ({ ...javaHook(javaClass, method), includeSubclasses: true });
+    const setupSubclasses = () => {
+      const events: JavaHookEvent[] = [];
+      const agent = { addEventToLog: (event: JavaHookEvent) => events.push(event), targetReady: Promise.resolve() } as unknown as FrookyAgent;
+      return { events, manager: createTestHookManager(stackTrace, agent) };
+    };
+
+    function registerChildTestClass(parentClass: Java.Wrapper, classSpec: Java.ClassSpec): Java.Wrapper {
+      const { loader } = Java.classFactory;
+      Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+      (Java.classFactory as { loader: Java.Wrapper | null }).loader = parentClass.class.getClassLoader();
+      try {
+        return Java.registerClass(classSpec);
+      } finally {
+        (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+      }
+    }
+
+    it("hooks concrete interface implementations and deduplicates synthetic bridge methods", async () => {
+      const certsType = "[Ljava.security.cert.X509Certificate;";
+      const CustomTrust = registerTestClass({
+        name: `frooky.test.CustomTrustManager${Date.now()}`,
+        implements: [Java.use("javax.net.ssl.X509TrustManager")],
+        methods: {
+          checkClientTrusted: spec("void", [certsType, "java.lang.String"], () => {}),
+          checkServerTrusted: spec("void", [certsType, "java.lang.String"], () => {}),
+          getAcceptedIssuers: spec(certsType, [], () => Java.array("java.security.cert.X509Certificate", [])),
+        },
+      });
+      const { events, manager } = setupSubclasses();
+      // android.net.Uri implements Comparable<Uri> with compareTo(Uri) and a synthetic bridge compareTo(Object).
+      const declarations = [subclassHook("javax.net.ssl.X509TrustManager", "checkServerTrusted"), subclassHook("android.net.Uri", "compareTo")];
+
+      try {
+        const resolved = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((h) => h ?? []);
+        expect(manager.registerHooks(resolved)).toBe(resolved.length);
+
+        CustomTrust.$new().checkServerTrusted(Java.array("java.security.cert.X509Certificate", []), "RSA");
+        const Uri = Java.use("android.net.Uri");
+        const uriA = Uri.parse("https://a.example");
+        Java.cast(uriA, Java.use("java.lang.Comparable")).compareTo(Uri.parse("https://b.example"));
+
+        const trustEvents = events.filter((e) => e.javaClass === CustomTrust.$className);
+        expect(trustEvents).toHaveLength(1);
+        expect(trustEvents[0].argsIn?.[1]?.value).toBe("RSA");
+
+        const compareEvents = events.filter((e) => e.method === "compareTo" && e.hashCode === formatHashCode(identityHashCode(uriA)));
+        expect(compareEvents).toHaveLength(1);
+        expect(compareEvents[0].argsIn?.[0]?.type).toBe("android.net.Uri");
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("hooks abstract and concrete base classes with inheriting, overriding, and super-calling subclasses once per call", async () => {
+      const suffix = Date.now();
+      const BaseClient = registerTestClass({
+        name: `frooky.test.BaseClient${suffix}`,
+        methods: { handleUrl: spec("java.lang.String", ["java.lang.String"], (url: string) => `base:${url}`) },
+      });
+      const InheritingClient = registerChildTestClass(BaseClient, {
+        name: `frooky.test.InheritingClient${suffix}`,
+        superClass: BaseClient,
+        methods: { otherHelper: spec("int", [], () => 1) },
+      });
+      const ReplacingClient = registerChildTestClass(BaseClient, {
+        name: `frooky.test.ReplacingClient${suffix}`,
+        superClass: BaseClient,
+        methods: { handleUrl: spec("java.lang.String", ["java.lang.String"], (url: string) => `replaced:${url}`) },
+      });
+      const SuperCallingClient = registerChildTestClass(BaseClient, {
+        name: `frooky.test.SuperCallingClient${suffix}`,
+        superClass: BaseClient,
+        methods: {
+          handleUrl: spec("java.lang.String", ["java.lang.String"], function (this: Java.Wrapper, url: string) {
+            return `super+${this.$super.handleUrl(url)}`;
+          }),
+        },
+      });
+      const { events, manager } = setupSubclasses();
+      const declarations = [subclassHook("android.net.Uri", "getHost"), subclassHook(BaseClient.$className, "handleUrl")];
+
+      try {
+        const resolved = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((h) => h ?? []);
+        expect(manager.registerHooks(resolved)).toBe(resolved.length);
+
+        const parsedUri = Java.use("android.net.Uri").parse("https://sub.example.org/path");
+        expect(parsedUri.getHost()).toBe("sub.example.org");
+        expect(InheritingClient.$new().handleUrl("one")).toBe("base:one");
+        expect(ReplacingClient.$new().handleUrl("two")).toBe("replaced:two");
+        expect(SuperCallingClient.$new().handleUrl("three")).toBe("super+base:three");
+
+        const hostEvents = events.filter((e) => e.method === "getHost" && e.hashCode === formatHashCode(identityHashCode(parsedUri)));
+        expect(hostEvents).toHaveLength(1);
+        expect(hostEvents[0].javaClass).toContain("android.net.Uri$");
+        expect(hostEvents[0].returnValue?.value).toBe("sub.example.org");
+
+        const urlEvents = events.filter((e) => e.method === "handleUrl").map((e) => [e.javaClass, e.argsIn?.[0]?.value, e.returnValue?.value]);
+        expect(urlEvents).toEqual([
+          [BaseClient.$className, "one", "base:one"],
+          [ReplacingClient.$className, "two", "replaced:two"],
+          [SuperCallingClient.$className, "three", "super+base:three"],
+        ]);
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("warns on java.lang.Object with includeSubclasses, overriding subclasses when false, and >50 fan-out", async () => {
+      const suffix = Date.now();
+      const Base = registerTestClass({ name: `frooky.test.WarnBase${suffix}`, methods: { act: spec("int", [], () => 1) } });
+      const Sub = registerChildTestClass(Base, {
+        name: `frooky.test.WarnSub${suffix}`,
+        superClass: Base,
+        methods: { act: spec("int", [], () => 2) },
+      });
+      Sub.$new();
+
+      const { manager } = setupSubclasses();
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        const [objectResult, baseHooks] = await resultsOf(
+          await manager.resolveHooks([subclassHook("java.lang.Object", "toString"), javaHook(Base.$className, "act")]),
+        );
+        expect(objectResult).toBeNull();
+        expect(baseHooks).toHaveLength(1);
+        await resultsOf(await manager.resolveHooks([subclassHook("java.util.Iterator", "next")]));
+
+        const warnings = warnSpy.mock.calls.map(([msg]) => String(msg));
+        expect(warnings.some((w) => w.includes("from class 'java.lang.Object'") && w.includes("includeSubclasses: true"))).toBe(true);
+        expect(
+          warnings.some(
+            (w) =>
+              w.includes(`1 loaded subclass of ${Base.$className} overrides`) && w.includes(Sub.$className) && w.includes("includeSubclasses: true"),
+          ),
+        ).toBe(true);
+        expect(
+          warnings.some((w) => w.includes("'java.util.Iterator.next' with 'includeSubclasses: true' matched") && w.includes("slow the app down")),
+        ).toBe(true);
+      } finally {
+        warnSpy.mockRestore();
+        await manager.prepareDetach();
+      }
+    });
+
+    it("hooks subtypes loaded dynamically via DexClassLoader and InMemoryDexClassLoader, and reloads cleanly", async () => {
+      const { events, manager } = setupSubclasses();
+      const laterVerifier = removableLaterHooks();
+
+      const Base64 = Java.use("android.util.Base64");
+      const ByteBuffer = Java.use("java.nio.ByteBuffer");
+      const DexClassLoader = Java.use("dalvik.system.DexClassLoader");
+      const InMemoryDexClassLoader = Java.use("dalvik.system.InMemoryDexClassLoader");
+      const File = Java.use("java.io.File");
+      const FileOutputStream = Java.use("java.io.FileOutputStream");
+      const HostnameVerifier = Java.use("javax.net.ssl.HostnameVerifier");
+      const cacheDir = Java.use("android.app.ActivityThread").currentApplication().getCacheDir();
+      const diskDexFile = File.$new(cacheDir, `frooky-disk-verifier-${Date.now()}.dex`);
+
+      try {
+        const [initialVerifier] = await resultsOf(
+          await manager.resolveHooks(
+            [{ ...javaHook("javax.net.ssl.HostnameVerifier", "verify"), includeSubclasses: true }],
+            undefined,
+            laterVerifier,
+          ),
+        );
+        if (initialVerifier) manager.registerHooks(initialVerifier);
+
+        // 1. Pure-bytecode HostnameVerifier implementation loaded from disk via DexClassLoader (read-only for Android 14+).
+        const diskDexB64 =
+          "ZGV4CjAzNQDeWbMLkV51j+eS4Dyh/+JYjTlySiVyYqd0AgAAcAAAAHhWNBIAAAAAAAAAAOwBAAAKAAAAcAAAAAcAAACYAAAAAgAAALQAAAAAAAAAAAAAAAMAAADMAAAAAQAAAOQAAABwAQAABAEAAEABAABIAQAAZAEAAHgBAACMAQAArgEAAMoBAADNAQAA0AEAANUBAAABAAAAAgAAAAMAAAAEAAAABQAAAAYAAAAHAAAABgAAAAUAAAAAAAAACAAAAAYAAAAEAQAAAAAAAAAAAAAAAAEACQAAAAEAAAAAAAAAAAAAAAEAAAABAAAADAEAAP////8AAAAA3QEAAAAAAAACAAAAAgAEAAEAAAADAAAAAQABAAEAAAAAAAAABAAAAHAQAgAAAA4ABAADAAAAAAAAAAAAAgAAABIADwAGPGluaXQ+ABpMZnJvb2t5L3Rlc3QvRGlza1ZlcmlmaWVyOwASTGphdmEvbGFuZy9PYmplY3Q7ABJMamF2YS9sYW5nL1N0cmluZzsAIExqYXZheC9uZXQvc3NsL0hvc3RuYW1lVmVyaWZpZXI7ABpMamF2YXgvbmV0L3NzbC9TU0xTZXNzaW9uOwABVgABWgADWkxMAAZ2ZXJpZnkAAAABAQCBgASUAgEBrAIACwAAAAAAAAABAAAAAAAAAAEAAAAKAAAAcAAAAAIAAAAHAAAAmAAAAAMAAAACAAAAtAAAAAUAAAADAAAAzAAAAAYAAAABAAAA5AAAAAEQAAACAAAABAEAAAEgAAACAAAAFAEAAAIgAAAKAAAAQAEAAAAgAAABAAAA3QEAAAAQAAABAAAA7AEAAA==";
+        const fos = FileOutputStream.$new(diskDexFile);
+        fos.write(Base64.decode(diskDexB64, 0));
+        fos.close();
+        diskDexFile.setWritable(false);
+
+        const diskLoader = DexClassLoader.$new(
+          diskDexFile.getAbsolutePath(),
+          cacheDir.getAbsolutePath(),
+          null,
+          HostnameVerifier.class.getClassLoader(),
+        );
+        const diskClass = diskLoader.loadClass("frooky.test.DiskVerifier");
+        const diskVerifier = Java.cast(diskClass.getDeclaredConstructor([]).newInstance([]), HostnameVerifier);
+        expect(diskVerifier.verify("disk.owasp.org", null)).toBe(false);
+
+        // 2. Pure-bytecode HostnameVerifier implementation loaded via InMemoryDexClassLoader after resolveHooks.
+        const inMemoryDexB64 =
+          "ZGV4CjAzNQDgWG/v4lARVr8UaVUmO+96pctMK0QdGj94AgAAcAAAAHhWNBIAAAAAAAAAAPABAAAKAAAAcAAAAAcAAACYAAAAAgAAALQAAAAAAAAAAAAAAAMAAADMAAAAAQAAAOQAAAB0AQAABAEAAEABAABIAQAAaAEAAHwBAACQAQAAsgEAAM4BAADRAQAA1AEAANkBAAABAAAAAgAAAAMAAAAEAAAABQAAAAYAAAAHAAAABgAAAAUAAAAAAAAACAAAAAYAAAAEAQAAAAAAAAAAAAAAAAEACQAAAAEAAAAAAAAAAAAAAAEAAAABAAAADAEAAP////8AAAAA4QEAAAAAAAACAAAAAgAEAAEAAAADAAAAAQABAAEAAAAAAAAABAAAAHAQAgAAAA4ABAADAAAAAAAAAAAAAgAAABIQDwAGPGluaXQ+AB5MZnJvb2t5L3Rlc3QvSW5NZW1vcnlWZXJpZmllcjsAEkxqYXZhL2xhbmcvT2JqZWN0OwASTGphdmEvbGFuZy9TdHJpbmc7ACBMamF2YXgvbmV0L3NzbC9Ib3N0bmFtZVZlcmlmaWVyOwAaTGphdmF4L25ldC9zc2wvU1NMU2Vzc2lvbjsAAVYAAVoAA1pMTAAGdmVyaWZ5AAAAAQEAgYAElAIBAawCAAsAAAAAAAAAAQAAAAAAAAABAAAACgAAAHAAAAACAAAABwAAAJgAAAADAAAAAgAAALQAAAAFAAAAAwAAAMwAAAAGAAAAAQAAAOQAAAABEAAAAgAAAAQBAAABIAAAAgAAABQBAAACIAAACgAAAEABAAAAIAAAAQAAAOEBAAAAEAAAAQAAAPABAAA=";
+        const dexBytes = Base64.decode(inMemoryDexB64, 0);
+        const inMemoryLoader = InMemoryDexClassLoader.$new(ByteBuffer.wrap(dexBytes), HostnameVerifier.class.getClassLoader());
+        const inMemClass = inMemoryLoader.loadClass("frooky.test.InMemoryVerifier");
+        const inMemVerifier = Java.cast(inMemClass.getDeclaredConstructor([]).newInstance([]), HostnameVerifier);
+        expect(inMemVerifier.verify("mas.owasp.org", null)).toBe(true);
+
+        const verifyEvents = events
+          .filter((e) => e.javaClass === "frooky.test.DiskVerifier" || e.javaClass === "frooky.test.InMemoryVerifier")
+          .map((e) => [e.javaClass, e.argsIn?.[0]?.value, e.returnValue?.value]);
+        expect(verifyEvents).toEqual([
+          ["frooky.test.DiskVerifier", "disk.owasp.org", false],
+          ["frooky.test.InMemoryVerifier", "mas.owasp.org", true],
+        ]);
+
+        // Unregistering all hooks stops recording on both dynamically loaded classes.
+        laterVerifier.remove();
+        manager.unregisterHooks([...(initialVerifier ?? []), ...laterVerifier.added.flatMap(([, h]) => h)]);
+        events.length = 0;
+        expect(diskVerifier.verify("after-disk.owasp.org", null)).toBe(false);
+        expect(inMemVerifier.verify("after-mem.owasp.org", null)).toBe(true);
+        expect(events).toHaveLength(0);
+      } finally {
+        diskDexFile.setWritable(true);
+        diskDexFile.delete();
+        await manager.prepareDetach();
+      }
     });
   });
 });

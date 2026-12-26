@@ -36,7 +36,7 @@ function describeMissing(kind: string, name: string, members: Member<any>[]): st
 // The first choice that names a member wins, so `[[getIV, { settings }], "get*"]` gives one method other settings.
 export function membersDecoder(context: DecoderContext<any>, { fields = [], call = [] }: MembersOptions, withoutNull = false): Decode<any> {
   const { type, author, owner, settings, resolver } = context;
-  const shown = new Map<string, { label: string; read: (object: unknown) => unknown }>();
+  const shown = new Map<string, { label: string; member: Member<any>; read: (object: unknown) => unknown }>();
   const missing: string[] = [];
 
   const readOf = (member: Member<any>, chosen: ValueSettings | undefined) => {
@@ -71,7 +71,7 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
         const key = `${kind} ${member.name}`;
         // The hook file finds a value under the name that it has written.
         const shownAs = label ?? (author === "registry" ? member.label : undefined) ?? member.name;
-        if (!shown.has(key)) shown.set(key, { label: shownAs, read: readOf(member, chosen) });
+        if (!shown.has(key)) shown.set(key, { label: shownAs, member, read: readOf(member, chosen) });
       }
     }
   };
@@ -92,7 +92,8 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
     const values: Record<string, unknown> = {};
     const errors: unknown[] = [];
     let isEmpty = withoutNull;
-    for (const { label, read } of members) {
+    for (const { label, member, read } of members) {
+      if (member.isAvailable && !member.isAvailable(object)) continue;
       let value: unknown = null;
       try {
         value = read(object);
@@ -104,7 +105,7 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
       isEmpty = false;
       values[label] = value;
     }
-    if (errors.length === members.length) throw errors[0];
+    if (members.length > 0 && errors.length === members.length) throw errors[0];
     return isEmpty ? undefined : values;
   };
   return (object) => expansionLimit(settings) ?? resolver.freeingReferences(() => readAll(object));
