@@ -100,10 +100,10 @@ A status bar at the bottom of the terminal shows the hooks and the events:
  # Hooks   7 (1 waiting, 1 not found)  │  Last Event Waiting for events...   # Events       0  │  Event Rate     0/s  │  Running 00:06
 ```
 
-`# Hooks` counts each hooked function and Java overload. While frooky looks them up, the bar shows `Loading hooks...` and then `Resolving hooks`. Warnings, e.g. for a hook that wasn't found, are printed above it. After `^C`, frooky prints a summary:
+`# Hooks` counts each hooked function and Java overload. While frooky looks them up, the bar shows `Loading hooks...` and then `Resolving hooks`. Warnings, e.g. for a hook that wasn't found, are printed above it. After `q` or `^C`, frooky prints a summary:
 
 ```text
-  Stopped: stopped by user (Ctrl+C)
+  Stopped: stopped by user
   Hooks: 7 hooked, 1 waiting, 1 not found
   Events captured: 0
   Output written to: output.ndjson
@@ -113,12 +113,12 @@ The output file has the same information for tools: a [`hook-file`](./output.md#
 
 Without a terminal, e.g. with the output piped to a file, there is no status bar. frooky then logs one line once the hooks are installed: `Hooks ready: 7 hooked, 1 waiting, 1 not found`.
 
-| Key  | Action                                                                                    |
-| ---- | ----------------------------------------------------------------------------------------- |
-| `r`  | [Reload](#watch-mode) the hook files, and retry hooks whose method or symbol wasn't found |
-| `s`  | Print the [hook statistics](#hook-statistics)                                             |
-| `e`  | Show or hide events in the terminal, like `-e`. The output file always gets them          |
-| `^C` | Stop                                                                                      |
+| Key       | Action                                                                                    |
+| --------- | ----------------------------------------------------------------------------------------- |
+| `r`       | [Reload](#watch-mode) the hook files, and retry hooks whose method or symbol wasn't found |
+| `s`       | Print the [hook statistics](#hook-statistics)                                             |
+| `e`       | Show or hide events in the terminal, like `-e`. The output file always gets them          |
+| `q`, `^C` | Stop, and print the summary. Without a terminal, only `^C` works                          |
 
 ### If Nothing Is Recorded
 

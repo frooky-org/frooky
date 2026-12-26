@@ -59,6 +59,11 @@ class SessionEnd:
         self.stop_reason = reason
         return True
 
+    def record_user_stop(self) -> None:
+        # The session can have ended by itself just before.
+        if self.stop_reason is None:
+            self.stop_reason = USER_INTERRUPT
+
     def record_agent_message(self, message_type: str) -> None:
         self.last_agent_message = _AgentMessage(message_type, time.monotonic(), datetime.now())
 
@@ -102,7 +107,7 @@ class SessionEnd:
         if self.agent_crash is not None and self.stop_reason == PROCESS_TERMINATED:
             return f"process crashed ({self.agent_crash.get('type')} at {self.agent_crash.get('address')})"
         if self.stop_reason == USER_INTERRUPT:
-            return "stopped by user (Ctrl+C)"
+            return "stopped by user"
         if self.stop_reason and self.stop_reason.startswith("error: "):
             return "E" + self.stop_reason[1:]
         if self.stop_reason:

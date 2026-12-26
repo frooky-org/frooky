@@ -139,7 +139,7 @@ class TestDescribeStopReason:
         runner = make_runner(tmp_path)
         try:
             runner._end.stop_reason = "user interrupt"
-            assert runner._end.describe() == "stopped by user (Ctrl+C)"
+            assert runner._end.describe() == "stopped by user"
         finally:
             runner._stop_live_terminal()
 
@@ -185,7 +185,7 @@ class TestDescribeStopReason:
             runner._end.record_agent_crash({"type": "abort", "address": "libc.so!abort+0xc0"})
             runner._end.stop_reason = "user interrupt"
 
-            assert runner._end.describe() == "stopped by user (Ctrl+C)"
+            assert runner._end.describe() == "stopped by user"
         finally:
             runner._stop_live_terminal()
 
@@ -359,7 +359,7 @@ class TestRunSessionLoss:
         exit_code = runner.run()
 
         assert exit_code == 0
-        assert "Stopped: stopped by user (Ctrl+C)" in capsys.readouterr().out
+        assert "Stopped: stopped by user" in capsys.readouterr().out
 
     def test_handles_sigint_when_started_with_sigint_ignored(self, monkeypatch, tmp_path, capsys):
         runner, _session = self._make_wired_runner(monkeypatch, tmp_path)
@@ -378,7 +378,7 @@ class TestRunSessionLoss:
             signal.signal(signal.SIGINT, previous)
 
         assert exit_code == 0
-        assert "Stopped: stopped by user (Ctrl+C)" in capsys.readouterr().out
+        assert "Stopped: stopped by user" in capsys.readouterr().out
 
     def test_prepares_the_agent_for_the_detach_before_unloading_it(self, monkeypatch, tmp_path):
         runner, session = self._make_wired_runner(monkeypatch, tmp_path)
@@ -446,7 +446,7 @@ class TestRunSessionLoss:
         assert exit_code == 0
         assert calls == ["detach"]
         assert "The agent didn't respond" not in out
-        assert "Stopped: stopped by user (Ctrl+C)" in out
+        assert "Stopped: stopped by user" in out
 
     def test_stops_when_the_agent_does_not_respond(self, monkeypatch, tmp_path, capsys):
         runner, session = self._make_wired_runner(monkeypatch, tmp_path)
@@ -465,7 +465,7 @@ class TestRunSessionLoss:
         out = capsys.readouterr().out
         assert exit_code == 0
         assert "The agent didn't respond within 0.1 s" in out
-        assert "Stopped: stopped by user (Ctrl+C)" in out
+        assert "Stopped: stopped by user" in out
 
 
 class TestRunRuntime:
@@ -648,6 +648,31 @@ class TestRunWatch:
 
         runner._on_key("E")
         assert runner._print_events is False
+
+    @pytest.mark.parametrize("keys", ["q", "Q", "qq"])
+    def test_q_stops_like_ctrl_c(self, monkeypatch, tmp_path, capsys, keys):
+        runner, script, _hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=True)
+        sleep = MagicMock(side_effect=lambda seconds: [runner._on_key(key) for key in keys])
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", sleep)
+
+        exit_code = runner.run()
+
+        assert (exit_code, sleep.call_count) == (0, 1)
+        script.exports_sync.prepare_detach.assert_called_once_with()
+        assert json.loads(runner.options.output_path.read_text().splitlines()[-1])["reason"] == "user-interrupt"
+        assert "Stopped: stopped by user" in capsys.readouterr().out
+
+    def test_q_keeps_the_reason_of_a_session_that_ended_before(self, monkeypatch, tmp_path):
+        runner, _script, _hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=False)
+
+        def crash_and_press_q(seconds):
+            runner._on_session_detached("process-terminated", None)
+            runner._on_key("q")
+
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", crash_and_press_q)
+
+        assert runner.run() == 1
+        assert runner._end.stop_reason == "process-terminated"
 
     def test_ignores_other_keys(self, monkeypatch, tmp_path):
         runner, script, _hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=True)

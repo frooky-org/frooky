@@ -424,7 +424,7 @@ One record for each hook, whenever its state changes. A hook is named by the sam
 
 | Field      | Description                                                                                                                                                |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reason`   | `user-interrupt` (Ctrl+C), `error`, or why Frida lost the app, e.g. `process-terminated`                                                                   |
+| `reason`   | `user-interrupt` (`q` or Ctrl+C), `error`, or why Frida lost the app, e.g. `process-terminated`                                                            |
 | `message`  | The text of an error or a crash                                                                                                                            |
 | `duration` | Seconds since frooky attached to the app                                                                                                                   |
 | `hooks`    | Each hook as in its last [`hook`](#hook) record, with the calls it `recorded` and the calls its filters dropped (`filtered`). Not there if the app is gone |

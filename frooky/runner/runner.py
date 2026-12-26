@@ -115,6 +115,9 @@ class FrookyRunner:
         elif key in ("e", "E"):
             self._print_events = not self._print_events
             self.feed.log("info", f"Printing events {'enabled' if self._print_events else 'disabled'}")
+        elif key in ("q", "Q"):
+            self._end.record_user_stop()
+            self._stop_event.set()
 
     def _print_hook_statistics(self) -> None:
         try:
@@ -193,7 +196,7 @@ class FrookyRunner:
             "Output": escape_controls(str(self.options.output_path)),
             "Runtime": {"qjs": "QuickJS", "v8": "V8"}[self.options.runtime or "qjs"],
         }
-        keys = "R reload  S stats  E events  ^C stop" if self._key_listener.active else "^C stop"
+        keys = "R reload  S stats  E events  Q quit" if self._key_listener.active else "^C stop"
         self.feed.print(format_banner(self.device_frida_version, session_info, keys))
         self._update_status_line()
 

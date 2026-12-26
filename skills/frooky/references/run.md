@@ -81,12 +81,12 @@ A status bar shows the hooks and the events, and warnings are printed above it:
  # Hooks   7 (1 waiting, 1 not found)  │  Last Event Waiting for events...   # Events       0  │  Event Rate     0/s  │  Running 00:06
 ```
 
-| Key  | Action                                                                              |
-| ---- | ----------------------------------------------------------------------------------- |
-| `s`  | Print the hook statistics: state, events, filtered calls and decoding time per hook |
-| `r`  | Reload the hook files, and retry hooks that weren't found                           |
-| `e`  | Show or hide events in the terminal                                                 |
-| `^C` | Stop, and print a summary                                                           |
+| Key       | Action                                                                              |
+| --------- | ----------------------------------------------------------------------------------- |
+| `s`       | Print the hook statistics: state, events, filtered calls and decoding time per hook |
+| `r`       | Reload the hook files, and retry hooks that weren't found                           |
+| `e`       | Show or hide events in the terminal                                                 |
+| `q`, `^C` | Stop, and print a summary                                                           |
 
 Without a terminal, e.g. in a script or an agent's shell, there is no status bar and there are no keys. frooky logs `Hooks ready: 7 hooked, 1 waiting, 1 not found` once the hooks are installed. Use the app, then stop frooky with `^C` (SIGINT), and read its summary and the output file.
 
