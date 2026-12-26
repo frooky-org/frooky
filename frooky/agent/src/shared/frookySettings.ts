@@ -138,26 +138,27 @@ export type SetValue = number | string | boolean | null | SetBytes | SetValue[] 
 export type ConstantValues = Record<string, number>;
 
 /**
- * Java hooks: the `static final` fields of a class, which name the values of an integer.
+ * Java hooks: the constants of a class, i.e. its `static final` fields, which name the values of an integer.
  *
  * @minProperties 1
  * @public
  */
-export interface JavaConstantFields {
+export interface JavaClassConstants {
   /**
-   * The class with the fields, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the fields of the
-   * type of the value are used. Default: the hooked class.
+   * The class with the constants, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the constants of
+   * the type of the value are used. Default: the hooked class.
    *
    * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */
   class?: string;
 
   /**
-   * A pattern for the names of the fields, in which `*` matches any characters, e.g. `*_MODE`. Default: all fields.
+   * A pattern for the names of the constants to use, in which `*` matches any characters, e.g. `*_MODE`. Default: all
+   * constants of the class.
    *
    * @pattern ^[A-Za-z0-9_$*]+$
    */
-  fields?: string;
+  names?: string;
 }
 
 /**

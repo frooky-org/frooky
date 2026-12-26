@@ -30,7 +30,7 @@ hookCollections:
     hooks:
       - method: getFlags
         params: []
-        returns: { decoder: { bitmask: { fields: "FLAG_*" } } }
+        returns: { decoder: { bitmask: { names: "FLAG_*" } } }
 
 # Expected events:
 #   toggleCase:        returnValue {type: "byte[]", value: "0x46524f4f4b59"} (without the decoder: "FROOKY")

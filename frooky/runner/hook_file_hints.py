@@ -109,22 +109,32 @@ def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:
     return hints
 
 
-_MAP_EXAMPLES = {
-    "constant": ("{ constant: { AF_INET: 2 } }", "{ constant: { enum: LAPolicy } }"),
-    "bitmask": ("{ bitmask: { O_CREAT: 0x40 } }", "{ bitmask: { enum: NSDataWritingOptions } }"),
+_CONSTANTS_EXAMPLES = {
+    "constant": ("{ constant: { AF_INET: 2 } }", "{ constant: { enum: LAPolicy } }", '{ constant: { names: "*_MODE" } }'),
+    "bitmask": ("{ bitmask: { O_CREAT: 0x40 } }", "{ bitmask: { enum: NSDataWritingOptions } }", '{ bitmask: { names: "FLAG_*" } }'),
 }
 
 
-def _missing_constants(collection: Any, err) -> list[str]:
+def _takes_a_class(config: Any, collection: Any, err) -> bool:
+    """Whether `constant` and `bitmask` can have the constants of a Java class here."""
+    if err.absolute_path[0] != "types":
+        return "javaClass" in collection
+    definition = config["types"][err.absolute_path[1]]
+    # The other forms are the name of another C type and a C struct.
+    return isinstance(definition, dict) and "fields" not in definition
+
+
+def _missing_constants(config: Any, collection: Any, err) -> list[str]:
     """The schema only lists the other decoders for a `constant` or `bitmask` alone, and only wants numbers in their map."""
     if list(err.absolute_path)[-3:-2] == ["decoder"] and err.validator == "type" and isinstance(err.instance, str):
         if err.absolute_path[-1] == "enum":
             return ["'enum' is only for iOS hooks: a Java hook takes the constants of a class, e.g. { class: javax.crypto.Cipher }"]
-        if err.absolute_path[-1] in ("class", "fields"):
-            return [f"'{err.absolute_path[-1]}' is only for Java hooks: on iOS, name an enum of Apple's, e.g. {{ enum: LAPolicy }}, or write the names and values, e.g. {{ AF_INET: 2 }}"]
-    if err.validator != "enum" or err.absolute_path[-1] != "decoder" or err.instance not in list(_MAP_EXAMPLES):
+        if err.absolute_path[-1] in ("class", "names", "fields") and not _takes_a_class(config, collection, err):
+            option = "'fields' is called 'names' and" if err.absolute_path[-1] == "fields" else f"'{err.absolute_path[-1]}'"
+            return [f"{option} is only for Java hooks: on iOS, name an enum of Apple's, e.g. {{ enum: LAPolicy }}, or write the names and values, e.g. {{ AF_INET: 2 }}"]
+    if err.validator != "enum" or err.absolute_path[-1] != "decoder" or err.instance not in list(_CONSTANTS_EXAMPLES):
         return []
-    names, enum = _MAP_EXAMPLES[err.instance]
+    names, enum, _ = _CONSTANTS_EXAMPLES[err.instance]
     if err.absolute_path[0] == "types":
         return [f"'{err.instance}' needs the names and values here, e.g. {names}, or on iOS an enum of Apple's, e.g. {enum}"]
     if "module" in collection:
@@ -141,6 +151,8 @@ def _decoder_hints(err) -> list[str]:
         return ["'getters' is called 'call', e.g. { call: [getName, isAdmin] }"]
     if path[-1] == "decoder" and err.validator == "additionalProperties" and len(value) > 1:
         return [f"a value has one decoder, not {' and '.join(f"'{name}'" for name in value)}. Only 'fields' and 'call' can be combined"]
+    if path[-2:-1] == ["decoder"] and path[-1] in _CONSTANTS_EXAMPLES and err.validator == "additionalProperties" and "fields" in value:
+        return [f"'fields' is called 'names' here, e.g. {_CONSTANTS_EXAMPLES[path[-1]][2]}"]
     return []
 
 
@@ -305,6 +317,6 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
         or _decoder_hints(err)
         or (in_collection and (_swift_type_hints(collection) or _platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err)))
         or _system_constants_hints(collection, err)
-        or _missing_constants(collection, err)
+        or _missing_constants(config, collection, err)
         or _misplaced_settings(schema, config, err)
     )

@@ -55,39 +55,39 @@ hookCollections:
         params:
           - [int, opmode, { decoder: { constant: { ENCRYPT: 1, DECRYPT: 2 } } }]
 
-  # `bitmask` with `class` and `fields`: the KeyProperties.PURPOSE_* flags, declared on another class
+  # `bitmask` with `class` and `names`: the KeyProperties.PURPOSE_* flags, declared on another class
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#Builder(java.lang.String,%20int)
   - javaClass: android.security.keystore.KeyGenParameterSpec.Builder
     hooks:
       - method: $init
         params:
           - [java.lang.String, keystoreAlias]
-          - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
+          - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, names: "PURPOSE_*" } } }]
 
-  # `constant` with `fields`: only the *_MODE constants, as PUBLIC_KEY is 1 too
+  # `constant` with `names`: only the *_MODE constants, as PUBLIC_KEY is 1 too
   # Docs: https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key,%20java.security.spec.AlgorithmParameterSpec)
   - javaClass: javax.crypto.Cipher
     hooks:
       - method: init
         params:
-          - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]
+          - [int, opmode, { decoder: { constant: { names: "*_MODE" } } }]
           - [java.security.Key, key]
           - [java.security.spec.AlgorithmParameterSpec, params]
 
-  # `bitmask` with `fields`: the Intent.FLAG_* flags
+  # `bitmask` with `names`: the Intent.FLAG_* flags
   # Docs: https://developer.android.com/reference/android/content/Intent#setFlags(int)
   - javaClass: android.content.Intent
     hooks:
       - method: setFlags
         params:
-          - [int, flags, { decoder: { bitmask: { fields: "FLAG_*" } } }]
+          - [int, flags, { decoder: { bitmask: { names: "FLAG_*" } } }]
 
       # the Intent.URI_* flags
       # Docs: https://developer.android.com/reference/android/content/Intent#parseUri(java.lang.String,%20int)
       - method: parseUri
         params:
           - [java.lang.String, uri]
-          - [int, flags, { decoder: { bitmask: { fields: "URI_*" } } }]
+          - [int, flags, { decoder: { bitmask: { names: "URI_*" } } }]
 
   # `constant` with a map, as several constants of Log share a value
   # Docs: https://developer.android.com/reference/android/util/Log#println(int,%20java.lang.String,%20java.lang.String)
@@ -106,7 +106,7 @@ hookCollections:
       - method: decode
         params:
           - [java.lang.String, str, { decoder: base64 }]
-          - [int, flags, { decoder: { bitmask: { fields: "*" } } }]
+          - [int, flags, { decoder: { bitmask: { names: "*" } } }]
         returns: { decoder: string }
 
 # Expected values (argsIn):

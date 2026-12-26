@@ -1,7 +1,6 @@
 import type { Decodable } from "./decodable";
 import type { DecodedValue } from "./decodedValue";
 import type { DecoderArgRole, DecoderArgValues } from "./decoderArgs";
-import { constantsWithValues } from "./decoderChoice";
 import type { ConstantValues, DecoderSettings } from "../frookySettings";
 
 export abstract class Decoder<TValue> {
@@ -11,8 +10,6 @@ export abstract class Decoder<TValue> {
   public readonly sliceRoles: readonly DecoderArgRole[] = [];
   // Text that ends at a terminator without a length, which C APIs also ask for with a negative length.
   public readonly isTerminatedText: boolean = false;
-  // A filter can use the values of these instead of their names.
-  public readonly filterConstants: ConstantValues | undefined;
 
   protected decodable: Decodable;
   protected settings: DecoderSettings;
@@ -24,7 +21,11 @@ export abstract class Decoder<TValue> {
     this.settings = decodable.settings;
     this.type = decodable.type;
     this.name = decodable.name;
-    this.filterConstants = constantsWithValues(decodable.settings.decoder);
+  }
+
+  // A filter can use the values of these instead of their names.
+  public get filterConstants(): ConstantValues | undefined {
+    return undefined;
   }
 
   public get declaredType(): string {

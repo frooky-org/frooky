@@ -12,6 +12,12 @@ describe("classConstants()", () => {
     expect(classConstants("java.lang.Long", "MAX_VALUE", "long")).toEqual({ MAX_VALUE: "9223372036854775807" });
   });
 
+  it("has the constants of every type that is a number, without a type", () => {
+    expect(classConstants("java.lang.Integer", "M*_VALUE")).toEqual({ MIN_VALUE: -2147483648, MAX_VALUE: 2147483647 });
+    expect(classConstants("java.lang.Byte", "M*_VALUE")).toEqual({ MIN_VALUE: -128, MAX_VALUE: 127 });
+    expect(names(classConstants("android.content.Intent", "*")).filter((name) => name.startsWith("ACTION_"))).toEqual([]);
+  });
+
   it("finds a nested class that is written with a dot", () => {
     expect(classConstants("android.os.Build.VERSION_CODES", "N", "int")).toEqual({ N: 24 });
   });

@@ -213,31 +213,54 @@ describe("constant and bitmask on Java values", () => {
     expect(decoderOf("java.lang.Integer", { types }).filterConstants).toEqual(constants);
   });
 
+  it("are known to a filter by their numbers if they are those of a class, whatever the type of the value", () => {
+    const modes = { ENCRYPT_MODE: 1, DECRYPT_MODE: 2, WRAP_MODE: 3, UNWRAP_MODE: 4 };
+    const ofCipher = { class: "javax.crypto.Cipher", names: "*_MODE" };
+    for (const type of ["int", "java.lang.Integer", "java.lang.Object", "int[]", "java.util.List"]) {
+      for (const decoder of [{ constant: ofCipher }, { bitmask: ofCipher }]) {
+        expect(decoderOf(type, { decoder }).filterConstants).toEqual(modes);
+      }
+    }
+    expect(decoderOf("int", { decoder: "constant", declaringClass: "javax.crypto.Cipher" }).filterConstants).toMatchObject(modes);
+    expect(decoderOf("int", { decoder: { constant: { class: "com.example.Missing" } } }).filterConstants).toBeUndefined();
+  });
+
+  it("show the name of a negative constant", () => {
+    const ofInteger = { class: "java.lang.Integer", names: "M*_VALUE" };
+    expect(valueOf("int", -2147483648, { decoder: { constant: ofInteger } })).toBe("MIN_VALUE");
+    expect(valueOf("int", -2147483648, { decoder: { bitmask: ofInteger } })).toEqual(["MIN_VALUE"]);
+  });
+
   it("show the names of the constants of a class, by default of the hooked one", () => {
     const declaringClass = "javax.crypto.Cipher";
 
-    expect(valueOf("int", 1, { decoder: { constant: { class: "javax.crypto.Cipher", fields: "*_MODE" } } })).toBe("ENCRYPT_MODE");
-    expect(valueOf("int", 2, { decoder: { constant: { fields: "*_MODE" } }, declaringClass })).toBe("DECRYPT_MODE");
-    expect(valueOf("int", 3, { decoder: { constant: { fields: "*_KEY" } }, declaringClass })).toBe("SECRET_KEY");
+    expect(valueOf("int", 1, { decoder: { constant: { class: "javax.crypto.Cipher", names: "*_MODE" } } })).toBe("ENCRYPT_MODE");
+    expect(valueOf("int", 2, { decoder: { constant: { names: "*_MODE" } }, declaringClass })).toBe("DECRYPT_MODE");
+    expect(valueOf("int", 3, { decoder: { constant: { names: "*_KEY" } }, declaringClass })).toBe("SECRET_KEY");
     expect(valueOf("int", 1, { decoder: "constant", declaringClass: "java.sql.Connection" })).toBe("TRANSACTION_READ_UNCOMMITTED");
-    expect(valueOf("int", 0x10000000, { decoder: { bitmask: { class: "android.content.Intent", fields: "FLAG_ACTIVITY_*" } } })).toEqual([
+    expect(valueOf("int", 0x10000000, { decoder: { bitmask: { class: "android.content.Intent", names: "FLAG_ACTIVITY_*" } } })).toEqual([
       "FLAG_ACTIVITY_NEW_TASK",
     ]);
+    const ofIntent = { decoder: { bitmask: { names: "FLAG_ACTIVITY_*" } }, declaringClass: "android.content.Intent" };
+    // FLAG_GRANT_READ_URI_PERMISSION is 1.
+    expect(valueOf("int", 0x10000001, ofIntent)).toEqual(["FLAG_ACTIVITY_NEW_TASK", "0x1"]);
     expect(warnings()).toEqual([]);
   });
 
   it("show the number and log a warning if they have no constants for it", () => {
     expect(valueOf("int", 1, { decoder: "constant", name: "mode" })).toBe(1);
     expect(valueOf("int", 1, { decoder: { bitmask: { class: "com.example.Missing" } } })).toBe(1);
-    expect(valueOf("int", 1, { decoder: { constant: { class: "android.content.Intent", fields: "ACTION_*" } } })).toBe(1);
-    const [withoutConstants, withoutClass, withoutFields] = warnings();
+    expect(valueOf("int", 1, { decoder: { constant: { class: "android.content.Intent", names: "ACTION_*" } } })).toBe(1);
+    expect(valueOf("int", 1, { decoder: { bitmask: { names: "NO_*" } }, declaringClass: "android.content.Intent" })).toBe(1);
+    const [withoutConstants, withoutClass, withoutNames, withoutFlags] = warnings();
     expect(withoutConstants).toBe(
       "Decoder 'constant' doesn't fit int 'mode': Error: it needs its constants, e.g. 'decoder: { constant: { AF_INET: 2 } }'",
     );
     expect(withoutClass).toContain("com.example.Missing");
-    expect(withoutFields).toBe(
+    expect(withoutNames).toBe(
       "Decoder 'constant' doesn't fit int: Error: 'android.content.Intent' has no static final int field matching 'ACTION_*'",
     );
+    expect(withoutFlags).toBe("Decoder 'bitmask' doesn't fit int: Error: 'android.content.Intent' has no static final int field matching 'NO_*'");
   });
 });
 

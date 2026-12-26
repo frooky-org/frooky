@@ -281,12 +281,12 @@ In a `bitmask`, a constant with several bits wins over those it includes, and on
 
 The names come from one of these sources:
 
-| Source                                                                      | Hooks                             | Example                                           |
-| --------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------- |
-| [A map in the hook file](#a-map-of-constants)                               | All                               | `{ decoder: { constant: { AF_INET: 2 } } }`       |
-| [The fields of a class](#java-hooks-the-constants-of-a-class)               | Java                              | `{ decoder: { constant: { fields: "*_MODE" } } }` |
-| [An enum of Apple's](#ios-hooks-apples-enums)                               | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`                              |
-| [Constants of system calls](./decoders-native.md#constants-of-system-calls) | Native, Objective-C               | `{ decoder: { bitmask: openFlags } }`             |
+| Source                                                                      | Hooks                             | Example                                          |
+| --------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------ |
+| [A map in the hook file](#a-map-of-constants)                               | All                               | `{ decoder: { constant: { AF_INET: 2 } } }`      |
+| [The constants of a class](#java-hooks-the-constants-of-a-class)            | Java                              | `{ decoder: { constant: { names: "*_MODE" } } }` |
+| [An enum of Apple's](#ios-hooks-apples-enums)                               | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`                             |
+| [Constants of system calls](./decoders-native.md#constants-of-system-calls) | Native, Objective-C               | `{ decoder: { bitmask: openFlags } }`            |
 
 Swift's own enums are shown by name without a decoder. A list, an array or a pointer to integers is decoded number by number, e.g. the `int` of an `int *`. In Java hooks, the boxed classes such as `Integer` work too.
 
@@ -306,11 +306,11 @@ A 32-bit integer is compared by its bits, so `0x80000000` matches the `int` `-21
 
 Java keeps the names and values of `static final` fields at runtime, so frooky can read them from a class:
 
-| `decoder`                                            | Constants                                           |
-| ---------------------------------------------------- | --------------------------------------------------- |
-| `constant`                                           | All `static final` fields of the hooked class       |
-| `{ constant: { fields: "*_MODE" } }`                 | Those whose names match. `*` matches any characters |
-| `{ constant: { class: <class>, fields: "*_MODE" } }` | The same of another class. `fields` is optional     |
+| `decoder`                                           | Constants                                           |
+| --------------------------------------------------- | --------------------------------------------------- |
+| `constant`                                          | All `static final` fields of the hooked class       |
+| `{ constant: { names: "*_MODE" } }`                 | Those whose names match. `*` matches any characters |
+| `{ constant: { class: <class>, names: "*_MODE" } }` | The same of another class. `names` is optional      |
 
 ```yaml
 hookCollections:
@@ -318,7 +318,7 @@ hookCollections:
     hooks:
       - method: init
         params:
-          - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]       # "ENCRYPT_MODE"
+          - [int, opmode, { decoder: { constant: { names: "*_MODE" } } }]       # "ENCRYPT_MODE"
           - [java.security.Key, key]
   - javaClass: android.security.keystore.KeyGenParameterSpec.Builder
     hooks:
@@ -326,22 +326,22 @@ hookCollections:
         params:
           - [java.lang.String, keystoreAlias]
           # ["PURPOSE_SIGN", "PURPOSE_VERIFY"]
-          - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
+          - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, names: "PURPOSE_*" } } }]
 ```
 
 - **Inherited constants are included:** frooky reads the `static final` fields of the class, then those of its superclasses and interfaces. With [`includeSubclasses: true`](./java-hook-declaration.md#subclasses-abstract-classes-and-interfaces), lookup starts at the collection's `javaClass`, e.g. `PackageManager` rather than `ApplicationPackageManager`.
-- **Use `fields` if several constants have the same value.** `Cipher` also declares `PUBLIC_KEY`, which is `1` like `ENCRYPT_MODE`. Otherwise the first one of the class is shown.
+- **Use `names` if several constants have the same value.** `Cipher` also declares `PUBLIC_KEY`, which is `1` like `ENCRYPT_MODE`. Otherwise the first one of the class is shown.
 - **Only fields of the value's type are used**, e.g. `int` fields for an `int`. `String` constants are never matched.
 - **The class** is searched in the app's default class loader, then in the one of the hooked class. If it isn't found or has no matching field, frooky logs a warning and shows the number.
 
 Other common flags:
 
-| Parameter                                | `bitmask`                                                              |
-| ---------------------------------------- | ---------------------------------------------------------------------- |
-| `flags` of `Intent.setFlags()`           | `{ fields: "FLAG_ACTIVITY_*" }`                                        |
-| `flags` of `PendingIntent.getActivity()` | `{ fields: "FLAG_*" }`                                                 |
-| `flags` of `Context.registerReceiver()`  | `{ class: android.content.Context, fields: "RECEIVER_*" }`             |
-| `flags` of `Window.setFlags()`           | `{ class: android.view.WindowManager.LayoutParams, fields: "FLAG_*" }` |
+| Parameter                                | `bitmask`                                                             |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| `flags` of `Intent.setFlags()`           | `{ names: "FLAG_ACTIVITY_*" }`                                        |
+| `flags` of `PendingIntent.getActivity()` | `{ names: "FLAG_*" }`                                                 |
+| `flags` of `Context.registerReceiver()`  | `{ class: android.content.Context, names: "RECEIVER_*" }`             |
+| `flags` of `Window.setFlags()`           | `{ class: android.view.WindowManager.LayoutParams, names: "FLAG_*" }` |
 
 Examples: [Java](./examples/android/java/03_decoders/03_custom_decoders.yaml), [native](./examples/android/native/03_decoders/04_constants_and_bitmasks.yaml)
 

@@ -329,9 +329,9 @@ function javaCases(): BenchmarkCase[] {
           ["an int", {}],
           ["an int as hex", { decoder: "hex" }],
           ["a constant of the hook file", { decoder: { constant: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`CONSTANT_${i}`, i])) } }],
-          ["a constant of a class", { decoder: { constant: { class: "android.view.KeyEvent", fields: "KEYCODE_*" } } }],
+          ["a constant of a class", { decoder: { constant: { class: "android.view.KeyEvent", names: "KEYCODE_*" } } }],
           ["a bitmask of the hook file", { decoder: { bitmask: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`FLAG_${i}`, 2 ** i])) } }],
-          ["a bitmask of a class", { decoder: { bitmask: { class: "android.content.Intent", fields: "FLAG_*" } } }],
+          ["a bitmask of a class", { decoder: { bitmask: { class: "android.content.Intent", names: "FLAG_*" } } }],
         ] as const
       ).map(([name, decoderSettings]) => ({
         name: `hook with ${name}`,

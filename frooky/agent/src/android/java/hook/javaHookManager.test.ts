@@ -532,6 +532,29 @@ describe("JavaHookManager", () => {
       }
     });
 
+    it("compares the constants of a class by their numbers in an argFilter and a returnFilter", async () => {
+      const ofCipher = { constant: { class: "javax.crypto.Cipher", names: "*_MODE" } };
+      const ofInteger = { constant: { class: "java.lang.Integer", names: "M*_VALUE" } };
+      const { manager, declare, reverse, addEventToLog } = setup();
+      const declarations = [
+        { ...declare(0), params: normalizeInputParams([["int", "value", { decoder: ofCipher, argFilter: { max: 1 } }]]) },
+        { ...declare(0), returns: { ...DEFAULT_DECODER_SETTINGS, decoder: ofInteger, returnFilter: { equals: -2147483648 } } },
+      ];
+      for (const declaration of declarations) {
+        const [[hook]] = (await resultsOf(await manager.resolveHooks([declaration]))) as JavaHook[][];
+        manager.registerHooks([hook]);
+        try {
+          addEventToLog.mockClear();
+          for (const value of [1, 2, 3]) reverse(value);
+          expect(addEventToLog).toHaveBeenCalledTimes(1);
+          expect(filteredCallCount(hook)).toBe(2);
+        } finally {
+          manager.unregisterHooks([hook]);
+        }
+      }
+      await manager.prepareDetach();
+    });
+
     it("drops a call that throws if the hook has a returnFilter", async () => {
       const { manager, addEventToLog } = setup();
       const declaration = {
@@ -1704,11 +1727,11 @@ describe("JavaHookManager", () => {
       const declarations: JavaHookDeclaration[] = [
         {
           ...subclassHook("android.content.pm.PackageManager", "getPackageInfo"),
-          params: normalizeInputParams(["java.lang.String", ["int", "flags", { decoder: { bitmask: { fields: "GET_*" } } }]]),
+          params: normalizeInputParams(["java.lang.String", ["int", "flags", { decoder: { bitmask: { names: "GET_*" } } }]]),
         },
         {
           ...subclassHook("android.database.Cursor", "getType"),
-          returns: { ...DEFAULT_DECODER_SETTINGS, decoder: { constant: { fields: "FIELD_TYPE_*" } } },
+          returns: { ...DEFAULT_DECODER_SETTINGS, decoder: { constant: { names: "FIELD_TYPE_*" } } },
         },
       ];
       const pm = Java.use("android.app.ActivityThread").currentApplication().getPackageManager();

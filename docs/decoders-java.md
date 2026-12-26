@@ -204,7 +204,7 @@ frooky knows the return type from the app, so `returns` only says how to decode 
 javaClass: android.content.Intent
 hooks:
   - method: getFlags
-    returns: { decoder: { bitmask: { fields: "FLAG_*" } } }
+    returns: { decoder: { bitmask: { names: "FLAG_*" } } }
 ```
 
 A method that returns the object that it was called on, e.g. `Intent.putExtra()`, is shown by the class and the `hashCode` of the object, see [A Java Method That Returns Its Own Object](./decoder-resolution.md#a-java-method-that-returns-its-own-object).

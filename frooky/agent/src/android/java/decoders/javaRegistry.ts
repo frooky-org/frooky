@@ -54,7 +54,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>> } 
     "java.security.spec.AlgorithmParameterSpec": { decoder: GETTERS, byteFormat: "hex" },
     "android.security.keystore.KeyGenParameterSpec": {
       decoder: {
-        call: [["getPurposes", { decoder: { bitmask: { class: "android.security.keystore.KeyProperties", fields: "PURPOSE_*" } } }], "get*", "is*"],
+        call: [["getPurposes", { decoder: { bitmask: { class: "android.security.keystore.KeyProperties", names: "PURPOSE_*" } } }], "get*", "is*"],
       },
       byteFormat: "hex",
     },
@@ -120,7 +120,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>> } 
           ["mData", "data"],
           ["mType", "type"],
           ["mExtras", "extras"],
-          ["mFlags", "flags", { decoder: { bitmask: { class: "android.content.Intent", fields: "FLAG_*" } } }],
+          ["mFlags", "flags", { decoder: { bitmask: { class: "android.content.Intent", names: "FLAG_*" } } }],
           ["mComponent", "component"],
           ["mPackage", "package"],
           ["mCategories", "categories"],
@@ -255,7 +255,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>> } 
     "android.app.ContextImpl": {
       decoder: {
         call: ["getPackageName", "getUserId"],
-        fields: [["mFlags", "flags", { decoder: { bitmask: { class: "android.content.Context", fields: "CONTEXT_*" } } }]],
+        fields: [["mFlags", "flags", { decoder: { bitmask: { class: "android.content.Context", names: "CONTEXT_*" } } }]],
       },
     },
 

@@ -1,12 +1,12 @@
-import type { ConstantValues } from "../frookySettings";
+import type { ConstantValues, DecoderChoice } from "../frookySettings";
 import { Decoder } from "./baseDecoder";
 import type { BaseDecoderResolver } from "./baseDecoderResolver";
 import type { DecodedValue } from "./decodedValue";
 import { ObjectId } from "./decodedValue";
 import type { DecoderArgRole, DecoderArgValues } from "./decoderArgs";
 import { DECODER_ARG_ROLES } from "./decoderArgs";
-import { constantsWithValues, decoderName } from "./decoderChoice";
-import { decoderFactory } from "./decoders";
+import { decoderName } from "./decoderChoice";
+import { constantsForFilter, decoderFactory } from "./decoders";
 import type { Decode, OwnSettings } from "./decoderTypes";
 
 // The decoder of a parameter or a return value.
@@ -14,10 +14,10 @@ export class ValueDecoder<T> extends Decoder<T> {
   readonly decoderName: string;
   override readonly sliceRoles: readonly DecoderArgRole[];
   override readonly isTerminatedText: boolean;
-  override readonly filterConstants: ConstantValues | undefined;
+  private readonly filteredChoice: DecoderChoice | undefined;
   private readonly show: Decode<T>;
 
-  constructor(resolver: BaseDecoderResolver<T>) {
+  constructor(private readonly resolver: BaseDecoderResolver<T>) {
     const { decodable } = resolver;
     super(decodable);
     const { type, author = "hookFile", settings } = decodable;
@@ -33,10 +33,13 @@ export class ValueDecoder<T> extends Decoder<T> {
     this.isTerminatedText = resolver.endsAtTerminator(type, name);
     // The elements of a list are compared one by one.
     const elementType = hasRuntimeType ? undefined : resolver.ruleFor(type, settings).elementType;
-    this.filterConstants = constantsWithValues(
-      chosen ?? [type, elementType].map((name) => name && resolver.typeInHookFile(name)?.decoder).find(Boolean),
-    );
+    this.filteredChoice = chosen ?? [type, elementType].flatMap((name) => (name && resolver.typeInHookFile(name)?.decoder) || [])[0];
     this.show = resolver.decoderOf(type, own, { maxDepth, maxItems, maxLength, maxBytesRead, byteFormat });
+  }
+
+  // Only looked up for a value with a filter, as the constants of a class take a while to read.
+  override get filterConstants(): ConstantValues | undefined {
+    return this.filteredChoice === undefined ? undefined : constantsForFilter(this.filteredChoice, this.resolver);
   }
 
   decode(value: T, slice?: DecoderArgValues): DecodedValue {

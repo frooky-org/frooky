@@ -1,9 +1,10 @@
 import { base64ReadLimit, bytesToString, decodeBase64Value, formatBytes, toHex } from "../bytes";
-import type { DecoderChoice } from "../frookySettings";
+import type { ConstantValues, DecoderChoice } from "../frookySettings";
 import type { ConstantSet } from "./constantNames";
 import { decodeBitmask, decodeConstant } from "./constantNames";
 import { constantsWithValues, decoderParts } from "./decoderChoice";
 import type { DecoderArgValues } from "./decoderArgs";
+import type { BaseDecoderResolver } from "./baseDecoderResolver";
 import type { DecoderContext, DecoderFactory, TypeEntry } from "./decoderTypes";
 import { elementsDecoder } from "./elementsDecoder";
 import { fieldDecoder, fieldsDecoder, membersDecoder } from "./membersDecoder";
@@ -56,11 +57,25 @@ const sha256: DecoderFactory = ({ entry: { bytes }, settings: { maxBytesRead } }
   });
 
 function constantsOf(context: DecoderContext<any>, asBits: boolean, example: string): ConstantSet {
-  const { options, resolver } = context;
+  const { options, resolver, type } = context;
   if (typeof options === "string") return resolver.systemConstants(options);
-  const constants = constantsWithValues({ constant: options }) ?? resolver.namedConstants(context, asBits);
+  const constants = constantsWithValues({ constant: options }) ?? resolver.namedConstants(options, type, asBits);
   if (!constants) throw new Error(`it needs its constants, e.g. '${example}'`);
   return { constants };
+}
+
+// The numbers of the names that `constant` and `bitmask` show, or undefined for another decoder.
+export function constantsForFilter(decoder: DecoderChoice, resolver: BaseDecoderResolver<any>): ConstantValues | undefined {
+  const { name, options } = decoderParts(decoder);
+  if (name !== "constant" && name !== "bitmask") return undefined;
+  try {
+    if (typeof options !== "string") return constantsWithValues(decoder) ?? resolver.namedConstants(options);
+    const { constants, enumConstants } = resolver.systemConstants(options);
+    return { ...enumConstants, ...constants };
+  } catch {
+    // The decoder logs why it has no constants, and shows the number.
+    return undefined;
+  }
 }
 
 const constant: DecoderFactory = (context) => {

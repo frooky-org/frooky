@@ -11,7 +11,7 @@ type Constants = Record<string, unknown>;
 const STATIC_FINAL = 0x0008 | 0x0010;
 
 const FIELD_READERS: Record<string, (field: Java.Wrapper) => unknown> = {
-  int: (field) => field.getInt(null) >>> 0,
+  int: (field) => field.getInt(null),
   short: (field) => field.getShort(null),
   byte: (field) => field.getByte(null),
   char: (field) => field.getChar(null),
@@ -38,34 +38,33 @@ function useClassVisibleTo(className: string, visibleTo?: string): Java.Wrapper 
 
 const cache = new Map<string, Constants>();
 
-export function classConstants(className: string, pattern: string, type: string, visibleTo?: string): Constants {
+// Those of every type that frooky can read, if there is no `type`.
+export function classConstants(className: string, pattern: string, type?: string, visibleTo?: string): Constants {
   const key = `${className}#${pattern}#${type}`;
   let constants = cache.get(key);
   if (!constants) cache.set(key, (constants = readConstants(useClassVisibleTo(className, visibleTo), pattern, type)));
   if (Object.keys(constants).length === 0) {
-    throw new Error(`'${logTypeName(className)}' has no static final ${logTypeName(type)} field matching '${pattern}'`);
+    throw new Error(
+      `'${logTypeName(className)}' has no static final ${type === undefined ? "" : `${logTypeName(type)} `}field matching '${pattern}'`,
+    );
   }
   return constants;
 }
 
-function readConstants(javaClass: Java.Wrapper, pattern: string, type: string): Constants {
-  const read = FIELD_READERS[type];
-  if (!read) return {};
+function readConstants(javaClass: Java.Wrapper, pattern: string, type?: string): Constants {
+  if (type !== undefined && !Object.hasOwn(FIELD_READERS, type)) return {};
   const names = compileNamePattern(pattern);
   const constants: Constants = {};
   for (const cls of classHierarchy(javaClass)) {
     for (const field of cls.getDeclaredFields()) {
       const name: string = field.getName();
-      if (
-        Object.hasOwn(constants, name) ||
-        !names.test(name) ||
-        (field.getModifiers() & STATIC_FINAL) !== STATIC_FINAL ||
-        field.getType().getName() !== type
-      ) {
+      if (Object.hasOwn(constants, name) || !names.test(name) || (field.getModifiers() & STATIC_FINAL) !== STATIC_FINAL) {
         continue;
       }
+      const fieldType: string = field.getType().getName();
+      if (type === undefined ? !Object.hasOwn(FIELD_READERS, fieldType) : fieldType !== type) continue;
       field.setAccessible(true);
-      constants[name] = read(field);
+      constants[name] = FIELD_READERS[fieldType](field);
     }
   }
   return constants;

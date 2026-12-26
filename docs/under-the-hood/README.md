@@ -530,6 +530,7 @@ An `argFilter` drops a call by the decoded value of one of its parameters, a `re
   - A value decoded by its runtime type, e.g. `{ type: "java.lang.String", value: "..." }` or an Objective-C object declared as `id`, is unwrapped to its inner value first.
   - Of a list, its elements are compared.
   - Of an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, its fields are. With `{ fields: { <name>: <condition> } }`, each named field must exist (`Object.hasOwn()`) and match its compiled sub-filter after unwrapping `{ type, value }` wrappers, so missing fields return `false` even under `not`.
+- **Names of constants:** `equals`, `min` and `max` compare a name that `constant` or `bitmask` shows by its number. `constantsForFilter()` looks the numbers up once, when the hook is installed: in the hook file, a Java class or the constants of system calls.
 - **Integers beyond 2^53** are decoded as decimal text (`exactInteger()`). `equals` compares them as text, so they stay exact. `min` and `max` compare them as numbers, which is exact too, as these two limits are within ±2^53.
 
 **What an `argFilter` saves:** it needs the decoded value, so it doesn't save the cost of decoding its own parameter, only of the parameters without a filter, the stack trace and the event.

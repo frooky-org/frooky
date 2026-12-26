@@ -11,7 +11,7 @@ hookCollections:
       - [doFinal, { byteFormat: hex }] # short form with settings
       - method: init # long form: one overload
         params:
-          - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]
+          - [int, opmode, { decoder: { constant: { names: "*_MODE" } } }]
           - [java.security.Key, key]
         settings:
           javaStackTrace: true
@@ -48,14 +48,14 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 
 - **A buffer the method fills** needs `direction: out`, e.g. the `output` of `Cipher.doFinal(byte[] output, int outputOffset)`. One that it changes in place needs `inout`.
 - **A part of an array** (`byte[] b, int off, int len`) needs `{ slice: { offset: off, length: len } }`, with the names of the other parameters.
-- **A number with names:** `constant` and `bitmask` read the `static final` fields of the hooked class (or the collection's `javaClass` with `includeSubclasses: true`) and its superclasses and interfaces, or of a `class`, filtered by the pattern `fields`:
+- **A number with names:** `constant` and `bitmask` read the `static final` fields of the hooked class (or the collection's `javaClass` with `includeSubclasses: true`) and its superclasses and interfaces, or of a `class`. `names` is a pattern for the constants to use:
 
   ```yaml
   - javaClass: javax.crypto.Cipher
     hooks:
       - method: init
         params:
-          - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]
+          - [int, opmode, { decoder: { constant: { names: "*_MODE" } } }]
           - [java.security.Key, key]
 
   - javaClass: android.security.keystore.KeyGenParameterSpec.Builder
@@ -63,10 +63,10 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
       - method: $init
         params:
           - [java.lang.String, keystoreAlias]
-          - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
+          - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, names: "PURPOSE_*" } } }]
   ```
 
-  Prefer this over copying values from the documentation, and narrow `fields` when a class has several constants with the same value.
+  Prefer this over copying values from the documentation, and narrow `names` when a class has several constants with the same value.
 
 - **An object is shown by its own `toString()`**, unless frooky knows more about its class, also an object of the app, e.g. of a Kotlin `data class`. `decoder: fields` shows the fields of any object, e.g. if the text hides a password.
 - **An object without a `toString()` is shown by its fields**, also the private ones, two objects deep. Name those that matter: `decoder: { fields: [token, [isAdmin, admin]] }`, where `[isAdmin, admin]` gives a field another name. Reading a field runs no code. If a name is wrong, the warning lists the fields that the class has.

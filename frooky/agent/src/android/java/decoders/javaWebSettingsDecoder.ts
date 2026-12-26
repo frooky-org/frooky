@@ -11,7 +11,7 @@ const PUBLIC_GETTERS: MemberChoice[] = [
   "getAllowFileAccess",
   "getAllowFileAccessFromFileURLs",
   "getAllowUniversalAccessFromFileURLs",
-  ["getMixedContentMode", { decoder: { constant: { class: "android.webkit.WebSettings", fields: "MIXED_CONTENT_*" } } }],
+  ["getMixedContentMode", { decoder: { constant: { class: "android.webkit.WebSettings", names: "MIXED_CONTENT_*" } } }],
   "getSafeBrowsingEnabled",
 ];
 

@@ -29,6 +29,8 @@ Filters decide which calls frooky records, and stack traces show where a call co
 
 With several filters, a call is only recorded if all of them match. A dropped call still runs in the app, but has no event.
 
+Of all settings, only `argFilter`, `returnFilter` and `callerFilter` drop events. Decoder options such as `fields`, `call` and `names` only change how a value is shown, and an `argFilter` or a `returnFilter` compares it [as it is decoded](#argument-filters). If [no constant has the value](./decoders.md#constant-and-bitmask-decode-named-constants), the event is still recorded, with the number (`constant`) or the bits without a name as hex (`bitmask`).
+
 On Java hooks, prefer an `argFilter`: a `callerFilter` reads the Java stack in every call. On all other hooks, a `callerFilter` is the cheapest filter. See [Performance](./startup-and-stability.md#performance).
 
 ## Conditions

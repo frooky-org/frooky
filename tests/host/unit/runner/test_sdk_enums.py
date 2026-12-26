@@ -38,7 +38,7 @@ OBJC = config_of(
     {"method": "-g:", "returns": {"settings": {"decoder": {"constant": {"enum": "LAPolicy"}}}}},
 )
 SWIFT = config_of({"swiftType": "Foundation.Data"}, {"method": "f", "params": ["TextAlignment", "LAPolicy", {"type": "Data.ReadingOptions", "settings": {"maxItems": 1}}, ["Data.WritingOptions?", {"decoder": "bitmask"}], ["Foundation.URLRequest.CachePolicy", {"decoder": "constant"}]], "returns": {"maxLength": 3}})
-JAVA = config_of({"javaClass": "a.B"}, {"method": "f", "params": [["int", {"decoder": "constant"}]], "returns": {"decoder": {"bitmask": {"fields": "FLAG_*"}}}})
+JAVA = config_of({"javaClass": "a.B"}, {"method": "f", "params": [["int", {"decoder": "constant"}]], "returns": {"decoder": {"bitmask": {"names": "FLAG_*"}}}})
 
 
 def test_find_enum_takes_a_name_in_c_and_in_swift() -> None:

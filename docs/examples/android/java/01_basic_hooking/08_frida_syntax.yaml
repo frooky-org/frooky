@@ -55,7 +55,7 @@ hookCollections:
           - [java.lang.String, keystoreAlias]
           - - int
             - purposes
-            - decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } }
+            - decoder: { bitmask: { class: android.security.keystore.KeyProperties, names: "PURPOSE_*" } }
       - method: setDigests
         params: ["[Ljava.lang.String;"] # java.lang.String...
 

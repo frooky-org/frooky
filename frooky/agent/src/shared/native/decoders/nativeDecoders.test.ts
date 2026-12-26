@@ -169,6 +169,14 @@ describe("the constants of system calls, e.g. { bitmask: openFlags }", () => {
     ]);
   });
 
+  it("are known to a filter by their numbers, also those of a field with several bits", () => {
+    const presets = { openFlags: { constants: { O_CREAT: 0x40 }, enumMask: 0x3, enumConstants: { O_RDONLY: 0, O_WRONLY: 1 } } };
+    const registry = registryWith({ constants: { ...TEST_REGISTRY.constants!, presets: { ...TEST_REGISTRY.constants!.presets, ...presets } } });
+    expect(decoderOf("int", { decoder: { bitmask: "openFlags" }, registry }).filterConstants).toEqual({ O_RDONLY: 0, O_WRONLY: 1, O_CREAT: 0x40 });
+    expect(decoderOf("int *", { decoder: { constant: "socketDomain" }, registry }).filterConstants).toEqual({ AF_UNIX: 1, AF_INET: 2 });
+    expect(decoderOf("int", { decoder: { bitmask: "nope" }, registry }).filterConstants).toBeUndefined();
+  });
+
   it("are left out with a warning if there are none for the architecture, or none of this name", () => {
     const warnSpy = spyOn(logger, "warn");
     try {

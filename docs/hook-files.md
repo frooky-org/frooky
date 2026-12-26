@@ -356,7 +356,7 @@ hookCollections:
       - init
       - method: init
         params:
-          - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]
+          - [int, opmode, { decoder: { constant: { names: "*_MODE" } } }]
           - [java.security.Key, key]
 ```
 

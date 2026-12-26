@@ -1,7 +1,8 @@
 import type Java from "frida-java-bridge";
 import { BaseDecoderResolver } from "../../../shared/decoders/baseDecoderResolver";
 import type { Decodable } from "../../../shared/decoders/decodable";
-import type { DecoderContext, Member, TypeEntry } from "../../../shared/decoders/decoderTypes";
+import type { Member, TypeEntry } from "../../../shared/decoders/decoderTypes";
+import type { JavaClassConstants } from "../../../shared/frookySettings";
 import { isPrimitiveTypeName, toJavaTypeName, withoutPackage } from "../../../shared/input/inputJavaNames";
 import { cached } from "../../../shared/utils";
 import { borrowAs } from "../javaBridgeWorkarounds";
@@ -91,13 +92,13 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
     return typeNames(type).includes(memberType) ? (object, value) => !this.isNull(value) && isSameObject(handleOf(object), value) : undefined;
   }
 
-  override namedConstants({ options, type }: DecoderContext<any>, asBits: boolean): Record<string, number> | undefined {
+  override namedConstants(options: unknown, type?: string, asBits = false): Record<string, number> | undefined {
     const { declaringClass } = this.decodable;
-    const { class: className = declaringClass, fields = "*" } = (options ?? {}) as { class?: string; fields?: string };
+    const { class: className = declaringClass, names = "*" } = (options ?? {}) as JavaClassConstants;
     if (className === undefined) return undefined;
-    const primitive = BOXED[type]?.primitive ?? type;
-    const constants = classConstants(className, fields, primitive, declaringClass);
-    const valueOf = (value: unknown) => (asBits ? javaBits(value, primitive)!.toNumber() : (value as number));
+    const primitive = type && (BOXED[type]?.primitive ?? type);
+    const constants = classConstants(className, names, primitive, declaringClass);
+    const valueOf = (value: unknown) => (asBits && primitive ? javaBits(value, primitive)!.toNumber() : (value as number));
     return Object.fromEntries(Object.entries(constants).map(([name, value]) => [name, valueOf(value)]));
   }
 

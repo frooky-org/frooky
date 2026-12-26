@@ -280,7 +280,8 @@ export abstract class BaseDecoderResolver<T> {
   isItself(_type: string, _memberType: string): ((object: T, value: T) => boolean) | undefined {
     return undefined;
   }
-  namedConstants(_context: DecoderContext<T>, _asBits: boolean): Record<string, number> | undefined {
+  // Without a type those of every type, as a filter doesn't know the one of e.g. the elements of a list.
+  namedConstants(_options: unknown, _type?: string, _asBits?: boolean): Record<string, number> | undefined {
     return undefined;
   }
   // For `constant` and `bitmask` with the name of constants, e.g. `openFlags`.

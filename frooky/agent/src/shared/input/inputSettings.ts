@@ -7,7 +7,7 @@ import type {
   DecoderSettings,
   FrookySettings,
   HookSettings,
-  JavaConstantFields,
+  JavaClassConstants,
   JavaDecoderName,
   MemberLabel,
   MemberName,
@@ -64,11 +64,11 @@ export interface InputBitmaskDecoder<TConstants = ConstantValues> {
 }
 
 /**
- * The constants of `constant` and `bitmask` in Java hooks: their names and values, or the fields of a class.
+ * The constants of `constant` and `bitmask` in Java hooks: their names and values, or those of a class.
  *
  * @public
  */
-export type JavaConstants = ConstantValues | JavaConstantFields;
+export type JavaConstants = ConstantValues | JavaClassConstants;
 
 /**
  * The constants of `constant` and `bitmask` in the other hooks: their names and values, or on iOS an enum of Apple's.

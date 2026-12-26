@@ -135,7 +135,7 @@ A field or a method can have settings of its own, like a parameter: `{ fields: [
 | Source                          | Hooks                             | Example                                                                                |
 | ------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------- |
 | A map in the hook file          | All                               | `{ decoder: { constant: { AF_INET: 2, AF_INET6: 10 } } }`                              |
-| The `static final` fields       | Java                              | `{ decoder: { constant: { fields: "*_MODE" } } }`, see java.md                         |
+| The constants of a class        | Java                              | `{ decoder: { constant: { names: "*_MODE" } } }`, see java.md                          |
 | An enum of Apple's, by its type | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`, or `{ decoder: { constant: { enum: LAPolicy } } }` on an integer |
 | Constants of system calls       | Native, Objective-C               | `{ decoder: { bitmask: openFlags } }`                                                  |
 

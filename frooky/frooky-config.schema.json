@@ -962,27 +962,27 @@
           "$ref": "#/definitions/ConstantValues"
         },
         {
-          "$ref": "#/definitions/JavaConstantFields"
+          "$ref": "#/definitions/JavaClassConstants"
         }
       ],
-      "description": "The constants of `constant` and `bitmask` in Java hooks: their names and values, or the fields of a class."
+      "description": "The constants of `constant` and `bitmask` in Java hooks: their names and values, or those of a class."
     },
-    "JavaConstantFields": {
+    "JavaClassConstants": {
       "type": "object",
       "properties": {
         "class": {
           "type": "string",
-          "description": "The class with the fields, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the fields of the type of the value are used. Default: the hooked class.",
+          "description": "The class with the constants, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the constants of the type of the value are used. Default: the hooked class.",
           "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
         },
-        "fields": {
+        "names": {
           "type": "string",
-          "description": "A pattern for the names of the fields, in which `*` matches any characters, e.g. `*_MODE`. Default: all fields.",
+          "description": "A pattern for the names of the constants to use, in which `*` matches any characters, e.g. `*_MODE`. Default: all constants of the class.",
           "pattern": "^[A-Za-z0-9_$*]+$"
         }
       },
       "additionalProperties": false,
-      "description": "Java hooks: the `static final` fields of a class, which name the values of an integer.",
+      "description": "Java hooks: the constants of a class, i.e. its `static final` fields, which name the values of an integer.",
       "minProperties": 1
     },
     "InputBitmaskDecoder_JavaConstants": {

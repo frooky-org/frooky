@@ -86,7 +86,7 @@ javaClass: android.content.Intent
 hooks:
   - method: setFlags
     params:
-      - [int, flags, { decoder: { bitmask: { fields: "FLAG_*" } } }]
+      - [int, flags, { decoder: { bitmask: { names: "FLAG_*" } } }]
 ```
 
 How:

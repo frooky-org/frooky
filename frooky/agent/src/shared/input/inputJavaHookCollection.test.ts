@@ -157,7 +157,7 @@ describe("inputJavaHookCollection", () => {
           params: [
             ["[B", "data", { decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7 }],
             ["int", "len", { decoder: { bitmask: { A: 1 } } }],
-            ["int", "mode", { decoder: { constant: { class: "javax.crypto.Cipher", fields: "*_MODE" } } }],
+            ["int", "mode", { decoder: { constant: { class: "javax.crypto.Cipher", names: "*_MODE" } } }],
           ],
           returns: { decoder: { constant: { B: 2 } } },
         },
@@ -168,7 +168,7 @@ describe("inputJavaHookCollection", () => {
       expect(hook.params!.map((param) => param.settings)).toEqual([
         { ...inherited, decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7, ownLimits: { maxLength: 7 } },
         { ...inherited, decoder: { bitmask: { A: 1 } } },
-        { ...inherited, decoder: { constant: { class: "javax.crypto.Cipher", fields: "*_MODE" } } },
+        { ...inherited, decoder: { constant: { class: "javax.crypto.Cipher", names: "*_MODE" } } },
       ]);
       expect(hook.returns).toEqual({ ...inherited, decoder: { constant: { B: 2 } } });
     });
