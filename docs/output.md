@@ -120,7 +120,7 @@ Events with the same `hashCode` are about the same object or function.
 | Objective-C, Swift | The address of the instance                | Class and static methods, structs, enums |
 | Native             | The address of the function                |                                          |
 
-An argument or return value decoded with [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) has a `hashCode` too: the same text as the `hashCode` of the events about that object, in every kind of hook.
+An argument or return value decoded with [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) has a `hashCode` too: the same text as the `hashCode` of the events about that object, in every kind of hook. So has the return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object).
 
 - **One run:** the hash codes of the next run are different.
 - **Two objects can have the same one:** hash codes can collide, and on iOS a new object can get the address of one that was freed.
@@ -462,7 +462,8 @@ A call that several hook files record in the same way is one event, and counts a
 | ----------------------------------------------- | -------------------------------------------------- |
 | `javaClass`, `objcClass`, `swiftType`, `module` | None. The one that is there tells the kind of hook |
 | `method`, `symbol`, `offset`                    | No `symbol` for Swift hooks                        |
-| `argsIn`, `argsOut`, `returnValue`              | No `hashCode`                                      |
+| `hashCode`                                      | Not for native hooks, where it is the function     |
+| `argsIn`, `argsOut`, `returnValue`              | None                                               |
 | `exception`, `stackTrace`                       | None                                               |
 
 The example of a [Java event](#java-events) becomes:
@@ -471,6 +472,7 @@ The example of a [Java event](#java-events) becomes:
 {
   "javaClass": "org.owasp.mastestapp.MastgTest",
   "method": "receiveString",
+  "hashCode": "c437358",
   "argsIn": [{ "type": "java.lang.String", "name": "receivedString", "value": "Welcome OWASP MASCon 📱❤️" }],
   "stackTrace": {
     "javaStackTrace": [
@@ -492,10 +494,12 @@ Without `timestamp`, the order of the events is what is left of their timing: it
   {
     "javaClass": "android.security.keystore.KeyProtection.Builder",
     "method": "setBlockModes",
+    "hashCode": "2dd3d5f",
     "argsIn": [{ "type": "java.lang.String[]", "value": ["ECB"] }],
     "returnValue": {
       "type": "android.security.keystore.KeyProtection.Builder",
-      "value": { "mBlockModes": ["ECB"], "mRandomizedEncryptionRequired": true }
+      "value": "android.security.keystore.KeyProtection.Builder",
+      "hashCode": "2dd3d5f"
     }
   }
 ]

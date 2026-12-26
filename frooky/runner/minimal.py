@@ -5,11 +5,21 @@ import json
 from ..events import CALL
 from .event_lines import parse_event, serialize_event, split_events
 
-_KEPT_FIELDS = ("javaClass", "objcClass", "swiftType", "module", "method", "symbol", "offset", "argsIn", "argsOut", "returnValue", "exception", "stackTrace")
-
-
-def _minimal_value(decoded: dict) -> dict:
-    return {key: value for key, value in decoded.items() if key != "hashCode"}
+_KEPT_FIELDS = (
+    "javaClass",
+    "objcClass",
+    "swiftType",
+    "module",
+    "method",
+    "symbol",
+    "offset",
+    "hashCode",
+    "argsIn",
+    "argsOut",
+    "returnValue",
+    "exception",
+    "stackTrace",
+)
 
 
 def minimal_event(event: dict) -> dict:
@@ -17,12 +27,9 @@ def minimal_event(event: dict) -> dict:
     # A Swift event's symbol is only the mangled form of its type and method.
     if "swiftType" in minimal:
         minimal.pop("symbol", None)
-    # Only at the value itself: a nested `hashCode` can be a key of the app's own data.
-    for key in ("argsIn", "argsOut"):
-        if key in minimal:
-            minimal[key] = [_minimal_value(arg) for arg in minimal[key]]
-    if "returnValue" in minimal:
-        minimal["returnValue"] = _minimal_value(minimal["returnValue"])
+    # The one of a native event is the hash of its function, which `symbol` or `offset` already names.
+    if event.get("kind") == "native":
+        minimal.pop("hashCode", None)
     return minimal
 
 

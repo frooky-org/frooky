@@ -39,4 +39,4 @@ hookCollections:
 #   receiveOverloaded: argsIn [{type: int, value: 42}]
 #   receiveOverloaded: argsIn [{type: java.lang.String, value: "frooky"}, {type: int, value: 42}], returnValue "frooky42"
 #   putExtra:          argsIn name "user", value "alice" (and "token", "abc123"); name "admin", value true; name "key",
-#                      value {type: "byte[]", value: "0x010203"}. returnValue is the Intent
+#                      value {type: "byte[]", value: "0x010203"}. returnValue is the Intent, by its class and hashCode

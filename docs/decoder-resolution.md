@@ -5,6 +5,7 @@ frooky picks a decoder for every parameter and return value, and for every value
 <!-- TOC -->
 
 - [The Four Levels](#the-four-levels)
+  - [A Java Method That Returns Its Own Object](#a-java-method-that-returns-its-own-object)
 - [Examples](#examples)
 - [Values Inside a Value](#values-inside-a-value)
 - [A Decoder That Doesn't Fit](#a-decoder-that-doesnt-fit)
@@ -42,6 +43,22 @@ flowchart LR
 ```
 
 **You control levels 1 and 2 (thick border), and they always win,** also where frooky knows more. With `int: { decoder: hex }` in `types`, the `flags` of `open` and the `opmode` of a `Cipher` are hex too, and no longer names.
+
+### A Java Method That Returns Its Own Object
+
+A builder or an `Editor` returns the object that the method was called on, and the arguments already show what the call changed. As part of level 3, frooky shows such a return value as [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) does, here for `putString()` of an `Editor`:
+
+```json
+{ "type": "android.content.SharedPreferences.Editor", "value": "android.app.SharedPreferencesImpl.EditorImpl", "hashCode": "b5c689b" }
+```
+
+The `hashCode` is the one of the event. This applies if:
+
+- **The hook file has no decoder for the value,** neither in `returns` nor in `types`, where an entry for a superclass or an interface counts too. `returns: { decoder: fields }` shows all fields of the object.
+- **The object would be shown by its fields or by what its methods return.** One that is shown by its text or its elements stays as it is, e.g. a `StringBuilder` or a `JSONObject`.
+- **`returns` has no `returnFilter` and no `set`,** as both use the decoded value.
+
+Objective-C and Swift hooks have no such rule: they show the object like any other value.
 
 ## Examples
 
@@ -152,7 +169,7 @@ An object can have several types. frooky looks for each of them in `types`, then
 | -------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------ |
 | Its value                        | `String`, `Integer` and the like, `Date`, every enum                                    | `NSString`, `NSNumber`, `NSURL`, `NSData`, `NSDate` | `String`, `Character`, `Data`, `[UInt8]`, `Date` |
 | Its elements                     | `Map`, `Iterable` (every list and set), `Bundle`                                        | `NSArray`, `NSSet`, `NSDictionary`                  | `Array`, `Set`, `Dictionary`                     |
-| What matters most, not all of it | `Intent`, `Cipher`, `X509Certificate` and [many more](./decoders-java.md#known-classes) |                                                     |                                                  |
+| What matters most, not all of it | `Intent`, `Cipher`, `X509Certificate` and [many more](./decoders-java.md#known-classes) | `UITextField`, `UITextView`                         |                                                  |
 
 **Level 4 has rules for all other types.** They decide by what a value is, from top to bottom:
 
@@ -190,11 +207,12 @@ Decoder for java.util.TreeMap: elements (known by frooky: java.util.Map)
 Decoder for org.owasp.mastestapp.Session: fields (default)
 ```
 
-| In the log                                                         | Level |
-| ------------------------------------------------------------------ | ----- |
-| Not logged, as the `decoder` is next to the value in the hook file | 1     |
-| `'types' of the hook file: <type>`                                 | 2     |
-| `known by frooky: <type>`                                          | 3     |
-| `default`                                                          | 4     |
+| In the log                                                                                         | Level |
+| -------------------------------------------------------------------------------------------------- | ----- |
+| Not logged, as the `decoder` is next to the value in the hook file                                 | 1     |
+| Not logged, as a Java method [returned its own object](#a-java-method-that-returns-its-own-object) | 3     |
+| `'types' of the hook file: <type>`                                                                 | 2     |
+| `known by frooky: <type>`                                                                          | 3     |
+| `default`                                                                                          | 4     |
 
 Examples: [Java](./examples/android/java/03_decoders/04_decoder_resolution.yaml), [native](./examples/android/native/03_decoders/11_types_with_settings.yaml), [Objective-C](./examples/ios/objc/03_decoders/05_types.yaml), [Swift](./examples/ios/swift/03_decoders/06_types.yaml)

@@ -1,5 +1,6 @@
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { certificate, certificateBytes } from "../../native/decoders/certificateDecoder";
+import { textInput } from "./objcTextInputDecoder";
 import {
   absoluteString,
   bitsOfNumber,
@@ -36,5 +37,8 @@ export const OBJC_REGISTRY: { types: Readonly<Record<string, TypeEntry<NativePoi
     NSSet: { decoder: "elements", list: elementsOfSet },
     NSDictionary: { decoder: "elements", map: entries },
     SecCertificateRef: { decoder: { certificate }, bytes: certificateBytes },
+    // Their `-description` has only the first and the last character of the text.
+    UITextField: { decoder: { textInput: textInput("text", "placeholder", "accessibilityIdentifier", "isSecureTextEntry") } },
+    UITextView: { decoder: { textInput: textInput("text", "accessibilityIdentifier", "isSecureTextEntry") } },
   },
 };

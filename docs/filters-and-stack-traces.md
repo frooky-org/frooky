@@ -75,7 +75,7 @@ hooks:
 { "type": "android.webkit.WebResourceRequest", "name": "request", "value": { "url": "https://example.com/", "isForMainFrame": true, "isRedirect": false, "method": "GET" } }
 ```
 
-Only `isForMainFrame` is checked, so other boolean fields such as `isRedirect` cannot match by accident. If `fields` lists several entries, all of them must match. A missing field never matches, even with `not`. `fields` can be nested for inner objects and maps.
+Only `isForMainFrame` is checked, so other boolean fields such as `isRedirect` cannot match by accident. If `fields` lists several entries, all of them must match. A missing field never matches, even with `not`, also one that frooky [leaves out because it is `null`](./decoders.md#fields-choose-the-fields-to-show). `fields` can be nested for inner objects and maps.
 
 | Value                       | How it is compared                                                                                                                                                                                                         |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

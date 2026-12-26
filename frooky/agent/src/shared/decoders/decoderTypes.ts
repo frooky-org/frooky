@@ -37,6 +37,8 @@ export interface DecoderContext<T> {
 export interface DecoderFactory {
   (context: DecoderContext<any>): Decode<any> | undefined;
   sliceRoles?: readonly DecoderArgRole[];
+  // Of a decoder in a registry: the methods that run while it shows an object, which the app can have replaced.
+  calls?: readonly string[];
 }
 
 type HasMore = boolean;

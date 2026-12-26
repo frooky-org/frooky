@@ -183,7 +183,8 @@ hooks:
 | `"m*"`                          | All fields whose name matches. `*` matches any characters                                                           |
 
 - **One field** needs no list: `{ fields: token }`. It is shown as `{ "token": ... }` too.
-- **`decoder: fields`** shows all of them, also those that are `null`. Without it, an object that is shown by its fields leaves these out.
+- **`decoder: fields`** shows all of them.
+- **A field that is `null`** is shown if the hook file chooses the fields. Where frooky chooses them, e.g. for an `Intent`, it leaves such a field out.
 - **A field that is named twice** is shown once, as the first one says: `[[key, { decoder: hex }], "*"]` shows all fields, and `key` as hex.
 - **A field that doesn't exist** is left out with a warning, which lists the fields of the value. So a wrong name tells you the right ones.
 - **Java:** also private and inherited fields. Reading a field runs no code.
@@ -410,7 +411,8 @@ The two events, without their other fields and arguments:
 - **Values without an identity** are decoded as without a `decoder`, with a warning: Java primitives, strings and arrays of objects such as `String[]`, Swift structs and enums, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`.
 - **JNI references:** a `jobject` has another address in each call, so only its `hashCode` tells that two calls got the same object. It is the one of the events of Java hooks.
 - **Other native pointers,** e.g. `SSL *`, have no `hashCode`: frooky logs a warning and shows the address, which is the same in every event.
-- **`--minimal`** leaves the `hashCode` out, as it does for events.
+- **Without a `decoder`,** the return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object), e.g. of a builder, is shown like this too.
+- **[`--minimal`](./output.md#minimal-output)** keeps it.
 
 [Output](./output.md#hashcode) says what a `hashCode` is in each kind of hook, and how long it identifies an object.
 
@@ -773,6 +775,7 @@ frooky should show what an app does, not change it. But a decoder runs inside th
 | `Context`                       | Create a folder: `getCacheDir()` does if it is missing                                               | Only calls `getPackageName()` and `getUserId()`, on the context of Android and not on a class of the app |
 | `ByteBuffer`                    | Move its position: `get()` does                                                                      | Reads a duplicate                                                                                        |
 | A received `Bundle`             | Unpack it with the wrong class loader, as the app sets it later                                      | Unpacks a copy, without the classes of the app: such a value is `"[not unpacked yet]"`                   |
+| `WebSettings`                   | Block the app: `getJavaScriptEnabled()` can wait for a thread that waits for the main thread         | Reads the value from the object of WebView behind it                                                     |
 | A cursor                        | Run its query and move it                                                                            | Shows the rows that are loaded, or `"[not read yet]"`                                                    |
 | An `Iterator`, an `InputStream` | Use up what can only be read once                                                                    | Doesn't read it                                                                                          |
 

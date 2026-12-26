@@ -1,3 +1,4 @@
+import re
 import textwrap
 
 import pytest
@@ -77,4 +78,6 @@ class TestOutputRecords:
         run_frooky(hook_file, TARGET_APP, frooky_args=["--minimal"])
 
         welcome = {"type": "java.lang.String", "value": WELCOME}
-        assert output_records() == [{"javaClass": MASTG_CLASS, "method": "receiveString", "argsIn": [welcome], "returnValue": welcome}]
+        [event] = output_records()
+        assert re.fullmatch(r"[0-9a-f]{1,8}", event.pop("hashCode"))
+        assert event == {"javaClass": MASTG_CLASS, "method": "receiveString", "argsIn": [welcome], "returnValue": welcome}

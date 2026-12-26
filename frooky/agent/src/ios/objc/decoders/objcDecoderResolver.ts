@@ -1,6 +1,7 @@
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable } from "../../../shared/decoders/decodable";
-import type { Member } from "../../../shared/decoders/decoderTypes";
+import { decoderParts } from "../../../shared/decoders/decoderChoice";
+import type { DecoderFactory, Member } from "../../../shared/decoders/decoderTypes";
 import { NativeDecoderResolver } from "../../../shared/native/decoders/nativeDecoderResolver";
 import { cached } from "../../../shared/utils";
 // An object of one language can have fields of the other one, so the two resolvers need each other.
@@ -8,6 +9,7 @@ import { cached } from "../../../shared/utils";
 import { swiftFieldsOf } from "../../swift/decoders/swiftDecoderResolver";
 import type { StructLayout } from "../objcBridgeWorkarounds";
 import { OBJC_HOOK_REGISTRY, ObjcTypes, objcValueKind } from "../objcTypes";
+import { hasAppCode } from "./helpers/objcAppCode";
 import { fieldsOfClass } from "./helpers/objcFields";
 import type { ObjcMethod } from "./helpers/objcMethods";
 import { methodOfClass, propertiesOfClass } from "./helpers/objcMethods";
@@ -64,6 +66,14 @@ export class ObjcDecoderResolver extends NativeDecoderResolver {
     const objcClass = classOfType(type);
     const method = objcClass && methodOfClass(objcClass, name);
     return method && this.memberOf(method);
+  }
+
+  // Only of a decoder that names what it calls, e.g. for a UITextField.
+  override runsAppCode(type: string, declaredBy: string): boolean {
+    const objcClass = classOfType(type);
+    const { decoder } = this.settingsOf(declaredBy) ?? {};
+    const { calls } = ((decoder && decoderParts(decoder).options) ?? {}) as Pick<DecoderFactory, "calls">;
+    return objcClass !== undefined && calls !== undefined && hasAppCode(objcClass, calls);
   }
 
   private memberOf({ name, encoding, isAvailable, call }: ObjcMethod): Member<NativePointer> | undefined {

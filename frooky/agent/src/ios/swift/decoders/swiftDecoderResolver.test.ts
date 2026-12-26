@@ -495,6 +495,22 @@ describe("swiftFieldsOf()", () => {
   });
 
   describe("in a Swift hook", () => {
+    it("shows a UITextField as in an Objective-C hook", async () => {
+      const shown = await new Promise<unknown>((resolve, reject) =>
+        ObjC.schedule(ObjC.mainQueue, () => {
+          try {
+            const field = ObjC.classes.UITextField.alloc().init();
+            field.setText_(ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("secret")));
+            resolve(decodeInSwift("__C.UITextField", field.handle));
+          } catch (e) {
+            reject(e);
+          }
+        }),
+      );
+
+      expect(shown).toEqual({ text: "secret", placeholder: null, accessibilityIdentifier: null, isSecureTextEntry: false });
+    });
+
     // As a Swift hook shows a value of the declared type.
     const decodeInSwift = (type: string, value: unknown, settings: InputParamSettings<DecoderChoice> = {}): unknown =>
       new SwiftDecoderResolver({ type, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) }).resolveDecoder().decode(value)

@@ -39,7 +39,9 @@ See [`01_java_types.yaml`](./examples/android/java/03_decoders/01_java_types.yam
 
 ## Known Classes
 
-frooky knows these classes and interfaces. An entry also applies to the classes that extend or implement it:
+frooky knows these classes and interfaces. An entry also applies to the classes that extend or implement it.
+
+**What is `null`:** a field is left out, e.g. the `clipData` of most `Intent` objects or the `provider` of a `Cipher` before `init()`. If all fields that frooky names for a class are `null`, the object is `{}`, e.g. a `Throwable` without message and cause. What a method returns is kept, as in the `encoded` key of the Android Keystore.
 
 ### Crypto and App Signing
 
@@ -58,19 +60,20 @@ frooky knows these classes and interfaces. An entry also applies to the classes 
 
 ### Android
 
-| Class                                                                                                                            | Shown as                                                                                                        |
-| -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `android.content.Intent`                                                                                                         | Action, data, type, extras, flags by name, component, package, categories, ...                                  |
-| `android.os.Bundle`, `PersistableBundle`, `android.content.ContentValues`                                                        | Their entries                                                                                                   |
-| `android.content.ClipData`                                                                                                       | Its description, and text, HTML text, URI and `Intent` of each item                                             |
-| `android.content.SharedPreferences` and its `Editor`                                                                             | The `file` with its `entries`, and the values that the `Editor` has `modified`                                  |
-| `SQLiteDatabase`, `SQLiteStatement` and `SQLiteCursor` of `android.database.sqlite`                                              | The `path`, the `sql` with its `args`, and of a cursor the position and the rows that the app has loaded so far |
-| `android.app.job.JobParameters`                                                                                                  | Job ID, extras, `ClipData`, the URIs that triggered the job, and whether it is expedited or started by the user |
-| `android.location.Location`                                                                                                      | Provider, coordinates, time, accuracy, altitude, speed, bearing, and whether it is mocked                       |
-| `android.telephony.SmsMessage`                                                                                                   | Addresses, text, time, status and the raw message as hex                                                        |
-| `android.webkit.WebResourceRequest`                                                                                              | URL, method, request headers, and whether it is for the main frame, a redirect or a gesture                     |
-| `WebResourceResponse`, `WebResourceError`, `WebMessage`, `ClientCertRequest`, `PermissionRequest` and others of `android.webkit` | Their getters                                                                                                   |
-| `dalvik.system.DexClassLoader`, `PathClassLoader`, ...                                                                           | The files that they load classes from (`pathList`)                                                              |
+| Class                                                                                                                            | Shown as                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `android.content.Intent`                                                                                                         | Action, data, type, extras, flags by name, component, package, categories, ...                                                                                               |
+| `android.os.Bundle`, `PersistableBundle`, `android.content.ContentValues`                                                        | Their entries                                                                                                                                                                |
+| `android.content.ClipData`                                                                                                       | Its description, and text, HTML text, URI and `Intent` of each item                                                                                                          |
+| `android.content.SharedPreferences` and its `Editor`                                                                             | The `file` with its `entries`, and the values that the `Editor` has `modified`                                                                                               |
+| `SQLiteDatabase`, `SQLiteStatement` and `SQLiteCursor` of `android.database.sqlite`                                              | The `path`, the `sql` with its `args`, and of a cursor the position and the rows that the app has loaded so far                                                              |
+| `android.app.job.JobParameters`                                                                                                  | Job ID, extras, `ClipData`, the URIs that triggered the job, and whether it is expedited or started by the user                                                              |
+| `android.location.Location`                                                                                                      | Provider, coordinates, time, accuracy, altitude, speed, bearing, and whether it is mocked                                                                                    |
+| `android.telephony.SmsMessage`                                                                                                   | Addresses, text, time, status and the raw message as hex                                                                                                                     |
+| `android.webkit.WebResourceRequest`                                                                                              | URL, method, request headers, and whether it is for the main frame, a redirect or a gesture                                                                                  |
+| `android.webkit.WebSettings`                                                                                                     | Whether JavaScript, content access, file access and Safe Browsing are enabled, whether a page from a file can read other files or any origin, and `mixedContentMode` by name |
+| `WebResourceResponse`, `WebResourceError`, `WebMessage`, `ClientCertRequest`, `PermissionRequest` and others of `android.webkit` | Their getters                                                                                                                                                                |
+| `dalvik.system.DexClassLoader`, `PathClassLoader`, ...                                                                           | The files that they load classes from (`pathList`)                                                                                                                           |
 
 ### Java
 
@@ -93,7 +96,7 @@ frooky shows these classes in one of the general ways, because their `toString()
   - Android: `android.app.Notification`, `android.app.job.JobInfo`, `android.content.pm.PackageInfo`, `android.net.http.SslError`, `android.nfc.NdefRecord`, `android.os.Message`, `android.os.ParcelFileDescriptor`, `android.telephony.SubscriptionInfo`, ...
 - **All fields, as the `toString()` changes the object or asks another process:** `android.bluetooth.BluetoothDevice`, `android.content.res.Configuration`, `android.view.Display`
 - **The `toString()`:** `java.lang.Class`, `java.nio.file.Path`, `android.view.View`, `android.content.pm.ApplicationInfo`, ...
-- **The class and its [`hashCode`](./decoders.md#hashcode-follow-an-object),** as an app works with these objects and they hold no data of the call: `Resources`, `Handler`, `Looper`, `PendingIntent`, `java.lang.ClassLoader`, `java.util.concurrent.Executor`, `kotlin.coroutines.Continuation`
+- **The class and its [`hashCode`](./decoders.md#hashcode-follow-an-object),** as an app works with these objects and they hold no data of the call: `WebView`, `Resources`, `Handler`, `Looper`, `PendingIntent`, `java.lang.ClassLoader`, `java.util.concurrent.Executor`, `kotlin.coroutines.Continuation`
 - **What identifies the context:** `android.content.Context`, also an `Activity`, a `Service` or an `Application`, is shown by the package that it belongs to, the user, and its flags, e.g. `CONTEXT_IGNORE_SECURITY`. frooky follows a wrapper to the context of Android, so it calls no method of the app.
 
 The complete list is in [`javaRegistry.ts`](../frooky/agent/src/android/java/decoders/javaRegistry.ts), in the form of [`types`](#own-classes). To show one of these classes in another way, add it to `types` of your hook file.
@@ -203,3 +206,5 @@ hooks:
   - method: getFlags
     returns: { decoder: { bitmask: { fields: "FLAG_*" } } }
 ```
+
+A method that returns the object that it was called on, e.g. `Intent.putExtra()`, is shown by the class and the `hashCode` of the object, see [A Java Method That Returns Its Own Object](./decoder-resolution.md#a-java-method-that-returns-its-own-object).

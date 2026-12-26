@@ -7,6 +7,7 @@ How frooky shows the parameters and return values of [Objective-C methods](./obj
 - [What frooky Shows](#what-frooky-shows)
 - [Objects](#objects)
   - [Fields of an Object](#fields-of-an-object)
+  - [Text Fields](#text-fields)
   - [Certificates](#certificates)
 - [Decoders for Objects](#decoders-for-objects)
 - [Own Classes](#own-classes)
@@ -48,6 +49,8 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 | `NSDate`                                         | The time in UTC, e.g. `"2026-12-23T09:50:00.000Z"`                                                                                     |
 | `NSNull`                                         | `null`                                                                                                                                 |
 | `SecCertificateRef`, also in an `NSArray`        | The fields of the certificate, see [Certificates](#certificates)                                                                       |
+| `UITextField`                                    | `text`, `placeholder`, `accessibilityIdentifier` and `isSecureTextEntry`, see [Text Fields](#text-fields)                              |
+| `UITextView`                                     | `text`, `accessibilityIdentifier` and `isSecureTextEntry`, see [Text Fields](#text-fields)                                             |
 | Any other class with a `-description` of its own | This text, up to `maxLength` characters                                                                                                |
 | Any other class                                  | Its [fields](#fields-of-an-object)                                                                                                     |
 
@@ -71,6 +74,19 @@ An object whose class has no `-description` of its own is shown by its fields, a
 [`decoder: { fields: [...] }`](./decoders.md#fields-choose-the-fields-to-show) shows the fields that you name, also of an object with a `-description`. `decoder: string` shows the `-description` of every object.
 
 See [`07_fields.yaml`](./examples/ios/objc/03_decoders/07_fields.yaml).
+
+### Text Fields
+
+A `UITextField` or a `UITextView` is shown by what the user has entered, also of a subclass such as the `SwiftUI.UIKitTextField` behind a `TextField` of SwiftUI:
+
+```json
+{ "text": "secret", "placeholder": "Password", "accessibilityIdentifier": "login.password", "isSecureTextEntry": true }
+```
+
+The values come from getters of UIKit. In these cases frooky shows the `-description` instead, which has only the first and the last character of the text:
+
+- **The hook runs outside the main thread,** where UIKit doesn't allow these calls.
+- **The app has replaced one of the getters,** or `-forwardingTargetForSelector:`, in a subclass or by swizzling: frooky doesn't run this code on its own. [`decoder: call`](./decoders.md#call-call-methods-of-an-object) does.
 
 ### Certificates
 

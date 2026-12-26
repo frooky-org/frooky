@@ -33,8 +33,15 @@ function describeMissing(kind: string, name: string, members: Member<any>[]): st
   return `no ${what}${names.length > 0 ? `, only ${names.join(", ")}` : ""}`;
 }
 
+// `withoutNull` leaves out the members that are null. If all are, `canBeEmpty` shows `{}`, otherwise the next decoder is used.
+type NullMembers = { withoutNull?: boolean; canBeEmpty?: boolean };
+
 // The first choice that names a member wins, so `[[getIV, { settings }], "get*"]` gives one method other settings.
-export function membersDecoder(context: DecoderContext<any>, { fields = [], call = [] }: MembersOptions, withoutNull = false): Decode<any> {
+export function membersDecoder(
+  context: DecoderContext<any>,
+  { fields = [], call = [] }: MembersOptions,
+  { withoutNull = false, canBeEmpty = true }: NullMembers = {},
+): Decode<any> {
   const { type, author, owner, settings, resolver } = context;
   const shown = new Map<string, { label: string; member: Member<any>; read: (object: unknown) => unknown }>();
   const missing: string[] = [];
@@ -91,7 +98,7 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
   const readAll = (object: unknown) => {
     const values: Record<string, unknown> = {};
     const errors: unknown[] = [];
-    let isEmpty = withoutNull;
+    let isEmpty = !canBeEmpty;
     for (const { label, member, read } of members) {
       if (member.isAvailable && !member.isAvailable(object)) continue;
       let value: unknown = null;
@@ -114,9 +121,9 @@ export function membersDecoder(context: DecoderContext<any>, { fields = [], call
 export const fieldsDecoder: DecoderFactory = (context) => {
   const { type, author, options, settings, resolver, entry } = context;
   const all = { fields: ["*"] };
-  if (author === "hookFile" || options !== undefined) return membersDecoder(context, options ?? all);
+  if (author === "hookFile") return membersDecoder(context, options ?? all);
   // Most of the empty fields only say that the class has them.
-  if (author === "registry") return membersDecoder(context, all, true);
+  if (author === "registry") return membersDecoder(context, options ?? all, { withoutNull: true, canBeEmpty: options !== undefined });
 
   const limits = resolver.objectLimits(type);
   // A struct in an object isn't a level of its own.
@@ -126,7 +133,7 @@ export const fieldsDecoder: DecoderFactory = (context) => {
   // An object with many fields, e.g. a view, is one that the app works with, not data.
   if (count === 0 || count > limits.fields) return undefined;
   if (levels === Infinity) return membersDecoder(context, all);
-  return membersDecoder({ ...context, settings: { ...settings, objectLevelsLeft: levels - 1 } }, all, true);
+  return membersDecoder({ ...context, settings: { ...settings, objectLevelsLeft: levels - 1 } }, all, { withoutNull: true, canBeEmpty: false });
 };
 
 // Shows the value of one field in place of the object, e.g. the list that a read-only view of it wraps.

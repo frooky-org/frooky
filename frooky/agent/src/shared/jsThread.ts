@@ -4,7 +4,7 @@ export const JS_THREAD_POLL_MS = 20;
 
 const pthreadMainNp = CURRENT_PLATFORM === "ios" ? new NativeFunction(Module.getGlobalExportByName("pthread_main_np"), "int", []) : undefined;
 
-function isMainThread(): boolean {
+export function isMainThread(): boolean {
   return pthreadMainNp ? pthreadMainNp() === 1 : Process.getCurrentThreadId() === Process.id;
 }
 

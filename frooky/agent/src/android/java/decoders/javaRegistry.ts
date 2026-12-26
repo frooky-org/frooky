@@ -3,6 +3,7 @@ import { bundleEntries } from "./helpers/javaBundle";
 import { byteBuffer } from "./javaByteBufferDecoder";
 import { certificate } from "./javaCertificateDecoder";
 import { cursor } from "./javaCursorDecoder";
+import { webSettings } from "./javaWebSettingsDecoder";
 import {
   BOXED,
   contentValues,
@@ -240,6 +241,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>> } 
 
     // These need code of their own.
     "android.database.sqlite.SQLiteCursor": { decoder: { cursor } },
+    "android.webkit.WebSettings": { decoder: { webSettings } },
     "java.nio.ByteBuffer": { decoder: { byteBuffer }, bytes: remainingBytes },
 
     "org.json.JSONObject": { decoder: { field: "nameValuePairs" } },
@@ -267,6 +269,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>> } 
         "android.os.Looper",
         "android.transition.Transition",
         "android.transition.TransitionValues",
+        "android.webkit.WebView",
         "java.lang.ClassLoader",
         "java.util.concurrent.Executor",
         "kotlin.coroutines.Continuation",

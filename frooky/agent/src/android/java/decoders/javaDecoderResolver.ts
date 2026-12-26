@@ -3,6 +3,7 @@ import { BaseDecoderResolver } from "../../../shared/decoders/baseDecoderResolve
 import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecoderContext, Member, TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { isPrimitiveTypeName, toJavaTypeName, withoutPackage } from "../../../shared/input/inputJavaNames";
+import { cached } from "../../../shared/utils";
 import { borrowAs } from "../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../jni";
 import { runsAppCode, typeNames } from "./helpers/javaAppCode";
@@ -19,6 +20,14 @@ function membersOf(type: string, list: (type: string) => Member<any>[]): Member<
 }
 
 export class JavaDecoderResolver extends BaseDecoderResolver<any> {
+  // Tells whether an object is shown by its members, and not because the hook file says so. Undefined for a type without objects.
+  showsMembersByDefault(): ((object: any) => boolean) | undefined {
+    const typeOf = this.runtimeType(this.decodable.type);
+    if (!typeOf) return undefined;
+    const showsMembers = cached((type) => ["fields", "call"].includes(this.defaultDecoderOf(type) ?? ""));
+    return (object) => showsMembers(typeOf(object));
+  }
+
   protected copyWith(decodable: Decodable): JavaDecoderResolver {
     return new JavaDecoderResolver(decodable);
   }

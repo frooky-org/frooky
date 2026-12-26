@@ -26,13 +26,14 @@ class TestMinimalEvent:
         assert minimal_event(event) == {
             "javaClass": "a.B",
             "method": "run",
+            "hashCode": "c437358",
             "argsIn": [{"type": "int", "name": "count", "value": 1}, {"type": "boolean", "value": False}],
             "returnValue": {"type": "java.lang.String", "value": "done"},
             "stackTrace": {"javaStackTrace": ["a.B.run (B.kt:1)"]},
         }
 
     @pytest.mark.parametrize("function", [{"symbol": "open"}, {"offset": "0x1a2b4"}])
-    def test_native_event(self, function):
+    def test_native_event_has_no_hash_code_of_its_function(self, function):
         event = {**COMMON, "type": "call", "kind": "native", "module": "libc.so", **function, "address": "0x7f", "argsOut": [{"type": "int *", "name": "n", "value": 2}]}
 
         assert minimal_event(event) == {"module": "libc.so", **function, "argsOut": [{"type": "int *", "name": "n", "value": 2}]}
@@ -40,25 +41,23 @@ class TestMinimalEvent:
     def test_objc_event(self):
         event = {**COMMON, "type": "call", "kind": "objc", "objcClass": "NSUserDefaults", "method": "synchronize", "methodType": "instance"}
 
-        assert minimal_event(event) == {"objcClass": "NSUserDefaults", "method": "synchronize"}
+        assert minimal_event(event) == {"objcClass": "NSUserDefaults", "method": "synchronize", "hashCode": "c437358"}
 
     def test_swift_event_has_no_mangled_symbol(self):
-        event = {**COMMON, "type": "call", "kind": "swift", "swiftType": "App.Test", "swiftKind": "struct", "method": "run()", "methodType": "static", "symbol": "$s3App"}
+        event = {**COMMON, "type": "call", "kind": "swift", "swiftType": "App.Test", "swiftKind": "class", "method": "run()", "methodType": "instance", "symbol": "$s3App"}
 
-        assert minimal_event(event) == {"swiftType": "App.Test", "method": "run()"}
+        assert minimal_event(event) == {"swiftType": "App.Test", "method": "run()", "hashCode": "c437358"}
 
-    def test_decoded_object_has_no_hash_code(self):
+    @pytest.mark.parametrize("function", [{"kind": "java", "javaClass": "a.B"}, {"kind": "native", "module": "libc.so", "symbol": "f"}])
+    def test_keeps_the_hash_code_of_decoded_objects(self, function):
         key = {"type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "hashCode": "1f2e3d4"}
-        event = {**COMMON, "javaClass": "a.B", "argsIn": [key], "returnValue": {"type": "a.B", "value": "a.B", "hashCode": "c437358"}}
+        nested = {"type": "java.util.List", "value": [{"type": "a.B", "value": "a.B", "hashCode": "1f2e3d4"}]}
+        event = {**function, "argsIn": [key, nested], "argsOut": [key], "returnValue": {"type": "a.B", "value": "a.B", "hashCode": "c437358"}}
 
-        assert minimal_event(event) == {
-            "javaClass": "a.B",
-            "argsIn": [{"type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec"}],
-            "returnValue": {"type": "a.B", "value": "a.B"},
-        }
+        assert minimal_event(event) == {name: value for name, value in event.items() if name != "kind"}
 
     def test_keeps_exception(self):
-        assert minimal_event({**COMMON, "javaClass": "a.B", "exception": "a.Error: x"}) == {"javaClass": "a.B", "exception": "a.Error: x"}
+        assert minimal_event({**COMMON, "javaClass": "a.B", "exception": "a.Error: x"}) == {"javaClass": "a.B", "hashCode": "c437358", "exception": "a.Error: x"}
 
     @pytest.mark.parametrize("value", [None, "", [], {}, 0, {"type": "NSString", "value": "x"}, {"hashCode": "x"}])
     def test_keeps_decoded_values_unchanged(self, value):

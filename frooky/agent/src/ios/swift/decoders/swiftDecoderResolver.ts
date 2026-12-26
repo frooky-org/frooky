@@ -169,6 +169,11 @@ export class SwiftDecoderResolver extends BaseDecoderResolver<SwiftHookValue> {
     return method && this.methodOf(type, method);
   }
 
+  override runsAppCode(type: string, declaredBy: string): boolean {
+    const objcType = objcTypeOf(type);
+    return objcType !== undefined && this.objc.runsAppCode(objcType, declaredBy);
+  }
+
   private methodOf(type: string, method: Member<NativePointer>): Member<unknown> {
     const name = baseTypeOf(type);
     if (objcObjects.isType(type) || isClassType(name))

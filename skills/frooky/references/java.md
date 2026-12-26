@@ -88,7 +88,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
   ```
 
 - **In an app minified with R8**, the fields have names such as `a`: name them with `[a, token]`.
-- **The same object in several events:** `decoder: hashCode` shows an object as its class with the `hashCode` of the events about it, e.g. to find which `Cipher` uses which key.
+- **The same object in several events:** `decoder: hashCode` shows an object as its class with the `hashCode` of the events about it, e.g. to find which `Cipher` uses which key. A method that returns its own object, e.g. of a builder or an `Editor`, needs no `decoder`: its return value is shown like this already.
 
 ## Timing and Filters
 

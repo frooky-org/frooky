@@ -50,7 +50,7 @@ hookCollections:
 #   receiveKeySpec:       {type: javax.crypto.spec.PBEKeySpec, value: {iterationCount: 1000, keyLength: 256, password: "s3cr3t", salt: "0x0a0b"}}
 #   receiveCipher:        {algorithm: "AES/GCM/NoPadding", initialized: true, opmode: "ENCRYPT_MODE", provider: "AndroidOpenSSL",
 #                          spi: {type: com.android.org.conscrypt.OpenSSLAeadCipherAES.GCM, value: {iv: "0x000102030405060708090a0b", blockSize: 16}}}
-#   receiveMac:           {algorithm: "HmacSHA256", initialized: false, provider: null, spi: null}
+#   receiveMac:           {algorithm: "HmacSHA256", initialized: false}
 #   receiveSignature:     {type: java.security.Signature.Delegate, value: {algorithm: "SHA256withECDSA", state: "SIGN", provider: "AndroidOpenSSL"}}
 #   receiveMessageDigest: {type: java.security.MessageDigest.Delegate, value: {algorithm: "SHA-256", provider: "AndroidOpenSSL"}}
 #   receiveCertificate:   {type: com.android.org.conscrypt.OpenSSLX509Certificate, value: {subject: "C=US, O=Android, CN=Android Debug", issuer: (the same),

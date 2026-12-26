@@ -354,6 +354,8 @@ frooky sends the messages for that, e.g. `length` and `UTF8String`, straight thr
 
 **Messages to the app's objects:** decoding sends e.g. `-length`, `-count` or `-description`, on the app's thread and without frooky's hooks (see [Capture an Event](./events.md#capture-an-event)). A `-description` that the app wrote is the app's code. frooky calls it all the same, as by convention it only returns a text, like Java's `toString()`.
 
+**Getters of UIKit:** the entries of `UITextField` and `UITextView` (`objcTextInputDecoder.ts`) name the methods that they call, and those that UIKit then sends to the object itself. `hasAppCode()` (`objcAppCode.ts`) looks up the implementation of each, once per class. If one is in the app, in a block or in code created at runtime, `runsAppCode()` leaves the entry out.
+
 **Objects without a `-description` of their own:** the one of `NSObject` only has the class and the address, so `hasOwnDescription()` compares the method with it. Such an object is shown by its fields instead: `fieldsOfClass()` lists the instance variables with their type encodings and offsets, and they are read like those of a struct. A field can point to an object that is freed, so `isObject()` checks it first.
 
 **Swift in Objective-C objects:**

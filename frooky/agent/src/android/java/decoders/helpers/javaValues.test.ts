@@ -73,7 +73,7 @@ describe("an object whose superclass only another class loader has", () => {
       .value;
 
   it("is shown by what frooky knows about its other superclasses", () => {
-    expect(valueOf()).toEqual({ type: "junit.framework.ComparisonFailure", value: { message: "message", cause: null } });
+    expect(valueOf()).toEqual({ type: "junit.framework.ComparisonFailure", value: { message: "message" } });
   });
 
   it("is shown by its fields and methods, also those of the superclasses", () => {

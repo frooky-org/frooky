@@ -8,6 +8,7 @@ import { toJavaTypeName } from "../../../shared/input/inputJavaNames";
 import { useDeclaredClass } from "../javaClassFactories";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 import { javaFields, javaMethods } from "./helpers/javaMembers";
+import { javaIdentityHashCode } from "./helpers/javaValues";
 import { JAVA_REGISTRY } from "./javaRegistry";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {
@@ -119,7 +120,7 @@ describe("the classes that frooky knows", () => {
     const decoded = inAppMethod(() => valueOf("android.content.ClipData", clip));
 
     expect(decoded.description).toEqual({ label: typedString("label"), mimeTypes: [typedString("text/plain")] });
-    expect(decoded.items).toEqual([typed("android.content.ClipData$Item", { text: typedString("text"), htmlText: null, uri: null, intent: null })]);
+    expect(decoded.items).toEqual([typed("android.content.ClipData$Item", { text: typedString("text") })]);
   });
 });
 
@@ -173,8 +174,6 @@ describe("cryptography", () => {
       algorithm: "AES/GCM/NoPadding",
       initialized: false,
       opmode: "UNINITIALIZED",
-      provider: null,
-      spi: null,
     });
     // A chosen provider would stay and could reject a later key, e.g. of the Android Keystore.
     expect(Java.cast(cipher, Cipher).provider.value).toBeNull();
@@ -193,9 +192,9 @@ describe("cryptography", () => {
     const mac = Mac.getInstance("HmacSHA256");
     const signature = Signature.getInstance("SHA256withECDSA");
 
-    expect(valueOf("javax.crypto.Mac", mac)).toEqual({ algorithm: "HmacSHA256", initialized: false, provider: null, spi: null });
+    expect(valueOf("javax.crypto.Mac", mac)).toEqual({ algorithm: "HmacSHA256", initialized: false });
     expect(Java.cast(mac, Mac).provider.value).toBeNull();
-    expect(valueOf("java.security.Signature", signature).value).toEqual({ algorithm: "SHA256withECDSA", state: "UNINITIALIZED", provider: null });
+    expect(valueOf("java.security.Signature", signature).value).toEqual({ algorithm: "SHA256withECDSA", state: "UNINITIALIZED" });
     expect(Java.cast(signature, Signature).provider.value).toBeNull();
 
     mac.init(Java.use("javax.crypto.spec.SecretKeySpec").$new(javaBytes(1, 2, 3), "HmacSHA256"));
@@ -239,18 +238,17 @@ describe("Android", () => {
 
     const decoded = valueOf("android.content.Intent", intent);
 
+    expect(Object.keys(decoded)).toEqual(["action", "data", "extras", "flags", "component", "categories"]);
     expect(decoded).toMatchObject({
       action: "android.intent.action.VIEW",
-      type: null,
       extras: { greeting: typedString("hello") },
       component: "ComponentInfo{com.example/com.example.Main}",
-      clipData: null,
     });
     expect(decoded.data.value).toBe("https://example.com/path");
     expect(new Set(decoded.flags)).toEqual(new Set(["FLAG_ACTIVITY_NEW_TASK", "FLAG_ACTIVITY_SINGLE_TOP"]));
     expect(decoded.categories).toEqual([typedString("android.intent.category.DEFAULT")]);
     const labeled = Java.use("android.content.pm.LabeledIntent").$new(Intent.$new("android.intent.action.SEND"), "com.example", 0, 0);
-    expect(valueOf("android.content.Intent", labeled).value).toMatchObject({ action: "android.intent.action.SEND", flags: [] });
+    expect(valueOf("android.content.Intent", labeled).value).toEqual({ action: "android.intent.action.SEND", flags: [] });
   });
 
   it("doesn't mark the extras of an Intent as copied, as getExtras() does", () => {
@@ -362,6 +360,44 @@ describe("Android", () => {
     expect(decode(Java.use("android.content.ContextWrapper").$new(null))).toBeNull();
   });
 
+  it("shows a WebView by its class and hash code, also one of the app", async () => {
+    const AppWebView = registerTestClass({
+      name: "frooky.test.AppWebView",
+      superClass: Java.use("android.webkit.WebView"),
+      methods: {
+        $init: {
+          returnType: "void",
+          argumentTypes: ["android.content.Context"],
+          implementation: function (this: Java.Wrapper, context: Java.Wrapper) {
+            this.$super.$init(context);
+          },
+        },
+      },
+    });
+    const decoder = new JavaDecoderResolver({ type: "android.webkit.WebView", settings: DEFAULT_BASE_DECODER_SETTINGS }).resolveDecoder();
+
+    // A WebView can only be created on the main thread.
+    const decodedWithHashCode = (javaClass: Java.Wrapper) =>
+      new Promise<[decoded: unknown, hashCode: string]>((resolve, reject) =>
+        Java.scheduleOnMainThread(() => {
+          try {
+            const webView = javaClass.$new(application());
+            resolve([decoder.decode(webView), javaIdentityHashCode(webView)]);
+          } catch (e) {
+            reject(e);
+          }
+        }),
+      );
+
+    const [decoded, hashCode] = await decodedWithHashCode(Java.use("android.webkit.WebView"));
+    expect(decoded).toEqual({ type: "android.webkit.WebView", value: "android.webkit.WebView", hashCode });
+    const [decodedOfApp, hashCodeOfApp] = await decodedWithHashCode(AppWebView);
+    expect(decodedOfApp).toEqual({
+      type: "android.webkit.WebView",
+      value: { type: "frooky.test.AppWebView", value: "frooky.test.AppWebView", hashCode: hashCodeOfApp },
+    });
+  });
+
   it("shows an object that an app works with by its class and hash code", () => {
     const looper = Java.use("android.os.Looper").getMainLooper();
     for (const [type, value] of [
@@ -385,8 +421,9 @@ describe("Java", () => {
     expect(valueOf("java.util.Map$Entry", entry).value).toEqual({ key: typedString("k"), value: typedString("v") });
     expect(valueOf("java.lang.RuntimeException", error)).toEqual({
       message: "outer",
-      cause: typed("java.lang.Exception", { message: "inner", cause: null }),
+      cause: typed("java.lang.Exception", { message: "inner" }),
     });
+    expect(valueOf("java.lang.RuntimeException", Java.use("java.lang.RuntimeException").$new())).toEqual({});
   });
 
   it("shows the content of JSON", () => {

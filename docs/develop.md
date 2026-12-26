@@ -1,6 +1,6 @@
 # Development
 
-How to build and test frooky on Linux or macOS. The [devcontainer](../.devcontainer/) has the build and test tools; `adb` and Appium run on the host, managed by `.devcontainer/host-services.sh`. The host unit tests also run on Windows.
+How to build, test and extend frooky on Linux or macOS. The [devcontainer](../.devcontainer/) has the build and test tools; `adb` and Appium run on the host, managed by `.devcontainer/host-services.sh`. The host unit tests also run on Windows.
 
 <!-- TOC -->
 
@@ -13,6 +13,7 @@ How to build and test frooky on Linux or macOS. The [devcontainer](../.devcontai
 - [Testing on iOS](#testing-on-ios)
   - [In the Simulator on the Mac](#in-the-simulator-on-the-mac)
   - [From the Devcontainer, Through Frida Gadget](#from-the-devcontainer-through-frida-gadget)
+- [Writing a Decoder](#writing-a-decoder)
 - [Scripts](#scripts)
   - [Remote Devices](#remote-devices)
   - [Benchmarks](#benchmarks)
@@ -154,6 +155,73 @@ uv run scripts/devices.py install --platform ios
 - **The Gadget port closes when the app stops.** `devices.py test-agent` and `test-integration` restart the app through Appium and wait for the port. Before a manual run: `uv run scripts/devices.py restart -d ios-simulator`.
 - **WebDriverAgent:** the first Appium session builds it, which can outlast the driver's timeout. `WDA_DERIVED_DATA_PATH=<dir>` uses one built beforehand, as CI does with `.github/scripts/ios/build-webdriveragent.sh`.
 - **[The Swift ABI probe](./swift-abi/README.md#the-swift-abi-probe)** (`npm run probe:ios:simulator`) checks the rules of [Swift Calling Convention](./swift-abi.md). It isn't a test.
+
+## Writing a Decoder
+
+A decoder turns a value of the app into what the event shows. Most types need no code:
+
+| You want to show                                         | What to do                                                                                                                                             |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A class or a struct of one app                           | Nothing in frooky: [`types`](./decoders.md#types-decode-all-values-of-a-type) in the hook file                                                         |
+| A class of the platform by some of its fields or getters | An entry in the [registry](./under-the-hood/decoders.md#registries) of its language, e.g. `"java.net.URLConnection": { decoder: { fields: ["url"] } }` |
+| A value that needs code to be read, e.g. a cursor        | A decoder, as described here                                                                                                                           |
+
+A decoder is a function of the type `DecoderFactory` ([`decoderTypes.ts`](../frooky/agent/src/shared/decoders/decoderTypes.ts)), which returns another function. Both together do what a class does with its constructor and a `decode(value)` method:
+
+| Function                                 | Runs           | What it does                                                                                                      |
+| ---------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| The outer one, with the `DecoderContext` | Once per class | Prepares what is slow or the same for every value. It returns `undefined` for a type that the decoder doesn't fit |
+| The inner one, with the value            | On every call  | Returns what the event shows, e.g. a text, a number, a list or an object                                          |
+
+**1. Write the decoder** in a file of its own in the `decoders/` folder of its language. This one is `android/java/decoders/javaCredentialsDecoder.ts`. It only shows the structure, as frooky shows the fields of this class without it too:
+
+```typescript
+import type { DecoderFactory } from "../../../shared/decoders/decoderTypes";
+import { elementDecoder } from "../../../shared/decoders/elementsDecoder";
+import { inLocalFrame, JAVA_STRING, JavaField } from "../jni";
+import { handleOf } from "./helpers/javaValues";
+
+const userNameOf = new JavaField("java.net.PasswordAuthentication", "userName");
+const passwordOf = new JavaField("java.net.PasswordAuthentication", "password");
+
+export const credentials: DecoderFactory = (context) => {
+  // Once per class.
+  const decode = elementDecoder(context);
+  return (value) =>
+    // On every call. The frame frees the references to the two values.
+    inLocalFrame(() => {
+      const object = handleOf(value);
+      return {
+        user: decode(userNameOf.read(object), JAVA_STRING),
+        password: decode(passwordOf.read(object), "[C"),
+      };
+    });
+};
+```
+
+`elementDecoder()` decodes a value inside the value, so that `types`, `maxLength` and the other settings of the hook file apply to it. The settings are also in `context.settings`, and the options of the decoder in `context.options`.
+
+**2. Add it to the registry** of the language, here `javaRegistry.ts`. The key in `decoder` is its name in the log:
+
+```typescript
+"java.net.PasswordAuthentication": { decoder: { credentials } },
+```
+
+**3. Say when it can't show a value.** What the inner function does decides what happens next:
+
+| The inner function  | Then                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Returns a value     | The event shows it                                                                                           |
+| Returns `undefined` | The [next level](./decoder-resolution.md#the-four-levels) shows the value, e.g. by its text or its fields    |
+| Throws              | The same, and frooky logs a warning once. Throw for a value that can't be read, instead of returning a guess |
+
+**4. Test it** with a real object of the platform in `javaCredentialsDecoder.test.ts`, see [Writing Agent Tests](#writing-agent-tests): the exact output, the limits such as `maxLength`, and that the object is the same as before.
+
+**5. Document it** on the page of its language, e.g. in [Known Classes](./decoders-java.md#known-classes).
+
+Before you start, read the [requirements](../.agents/skills/add-decoder/SKILL.md#requirements): a decoder runs in the app, on its threads, so it must not change, block or crash the app. The same page has the details for each language, and how to give a decoder a name for hook files.
+
+Real examples are [`javaByteBufferDecoder.ts`](../frooky/agent/src/android/java/decoders/javaByteBufferDecoder.ts) (short), [`javaCursorDecoder.ts`](../frooky/agent/src/android/java/decoders/javaCursorDecoder.ts) (Java) and [`nativeFdDecoder.ts`](../frooky/agent/src/shared/native/decoders/nativeFdDecoder.ts) (C).
 
 ## Scripts
 

@@ -48,12 +48,12 @@ flowchart TB
 
 The first of the [four levels](../decoder-resolution.md#the-four-levels) that names a fitting decoder wins and ends the lookup. The colors are the languages: Java, C, Objective-C and Swift.
 
-| Part                       | Files in `frooky/agent/src/`                                                                                                                                                                               |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which decoder a value gets | `shared/decoders/baseDecoderResolver.ts`                                                                                                                                                                   |
-| What a language adds       | In the `decoders/` folder of each language: `<language>DecoderResolver.ts` (which class a value has, its fields and methods), `<language>Registry.ts` (level 3) and `<language>DecodingRules.ts` (level 4) |
-| Decoders of all languages  | `shared/decoders/`: `decoders.ts` (`string`, `hex`, `constant`, ...), `membersDecoder.ts` (`fields`, `call`), `elementsDecoder.ts` (`elements`)                                                            |
-| Decoders of one language   | Java: one file each, e.g. `javaByteBufferDecoder.ts`, `javaCursorDecoder.ts`. C: `nativeDecoders.ts`, e.g. `fd` or `utf16`. All languages on iOS: `certificateDecoder.ts`                                  |
+| Part                       | Files in `frooky/agent/src/`                                                                                                                                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which decoder a value gets | `shared/decoders/baseDecoderResolver.ts`                                                                                                                                                                          |
+| What a language adds       | In the `decoders/` folder of each language: `<language>DecoderResolver.ts` (which class a value has, its fields and methods), `<language>Registry.ts` (level 3) and `<language>DecodingRules.ts` (level 4)        |
+| Decoders of all languages  | `shared/decoders/`: `decoders.ts` (`string`, `hex`, `constant`, ...), `membersDecoder.ts` (`fields`, `call`), `elementsDecoder.ts` (`elements`)                                                                   |
+| Decoders of one language   | Java: one file each, e.g. `javaByteBufferDecoder.ts`, `javaCursorDecoder.ts`. Objective-C: `objcTextInputDecoder.ts`. C: `nativeDecoders.ts`, e.g. `fd` or `utf16`. All languages on iOS: `certificateDecoder.ts` |
 
 - **An entry says how a type is shown** (`TypeEntry`): the `decoder`, and the functions that get the data for it. The registry has entries for types by name, and the rules make one of the same form for every other type:
 
@@ -88,7 +88,7 @@ A registry is the list of what frooky knows about the types of one language on o
 
 ## Where to Change Something
 
-What every decoder has to meet, e.g. that it doesn't change the app and respects the limits, is in the [requirements](../../.agents/skills/add-decoder/SKILL.md#requirements).
+What every decoder has to meet, e.g. that it doesn't change the app and respects the limits, is in the [requirements](../../.agents/skills/add-decoder/SKILL.md#requirements). [Writing a Decoder](../develop.md#writing-a-decoder) has a complete example.
 
 | You want to                                              | Edit                                                                                                               |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |

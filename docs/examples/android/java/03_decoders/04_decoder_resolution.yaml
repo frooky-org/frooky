@@ -34,7 +34,7 @@ hookCollections:
 
 # Expected values:
 #   receiveProfile:    returnValue.value {getAge: 42, getName: "alice", isAdmin: true}, argsIn[0].value {name: "alice"}
-#   receiveParcelable: argsIn[0].value   {type: android.content.pm.LabeledIntent, value: {action: "android.intent.action.SEND", data: null, ...}}
+#   receiveParcelable: argsIn[0].value   {type: android.content.pm.LabeledIntent, value: {action: "android.intent.action.SEND", flags: []}}
 #   receiveAny:        argsIn[0].value   {type: java.util.TreeMap, value: {a: {type: java.lang.String, value: "1"}, b: {type: java.lang.String, value: "2"}}}
 #   receiveSession:    argsIn[0].value   {createdAt: 0, token: "eyJhbGciOiJIUzI1NiJ9", user: {name: "alice"}}
 # Expected log:

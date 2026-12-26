@@ -57,9 +57,10 @@ A built-in decoder runs no code of the app except its `toString()` or `descripti
   - a lazy initialization (`Cipher.getProvider()`)
   - a mark on the object (`Intent.getExtras()`)
   - a moved position (`ByteBuffer.get()`, `Cursor.moveToNext()`)
+  - a wait for a lock that another thread can hold while it waits for the main thread (`WebSettings.getJavaScriptEnabled()`)
 - **Check every method that a `call` names:** read its source in the oldest and the newest version of Android that frooky supports. For iOS, whose source isn't public, the documentation has to say that it is a plain property.
 - **Name the methods:** a pattern such as `"get*"` is only for a class that is nothing but data, e.g. a `KeySpec`, as a new version of Android can add a method.
-- **Never call a method that the app can have replaced** in a subclass. `withoutAppCode()` ensures that in Java. The registries of Objective-C and Swift have no `call`: the first one needs such a check in their resolver.
+- **Never call a method that the app can have replaced** in a subclass. `withoutAppCode()` ensures that in Java. In Objective-C and Swift, a decoder names in `calls` what runs on the object, also what the platform sends to it itself (`objcTextInputDecoder.ts`), and `runsAppCode()` checks these methods. A plain `call` in these registries has no such check.
 - **Where a call would change something, write a decoder in code** (`javaCursorDecoder.ts`, `javaByteBufferDecoder.ts`) that reads the fields behind it, works on a copy or restores the state.
 
 ### Tests
@@ -94,7 +95,7 @@ uv run scripts/devices.py test-agent -d <ios-id> -g "<title of the tests>"      
 
 ## A decoder with code
 
-A `DecoderFactory` gets a `DecoderContext` (type, options, settings, the entry of the type, the resolver) and returns the function that decodes a value, or `undefined` for a type that it doesn't fit. It runs once per type, the returned function on every call: look up classes, methods and constants in the factory or at module level.
+A `DecoderFactory` gets a `DecoderContext` (type, options, settings, the entry of the type, the resolver) and returns the function that decodes a value, or `undefined` for a type that it doesn't fit. It runs once per type, the returned function on every call: look up classes, methods and constants in the factory or at module level. [Writing a Decoder](../../../docs/develop.md#writing-a-decoder) has a complete example, and what happens if the function returns `undefined` or throws.
 
 It has a file of its own in `decoders/` (`java<Name>Decoder.ts`, `native<Name>Decoder.ts`), and code that only reads or parses for it goes into `decoders/helpers/`. An entry of `javaRegistry.ts` names it with its function, `decoder: { cursor }`. One for values of C that a hook file can name is in `NATIVE_DECODERS`.
 

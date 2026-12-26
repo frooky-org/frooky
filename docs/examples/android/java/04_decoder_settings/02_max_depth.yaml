@@ -30,5 +30,5 @@ hookCollections:
 # Expected value (argsIn[0].value):
 #   [["[max depth reached]", "[max depth reached]"], ["[max depth reached]", "[max depth reached]"]]
 #   With maxDepth: 3 or more, the innermost int arrays are decoded too.
-#   sendBroadcast: argsIn[0].value {action: "org.owasp.mastestapp.SYNC", ..., extras: {..., config: {type: android.os.Bundle,
-#                  value: {server: {type: android.os.Bundle, value: "[max depth reached]"}}}}}
+#   sendBroadcast: argsIn[0].value {action: "org.owasp.mastestapp.SYNC", extras: {config: {type: android.os.Bundle,
+#                  value: {server: {type: android.os.Bundle, value: "[max depth reached]"}}}, ...}, ...}

@@ -30,6 +30,7 @@ import {
   RetiredReplacements,
 } from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
+import { isSameObject } from "../jni";
 import { isInterface, isOverridableMethod, subclassesOverridingBatch } from "../javaSubclasses";
 import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
 import { compileNamePattern } from "../../../shared/namePattern";
@@ -46,12 +47,16 @@ import type { CallCounts } from "../../../shared/hook/retiredCalls";
 import { DETACH_RELEASE_TIMEOUT_MS } from "../../../shared/hook/retiredCalls";
 import type { SetValue } from "../../../shared/frookySettings";
 
+// How a returned `this` is shown, and of which objects.
+type ReturnedReceiver = { decoder: Decoder<Java.Wrapper>; appliesTo: (object: Java.Wrapper) => boolean };
+
 type InstalledJavaHook = {
   hook: JavaHook;
   target: string;
   inArgDecoders: ParamDecoder<Java.Wrapper>[];
   outArgDecoders: ParamDecoder<Java.Wrapper>[];
   retTypeDecoder?: Decoder<Java.Wrapper>;
+  returnedReceiver?: ReturnedReceiver;
   matchesReturnFilter?: ArgMatcher;
   needsStackTrace: boolean;
   filtersArgs: boolean;
@@ -82,6 +87,9 @@ type JavaHookCall = {
 };
 
 const MAX_SUBCLASS_FAN_OUT = 50;
+
+// The bridge gives a text or an array as a value of JavaScript.
+const isSameReference = (instance: Java.Wrapper, value: any): boolean => value?.$h instanceof NativePointer && isSameObject(instance.$h, value.$h);
 
 function buildDexMethodMatcher(declarations: readonly JavaHookDeclaration[]): (dexMethodName: string) => boolean {
   const matchers = declarations.map((declaration) => {
@@ -417,6 +425,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
+      returnedReceiver: this.resolveReturnedReceiver(hook),
       matchesReturnFilter,
       paramSets,
       ...(hook.returns?.settings.set !== undefined && { returnSet: { set: hook.returns.settings.set } }),
@@ -425,6 +434,16 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       filtersArgs: argDecoders.in.some(({ matchesArgFilter }) => matchesArgFilter !== undefined),
       receiverClass: hook.inheritedBy ? Java.retain(hook.inheritedBy.class) : undefined,
     };
+  }
+
+  // A builder or an editor returns itself, and the arguments already show what the call changed.
+  private resolveReturnedReceiver({ methodType, returns }: JavaHook): ReturnedReceiver | undefined {
+    if (methodType !== "instance" || !returns) return undefined;
+    const { decoder, returnFilter, set } = returns.settings;
+    if (decoder || returnFilter || set !== undefined) return undefined;
+    const appliesTo = new JavaDecoderResolver(returns).showsMembersByDefault();
+    if (!appliesTo) return undefined;
+    return { decoder: this.resolveDecoder({ ...returns, author: "registry", settings: { ...returns.settings, decoder: "hashCode" } }), appliesTo };
   }
 
   private createDispatcher(overload: HookedOverload): Java.MethodImplementation {
@@ -602,7 +621,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     overload?: HookedOverload,
     exception?: string,
   ): { value: any } | undefined {
-    const { hook, target, outArgDecoders, retTypeDecoder, matchesReturnFilter } = call.installedHook;
+    const { hook, target, outArgDecoders, retTypeDecoder, returnedReceiver, matchesReturnFilter } = call.installedHook;
     const { decodedArgs, logTarget } = call;
     if (exception !== undefined) {
       if (matchesReturnFilter) {
@@ -626,7 +645,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder) {
       try {
-        decodedRetValue = this.decodeReturnValue(retTypeDecoder, returnValue, logTarget, matchesReturnFilter);
+        const isReceiver = returnedReceiver && isSameReference(instance, returnValue) && returnedReceiver.appliesTo(returnValue);
+        const decoder = isReceiver ? returnedReceiver.decoder : retTypeDecoder;
+        decodedRetValue = this.decodeReturnValue(decoder, returnValue, logTarget, matchesReturnFilter);
       } catch (e) {
         this.reportHookError(hook, e, `Decoder error during return value decoding of ${target}`);
         return undefined;

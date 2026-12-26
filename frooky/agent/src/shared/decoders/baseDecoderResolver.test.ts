@@ -176,11 +176,29 @@ describe("the decoder of a value", () => {
       expect(valueOf("Dog", rex)).toEqual(REX);
       expect(valueOf("Dog", rex, { known })).toEqual(REX);
       expect(valueOf("Dog", rex, { decoder: "fields" })).toEqual({ ...REX, owner: null });
-      expect(valueOf("Dog", rex, { known: { Dog: { decoder: { fields: ["age", "owner"] } } } })).toEqual({ age: 3, owner: null });
     });
 
     it("shows its reference if none has a value", () => {
       expect(valueOf("Dog", nobody)).toBe("a Dog");
+    });
+  });
+
+  describe("of the fields that are named", () => {
+    const nobody = new Thing("Dog", { name: null, age: null, owner: null, voice: null });
+    const some: SettingsByType = { Dog: { decoder: { fields: ["age", "owner"] } } };
+
+    it("leaves out those without a value in the registry, but not in a hook file", () => {
+      expect(valueOf("Dog", rex, { known: some })).toEqual({ age: 3 });
+      expect(valueOf("Dog", rex, { types: some })).toEqual({ age: 3, owner: null });
+      expect(valueOf("Dog", rex, some.Dog)).toEqual({ age: 3, owner: null });
+    });
+
+    it("shows an empty object if none has a value", () => {
+      expect(valueOf("Dog", nobody, { known: some })).toEqual({});
+    });
+
+    it("keeps what a method returns, also without a value", () => {
+      expect(valueOf("Dog", nobody, { known: { Animal: { decoder: { call: ["speak"] } } } })).toEqual({ voice: null });
     });
   });
 

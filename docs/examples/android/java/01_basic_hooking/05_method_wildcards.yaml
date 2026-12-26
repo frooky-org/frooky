@@ -26,5 +26,5 @@ hookCollections:
 # Expected events:
 #   receiveBoolean:      argsIn [{type: boolean, value: true}]
 #   receiveBooleanArray: argsIn [{type: "boolean[]", value: [true, false]}]
-#   putString:           argsIn "token" and "abc123", returnValue is the Editor
+#   putString:           argsIn "token" and "abc123", returnValue is the Editor, by its class and hashCode
 #   putInt:              argsIn "logins" and 3

@@ -89,6 +89,14 @@ export abstract class BaseDecoderResolver<T> {
     return name === undefined ? undefined : this.decodable.settingsByType![name];
   }
 
+  // The decoder that shows a value of this type if it works, or undefined if the hook file chooses one.
+  protected defaultDecoderOf(type: string): string | undefined {
+    const { type: declared, settings } = this.decodable;
+    const sources = this.sourcesOf(type, declared, {});
+    if (settings.decoder || sources.some(({ author, settings }) => author === "hookFile" && settings.decoder)) return undefined;
+    return this.decodersThatFit(this.contextOf(type, settings, declared), declared, sources, false).next().value!.name;
+  }
+
   describe(type: string): string {
     const { type: declared, name } = this.decodable;
     const value = describeTypedValue(declared, name);
@@ -137,7 +145,12 @@ export abstract class BaseDecoderResolver<T> {
   }
 
   // The closest first. Each is only created if the ones before it don't work.
-  private *decodersThatFit(context: DecoderContext<T>, declared: string | undefined, sources: Source[]): Generator<Candidate<T>, undefined> {
+  private *decodersThatFit(
+    context: DecoderContext<T>,
+    declared: string | undefined,
+    sources: Source[],
+    isLogged = true,
+  ): Generator<Candidate<T>, undefined> {
     const { type } = context;
     const hasOtherType = type !== declared && (declared === undefined || !this.isNamedBy(declared, type));
     for (const { author, owner, settings } of sources) {
@@ -148,7 +161,7 @@ export abstract class BaseDecoderResolver<T> {
         this.warnOnce(`Decoder '${name}' doesn't fit ${this.describe(type)}`, problem);
         continue;
       }
-      if (owner !== undefined) {
+      if (owner !== undefined && isLogged) {
         const source = author === "registry" ? `known by frooky: ${logTypeName(owner)}` : `'types' of the hook file: ${this.keyInHookFile(owner)}`;
         this.logChoiceOf(type, name, source);
       }
@@ -161,7 +174,7 @@ export abstract class BaseDecoderResolver<T> {
       const { name, options } = decoderParts(decoder);
       const decode = decoderFactory(decoder, this.decoders)!({ ...context, author: "rules", options });
       if (!decode) continue;
-      this.logChoiceOf(type, name);
+      if (isLogged) this.logChoiceOf(type, name);
       yield { name, decode, showsType: hasOtherType };
     }
     yield { name: "null", decode: () => null, showsType: hasOtherType };

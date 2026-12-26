@@ -172,7 +172,7 @@ Text is compared case-sensitively. For several names, use `matches`. Inline flag
         - [java.lang.String, spec, { argFilter: { not: { startsWith: "https://" } } }]
 ```
 
-- **Specific fields of an object, map or struct:** `{ argFilter: { fields: { isForMainFrame: { equals: true } } } }` checks only the named fields (also nested); missing fields never match, even with `not`.
+- **Specific fields of an object, map or struct:** `{ argFilter: { fields: { isForMainFrame: { equals: true } } } }` checks only the named fields (also nested); missing fields never match, even with `not`, also those that frooky leaves out because they are `null`, e.g. of an `Intent`.
 - **Internal overload or `super` delegation:** when a hooked method delegates to another overload of itself or `super` on the same object, frooky records only the outer call.
 - A list matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: { bitmask: openFlags }`.
 - `null` matches no condition, so it is only recorded with `not`.
