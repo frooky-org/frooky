@@ -56,7 +56,7 @@ endif
 
 ALL_APPS := $(shell for f in */MastgTest.swift; do [ -f "$$f" ] && dirname "$$f"; done)
 
-.PHONY: build build-all install install-all uninstall uninstall-all clean clean-all
+.PHONY: build build-all install install-all stop-all uninstall uninstall-all clean clean-all
 
 build: $(BUILD_DIR) $(DIST_DIR)
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make build TARGET_APP=<name>"; exit 1; }
@@ -197,17 +197,24 @@ build-all:
 		$(MAKE) build TARGET_APP=$$app; \
 	done
 
-install:
-	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make install TARGET_APP=<name>"; exit 1; }
-	@[ -d "$(APP_DST)" ] || { echo "ERROR: $(APP_DST) not found. Run 'make build TARGET_APP=$(TARGET_APP) PLATFORM=$(PLATFORM)' first."; exit 1; }
+stop-all:
 	@if [ "$(PLATFORM)" = "simulator" ]; then \
 		for app in $(ALL_APPS); do \
 			xcrun simctl terminate "$(SIM_UDID)" "$$(echo "$$app" | tr - _).frooky.target.app" >/dev/null 2>&1 || true; \
 		done; \
+	else \
+		UDID=$$(python3 "$(PREPARE_SCRIPT)" resolve-device-udid $(if $(DEVICE_UDID),--device-udid "$(DEVICE_UDID)")) && \
+		python3 "$(PREPARE_SCRIPT)" terminate-running-apps --device-udid "$$UDID"; \
+	fi
+
+install:
+	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make install TARGET_APP=<name>"; exit 1; }
+	@[ -d "$(APP_DST)" ] || { echo "ERROR: $(APP_DST) not found. Run 'make build TARGET_APP=$(TARGET_APP) PLATFORM=$(PLATFORM)' first."; exit 1; }
+	@$(MAKE) --no-print-directory stop-all
+	@if [ "$(PLATFORM)" = "simulator" ]; then \
 		xcrun simctl install "$(SIM_UDID)" "$(APP_DST)"; \
 	else \
 		UDID=$$(python3 "$(PREPARE_SCRIPT)" resolve-device-udid $(if $(DEVICE_UDID),--device-udid "$(DEVICE_UDID)")) && \
-		python3 "$(PREPARE_SCRIPT)" terminate-running-apps --device-udid "$$UDID" && \
 		xcrun devicectl device install app --device "$$UDID" "$(APP_DST)"; \
 	fi
 

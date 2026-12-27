@@ -180,7 +180,7 @@ def resolve_device_udid(cli_udid: str | None = None) -> str:
 
     with tempfile.TemporaryDirectory(prefix="frooky-devicectl-") as tmp_dir:
         tmp_json = Path(tmp_dir) / "devices.json"
-        subprocess.run(["xcrun", "devicectl", "list", "devices", "--json-output", str(tmp_json)], check=True)
+        subprocess.run(["xcrun", "devicectl", "list", "devices", "--json-output", str(tmp_json)], capture_output=True, text=True, check=True)
         data = json.loads(tmp_json.read_text(encoding="utf-8"))
     for dev in data.get("result", {}).get("devices", []):
         props = dev.get("hardwareProperties", {})
@@ -538,6 +538,15 @@ def _shift_linkedit_offsets(out: bytearray, ncmds: int, old_end: int, delta: int
         off += cmdsize
 
 
+def _exit_on_suspend(app_bundle: Path) -> None:
+    plist_path = app_bundle / "Info.plist"
+    info = plistlib.loads(plist_path.read_bytes())
+    info["UIApplicationExitsOnSuspend"] = True
+    # iOS ignores UIApplicationExitsOnSuspend while UIApplicationSceneManifest is present.
+    info.pop("UIApplicationSceneManifest", None)
+    plist_path.write_bytes(plistlib.dumps(info, fmt=plistlib.PlistFormat.FMT_BINARY))
+
+
 def finalize_app(
     *,
     platform: str,
@@ -577,6 +586,7 @@ def finalize_app(
         json.dumps(gadget_config(platform, address, port, gum_graft=use_graft, on_load=on_load), indent=2) + "\n",
         encoding="utf-8",
     )
+    _exit_on_suspend(app_bundle)
 
     sign_app(platform, app_bundle, _nested_dylibs(app_bundle), entitlements_path, team_id)
 
