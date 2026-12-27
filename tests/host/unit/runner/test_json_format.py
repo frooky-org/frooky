@@ -178,9 +178,9 @@ class TestOutputWriterWithJsonFormat:
         assert self.read(writer) == '[\n  {\n    "method": "run",\n    "argsIn": [{ "type": "T", "value": "\\ud83d", "objectId": "c437358" }]\n  }\n]\n'
 
     def test_keeps_the_empty_fields_of_keep_empty_fields(self, writer):
-        writer.append('{"argsIn":[],"argsOut":[],"returnValue":{"type":"void"},"stackTrace":{"javaStackTrace":[]}}')
+        writer.append('{"argsIn":[],"argsOut":[],"returnValue":{"type":"void"},"stackTrace":{"java":[]}}')
 
-        assert self.read(writer) == ('[\n  {\n    "argsIn": [],\n    "argsOut": [],\n    "returnValue": { "type": "void" },\n    "stackTrace": { "javaStackTrace": [] }\n  }\n]\n')
+        assert self.read(writer) == ('[\n  {\n    "argsIn": [],\n    "argsOut": [],\n    "returnValue": { "type": "void" },\n    "stackTrace": { "java": [] }\n  }\n]\n')
 
 
 def test_default_output_is_unchanged(tmp_path):

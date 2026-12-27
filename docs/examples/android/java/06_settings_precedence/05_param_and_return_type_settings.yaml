@@ -32,6 +32,6 @@ hookCollections:
         returns: { maxLength: 30 }
 
 # Expected event after pressing Start:
-#   stackTrace:        3 frames in javaStackTrace (hook: maxStackFrames 3); the callerFilter keeps the event, as org.owasp.mastestapp code calls receiveString
+#   stackTrace:        3 frames in java (hook: maxStackFrames 3); the callerFilter keeps the event, as org.owasp.mastestapp code calls receiveString
 #   argsIn[0].value:   "Welcome to the first OWAS..."           (parameter: maxLength 25)
 #   returnValue.value: "Welcome to the first OWASP MAS..."      (return type: maxLength 30)

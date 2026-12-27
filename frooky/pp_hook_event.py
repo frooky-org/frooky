@@ -273,8 +273,8 @@ def _add_stack_section(out: _Box, label: str, frames: list) -> None:
 
 def _add_stack(out: _Box, stack_trace: list | dict) -> None:
     if isinstance(stack_trace, dict):
-        java_stack = stack_trace.get("javaStackTrace") or []
-        native_stack = stack_trace.get("nativeStackTrace") or []
+        java_stack = stack_trace.get("java") or []
+        native_stack = stack_trace.get("native") or []
         if java_stack and native_stack:
             _add_stack_section(out, "java stack", java_stack)
             _add_stack_section(out, "native stack", native_stack)

@@ -1,8 +1,8 @@
-import type { DecoderFactory, TypeEntry } from "../../../shared/decoders/decoderTypes";
+import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { bundleEntries } from "./helpers/javaBundle";
-import { byteBuffer } from "./javaByteBufferDecoder";
+import * as byteBuffer from "./javaByteBufferDecoder";
 import { certificate } from "./javaCertificateDecoder";
-import { cursor } from "./javaCursorDecoder";
+import * as cursor from "./javaCursorDecoder";
 import { webSettings } from "./javaWebSettingsDecoder";
 import {
   BOXED,
@@ -21,7 +21,7 @@ import {
 const all = (classes: string[], settings: TypeEntry<any>): Record<string, TypeEntry<any>> =>
   Object.fromEntries(classes.map((name) => [name, settings]));
 
-const isoDate: DecoderFactory = ({ entry: { number } }) => number && ((value) => isoTimeOf(number(value) as number | string));
+const isoDate = { decode: isoTimeOf };
 
 const GETTERS = { call: ["get*", "is*"] };
 

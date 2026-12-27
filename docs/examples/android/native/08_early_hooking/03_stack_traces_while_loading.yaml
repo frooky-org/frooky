@@ -26,7 +26,7 @@ hookCollections:
           - [const char *, stage]
 
 # Expected events, in this order, none with a `skipped` field:
-#   "constructor": nativeStackTrace   starts with "load_time_constructor+0x... (libloadTime.so:0x...)"
-#                  javaStackTrace contains "org.owasp.mastestapp.MastgTest.<clinit> (MastgTest.kt:...)"
-#   "JNI_OnLoad":  nativeStackTrace   starts with "JNI_OnLoad+0x... (libloadTime.so:0x...)"
-#                  javaStackTrace contains "org.owasp.mastestapp.MastgTest.<clinit> (MastgTest.kt:...)"
+#   "constructor": native   starts with "load_time_constructor+0x... (libloadTime.so:0x...)"
+#                  java     contains "org.owasp.mastestapp.MastgTest.<clinit> (MastgTest.kt:...)"
+#   "JNI_OnLoad":  native   starts with "JNI_OnLoad+0x... (libloadTime.so:0x...)"
+#                  java     contains "org.owasp.mastestapp.MastgTest.<clinit> (MastgTest.kt:...)"

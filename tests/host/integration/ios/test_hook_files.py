@@ -14,5 +14,5 @@ class TestHookFiles:
     def test_several_hook_files_with_objc_hooks_record_their_events(self, run_frooky, find_matched_events, tmp_path):
         run_frooky([_hook_file(tmp_path / "string.yaml", "-receiveString:"), _hook_file(tmp_path / "int.yaml", "-receiveInt:")], TARGET_APP)
 
-        assert find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveString:"})
-        assert find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveInt:"})
+        assert find_matched_events({"objcClass": "MastgObjcTest", "method": "-receiveString:"})
+        assert find_matched_events({"objcClass": "MastgObjcTest", "method": "-receiveInt:"})

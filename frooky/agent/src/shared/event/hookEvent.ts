@@ -135,12 +135,12 @@ function compactReturnValue(returnValue?: DecodedReturnValue): DecodedReturnValu
 
 function compactStackTrace(stackTrace?: HookStackTrace): OutputStackTrace | undefined {
   if (!stackTrace) return undefined;
-  const javaStackTrace = stackTrace.javaStackTrace.length > 0 ? stackTrace.javaStackTrace : undefined;
-  const nativeStackTrace = stackTrace.nativeStackTrace.length > 0 ? stackTrace.nativeStackTrace : undefined;
-  if (!javaStackTrace && !nativeStackTrace && !stackTrace.skipped) return undefined;
+  const java = stackTrace.java.length > 0 ? stackTrace.java : undefined;
+  const native = stackTrace.native.length > 0 ? stackTrace.native : undefined;
+  if (!java && !native && !stackTrace.skipped) return undefined;
   return {
-    javaStackTrace,
-    nativeStackTrace,
+    java,
+    native,
     skipped: stackTrace.skipped,
   };
 }

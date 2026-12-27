@@ -1,0 +1,40 @@
+metadata:
+  name: "Set Values (iOS, Swift, preview): Numbers, Booleans and Text"
+  description: |
+    `set` gives a Swift method another value than the caller passed, or the caller another return value. The
+    event keeps both: `originalValue` is what frooky replaced, `value` what the app got.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/10_set_values/01_numbers_and_text.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/10_set_values/01_numbers_and_text.yaml      (iOS Simulator)
+# See:    docs/set-values.md#swift
+
+hookCollections:
+  - swiftType: MASTestApp.MastgTest
+    hooks:
+      # Every pass... method returns its argument, so the return value shows what it received.
+      # static func passString(_ arg: String) -> String
+      - method: passString(_:)
+        params: [[String, value, { set: patched }]]
+
+      # static func passInt32(_ arg: Int32) -> Int32
+      - method: passInt32(_:)
+        params: [[Int32, value, { set: 7 }]]
+
+      # static func passDouble(_ arg: Double) -> Double
+      - method: passDouble(_:)
+        params: [[Double, value, { set: 0.5 }]]
+
+      # Only the caller gets the new value.
+      # static func passBool(_ arg: Bool) -> Bool
+      - method: passBool(_:)
+        returns: { set: false }
+
+# Expected events:
+#   passString: argsIn [{type: Swift.String, name: value, originalValue: "Test String", value: "patched"}], returnValue "patched"
+#   passInt32:  argsIn [{type: Swift.Int32, name: value, originalValue: 2147483647, value: 7}], returnValue 7
+#   passDouble: argsIn [{type: Swift.Double, name: value, originalValue: 3.141592653589793, value: 0.5}], returnValue 0.5
+#   passBool:   argsIn [{type: Swift.Bool, value: true}], returnValue {type: Swift.Bool, originalValue: true, value: false}

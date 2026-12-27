@@ -2,7 +2,8 @@ import type { DecodedException, DecodedArgs, DecodedValue } from "../../../share
 import { HookEvent } from "../../../shared/event/hookEvent";
 import type { ObjcCallTarget, ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { HookStackTrace } from "../../../shared/platformStackTrace";
-import type { ObjcHook, ObjcMethodType } from "./objcHook";
+import type { ObjcHook } from "./objcHook";
+import { describeObjcHook, objcMethodName } from "./objcHook";
 
 export class ObjcHookEvent extends HookEvent {
   declare protected readonly hook: ObjcHook;
@@ -32,15 +33,11 @@ export class ObjcHookEvent extends HookEvent {
   }
 
   get method(): string {
-    return this.hook.selector;
-  }
-
-  get methodType(): ObjcMethodType {
-    return this.hook.methodType;
+    return objcMethodName(this.hook);
   }
 
   protected override targetFields(): ObjcCallTarget {
-    return { objcClass: this.objcClass, declaringClass: this.declaringClass, method: this.method, methodType: this.methodType };
+    return { objcClass: this.objcClass, declaringClass: this.declaringClass, method: this.method };
   }
 
   static targetOf(hook: ObjcHook): ObjcHookTarget {
@@ -48,6 +45,6 @@ export class ObjcHookEvent extends HookEvent {
   }
 
   override describeTarget(): string {
-    return `${this.methodType === "class" ? "+" : "-"}[${this.objcClass} ${this.method}]`;
+    return describeObjcHook(this.hook);
   }
 }

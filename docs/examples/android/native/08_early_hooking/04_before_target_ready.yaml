@@ -46,12 +46,12 @@ hookCollections:
 #   startup_step: as above, with step "JNI_OnLoad"
 #
 # The stack traces of startup_step:
-#   "factory":     nativeStackTrace   starts with "startup_constructor+0x... (libstartupFactory.so:0x...)" or
+#   "factory":     native   starts with "startup_constructor+0x... (libstartupFactory.so:0x...)" or
 #                                     "JNI_OnLoad+0x... (libstartupFactory.so:0x...)"
-#                  no javaStackTrace, with skipped: "before-ready"
-#   "application": nativeStackTrace   as above, in libstartupApplication.so
-#                  javaStackTrace contains "org.owasp.mastestapp.StartupApplication.<clinit> (MastgTest.kt:...)"
-#   "provider":    nativeStackTrace   as above, in libstartupProvider.so
-#                  javaStackTrace contains "org.owasp.mastestapp.StartupProvider.onCreate (MastgTest.kt:...)"
+#                  no java, with skipped: "before-ready"
+#   "application": native   as above, in libstartupApplication.so
+#                  java     contains "org.owasp.mastestapp.StartupApplication.<clinit> (MastgTest.kt:...)"
+#   "provider":    native   as above, in libstartupProvider.so
+#                  java     contains "org.owasp.mastestapp.StartupProvider.onCreate (MastgTest.kt:...)"
 #
 # With `installEarly: false`: the same without the four events of the "factory" stage.

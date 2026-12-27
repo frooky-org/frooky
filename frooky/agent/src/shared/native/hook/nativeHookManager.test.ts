@@ -38,7 +38,7 @@ async function waitUntil(condition: () => boolean): Promise<void> {
 }
 
 // resolveHooks() installs nothing, so it can run against always-loaded exports of the C library like atoi
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const frookyAgent = {} as AgentContext;
 
 // true if `promise` hasn't settled within 100 ms
@@ -854,7 +854,7 @@ describe("NativeHookManager", () => {
       const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
       // stands in for a decoder or a stack trace that calls the hooked function
       const reentrantStackTrace: PlatformStackTrace = {
-        build: () => ({ javaStackTrace: [`inner ${addOne(100)}`], nativeStackTrace: [] }),
+        build: () => ({ java: [`inner ${addOne(100)}`], native: [] }),
       };
       const manager = new NativeHookManager(reentrantStackTrace, agent);
       const params = normalizeInputParams([["int", "n"]], DEFAULT_DECODER_SETTINGS);
@@ -881,7 +881,7 @@ describe("NativeHookManager", () => {
         manager.unregisterHooks([hook]);
       }
 
-      expect(events.map((event) => [event.argsIn![0].value, event.stackTrace!.javaStackTrace[0]])).toEqual([[1, "inner 101"]]);
+      expect(events.map((event) => [event.argsIn![0].value, event.stackTrace!.java[0]])).toEqual([[1, "inner 101"]]);
     });
 
     describe("several hooks on the same function", () => {
@@ -1514,7 +1514,7 @@ describe("NativeHookManager", () => {
       const countingStackTrace: PlatformStackTrace = {
         build: () => {
           builds++;
-          return { javaStackTrace: [], nativeStackTrace: [] };
+          return { java: [], native: [] };
         },
       };
       const manager = new NativeHookManager(countingStackTrace, agent);
@@ -1548,7 +1548,7 @@ describe("NativeHookManager", () => {
       const countingStackTrace: PlatformStackTrace = {
         build: () => {
           builds++;
-          return { javaStackTrace: [], nativeStackTrace: ["0x1"] };
+          return { java: [], native: ["0x1"] };
         },
       };
       const manager = new NativeHookManager(countingStackTrace, agent);
@@ -1574,7 +1574,7 @@ describe("NativeHookManager", () => {
       expect(builds).toBe(events.length);
       for (const event of events) {
         expect(event.argsIn).toEqual([{ type: "int", name: "n", value: 42 }]);
-        expect(event.stackTrace?.nativeStackTrace).toEqual(["0x1"]);
+        expect(event.stackTrace?.native).toEqual(["0x1"]);
       }
     });
 
@@ -1817,7 +1817,7 @@ describe("NativeHookManager", () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       let enterCount = 0;
-      const countingStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [`enter ${enterCount++}`], nativeStackTrace: [] }) };
+      const countingStackTrace: PlatformStackTrace = { build: () => ({ java: [`enter ${enterCount++}`], native: [] }) };
       const manager = new NativeHookManager(countingStackTrace, agent);
       const params = normalizeInputParams([["int", "n"]], DEFAULT_DECODER_SETTINGS);
       const returns = normalizeInputReturn("int", DEFAULT_DECODER_SETTINGS);
@@ -1840,7 +1840,7 @@ describe("NativeHookManager", () => {
       }
 
       // events are added on leave, innermost call first; countdown(n) was entered as call number 3 - n
-      expect(events.map((event) => [event.argsIn![0].value, event.returnValue!.value, event.stackTrace!.javaStackTrace[0]])).toEqual([
+      expect(events.map((event) => [event.argsIn![0].value, event.returnValue!.value, event.stackTrace!.java[0]])).toEqual([
         [0, 0, "enter 3"],
         [1, 1, "enter 2"],
         [2, 2, "enter 1"],

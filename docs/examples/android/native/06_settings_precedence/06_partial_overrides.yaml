@@ -29,6 +29,6 @@ hookCollections:
         returns: [const char *, { maxLength: 30 }]
 
 # Expected event after pressing Start:
-#   stackTrace:        3 frames in javaStackTrace and nativeStackTrace (hook: maxStackFrames 3); turning the stack traces on still comes from the file
+#   stackTrace:        3 frames in java and native (hook: maxStackFrames 3); turning the stack traces on still comes from the file
 #   argsIn[0].value:   "Welcome to the ..."                     (hook collection: maxLength 15)
 #   returnValue.value: "Welcome to the first OWASP MAS..."      (return type: maxLength 30)

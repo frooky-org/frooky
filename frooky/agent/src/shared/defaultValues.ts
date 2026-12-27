@@ -9,6 +9,7 @@ export const DEFAULT_BASE_DECODER_SETTINGS: BaseDecoderSettings = {
   maxLength: 1000,
   maxBytesRead: 1024 * 1024,
   byteFormat: "auto",
+  objectId: false,
 };
 
 export const DEFAULT_DECODER_SETTINGS: DecoderSettings = {

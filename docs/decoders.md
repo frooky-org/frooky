@@ -19,7 +19,6 @@ This page covers the decoders and settings that all hooks share. What each kind 
     - [A Map of Constants](#a-map-of-constants)
     - [Java Hooks: The Constants of a Class](#java-hooks-the-constants-of-a-class)
     - [iOS Hooks: Apple's Enums](#ios-hooks-apples-enums)
-  - [`objectId`: Follow an Object](#objectid-follow-an-object)
 - [Choose a Decoder](#choose-a-decoder)
   - [`decoder`: Override the Default Decoder](#decoder-override-the-default-decoder)
   - [`types`: Decode All Values of a Type](#types-decode-all-values-of-a-type)
@@ -31,6 +30,7 @@ This page covers the decoders and settings that all hooks share. What each kind 
   - [`maxItems`, `maxLength` and `maxDepth`: Limit Large and Nested Values](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)
   - [`maxBytesRead`: Limit What `sha256` Reads](#maxbytesread-limit-what-sha256-reads)
   - [`byteFormat`: Choose How Byte Buffers Are Decoded](#byteformat-choose-how-byte-buffers-are-decoded)
+  - [`objectId`: Follow an Object](#objectid-follow-an-object)
 - [Decoding Doesn't Change the App](#decoding-doesnt-change-the-app)
 - [Decoders of Each Language](#decoders-of-each-language)
 
@@ -61,7 +61,6 @@ The decoders that you can [choose](#choose-a-decoder) in a hook file, e.g. `["by
 | [`bitmask`](#constant-and-bitmask-decode-named-constants)         |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set                    |
 | [`fields`](#fields-choose-the-fields-to-show)                     |  ✅  | ✅ structs |     ✅     |       ✅        | The fields of an object or a struct that you name                              |
 | [`elements`](#elements-show-each-element)                         |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                                      |
-| [`objectId`](#objectid-follow-an-object)                          |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `objectId` of the events about it             |
 | [`call`](#call-call-methods-of-an-object)                         |  ✅  |     ❌     |     ✅     |     ⚠️ some     | What methods of an object return, e.g. `isExpired()`. **Runs code of the app** |
 | [`utf16`](./decoders-native.md#utf-16-strings)                    |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                                   |
 | [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays) |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer                  |
@@ -174,13 +173,13 @@ hooks:
 { "type": "android.content.pm.PackageInfo", "value": { "packageName": "value_passing_java.frooky.target.app", "version": "1.0", "applicationInfo": { "targetSdkVersion": 37 } } }
 ```
 
-| Form                            | Shows                                                                                                               |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `versionName`                   | The field `versionName`                                                                                             |
-| `[versionName, version]`        | The field `versionName` under another name                                                                          |
-| `[key, { decoder: hex }]`       | The field with settings of its own: `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat` |
-| `[mKey, key, { decoder: hex }]` | Both                                                                                                                |
-| `"m*"`                          | All fields whose name matches. `*` matches any characters                                                           |
+| Form                            | Shows                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `versionName`                   | The field `versionName`                                                                                                         |
+| `[versionName, version]`        | The field `versionName` under another name                                                                                      |
+| `[key, { decoder: hex }]`       | The field with settings of its own: `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and `objectId` |
+| `[mKey, key, { decoder: hex }]` | Both                                                                                                                            |
+| `"m*"`                          | All fields whose name matches. `*` matches any characters                                                                       |
 
 - **One field** needs no list: `{ fields: token }`. It is shown as `{ "token": ... }` too.
 - **`decoder: fields`** shows all of them.
@@ -376,48 +375,6 @@ hooks:
 
 See [`05_constants_and_bitmasks.yaml`](./examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml). [Under the Hood](./under-the-hood/decoders.md#names-of-apples-enums) explains where the names come from.
 
-### `objectId`: Follow an Object
-
-Decodes an object as its class and adds its `objectId`: the same text as the [`objectId`](./output.md#objectid) of the events about this object. In Java it is the identity hash code of the object, in Objective-C and Swift its address. Compare the two to find every event of an object, e.g. where a key was created and which cipher uses it:
-
-```yaml
-hookCollections:
-  - javaClass: javax.crypto.spec.SecretKeySpec
-    hooks:
-      - $init
-  - javaClass: javax.crypto.Cipher
-    hooks:
-      - method: init
-        params:
-          - [int, opmode]
-          - [java.security.Key, key, { decoder: objectId }]
-          - [java.security.spec.AlgorithmParameterSpec, params]
-```
-
-The two events, without their other fields and arguments:
-
-```json
-{ "javaClass": "javax.crypto.spec.SecretKeySpec", "method": "$init", "objectId": "75da55a" }
-{ "javaClass": "javax.crypto.Cipher", "method": "init", "objectId": "8dd038b", "argsIn": [{ "type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "objectId": "75da55a" }] }
-```
-
-| Hook        | Decodes                                                                                                                                 | `value`                                           |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Java        | An object or an array, without calling its `toString()` or `hashCode()`                                                                 | Its runtime class, e.g. `int[]` for an array      |
-| Native      | Android: a reference of JNI, e.g. `jobject`, `jclass` or `jstring`. iOS: an `id`, or a value of Core Foundation, e.g. `CFDictionaryRef` | The class, as in Java or Objective-C hooks        |
-| Objective-C | An object                                                                                                                               | Its class, a private subclass by its public class |
-| Swift       | An instance of a class, also of an Objective-C class                                                                                    | Its runtime class, e.g. `Foundation.JSONEncoder`  |
-
-- **Values without an identity** are decoded as without a `decoder`, with a warning: Java primitives, strings and arrays of objects such as `String[]` (with `direction: out` or `inout`, such an array has one in `argsOut`), Swift structs and enums, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`.
-- **JNI references:** a `jobject` has another address in each call, so only its `objectId` tells that two calls got the same object. It is the one of the events of Java hooks.
-- **Other native pointers,** e.g. `SSL *`, have no `objectId`: frooky logs a warning and shows the address, which is the same in every event. On iOS, the address of an object is its `objectId`.
-- **Without a `decoder`,** the return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object), e.g. of a builder, is shown like this too.
-- **[`--minimal`](./output.md#minimal-output)** keeps it.
-
-[Output](./output.md#objectid) has a table of what the `objectId` is in each language, and says how long it identifies an object.
-
-Examples: [Java](./examples/android/java/03_decoders/06_object_id.yaml), [native](./examples/android/native/03_decoders/07_object_id.yaml), [Objective-C](./examples/ios/objc/03_decoders/04_object_id.yaml), [Swift](./examples/ios/swift/03_decoders/05_object_id.yaml)
-
 ## Choose a Decoder
 
 You can choose a decoder in two scopes, see [Scope of Settings and Decoders](./hook-files.md#scope-of-settings-and-decoders):
@@ -480,7 +437,7 @@ hookCollections:
 | An Objective-C class             | Its settings                                           | [Own Classes](./decoders-objc.md#own-classes)         |
 | A Swift type                     | Its settings                                           | [Own Types](./decoders-swift.md#own-types)            |
 
-- **Settings:** `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat`, and in C also `slice` with numbers.
+- **Settings:** `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and `objectId`, and in C also `slice` with numbers.
 - **Precedence:** they win over the settings of the file, the collection and the hook, and over what frooky knows about the type. Those of a parameter or a return value win over them.
 - **The keys of a map** don't change, see [Values Inside a Value](./decoder-resolution.md#values-inside-a-value).
 
@@ -495,6 +452,7 @@ Examples: [Java](./examples/android/java/03_decoders/07_types.yaml), [native](./
 | Show the names of constants or flags, some fields of an object, or bytes as text, hex or a checksum | [`decoder`](#decoder-override-the-default-decoder)                                                    | Parameter, return value |
 | Show more or less of large values                                                                   | [`maxItems`, `maxLength`, `maxDepth`](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) | Everywhere              |
 | Show buffers as text or as hex                                                                      | [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded)                                       | Everywhere              |
+| See which events are about the same object                                                          | [`objectId`](#objectid-follow-an-object)                                                              | Everywhere              |
 | Only record calls with certain values                                                               | [`argFilter`](./filters-and-stack-traces.md#argument-filters)                                         | Parameter               |
 | Only record calls with certain results                                                              | [`returnFilter`](./filters-and-stack-traces.md#return-filters)                                        | Return value            |
 | Know why a native call failed                                                                       | [`errno`](./decoders-native.md#errno)                                                                 | Native return value     |
@@ -570,7 +528,7 @@ See [`02_output_parameters.yaml` (Java)](./examples/android/java/02_parameters_a
 
 ### `slice`: Decode Only the Part With the Data
 
-Often only the call tells which part of a value holds data: a buffer has a separate length, or a Java method only uses part of a `byte[]`. `slice` passes these values to the decoder. It doesn't work on [Swift hooks (preview)](./swift-hook-declaration.md), which frooky skips with a warning:
+Often only the call tells which part of a value holds data: a buffer has a separate length, or a Java method only uses part of a `byte[]`. `slice` passes these values to the decoder:
 
 ```yaml
 - [const void *, buf, { slice: { length: len } }]                # the first `len` bytes
@@ -597,11 +555,11 @@ Text that the caller passes to a native function is the exception: many C APIs, 
 
 `slice` says which part of a value is the data, while [`maxLength` and `maxItems`](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) say how much of the data to show at most. Use both to show at most 256 bytes of a buffer that holds `len` bytes: `{ slice: { length: len }, maxLength: 256 }`.
 
-See [`04_slice.yaml`](./examples/android/java/04_decoder_settings/04_slice.yaml) and [`01_strings_and_buffers.yaml`](./examples/android/native/03_decoders/01_strings_and_buffers.yaml).
+Examples: [Java](./examples/android/java/04_decoder_settings/04_slice.yaml), [native](./examples/android/native/03_decoders/01_strings_and_buffers.yaml), [Swift](./examples/ios/swift/04_decoder_settings/06_slice.yaml)
 
 #### `slice` in Java Hooks
 
-Java can't pass a pointer into the middle of an array, so many APIs take an array with an offset and a length and only use that slice. `slice` works on every array, e.g. `byte[]`, `int[]` or `java.lang.String[]`, and with every decoder except `objectId`. A slice that reaches past the end of the array is cut to the array.
+Java can't pass a pointer into the middle of an array, so many APIs take an array with an offset and a length and only use that slice. `slice` works on every array, e.g. `byte[]`, `int[]` or `java.lang.String[]`, and with every decoder. A slice that reaches past the end of the array is cut to the array.
 
 [`SecretKeySpec(byte[] key, int offset, int len, String algorithm)`](<https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20int,%20int,%20java.lang.String)>) takes the key from the middle of a larger buffer. With `slice`, only the key is decoded, not the whole buffer:
 
@@ -641,7 +599,7 @@ hooks:
 
 #### `slice` in Native Hooks
 
-`slice` works on every pointer and array whose elements frooky can count, and with every decoder except `objectId`:
+`slice` works on every pointer and array whose elements frooky can count, and with every decoder:
 
 | Pointer                                                                                        | `length` and `offset` count                                                   |
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -733,7 +691,7 @@ hooks:
 
 ### `byteFormat`: Choose How Byte Buffers Are Decoded
 
-`byteFormat` decides how byte buffers are shown: Java `byte[]` and `ByteBuffer`, `NSData`, `Foundation.Data`, Swift `[UInt8]`, a `jbyteArray`, and native buffers with the `length` of a `slice` (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`).
+`byteFormat` decides how byte buffers are shown: Java `byte[]` and `ByteBuffer`, `NSData`, `Foundation.Data`, Swift `[UInt8]`, a `jbyteArray`, and native buffers with the `length` of a `slice` (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`, and in Swift `UnsafeRawPointer`, `UnsafePointer<UInt8>` and `UnsafePointer<Int8>`).
 
 | `byteFormat`     | Shows                                                                                               | Empty buffer |
 | ---------------- | --------------------------------------------------------------------------------------------------- | ------------ |
@@ -754,6 +712,49 @@ hookCollections:
 ```
 
 Examples: [Java](./examples/android/java/04_decoder_settings/05_byte_format.yaml), [native](./examples/android/native/04_decoder_settings/03_byte_format.yaml), [Objective-C](./examples/ios/objc/04_decoder_settings/04_byte_format.yaml), [Swift](./examples/ios/swift/04_decoder_settings/04_byte_format.yaml)
+
+### `objectId`: Follow an Object
+
+`objectId: true` adds the id of an object next to its value, whatever its decoder shows. It is the same text as the [`objectId`](./output.md#objectid) of the events about this object: in Java its identity hash code, in Objective-C and Swift its address. Compare the two to find every event of an object, e.g. where a key was created and which cipher uses it:
+
+```yaml
+hookCollections:
+  - javaClass: javax.crypto.spec.SecretKeySpec
+    hooks:
+      - $init
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: init
+        params:
+          - [int, opmode]
+          - [java.security.Key, key, { objectId: true }]
+          - [java.security.spec.AlgorithmParameterSpec, params]
+```
+
+The two events, without their other fields and arguments:
+
+```json
+{ "javaClass": "javax.crypto.spec.SecretKeySpec", "method": "$init", "objectId": "75da55a" }
+{ "javaClass": "javax.crypto.Cipher", "method": "init", "objectId": "8dd038b", "argsIn": [{ "type": "java.security.Key", "name": "key", "value": { "type": "javax.crypto.spec.SecretKeySpec", "value": { "algorithm": "AES", "encoded": "0x000102030405060708090a0b0c0d0e0f", "format": "RAW" } }, "objectId": "75da55a" }] }
+```
+
+| Hook        | Has an `objectId`                                                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Java        | An object, or an array of a primitive type                                                                                              |
+| Native      | Android: a reference of JNI, e.g. `jobject`, `jclass` or `jstring`. iOS: an `id`, or a value of Core Foundation, e.g. `CFDictionaryRef` |
+| Objective-C | An object                                                                                                                               |
+| Swift       | An instance of a class, also of an Objective-C class                                                                                    |
+
+- **In the settings of the file, a hook collection or a hook,** it applies to every parameter and return value that is an object. It is off by default, as asking Java for an id takes time.
+- **It is about the value itself,** not about the objects in it. A field, a method in `call` or a type in `types` can have the setting too, e.g. `types: { java.security.PrivateKey: { objectId: true } }`.
+- **An object without anything to show,** e.g. a `jobject` of JNI, is shown by its class instead of an address, which is another one in each call.
+- **Values without an identity** have none: Java primitives and arrays of objects such as `String[]`, Swift structs and enums, native pointers such as `SSL *`, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`. frooky logs a warning if the setting is on such a parameter or return value itself.
+- **Some objects have one without the setting:** the return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object), e.g. of a builder, and [classes that hold no data of the call](./decoders-java.md#fields-text-or-objectid), e.g. a `WebView`.
+- **[`--minimal`](./output.md#minimal-output)** keeps it.
+
+[Output](./output.md#objectid) says how long an `objectId` identifies an object.
+
+Examples: [Java](./examples/android/java/03_decoders/06_object_id.yaml), [native](./examples/android/native/03_decoders/07_object_id.yaml), [Objective-C](./examples/ios/objc/03_decoders/04_object_id.yaml), [Swift](./examples/ios/swift/03_decoders/05_object_id.yaml)
 
 ## Decoding Doesn't Change the App
 

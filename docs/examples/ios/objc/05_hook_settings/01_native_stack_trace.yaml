@@ -33,7 +33,7 @@ hookCollections:
           - [NSError **, error, { direction: out }]
 
 # Expected events:
-#   stackTrace {nativeStackTrace: up to 4 frames, starting with "static MastgTest.mastgTest(completion:) (MASTestApp...:0x...)"
+#   stackTrace {native: up to 4 frames, starting with "static MastgTest.mastgTest(completion:) (MASTestApp...:0x...)"
 #   in the app's binary (MASTestApp, or MASTestApp.debug.dylib in a Debug build)}
 #   -canEvaluatePolicy:error:: argsIn policy "LAPolicyDeviceOwnerAuthenticationWithBiometrics", and up to 4 frames, starting
 #   with "static MastgSystemApis.run() (MASTestApp...:0x...)". returnValue true and `error` null, or without enrolled

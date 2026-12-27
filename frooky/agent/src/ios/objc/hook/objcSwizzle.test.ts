@@ -240,7 +240,7 @@ describe("ObjcSwizzler", () => {
         }
 
         expect(stackTraces).toHaveLength(1);
-        const modules = stackTraces[0].nativeStackTrace.map((frame) => /\(([^:]+):/.exec(frame)?.[1]);
+        const modules = stackTraces[0].native.map((frame) => /\(([^:]+):/.exec(frame)?.[1]);
         // -[NSInvocation invokeWithTarget:], -[NSInvocation invoke] and __invoking___
         expect(modules.slice(0, 3)).toEqual(Array(3).fill("CoreFoundation"));
         expect(modules.length).toBeGreaterThan(3);
@@ -289,7 +289,7 @@ describe("ObjcSwizzler", () => {
             expect(await swizzler.restoreAll(5000)).toBe(true);
           }
 
-          const [plain, ...hooked] = stackTraces.map(({ nativeStackTrace }) => nativeStackTrace.slice(0, 3));
+          const [plain, ...hooked] = stackTraces.map(({ native }) => native.slice(0, 3));
           expect(plain[1]).toContain("-[NSInvocation invoke]");
           expect(plain[2]).toContain("-[NSInvocation invokeWithTarget:]");
           expect(hooked).toEqual([plain, plain, plain]);
@@ -363,7 +363,7 @@ describe("ObjcSwizzler", () => {
         expect(instance.add_to_(2, 3)).toBe(5);
 
         expect(await swizzler.restoreAll(5000)).toBe(true);
-        expect(stackTraces).toEqual([{ javaStackTrace: [], nativeStackTrace: [], skipped: unsafeContext }]);
+        expect(stackTraces).toEqual([{ java: [], native: [], skipped: unsafeContext }]);
       });
     }
 

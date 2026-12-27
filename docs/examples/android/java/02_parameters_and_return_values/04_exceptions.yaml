@@ -27,11 +27,11 @@ hookCollections:
         params:
           - [java.lang.String, name, { argFilter: { startsWith: org.example. } }]
           - [boolean, initialize]
-          - [java.lang.ClassLoader, loader, { decoder: objectId }]
+          - [java.lang.ClassLoader, loader]
 
 # Expected events:
 #   parsePort: argsIn [{type: java.lang.String, name: text, value: "8080"}], returnValue {type: int, value: 8080}
 #   parsePort: argsIn [{..., value: "not-a-port"}], exception {type: java.lang.NumberFormatException,
 #              value: "For input string: \"not-a-port\""}, no returnValue
-#   forName:   argsIn name "org.example.Missing", initialize false, loader "dalvik.system.PathClassLoader" with an objectId,
+#   forName:   argsIn name "org.example.Missing", initialize false, loader {type: dalvik.system.PathClassLoader, ...},
 #              exception {type: java.lang.ClassNotFoundException, value: "org.example.Missing"}

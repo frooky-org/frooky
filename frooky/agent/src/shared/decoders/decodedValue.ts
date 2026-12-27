@@ -31,11 +31,31 @@ export type DecodedArgs = {
   out?: DecodedValue[];
 };
 
+// A value with the id of the object that it shows.
 export class ObjectId {
   constructor(
-    readonly value: string,
+    readonly value: unknown,
     readonly objectId: string,
+    // Whether the value is the name of the class. The output of Java writes it like a type.
+    readonly namesClass = false,
   ) {}
+}
+
+// Not a field of the event, so neither JSON nor a copy of the value has it.
+export const namesClass = (value: object): boolean => (value as { namesClass?: boolean }).namesClass === true;
+
+function withId<T extends object>(target: T, id: ObjectId): T & { objectId: string } {
+  if (id.namesClass) Object.defineProperty(target, "namesClass", { value: true });
+  return Object.assign(target, { objectId: id.objectId });
+}
+
+// The id is always next to the value of the argument, also if that names its own type.
+export function decodedValueOf(type: string, name: string | undefined, shown: unknown): DecodedValue {
+  if (shown instanceof ObjectId) return withId({ type, name, value: shown.value }, shown);
+  if (!(shown instanceof TypedValue) || shown.objectId === undefined) return { type, name, value: shown };
+  const inner = new TypedValue(shown.type, shown.value);
+  if (namesClass(shown)) Object.defineProperty(inner, "namesClass", { value: true });
+  return { type, name, value: inner, objectId: shown.objectId };
 }
 
 // A value in a value that names its type. A class, as an object of the app can have the fields `type` and `value` too.
@@ -50,5 +70,5 @@ export class TypedValue implements DecodedValue {
 
 export function withType(type: string, decoded: unknown): TypedValue {
   if (!(decoded instanceof ObjectId)) return new TypedValue(type, decoded);
-  return Object.assign(new TypedValue(type, decoded.value), { objectId: decoded.objectId });
+  return withId(new TypedValue(type, decoded.value), decoded);
 }

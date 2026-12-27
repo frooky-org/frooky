@@ -27,10 +27,6 @@ const SWIFT_REGISTRY: { types: Readonly<Record<string, TypeEntry<unknown>>> } = 
     "Swift.Set": { decoder: "elements", list: elementsOfSet },
     "Swift.Dictionary": { decoder: "elements", map: entriesOfDictionary },
     "Swift.OpaquePointer": REFERENCE,
-    "Swift.UnsafeRawPointer": REFERENCE,
-    "Swift.UnsafeMutableRawPointer": REFERENCE,
-    "Swift.UnsafePointer": REFERENCE,
-    "Swift.UnsafeMutablePointer": REFERENCE,
     "Swift.AutoreleasingUnsafeMutablePointer": REFERENCE,
     "Foundation.Data": { decoder: "bytes", bytes: dataBytes },
     // Its only field is the number of seconds since 2001.

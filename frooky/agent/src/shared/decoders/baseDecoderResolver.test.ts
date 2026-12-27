@@ -9,7 +9,7 @@ import { ObjectId } from "./decodedValue";
 import { sliceBounds } from "./decoderArgs";
 import { mapDecoder } from "./elementsDecoder";
 import { decodeWithItemBudget, MAX_ITEMS_PER_VALUE } from "./expansionLimit";
-import type { Author, DecoderFactory, Member, SettingsByType, TypeEntry } from "./decoderTypes";
+import type { SettingsOrigin, DecoderFactory, Member, SettingsByType, TypeEntry } from "./decoderTypes";
 
 // A small language: numbers, texts, lists and maps of any values, `int[]`, options, and objects of classes that extend each
 // other.
@@ -138,10 +138,10 @@ class TestDecoderResolver extends BaseDecoderResolver<any> {
   }
 }
 
-type Settings = InputParamSettings<DecoderChoice> & { name?: string; author?: Author; types?: SettingsByType; known?: SettingsByType };
+type Settings = InputParamSettings<DecoderChoice> & { name?: string; origin?: SettingsOrigin; types?: SettingsByType; known?: SettingsByType };
 
-function decoderOf(type: string, { name, author, types, known = {}, ...settings }: Settings = {}) {
-  const decodable = { type, name, author, settingsByType: types, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) };
+function decoderOf(type: string, { name, origin, types, known = {}, ...settings }: Settings = {}) {
+  const decodable = { type, name, origin, settingsByType: types, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) };
   return new TestDecoderResolver(decodable, known).resolveDecoder();
 }
 
@@ -221,7 +221,7 @@ describe("the decoder of a value", () => {
     });
 
     it("its type in the hook file before one that the registry has for this value", () => {
-      const declared: Settings = { ...one, author: "registry" };
+      const declared: Settings = { ...one, origin: "registry" };
 
       expect(valueOf("int", 1, declared)).toBe("ONE");
       expect(valueOf("int", 1, { ...declared, known: intAsHex })).toBe("ONE");
@@ -285,12 +285,13 @@ describe("the decoder of a value", () => {
       ]);
     });
 
-    it("isn't one that runs code of the app, unless a hook file names it", () => {
+    it("isn't one that runs code of the app, unless a hook file names it or the entry is for exactly this class", () => {
       const types: SettingsByType = { Animal: { decoder: { call: "*" } } };
 
       expect(valueOf("Dog", rex, { known: types })).toEqual({ voice: "woof" });
       expect(valueOf("Puppy", bit, { known: types })).toMatchObject({ age: 1 });
       expect(valueOf("Puppy", bit, { types })).toEqual({ speak: "yip" });
+      expect(valueOf("Puppy", bit, { known: { Puppy: types.Animal } })).toEqual({ voice: "yip" });
 
       const ownerSpeaks = { Dog: { decoder: { fields: [["owner", { decoder: { call: "*" } }]] } } };
       const pet = new Thing("Dog", { owner: bit });

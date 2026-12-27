@@ -1,6 +1,6 @@
 import type { DecoderSettings } from "../frookySettings";
 import type { InputTypeDefinitions } from "../input/inputStructTypes";
-import type { Author, SettingsByType } from "./decoderTypes";
+import type { SettingsOrigin, SettingsByType } from "./decoderTypes";
 
 /**
  * A typed value that can be decoded.
@@ -14,8 +14,8 @@ export interface Decodable {
   /** Name shown for the value in events. */
   name?: string;
 
-  /** Who chooses the `decoder` of `settings`: `registry` for a value of a known C function, or for a returned `this` in Java. Set by frooky. Default: `hookFile`. */
-  author?: Author;
+  /** Where the `decoder` of `settings` comes from: `registry` for a value of a known C function, or for a returned `this` in Java. Set by frooky. Default: `hookFile`. */
+  origin?: SettingsOrigin;
 
   /** Native hooks: the C type that `types` of the hook file gives for `type`. */
   cType?: string;

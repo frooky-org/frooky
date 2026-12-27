@@ -19,6 +19,6 @@ hookCollections:
       - "-receiveInt:"
 
 # Expected events:
-#   -receiveString: objcClass MastgObjcTest, methodType instance, an objectId,
+#   -receiveString: objcClass MastgObjcTest, an objectId,
 #                   argsIn [{type: id, value: {type: NSString, value: "Welcome OWASP MASCon"}}], the same returnValue
 #   -receiveInt:    argsIn [{type: long long, value: 2147483647}] (NSInteger)

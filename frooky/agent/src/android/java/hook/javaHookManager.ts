@@ -463,7 +463,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     if (decoder || returnFilter || set !== undefined) return undefined;
     const appliesTo = new JavaDecoderResolver(returns).showsMembersByDefault();
     if (!appliesTo) return undefined;
-    return { decoder: this.resolveDecoder({ ...returns, author: "registry", settings: { ...returns.settings, decoder: "objectId" } }), appliesTo };
+    return { decoder: this.resolveDecoder({ ...returns, origin: "registry", settings: { ...returns.settings, decoder: "objectId" } }), appliesTo };
   }
 
   private createDispatcher(overload: HookedOverload): Java.MethodImplementation {

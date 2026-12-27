@@ -21,6 +21,7 @@ The app embeds [`MastgSDK`](../MastgSDK/MastgSDK.swift), a third-party SDK as a 
 | `increment(_:)`                                                                                                    | An `inout Int`, `41`, which it changes to `42`                                                                 |
 | `echoUser(_:)`                                                                                                     | A tuple with labels, `(name: "admin", isAdmin: true)`                                                          |
 | `transform(_:with:)`                                                                                               | A closure, `{ $0 * 2 }`, applied to `21`                                                                       |
+| `send(_:count:)`                                                                                                   | A buffer and its length: a pointer to `"GET /login HTTP/1.1"` and `10`, returns `10`                           |
 | `area(of:)`                                                                                                        | An existential, `any MastgShape`: a `MastgSquare` of side `3`, returns `9`                                     |
 | `fetchToken(user:)`                                                                                                | An `async` method: called with `"admin"`, sleeps 10 ms, returns `"token-admin"`; `mastgTest` finishes after it |
 
@@ -154,6 +155,9 @@ These functions are for frooky's Swift agent tests and the type catalog of the S
 | `passHashable`, `passDataProtocol`                             | `int(1)` as `T: Hashable`; `Data("frooky".utf8)` as `D: DataProtocol`, the constraint of CryptoKit's functions                                        |
 | `passExistential`, `passClassExistential`                      | a `MastgSquare` with `int(1)` as `any MastgShape`; a `MastgBox` with `int(2)` as `any MastgNamed`, a class-only protocol                              |
 | `passThrowing(_:fail:)`                                        | `int(1)`, returned with `fail: false`, thrown as `MastgAbiError` with `fail: true`                                                                    |
+| `passTypedThrowing(_:fail:)`, `passGenericThrowing(_:_:)`      | typed throws: `int(1)`, returned, or thrown as `MastgLoginError.locked(3)`, of a known type and of the type that the caller chooses                   |
+| `passBytes(_:count:)`, `passInt32s(_:count:)`                  | a pointer to more than the function uses: 6 bytes of `"frooky and more"`, 3 numbers of `[-1, 7, 9, 100]`, also `nil`                                  |
+| `fillBytes(_:capacity:)`                                       | a pointer to 16 bytes, of which it fills 6 with `"frooky"`, and returns `6`                                                                           |
 | `passAsync`                                                    | `int(1)`, returned after a 1 ms sleep; `callAsync` starts it in a `Task` and returns at once                                                          |
 | `passAsyncThrowing(_:fail:)`                                   | like `passThrowing`, after a 1 ms sleep                                                                                                               |
 | `passAsyncFiveInts`, `passAsyncGeneric`, `passAsyncDouble`     | `async` results in memory (a `MastgFiveInts` of `int(1)` to `int(5)`), of a generic type (`int(1)`) and in d0 (`double(1)`)                           |

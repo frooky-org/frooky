@@ -84,7 +84,7 @@ describe("watchSelfTermination() in an iOS app", () => {
       pthreadJoin(thread.readPointer(), NULL);
 
       expect(reports.map(({ call }) => call)).toEqual(["exit(9701)"]);
-      expect(reports[0].nativeStackTrace[0]).toMatch(/callLicense/);
+      expect(reports[0].native[0]).toMatch(/callLicense/);
     } finally {
       watch.detach();
       Interceptor.flush();

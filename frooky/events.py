@@ -29,8 +29,8 @@ def _describe_native(event: dict) -> str:
 
 
 def _describe_objc(event: dict) -> str:
-    kind = "+" if event.get("methodType") == "class" else "-"
-    return f"{kind}[{event.get('objcClass')} {event.get('method')}]"
+    method = str(event.get("method"))
+    return f"{method[:1]}[{event.get('objcClass')} {method[1:]}]"
 
 
 def _swift_label(event: dict) -> str:
@@ -60,7 +60,7 @@ EVENT_KINDS: dict[str, EventKind] = {
         describe=_describe_native,
     ),
     "objc": EventKind(
-        label=lambda event: f"objc ({event.get('methodType')})",
+        label=lambda event: "objc",
         style=EVENT_OBJC_STYLE,
         id_key="objcClass",
         id_label="class",

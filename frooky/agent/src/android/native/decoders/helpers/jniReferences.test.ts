@@ -30,6 +30,16 @@ describe("JNI references", () => {
       });
     });
 
+    it("names the class of an object with `objectId: true`, instead of an address that is another one in each call", () => {
+      const value = Java.use("java.math.BigInteger").$new("42");
+
+      expect(decoderFor("jobject", undefined, { objectId: true }).decode(value.$h)).toMatchObject({
+        value: "java.math.BigInteger",
+        objectId: identityHash(value),
+      });
+      expect(decoderFor("SSL *", undefined, { objectId: true }).decode(ptr(0x1234))).toEqual({ type: "SSL *", name: "thiz", value: "0x1234" });
+    });
+
     it("gives two references to the same object the same objectId", () => {
       const env: JniEnv = Java.vm.getEnv();
       const value = Java.use("java.lang.Object").$new();

@@ -38,7 +38,7 @@ function signal<T = void>(): Signal<T> {
 // prepareDetach() waits this long at least. In a test, hardly any thread of the app calls what it hooks.
 const IDLE_MS = 100;
 const createTestHookManager = (stackTrace: PlatformStackTrace, agent: AgentContext) => new JavaHookManager(stackTrace, agent, IDLE_MS);
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 
 // runs fn on the app's main thread
 function onMainThread<T>(fn: () => T): Promise<T> {

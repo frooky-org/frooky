@@ -9,11 +9,11 @@ export interface ValueSettings extends Partial<BaseDecoderSettings> {
 
 export type SettingsByType = Readonly<Record<string, ValueSettings>>;
 
-// Who says how a value is shown. The hook file always wins, then the registry, then the rules of the language.
-export type Author = "hookFile" | "registry" | "rules";
+// Where it is said how a value is shown. The hook file always wins, then the registry, then the rules of the language.
+export type SettingsOrigin = "hookFile" | "registry" | "rules";
 
 // What is said about this one value, e.g. a parameter, a field or an element of a list, and not about its type.
-export type OwnSettings = Readonly<Partial<Record<Author, ValueSettings>>>;
+export type OwnSettings = Readonly<Partial<Record<SettingsOrigin, ValueSettings>>>;
 
 export interface InheritedLimits extends BaseDecoderSettings {
   objectLevelsLeft?: number;
@@ -23,9 +23,9 @@ export type Decode<T> = (value: T, slice?: DecoderArgValues) => unknown;
 
 export interface DecoderContext<T> {
   type: string;
-  // Who names the decoder, and for which type, e.g. java.security.Key for a SecretKeySpec.
-  author: Author;
-  owner: string;
+  // Where the decoder is named, and for which type, e.g. java.security.Key for a SecretKeySpec.
+  origin: SettingsOrigin;
+  forType: string;
   options?: any;
   settings: InheritedLimits & ValueSettings;
   // What frooky knows about the type, from the registry and the rules.

@@ -40,7 +40,7 @@ class TestStrippedApp:
 
         urls = {url["argsIn"][0]["value"] for url in find_matched_events({"swiftType": "Foundation.URL", "method": "init(string:)"})}
         assert {"https://mas.owasp.org/?token=abc", "https://mas.owasp.org/MASTG/"} <= urls, urls
-        received = find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveString:"})
+        received = find_matched_events({"objcClass": "MastgObjcTest", "method": "-receiveString:"})
         received_args = [event.get("argsIn") for event in received]
         assert [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}] in received_args, received_args
         [digest] = find_matched_events({"module": "libcommonCrypto.dylib", "symbol": "CC_SHA256"})
@@ -76,5 +76,5 @@ class TestStrippedApp:
         assert track["returnValue"]["value"] is True, track
         assert init_event["objectId"] == track["objectId"], (init_event, track)
         # Only the call through NotificationCenter: Swift code calls the method's Swift implementation directly.
-        [login] = find_matched_events({"objcClass": "MASTestApp.MastgSession", "method": "didLogIn:"})
+        [login] = find_matched_events({"objcClass": "MASTestApp.MastgSession", "method": "-didLogIn:"})
         assert "MastgSessionDidLogIn" in str(login["argsIn"]), login

@@ -99,6 +99,8 @@ jobs:
         working-directory: frooky/agent
         env:
           FRIDA_TEST_APP: value_passing.frooky.target.app
+          # the first use of a framework takes up to 14 s in a simulator that has just booted, the default limit is 5 s
+          FRIDA_TEST_TIMEOUT_FACTOR: "4"
         run: npm run test:ios:simulator -- -o test-results-agent-ios.json
 
       # the target app's crash report, e.g. when Frida's agent crashed it (its process is named MASTestApp)

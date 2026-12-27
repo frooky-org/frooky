@@ -30,7 +30,7 @@ const IDLE_MS = 100;
 const createTestHookManager = (stackTrace: PlatformStackTrace, agent: AgentContext) => new JavaHookManager(stackTrace, agent, IDLE_MS);
 
 // resolveHooks() installs nothing, so it can run against always-loaded classes like java.lang.String
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const frookyAgent = {} as FrookyAgent;
 
 // true if `promise` hasn't settled within 100 ms
@@ -435,7 +435,7 @@ describe("JavaHookManager", () => {
         build: (settings: HookSettings) => {
           if (settings.callerFilter) throw new FilterMismatchError();
           calledLimits.push(settings.maxStackFrames);
-          return { javaStackTrace: [], nativeStackTrace: [] };
+          return { java: [], native: [] };
         },
       };
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
@@ -873,10 +873,10 @@ describe("JavaHookManager", () => {
       expect(formatHashCode(bits.hashCode())).not.toBe(expected);
     });
 
-    it("gives an object decoded with `decoder: objectId` the objectId of the events about it", async () => {
+    it("gives an object with `objectId: true` the objectId of the events about it", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
       const manager = createTestHookManager(stackTrace, agent);
-      const or = { ...javaHook("java.util.BitSet", "or"), params: normalizeInputParams([["java.util.BitSet", "other", { decoder: "objectId" }]]) };
+      const or = { ...javaHook("java.util.BitSet", "or"), params: normalizeInputParams([["java.util.BitSet", "other", { objectId: true }]]) };
       const [orHooks, setHooks] = (await resultsOf(await manager.resolveHooks([or, javaHook("java.util.BitSet", "set")]))) as JavaHook[][];
       const bits = Java.use("java.util.BitSet").$new();
       const other = Java.use("java.util.BitSet").$new();
@@ -894,7 +894,7 @@ describe("JavaHookManager", () => {
       const events = (agent.addEventToLog as unknown as Mock).mock.calls.map((call) => call[0] as JavaHookEvent);
       const orEvent = events.find((event) => event.method === "or" && event.objectId === formatHashCode(identityHashCode(bits)));
       const setEvent = events.find((event) => event.method === "set" && event.objectId === formatHashCode(identityHashCode(other)));
-      expect(orEvent?.argsIn).toEqual([{ type: "java.util.BitSet", name: "other", value: "java.util.BitSet", objectId: setEvent?.objectId }]);
+      expect(orEvent?.argsIn).toEqual([{ type: "java.util.BitSet", name: "other", value: "{1}", objectId: setEvent?.objectId }]);
     });
 
     it("shows an array that the method takes and returns as an Object", async () => {
@@ -971,7 +971,7 @@ describe("JavaHookManager", () => {
       const recordingStackTrace: PlatformStackTrace = {
         build: () => {
           order.push("hook");
-          return { javaStackTrace: [], nativeStackTrace: [] };
+          return { java: [], native: [] };
         },
       };
       const manager = createTestHookManager(recordingStackTrace, { addEventToLog: fn() } as unknown as FrookyAgent);
@@ -1382,7 +1382,7 @@ describe("JavaHookManager", () => {
       const reentrantStackTrace: PlatformStackTrace = {
         build: () => {
           innerResults.push(reverse(5));
-          return { javaStackTrace: [], nativeStackTrace: [] };
+          return { java: [], native: [] };
         },
       };
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
@@ -1405,7 +1405,7 @@ describe("JavaHookManager", () => {
       const callingStackTrace: PlatformStackTrace = {
         build: () => {
           Integer.bitCount(7);
-          return { javaStackTrace: [], nativeStackTrace: [] };
+          return { java: [], native: [] };
         },
       };
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
@@ -1429,7 +1429,7 @@ describe("JavaHookManager", () => {
       const callingStackTrace: PlatformStackTrace = {
         build: () => {
           vector.addElement(null);
-          return { javaStackTrace: [], nativeStackTrace: [] };
+          return { java: [], native: [] };
         },
       };
       const manager = createTestHookManager(callingStackTrace, { addEventToLog: fn() } as unknown as FrookyAgent);
@@ -1647,7 +1647,7 @@ describe("JavaHookManager", () => {
       }
 
       // Like sending the events, as unhooked methods are only released once the stacks that can have them are read.
-      const stacks = new Map(recorded.map((event) => [event, event.stackTrace?.javaStackTrace]));
+      const stacks = new Map(recorded.map((event) => [event, event.stackTrace?.java]));
       expect([...stacks.values()]).not.toContain(undefined);
       const events = recorded.filter(({ method }) => method === "getStackTraceString");
       expect(events).toHaveLength(1);

@@ -1,6 +1,7 @@
 import Java from "frida-java-bridge";
 import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 
+import type { CodeDecoder, Value } from "../../../shared/decoders/codeDecoder";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { normalizeValueSettings } from "../../../shared/input/inputSettings";
@@ -8,6 +9,7 @@ import type { InputTypes } from "../../../shared/input/inputTypes";
 import { readTypes } from "../../../shared/input/inputTypes";
 import { logger } from "../../../shared/logger";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
+import { JAVA_REGISTRY } from "./javaRegistry";
 
 type TestSettings = Partial<DecoderSettings> & { name?: string; types?: InputTypes; declaringClass?: string };
 
@@ -34,6 +36,15 @@ function javaList(...elements: unknown[]): Java.Wrapper {
   const list = Java.use("java.util.ArrayList").$new();
   for (const element of elements) list.add(element);
   return list;
+}
+
+// Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
+function registerTestClass(spec: Java.ClassSpec): Java.Wrapper {
+  const { loader } = Java.classFactory;
+  Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+  const testClass = Java.registerClass(spec);
+  (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+  return testClass;
 }
 
 const text = (value: string) => javaBytes(...Array.from(value, (character) => character.charCodeAt(0)));
@@ -174,6 +185,23 @@ describe("the named decoders on Java values", () => {
   it("objectId: shows an array of objects by its elements, as Frida has no reference to it", () => {
     expect(valueOf("[Ljava.lang.String;", ["a", "b"], { decoder: "objectId" })).toEqual(["a", "b"]);
     expect(warnings()[0]).toContain("not the array itself");
+  });
+
+  it("adds the objectId to an object, whatever its decoder shows, and not to the objects in it", () => {
+    const [list, bytes] = [javaList("a"), text("a")];
+    const idOf = (object: Java.Wrapper) => (Java.use("java.lang.System").identityHashCode(object) >>> 0).toString(16);
+
+    expect(decode("java.util.List", list, { objectId: true })).toEqual({
+      type: "java.util.List",
+      name: undefined,
+      value: typed("java.util.ArrayList", [typed("java.lang.String", "a")]),
+      objectId: idOf(list),
+    });
+    expect(decode("java.util.ArrayList", list, { objectId: true })).toMatchObject({ value: [typed("java.lang.String", "a")], objectId: idOf(list) });
+    expect(decode("[B", bytes, { objectId: true, decoder: "hex" })).toMatchObject({ value: "0x61" });
+    expect(decode("int", 7, { objectId: true })).toEqual({ type: "int", name: undefined, value: 7 });
+    expect(decode("java.lang.Object", null, { objectId: true }).value).toBeNull();
+    expect(warnings()).toEqual(["int has no 'objectId': it is no object"]);
   });
 
   it("elements: shows the elements of a list or a map", () => {
@@ -339,9 +367,9 @@ describe("types of the hook file for Java classes", () => {
 
   it("win over what frooky knows, also with an interface over a class", () => {
     const spec = Java.use("javax.crypto.spec.IvParameterSpec").$new(javaBytes(1, 2));
-    const types = { "java.io.Serializable": { decoder: "string" }, "java.security.spec.AlgorithmParameterSpec": { decoder: "objectId" } } as const;
+    const types = { "java.io.Serializable": { decoder: "string" }, "java.security.spec.AlgorithmParameterSpec": { decoder: "fields" } } as const;
 
-    expect(decode("javax.crypto.spec.IvParameterSpec", spec, { types }).value).toBe("javax.crypto.spec.IvParameterSpec");
+    expect(decode("javax.crypto.spec.IvParameterSpec", spec, { types }).value).toEqual({ iv: "0x0102" });
   });
 
   it("win over what frooky knows about a field of a class", () => {
@@ -378,5 +406,122 @@ describe("types of the hook file for Java classes", () => {
 
     expect(valueOf("java.util.List", javaList(uri()), { types, name: "links" }).value).toEqual([typed("java.net.URI", "https://example.org/path")]);
     expect(warnings()).toEqual(["Decoder 'sha256' doesn't fit java.net.URI in java.util.List 'links'"]);
+  });
+});
+
+describe("a decoder with code for a Java class", () => {
+  const warnings = recordedWarnings();
+  const known = JAVA_REGISTRY.types as Record<string, unknown>;
+  const shownBy = (decode: CodeDecoder["decode"], type: string, value: unknown, settings?: TestSettings) =>
+    valueOf(type, value, { decoder: { test: { decode } }, ...settings });
+
+  // The example of docs/develop.md, "Writing a Decoder".
+  describe("of an app", () => {
+    let route: Java.Wrapper;
+    beforeAll(() => {
+      const Point = registerTestClass({ name: "com.example.Point", fields: { latitude: "double", longitude: "double" } });
+      const Route = registerTestClass({
+        name: "com.example.Route",
+        fields: { name: "java.lang.String", startedAt: "long", points: "java.util.List" },
+        methods: { getTitle: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "My route" } },
+      });
+      const point = (latitude: number, longitude: number) => {
+        const created = Point.$new();
+        created.latitude.value = latitude;
+        created.longitude.value = longitude;
+        return created;
+      };
+      route = Route.$new();
+      route.name.value = "Way to work";
+      route.startedAt.value = 1798354200000;
+      route.points.value = javaList(point(47.37, 8.54), point(47.38, 8.55), point(47.39, 8.56));
+    });
+
+    function decodeRoute(value: Value) {
+      return {
+        name: value.field("name").text(),
+        startedAt: new Date(value.field("startedAt")).toISOString(),
+        points: value.field("points").items((element: Value) => `${element.field("latitude")}, ${element.field("longitude")}`),
+      };
+    }
+    afterEach(() => {
+      delete known["com.example.Route"];
+    });
+
+    it("is found by an entry of the registry, and applies the limits", () => {
+      known["com.example.Route"] = { decoder: { route: { decode: decodeRoute } } };
+
+      expect(valueOf("com.example.Route", route)).toEqual({
+        name: "Way to work",
+        startedAt: "2026-12-27T06:50:00.000Z",
+        points: ["47.37, 8.54", "47.38, 8.55", "47.39, 8.56"],
+      });
+      expect(valueOf("java.lang.Object", route, { maxLength: 5, maxItems: 2 }).value).toEqual({
+        name: "Way t...",
+        startedAt: "2026-12-27T06:50:00.000Z",
+        points: ["47.37, 8.54", "47.38, 8.55", "[truncated at 2]"],
+      });
+      expect(warnings()).toEqual([]);
+    });
+
+    it("can call a method of this class", () => {
+      known["com.example.Route"] = { decoder: { route: { decode: (value: Value) => value.call("getTitle") } } };
+
+      expect(valueOf("com.example.Route", route)).toBe("My route");
+    });
+  });
+
+  it("reads the part of the value that the slice of the call says, and gets the objectId next to what it returns", () => {
+    const bytes = text("frooky");
+    const settings = (decode: CodeDecoder["decode"]) => ({ decoder: { test: { decode } }, slice: { length: "count" }, objectId: true });
+    const slice = { length: 3, offset: 1 };
+
+    const read = decode(
+      "[B",
+      bytes,
+      settings((value: Value) => [value.text(), value.allBytes()]),
+      slice,
+    );
+    expect(read).toMatchObject({
+      value: ["roo", "roo"],
+      objectId: (Java.use("java.lang.System").identityHashCode(bytes) >>> 0).toString(16),
+    });
+  });
+
+  it("gets a number of every type as a JavaScript value, also of a boxed one", () => {
+    const types = (value: unknown) => shownBy((given) => [typeof given, given], "java.lang.Object", value);
+
+    expect(types(integer(42))).toEqual(["number", 42]);
+    expect(types((Java.use("java.lang.Boolean") as any).valueOf(true))).toEqual(["boolean", true]);
+    expect(types((Java.use("java.lang.Character") as any).valueOf("a"))).toEqual(["string", "a"]);
+    expect(types((Java.use("java.lang.Long") as any).valueOf(int64("9007199254740993")))).toEqual(["string", "9007199254740993"]);
+    expect(shownBy((millis: number) => millis / 1000, "long", int64(5000))).toBe(5);
+  });
+
+  it("reads the text of every kind of text", () => {
+    const lengthOf = (type: string, value: unknown) => shownBy((given: Value) => given.text().length, type, value);
+
+    expect(lengthOf("java.lang.String", "text")).toBe(4);
+    expect(lengthOf("[B", text("bytes"))).toBe(5);
+    expect(lengthOf("[C", array("char", ["a", "b"]))).toBe(2);
+    expect(lengthOf("java.lang.CharSequence", Java.use("java.lang.StringBuilder").$new("builder"))).toBe(7);
+  });
+
+  it("shows the elements of a long list before their references are freed", () => {
+    const list = javaList(...Array.from({ length: 100 }, (_, i) => javaString(`text ${i}`)));
+    const decode = (value: Value) => value.items((element: Value) => ({ element }));
+    const shown = shownBy(decode, "java.util.List", list, { maxItems: 99 });
+
+    expect(shown).toHaveLength(100);
+    expect([shown[0], shown[98], shown[99]]).toEqual([{ element: typedString("text 0") }, { element: typedString("text 98") }, "[truncated at 99]"]);
+  });
+
+  it("gets null for a field that has the object itself, and shows an object of another class by its own decoder", () => {
+    const decode = (error: Value) => ({ cause: error.field("cause"), message: error.field("detailMessage") });
+    const inner = Java.use("java.io.IOException").$new("no file");
+    const outer = Java.use("java.lang.IllegalStateException").$new("failed", inner);
+
+    expect(shownBy(decode, "java.lang.IllegalStateException", outer)).toMatchObject({ message: "failed", cause: { type: "java.io.IOException" } });
+    expect(shownBy(decode, "java.io.IOException", inner)).toEqual({ message: "no file", cause: null });
   });
 });

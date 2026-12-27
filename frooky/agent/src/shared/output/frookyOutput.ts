@@ -39,13 +39,6 @@ export type HookKind = "java" | "objc" | "swift" | "native";
 export type MethodType = "static" | "instance";
 
 /**
- * Whether an Objective-C method is an instance (`-`) or class (`+`) method.
- *
- * @public
- */
-export type ObjcMethodType = "instance" | "class";
-
-/**
  * Kind of Swift nominal type (iOS, preview).
  *
  * @public
@@ -121,7 +114,7 @@ export interface DecodedValue {
   /** Decoded value passed to or returned by the call. */
   value?: JsonValue;
 
-  /** Identifies the object (`decoder: objectId`), as `objectId` does in the events about it. */
+  /** Identifies the object (`objectId: true`), as `objectId` does in the events about it. */
   objectId?: string;
 }
 
@@ -142,10 +135,10 @@ export interface DecodedReturnValue extends DecodedValue {
  */
 export interface OutputStackTrace {
   /** Java and Kotlin stack frames (Android). */
-  javaStackTrace?: string[];
+  java?: string[];
 
   /** Native stack frames. */
-  nativeStackTrace?: string[];
+  native?: string[];
 
   /** Reason why unsafe stack frames were left out of this call. */
   skipped?: UnsafeContext;
@@ -363,11 +356,8 @@ export interface ObjcCallTarget {
   /** Superclass that implements the method, only when hooked as an inherited method on a subclass. */
   declaringClass?: string;
 
-  /** Objective-C selector, e.g. `setObject:forKey:`. */
+  /** Method as in a hook file: `-` (instance method) or `+` (class method) and the selector, e.g. `-setObject:forKey:`. */
   method: string;
-
-  /** Whether the method is an `instance` (`-`) or `class` (`+`) method. */
-  methodType: ObjcMethodType;
 }
 
 /**
@@ -382,11 +372,8 @@ export interface ObjcHookTarget {
   /** Superclass that implements the method, only when hooked as an inherited method on a subclass. */
   declaringClass?: string;
 
-  /** Objective-C selector or declaration pattern. */
+  /** Method as in a hook file, e.g. `-setObject:forKey:` (or pattern if not yet resolved). */
   method: string;
-
-  /** Whether the method is an `instance` (`-`) or `class` (`+`) method (present once installed). */
-  methodType?: ObjcMethodType;
 }
 
 /**

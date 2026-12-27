@@ -26,7 +26,7 @@ Each folder shows one topic, and each file one feature, with the events it produ
 | `08_early_hooking`                |  ✅  |        ✅        |     ❌      |      ❌      |  ❌   | Spawn (`-f`) vs. attach, hooks while a library loads, `installEarly`                              |
 | `08_stripped_apps`                |  ❌  |        ❌        |     ❌      |      ❌      |  ✅   | What still works in a release build: Apple's APIs, `@objc` methods, offsets                       |
 | `09_custom_scripts`               |  ❌  |        ✅        |     ✅      |      ❌      |  ❌   | Your own Frida script with `-l`: a crash report, a return value the script changes                |
-| `10_set_values`                   |  ✅  |        ✅        |     ✅      |      ❌      |  ❌   | [`set`](../set-values.md): give the app another value than the caller passed, also bytes and text |
+| `10_set_values`                   |  ✅  |        ✅        |     ✅      |      ❌      |  ✅   | [`set`](../set-values.md): give the app another value than the caller passed, also bytes and text |
 
 ## Running an Example
 

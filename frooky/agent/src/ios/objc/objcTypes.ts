@@ -143,7 +143,7 @@ export class ObjcTypes extends CTypes {
       fields: fields.map(({ name, offset, layout }, i): InputStructField => [this.typeOf(layout), name ?? String(i), { offset }]),
     };
     const isNameless = fields.some(({ name }) => name === undefined);
-    this.encodedStructs.set(type, { kind: "struct", name: type, definition, author: "registry", isNameless });
+    this.encodedStructs.set(type, { kind: "struct", name: type, definition, origin: "registry", isNameless });
   }
 
   private typeOf(layout: ValueLayout): string {

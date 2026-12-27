@@ -395,7 +395,8 @@ describe("Android", () => {
     const [decodedOfApp, idOfApp] = await decodedWithId(AppWebView);
     expect(decodedOfApp).toEqual({
       type: "android.webkit.WebView",
-      value: { type: "frooky.test.AppWebView", value: "frooky.test.AppWebView", objectId: idOfApp },
+      value: { type: "frooky.test.AppWebView", value: "frooky.test.AppWebView" },
+      objectId: idOfApp,
     });
   });
 

@@ -54,7 +54,7 @@ class FakeDecoderResolver {
 }
 
 const fakeStackTrace: PlatformStackTrace = {
-  build: () => ({ javaStackTrace: [], nativeStackTrace: [] }),
+  build: () => ({ java: [], native: [] }),
 };
 
 // exposes HookManager's protected members

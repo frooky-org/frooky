@@ -20,7 +20,7 @@ class TestMinimalEvent:
             "methodType": "instance",
             "argsIn": [{"type": "int", "name": "count", "value": 1}, {"type": "boolean", "value": False}],
             "returnValue": {"type": "java.lang.String", "value": "done"},
-            "stackTrace": {"javaStackTrace": ["a.B.run (B.kt:1)"]},
+            "stackTrace": {"java": ["a.B.run (B.kt:1)"]},
         }
 
         assert minimal_event(event) == {
@@ -29,7 +29,7 @@ class TestMinimalEvent:
             "objectId": "c437358",
             "argsIn": [{"type": "int", "name": "count", "value": 1}, {"type": "boolean", "value": False}],
             "returnValue": {"type": "java.lang.String", "value": "done"},
-            "stackTrace": {"javaStackTrace": ["a.B.run (B.kt:1)"]},
+            "stackTrace": {"java": ["a.B.run (B.kt:1)"]},
         }
 
     @pytest.mark.parametrize("function", [{"symbol": "open"}, {"offset": "0x1a2b4"}])
@@ -39,9 +39,9 @@ class TestMinimalEvent:
         assert minimal_event(event) == {"module": "libc.so", **function, "argsOut": [{"type": "int *", "name": "n", "value": 2}]}
 
     def test_objc_event(self):
-        event = {**COMMON, "type": "call", "kind": "objc", "objcClass": "NSUserDefaults", "method": "synchronize", "methodType": "instance"}
+        event = {**COMMON, "type": "call", "kind": "objc", "objcClass": "NSUserDefaults", "method": "-synchronize"}
 
-        assert minimal_event(event) == {"objcClass": "NSUserDefaults", "method": "synchronize", "objectId": "c437358"}
+        assert minimal_event(event) == {"objcClass": "NSUserDefaults", "method": "-synchronize", "objectId": "c437358"}
 
     def test_swift_event_has_no_mangled_symbol(self):
         event = {**COMMON, "type": "call", "kind": "swift", "swiftType": "App.Test", "swiftKind": "class", "method": "run()", "methodType": "instance", "symbol": "$s3App"}

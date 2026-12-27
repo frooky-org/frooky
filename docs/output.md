@@ -75,7 +75,7 @@ An event is a record of the type `call`. Its fields always have this order. The 
 | `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                                   |
 | `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./hook-files.md#return-values) or for a known function         |
 | `exception`   |     `object`     | Only if the method threw: the `type` and the `value` of what it threw, instead of a `returnValue`, see [below](#exceptions) |
-| `stackTrace`  |     `object`     | `javaStackTrace`, `nativeStackTrace` and `skipped`, if [enabled](./filters-and-stack-traces.md#stack-traces)                |
+| `stackTrace`  |     `object`     | `java`, `native` and `skipped`, if [enabled](./filters-and-stack-traces.md#stack-traces)                                    |
 
 ¹ A native or synchronous non-throwing Swift hook without a return value and `out` or `inout` parameters records the call on entry.
 
@@ -98,10 +98,10 @@ A value that [`set`](./set-values.md) changed also has an `originalValue`: what 
 { "type": "int", "name": "flags", "originalValue": 42, "value": 7 }
 ```
 
-An object decoded with [`decoder: objectId`](./decoders.md#objectid-follow-an-object) has its class as `value`, and the [`objectId`](#objectid) of the events about it:
+An object with the setting [`objectId: true`](./decoders.md#objectid-follow-an-object) also has the [`objectId`](#objectid) of the events about it:
 
 ```json
-{ "type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "objectId": "75da55a" }
+{ "type": "com.example.Session", "name": "session", "value": { "user": "anna", "active": true }, "objectId": "75da55a" }
 ```
 
 Empty fields are left out: `argsIn` and `argsOut` without arguments, the `returnValue` of `void`, an empty `stackTrace`, and the `errno` of a call that succeeded. Decoded values are always kept, also `""`, `[]`, `{}` and `null`.
@@ -125,17 +125,17 @@ Events with the same `objectId` are about the same object. It is the number by w
 
 So an object can also be found in what the app logs, in a crash report or in a debugger. In a Frida script, `new ObjC.Object(ptr("0x283f2a0c0"))` is the object of an Objective-C event.
 
-An argument or return value decoded with [`decoder: objectId`](./decoders.md#objectid-follow-an-object) has an `objectId` too. It is the same text as in the events about that object:
+An argument or return value with the setting [`objectId: true`](./decoders.md#objectid-follow-an-object) has an `objectId` too. It is the same text as in the events about that object:
 
-| Hook        | Value with `decoder: objectId`                | `value`                 | `objectId`      |
-| ----------- | --------------------------------------------- | ----------------------- | --------------- |
-| Java        | An object, or an array of a primitive type    | `"com.example.Session"` | `"88598fa"`     |
-| Objective-C | An object                                     | `"Session"`             | `"0x283f2a0c0"` |
-| Swift       | An instance of a class                        | `"MyApp.Session"`       | `"0x283f2a0c0"` |
-| Native      | Android: a reference of JNI, e.g. a `jobject` | `"com.example.Session"` | `"88598fa"`     |
-| Native      | iOS: an `id`, or a value of Core Foundation   | `"Session"`             | `"0x283f2a0c0"` |
+| Hook        | Value with an `objectId`                      | `objectId`      |
+| ----------- | --------------------------------------------- | --------------- |
+| Java        | An object, or an array of a primitive type    | `"88598fa"`     |
+| Objective-C | An object                                     | `"0x283f2a0c0"` |
+| Swift       | An instance of a class                        | `"0x283f2a0c0"` |
+| Native      | Android: a reference of JNI, e.g. a `jobject` | `"88598fa"`     |
+| Native      | iOS: an `id`, or a value of Core Foundation   | `"0x283f2a0c0"` |
 
-The return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object) has one without a decoder.
+The return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object) has one without the setting.
 
 - **It isn't Java's `hashCode()`,** which many classes calculate from their content: two equal keys have the same one, and that of a list changes with every element. For a class without a `hashCode()` of its own, both are the same number.
 - **One run:** the same object has another `objectId` in the next run.
@@ -147,7 +147,7 @@ The return value of a Java method that [returns its own object](./decoder-resolu
 If a method or function throws, its event has an `exception` instead of a `returnValue`. The app gets the exception as without the hook. A method that catches one itself returns as usual, so its event has no `exception`. `argsOut` has the `out` parameters as they were when the exception was thrown.
 
 ```json
-{ "objcClass": "MastgObjcErrors", "method": "requireToken:", "exception": { "type": "MastgTokenError", "value": "no token" } }
+{ "objcClass": "MastgObjcErrors", "method": "-requireToken:", "exception": { "type": "MastgTokenError", "value": "no token" } }
 ```
 
 | Hook        | `type`                                                                                                   | `value`                                                                         | Example                                                                                |
@@ -222,7 +222,7 @@ A field of a 64-bit type, e.g. a `long`, a `size_t` or a Swift `Int`, can theref
     "value": "Welcome to the first OWASP MASCon 📱❤️"
   },
   "stackTrace": {
-    "javaStackTrace": [
+    "java": [
       "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:383)",
       "org.owasp.mastestapp.MainActivityKt.MainScreen$lambda$4$0$0 (MainActivity.kt:101)"
     ]
@@ -267,8 +267,8 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and texts in decoded val
   ],
   "argsOut": [{ "type": "unsigned char *", "name": "data", "value": "noCSAM PSAWO emocleW" }],
   "stackTrace": {
-    "javaStackTrace": ["org.owasp.mastestapp.MastgTest.receiveFundamentalReferenceJNI (MastgTest.kt:-2)"],
-    "nativeStackTrace": [
+    "java": ["org.owasp.mastestapp.MastgTest.receiveFundamentalReferenceJNI (MastgTest.kt:-2)"],
+    "native": [
       "Java_org_owasp_mastestapp_MastgTest_receiveFundamentalReferenceJNI+0x234 (libreceiveFundamentalReference.so:0x763e4c3a33b4)"
     ]
   }
@@ -281,8 +281,7 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and texts in decoded val
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `objcClass`      | The class that implements the hooked method, or the named class if it inherits it                                       |
 | `declaringClass` | The superclass that implements the method. Only for an [inherited method](./objc-hook-declaration.md#inherited-methods) |
-| `method`         | The selector, e.g. `setObject:forKey:`                                                                                  |
-| `methodType`     | `instance` (`-` method) or `class` (`+` method)                                                                         |
+| `method`         | The method as in a hook file, e.g. `-setObject:forKey:`: `-` for an instance method, `+` for a class method             |
 
 ```json
 {
@@ -292,8 +291,7 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and texts in decoded val
   "kind": "objc",
   "hookFiles": ["hooks.yaml"],
   "objcClass": "NSUserDefaults",
-  "method": "setObject:forKey:",
-  "methodType": "instance",
+  "method": "-setObject:forKey:",
   "objectId": "0x281c2e1c0",
   "argsIn": [
     { "type": "id", "value": { "type": "NSString", "value": "secret-token" } },
@@ -496,7 +494,7 @@ The example of a [Java event](#java-events) becomes:
   "argsIn": [{ "type": "java.lang.String", "name": "receivedString", "value": "Welcome to the first OWASP MASCon 📱❤️" }],
   "returnValue": { "type": "java.lang.String", "value": "Welcome to the first OWASP MASCon 📱❤️" },
   "stackTrace": {
-    "javaStackTrace": [
+    "java": [
       "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:383)",
       "org.owasp.mastestapp.MainActivityKt.MainScreen$lambda$4$0$0 (MainActivity.kt:101)"
     ]

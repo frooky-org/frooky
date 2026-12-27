@@ -275,7 +275,7 @@ export class ObjcSwizzler<C = unknown> {
                 if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") skipped = unsafeContext;
                 frames = skipped === undefined ? swizzledStackFrames(ctx, entry.maxFrames) : [];
               }
-              return { javaStackTrace: [], nativeStackTrace: frames.slice(0, h.maxStackFrames), ...(skipped && { skipped }) };
+              return { java: [], native: frames.slice(0, h.maxStackFrames), ...(skipped && { skipped }) };
             };
           }
           const call = h.enterSwizzled(self, methodArgs, buildStackTrace, tid, ctx.sp);

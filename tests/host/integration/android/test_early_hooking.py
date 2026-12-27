@@ -65,9 +65,9 @@ class TestEarlyHooking:
         # Assert only on the app's own frames because linker/ART/Runtime frames vary across Android versions.
         for trace in traces.values():
             assert "skipped" not in trace
-            assert any(frame.startswith(f"{MASTG_CLASS}.<clinit> ") for frame in trace["javaStackTrace"])
-        assert traces["constructor"]["nativeStackTrace"][0].startswith("load_time_constructor+0x")
-        assert traces["JNI_OnLoad"]["nativeStackTrace"][0].startswith("JNI_OnLoad+0x")
+            assert any(frame.startswith(f"{MASTG_CLASS}.<clinit> ") for frame in trace["java"])
+        assert traces["constructor"]["native"][0].startswith("load_time_constructor+0x")
+        assert traces["JNI_OnLoad"]["native"][0].startswith("JNI_OnLoad+0x")
 
     @pytest.mark.parametrize("early", [True, False])
     def test_code_before_target_ready(self, run_frooky_spawn, find_matched_events, early):
@@ -110,10 +110,10 @@ class TestEarlyHooking:
         for event in steps:
             stage, step = (arg["value"] for arg in event["argsIn"])
             trace = event["stackTrace"]
-            assert trace["nativeStackTrace"][0].startswith("startup_constructor+0x" if step == "constructor" else "JNI_OnLoad+0x")
+            assert trace["native"][0].startswith("startup_constructor+0x" if step == "constructor" else "JNI_OnLoad+0x")
             if stage == "factory":
                 assert trace["skipped"] == "before-ready"
-                assert "javaStackTrace" not in trace
+                assert "java" not in trace
             else:
                 assert "skipped" not in trace
-                assert any(frame.startswith(java_frames[stage]) for frame in trace["javaStackTrace"])
+                assert any(frame.startswith(java_frames[stage]) for frame in trace["java"])

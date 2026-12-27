@@ -47,7 +47,7 @@ import type { StructLayout } from "../objcBridgeWorkarounds";
 import { loadedObjcClassNames, parseObjcMethodEncoding } from "../objcBridgeWorkarounds";
 import { argSlotType, isTypedefOfObject, normalizeObjcType, ObjcTypes } from "../objcTypes";
 import type { ObjcHook } from "./objcHook";
-import { describeObjcHook } from "./objcHook";
+import { describeObjcHook, objcMethodName } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import type { SwizzledObjcHook } from "./objcSwizzle";
 import { ObjcSwizzler, swizzleCallTypes } from "./objcSwizzle";
@@ -313,7 +313,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       const hookedByImplementation = new Map<string, string[]>();
       for (const hook of classHooks) {
         const address = hook.address.strip().toString();
-        const method = `${hook.methodType === "class" ? "+" : "-"}${hook.selector}`;
+        const method = objcMethodName(hook);
         let list = hookedByImplementation.get(address);
         if (!list) {
           list = [];

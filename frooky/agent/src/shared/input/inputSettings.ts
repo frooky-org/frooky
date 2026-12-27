@@ -299,8 +299,8 @@ export interface InputValueSettings<TDecoder> extends InputDecoding<TDecoder> {
    * The value the app gets instead of this one, e.g. `false`, `0`, `"text"` or `{ hex: "00ff" }`. The call still
    * runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter`
    * of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes,
-   * which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks
-   * and for some types, which log a warning instead, see docs/set-values.md.
+   * which frooky writes into the memory the caller passed with `direction: out` or `inout`. A Swift hook sets
+   * numbers, `Bool` and `String`. A type that frooky can't set logs a warning instead, see docs/set-values.md.
    */
   set?: SetValue;
 }
@@ -369,7 +369,7 @@ export function mergeSettings(inherited: FrookySettings, settings: InputSettings
   };
 }
 
-const LIMITS: readonly (keyof BaseDecoderSettings)[] = ["maxDepth", "maxItems", "maxLength", "maxBytesRead", "byteFormat"];
+const LIMITS: readonly (keyof BaseDecoderSettings)[] = ["maxDepth", "maxItems", "maxLength", "maxBytesRead", "byteFormat", "objectId"];
 
 // The host replaces `{ enum: LAPolicy }` by its constants. In a map of constants, `enum` can be the name of one.
 export function assertNoSdkEnum(settings: unknown): void {

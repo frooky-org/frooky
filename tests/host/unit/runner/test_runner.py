@@ -1307,7 +1307,7 @@ class TestSelfTermination:
         runner = make_runner(tmp_path, agent_option_verbose=True)
         runner.script = MagicMock()
 
-        runner._on_self_termination({"call": "kill(1234, SIGKILL)", "javaStackTrace": ["a.B.c\x1b]52 (B.kt:1)"], "nativeStackTrace": [], "skipped": "before-ready"})
+        runner._on_self_termination({"call": "kill(1234, SIGKILL)", "java": ["a.B.c\x1b]52 (B.kt:1)"], "native": [], "skipped": "before-ready"})
 
         runner.script.post.assert_called_once_with({"type": "selfTerminationReceived"})
         out = capsys.readouterr().out
@@ -1320,7 +1320,7 @@ class TestSelfTermination:
         runner = make_runner(tmp_path, agent_option_verbose=True)
         runner.script = MagicMock()
 
-        runner._on_self_termination({"javaStackTrace": "no list"})
+        runner._on_self_termination({"java": "no list"})
 
         runner.script.post.assert_called_once()
 

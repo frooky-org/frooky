@@ -129,8 +129,7 @@ class TestOutputSchemaOnHostRecords:
                 "hookFile": "rule-objc",
                 "kind": "objc",
                 "objcClass": "NSUserDefaults",
-                "method": "setObject:forKey:",
-                "methodType": "instance",
+                "method": "-setObject:forKey:",
                 "state": "hooked",
                 "recorded": 3,
                 "filtered": 0,
@@ -174,7 +173,7 @@ class TestOutputSchemaOnHostRecords:
                     "address": "0x7f001000",
                     "argsIn": [{"type": "const char *", "name": "path", "value": {"nested": [1, True, None, "9223372036854775807"]}}],
                     "returnValue": {"type": "int", "originalValue": -1, "value": 3, "errno": None},
-                    "stackTrace": {"javaStackTrace": [], "nativeStackTrace": [], "skipped": "linker-busy"},
+                    "stackTrace": {"java": [], "native": [], "skipped": "linker-busy"},
                 }
             ),
             session_end("user-interrupt", None, 1.25, hooks),

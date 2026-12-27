@@ -87,6 +87,8 @@ describe("decoding a SQLiteCursor", () => {
 
     expect(valueOf("android.database.Cursor", cursor, { maxItems: 1, maxLength: 2 }).value.rows).toEqual([{ id: 1 }, "[truncated at 1]"]);
     expect(valueOf("android.database.Cursor", cursor, { maxLength: 2 }).value.rows[0]).toEqual({ id: 1, name: "al..." });
+    expect(valueOf("android.database.Cursor", cursor, { maxDepth: 2 }).value.rows).toEqual(["[max depth reached]", "[max depth reached]"]);
+    expect(valueOf("android.database.Cursor", cursor, { maxDepth: 1 }).value.rows).toBe("[max depth reached]");
     cursor.close();
     expect(valueOf("android.database.Cursor", cursor).value.rows).toBe("[not read yet]");
   });

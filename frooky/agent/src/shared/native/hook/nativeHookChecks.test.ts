@@ -12,7 +12,7 @@ import { nativeHookKind } from "../nativeHookKind";
 import { isLibcModule } from "./nativeHookChecks";
 
 const moduleDefining = (name: string) => Process.getModuleByAddress(Module.getGlobalExportByName(name));
-const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const fakeStackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 
 const defaultSettings: FrookySettings = {
   hookSettings: { ...DEFAULT_HOOK_SETTINGS },
@@ -98,11 +98,25 @@ describe("native hook normalization and checks", () => {
     const [plain, overridden] = normalizeNative({ hookCollections: [nativeCollection] }, fileSettings);
 
     expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: { startsWith: "file" } });
-    expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7, maxLength: 1000, maxBytesRead: 1024 * 1024, byteFormat: "auto" });
+    expect(plain.decoderSettings).toEqual({
+      maxDepth: 3,
+      maxItems: 7,
+      maxLength: 1000,
+      maxBytesRead: 1024 * 1024,
+      byteFormat: "auto",
+      objectId: false,
+    });
     expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: { startsWith: "file" } });
-    expect(overridden.params![0].settings).toEqual({ maxDepth: 3, maxItems: 7, maxLength: 1000, maxBytesRead: 1024 * 1024, byteFormat: "hex" });
+    expect(overridden.params![0].settings).toEqual({
+      maxDepth: 3,
+      maxItems: 7,
+      maxLength: 1000,
+      maxBytesRead: 1024 * 1024,
+      byteFormat: "hex",
+      objectId: false,
+    });
     expect(overridden.returns!.settings).toEqual({
-      ...{ maxDepth: 3, maxItems: 9, maxLength: 1000, maxBytesRead: 1024 * 1024, byteFormat: "hex" },
+      ...{ maxDepth: 3, maxItems: 9, maxLength: 1000, maxBytesRead: 1024 * 1024, byteFormat: "hex", objectId: false },
       ownLimits: { maxItems: 9 },
     });
   });

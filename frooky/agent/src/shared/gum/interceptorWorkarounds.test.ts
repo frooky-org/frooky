@@ -45,7 +45,7 @@ describe("letExceptionsPassHooks()", () => {
     };
     const events: NativeHookEvent[] = [];
     const agent = { targetReady: Promise.resolve(), addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
-    const manager = new NativeHookManager({ build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) }, agent, undefined, letExceptionsPassHooks);
+    const manager = new NativeHookManager({ build: () => ({ java: [], native: [] }) }, agent, undefined, letExceptionsPassHooks);
     const [resolution] = await manager.resolveHooks([
       {
         module: "libc++.so",

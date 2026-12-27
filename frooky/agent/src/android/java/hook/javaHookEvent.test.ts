@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { TypedValue } from "../../../shared/decoders/decodedValue";
+import { decodedValueOf, ObjectId, TypedValue, withType } from "../../../shared/decoders/decodedValue";
 import type { JavaHook } from "./javaHook";
 import { JavaHookEvent } from "./javaHookEvent";
 
@@ -44,15 +44,17 @@ describe("JavaHookEvent.toJsonText()", () => {
     expect(returnValue).toEqual({ type: "[Ljava.lang.String;", value: null });
   });
 
-  it("writes the class of an object decoded with `decoder: objectId` like the types", () => {
-    const decoded = { type: "java.lang.Object", value: "a.Outer$Inner", objectId: "c437358" };
-    const array = { type: "[I", value: "[I", objectId: "1f2e3d4" };
-    const outputOf = (fridaTypes: boolean) => JSON.parse(new JavaHookEvent(hook, undefined, { in: [decoded] }, array).toJsonText(false, fridaTypes));
+  it("writes the class of an object with an objectId like the types, but not its text", () => {
+    const decoded = decodedValueOf("java.lang.Object", undefined, new ObjectId("a.Outer$Inner", "c437358", true));
+    const nested = decodedValueOf("java.lang.Object", undefined, withType("[I", new ObjectId("[I", "1f2e3d4", true)));
+    const text = decodedValueOf("java.lang.Object", undefined, new ObjectId("a$B", "1", false));
+    const outputOf = (fridaTypes: boolean) =>
+      JSON.parse(new JavaHookEvent(hook, undefined, { in: [decoded, text] }, nested).toJsonText(false, fridaTypes));
 
-    expect(outputOf(false).argsIn).toEqual([{ type: "java.lang.Object", value: "a.Outer.Inner", objectId: "c437358" }]);
-    expect(outputOf(false).returnValue).toEqual({ type: "int[]", value: "int[]", objectId: "1f2e3d4" });
-    expect(outputOf(true).argsIn).toEqual([decoded]);
-    expect(outputOf(true).returnValue).toEqual(array);
+    expect(outputOf(false).argsIn.map(({ value }: DecodedValue) => value)).toEqual(["a.Outer.Inner", "a$B"]);
+    expect(outputOf(false).returnValue).toEqual({ type: "java.lang.Object", value: { type: "int[]", value: "int[]" }, objectId: "1f2e3d4" });
+    expect(outputOf(true).argsIn.map(({ value }: DecodedValue) => value)).toEqual(["a.Outer$Inner", "a$B"]);
+    expect(outputOf(true).returnValue.value).toEqual({ type: "[I", value: "[I" });
   });
 
   it("writes the types inside a value as in Java, but doesn't change data of the app", () => {

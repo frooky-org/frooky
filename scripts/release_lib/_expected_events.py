@@ -118,7 +118,7 @@ def _events_of(method: re.Match[str], events: Iterable[dict[str, Any]]) -> list[
         def is_type(text: str) -> bool:
             return re.search(rf"(?<!\w){re.escape(text)}(?!\w)", types) is not None
 
-        recorded = str(event.get("method") or event.get("symbol") or event.get("offset")).rstrip(":")
+        recorded = str(event.get("method") or event.get("symbol") or event.get("offset")).lstrip("+-").rstrip(":")
         # A comment can leave out the labels, `init` for `init(string:)`, and has no mangled names of C++.
         same_name = name in (recorded, re.split(r"[(:]", recorded)[0]) or (recorded.startswith("_Z") and name in recorded)
         return (same_name and (not owner or is_type(owner))) or is_type(f"{owner}.{name}" if owner else name)

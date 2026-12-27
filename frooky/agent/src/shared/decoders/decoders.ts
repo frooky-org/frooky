@@ -1,5 +1,6 @@
 import { base64ReadLimit, bytesToString, decodeBase64Value, formatBytes, toHex } from "../bytes";
 import type { DecoderChoice } from "../frookySettings";
+import { codeDecoder, isCodeDecoder } from "./codeDecoder";
 import type { Constants, ConstantSet } from "./constantNames";
 import { decodeBitmask, decodeConstant } from "./constantNames";
 import { constantsWithValues, decoderParts } from "./decoderChoice";
@@ -92,6 +93,7 @@ const bitmask: DecoderFactory = (context) => {
   return (value) => decodeBitmask(bits(value), constants, bitCount);
 };
 
+// The class and the id of an object, without what it holds.
 const objectId: DecoderFactory = ({ entry }) => entry.identity;
 objectId.sliceRoles = [];
 
@@ -110,11 +112,11 @@ const DECODERS: Record<string, DecoderFactory> = {
   sha256,
   constant,
   bitmask,
-  objectId,
   elements: (context) => elementsDecoder(context),
   fields: fieldsDecoder,
   call: (context) => membersDecoder(context, context.options),
   // Only for the registries and the rules: a hook file can't name them.
+  objectId,
   field: fieldDecoder,
   bytes: bytesDecoder,
   number: ({ entry }) => entry.number,
@@ -122,10 +124,11 @@ const DECODERS: Record<string, DecoderFactory> = {
   reference: ({ entry }) => entry.reference,
 };
 
-// A registry can also give the code of a decoder, as `{ cursor }`: its name with its function. Undefined for a decoder that only
-// hooks of another language have, as `types` of a hook file applies to all of them.
+// A registry can also give the code of a decoder, as `{ cursor }`: its name with its file or its factory. Undefined for a decoder
+// that only hooks of another language have, as `types` of a hook file applies to all of them.
 export function decoderFactory(decoder: DecoderChoice, decoders: Readonly<Record<string, DecoderFactory>>): DecoderFactory | undefined {
   const { name, options } = decoderParts(decoder);
+  if (isCodeDecoder(options)) return codeDecoder(options);
   if (typeof options === "function") return options as DecoderFactory;
   return [DECODERS, decoders].find((known) => Object.hasOwn(known, name))?.[name];
 }

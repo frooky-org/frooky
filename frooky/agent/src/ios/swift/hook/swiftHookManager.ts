@@ -12,7 +12,7 @@ import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
 import type { SwiftHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall, countUnrecordedCall } from "../../../shared/hook/hook";
-import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
+import { enterHookCode, guardHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { SwiftHookDeclaration, SwiftParamDeclaration } from "../../../shared/hook/hookDeclaration";
 import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
 import { SameHookCalls, sameHookCallsOf } from "../../../shared/hook/sameHookCalls";
@@ -63,7 +63,8 @@ import { matchesSwiftType } from "../swiftTypeNames";
 import type { SwiftHook } from "./swiftHook";
 import { attachSwiftHook, describeSwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
-import { warnSetNotSupported } from "../../../shared/hook/setValue";
+import type { SwiftValueChanges } from "./swiftSetValue";
+import { addressesOf, planSwiftValueChanges, writeMemory, writeRegisters, writeResult } from "./swiftSetValue";
 
 const selfOf = (context: CpuContext): NativePointer | undefined => (context as unknown as Record<string, NativePointer | undefined>).x20;
 
@@ -130,6 +131,7 @@ type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCal
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
   retTypeDecoder?: Decoder<SwiftHookValue>;
   matchesReturnFilter?: ArgMatcher;
+  changes: SwiftValueChanges;
   callerFilter?: NativeCallerFilter;
   specialize?: (context: InvocationContext) => SpecializedSwiftCall | undefined;
   allocatingHook?: InstalledSwiftHook;
@@ -167,6 +169,8 @@ function returnedObjectId(raw: unknown, declaredType?: string): string | undefin
   return undefined;
 }
 
+type SwiftHookResult = { objectId?: string; args: DecodedArgs; returned?: DecodedValue; returnValue?: SwiftHookValue; decodeMs: number };
+
 type SwiftHookCall = {
   logTarget: string;
   swiftType: string;
@@ -175,6 +179,11 @@ type SwiftHookCall = {
   objectId?: string;
   args: unknown[];
   argsIn: DecodedValue[];
+  inArgDecoders: ParamDecoder<SwiftHookValue>[];
+  // Of the parameters that `set` changes after the call.
+  outAddresses: NativePointer[];
+  // What the function itself returned, until `set` has changed it.
+  result?: SwiftHookResult;
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
   retTypeDecoder?: Decoder<SwiftHookValue>;
   stackTrace: HookStackTrace;
@@ -517,7 +526,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     // One listener reads the arguments for all hooks of a function.
     const other = this.otherHooksOnSameFunction(hook).find(({ signature }) => !takesSameValues(signature, hook.signature));
     if (other) throw new Error(`it is the same function as ${other.methodSymbol}, which takes or returns other values`);
-    warnSetNotSupported(target, "Swift", hook.params, hook.returns);
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, retTypeDecoder, returnsVoid(hook.signature));
@@ -530,6 +538,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
       matchesReturnFilter,
+      changes: planSwiftValueChanges(target, hook.params, hook.returns, hook.signature),
       callerFilter: callerFilter ? new NativeCallerFilter(callerFilter, target) : undefined,
       ...(genericShape && {
         specialize: createGenericSpecializer(hook, genericShape, argDecoders.in, argDecoders.out, retTypeDecoder),
@@ -582,14 +591,22 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
     const classInit = isClassInit(hook);
     let warnedAboutResult = false;
+    const { changes } = installedHook;
+    const changesArgs = changes.args.length > 0 || changes.memoryIn.length > 0;
+    const changesResult = changes.result !== undefined || changes.memoryOut.length > 0;
     const recordsOnLeave =
-      hook.isAsync === true || hook.returns !== undefined || hook.throws === true || installedHook.outArgDecoders.length > 0 || classInit;
+      changesArgs ||
+      hook.isAsync === true ||
+      hook.returns !== undefined ||
+      hook.throws === true ||
+      installedHook.outArgDecoders.length > 0 ||
+      classInit;
     const needsLeave = recordsOnLeave || hook.sameHookCalls !== undefined;
     // Release callers invoke `init` directly while unoptimized/vtable callers invoke `__allocating_init`, which may
     // either inline `init` or delegate to it; suppress the delegated `init` entry on the same thread.
     const pendingInnerInit = hook.allocatingAddress ? new Set<number>() : undefined;
 
-    const buildHooks = (isAllocatingEntry: boolean): Pick<InstalledSwiftHook, "enter" | "leave" | "dropsCall"> => {
+    const buildHooks = (isAllocatingEntry: boolean): Pick<InstalledSwiftHook, "enter" | "leave" | "dropsCall" | "changeArgs" | "changeResult"> => {
       const isFiltered = ({ returnAddress, context }: InvocationContext) =>
         (installedHook.callerFilter !== undefined && !installedHook.callerFilter.matches(returnAddress)) ||
         (hook.inheritedFrom !== undefined && !isInstanceOf(selfOf(context), hook.inheritedFrom.receiverClass));
@@ -635,6 +652,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             objectId: self && !self.isNull() ? String(self) : undefined,
             args,
             argsIn,
+            inArgDecoders,
+            outAddresses: addressesOf(context.context, changes.memoryOut),
             outArgDecoders: specialized ? specialized.outArgDecoders : installedHook.outArgDecoders,
             retTypeDecoder: specialized ? specialized.retTypeDecoder : installedHook.retTypeDecoder,
             stackTrace,
@@ -676,13 +695,20 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             hookManager.leave(installedHook, call, undefined, false, { ...thrown, ...(call.thrownTypeName && { type: call.thrownTypeName }) });
             return;
           }
-          hookManager.leave(installedHook, call, retval, hook.returns !== undefined);
+          hookManager.leave(installedHook, call, retval, hook.returns !== undefined, undefined, changesResult);
         } finally {
           leaveHookCode(tid);
         }
       };
 
-      return { dropsCall, enter, ...(needsLeave && { leave }) };
+      const reportError = (what: string) => (e: unknown) => hookManager.reportHookError(hook, e, `Error during 'set' of ${what} of ${target}`);
+      return {
+        dropsCall,
+        enter,
+        ...(needsLeave && { leave }),
+        ...(changesArgs && { changeArgs: guardHookCode(hookManager.changeArgs.bind(hookManager, installedHook), reportError("the arguments")) }),
+        ...(changesResult && { changeResult: guardHookCode(hookManager.changeResult.bind(hookManager, installedHook), reportError("the result")) }),
+      };
     };
 
     const primary = buildHooks(false);
@@ -696,6 +722,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     returnValue: SwiftHookValue,
     hasReturnValue: boolean,
     exception?: DecodedException,
+    waitsForSet = false,
   ): void {
     const { hook, target, matchesReturnFilter } = installedHook;
     const { outArgDecoders, retTypeDecoder } = call;
@@ -726,7 +753,47 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     }
     const objectId =
       call.objectId ?? (exception === undefined && isClassInit(hook) ? returnedObjectId(returnValue, retTypeDecoder?.declaredType) : undefined);
-    const event = new SwiftHookEvent(hook, call.swiftType, objectId, decodedArgs, decodedRetValue, call.stackTrace, exception);
-    this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - decodeStart);
+    const decodeMs = call.decodeMs + Date.now() - decodeStart;
+    if (waitsForSet) call.result = { objectId, args: decodedArgs, returned: decodedRetValue, returnValue, decodeMs };
+    else this.record(hook, call, { objectId, args: decodedArgs, returned: decodedRetValue, decodeMs }, exception);
+  }
+
+  private record(hook: SwiftHook, call: SwiftHookCall, { objectId, args, returned, decodeMs }: SwiftHookResult, exception?: DecodedException): void {
+    this.frookyAgent.addEventToLog(new SwiftHookEvent(hook, call.swiftType, objectId, args, returned, call.stackTrace, exception), hook, decodeMs);
+  }
+
+  private changeArgs({ changes }: Pick<InstalledSwiftHook, "changes">, { context }: InvocationContext, _args: unknown[], call: SwiftHookCall): void {
+    // The hooks of a call share the array.
+    call.args = [...call.args];
+    for (const { paramIndex, value, writes } of changes.args) {
+      writeRegisters(context, writes);
+      call.args[paramIndex] = value;
+    }
+    writeMemory(changes.memoryIn, addressesOf(context, changes.memoryIn));
+    call.argsIn = this.withChangedArgs(call.argsIn, call.inArgDecoders, call.args, call.logTarget, changes.changedIn);
+  }
+
+  private changeResult(
+    { hook, changes }: Pick<InstalledSwiftHook, "hook" | "changes">,
+    { context }: InvocationContext,
+    _result: SwiftLeaveResult,
+    call: SwiftHookCall,
+  ): void {
+    const { result } = call;
+    if (!result) return;
+    writeMemory(changes.memoryOut, call.outAddresses);
+    const args = {
+      in: result.args.in,
+      out: this.withChangedArgs(result.args.out ?? [], call.outArgDecoders, call.args, call.logTarget, changes.changedOut, result.returnValue),
+    };
+    let { returned } = result;
+    if (changes.result) {
+      const { value } = changes.result;
+      writeResult(context, changes.result);
+      const what = this.returnValueTarget(call.logTarget);
+      const { retTypeDecoder } = call;
+      if (returned && retTypeDecoder) returned = this.withDecodedSetValue(returned, () => this.decodeValue(retTypeDecoder, value, what), what);
+    }
+    this.record(hook, call, { ...result, args, returned });
   }
 }

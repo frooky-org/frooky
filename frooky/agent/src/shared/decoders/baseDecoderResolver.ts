@@ -3,7 +3,7 @@ import { describeTypedValue, logTypeName } from "../logTypeName";
 import type { Decoder } from "./baseDecoder";
 import type { Constants, ConstantSet } from "./constantNames";
 import type { Decodable } from "./decodable";
-import { withType } from "./decodedValue";
+import { ObjectId, withType } from "./decodedValue";
 import { MissingCountError, SliceError } from "./decoderArgs";
 import { decoderParts } from "./decoderChoice";
 import { decoderFactory } from "./decoders";
@@ -14,8 +14,8 @@ import { MAX_ITEMS_PER_VALUE } from "./expansionLimit";
 import type { MembersOptions } from "./membersDecoder";
 import { ValueDecoder } from "./valueDecoder";
 
-// About the type `owner` or, without it, about this one value.
-type Source = { author: "hookFile" | "registry"; owner?: string; settings: ValueSettings };
+// About the type `forType` or, without it, about this one value.
+type Source = { origin: "hookFile" | "registry"; forType?: string; settings: ValueSettings };
 type Candidate<T> = { name: string; decode: Decode<T>; showsType: boolean };
 
 const loggedChoices = new Set<string>();
@@ -74,8 +74,8 @@ export abstract class BaseDecoderResolver<T> {
     const types = this.typeNames(type, declared);
     const { hookFile, registry } = own;
     const aboutValue = { hookFile, registry: this.isRedefined(type) ? undefined : registry };
-    const saidBy = (author: Source["author"], aboutType: (name: string) => ValueSettings | undefined): Source[] =>
-      [{ author, settings: aboutValue[author] }, ...types.map((owner) => ({ author, owner, settings: aboutType(owner) }))].filter(
+    const saidBy = (origin: Source["origin"], aboutType: (name: string) => ValueSettings | undefined): Source[] =>
+      [{ origin, settings: aboutValue[origin] }, ...types.map((forType) => ({ origin, forType, settings: aboutType(forType) }))].filter(
         (source): source is Source => source.settings !== undefined,
       );
     return [
@@ -94,7 +94,7 @@ export abstract class BaseDecoderResolver<T> {
   protected defaultDecoderOf(type: string): string | undefined {
     const { type: declared, settings } = this.decodable;
     const sources = this.sourcesOf(type, declared, {});
-    if (settings.decoder || sources.some(({ author, settings }) => author === "hookFile" && settings.decoder)) return undefined;
+    if (settings.decoder || sources.some(({ origin, settings }) => origin === "hookFile" && settings.decoder)) return undefined;
     return this.decodersThatFit(this.contextOf(type, settings, declared), declared, sources, false).next().value!.name;
   }
 
@@ -125,7 +125,9 @@ export abstract class BaseDecoderResolver<T> {
     const sources = this.sourcesOf(type, declared, own);
     const settings: InheritedLimits & ValueSettings = Object.assign({}, around, ...sources.map((source) => source.settings).reverse());
     settings.maxItems = Math.min(settings.maxItems, MAX_ITEMS_PER_VALUE);
-    const candidates = this.decodersThatFit(this.contextOf(type, settings, declared), declared, sources);
+    const context = this.contextOf(type, settings, declared);
+    const candidates = this.decodersThatFit(context, declared, sources);
+    const withId = settings.objectId ? this.idAdder(context, own.hookFile?.objectId === true) : undefined;
     const decoders = [candidates.next().value!];
     const shownType = this.shownType(type);
     return (value, slice = settings.slice) => {
@@ -134,7 +136,8 @@ export abstract class BaseDecoderResolver<T> {
         try {
           const shown = decode(value, slice);
           if (shown === undefined) continue;
-          return showsType ? withType(shownType, shown) : shown;
+          const identified = withId ? withId(value, shown, name) : shown;
+          return showsType ? withType(shownType, identified) : identified;
         } catch (e) {
           if (e instanceof SliceError) {
             this.warnOnce(`The 'slice' of ${this.describe(type)} can't be used`, e);
@@ -143,6 +146,26 @@ export abstract class BaseDecoderResolver<T> {
           this.warnOnce(`Decoder '${name}' failed on ${this.describe(type)}`, e);
         }
       }
+    };
+  }
+
+  // Only a value that was asked for by itself warns: a setting of the file is also for values that have no id.
+  private idAdder({ type, entry: { identity } }: DecoderContext<T>, isOwnSetting: boolean) {
+    const warn = (error?: unknown) => {
+      if (isOwnSetting) this.warnOnce(`${this.describe(type)} has no 'objectId'`, error);
+    };
+    if (!identity) warn("it is no object");
+    return (value: T, shown: unknown, decoder: string): unknown => {
+      if (!identity || shown instanceof ObjectId) return shown;
+      try {
+        const id = identity(value);
+        // An address or `Session@75da55a` says nothing more than the class and the id.
+        if (id instanceof ObjectId) return decoder === "reference" ? id : new ObjectId(shown, id.objectId);
+        warn();
+      } catch (e) {
+        warn(e);
+      }
+      return shown;
     };
   }
 
@@ -155,26 +178,27 @@ export abstract class BaseDecoderResolver<T> {
   ): Generator<Candidate<T>, undefined> {
     const { type } = context;
     const hasOtherType = type !== declared && (declared === undefined || !this.isNamedBy(declared, type));
-    for (const { author, owner, settings } of sources) {
+    for (const { origin, forType, settings } of sources) {
       if (!settings.decoder) continue;
       const { name } = decoderParts(settings.decoder);
-      const { decode, problem } = this.create(settings.decoder, { ...context, author, owner: owner ?? type });
+      const { decode, problem } = this.create(settings.decoder, { ...context, origin, forType: forType ?? type });
       if (!decode) {
         this.warnOnce(`Decoder '${name}' doesn't fit ${this.describe(type)}`, problem);
         continue;
       }
-      if (owner !== undefined && isLogged) {
-        const source = author === "registry" ? `known by frooky: ${logTypeName(owner)}` : `'types' of the hook file: ${this.keyInHookFile(owner)}`;
+      if (forType !== undefined && isLogged) {
+        const source =
+          origin === "registry" ? `known by frooky: ${logTypeName(forType)}` : `'types' of the hook file: ${this.keyInHookFile(forType)}`;
         this.logChoiceOf(type, name, source);
       }
       // A decoder that is chosen for this one value says alone what it looks like.
-      yield { name, decode, showsType: hasOtherType && (owner !== undefined || declared === undefined) };
+      yield { name, decode, showsType: hasOtherType && (forType !== undefined || declared === undefined) };
     }
     // What a rule gives comes first, and the others are for a value that can't be shown like that.
     const { decoder: first = "reference" } = this.ruleFor(type, context.settings);
     for (const decoder of new Set<DecoderChoice>([first, "fields", "reference"])) {
       const { name, options } = decoderParts(decoder);
-      const decode = decoderFactory(decoder, this.decoders)!({ ...context, author: "rules", options });
+      const decode = decoderFactory(decoder, this.decoders)!({ ...context, origin: "rules", options });
       if (!decode) continue;
       if (isLogged) this.logChoiceOf(type, name);
       yield { name, decode, showsType: hasOtherType };
@@ -183,12 +207,12 @@ export abstract class BaseDecoderResolver<T> {
   }
 
   private contextOf(type: string, settings: InheritedLimits & ValueSettings, declared?: string): DecoderContext<T> {
-    return { type, author: "registry", owner: type, settings, entry: this.entryOf(type, settings, declared), resolver: this };
+    return { type, origin: "registry", forType: type, settings, entry: this.entryOf(type, settings, declared), resolver: this };
   }
 
   // What the registry and the rules say about a type together. The closest wins, for each setting and function on its own.
   entryOf(type: string, settings: InheritedLimits & ValueSettings, declared?: string): TypeEntry<T> {
-    const known = this.sourcesOf(type, declared, {}).filter(({ author }) => author === "registry");
+    const known = this.sourcesOf(type, declared, {}).filter(({ origin }) => origin === "registry");
     return Object.assign({}, this.ruleFor(type, settings), ...known.map((source) => source.settings).reverse());
   }
 
@@ -209,16 +233,17 @@ export abstract class BaseDecoderResolver<T> {
     if (known === "fields") return { problem };
     // What fits an object is only known when its class is.
     if (elementType !== undefined && !this.runtimeType(elementType)) {
-      const ofElement = this.create(decoder, { ...this.contextOf(elementType, { ...context.settings, slice: undefined }), author: context.author });
+      const ofElement = this.create(decoder, { ...this.contextOf(elementType, { ...context.settings, slice: undefined }), origin: context.origin });
       if (!ofElement.decode) return { problem: ofElement.problem ?? problem };
     }
-    return { decode: elementsDecoder(context, { [context.author]: { decoder } }), problem };
+    return { decode: elementsDecoder(context, { [context.origin]: { decoder } }), problem };
   }
 
-  // Only a hook file can choose a decoder that runs code of the app.
+  // Only a hook file can choose a decoder that runs code of the app, or an entry for exactly this class, which is only in a build
+  // that somebody makes for this app.
   private withoutAppCode(source: Source, type: string): Source {
-    const { owner = type, settings } = source;
-    if (!settings.decoder || onlyReadsFields(settings.decoder) || !this.runsAppCode(type, owner)) return source;
+    const { forType = type, settings } = source;
+    if (!settings.decoder || source.forType === type || onlyReadsFields(settings.decoder) || !this.runsAppCode(type, forType)) return source;
     const { decoder: _, ...limits } = settings;
     return { ...source, settings: limits };
   }

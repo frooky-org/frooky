@@ -35,11 +35,11 @@ hookCollections:
       - getaddrinfo
 
 # Expected events:
-#   "button_click": nativeStackTrace   ["Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x... (libreceiveString.so:0x...)",
+#   "button_click": native   ["Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x... (libreceiveString.so:0x...)",
 #                                       "art_quick_generic_jni_trampoline+0x... (libart.so:0x...)"]
-#                   javaStackTrace ["org.owasp.mastestapp.MastgTest.receiveStringsJNI (MastgTest.kt:-2)",
+#                   java ["org.owasp.mastestapp.MastgTest.receiveStringsJNI (MastgTest.kt:-2)",
 #                                       "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:<line>)"]
-#   "sdk_flush":    nativeStackTrace   ["sdk_flush+0x... (libreceiveString.so:0x...)",
+#   "sdk_flush":    native   ["sdk_flush+0x... (libreceiveString.so:0x...)",
 #                                       "Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x... (libreceiveString.so:0x...)"]
-#   getaddrinfo: argsIn node "localhost", service "443", with a nativeStackTrace that starts in libplatformApis.so and a
-#   javaStackTrace that starts with "org.owasp.mastestapp.MastgTest.callPlatformApisJNI (MastgTest.kt:-2)"
+#   getaddrinfo: argsIn node "localhost", service "443", with a native stack that starts in libplatformApis.so and a
+#   java stack that starts with "org.owasp.mastestapp.MastgTest.callPlatformApisJNI (MastgTest.kt:-2)"

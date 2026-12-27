@@ -40,7 +40,7 @@ const IDLE_MS = 100;
 
 const createTestHookManager = (stackTrace: PlatformStackTrace, agent: AgentContext) => new JavaHookManager(stackTrace, agent, IDLE_MS);
 
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 
 // A class of this test only, so that hooking its methods can't disturb the app. Registered on first use, because
 // registerTestClass() needs the app's cache directory, which isn't there while the test file loads.

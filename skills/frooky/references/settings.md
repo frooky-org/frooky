@@ -77,25 +77,26 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 
 `settings` can be set on the file, a hook collection, a hook, and a parameter or return value. Each has its own scope (`settings` and `types` of a file never affect other hook files in the same run; limit settings and `byteFormat` flow into nested values, while `decoder` applies only to its single value), and the closest level wins. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and, for C types, a `slice` with numbers, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work, but not `set` and `slice` on a Swift hook. See [Scope of Settings and Decoders](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#scope-of-settings-and-decoders).
 
-| Setting            |  Default  | What it does                                                                 | File, collection, hook | Parameter | Return value |
-| ------------------ | :-------: | ---------------------------------------------------------------------------- | :--------------------: | :-------: | :----------: |
-| `callerFilter`     |     -     | Only record the calls of matching callers                                    |           ✅           |    ❌     |      ❌      |
-| `argFilter`        |     -     | Only record the calls whose argument matches                                 |           ❌           |    ✅     |      ❌      |
-| `returnFilter`     |     -     | Only record the calls whose return value matches                             |           ❌           |    ❌     |      ✅      |
-| `javaStackTrace`   |  `false`  | Record the Java stack of the call. Android only                              |           ✅           |    ❌     |      ❌      |
-| `nativeStackTrace` |  `false`  | Record the native stack of the call. Not on Java hooks                       |           ✅           |    ❌     |      ❌      |
-| `maxStackFrames`   |    `5`    | Frames to record per stack                                                   |           ✅           |    ❌     |      ❌      |
-| `installEarly`     |  `false`  | Android native hooks: install the hook without waiting for `targetReady`     |           ✅           |    ❌     |      ❌      |
-| `maxLength`        |  `1000`   | Characters of a text, or bytes of a buffer                                   |           ✅           |    ✅     |      ✅      |
-| `maxItems`         |   `100`   | Elements of a list or map                                                    |           ✅           |    ✅     |      ✅      |
-| `maxDepth`         |   `10`    | Levels of nested values                                                      |           ✅           |    ✅     |      ✅      |
-| `maxBytesRead`     | `1048576` | Bytes to read for a decoder that needs the whole value (e.g. `sha256`)       |           ✅           |    ✅     |      ✅      |
-| `byteFormat`       |  `auto`   | Show all buffers as text (`string`) or `hex`. `auto`: text if printable      |           ✅           |    ✅     |      ✅      |
-| `decoder`          |     -     | Use this decoder instead of the one frooky picks. Wins over `byteFormat`     |           ❌           |    ✅     |      ✅      |
-| `direction`        |   `in`    | Decode the argument on entry (`in`), on return (`out`) or both (`inout`)     |           ❌           |    ✅     |      ❌      |
-| `slice`            |     -     | Decode only the part of the argument that holds the data. Not on Swift hooks |           ❌           |    ✅     |      ❌      |
-| `errno`            |  `false`  | Native hooks: add the C error code of a failed call                          |           ❌           |    ❌     |      ✅      |
-| `set`              |     -     | Give the app this fixed value instead. Not on Swift hooks                    |           ❌           |    ✅     |      ✅      |
+| Setting            |  Default  | What it does                                                                   | File, collection, hook | Parameter | Return value |
+| ------------------ | :-------: | ------------------------------------------------------------------------------ | :--------------------: | :-------: | :----------: |
+| `callerFilter`     |     -     | Only record the calls of matching callers                                      |           ✅           |    ❌     |      ❌      |
+| `argFilter`        |     -     | Only record the calls whose argument matches                                   |           ❌           |    ✅     |      ❌      |
+| `returnFilter`     |     -     | Only record the calls whose return value matches                               |           ❌           |    ❌     |      ✅      |
+| `javaStackTrace`   |  `false`  | Record the Java stack of the call. Android only                                |           ✅           |    ❌     |      ❌      |
+| `nativeStackTrace` |  `false`  | Record the native stack of the call. Not on Java hooks                         |           ✅           |    ❌     |      ❌      |
+| `maxStackFrames`   |    `5`    | Frames to record per stack                                                     |           ✅           |    ❌     |      ❌      |
+| `installEarly`     |  `false`  | Android native hooks: install the hook without waiting for `targetReady`       |           ✅           |    ❌     |      ❌      |
+| `maxLength`        |  `1000`   | Characters of a text, or bytes of a buffer                                     |           ✅           |    ✅     |      ✅      |
+| `maxItems`         |   `100`   | Elements of a list or map                                                      |           ✅           |    ✅     |      ✅      |
+| `maxDepth`         |   `10`    | Levels of nested values                                                        |           ✅           |    ✅     |      ✅      |
+| `maxBytesRead`     | `1048576` | Bytes to read for a decoder that needs the whole value (e.g. `sha256`)         |           ✅           |    ✅     |      ✅      |
+| `byteFormat`       |  `auto`   | Show all buffers as text (`string`) or `hex`. `auto`: text if printable        |           ✅           |    ✅     |      ✅      |
+| `objectId`         |  `false`  | Add the id of an object, the same as in the events about it                    |           ✅           |    ✅     |      ✅      |
+| `decoder`          |     -     | Use this decoder instead of the one frooky picks. Wins over `byteFormat`       |           ❌           |    ✅     |      ✅      |
+| `direction`        |   `in`    | Decode the argument on entry (`in`), on return (`out`) or both (`inout`)       |           ❌           |    ✅     |      ❌      |
+| `slice`            |     -     | Decode only the part of the argument that holds the data. In Swift on pointers |           ❌           |    ✅     |      ❌      |
+| `errno`            |  `false`  | Native hooks: add the C error code of a failed call                            |           ❌           |    ❌     |      ✅      |
+| `set`              |     -     | Give the app this fixed value instead. In Swift numbers, `Bool`, `String`      |           ❌           |    ✅     |      ✅      |
 
 - **`direction`:** an argument decoded on entry is in `argsIn` of the event, one decoded on return in `argsOut`. Use `out` for a buffer or an `NSError **` that the callee fills, and `inout` only if it changes the value, as frooky then decodes it twice.
 - **`slice: { offset, length }`:** each is the name of another parameter, a number, or `$ret` (the return value, only with `direction: out`). It only works on arrays, buffers and pointers: on an `int`, a `String` or a `List`, frooky skips the hook.
@@ -119,14 +120,11 @@ A decoder that doesn't fit is left out with a warning, and the next one decides.
 | `base64`                             |  ✅  |   ✅   |     ✅      |       ✅        | Base64 text or bytes as the bytes it encodes                                                                                        |
 | `constant`                           |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the name of its constant                                                                                              |
 | `bitmask`                            |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the names of the constants whose bits are set                                                                         |
-| `objectId`                           |  ✅  |   ⚠️   |     ✅      |       ✅        | An object as its class, with the `objectId` of the events about it                                                                  |
 | `sha256`                             |  ✅  |   ✅   |     ✅      |       ✅        | A checksum in place of the bytes, which frooky calculates, to find a known key or file                                              |
 | `{ fields: [a, [b, name]] }`         |  ✅  |   ✅   |     ✅      |       ✅        | These fields of an object or a struct. `fields`: all                                                                                |
 | `elements`                           |  ✅  |   ✅   |     ✅      |       ✅        | Each element of a list, an array or a map                                                                                           |
 | `{ call: [getA, [isB, name]] }`      |  ✅  |   ❌   |     ✅      |      some       | What these methods return. Only methods without arguments. **Runs code of the app, which can change what it does**: prefer `fields` |
 | `fd`, `utf16`, `nullTerminatedArray` |  ❌  |   ✅   |  C values   |       ❌        | See [native.md](./native.md)                                                                                                        |
-
-⚠️ In a native hook, `objectId` works on references to objects, e.g. a `jobject` or an `id`.
 
 A field or a method can have settings of its own, like a parameter: `{ fields: [token, [key, { decoder: hex }]] }`.
 

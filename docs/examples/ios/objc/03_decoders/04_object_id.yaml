@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (iOS, Objective-C): Follow an Object with objectId"
   description: |
-    `decoder: objectId` shows an object as its class and its `objectId`, which is the `objectId` of the events about
-    this object. Here it tells which object a notification center calls.
+    `objectId: true` adds the `objectId` of an object to its value, which is the `objectId` of the events about this
+    object. Here it tells which object a notification center calls.
   version: 1
   author: frooky dev
   platform: iOS
@@ -20,7 +20,7 @@ hookCollections:
     hooks:
       - method: "-addObserver:selector:name:object:"
         params:
-          - [id, observer, { decoder: objectId }]
+          - [id, observer, { objectId: true }]
           - [SEL, selector]
           - [NSString *, name]
           - [id, object]
@@ -31,12 +31,12 @@ hookCollections:
       # @objc func didLogIn(_ notification: Notification)
       - method: "-didLogIn:"
         params:
-          - [id, notification, { decoder: objectId }]
+          - [id, notification, { objectId: true }]
 
 # Expected events (the ids differ in every run):
 #   -addObserver:selector:name:object: objectId "0x107563120" (the notification center),
-#                                      argsIn [{type: id, name: observer, value: "MASTestApp.MastgSession", objectId: "0x10c199e60"},
+#                                      argsIn [{type: id, name: observer, value: {type: MASTestApp.MastgSession, value: {logins: 0}}, objectId: "0x10c199e60"},
 #                                      {type: SEL, name: selector, value: "didLogIn:"},
 #                                      {type: NSString *, name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
 #   -didLogIn:                         objectId "0x10c199e60", the observer,
-#                                      argsIn [{type: id, name: notification, value: "NSNotification", objectId: "0x10c3bd760"}]
+#                                      argsIn [{type: id, name: notification, value: {type: NSNotification, value: "NSConcreteNotification 0x10c3bd760 {name = MastgSessionDidLogIn; ...}"}, objectId: "0x10c3bd760"}]

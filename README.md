@@ -1,7 +1,7 @@
 # frooky
 
 ```text
-   ___    ____                                Frooky v0.13.0b9
+   ___    ____                                Frooky v0.13.0b10
   / __\  / _  |    _     _    _  _   _   _
  / _\   | (_) |  / _ \ / _ \ | / /  | | | |   Frida host:   v17.32.3
 / /     / / | | | (_) | (_) ||  <   | |_| |   Frida device: v17.32.3
@@ -55,7 +55,7 @@ frooky writes every call to `output.ndjson`, one JSON event per line. One event 
   "argsIn": [{ "type": "byte[]", "name": "input", "value": "0xc409872cfbbf18ecc4f22edd77f02028fe6749c6..." }],
   "returnValue": { "type": "byte[]", "value": "We ❤️ OWASP MAS 📱" },
   "stackTrace": {
-    "javaStackTrace": [
+    "java": [
       "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:58)"
     ]
   }

@@ -146,15 +146,15 @@ class TestLoadHookConfigs:
         with pytest.raises(ValueError, match=r"^Invalid hook file hooks\.yaml: a number has to be finite, not (nan|-?inf)$"):
             load_hook_config(hook_file)
 
-    def test_loads_deprecated_json_file_and_warns(self, tmp_path, caplog):
-        hook_file = tmp_path / "hooks.json"
-        hook_file.write_text(json.dumps({"metadata": {"name": "STORAGE"}, "hookCollections": []}))
+    def test_rejects_a_json_file_that_loads_once_it_is_renamed(self, tmp_path):
+        config = {"metadata": {"name": "STORAGE"}, "hookCollections": [{"javaClass": "a.B", "hooks": ["m", {"method": "n", "params": ["int"]}]}]}
+        hook_file = tmp_path / "hooks.JSON"
+        hook_file.write_text(json.dumps(config, indent=2))
 
-        with caplog.at_level("WARNING"):
-            targets = load_hook_configs([hook_file])
+        with pytest.raises(ValueError, match=r"^Invalid hook file hooks\.JSON: a hook file is written in YAML.* rename it to hooks\.yaml$"):
+            load_hook_configs([hook_file])
 
-        assert targets == [{"metadata": {"name": "STORAGE"}, "hookCollections": []}]
-        assert "deprecated" in caplog.text.lower()
+        assert load_hook_configs([hook_file.rename(tmp_path / "hooks.yaml")]) == [config]
 
     def test_accepts_java_and_frida_syntax_for_java_types(self):
         types = ["byte[]", "int[][]", "java.lang.String[]", "java.lang.String...", "android.content.ClipData.Item", "android.content.ClipData.Item[]"]
@@ -281,7 +281,8 @@ class TestLoadHookConfigs:
             ({"a.B": {"fields": ["token"]}}, ".a.B.fields[0]: a field of a C struct has a type and a name, e.g. [int, token]. The fields of a Java class are a decoder, i.e. { decoder: { fields: [token] } }"),
             ({"a.B": {"call": ["getName"]}}, ".a.B: 'call' is a decoder, i.e. { decoder: { call: [...] } }"),
             ({"a.B": {"decoder": "call"}}, ".a.B.decoder: 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
-            ({"a.B": {"decoder": "hashCode"}}, ".a.B.decoder: 'hashCode' is called 'objectId'"),
+            ({"a.B": {"decoder": "hashCode"}}, ".a.B.decoder: the id of an object is a setting, next to any decoder, i.e. { objectId: true }"),
+            ({"a.B": {"decoder": "objectId"}}, ".a.B.decoder: the id of an object is a setting, next to any decoder, i.e. { objectId: true }"),
             ({"a.B": {"decoder": "getters"}}, ".a.B.decoder: 'getters' is called 'call'. 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
             ({"a.B": {"decoder": {"getters": ["getName"]}}}, ".a.B.decoder: 'getters' is called 'call', e.g. { call: [getName, isAdmin] }"),
             ({"a.B": {"decoder": {"fields": ["token"], "constant": {"A": 1}}}}, ".a.B.decoder: a value has one decoder, not 'fields' and 'constant'. Only 'fields' and 'call' can be combined"),
@@ -870,7 +871,7 @@ class TestForms:
     @pytest.mark.parametrize("collection", [{"javaClass": "Foo"}, {"module": "libc.so"}, {"objcClass": "Foo"}, {"swiftType": "Foo"}])
     def test_accepts_the_shared_decoders_in_every_kind_of_hook(self, collection):
         native = "module" in collection
-        for decoder in ("string", "base64", "hex", "sha256", "objectId", "fields", "elements", {"constant": {"ONE": 1}}, {"bitmask": {"ONE": 1}}, {"fields": ["size", ["mode", "m", {"decoder": "hex"}]]}):
+        for decoder in ("string", "base64", "hex", "sha256", "fields", "elements", {"constant": {"ONE": 1}}, {"bitmask": {"ONE": 1}}, {"fields": ["size", ["mode", "m", {"decoder": "hex"}]]}):
             returns = ["int", {"decoder": decoder}] if native else {"decoder": decoder}
             self.validate(collection, {"symbol" if native else "method": "f", "params": [["Foo", "x", {"decoder": decoder}]], "returns": returns})
 
@@ -1001,23 +1002,9 @@ class TestRepeatedKeys:
         collections = load_hook_config(hook_file)["hookCollections"]
         assert [collection["hooks"] for collection in collections] == [[{"symbol": "open"}, {"symbol": "close"}], ["read"]]
 
-    def test_rejects_a_repeated_key_in_a_json_file(self, tmp_path):
-        hook_file = tmp_path / "hooks.json"
-        hook_file.write_text('{"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "symbol": "close"}]}]}')
-
-        with pytest.raises(ValueError, match="'symbol' is set twice"):
-            load_hook_config(hook_file)
-
 
 class TestHookFileLimits:
     VALID = "hookCollections:\n  - javaClass: a.B\n    hooks: [m]\n"
-
-    def test_rejects_json_that_is_nested_too_deeply(self, tmp_path):
-        hook_file = tmp_path / "hooks.json"
-        hook_file.write_text('{"metadata":' + "[" * 100_000 + "]" * 100_000 + "}")
-
-        with pytest.raises(ValueError, match="nested too deeply"):
-            load_hook_config(hook_file)
 
     def test_rejects_nesting_that_the_parser_accepts(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"

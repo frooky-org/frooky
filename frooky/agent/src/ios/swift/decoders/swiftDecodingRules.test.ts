@@ -428,6 +428,47 @@ describe("ruleFor()", () => {
       expect(decoderFor("Swift.UnsafePointer<Swift.Int8>").decode({ _rawValue: null }).value).toBe("unknown address");
     });
 
+    describe("with a slice", () => {
+      const bytes = Memory.alloc(16).writeByteArray([0x66, 0x72, 0x6f, 0x6f, 0x6b, 0x79, 0x00, 0xff]);
+      const slice = { length: "count" };
+
+      it("decodes the bytes of a raw pointer or a pointer to bytes as text or hex, as in C", () => {
+        for (const type of ["UnsafeRawPointer", "UnsafeMutableRawPointer", "UnsafePointer<Swift.UInt8>", "UnsafeMutablePointer<Swift.Int8>"]) {
+          const decoder = decoderFor(`Swift.${type}`, { slice });
+          expect([{ length: 6 }, { length: 8 }, { length: 2, offset: 3 }, { length: 0 }].map((part) => decoder.decode(bytes, part).value)).toEqual([
+            "frooky",
+            "0x66726f6f6b7900ff",
+            "ok",
+            "",
+          ]);
+        }
+        expect(decoderFor("Swift.UnsafeRawPointer", { slice, decoder: "hex" }).decode(bytes, { length: 2 }).value).toBe("0x6672");
+        expect(decoderFor("Swift.UnsafeRawPointer", { slice, maxLength: 3 }).decode(bytes, { length: 6 }).value).toBe("fro...");
+      });
+
+      it("decodes the elements of a pointer to other values as a list", () => {
+        const numbers = Memory.alloc(16);
+        [-1, 7, 9].forEach((number, i) => numbers.add(i * 4).writeS32(number));
+        expect(decoderFor("Swift.UnsafePointer<Swift.Int32>", { slice }).decode(numbers, { length: 2, offset: 1 }).value).toEqual([7, 9]);
+        expect(decoderFor("Swift.UnsafePointer<Swift.Int32>", { slice, decoder: "hex" }).decode(numbers, { length: 2, offset: 1 }).value).toBe(
+          "0x0700000009000000",
+        );
+        const doubles = Memory.alloc(16);
+        [1.5, -2].forEach((number, i) => doubles.add(i * 8).writeDouble(number));
+        const optional = "Swift.Optional<Swift.UnsafeMutablePointer<Swift.Double>>";
+        expect(decoderFor(optional, { slice }).decode(doubles, { length: 2 }).value).toEqual([1.5, -2]);
+        expect(decoderFor(optional, { slice }).decode(NULL, { length: 2 }).value).toBeNull();
+      });
+
+      it("only works on a pointer whose elements have a size", () => {
+        const roles = (type: string) => [...decoderFor(type).sliceRoles];
+        expect(roles("Swift.UnsafeRawPointer")).toEqual(["length", "offset"]);
+        expect(() => decoderFor("Swift.UnsafeRawPointer", { slice: { offset: 1 } })).toThrow("needs a 'length'");
+        for (const type of ["Swift.Int", "Swift.String", "Foundation.Data", "Swift.Array<Swift.UInt8>", "Swift.OpaquePointer"])
+          expect(roles(type)).toEqual([]);
+      });
+    });
+
     it("decodes a pointer that is nil as null, and a buffer by its address and its length", () => {
       const buffer = "Swift.UnsafeBufferPointer<Swift.UInt8>";
       const buffers = arrayOf(

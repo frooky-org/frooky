@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
+import type { CodeDecoder, Value } from "../../../shared/decoders/codeDecoder";
 import { MAX_DEPTH_MARKER } from "../../../shared/decoders/expansionLimit";
 import type { DecoderChoice } from "../../../shared/frookySettings";
 import type { InputParamSettings } from "../../../shared/input/inputSettings";
@@ -289,6 +290,32 @@ describe("ObjcDecoderResolver", () => {
         optionalHint: { type: "NSString", value: "present" },
       });
       expect(warnings()).toEqual([]);
+    });
+  });
+
+  describe("a decoder with code", () => {
+    const shownBy = (read: CodeDecoder["decode"], type: string, value: ObjC.Object, settings?: TestSettings) =>
+      decode(type, value, { decoder: { test: { decode: read } }, ...settings });
+
+    it("reads the properties of an object: numbers and nil as they are, and everything else as a value", () => {
+      const url = ObjC.classes.NSURL.URLWithString_(nsString("https://example.org/path"));
+      const request = ObjC.classes.NSMutableURLRequest.requestWithURL_(url);
+      request.setHTTPMethod_(nsString("POST"));
+      request.setTimeoutInterval_(2.5);
+      const read = (value: Value) => ({
+        method: value.call("HTTPMethod").text(),
+        url: value.call("URL"),
+        body: value.call("HTTPBody"),
+        timeout: value.call("timeoutInterval") * 2,
+      });
+
+      expect(shownBy(read, "NSURLRequest *", request)).toEqual({ method: "POST", url: "https://example.org/path", body: null, timeout: 5 });
+    });
+
+    it("reads the elements of a list up to maxItems", () => {
+      const read = (value: Value) => value.items((element: any) => (typeof element === "number" ? element + 1 : element.text()));
+
+      expect(shownBy(read, "NSArray *", nsArray(nsString("a"), nsNumber(1), nsString("c")), { maxItems: 2 })).toEqual(["a", 2, "[truncated at 2]"]);
     });
   });
 
@@ -867,8 +894,8 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSDictionary *", nsDictionary({ token: token() }), { types })).toEqual({ token: { type: "NSData", value: "0x66726f6f6b79" } });
       expect(decode("NSData *", token(), { types, decoder: "string" })).toBe("frooky");
       const dictionary = nsDictionary({ token: token() });
-      expect(decoderFor("NSDictionary *", { types: { NSDictionary: { decoder: "objectId" } } }).decode(dictionary.handle)).toEqual({
-        ...{ type: "NSDictionary *", value: "NSDictionary", objectId: String(dictionary.handle) },
+      expect(decoderFor("NSDictionary *", { types: { NSDictionary: { objectId: true } } }).decode(dictionary.handle)).toEqual({
+        ...{ type: "NSDictionary *", value: { token: { type: "NSData", value: "frooky" } }, objectId: String(dictionary.handle) },
       });
     });
 
@@ -1020,6 +1047,21 @@ describe("ObjcDecoderResolver", () => {
         value: "NSString",
         objectId: String(ObjC.classes.NSString.handle),
       });
+    });
+
+    it("adds the address of an object as its objectId, whatever its decoder shows", () => {
+      const data = nsData([0x66, 0x72, 0x6f, 0x6f, 0x6b, 0x79]);
+      const objectId = String(data.handle);
+
+      expect(decoderFor("NSData *", { objectId: true, decoder: "hex" }).decode(data.handle)).toMatchObject({ value: "0x66726f6f6b79", objectId });
+      expect(decoderFor("id", { objectId: true }).decode(data.handle)).toEqual({ type: "id", value: { type: "NSData", value: "frooky" }, objectId });
+      // It has no address.
+      expect(decoderFor("NSString *", { objectId: true }).decode(nsString("tagged").handle)).toEqual({ type: "NSString *", value: "tagged" });
+      expect(decoderFor("int", { objectId: true }).decode(ptr(7))).toEqual({ type: "int", value: 7 });
+      expect(warnings()).toEqual([
+        "NSString * has no 'objectId': Error: its value is in the pointer itself, so it has no address",
+        "int has no 'objectId': it is no object",
+      ]);
     });
 
     it("objectId decodes a value that is held in the pointer itself as without a decoder, with a warning, and nil as null", () => {

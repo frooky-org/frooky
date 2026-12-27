@@ -139,6 +139,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -362,6 +366,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -422,14 +430,13 @@
         "base64",
         "hex",
         "sha256",
-        "objectId",
         "fields",
         "elements",
         "utf16",
         "fd",
         "nullTerminatedArray"
       ],
-      "description": "Decoders of native hooks, selected with `decoder:`: `objectId` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
+      "description": "Decoders of native hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-native.md."
     },
     "InputConstantDecoder_CConstants": {
       "type": "object",
@@ -630,6 +637,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -700,6 +711,10 @@
         "byteFormat": {
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
         },
         "maxDepth": {
           "type": "integer",
@@ -794,6 +809,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -879,6 +898,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -934,7 +957,6 @@
         "base64",
         "hex",
         "sha256",
-        "objectId",
         "constant",
         "bitmask",
         "fields",
@@ -1095,6 +1117,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -1150,7 +1176,6 @@
         "base64",
         "hex",
         "sha256",
-        "objectId",
         "constant",
         "bitmask",
         "fields",
@@ -1159,7 +1184,7 @@
         "fd",
         "nullTerminatedArray"
       ],
-      "description": "Decoders of native hooks, selected with `decoder:`: `objectId` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
+      "description": "Decoders of native hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-native.md."
     },
     "InputObjcMembersDecoder": {
       "type": "object",
@@ -1256,6 +1281,10 @@
         "byteFormat": {
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
+        },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
         },
         "maxDepth": {
           "type": "integer",
@@ -1514,6 +1543,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -1635,6 +1668,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -1661,7 +1698,7 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. A Swift hook sets numbers, `Bool` and `String`. A type that frooky can't set logs a warning instead, see docs/set-values.md."
         },
         "direction": {
           "$ref": "#/definitions/Direction",
@@ -1916,6 +1953,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -1942,7 +1983,7 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. A Swift hook sets numbers, `Bool` and `String`. A type that frooky can't set logs a warning instead, see docs/set-values.md."
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
@@ -2112,6 +2153,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -2138,7 +2183,7 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. A Swift hook sets numbers, `Bool` and `String`. A type that frooky can't set logs a warning instead, see docs/set-values.md."
         },
         "direction": {
           "$ref": "#/definitions/Direction",
@@ -2242,6 +2287,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -2268,7 +2317,7 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. A Swift hook sets numbers, `Bool` and `String`. A type that frooky can't set logs a warning instead, see docs/set-values.md."
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
@@ -2438,6 +2487,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -2559,6 +2612,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -2585,7 +2642,7 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. A Swift hook sets numbers, `Bool` and `String`. A type that frooky can't set logs a warning instead, see docs/set-values.md."
         },
         "direction": {
           "$ref": "#/definitions/Direction",
@@ -2652,6 +2709,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -2678,7 +2739,7 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. A Swift hook sets numbers, `Bool` and `String`. A type that frooky can't set logs a warning instead, see docs/set-values.md."
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
@@ -2716,7 +2777,6 @@
         "base64",
         "hex",
         "sha256",
-        "objectId",
         "fields",
         "elements",
         "utf16",
@@ -2887,6 +2947,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -2913,7 +2977,7 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. A Swift hook sets numbers, `Bool` and `String`. A type that frooky can't set logs a warning instead, see docs/set-values.md."
         },
         "direction": {
           "$ref": "#/definitions/Direction",
@@ -2980,6 +3044,10 @@
           "$ref": "#/definitions/ByteFormat",
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). The `decoder` of a parameter or return value wins over it. Default: `\"auto\"`."
         },
+        "objectId": {
+          "type": "boolean",
+          "description": "Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the events about this object. Not for the objects in a list, a map or a field, which need the setting themselves. Default: `false`."
+        },
         "maxDepth": {
           "type": "integer",
           "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
@@ -3006,7 +3074,7 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. A Swift hook sets numbers, `Bool` and `String`. A type that frooky can't set logs a warning instead, see docs/set-values.md."
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
@@ -3044,7 +3112,6 @@
         "base64",
         "hex",
         "sha256",
-        "objectId",
         "fields",
         "elements"
       ],

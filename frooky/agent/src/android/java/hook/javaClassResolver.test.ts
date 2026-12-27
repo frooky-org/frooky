@@ -20,7 +20,7 @@ function registerTestClass(spec: Java.ClassSpec): Java.Wrapper {
 // prepareDetach() waits this long at least. In a test, hardly any thread of the app calls what it hooks.
 const IDLE_MS = 100;
 const createTestHookManager = (stackTrace: PlatformStackTrace, agent: AgentContext) => new JavaHookManager(stackTrace, agent, IDLE_MS);
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const frookyAgent = {} as AgentContext;
 
 function javaHook(javaClass: string, method: string, classLoader?: string): JavaHookDeclaration {

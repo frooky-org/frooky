@@ -1,0 +1,26 @@
+metadata:
+  name: "Decoder Settings (iOS, Swift, preview): slice"
+  description: |
+    `slice` decodes the part of a buffer that holds the data: the method gets a pointer, and the number of bytes in
+    another parameter. Without it, frooky shows the address.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/06_slice.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/06_slice.yaml      (iOS Simulator)
+# See:    docs/decoders.md#slice-decode-only-the-part-with-the-data
+
+hookCollections:
+  - swiftType: MASTestApp.MastgTest
+    hooks:
+      # static func send(_ bytes: UnsafeRawPointer, count: Int) -> Int
+      - method: send(_:count:)
+        params:
+          - [UnsafeRawPointer, bytes, { slice: { length: count } }]
+          - [Int, count]
+
+# Expected events, for a buffer with "GET /login HTTP/1.1":
+#   send: argsIn [{type: Swift.UnsafeRawPointer, name: bytes, value: "GET /login"}, {type: Swift.Int, name: count, value: 10}],
+#         returnValue {type: Swift.Int, value: 10}

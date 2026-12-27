@@ -46,7 +46,7 @@ flowchart LR
 
 ### A Java Method That Returns Its Own Object
 
-A builder or an `Editor` returns the object that the method was called on, and the arguments already show what the call changed. As part of level 3, frooky shows such a return value as [`decoder: objectId`](./decoders.md#objectid-follow-an-object) does, here for `putString()` of an `Editor`:
+A builder or an `Editor` returns the object that the method was called on, and the arguments already show what the call changed. As part of level 3, frooky only shows the class and the [`objectId`](./decoders.md#objectid-follow-an-object) of such a return value, here for `putString()` of an `Editor`:
 
 ```json
 { "type": "android.content.SharedPreferences.Editor", "value": "android.app.SharedPreferencesImpl.EditorImpl", "objectId": "b5c689b" }
@@ -84,11 +84,11 @@ What the event shows without a setting, with a `decoder` at the value, and with 
 
 **Objective-C and Swift (preview):**
 
-| Value                                        | No setting                                                                        | `decoder` at the value                                               | `types`                                                                    |
-| -------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `NSData *`                                   | **3** `"frooky"`                                                                  | **1** `hex`: `"0x66726f6f6b79"`                                      | **2** `NSData: { decoder: hex }`: the same, for every `NSData`             |
-| `Foundation.Date` of Swift                   | **3** `"2001-01-01T00:00:00.000Z"`                                                | **3** `hex` doesn't fit: a warning, and `"2001-01-01T00:00:00.000Z"` | **3** `{ decoder: hex }`: the same                                         |
-| An instance of the Swift class `JSONEncoder` | **4** its fields, `{ "options": { "outputFormatting": { "rawValue": 0 }, ... } }` | **1** `objectId`: `"Foundation.JSONEncoder"` with its `objectId`     | **2** `Foundation.JSONEncoder: { decoder: objectId }`: the same everywhere |
+| Value                                        | No setting                                                                        | `decoder` at the value                                                            | `types`                                                                                        |
+| -------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `NSData *`                                   | **3** `"frooky"`                                                                  | **1** `hex`: `"0x66726f6f6b79"`                                                   | **2** `NSData: { decoder: hex }`: the same, for every `NSData`                                 |
+| `Foundation.Date` of Swift                   | **3** `"2001-01-01T00:00:00.000Z"`                                                | **3** `hex` doesn't fit: a warning, and `"2001-01-01T00:00:00.000Z"`              | **3** `{ decoder: hex }`: the same                                                             |
+| An instance of the Swift class `JSONEncoder` | **4** its fields, `{ "options": { "outputFormatting": { "rawValue": 0 }, ... } }` | **1** `{ fields: outputFormatting }`: `{ "outputFormatting": { "rawValue": 0 } }` | **2** `Foundation.JSONEncoder: { decoder: { fields: outputFormatting } }`: the same everywhere |
 
 A `decoder` counts for one value only. Here, the hook on `receiveData:` gets and returns the same `NSData`:
 
@@ -130,6 +130,7 @@ The elements of a list, the values of a map, the fields of an object or a struct
 - **A decoder that only fits the elements is used for them,** at any level. `decoder: hex` on a `List<byte[]>`, an `NSArray` or a `char **` shows each element as hex.
 - **The keys of a map are names.** Nothing in the hook file changes them, also not `maxLength`, only the values. `decoder: hex` on an `NSDictionary` shows `{ "user": { "type": "NSString", "value": "0x61646d696e" } }`.
 - **A field can have a decoder of its own,** e.g. in [`decoder: { fields: [[key, { decoder: hex }]] }`](./decoders.md#fields-choose-the-fields-to-show) or in the `fields` of a [struct](./decoders-native.md#structs). It is level 1 for this field, or level 3 for a field of a struct or a class that frooky knows.
+- **The numbers of a `ByteBuffer` and of the rows of a `Cursor` stay numbers.** frooky reads these two with [code](./develop.md#writing-a-decoder), so `int: { decoder: hex }` in `types` doesn't change e.g. the position of the buffer. Texts and bytes in them go through the levels.
 
 ## A Decoder That Doesn't Fit
 
@@ -152,7 +153,7 @@ An object can have several types. frooky looks for each of them in `types`, then
 | Objective-C | The class at runtime. A C value has its declared type, as in native hooks               | The class, its superclasses. A private class is found by its public one, e.g. `__NSCFString` by `NSString` | `NSData`, without the `*`                                                               |
 | Swift       | The type in the method's symbol, or the one at runtime for a class, `Any` or a protocol | The type, and for a class its superclasses                                                                 | As in `params`: `Foundation.Data` or `Data`, `[UInt8]`, and `Array` for every array     |
 
-- **All types in `types` come before those that frooky knows.** An entry for a superclass wins over frooky's entry for the class itself: `java.lang.Object: { decoder: objectId }` also changes an `Intent`.
+- **All types in `types` come before those that frooky knows.** An entry for a superclass wins over frooky's entry for the class itself: `java.lang.Object: { decoder: string }` also changes an `Intent`.
 - **The type that you declare in `params`** only chooses the overload in Java. In C it decides: the same buffer is `"0x7dd2d864b2a3"` as a `void *`, and `"Hello frooky"` as a `char *`.
 - **Java:** a `String`, a number such as `Integer` and an array only have their own name, e.g. an entry for `java.lang.Object` or `java.lang.Number` doesn't apply to them.
 - **Swift:** `Data` and `NSData` are two types, so each needs an entry of its own. `[UInt8]` is closer than `Array`.

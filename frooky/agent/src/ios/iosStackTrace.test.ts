@@ -54,10 +54,10 @@ describe("IosStackTrace", () => {
     async () => {
       const [stackTrace, ...unsafe] = await stackTracesInHook(tracing);
 
-      expect(stackTrace.javaStackTrace).toEqual([]);
-      expect(stackTrace.nativeStackTrace.length).toBeGreaterThan(0);
-      expect(stackTrace.nativeStackTrace.length).toBeLessThanOrEqual(3);
-      for (const frame of stackTrace.nativeStackTrace) expect(frame).toMatch(/ \(.*:0x[0-9a-f]+\)$/);
+      expect(stackTrace.java).toEqual([]);
+      expect(stackTrace.native.length).toBeGreaterThan(0);
+      expect(stackTrace.native.length).toBeLessThanOrEqual(3);
+      for (const frame of stackTrace.native) expect(frame).toMatch(/ \(.*:0x[0-9a-f]+\)$/);
       expect(stackTrace.skipped).toBeUndefined();
       expect(unsafe).toEqual([stackTrace, stackTrace]);
       // The first DebugSymbol.fromAddress() call on iOS Simulator indexes the dyld shared cache via CoreSymbolication.
@@ -67,7 +67,7 @@ describe("IosStackTrace", () => {
 
   it("builds no frames without nativeStackTrace, a context or a frame limit", () => {
     const ctx = {} as CpuContext;
-    const empty = { javaStackTrace: [], nativeStackTrace: [] };
+    const empty = { java: [], native: [] };
 
     expect(IosStackTrace.build({ ...tracing, nativeStackTrace: false }, { ctx, isJavaHook: false })).toEqual(empty);
     expect(IosStackTrace.build(tracing, { isJavaHook: false })).toEqual(empty);
@@ -79,8 +79,8 @@ describe("IosStackTrace", () => {
 
     for (const unsafeContext of ["signal-stack", "low-stack"] as const) {
       expect(IosStackTrace.build(tracing, { ctx, unsafeContext, isJavaHook: false })).toEqual({
-        javaStackTrace: [],
-        nativeStackTrace: [],
+        java: [],
+        native: [],
         skipped: unsafeContext,
       });
     }

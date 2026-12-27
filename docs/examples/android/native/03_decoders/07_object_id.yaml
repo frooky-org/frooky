@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (Native): Follow a Java Object with objectId"
   description: |
-    A JNI function gets Java objects as references, whose addresses differ from call to call. `decoder: objectId`
-    shows such an object as its class and its `objectId`, which is the `objectId` of the events of Java hooks about it.
+    A JNI function gets Java objects as references, whose addresses differ from call to call. `objectId: true`
+    shows such an object by its class and its `objectId`, which is the `objectId` of the events of Java hooks about it.
   version: 1
   author: frooky dev
   platform: Android
@@ -24,7 +24,7 @@ hookCollections:
       - symbol: Java_org_owasp_mastestapp_MastgTest_receiveFundamentalValueJNI
         params:
           - [JNIEnv *, env]
-          - [jobject, thiz, { decoder: objectId }]
+          - [jobject, thiz, { objectId: true }]
 
 # Expected events (the ids and addresses differ in every run):
 #   Java_..._receiveFundamentalValueJNI: argsIn [{type: JNIEnv *, name: env, value: "0x7dd4cff74d50"},

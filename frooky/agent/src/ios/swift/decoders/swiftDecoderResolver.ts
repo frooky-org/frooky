@@ -4,7 +4,8 @@ import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import { BaseDecoderResolver, OBJECT_LIMITS } from "../../../shared/decoders/baseDecoderResolver";
 import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
-import type { Member, TypeEntry } from "../../../shared/decoders/decoderTypes";
+import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import type { Member, TypeEntry, ValueSettings } from "../../../shared/decoders/decoderTypes";
 import { Placeholder } from "../../../shared/decoders/decoderTypes";
 import { ValueDecoder } from "../../../shared/decoders/valueDecoder";
 import { logger } from "../../../shared/logger";
@@ -18,7 +19,7 @@ import { objcObjects, typeOfClass, typeOfObject } from "../../objc/decoders/help
 import { matchesSwiftType } from "../swiftTypeNames";
 import { isSwiftBridgeObject, withBridgedObject } from "../swiftBridgeWorkarounds";
 import { retainAutorelease, typeBridgesToObjc } from "./helpers/swiftBridging";
-import { hasFields, ruleFor, valueOfType } from "./swiftDecodingRules";
+import { hasFields, isMemoryPointer, ruleFor, slicedPointerDecoder, valueOfType } from "./swiftDecodingRules";
 import { AnyValue } from "./helpers/swiftMemoryReaders";
 import { settingsOf } from "./swiftRegistry";
 import type { SwiftHookValue } from "./helpers/swiftValues";
@@ -67,8 +68,8 @@ function valueOfField(field: StoredField, owner: unknown): unknown {
 }
 
 class SwiftDecoder extends ValueDecoder<SwiftHookValue> {
-  override decode(value: SwiftHookValue): DecodedValue {
-    return super.decode(valueOfType(value, this.type));
+  override decode(value: SwiftHookValue, slice?: DecoderArgValues): DecodedValue {
+    return super.decode(valueOfType(value, this.type), slice);
   }
 }
 
@@ -147,8 +148,17 @@ export class SwiftDecoderResolver extends BaseDecoderResolver<SwiftHookValue> {
     return settingsOf(type) ?? objcObjects.settingsOf!(type);
   }
 
-  ruleFor(type: string): TypeEntry<any> {
-    return objcObjects.isType(type) ? objcObjects.ruleFor(type) : (ruleFor(baseTypeOf(type)) ?? REFERENCE);
+  ruleFor(type: string, { slice }: ValueSettings = {}): TypeEntry<any> {
+    if (objcObjects.isType(type)) return objcObjects.ruleFor(type);
+    const name = baseTypeOf(type);
+    const rule = ruleFor(name) ?? REFERENCE;
+    if (!slice || !isMemoryPointer(name)) return rule;
+    if (slice.length === undefined) throw new Error(`the 'slice' of a pointer of Swift needs a 'length'`);
+    return { ...rule, decoder: slicedPointerDecoder(name) };
+  }
+
+  override isSliceable(type: string): boolean {
+    return isMemoryPointer(baseTypeOf(type));
   }
 
   fields(type: string): Member<unknown>[] {

@@ -151,15 +151,15 @@ function framePointerFrames(returnAddress: NativePointer, fp: NativePointer): Na
 function captureStack(stackTrace: PlatformStackTrace, returnAddress: NativePointer, fp: NativePointer, sp: NativePointer): HookStackTrace {
   const unsafeContext = detectUnsafeContext({ sp } as unknown as CpuContext);
   if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") {
-    return { javaStackTrace: [], nativeStackTrace: [], skipped: unsafeContext };
+    return { java: [], native: [], skipped: unsafeContext };
   }
   // Frames of ART only lead to the Java stack, and the first symbol lookup takes ~400 ms.
-  const nativeStackTrace = framePointerFrames(returnAddress, fp)
+  const native = framePointerFrames(returnAddress, fp)
     .filter((address) => !ART_MODULE.test(Process.findModuleByAddress(address)?.name ?? ""))
     .map(formatNativeFrame);
-  if (unsafeContext === "before-ready") return { javaStackTrace: [], nativeStackTrace, skipped: unsafeContext };
+  if (unsafeContext === "before-ready") return { java: [], native, skipped: unsafeContext };
   const settings = { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true, maxStackFrames: MAX_FRAMES };
-  return { ...stackTrace.build(settings, { unsafeContext, isJavaHook: false }), nativeStackTrace };
+  return { ...stackTrace.build(settings, { unsafeContext, isJavaHook: false }), native };
 }
 
 export function watchSelfTermination(options: SelfTerminationOptions): { detach(): void } {

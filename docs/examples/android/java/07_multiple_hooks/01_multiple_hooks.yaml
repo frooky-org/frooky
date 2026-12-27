@@ -58,4 +58,4 @@ hookCollections:
 #   receiveInt:     every call from the first hook; the call with Integer.MAX_VALUE also from the second, with a stack trace
 #   receiveBoolean: 1 per call
 #   execSQL:        sql "CREATE TABLE users (id INTEGER, name TEXT)" and "INSERT INTO users VALUES (1, 'alice')"
-#   execSQL:        changing "INSERT INTO users VALUES (1, 'alice')", with a javaStackTrace
+#   execSQL:        changing "INSERT INTO users VALUES (1, 'alice')", with a stackTrace.java

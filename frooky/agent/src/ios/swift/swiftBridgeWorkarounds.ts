@@ -886,6 +886,69 @@ function withObjectOf<T>(value: SwiftValueObject, use: (object: NativePointer) =
   }
 }
 
+// Where a function gets or returns a value: in registers, or at the address in one.
+type RegisterPart = { index: number; offset: number; size: number; cls: "int" | "float" | "double" };
+export type ValuePlace = { kind: "registers"; registers: RegisterPart[] } | { kind: "address"; register: string };
+
+// The places of the arguments of a function, up to the first one that isn't in registers or has an unknown type.
+export function placesOfValues(types: readonly string[]): ValuePlace[] {
+  const places: ValuePlace[] = [];
+  let gp = 0;
+  let fp = 0;
+  const part = ({ offset, size, cls }: FallbackScalar): RegisterPart => ({ index: cls === "int" ? gp++ : fp++, offset, size, cls });
+  for (const type of types) {
+    let plan: FallbackPlan;
+    try {
+      plan = planFallbackType(type);
+    } catch {
+      return places;
+    }
+    let place: ValuePlace;
+    if (plan.kind === "inout" || plan.kind === "indirect") place = { kind: "address", register: `x${gp++}` };
+    else if (plan.kind === "direct") place = { kind: "registers", registers: plan.scalars.map(part) };
+    else {
+      const { cKind, optional } = plan;
+      const cls = !optional && (cKind === "float" || cKind === "double") ? cKind : "int";
+      place = {
+        kind: "registers",
+        registers: [part({ offset: 0, size: 8, cls }), ...(optional && cKind !== "object" ? [part({ offset: 8, size: 1, cls: "int" })] : [])],
+      };
+    }
+    if (gp > ARM64_X.length || fp > D_REGISTERS.length) return places;
+    places.push(place);
+  }
+  return places;
+}
+
+const STRING_LITERAL_INIT_SYMBOL = "$sSS21_builtinStringLiteral17utf8CodeUnitCount7isASCIISSBp_BwBi1_tcfC";
+
+let stringLiteralInit: NativeFunction<[NativePointer, NativePointer], [NativePointerValue, NativePointerValue, number]> | undefined;
+let malloc: NativeFunction<NativePointer, [number]> | undefined;
+let bridgeObjectRelease: NativeFunction<void, [NativePointerValue]> | undefined;
+
+// The two words of a String that is a literal: Swift neither counts references to it nor frees it, so it doesn't matter
+// whether a function takes over its arguments. The app can keep it for longer than frooky runs, so its text stays in memory.
+export function immortalString(text: string): ArrayBuffer {
+  const symbol = findSwiftExport(STRING_LITERAL_INIT_SYMBOL);
+  if (!symbol) throw new Error("this version of Swift has no String.init(_builtinStringLiteral:)");
+  stringLiteralInit ??= new NativeFunction(symbol, ["pointer", "pointer"], ["pointer", "pointer", "int"]);
+  malloc ??= new NativeFunction(Module.getGlobalExportByName("malloc"), "pointer", ["size_t"]);
+  const [bytes] = utf8EncodeLimited(text, Infinity);
+  const utf8 = malloc(bytes.length + 1);
+  utf8.writeByteArray(Array.from(bytes));
+  utf8.add(bytes.length).writeU8(0);
+  const isAscii = bytes.every((byte) => byte < 0x80);
+  const words = Memory.alloc(2 * Process.pointerSize);
+  stringLiteralInit(utf8, ptr(bytes.length), isAscii ? 1 : 0).forEach((word, i) => words.add(i * Process.pointerSize).writePointer(word));
+  return words.readByteArray(2 * Process.pointerSize)!;
+}
+
+// Of a String: `swift_bridgeObjectRelease()` ignores `nil`, and texts that are in the String itself or literals.
+export function releaseBridgeObject(object: NativePointer): void {
+  bridgeObjectRelease ??= new NativeFunction(Module.getGlobalExportByName("swift_bridgeObjectRelease"), "void", ["pointer"]);
+  bridgeObjectRelease(object);
+}
+
 function writeSwiftValue(metadata: Metadata, dest: NativePointer, value: SwiftValue): void {
   if (metadata.kind === MetadataKind.Tuple) {
     [...enumerateTupleElements(metadata)].forEach((element, i) => {

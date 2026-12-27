@@ -177,7 +177,7 @@ Two entries that are often useful:
 ```yaml
 types:
   java.util.Map: { decoder: elements }        # the entries of every map, also of a map of the app
-  com.example.Config: { decoder: objectId }   # an object that says nothing about the call
+  com.example.Session: { objectId: true }     # which events are about the same session
 ```
 
 See [`07_types.yaml`](./examples/android/java/03_decoders/07_types.yaml).

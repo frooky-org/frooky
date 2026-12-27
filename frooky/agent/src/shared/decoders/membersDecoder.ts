@@ -27,7 +27,7 @@ function matching(members: Member<any>[], name: string): Member<any>[] {
   return members.filter((member) => !member.onlyByFullName && pattern.test(member.name));
 }
 
-function describeMissing(kind: string, name: string, members: Member<any>[]): string {
+export function describeMissing(kind: string, name: string, members: Member<any>[]): string {
   const names = members.slice(0, MAX_NAMES_IN_MESSAGE).map((member) => member.name);
   if (members.length > names.length) names.push("...");
   const what = kind === "method" ? `method '${name}' without arguments` : `${kind} '${name}'`;
@@ -43,12 +43,12 @@ export function membersDecoder(
   { fields = [], call = [] }: MembersOptions,
   { withoutNull = false, canBeEmpty = true }: NullMembers = {},
 ): Decode<any> {
-  const { type, author, owner, settings, resolver } = context;
+  const { type, origin, forType, settings, resolver } = context;
   const shown = new Map<string, { label: string; member: Member<any>; read: (object: unknown) => unknown }>();
   const missing: string[] = [];
 
   const readOf = (member: Member<any>, chosen: ValueSettings | undefined) => {
-    const own = chosen ? { ...member.settings, [author]: { ...member.settings?.[author], ...chosen } } : (member.settings ?? {});
+    const own = chosen ? { ...member.settings, [origin]: { ...member.settings?.[origin], ...chosen } } : (member.settings ?? {});
     const isItself = resolver.isItself(type, member.type);
     let decode: Decode<any> | undefined;
     return (object: unknown) => {
@@ -66,8 +66,8 @@ export function membersDecoder(
     memberNamed?: (type: string, name: string) => Member<any> | undefined,
   ) => {
     if (choices.length === 0) return;
-    const ofOwner = membersOf(owner);
-    const members = ofOwner.length > 0 ? ofOwner : membersOf(type);
+    const ofForType = membersOf(forType);
+    const members = ofForType.length > 0 ? ofForType : membersOf(type);
     for (const choice of listOf(choices)) {
       const [name, ...rest] = typeof choice === "string" ? [choice] : choice;
       const label = rest.find((item) => typeof item === "string");
@@ -78,7 +78,7 @@ export function membersDecoder(
       for (const member of found) {
         const key = `${kind} ${member.name}`;
         // The hook file finds a value under the name that it has written.
-        const shownAs = label ?? (author === "registry" ? member.label : undefined) ?? member.name;
+        const shownAs = label ?? (origin === "registry" ? member.label : undefined) ?? member.name;
         if (!shown.has(key)) shown.set(key, { label: shownAs, member, read: readOf(member, chosen) });
       }
     }
@@ -92,7 +92,7 @@ export function membersDecoder(
   );
   if (shown.size === 0) throw new Error(`it has ${missing.join(" and ")}`);
   // Not every version of the platform has all members of a type that frooky knows.
-  if (missing.length > 0 && author === "hookFile") resolver.warnOnce(`${resolver.describe(type)} has ${missing.join(" and ")}`);
+  if (missing.length > 0 && origin === "hookFile") resolver.warnOnce(`${resolver.describe(type)} has ${missing.join(" and ")}`);
 
   // A field and a method can have the same name, of which the first one is shown.
   const members = [...shown.values()].filter(({ label }, i, all) => all.findIndex((other) => other.label === label) === i);
@@ -122,11 +122,11 @@ export function membersDecoder(
 }
 
 export const fieldsDecoder: DecoderFactory = (context) => {
-  const { type, author, options, settings, resolver, entry } = context;
+  const { type, origin, options, settings, resolver, entry } = context;
   const all = { fields: ["*"] };
-  if (author === "hookFile") return membersDecoder(context, options ?? all);
+  if (origin === "hookFile") return membersDecoder(context, options ?? all);
   // Most of the empty fields only say that the class has them.
-  if (author === "registry") return membersDecoder(context, options ?? all, { withoutNull: true, canBeEmpty: options !== undefined });
+  if (origin === "registry") return membersDecoder(context, options ?? all, { withoutNull: true, canBeEmpty: options !== undefined });
 
   const limits = resolver.objectLimits(type);
   // A struct in an object isn't a level of its own.
@@ -140,8 +140,8 @@ export const fieldsDecoder: DecoderFactory = (context) => {
 };
 
 // Shows the value of one field in place of the object, e.g. the list that a read-only view of it wraps.
-export const fieldDecoder: DecoderFactory = ({ options, owner, settings, resolver }) => {
-  const field = resolver.fields(owner).find(({ name }) => name === options);
+export const fieldDecoder: DecoderFactory = ({ options, forType, settings, resolver }) => {
+  const field = resolver.fields(forType).find(({ name }) => name === options);
   if (!field) return undefined;
   const decode = resolver.decoderOf(field.type, {}, settings);
   return (object) =>

@@ -383,7 +383,7 @@ A recorded call of an Objective-C hook goes through the [common steps](./events.
 1. **On enter:** the `callerFilter` first, then the re-entry guard. The arguments are read from the call's registers and stack (`collectArgs()`), as for [native hooks](./native.md#capture): `float` and `double` arguments in FP registers from the CPU context, all others from Frida's `args`, after `self` and `_cmd`. Then the `in` arguments are decoded and checked against their `argFilter`. The stack trace comes last, so an `argFilter` saves the stack walk.
 2. **The original runs** and returns to the Interceptor.
 3. **On leave:** a `float` or `double` return value is read from the FP register, any other from Frida's return value. The return value is decoded first and checked against the `returnFilter`, then the `out` arguments, e.g. an `NSError **`, whose pointer was kept from enter.
-4. **Event:** `ObjcHookEvent` with `objcClass`, `method` (the selector) and `methodType` (`instance` or `class`), and for an instance method `self`'s address as `objectId`, which tells calls on the same object apart.
+4. **Event:** `ObjcHookEvent` with `objcClass`, and `method` (`-` or `+` and the selector), and for an instance method `self`'s address as `objectId`, which tells calls on the same object apart.
 
 Every call is recorded on leave, also of a method that returns `void`, as only then it's known whether it threw.
 

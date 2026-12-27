@@ -554,7 +554,7 @@ describe("EventSender", () => {
     });
 
     it("strips empty structural fields from hook events by default", () => {
-      const event = new SampleHookEvent({ in: [], out: [] }, { type: "void", value: "void" }, { javaStackTrace: [], nativeStackTrace: [] });
+      const event = new SampleHookEvent({ in: [], out: [] }, { type: "void", value: "void" }, { java: [], native: [] });
 
       const serialized = JSON.parse(serializeEvents([event]).trim());
 
@@ -568,17 +568,17 @@ describe("EventSender", () => {
 
     it("strips only empty arrays inside stackTrace while keeping non-empty traces and skipped reasons", () => {
       const javaOnly = new SampleHookEvent({ in: [], out: [] }, undefined, {
-        javaStackTrace: ["com.example.Foo.bar (Foo.java:10)"],
-        nativeStackTrace: [],
+        java: ["com.example.Foo.bar (Foo.java:10)"],
+        native: [],
       });
-      const skippedOnly = new SampleHookEvent({ in: [], out: [] }, undefined, { javaStackTrace: [], nativeStackTrace: [], skipped: "signal-stack" });
+      const skippedOnly = new SampleHookEvent({ in: [], out: [] }, undefined, { java: [], native: [], skipped: "signal-stack" });
 
       const [first, second] = serializeEvents([javaOnly, skippedOnly])
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line));
 
-      expect(first.stackTrace).toEqual({ javaStackTrace: ["com.example.Foo.bar (Foo.java:10)"] });
+      expect(first.stackTrace).toEqual({ java: ["com.example.Foo.bar (Foo.java:10)"] });
       expect(second.stackTrace).toEqual({ skipped: "signal-stack" });
     });
 
@@ -596,7 +596,7 @@ describe("EventSender", () => {
           out: [],
         },
         { type: "java.lang.String", value: "" },
-        { javaStackTrace: [], nativeStackTrace: [] },
+        { java: [], native: [] },
       );
 
       const serialized = JSON.parse(serializeEvents([event]).trim());
@@ -608,14 +608,14 @@ describe("EventSender", () => {
     });
 
     it("keeps empty structural fields when keepEmptyFields is true", () => {
-      const event = new SampleHookEvent({ in: [], out: [] }, { type: "void", value: "void" }, { javaStackTrace: [], nativeStackTrace: [] });
+      const event = new SampleHookEvent({ in: [], out: [] }, { type: "void", value: "void" }, { java: [], native: [] });
 
       const serialized = JSON.parse(serializeEvents([event], true).trim());
 
       expect(serialized.argsIn).toEqual([]);
       expect(serialized.argsOut).toEqual([]);
       expect(serialized.returnValue).toEqual({ type: "void", value: "void" });
-      expect(serialized.stackTrace).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
+      expect(serialized.stackTrace).toEqual({ java: [], native: [] });
     });
 
     it("writes the errno of a return value only if the call failed, or with keepEmptyFields", () => {

@@ -97,13 +97,13 @@ describe("AndroidStackTrace.build() of a native hook in an unsafe context", () =
       { unsafeContext: "before-ready", callerFilter: { matches: ".*" } },
     ]);
     const [signalStack, lowStackFiltered, linkerBusy, beforeReady, beforeReadyFiltered] = built;
-    expect(signalStack).toEqual({ javaStackTrace: [], nativeStackTrace: [], skipped: "signal-stack" });
+    expect(signalStack).toEqual({ java: [], native: [], skipped: "signal-stack" });
     expect(lowStackFiltered).toBeInstanceOf(FilterMismatchError);
     expect(native.length).toBeGreaterThan(0);
     expect(fuzzy.length).toBeGreaterThan(0);
     // the Java walk is initialized by prepare(), so nothing is skipped
-    expect(linkerBusy).toEqual({ javaStackTrace: [], nativeStackTrace: fuzzy });
-    expect(beforeReady).toEqual({ javaStackTrace: [], nativeStackTrace: native, skipped: "before-ready" });
+    expect(linkerBusy).toEqual({ java: [], native: fuzzy });
+    expect(beforeReady).toEqual({ java: [], native, skipped: "before-ready" });
     expect(beforeReadyFiltered).toBeInstanceOf(FilterMismatchError);
   });
 });
@@ -117,15 +117,15 @@ describe("AndroidStackTrace.build() of a Java hook in an unsafe context", () => 
 
   it("captures the Java frames and checks the callerFilter before the app is ready", async () => {
     const beforeReady = await buildOnMainThread("before-ready");
-    expect(beforeReady.javaStackTrace).toHaveLength(2);
+    expect(beforeReady.java).toHaveLength(2);
     expect(beforeReady.skipped).toBeUndefined();
-    expect((await buildOnMainThread("before-ready", { equals: "android.os.Looper.loop" })).javaStackTrace).toHaveLength(2);
+    expect((await buildOnMainThread("before-ready", { equals: "android.os.Looper.loop" })).java).toHaveLength(2);
   });
 
   it("captures the Java frames while another thread is in the linker, once the Java walk is initialized", async () => {
     AndroidStackTrace.prepare?.();
     const linkerBusy = await buildOnMainThread("linker-busy");
-    expect(linkerBusy.javaStackTrace).toHaveLength(2);
+    expect(linkerBusy.java).toHaveLength(2);
     expect(linkerBusy.skipped).toBeUndefined();
   });
 });
@@ -139,7 +139,7 @@ describe("AndroidStackTrace.build() with a callerFilter", () => {
       });
       return onMainThread(() => AndroidStackTrace.build(hookSettings, { isJavaHook: true }));
     };
-    const unfiltered = { javaStackTrace: [], nativeStackTrace: [] };
+    const unfiltered = { java: [], native: [] };
 
     expect(await buildWith({ contains: "os.RuntimeInit$MethodAndArgsCaller" })).toEqual(unfiltered);
     expect(await buildWith({ startsWith: "com.android.internal.os.RuntimeInit.MethodAndArgsCaller" })).toEqual(unfiltered);
@@ -155,7 +155,7 @@ describe("AndroidStackTrace.build() with a callerFilter", () => {
     (await thrownBy(() => AndroidStackTrace.build({ ...settings, callerFilter }, { isJavaHook: true }))) instanceof FilterMismatchError;
 
   it("records a call with a matching method anywhere on the Java stack, without capturing frames", async () => {
-    expect(await build({ equals: "android.os.Looper.loop" })).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
+    expect(await build({ equals: "android.os.Looper.loop" })).toEqual({ java: [], native: [] });
   });
 
   it("drops a call without a matching method", async () => {
@@ -164,13 +164,13 @@ describe("AndroidStackTrace.build() with a callerFilter", () => {
 
   it("doesn't match the innermost frame, the hooked method of a Java hook", async () => {
     const frames = await onMainThread(() => AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 1 }, { isJavaHook: false }));
-    const innermost = frames.javaStackTrace[0].replace(/ \(.*$/, "");
+    const innermost = frames.java[0].replace(/ \(.*$/, "");
     expect(await dropped({ equals: innermost })).toBe(true);
   });
 
   it("drops a call with a matching method anywhere on the Java stack with 'not', and records it without one", async () => {
     expect(await dropped({ not: { equals: "android.os.Looper.loop" } })).toBe(true);
-    expect(await build({ not: { contains: "matches.nothing" } })).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
+    expect(await build({ not: { contains: "matches.nothing" } })).toEqual({ java: [], native: [] });
   });
 
   it("records the same Java frames as without a callerFilter, read after the call has returned", async () => {
@@ -182,20 +182,20 @@ describe("AndroidStackTrace.build() with a callerFilter", () => {
     expect(currentStackNumber()).toBe(before + 2);
     expect(areStacksRead(before + 1)).toBe(false);
 
-    expect(filtered.javaStackTrace.length).toBeGreaterThan(3);
-    expect(filtered.javaStackTrace).toEqual(unfiltered.javaStackTrace);
+    expect(filtered.java.length).toBeGreaterThan(3);
+    expect(filtered.java).toEqual(unfiltered.java);
   });
 
   it("leaves out the innermost frame, the hooked method of a Java hook", async () => {
     const traceOf = (isJavaHook: boolean, maxStackFrames: number) =>
       AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames }, { isJavaHook });
     const [ofJavaHook, ofNativeHook] = await onMainThread(() => [traceOf(true, 2), traceOf(false, 3)]);
-    expect(ofJavaHook.javaStackTrace).toHaveLength(2);
-    expect(ofJavaHook.javaStackTrace).toEqual(ofNativeHook.javaStackTrace.slice(1));
+    expect(ofJavaHook.java).toHaveLength(2);
+    expect(ofJavaHook.java).toEqual(ofNativeHook.java.slice(1));
   });
 
   it("isn't checked for the hook of a native function", async () => {
-    expect(await build({ contains: "matches.nothing" }, false)).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
+    expect(await build({ contains: "matches.nothing" }, false)).toEqual({ java: [], native: [] });
   });
 });
 
@@ -205,8 +205,8 @@ describe("AndroidStackTrace.build() with Java frames", () => {
 
   it("captures formatted Java frames", async () => {
     const built = await buildOnMainThread();
-    expect(built.javaStackTrace).toHaveLength(2);
-    expect(built.javaStackTrace[0]).toMatch(/^.+\..+ \(.*:-?\d+\)$/);
+    expect(built.java).toHaveLength(2);
+    expect(built.java[0]).toMatch(/^.+\..+ \(.*:-?\d+\)$/);
   });
 
   it("reads the frames after the call has returned, and then releases the stack", async () => {
@@ -214,10 +214,10 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     const stackNumber = currentStackNumber();
     expect(areStacksRead(stackNumber)).toBe(false);
 
-    expect(built.javaStackTrace[0]).toMatch(/^.+\..+ \(.*:-?\d+\)$/);
+    expect(built.java[0]).toMatch(/^.+\..+ \(.*:-?\d+\)$/);
 
     expect(areStacksRead(stackNumber)).toBe(true);
-    expect(built.javaStackTrace).toBe(built.javaStackTrace);
+    expect(built.java).toBe(built.java);
   });
 
   it("releases the stack of an event that is dropped", async () => {
@@ -242,7 +242,7 @@ describe("AndroidStackTrace.build() with Java frames", () => {
       return getStackTraceString.call(this, throwable);
     };
     try {
-      expect(built.javaStackTrace).toHaveLength(2);
+      expect(built.java).toHaveLength(2);
     } finally {
       getStackTraceString.implementation = null;
     }
@@ -253,7 +253,7 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     const limit = 100;
     const [frames, elements] = await onMainThread(() => {
       const built = AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: limit }, { isJavaHook: false });
-      return [built.javaStackTrace, Java.use("java.lang.Throwable").$new().getStackTrace().map(formatStackTraceElement)];
+      return [built.java, Java.use("java.lang.Throwable").$new().getStackTrace().map(formatStackTraceElement)];
     });
     expect(frames).toEqual(elements);
     expect(frames.some((frame) => frame.startsWith("java.lang.reflect.Method.invoke (") && frame.endsWith(":-2)"))).toBe(true);
@@ -304,7 +304,7 @@ describe("AndroidStackTrace.build() with Java frames", () => {
       } finally {
         restore.forEach((run) => run());
       }
-      return namesOf(built!.javaStackTrace);
+      return namesOf(built!.java);
     }
 
     // As frooky does it for a hook.
@@ -340,8 +340,7 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     const sort = Java.use("java.util.Collections").sort.overload("java.util.List");
     let frames: string[] | undefined;
     installJavaHook(sort, () => {
-      const { javaStackTrace } = AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 3 }, { isJavaHook: false });
-      frames = javaStackTrace;
+      frames = AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 3 }, { isJavaHook: false }).java;
     });
     try {
       await untilHooked(
@@ -414,8 +413,8 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     } finally {
       listener.detach();
     }
-    const trace = built as { javaStackTrace: string[]; nativeStackTrace: string[] };
-    expect(trace.javaStackTrace).toHaveLength(limit);
-    expect(trace.nativeStackTrace).toHaveLength(limit);
+    const trace = built as { java: string[]; native: string[] };
+    expect(trace.java).toHaveLength(limit);
+    expect(trace.native).toHaveLength(limit);
   });
 });

@@ -513,11 +513,7 @@
         },
         "method": {
           "type": "string",
-          "description": "Objective-C selector or declaration pattern."
-        },
-        "methodType": {
-          "$ref": "#/definitions/ObjcMethodType",
-          "description": "Whether the method is an `instance` (`-`) or `class` (`+`) method (present once installed)."
+          "description": "Method as in a hook file, e.g. `-setObject:forKey:` (or pattern if not yet resolved)."
         },
         "id": {
           "type": "string",
@@ -565,14 +561,6 @@
       ],
       "additionalProperties": false,
       "description": "State change of an Objective-C hook (iOS)."
-    },
-    "ObjcMethodType": {
-      "type": "string",
-      "enum": [
-        "instance",
-        "class"
-      ],
-      "description": "Whether an Objective-C method is an instance (`-`) or class (`+`) method."
     },
     "SwiftHookRecord": {
       "type": "object",
@@ -795,7 +783,7 @@
         },
         "objectId": {
           "type": "string",
-          "description": "Identifies the object (`decoder: objectId`), as `objectId` does in the events about it."
+          "description": "Identifies the object (`objectId: true`), as `objectId` does in the events about it."
         }
       },
       "required": [
@@ -842,7 +830,7 @@
         },
         "objectId": {
           "type": "string",
-          "description": "Identifies the object (`decoder: objectId`), as `objectId` does in the events about it."
+          "description": "Identifies the object (`objectId: true`), as `objectId` does in the events about it."
         },
         "errno": {
           "anyOf": [
@@ -913,14 +901,14 @@
     "OutputStackTrace": {
       "type": "object",
       "properties": {
-        "javaStackTrace": {
+        "java": {
           "type": "array",
           "items": {
             "type": "string"
           },
           "description": "Java and Kotlin stack frames (Android)."
         },
-        "nativeStackTrace": {
+        "native": {
           "type": "array",
           "items": {
             "type": "string"
@@ -1058,11 +1046,7 @@
         },
         "method": {
           "type": "string",
-          "description": "Objective-C selector, e.g. `setObject:forKey:`."
-        },
-        "methodType": {
-          "$ref": "#/definitions/ObjcMethodType",
-          "description": "Whether the method is an `instance` (`-`) or `class` (`+`) method."
+          "description": "Method as in a hook file: `-` (instance method) or `+` (class method) and the selector, e.g. `-setObject:forKey:`."
         },
         "id": {
           "type": "string",
@@ -1124,7 +1108,6 @@
         "id",
         "kind",
         "method",
-        "methodType",
         "objcClass",
         "timestamp",
         "type"
@@ -1466,11 +1449,7 @@
         },
         "method": {
           "type": "string",
-          "description": "Objective-C selector or declaration pattern."
-        },
-        "methodType": {
-          "$ref": "#/definitions/ObjcMethodType",
-          "description": "Whether the method is an `instance` (`-`) or `class` (`+`) method (present once installed)."
+          "description": "Method as in a hook file, e.g. `-setObject:forKey:` (or pattern if not yet resolved)."
         },
         "hookFile": {
           "type": "string",

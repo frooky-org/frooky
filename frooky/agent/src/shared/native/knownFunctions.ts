@@ -39,10 +39,10 @@ export function knownDeclaration(
 ): KnownDeclaration | undefined {
   const known = findKnownFunction(libraries, moduleName, symbol);
   if (!known) return undefined;
-  const author = "registry";
+  const origin = "registry";
   return {
-    params: normalizeInputParams(known.params, decoderSettings).map((param) => ({ ...param, author })),
-    ...(known.returns && { returns: { ...normalizeInputReturn(known.returns, decoderSettings), author } }),
+    params: normalizeInputParams(known.params, decoderSettings).map((param) => ({ ...param, origin })),
+    ...(known.returns && { returns: { ...normalizeInputReturn(known.returns, decoderSettings), origin } }),
   };
 }
 

@@ -4,14 +4,14 @@ import type { HookSettings } from "./frookySettings";
 export type { UnsafeContext };
 
 export interface HookStackTrace {
-  javaStackTrace: string[];
-  nativeStackTrace: string[];
+  java: string[];
+  native: string[];
   skipped?: UnsafeContext;
 }
 
 export const EMPTY_STACK_TRACE: HookStackTrace = Object.freeze({
-  javaStackTrace: [],
-  nativeStackTrace: [],
+  java: [],
+  native: [],
 });
 
 export interface StackTraceRequest {

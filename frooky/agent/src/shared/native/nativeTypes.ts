@@ -1,4 +1,4 @@
-import type { Author } from "../decoders/decoderTypes";
+import type { SettingsOrigin } from "../decoders/decoderTypes";
 import type { InputTypeDefinitions } from "../input/inputStructTypes";
 import type { FridaFundamentalType } from "./decoders/helpers/nativeFridaType";
 import { basicType } from "./decoders/helpers/nativeFridaType";
@@ -11,7 +11,7 @@ export type TypeShape =
   | { kind: "pointer"; pointee?: string }
   | { kind: "array"; element: string; count: number }
   // The type encoding of an Objective-C method has no names of the fields.
-  | { kind: "struct"; name: string; definition: StructDefinition; author: Author; isNameless?: boolean }
+  | { kind: "struct"; name: string; definition: StructDefinition; origin: SettingsOrigin; isNameless?: boolean }
   | { kind: "unknown" };
 
 const QUALIFIERS = /\b(const|volatile|restrict|__restrict|nullable|nonnull|_Nullable|_Nonnull|__nullable|__nonnull)\b/g;
@@ -92,8 +92,8 @@ export class CTypes {
     const definition = this.definitionOf(name);
     if (typeof definition === "string") return this.standsForItself(name) ? { kind: "unknown" } : this.shapeOf(definition);
     if (definition !== undefined) {
-      const author = Object.hasOwn(this.definitions, name) ? "hookFile" : "registry";
-      return "fields" in definition ? { kind: "struct", name, definition, author } : { kind: "unknown" };
+      const origin = Object.hasOwn(this.definitions, name) ? "hookFile" : "registry";
+      return "fields" in definition ? { kind: "struct", name, definition, origin } : { kind: "unknown" };
     }
     const basic = basicType(name);
     return basic ? { kind: "value", type: basic } : { kind: "unknown" };

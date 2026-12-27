@@ -105,8 +105,8 @@ function validateConfig(config) {
         process.exit(1);
       }
       const ext = path.extname(file).toLowerCase();
-      if (ext !== ".json" && ext !== ".yaml" && ext !== ".yml") {
-        console.error(`Invalid file type: ${file}. Only .yaml/.yml and .json files are allowed.`);
+      if (ext !== ".yaml" && ext !== ".yml") {
+        console.error(`Invalid file type: ${file}. Only .yaml and .yml files are allowed.`);
         process.exit(1);
       }
     });

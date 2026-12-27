@@ -80,7 +80,7 @@ class TestValuePassingNative:
 
         assert len(find_matched_events({"module": "libloadTime.so", "symbol": "load_time_constructor"})) == 1
         [other] = find_matched_events({"symbol": "report_load_stage", "argsIn": [{"value": "other-thread"}]})
-        assert len(other["stackTrace"]["nativeStackTrace"]) > 0
+        assert len(other["stackTrace"]["native"]) > 0
         assert "skipped" not in other["stackTrace"]
 
     def test_early_hook_on_write_with_java_stack_traces(self, run_frooky_spawn, find_matched_events):
@@ -102,7 +102,7 @@ class TestValuePassingNative:
         traces = [event.get("stackTrace", {}) for event in find_matched_events({"module": "libc.so", "symbol": "write"})]
         # No Java frames before targetReady; Java frames on later calls confirm the app continued normally.
         assert any(trace.get("skipped") == "before-ready" for trace in traces)
-        assert any(trace.get("javaStackTrace") for trace in traces)
+        assert any(trace.get("java") for trace in traces)
 
     def test_caller_filter_next_to_a_hook_on_mprotect_when_spawning(self, run_frooky_spawn, find_matched_events):
         """A hook with a `callerFilter` is installed after a hook on `mprotect`: the code of the native filter is compiled

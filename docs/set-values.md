@@ -7,6 +7,7 @@
 - [`set`: Change a Value](#set-change-a-value)
 - [What `set` Writes](#what-set-writes)
 - [Pointers](#pointers)
+- [Swift](#swift)
 - [Where `set` Applies](#where-set-applies)
 - [Danger Zone](#danger-zone)
 
@@ -31,7 +32,7 @@ hooks:
 
 [`value`](./output.md#common-event-fields) is what the app got, as in every event, and `originalValue` what the caller passed. Only a value that frooky changed has an `originalValue`.
 
-[Java](./java-hook-declaration.md), [native](./native-hook-declaration.md) and [Objective-C](./objc-hook-declaration.md) hooks set values. A [Swift hook (preview)](./swift-hook-declaration.md) logs a warning and records the call unchanged.
+[Java](./java-hook-declaration.md), [native](./native-hook-declaration.md) and [Objective-C](./objc-hook-declaration.md) hooks set values. A [Swift hook (preview)](./swift-hook-declaration.md) sets numbers, `Bool` and `String`, see [Swift](#swift).
 
 ## What `set` Writes
 
@@ -80,6 +81,23 @@ A list of whole numbers fills the array in the width of the type the pointer poi
 
 In Objective-C hooks, a `char *` or another pointer that isn't an object only takes text, bytes or `~`, always as memory of frooky's own.
 
+## Swift
+
+A [Swift hook (preview)](./swift-hook-declaration.md) takes these values, for parameters and for `returns`:
+
+| YAML            | Swift                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| `7`, `-1`       | `Int`, `UInt` and those of 8 to 64 bits, and the enums and option sets that Swift gets from C |
+| `0.5`           | `Double`, `Float`, `CGFloat`                                                                  |
+| `true`, `false` | `Bool`                                                                                        |
+| `"text"`        | `String`                                                                                      |
+| `~`             | `nil`, for an Optional of these types                                                         |
+
+- **An `inout` parameter** changes before the call, and with `direction: out` after it.
+- **An `async` method** takes other arguments, but its result can't be set.
+- **Any other type,** e.g. `Data`, an array, a struct or a class, logs a warning, and so does an argument that Swift passes on the stack: usually the ninth number or later.
+- **The text of a `String`** stays in the memory of the app until it ends, as the app can keep the value.
+
 ## Where `set` Applies
 
 - **Only to the calls the hook records.** An [`argFilter`](./filters-and-stack-traces.md#argument-filters) or [`callerFilter`](./filters-and-stack-traces.md#caller-filters) also decides which calls are changed, and a filter always compares the value the caller passed.
@@ -92,7 +110,7 @@ If the declared type can't take the value, frooky logs a warning once and record
 
 Anything beyond a fixed value is a [non-goal](./design-goals.md#non-goals) and belongs in [your own script](./cli.md#custom-scripts).
 
-Examples: [`android/java/10_set_values/`](./examples/android/java/10_set_values/), [`android/native/10_set_values/`](./examples/android/native/10_set_values/), [`ios/objc/10_set_values/`](./examples/ios/objc/10_set_values/).
+Examples: [`android/java/10_set_values/`](./examples/android/java/10_set_values/), [`android/native/10_set_values/`](./examples/android/native/10_set_values/), [`ios/objc/10_set_values/`](./examples/ios/objc/10_set_values/), [`ios/swift/10_set_values/`](./examples/ios/swift/10_set_values/).
 
 ## Danger Zone
 

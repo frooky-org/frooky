@@ -1,8 +1,6 @@
-import type { Param, RetType } from "../decoders/decodable";
 import type { DecodedValue } from "../decoders/decodedValue";
 import type { SetBytes, SetValue } from "../frookySettings";
 import { logger } from "../logger";
-import { logTypeName } from "../logTypeName";
 import { base64ToBytes } from "../bytes";
 import type { LargeInteger } from "../utils";
 import { errorMessage, isLargeInteger, previewValue } from "../utils";
@@ -81,14 +79,4 @@ export function setBytes(set: SetBytes): Uint8Array {
 
 export function isSetMap(set: SetValue): set is { [field: string]: SetValue } {
   return set !== null && typeof set === "object" && !Array.isArray(set) && !isSetBytes(set) && !isLargeInteger(set);
-}
-
-// A `set` a hook kind can't do: the hook records the call unchanged, so it never changes values silently.
-export function warnSetNotSupported(target: string, kind: string, params: Param[] | undefined, returns: RetType | undefined): void {
-  const names = (params ?? [])
-    .filter((param) => param.settings.set !== undefined)
-    .map((param) => `the parameter '${logTypeName(param.type)}${param.name ? ` ${param.name}` : ""}'`);
-  if (returns?.settings.set !== undefined) names.push("the return value");
-  if (names.length === 0) return;
-  logger.warn(`${target}: 'set' on ${names.join(", ")} is ignored, because ${kind} hooks can't change values yet. The hook records the call.`);
 }

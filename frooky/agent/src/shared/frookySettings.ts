@@ -98,6 +98,13 @@ export interface BaseDecoderSettings extends DecodingLimits {
    * a parameter or return value wins over it. Default: `"auto"`.
    */
   byteFormat: ByteFormat;
+
+  /**
+   * Adds the `objectId` to a parameter or return value that is an object, next to its `value`: the same one as in the
+   * events about this object. Not for the objects in a list, a map or a field, which need the setting themselves.
+   * Default: `false`.
+   */
+  objectId: boolean;
 }
 
 /**
@@ -207,7 +214,7 @@ export type MemberLabel = string;
  *
  * @public
  */
-export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "objectId" | "constant" | "bitmask" | "fields" | "elements";
+export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "constant" | "bitmask" | "fields" | "elements";
 
 /**
  * Decoders of Java hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-java.md.
@@ -231,8 +238,7 @@ export type NativeBitmaskPresetName = "openFlags" | "mmapProt" | "mmapFlags" | "
 export type NativeConstantsPresetName = "socketDomain";
 
 /**
- * Decoders of native hooks, selected with `decoder:`: `objectId` decodes an object of Java (`jobject`) or of iOS (`id`,
- * `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md.
+ * Decoders of native hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-native.md.
  *
  * @public
  */

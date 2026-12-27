@@ -1,6 +1,6 @@
 import { formatBytes } from "../../../shared/bytes";
-import { allBytes } from "../../../shared/decoders/decoders";
-import type { DecoderFactory, TypeEntry } from "../../../shared/decoders/decoderTypes";
+import type { Settings, Value } from "../../../shared/decoders/codeDecoder";
+import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { truncateString } from "../../../shared/utils";
 import { dataBytes } from "../../objc/decoders/helpers/objcValues";
 import { parseCertificate } from "./helpers/x509Certificate";
@@ -42,18 +42,16 @@ export const certificateBytes: NonNullable<TypeEntry<NativePointer>["bytes"]> = 
   }
 };
 
-export const certificate: DecoderFactory = ({ entry: { bytes }, settings: { maxLength, maxItems, maxBytesRead } }) =>
-  bytes &&
-  ((value) => {
-    const der = allBytes(bytes, value, maxBytesRead);
-    const { subject, issuer, publicKey, subjectAlternativeNames: names, ...fields } = parseCertificate(der);
-    const { algorithm, encoded } = publicKey;
-    return {
-      subject: truncateString(subject, maxLength),
-      issuer: truncateString(issuer, maxLength),
-      ...fields,
-      publicKey: { algorithm, format: "X.509", encoded: formatBytes(encoded.subarray(0, maxLength), "hex", encoded.length > maxLength) },
-      subjectAlternativeNames: names && names.length > maxItems ? [...names.slice(0, maxItems), `[truncated at ${maxItems}]`] : names,
-      sha256: Checksum.compute("sha256", der.slice().buffer),
-    };
-  });
+export function decode(certificate: Value, { maxLength, maxItems }: Settings) {
+  const der = certificate.allBytes();
+  const { subject, issuer, publicKey, subjectAlternativeNames: names, ...fields } = parseCertificate(der);
+  const { algorithm, encoded } = publicKey;
+  return {
+    subject: truncateString(subject, maxLength),
+    issuer: truncateString(issuer, maxLength),
+    ...fields,
+    publicKey: { algorithm, format: "X.509", encoded: formatBytes(encoded.subarray(0, maxLength), "hex", encoded.length > maxLength) },
+    subjectAlternativeNames: names && names.length > maxItems ? [...names.slice(0, maxItems), `[truncated at ${maxItems}]`] : names,
+    sha256: Checksum.compute("sha256", der.slice().buffer),
+  };
+}

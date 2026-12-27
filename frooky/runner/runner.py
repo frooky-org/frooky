@@ -178,7 +178,7 @@ class FrookyRunner:
             self.script.post({"type": "selfTerminationReceived"})
         termination = escape_strings(termination)
         lines = [f"The app tries to end itself: {termination.get('call')}"]
-        for label, key in (("Java", "javaStackTrace"), ("Native", "nativeStackTrace")):
+        for label, key in (("Java", "java"), ("Native", "native")):
             frames = termination.get(key)
             if isinstance(frames, list) and frames:
                 lines += [f"{label} stack trace:", *(f"  {frame}" for frame in frames)]

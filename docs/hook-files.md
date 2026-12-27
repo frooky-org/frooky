@@ -266,7 +266,7 @@ Every `settings` block, `types` entry and `decoder` has a scope: the hooks and v
 `direction`, `slice`, `argFilter`, `returnFilter`, `errno` and `set` also apply only to the parameter or `returns` where they are set, see [All Settings](#all-settings).
 
 - **One hook file at a time:** `settings` and `types` stop at the file boundary. Two hook files loaded together can decode the same type differently, see [Multiple Hooks on the Same Method or Function](#multiple-hooks-on-the-same-method-or-function).
-- **Inside a value:** limit settings and `byteFormat` flow into nested elements, map values and fields until a closer scope overrides them. A `decoder` on a parameter, `returns` or member applies only to that value, or to its direct elements if the decoder only fits elements, see [Values Inside a Value](./decoder-resolution.md#values-inside-a-value).
+- **Inside a value:** limit settings and `byteFormat` flow into nested elements, map values and fields until a closer scope overrides them. `objectId` is only about the value itself. A `decoder` on a parameter, `returns` or member applies only to that value, or to its direct elements if the decoder only fits elements, see [Values Inside a Value](./decoder-resolution.md#values-inside-a-value).
 - **Map keys are names:** neither `settings`, `types` nor `decoder` changes how the keys of a map are decoded.
 
 ## Settings Precedence
@@ -309,7 +309,7 @@ Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./ex
 
 ### All Settings
 
-frooky rejects a setting in a place where it can't work, and says where it belongs. `slice` and `set` on a Swift hook aren't rejected: frooky skips a hook with `slice` and ignores `set`, each with a warning at run time.
+frooky rejects a setting in a place where it can't work, and says where it belongs. What only the type of a value decides shows at run time, each with a warning: frooky skips a hook with a `slice` on a value without parts, and ignores a `set` that it can't write.
 
 | Setting                                                                                    |  Default  | What it does                                                                         | File, collection, hook | `types` | Parameter | Return value |
 | ------------------------------------------------------------------------------------------ | :-------: | ------------------------------------------------------------------------------------ | :--------------------: | :-----: | :-------: | :----------: |
@@ -328,6 +328,7 @@ frooky rejects a setting in a place where it can't work, and says where it belon
 | [`maxBytesRead`](./decoders.md#maxbytesread-limit-what-sha256-reads)                       | `1048576` | Bytes to read for a decoder that needs the whole value (e.g. `sha256`), at least `1` |           ✅           |   ✅    |    ✅     |      ✅      |
 | **How to decode**                                                                          |           |                                                                                      |                        |         |           |              |
 | [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)               | `"auto"`  | Show buffers as text or hex                                                          |           ✅           |   ✅    |    ✅     |      ✅      |
+| [`objectId`](./decoders.md#objectid-follow-an-object)                                      |  `false`  | Add the id of an object, as in the events about it                                   |           ✅           |   ✅    |    ✅     |      ✅      |
 | [`decoder`](./decoders.md#decoder-override-the-default-decoder)                            |     -     | Use this decoder instead of the one frooky picks                                     |           ❌           |   ✅    |    ✅     |      ✅      |
 | [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                        |   `in`    | Decode the argument on entry (`in`), on return (`out`) or both (`inout`)             |           ❌           |   ❌    |    ✅     |      ❌      |
 | [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) ⁶                        |     -     | Decode only the part of the argument that holds the data                             |           ❌           |  ✅ ⁴   |    ✅     |      ❌      |
@@ -369,7 +370,7 @@ Two hook files in the same run can also hook the same method with different `typ
 metadata:
   id: follow-keys
 types:
-  java.security.PrivateKey: { decoder: objectId }
+  java.security.PrivateKey: { decoder: string, objectId: true }
 hookCollections:
   - javaClass: java.security.Signature
     hooks:

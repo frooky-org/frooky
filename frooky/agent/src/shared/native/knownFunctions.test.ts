@@ -61,12 +61,12 @@ describe("knownDeclaration", () => {
 
   it("keeps the decoders and the errno of the function, next to the settings of the hook", () => {
     const { params, returns } = known("libc.so", "read", { byteFormat: "hex" })!;
-    expect(params!.map(({ author, settings }) => [author, settings.decoder, settings.byteFormat])).toEqual([
+    expect(params!.map(({ origin, settings }) => [origin, settings.decoder, settings.byteFormat])).toEqual([
       ["registry", "fd", "hex"],
       ["registry", undefined, "hex"],
       ["registry", undefined, "hex"],
     ]);
-    expect(returns).toMatchObject({ author: "registry", errno: true, settings: { byteFormat: "hex" } });
+    expect(returns).toMatchObject({ origin: "registry", errno: true, settings: { byteFormat: "hex" } });
   });
 
   it("describes a function like its C declaration", () => {

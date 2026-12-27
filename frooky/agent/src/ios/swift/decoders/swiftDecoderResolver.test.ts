@@ -3,6 +3,7 @@ import type { SwiftValue } from "frida-swift-bridge";
 import Swift from "frida-swift-bridge";
 import type { Metadata } from "frida-swift-bridge/abi";
 import { asSwiftObject, ClassInstance, metadataFor, metadataOf, MetadataKind, ValueInstance } from "frida-swift-bridge/abi";
+import type { CodeDecoder, Value } from "../../../shared/decoders/codeDecoder";
 import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderChoice } from "../../../shared/frookySettings";
@@ -316,8 +317,14 @@ describe("SwiftDecoderResolver", () => {
       const { objectId, ...shown } = decodeAppValue("box", { decoder: "objectId" });
       expect(shown).toEqual({ type: "MASTestApp.MastgBox", name: undefined, value: "MASTestApp.MastgBox" });
       expect(typeof objectId).toBe("string");
-      expect(decodeAppValue("box", { types: { MastgBox: { decoder: "objectId" } } }).value).toBe("MASTestApp.MastgBox");
     });
+  });
+
+  it("adds the address of an instance as its objectId", () => {
+    const { objectId, value } = decodeAppValue("box", { objectId: true });
+    expect([value, typeof objectId]).toEqual([{ value: 7 }, "string"]);
+    expect(decodeAppValue("box", { types: { MastgBox: { objectId: true } } })).toMatchObject({ value: { value: 7 } });
+    expect(decode("Swift.String", "abc", { objectId: true })).toBe("abc");
   });
 
   describe("decoder: call", () => {
@@ -343,6 +350,40 @@ describe("SwiftDecoderResolver", () => {
         name: "hi",
       });
       expect(warnings()).toEqual(["Decoder 'fields' doesn't fit MASTestApp.MastgLabeled: Error: it has no field 'size', only mixed, name"]);
+    });
+  });
+
+  describe("a decoder with code", () => {
+    const code = (decode: CodeDecoder["decode"]) => ({ decoder: { test: { decode } } });
+
+    it("reads the fields of a struct, of the one in it and of a class instance", () => {
+      const labeled = { mixed: { ratio: 0.5, count: int64(8) }, name: "hi" };
+      const read = (value: Value) => ({
+        title: value.field("name").text().toUpperCase(),
+        half: value.field("mixed").field("ratio") / 2,
+        mixed: value.field("mixed"),
+      });
+
+      expect(decode("MASTestApp.MastgLabeled", labeled, code(read))).toEqual({ title: "HI", half: 0.25, mixed: { ratio: 0.5, count: 8 } });
+      expect(
+        decodeAppValue(
+          "box",
+          code((box: Value) => box.field("value") + 1),
+        ).value,
+      ).toBe(8);
+      expect(warnings()).toEqual([]);
+    });
+
+    it("reads the elements of an array up to maxItems, and a value that only says its type at runtime", () => {
+      const read = (value: Value) => value.items((element: Value) => `${element}!`);
+      expect(decode("[String]", ["a", "b", "c"], { ...code(read), maxItems: 2 }, "Swift.Array<Swift.String>")).toEqual([
+        "a!",
+        "b!",
+        "[truncated at 2]",
+      ]);
+
+      const shown = (value: number | Value) => (typeof value === "number" ? value + 1 : value.text());
+      expect(["abc", 255].map((value) => decoderFor("Any", code(shown)).decode(value).value)).toEqual(["abc", 256]);
     });
   });
 
@@ -460,8 +501,6 @@ describe("swiftFieldsOf()", () => {
   it("decodes a field with the settings of its Swift type or of its class", () => {
     const session = newSession().handle;
     expect(decodeInObjc(session, { types: { "Swift.Int": { decoder: "hex" } } })).toEqual({ type: SESSION, value: { logins: "0x0" } });
-    const byHash = decodeInObjc(session, { types: { MastgSession: { decoder: "objectId" } } });
-    expect(byHash).toEqual({ type: SESSION, value: SESSION, objectId: String(session) });
   });
 
   it("shows only the named fields", () => {

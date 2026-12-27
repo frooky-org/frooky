@@ -54,7 +54,7 @@ const ENUM = `${TARGET_APP}.MastgDirection`;
 const CHECKSUM = `${TARGET_APP}.MastgCrypto.Legacy.Checksum`;
 // The compiler generates it for `Codable`, as a private enum.
 const PRIVATE_ENUM = `${TARGET_APP}.DemoResult.CodingKeys`;
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 
 function swiftHook(swiftType: string, method: string, overrides: Partial<SwiftHookDeclaration> = {}): SwiftHookDeclaration {
   return { swiftType, method, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };
@@ -162,7 +162,7 @@ const RECORD_TEST_TIMEOUT_MS = 40_000;
 
 function describeEvent(event: SwiftHookEvent): string {
   const args = (event.argsIn ?? []).map((arg) => `${arg.name ? `${arg.name}=` : ""}${JSON.stringify(arg.value)}`).join(", ");
-  const stack = event.stackTrace?.nativeStackTrace.length ? " with a native stack trace" : "";
+  const stack = event.stackTrace?.native.length ? " with a native stack trace" : "";
   return `${args} -> ${JSON.stringify(event.returnValue?.value)}${stack}`;
 }
 
@@ -577,16 +577,16 @@ describe("SwiftHookManager", () => {
       expect(new Set(hooks!.map((hook) => String(SwiftHookEvent.targetOf(hook).params)))).toEqual(new Set(["Swift.Int", "Swift.String"]));
     });
 
-    it("gives a class instance decoded with `decoder: objectId` its address, as the events about it have", async () => {
+    it("gives a class instance with `objectId: true` its address, as the events about it have", async () => {
       const boxes: NativePointer[] = [];
-      const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "objectId" as const };
+      const returns = { ...DEFAULT_DECODER_SETTINGS, objectId: true };
 
       const events = await eventsOf(swiftHook("MastgTest", "box", { returns }), (address) => {
         boxes.push(new NativeFunction(address, "pointer", [])());
       });
 
       const { objectId, ...identified } = events[0].returnValue!;
-      expect(identified).toEqual({ type: "MASTestApp.MastgBox", value: "MASTestApp.MastgBox" });
+      expect(identified).toEqual({ type: "MASTestApp.MastgBox", value: { value: 7 } });
       expect(boxes.map(String)).toContain(String(objectId));
     });
 
@@ -771,7 +771,7 @@ describe("SwiftHookManager", () => {
     it(
       "builds no stack trace for a call that the argFilter drops",
       async () => {
-        const build = fn(() => ({ javaStackTrace: [], nativeStackTrace: [] }));
+        const build = fn(() => ({ java: [], native: [] }));
         const manager = new SwiftHookManager({ build } as unknown as PlatformStackTrace, {} as AgentContext);
         const params = normalizeInputSwiftParams([{ type: "Int8", name: "value", settings: { argFilter: { equals: 1 } } }], DEFAULT_DECODER_SETTINGS);
         const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true };
@@ -1415,6 +1415,33 @@ describe("SwiftHookManager", () => {
     });
   });
 
+  describe("slice", () => {
+    const paramsOf = (...params: Parameters<typeof normalizeInputSwiftParams>[0]) => normalizeInputSwiftParams(params, DEFAULT_DECODER_SETTINGS);
+
+    it("shows as much of what a pointer points to as another parameter says", async () => {
+      const bytes = paramsOf(["UnsafeRawPointer", "bytes", { slice: { length: "count" } }], ["Int", "count"]);
+      const numbers = paramsOf(["UnsafePointer<Int32>?", "values", { slice: { length: "count" } }], ["Int", "count"]);
+      const events = [
+        ...(await eventsOfCallers(swiftHook(CATALOG, "passBytes", { params: bytes }), ["callBytes"])),
+        ...(await eventsOfCallers(swiftHook(CATALOG, "passInt32s", { params: numbers }), ["callInt32s", "callInt32sNone"])),
+      ];
+
+      expect(valuesOf(events)).toEqual([
+        [["frooky", 6], 666],
+        [[[-1, 7, 9], 3], 15],
+        [[null, 0], 0],
+      ]);
+    });
+
+    it("shows as much of a buffer that the method fills as it returns", async () => {
+      const params = paramsOf(["UnsafeMutableRawPointer", "buffer", { direction: "out", slice: { length: "$ret" } }], ["Int", "capacity"]);
+      const [event] = await eventsOfCallers(swiftHook(CATALOG, "fillBytes", { params }), ["callFillBytes"]);
+
+      expect(event.argsOut!.map(({ name, value }) => [name, value])).toEqual([["buffer", "frooky"]]);
+      expect([event.argsIn!.map(({ value }) => value), event.returnValue?.value]).toEqual([[16], 6]);
+    });
+  });
+
   describe("events of async and throwing functions", () => {
     it("records return values and thrown errors of a throwing function", async () => {
       const events = await eventsOfCallers(swiftHook(CATALOG, "passThrowing"), ["callThrowingReturns", "callThrowingThrows"]);
@@ -1422,6 +1449,18 @@ describe("SwiftHookManager", () => {
       expect([events[0].returnValue?.value, events[0].exception]).toEqual([CATALOG_INT_1, undefined]);
       expect(events[1].returnValue).toBeUndefined();
       expect(events[1].exception).toEqual({ type: `${TARGET_APP}.MastgAbiError`, value: `${TARGET_APP}.MastgAbiError()` });
+    });
+
+    it("names the error of a typed throw by its type, also if the caller chooses it", async () => {
+      const typed = await eventsOfCallers(swiftHook(CATALOG, "passTypedThrowing"), ["callTypedThrowingReturns", "callTypedThrowingThrows"]);
+      const generic = await eventsOfCallers(swiftHook(CATALOG, "passGenericThrowing"), ["callGenericThrowing"]);
+
+      expect([typed[0].returnValue?.value, typed[0].exception]).toEqual([CATALOG_INT_1, undefined]);
+      for (const { exception, returnValue } of [typed[1], generic[0]]) {
+        expect(returnValue).toBeUndefined();
+        expect(exception?.type).toBe(`${TARGET_APP}.MastgLoginError`);
+        expect(exception?.value).toContain("locked");
+      }
     });
 
     it("records an async function's argument and return value when it completes after suspending", async () => {

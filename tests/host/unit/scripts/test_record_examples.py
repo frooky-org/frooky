@@ -82,8 +82,8 @@ def test_what_a_comment_names_and_no_event_has(comment, expected):
     [
         ("URL init(string:)", {"swiftType": "Foundation.URL", "method": "init(string:)"}),
         ("URL init", {"swiftType": "Foundation.URL", "method": "init(string:)"}),
-        ("-receiveURL", {"objcClass": "MastgObjcTest", "method": "receiveURL:"}),
-        ("-canEvaluatePolicy:error:", {"objcClass": "LAContext", "method": "canEvaluatePolicy:error:"}),
+        ("-receiveURL", {"objcClass": "MastgObjcTest", "method": "-receiveURL:"}),
+        ("-canEvaluatePolicy:error:", {"objcClass": "LAContext", "method": "-canEvaluatePolicy:error:"}),
         ("Secret.$init", {"javaClass": "org.example.Secret", "method": "$init"}),
         ("read_status", {"module": "libc.so", "symbol": "read_status"}),
         ("offset 0x1d14", {"module": "App", "offset": "0x1d14"}),
@@ -119,7 +119,7 @@ def test_each_line_of_an_expected_log_is_in_the_log():
 
 
 def test_the_module_of_a_release_build():
-    event = {"stackTrace": {"nativeStackTrace": ["run() (MASTestApp:0x104)"]}}
+    event = {"stackTrace": {"native": ["run() (MASTestApp:0x104)"]}}
     assert missing('stackTrace: ["run() (MASTestApp.debug.dylib:0x...)"]', event) == []
 
 

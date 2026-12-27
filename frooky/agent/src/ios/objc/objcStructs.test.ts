@@ -130,7 +130,7 @@ const CASES: Case[] = [
 
 const CLASS_NAME = "FrookyStructTest";
 const TestClass: ObjC.Object = ObjC.classes[CLASS_NAME] ?? ObjC.registerClass({ name: CLASS_NAME });
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const implementations: NativeCallback<any, any>[] = [];
 
 async function call(test: Case, index: number, mechanism: ObjcHookMechanism): Promise<{ event: ObjcHookEvent; got: unknown[]; result: unknown }> {

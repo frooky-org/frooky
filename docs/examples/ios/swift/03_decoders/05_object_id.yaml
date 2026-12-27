@@ -1,9 +1,8 @@
 metadata:
   name: "Decoders (iOS, Swift, preview): Follow an Object with objectId"
   description: |
-    `decoder: objectId` shows a class instance as its class and its `objectId`, which is the `objectId` of the events
-    about this instance. A struct or an enum has no identity: frooky logs a
-    warning and decodes it as without a decoder.
+    `objectId: true` adds the `objectId` of a class instance to its value, which is the `objectId` of the events about
+    this instance. A struct or an enum has none: frooky logs a warning and shows it without one.
   version: 1
   author: frooky dev
   platform: iOS
@@ -19,13 +18,13 @@ hookCollections:
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/init()
       - method: init()
-        returns: { decoder: objectId }
+        returns: { objectId: true }
       # func encode<T>(_ value: T) throws -> Data where T : Encodable
       # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
       - encode(_:)
 
 # Expected events (the ids differ in every run):
-#   init():     objectId "0x10eefabc0", returnValue {type: Foundation.JSONEncoder, value: "Foundation.JSONEncoder", objectId: "0x10eefabc0"}
+#   init():     objectId "0x10eefabc0", returnValue {type: Foundation.JSONEncoder, value: {options: {...}, ...}, objectId: "0x10eefabc0"}
 #   encode(_:): objectId "0x10eefabc0", the encoder that init() returned, argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>",
 #               value: {token: "frooky-token", user: "admin"}}], returnValue {type: Foundation.Data, value: "{\"token\":\"frooky-token\",\"user\":\"admin\"}"}
 #   And an init() and an encode(_:) event of the encoder in DemoResults.toJson(), with another objectId.

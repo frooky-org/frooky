@@ -7,10 +7,10 @@ export const IosStackTrace: PlatformStackTrace = {
   build(settings: HookSettings, request: StackTraceRequest): HookStackTrace {
     const { maxStackFrames: limit, nativeStackTrace } = settings;
     const { ctx, unsafeContext } = request;
-    if (!nativeStackTrace || ctx === undefined || limit <= 0) return { javaStackTrace: [], nativeStackTrace: [] };
+    if (!nativeStackTrace || ctx === undefined || limit <= 0) return { java: [], native: [] };
     if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") {
-      return { javaStackTrace: [], nativeStackTrace: [], skipped: unsafeContext };
+      return { java: [], native: [], skipped: unsafeContext };
     }
-    return { javaStackTrace: [], nativeStackTrace: nativeStackFrames(ctx, limit) };
+    return { java: [], native: nativeStackFrames(ctx, limit) };
   },
 };

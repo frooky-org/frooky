@@ -22,7 +22,7 @@ hookCollections:
       # returns the BigInteger it received
       - method: receiveBigInteger
         params: [java.math.BigInteger]
-        returns: { decoder: objectId }
+        returns: { objectId: true }
 
   # The flags of an Intent by name
   # Docs: https://developer.android.com/reference/android/content/Intent#getFlags()
@@ -34,6 +34,6 @@ hookCollections:
 
 # Expected events:
 #   toggleCase:        returnValue {type: "byte[]", value: "0x46524f4f4b59"} (without the decoder: "FROOKY")
-#   receiveBigInteger: returnValue {type: java.math.BigInteger, value: "java.math.BigInteger", objectId: "db9f54d"},
+#   receiveBigInteger: returnValue {type: java.math.BigInteger, value: "123456789012345678901234567890", objectId: "db9f54d"},
 #                      another objectId in every run
 #   getFlags:          returnValue {type: int, value: ["FLAG_ACTIVITY_NEW_TASK"]}, and one with [] for an Intent without flags

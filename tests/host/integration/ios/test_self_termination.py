@@ -54,7 +54,7 @@ def _without_whitespace(output):
 
 
 def _is_tampered_event(value):
-    return {"objcClass": "MastgSelfCheck", "method": "isTampered", "returnValue": {"value": value}}
+    return {"objcClass": "MastgSelfCheck", "method": "-isTampered", "returnValue": {"value": value}}
 
 
 @pytest.mark.skipif(not os.environ.get("IOS_WDA_URL"), reason="needs a Frida Gadget that holds the app at launch")

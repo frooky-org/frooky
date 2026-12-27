@@ -37,7 +37,7 @@ async function untilHooked(call: () => void, fired: () => boolean): Promise<void
 async function eventOf(symbol: string, call: () => void, isOurs: (event: NativeHookEvent) => boolean, module = "libc.so"): Promise<NativeHookEvent> {
   const events: NativeHookEvent[] = [];
   const agent = { addEventToLog: (event: NativeHookEvent) => isOurs(event) && events.push(event) } as unknown as AgentContext;
-  const stackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+  const stackTrace = { build: () => ({ java: [], native: [] }) };
   const manager = new NativeHookManager(stackTrace, agent, ANDROID_NATIVE_REGISTRY);
   const declaration = { module, symbol, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
   const [resolution] = await manager.resolveHooks([declaration]);

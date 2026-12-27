@@ -103,7 +103,7 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
       return {
         name,
         type: fieldType,
-        settings: { [shape.author]: settings },
+        settings: { [shape.origin]: settings },
         ...(settings.slice && {
           slice: (struct) =>
             Object.fromEntries(

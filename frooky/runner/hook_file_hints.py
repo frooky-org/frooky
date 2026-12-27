@@ -146,8 +146,8 @@ def _missing_constants(config: Any, collection: Any, err) -> list[str]:
 
 def _decoder_hints(err) -> list[str]:
     path, value = list(err.absolute_path), err.instance
-    if path[-1] == "decoder" and value == "hashCode":
-        return ["'hashCode' is called 'objectId'"]
+    if path[-1] == "decoder" and value in ("hashCode", "objectId"):
+        return ["the id of an object is a setting, next to any decoder, i.e. { objectId: true }"]
     if path[-1] == "decoder" and value in ("call", "getters"):
         renamed = "" if value == "call" else "'getters' is called 'call'. "
         return [f"{renamed}'call' needs the methods to call, e.g. {{ call: [getName, isAdmin] }}"]
@@ -256,7 +256,7 @@ def _returns_hints(collection: dict[str, Any], err) -> list[str]:
         settings = _first_setting(value.get("settings", value), "{ decoder: hex }")
         return [f"a native hook needs the type of the return value, e.g. returns: [int, {settings}]"]
     if isinstance(value, str):
-        if value in ("string", "base64", "hex", "sha256", "objectId", "constant", "bitmask", "fields", "elements"):
+        if value in ("string", "base64", "hex", "sha256", "constant", "bitmask", "fields", "elements"):
             if value in _CONSTANTS_EXAMPLES and "javaClass" not in collection:
                 return [f"a decoder is a setting, and '{value}' needs an enum of Apple's here, e.g. returns: {{ decoder: {_CONSTANTS_EXAMPLES[value][1]} }}"]
             return [f"a decoder is a setting, i.e. returns: {{ decoder: {value} }}"]

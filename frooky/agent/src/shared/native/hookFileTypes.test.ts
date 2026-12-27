@@ -25,7 +25,7 @@ describe("types of a hook file", () => {
   const warnings = () => warnSpy.mock.calls.map(([message]) => String(message));
 
   function normalize(hooks: InputNativeHook[], types?: InputFrookyConfig["types"], registry?: NativeRegistry): NativeHookDeclaration[] {
-    const kind = nativeHookKind({ build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) }, "android", registry);
+    const kind = nativeHookKind({ build: () => ({ java: [], native: [] }) }, "android", registry);
     return normalizeKindHooks(kind, { types, hookCollections: [{ module: "libapp.so", hooks }] }, DEFAULT_FROOKY_SETTINGS, "hooks.yaml");
   }
 

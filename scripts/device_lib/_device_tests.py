@@ -57,6 +57,7 @@ FRIDA_TEST_VALUE_FLAGS = {
     "--reporter",
     "-t",
     "--timeout",
+    "--timeout-factor",
     "-d",
     "--delay",
 }

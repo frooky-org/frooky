@@ -15,7 +15,7 @@ async function waitUntil(condition: () => boolean): Promise<void> {
 }
 
 const SIGKILL = 9;
-const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: ["com.example.App.check (App.kt:1)"], nativeStackTrace: [] }) };
+const fakeStackTrace: PlatformStackTrace = { build: () => ({ java: ["com.example.App.check (App.kt:1)"], native: [] }) };
 
 // Stand-ins for the libc functions, which would end the test process.
 const cm = canCompileCModule
@@ -90,7 +90,7 @@ for (const inJs of [false, true]) {
 
       expect(reports).toHaveLength(1);
       expect(reports[0].call).toBe(`kill(${Process.id}, SIGKILL)`);
-      expect(reports[0].javaStackTrace).toEqual(["com.example.App.check (App.kt:1)"]);
+      expect(reports[0].java).toEqual(["com.example.App.check (App.kt:1)"]);
     });
 
     it("reports an exit with its status", () => {

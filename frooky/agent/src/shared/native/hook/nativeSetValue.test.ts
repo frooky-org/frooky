@@ -19,7 +19,7 @@ import { cModuleUnavailableReason } from "../../gum/cModule";
 const canCompileCModule = cModuleUnavailableReason() === undefined;
 const describeWithCModule = canCompileCModule ? describe : describe.skip;
 const LIBC = Process.getModuleByAddress(Module.getGlobalExportByName("atoi")).name;
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 
 // Module level, because the Interceptor may still touch the code after detach().
 const cm = canCompileCModule

@@ -33,6 +33,6 @@ hookCollections:
         returns: const char *
 
 # Expected event after pressing Start:
-#   stackTrace:        3 frames in javaStackTrace and nativeStackTrace (hook: maxStackFrames 3); the callerFilter keeps the event, as libreceiveString.so calls receive_cstring
+#   stackTrace:        3 frames in java and native (hook: maxStackFrames 3); the callerFilter keeps the event, as libreceiveString.so calls receive_cstring
 #   argsIn[0].value:   "Welcome to the first..."                (hook: maxLength 20)
 #   returnValue.value: "Welcome to the first..."                (hook: maxLength 20)

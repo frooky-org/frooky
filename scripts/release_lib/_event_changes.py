@@ -57,8 +57,8 @@ def _flat(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
 
 
 def _target(record: dict[str, Any]) -> str:
-    # The symbol of a Swift method is its mangled name.
-    return " ".join(str(record[key]) for key in TARGET if key in record and not (key == "symbol" and "method" in record))
+    # The symbol of a Swift method is its mangled name. Versions before v0.13.0b10 have no `-` or `+` at a method of Objective-C.
+    return " ".join(str(record[key]).lstrip("+-") for key in TARGET if key in record and not (key == "symbol" and "method" in record))
 
 
 def fields_of(calls: Iterable[dict[str, Any]], hooks: Iterable[dict[str, Any]]) -> Fields:

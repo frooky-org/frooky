@@ -18,7 +18,7 @@ const elementTypeOf = (array: string) => PRIMITIVE_NAMES[array.slice(1)] ?? (arr
 
 function arrayRule(type: string): TypeEntry<any> {
   const element = elementTypeOf(type);
-  const identity = (value: any) => new ObjectId(type, javaIdentityHashCode(value));
+  const identity = (value: any) => new ObjectId(type, javaIdentityHashCode(value), true);
   const elementType = hasFixedType(element) ? element : undefined;
   if (!isPrimitiveTypeName(element)) return { decoder: "elements", elementType, list: elementsOfType(element), identity };
   if (element === "byte") return { decoder: "bytes", bytes: (value, limit, slice) => readByteArray(handleOf(value), limit, slice), identity };
@@ -63,6 +63,6 @@ export function ruleFor(type: string): TypeEntry<any> {
     decoder: hasOwnText(type) ? "string" : "fields",
     text: toText,
     reference: classAndId,
-    identity: (value) => new ObjectId(type, javaIdentityHashCode(value)),
+    identity: (value) => new ObjectId(type, javaIdentityHashCode(value), true),
   };
 }

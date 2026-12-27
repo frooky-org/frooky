@@ -18,7 +18,7 @@ import type { ObjcHookEvent } from "./objc/hook/objcHookEvent";
 import type { ObjcHookMechanism } from "./objc/hook/objcHookManager";
 import { ObjcHookManager } from "./objc/hook/objcHookManager";
 
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
 const initInvocation = new NativeFunction(Module.getGlobalExportByName("objc_msgSend"), "pointer", [
   "pointer",
@@ -96,9 +96,9 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       await until(() => events.length >= 3);
 
       expect(recorded(events)).toEqual([
-        ["invoke", { type: "FrookyError", value: "why" }],
-        ["main", undefined],
-        ["raise", { type: "FrookyError", value: "why" }],
+        ["-invoke", { type: "FrookyError", value: "why" }],
+        ["-main", undefined],
+        ["-raise", { type: "FrookyError", value: "why" }],
       ]);
     });
 
@@ -109,9 +109,9 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       await until(() => events.length >= 8);
 
       expect(recorded(events)).toEqual([
-        ...Array(4).fill(["main", undefined]),
-        ...Array(2).fill(["name", undefined]),
-        ...Array(2).fill(["raise", { type: "FrookyError", value: "why" }]),
+        ...Array(4).fill(["-main", undefined]),
+        ...Array(2).fill(["-name", undefined]),
+        ...Array(2).fill(["-raise", { type: "FrookyError", value: "why" }]),
       ]);
     });
 
@@ -156,7 +156,7 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       await until(() => groups.length >= 1);
       onCallGroupClosed(previous);
 
-      expect(groups.map(recorded)).toEqual([Array(2).fill(["raise", { type: "FrookyError", value: "why" }])]);
+      expect(groups.map(recorded)).toEqual([Array(2).fill(["-raise", { type: "FrookyError", value: "why" }])]);
     });
 
     it("leaves a call that goes on after it when frooky stops", async () => {
@@ -178,9 +178,9 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       await until(() => events.length >= 3);
 
       expect(recorded(events)).toEqual([
-        ["main", undefined],
-        ["main", undefined],
-        ["raise", { type: "FrookyError", value: "why" }],
+        ["-main", undefined],
+        ["-main", undefined],
+        ["-raise", { type: "FrookyError", value: "why" }],
       ]);
     });
 
@@ -191,9 +191,9 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       for (let i = 0; i < 200; i++) queue.addOperation_(operationOf(newException("FrookyError", String(i)), "raise", nsString("x")));
       await until(() => events.length >= 400);
 
-      const raised = new Set(events.filter(({ method }) => method === "raise").map(({ exception }) => exception?.value));
+      const raised = new Set(events.filter(({ method }) => method === "-raise").map(({ exception }) => exception?.value));
       expect(raised).toEqual(new Set(Array.from({ length: 200 }, (_, i) => String(i))));
-      expect(recorded(events).filter(([method, exception]) => method === "main" && exception === undefined).length).toBe(200);
+      expect(recorded(events).filter(([method, exception]) => method === "-main" && exception === undefined).length).toBe(200);
     });
   });
 }

@@ -3,7 +3,7 @@ import { createRpcExports, createStandalone } from "./entryPoint";
 import { ImmediateReadiness } from "./platform";
 import type { PlatformStackTrace } from "./platformStackTrace";
 
-const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const fakeStackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 
 function makeSpec(overrides: Partial<PlatformSpec> = {}): PlatformSpec {
   return {

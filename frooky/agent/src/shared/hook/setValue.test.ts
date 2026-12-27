@@ -1,10 +1,6 @@
-import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
-import type { RetType } from "../decoders/decodable";
 import type { DecodedValue } from "../decoders/decodedValue";
 import type { SetBytes } from "../frookySettings";
-import { normalizeInputParams } from "../input/inputDecodableTypes";
-import { logger } from "../logger";
-import { integerBits, isSetBytes, isSetMap, setBytes, setInteger, setNumber, warnSetNotSupported, withSetValue } from "./setValue";
+import { integerBits, isSetBytes, isSetMap, setBytes, setInteger, setNumber, withSetValue } from "./setValue";
 
 const hex = (bytes: SetBytes) => Array.from(setBytes(bytes));
 
@@ -37,38 +33,6 @@ describe("isSetBytes() and isSetMap()", () => {
     expect(isSetMap({ Host: "example.org" })).toBe(true);
     expect(isSetMap({ hex: "0f" })).toBe(false);
     expect(isSetMap(null)).toBe(false);
-  });
-});
-
-describe("warnSetNotSupported()", () => {
-  const returns: RetType = { type: "int", settings: { ...DEFAULT_DECODER_SETTINGS, set: 1 } };
-
-  it("names the parameters and the return value a hook kind can't change", () => {
-    const warnSpy = spyOn(logger, "warn");
-    try {
-      const params = normalizeInputParams([
-        ["Int", "value", { set: 7 }],
-        ["Int", "other"],
-      ]);
-      warnSetNotSupported("MastgTest.receiveInt", "Swift", params, returns);
-      expect(warnSpy.mock.calls.length).toBe(1);
-      const message = String(warnSpy.mock.calls[0][0]);
-      expect(message).toContain("'set' on the parameter 'Int value', the return value");
-      expect(message).toContain("Swift hooks can't change values yet");
-      expect(message).not.toContain("other");
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
-
-  it("says nothing without a 'set'", () => {
-    const warnSpy = spyOn(logger, "warn");
-    try {
-      warnSetNotSupported("MastgTest.receiveInt", "Swift", normalizeInputParams([["Int", "value"]]), undefined);
-      expect(warnSpy.mock.calls.length).toBe(0);
-    } finally {
-      warnSpy.mockRestore();
-    }
   });
 });
 

@@ -24,6 +24,6 @@ hookCollections:
           - [java.lang.String, arg]
 
 # Expected event after pressing Start:
-#   stackTrace:        1 frame in javaStackTrace (file: maxStackFrames 1); the callerFilter keeps the event, as org.owasp.mastestapp code calls receiveString
+#   stackTrace:        1 frame in java (file: maxStackFrames 1); the callerFilter keeps the event, as org.owasp.mastestapp code calls receiveString
 #   argsIn[0].value:   "Welcome to..."                          (file: maxLength 10)
 #   returnValue.value: "Welcome to..."                          (file: maxLength 10)

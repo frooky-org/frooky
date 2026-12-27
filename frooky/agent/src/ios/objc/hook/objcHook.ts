@@ -1,11 +1,10 @@
 import type { Param, RetType } from "../../../shared/decoders/decodable";
-import type { ObjcMethodType } from "../../../shared/output/frookyOutput";
 import type { Hook } from "../../../shared/hook/hook";
 import type { SameHookCalls } from "../../../shared/hook/sameHookCalls";
 import type { ObjcDecodable } from "../decoders/objcDecoderResolver";
 import type { ObjcMethodSignature } from "../objcBridgeWorkarounds";
 
-export type { ObjcMethodType };
+export type ObjcMethodType = "instance" | "class";
 
 export interface ObjcHook extends Hook {
   objcClass: string;
@@ -27,6 +26,13 @@ export interface ObjcHook extends Hook {
   sameHookCalls?: SameHookCalls<ObjcHook, NativePointer>;
 }
 
+const signOf = ({ methodType }: ObjcHook): "+" | "-" => (methodType === "class" ? "+" : "-");
+
+// As in a hook file, e.g. `-setObject:forKey:`.
+export function objcMethodName(hook: ObjcHook): string {
+  return `${signOf(hook)}${hook.selector}`;
+}
+
 export function describeObjcHook(hook: ObjcHook): string {
-  return `${hook.methodType === "class" ? "+" : "-"}[${hook.objcClass} ${hook.selector}]`;
+  return `${signOf(hook)}[${hook.objcClass} ${hook.selector}]`;
 }

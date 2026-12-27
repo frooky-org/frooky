@@ -6,7 +6,7 @@ import { logger } from "../logger";
 import type { PlatformStackTrace } from "../platformStackTrace";
 import { nativeHookKind } from "./nativeHookKind";
 
-const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const fakeStackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const defaultSettings: FrookySettings = {
   hookSettings: { ...DEFAULT_HOOK_SETTINGS },
   decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS },

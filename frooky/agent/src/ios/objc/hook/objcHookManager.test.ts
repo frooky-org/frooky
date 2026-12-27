@@ -48,7 +48,7 @@ const CLASS_NAME = "FrookyObjcHookManagerTest";
 
 // swizzles every method that can be, also where the Interceptor works, e.g. in the iOS Simulator
 const SWIZZLE: ObjcHookOptions = { mechanism: "swizzle" };
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
 const nsNumber = (value: number): ObjC.Object => ObjC.classes.NSNumber.numberWithInt_(value);
 
@@ -510,7 +510,7 @@ describe("ObjcHookManager", () => {
   });
 
   it("builds no stack trace for a call that the argFilter drops", async () => {
-    const build = fn(() => ({ javaStackTrace: [], nativeStackTrace: [] }));
+    const build = fn(() => ({ java: [], native: [] }));
     const manager = new ObjcHookManager({ build } as unknown as PlatformStackTrace, {} as AgentContext);
     const [hook] = (
       await resultsOf(
@@ -606,7 +606,7 @@ describe("ObjcHookManager", () => {
       const events = await eventsOf(objcHook("-add:to:"), () => instance.add_to_(2, 3));
 
       const event = events[0];
-      expect([event.objcClass, event.method, event.methodType]).toEqual([CLASS_NAME, "add:to:", "instance"]);
+      expect([event.objcClass, event.method]).toEqual([CLASS_NAME, "-add:to:"]);
       expect(event.argsIn!.map((arg) => arg.value)).toEqual([2, 3]);
       expect(event.returnValue!.value).toBe(5);
       expect(event.objectId).toBeDefined();
@@ -615,7 +615,7 @@ describe("ObjcHookManager", () => {
     it("records a call once per hook when three hooks with return values hook the method", async () => {
       const events = await eventsOf([objcHook("-add:to:"), objcHook("-add:*"), objcHook("-*:to:")], () => instance.add_to_(2, 3));
 
-      expect(events.map((event) => [event.method, event.returnValue!.value])).toEqual(Array(3).fill(["add:to:", 5]));
+      expect(events.map((event) => [event.method, event.returnValue!.value])).toEqual(Array(3).fill(["-add:to:", 5]));
     });
 
     it("reads double arguments and return values from the FP registers", async () => {
@@ -720,18 +720,18 @@ describe("ObjcHookManager", () => {
       expect(events[0].returnValue).toEqual({ type: "void", value: null });
     });
 
-    it("gives an object decoded with `decoder: objectId` the objectId of the events about it", async () => {
-      const params = normalizeInputParams([["id", "value", { decoder: "objectId" }]]);
+    it("gives an object with `objectId: true` the objectId of the events about it", async () => {
+      const params = normalizeInputParams([["id", "value", { objectId: true }]]);
       const events = await eventsOf(objcHook("-echo:", { params }), () => instance.echo_(instance));
 
-      expect(events[0].argsIn).toEqual([{ type: "id", name: "value", value: CLASS_NAME, objectId: events[0].objectId }]);
+      expect(events[0].argsIn![0]).toMatchObject({ type: "id", name: "value", objectId: events[0].objectId });
       expect(events[0].objectId).toBeDefined();
     });
 
     it("records a class method without objectId", async () => {
       const events = await eventsOf(objcHook("+version"), () => TestClass.version());
 
-      expect(events[0].methodType).toBe("class");
+      expect(events[0].method).toMatch(/^\+/);
       expect(events[0].objectId).toBeUndefined();
       expect(events[0].returnValue!.value).toBe(2);
     });
@@ -883,7 +883,7 @@ describe("ObjcHookManager", () => {
         [[3.25], 3.25],
         [[8], { type: "NSString", value: "tttttttt" }],
       ]);
-      expect([int[0].argsIn![0].type, double[0].argsIn![0].type, token[0].methodType]).toEqual(["long long", "double", "class"]);
+      expect([int[0].argsIn![0].type, double[0].argsIn![0].type, token[0].method[0]]).toEqual(["long long", "double", "+"]);
     });
 
     it("decodes a struct passed by value and the argument after it", async () => {

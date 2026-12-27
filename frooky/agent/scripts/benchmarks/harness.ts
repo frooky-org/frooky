@@ -350,7 +350,7 @@ export function createBenchmarkExports(
   function framesOfLastEvent(): { frames?: number } {
     if (!lastEvent) return {};
     const { stackTrace } = JSON.parse(serializeEvents([lastEvent])) as { stackTrace?: Record<string, unknown[]> };
-    const frames = (stackTrace?.nativeStackTrace ?? stackTrace?.javaStackTrace)?.length;
+    const frames = (stackTrace?.native ?? stackTrace?.java)?.length;
     return frames ? { frames } : {};
   }
 

@@ -14,6 +14,9 @@ How to build, test and extend frooky on Linux or macOS. The [devcontainer](../.d
   - [In the Simulator on the Mac](#in-the-simulator-on-the-mac)
   - [From the Devcontainer, Through Frida Gadget](#from-the-devcontainer-through-frida-gadget)
 - [Writing a Decoder](#writing-a-decoder)
+  - [`slice`: Read the Part With the Data](#slice-read-the-part-with-the-data)
+  - [Limits: Cut What Is Shown and What Is Read](#limits-cut-what-is-shown-and-what-is-read)
+  - [Settings That Need No Code](#settings-that-need-no-code)
 - [Scripts](#scripts)
   - [Remote Devices](#remote-devices)
   - [Benchmarks](#benchmarks)
@@ -166,66 +169,224 @@ A decoder turns a value of the app into what the event shows. Most types need no
 
 | You want to show                                         | What to do                                                                                                                                             |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A class or a struct of one app                           | Nothing in frooky: [`types`](./decoders.md#types-decode-all-values-of-a-type) in the hook file                                                         |
+| A class or a struct of one app, by its fields or methods | Nothing in frooky: [`types`](./decoders.md#types-decode-all-values-of-a-type) in the hook file                                                         |
 | A class of the platform by some of its fields or getters | An entry in the [registry](./under-the-hood/decoders.md#registries) of its language, e.g. `"java.net.URLConnection": { decoder: { fields: ["url"] } }` |
-| A value that needs code to be read, e.g. a cursor        | A decoder, as described here                                                                                                                           |
+| What has to be computed or needs code to be read         | A decoder, as described here                                                                                                                           |
 
-A decoder is a function of the type `DecoderFactory` ([`decoderTypes.ts`](../frooky/agent/src/shared/decoders/decoderTypes.ts)), which returns another function. Both together do what a class does with its constructor and a `decode(value)` method:
+A decoder is a file that exports one function, `decode(value, settings)`. This example is for two classes of an app:
 
-| Function                                 | Runs           | What it does                                                                                                      |
-| ---------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
-| The outer one, with the `DecoderContext` | Once per class | Prepares what is slow or the same for every value. It returns `undefined` for a type that the decoder doesn't fit |
-| The inner one, with the value            | On every call  | Returns what the event shows, e.g. a text, a number, a list or an object                                          |
+```kotlin
+package com.example
 
-**1. Write the decoder** in a file of its own in the `decoders/` folder of its language. This one is `android/java/decoders/javaCredentialsDecoder.ts`. It only shows the structure, as frooky shows the fields of this class without it too:
-
-```typescript
-import type { DecoderFactory } from "../../../shared/decoders/decoderTypes";
-import { elementDecoder } from "../../../shared/decoders/elementsDecoder";
-import { inLocalFrame, JAVA_STRING, JavaField } from "../jni";
-import { handleOf } from "./helpers/javaValues";
-
-const userNameOf = new JavaField("java.net.PasswordAuthentication", "userName");
-const passwordOf = new JavaField("java.net.PasswordAuthentication", "password");
-
-export const credentials: DecoderFactory = (context) => {
-  // Once per class.
-  const decode = elementDecoder(context);
-  return (value) =>
-    // On every call. The frame frees the references to the two values.
-    inLocalFrame(() => {
-      const object = handleOf(value);
-      return {
-        user: decode(userNameOf.read(object), JAVA_STRING),
-        password: decode(passwordOf.read(object), "[C"),
-      };
-    });
-};
+class Point(val latitude: Double, val longitude: Double)
+class Route(val name: String, val startedAt: Long, val points: List<Point>)
 ```
 
-`elementDecoder()` decodes a value inside the value, so that `types`, `maxLength` and the other settings of the hook file apply to it. The settings are also in `context.settings`, and the options of the decoder in `context.options`.
+`types` can only show their fields, so the time is a number and each point an object. The decoder shows a date and one line per point.
 
-**2. Add it to the registry** of the language, here `javaRegistry.ts`. The key in `decoder` is its name in the log:
+**1. Write the decoder** in the `decoders/` folder of its language, here `frooky/agent/src/android/java/decoders/javaRouteDecoder.ts`:
 
 ```typescript
-"java.net.PasswordAuthentication": { decoder: { credentials } },
+import type { Value } from "../../../shared/decoders/codeDecoder";
+
+export function decode(route: Value) {
+  return {
+    name: route.field("name").text(),
+    startedAt: new Date(route.field("startedAt")).toISOString(),
+    points: route.field("points").items((point: Value) => `${point.field("latitude")}, ${point.field("longitude")}`),
+  };
+}
 ```
 
-**3. Say when it can't show a value.** What the inner function does decides what happens next:
+`route` is a [`Value`](../frooky/agent/src/shared/decoders/codeDecoder.ts): a reference to the object in the app, which works the same in every language. It reads a field or a text only when you ask for it, and never more than the limits of the hook file allow.
 
-| The inner function  | Then                                                                                                         |
+It returns only the value, as frooky adds the type. With `maxItems: 2`, the event has:
+
+```json
+{
+  "type": "com.example.Route",
+  "value": { "name": "Way to work", "startedAt": "2026-12-27T06:50:00.000Z", "points": ["47.37, 8.54", "47.38, 8.55", "[truncated at 2]"] }
+}
+```
+
+**2. Read the value.** A number, a boolean and `null` of the app are the same in JavaScript, and a `long` beyond 2^53 is text. Everything else is a `Value`. Return it, and frooky shows it as always, or read it:
+
+| Function                  | What it gives                                                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `field("name")`           | A field of an object or of a Swift struct, also a private one                                                                    |
+| `call("getName")`         | What a method without arguments returns, or a property in Objective-C. It runs the method, so only call one that changes nothing |
+| `text()`                  | A string, bytes as text, or the text of another object, e.g. its `toString()`. Up to `maxLength`, with `...` if there is more    |
+| `bytes()`                 | Bytes as a `Uint8Array`, up to `maxLength`. The event shows `...` if there are more                                              |
+| `items(show)`             | A list with what the function `show` returns for each element, up to `maxItems`, with `[truncated at 2]` if there are more       |
+| `allText()`, `allBytes()` | The same without `maxLength`, for what needs all of it, e.g. a hash. They fail for a value with more than `maxBytesRead`         |
+
+A `Value` can only be read while `decode()` runs, and an element only while `show` runs, as the app can free it afterwards.
+
+**3. Cut what you build yourself.** The [limits](./decoders.md#decoder-settings) of the hook file apply to everything that `Value` reads, and `maxDepth` to what the decoder returns. Only a text or a list that the decoder makes itself, e.g. with `split()`, it has to cut itself: `decode(value, settings)` gets the limits as its second argument. A `Value` that the decoder returns is shown by the decoder of its type.
+
+More about [`slice`](#slice-read-the-part-with-the-data), the [limits](#limits-cut-what-is-shown-and-what-is-read) and the [other settings](#settings-that-need-no-code) is below.
+
+**4. Add it to the registry** of the language, here `javaRegistry.ts`. The key in `decoder` is its name in the log:
+
+```typescript
+import * as route from "./javaRouteDecoder";
+
+"com.example.Route": { decoder: { route } }, // in JAVA_REGISTRY
+```
+
+[Rebuild the agent](#setup) and run `uv run frooky` to use it. frooky itself only includes decoders for classes of the platform, so keep one for a class of an app in your own build.
+
+**5. Say when it can't show a value.** What the function does decides what happens next:
+
+| `decode()`          | Then                                                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Returns a value     | The event shows it                                                                                           |
 | Returns `undefined` | The [next level](./decoder-resolution.md#the-four-levels) shows the value, e.g. by its text or its fields    |
 | Throws              | The same, and frooky logs a warning once. Throw for a value that can't be read, instead of returning a guess |
 
-**4. Test it** with a real object of the platform in `javaCredentialsDecoder.test.ts`, see [Writing Agent Tests](#writing-agent-tests): the exact output, the limits such as `maxLength`, and that the object is the same as before.
+A name that doesn't exist also throws, and the warning lists the ones that do: `com.example.Route has no field 'title', only name, points, startedAt`.
 
-**5. Document it** on the page of its language, e.g. in [Known Classes](./decoders-java.md#known-classes).
+**6. Test it** with a real object in `javaRouteDecoder.test.ts`, see [Writing Agent Tests](#writing-agent-tests): the exact output, a small `maxLength` and `maxItems`, and that the object is the same as before.
+
+**7. Document it** on the page of its language, e.g. in [Known Classes](./decoders-java.md#known-classes), if it is for a class of the platform.
 
 Before you start, read the [requirements](../.agents/skills/add-decoder/SKILL.md#requirements): a decoder runs in the app, on its threads, so it must not change, block or crash the app. The same page has the details for each language, and how to give a decoder a name for hook files.
 
-Real examples are [`javaByteBufferDecoder.ts`](../frooky/agent/src/android/java/decoders/javaByteBufferDecoder.ts) (short), [`javaCursorDecoder.ts`](../frooky/agent/src/android/java/decoders/javaCursorDecoder.ts) (Java) and [`nativeFdDecoder.ts`](../frooky/agent/src/shared/native/decoders/nativeFdDecoder.ts) (C).
+Real examples are [`javaByteBufferDecoder.ts`](../frooky/agent/src/android/java/decoders/javaByteBufferDecoder.ts) (short), [`javaCursorDecoder.ts`](../frooky/agent/src/android/java/decoders/javaCursorDecoder.ts) (calls methods with arguments) and [`certificateDecoder.ts`](../frooky/agent/src/ios/native/decoders/certificateDecoder.ts) (needs all bytes, iOS).
+
+### `slice`: Read the Part With the Data
+
+With [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data), a hook file says which part of an array, a buffer or a pointer holds the data. Here, a packet starts with a header of 2 bytes, and `len` is the length of the data after it:
+
+```yaml
+javaClass: com.example.Radio
+hooks:
+  - method: send
+    params:
+      - ["byte[]", packet, { decoder: hex, slice: { length: len, offset: 2 } }]
+      - [int, len]
+```
+
+A decoder that a hook file can name is a [decoder factory](../.agents/skills/add-decoder/SKILL.md#a-decoder-factory). It runs once per type, and returns the function that runs on every call. This is `hex`, without its part for numbers:
+
+```typescript
+import { toHex } from "../bytes";
+import type { DecoderFactory } from "./decoderTypes";
+
+const hex: DecoderFactory = ({ entry: { bytes }, settings: { maxLength } }) => {
+  if (!bytes) return undefined; // it doesn't fit this type
+  return (value, slice) => {
+    const [data, hasMore] = bytes(value, maxLength, slice);
+    return toHex(data) + (hasMore ? "..." : "");
+  };
+};
+```
+
+There are two slices, and the function only uses the second one:
+
+|                        | `settings.slice`                                                     | The argument `slice`                     |
+| ---------------------- | -------------------------------------------------------------------- | ---------------------------------------- |
+| Holds                  | What the hook file says: a number, the name of a parameter or `$ret` | The values of this call, already decoded |
+| For `send(packet, 10)` | `{ length: "len", offset: 2 }`                                       | `{ length: 10, offset: 2 }`              |
+| For `send(packet, 32)` | `{ length: "len", offset: 2 }`                                       | `{ length: 32, offset: 2 }`              |
+
+- **Never read a length from `settings.slice` during a call:** it can be the text `"len"`.
+- **Never write to `settings`:** all calls of a hook share them.
+
+**Read the counts.** Pass `slice` on to the functions of the entry (`bytes`, `text`, `list`), as `hex` does, and they apply it. Only a decoder that reads the memory itself needs the numbers, with `countArg()`. This is the one for a `struct sockaddr *`, shortened:
+
+```typescript
+import { countArg } from "../../decoders/decoderArgs";
+import type { DecoderFactory } from "../../decoders/decoderTypes";
+import { formatSockaddr, SOCKADDR_SIZE, sockaddrSize } from "./nativeFdDecoder";
+
+const sockaddr: DecoderFactory = ({ entry: { bytes } }) => {
+  if (!bytes) return undefined;
+  return (address, slice) => {
+    const length = countArg(slice, "length") ?? sockaddrSize(address);
+    return formatSockaddr(address, Math.min(length, SOCKADDR_SIZE));
+  };
+};
+sockaddr.sliceRoles = ["length"];
+```
+
+| In the call                                     | `countArg(slice, "length")`                 | The event shows                                               |
+| ----------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------- |
+| `10`                                            | `10`                                        | This part                                                     |
+| The hook file has no `length`                   | `undefined`, so the decoder needs a default | What the decoder chooses, e.g. all up to the end of the array |
+| A negative number, e.g. `-1` of a failed `read` | Throws                                      | `null`                                                        |
+| `NULL`, e.g. an `int *` with the length         | Throws                                      | `null`                                                        |
+| No whole number                                 | Throws                                      | `null`, and frooky logs a warning once                        |
+
+Don't catch these errors: they mean that this call has no data, so frooky doesn't try the next decoder. A negative length that the caller passes for a C text is the exception. frooky leaves it out, and the decoder reads up to the terminator. For an array of a known size, `sliceBounds(slice, size)` gives the `start` and the `end`, cut to the array.
+
+**Say what the decoder supports** with `sliceRoles`: `["length"]`, `["offset"]`, or `[]` for none. Without it, both work on every array, buffer and pointer. frooky skips a hook whose `slice` has a key that the decoder doesn't support, with a warning.
+
+**In a file with `decode()`,** there is nothing to do: the functions of the value that read its text, bytes or elements apply the `slice`. Only its `handle`, for [other code of frooky](../.agents/skills/add-decoder/SKILL.md#a-decoder-with-code), is the start of the whole value.
+
+### Limits: Cut What Is Shown and What Is Read
+
+A decoder for this class of an app has to do with all four [limits](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values):
+
+```kotlin
+class Message(val subject: String, val recipients: String, val body: ByteArray, val replyTo: Message?)
+```
+
+```typescript
+import type { Settings, Value } from "../../../shared/decoders/codeDecoder";
+import { truncateString } from "../../../shared/utils";
+
+export function decode(message: Value, { maxLength, maxItems }: Settings) {
+  // All of it, as a cut text would end with a wrong recipient.
+  const recipients = message.field("recipients").allText().split(";");
+  const shown = recipients.slice(0, maxItems).map((name: string) => truncateString(name, maxLength));
+  if (recipients.length > maxItems) shown.push(`[truncated at ${maxItems}]`);
+  return {
+    subject: message.field("subject").text(),
+    recipients: shown,
+    body: message.field("body"),
+    sha256: Checksum.compute("sha256", message.field("body").allBytes().slice().buffer),
+    replyTo: message.field("replyTo"),
+  };
+}
+```
+
+With `{ maxLength: 14, maxItems: 2, maxDepth: 2 }`, the value in the event is:
+
+```json
+{
+  "subject": "Re: Weekly mee...",
+  "recipients": ["anna@test.org", "ben@test.org", "[truncated at 2]"],
+  "body": "The meeting st...",
+  "sha256": "aa3a947129cad4f95c1336e4c8a60e141631cfa9b51800ade48f92f8dd4ef2a2",
+  "replyTo": {
+    "subject": "Weekly meeting",
+    "recipients": "[max depth reached]",
+    "body": "The meeting st...",
+    "sha256": "aa3a947129cad4f95c1336e4c8a60e141631cfa9b51800ade48f92f8dd4ef2a2",
+    "replyTo": "[max depth reached]"
+  }
+}
+```
+
+- **`maxLength` is how much the event shows, `maxBytesRead` how much is read.** The hash is of the whole body, although the event only shows 14 bytes of it. Only use `allText()` and `allBytes()` if a part is no use, as the app waits meanwhile.
+- **More than `maxBytesRead`:** they throw, and the next decoder shows the whole message, with a warning. A hash of a part would be wrong.
+- **Don't compute with `text()`:** it can end with `...`, which is then part of your text.
+- **A list or a text of your own** ends with the same markers: `[truncated at 2]`, and the `...` of `truncateString()`.
+- **Values inside the value** have the same `maxLength`, `maxItems`, `maxBytesRead` and `byteFormat`, and one level of `maxDepth` less for each object or list around them. [`types`](./decoders.md#types-decode-all-values-of-a-type) of the hook file can set other ones for their type.
+- **Every object and list that `decode()` returns is a level too.** The message is the first one, so its `recipients` and `replyTo` are the second.
+
+A [decoder factory](../.agents/skills/add-decoder/SKILL.md#a-decoder-factory) also applies `maxDepth` itself.
+
+### Settings That Need No Code
+
+| Setting                                                                      | What happens                                                                                     | What it means for a decoder                                                                         |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded) | frooky shows a `Uint8Array` that `decode()` returns as text or hex                               | Return the bytes, not a text made of them. A factory calls `formatBytes(data, byteFormat, hasMore)` |
+| [`objectId`](./decoders.md#objectid-follow-an-object)                        | frooky adds the id of the object next to what the decoder returns. Not for the objects inside it | Nothing. The id comes from `identity` in the entry of the type, which the rules give every object   |
+| [`argFilter`, `returnFilter`](./filters-and-stack-traces.md#conditions)      | frooky compares what the decoder returns, and drops the call if it doesn't match                 | Names of fields and values that don't change from call to call are easier to filter                 |
+| [`set`](./set-values.md)                                                     | frooky writes the new value, then decodes it as well                                             | It can run a second time for the same argument                                                      |
+| [`direction`](./decoders.md#direction-declare-the-time-of-decoding)          | frooky decodes on entry, on return or both                                                       | The same. Keep nothing from one run to the next                                                     |
 
 ## Scripts
 

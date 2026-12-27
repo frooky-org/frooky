@@ -61,7 +61,7 @@ See the [examples](./examples/ios/objc/01_basic_hooking/).
 - `-sel` hooks the instance method `sel`, `+sel` the class method.
 - Without `-` or `+`, frooky hooks both, if the class implements both.
 
-The `methodType` field of an event is `instance` or `class`. Events of instance methods have the address of the receiver (`self`) as `objectId`, so events with the same `objectId` are about the same object.
+The `method` of an event is written as in the hook file, e.g. `-setObject:forKey:`. Events of instance methods have the address of the receiver (`self`) as `objectId`, so events with the same `objectId` are about the same object.
 
 ## Class and Selector Wildcards
 

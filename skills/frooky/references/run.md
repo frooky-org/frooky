@@ -123,7 +123,7 @@ Each line of `output.ndjson` is one record. An event is a record of the `type` `
   "argsIn": [{ "type": "byte[]", "name": "input", "value": "0xc409872cfbbf18ecc4f22edd77f02028fe6749c6..." }],
   "returnValue": { "type": "byte[]", "value": "We ❤️ OWASP MAS 📱" },
   "stackTrace": {
-    "javaStackTrace": ["org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:58)"]
+    "java": ["org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:58)"]
   }
 }
 ```
@@ -134,13 +134,13 @@ Each line of `output.ndjson` is one record. An event is a record of the `type` `
 | `hookFiles`                         | The hook files that recorded the call, by their `metadata.id`, or their path if they have none                                                                                        |
 | `javaClass`, `method`, `methodType` | Java hooks. `$init` is a constructor                                                                                                                                                  |
 | `module`, `symbol` or `offset`      | Native hooks                                                                                                                                                                          |
-| `objcClass`, `method`, `methodType` | Objective-C hooks. The class is the one whose implementation ran, e.g. `__NSCFData`                                                                                                   |
+| `objcClass`, `method`               | Objective-C hooks. `method` has its `-` or `+`. The class is the one whose implementation ran, e.g. `__NSCFData`                                                                      |
 | `swiftType`, `swiftKind`, `method`  | Swift hooks                                                                                                                                                                           |
 | `objectId`                          | The object of the call: events with the same one are about the same object, within one run. Java: the identity hash code, Objective-C and Swift: the address. Native events have none |
 | `argsIn`, `argsOut`                 | The arguments decoded on entry and on return, each with `type`, `name` (if it has one) and `value`                                                                                    |
 | `returnValue`                       | The return value. A failed native call can also have an `errno`                                                                                                                       |
 | `exception`                         | What was thrown, with its `type` and, if it says something, `value`. A native hook needs `returns` or an `out` or `inout` parameter for it. The event then has no `returnValue`       |
-| `stackTrace`                        | `javaStackTrace`, `nativeStackTrace` or `skipped`, if enabled                                                                                                                         |
+| `stackTrace`                        | `java`, `native` or `skipped`, if enabled                                                                                                                                             |
 
 Empty fields are left out, e.g. the `returnValue` of a `void` method. Integers beyond 2^53 are decimal strings.
 

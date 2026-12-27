@@ -29,7 +29,7 @@ async function untilHooked(call: () => void, fired: () => boolean): Promise<void
 }
 
 const CLASS_NAME = "FrookyObjcSetTest";
-const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const SWIZZLE: ObjcHookOptions = { mechanism: "swizzle" };
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
 

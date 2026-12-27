@@ -347,8 +347,8 @@ class TestFormatHookEvent:
             "module": "libc.so",
             "symbol": "open",
             "stackTrace": {
-                "javaStackTrace": ["java_frame1", "java_frame2"],
-                "nativeStackTrace": ["native_frame1"],
+                "java": ["java_frame1", "java_frame2"],
+                "native": ["native_frame1"],
             },
         }
 
@@ -365,8 +365,8 @@ class TestFormatHookEvent:
             "javaClass": "C",
             "method": "m",
             "stackTrace": {
-                "javaStackTrace": ["frame1"],
-                "nativeStackTrace": [],
+                "java": ["frame1"],
+                "native": [],
             },
         }
 
@@ -382,8 +382,8 @@ class TestFormatHookEvent:
             "module": "libc.so",
             "symbol": "open",
             "stackTrace": {
-                "javaStackTrace": [],
-                "nativeStackTrace": ["native_frame1"],
+                "java": [],
+                "native": ["native_frame1"],
                 "skipped": "before-ready",
             },
         }
@@ -400,8 +400,8 @@ class TestFormatHookEvent:
             "module": "libc.so",
             "symbol": "open",
             "stackTrace": {
-                "javaStackTrace": [],
-                "nativeStackTrace": [],
+                "java": [],
+                "native": [],
             },
         }
 
@@ -432,18 +432,17 @@ class TestFormatHookEvent:
             "type": "call",
             "kind": "objc",
             "objcClass": "NSUserDefaults",
-            "method": "setObject:forKey:",
-            "methodType": "instance",
+            "method": "-setObject:forKey:",
             "argsIn": [{"type": "id", "name": "value"}, {"type": "NSString *", "name": "key"}],
         }
 
         text = format_hook_event(hook, width=100)
         lines = _plain(text)
 
-        assert lines[0].startswith("┌─ objc (instance) ─")
-        assert _style_of(text.split()[0], " objc (instance) ") == EVENT_OBJC_STYLE
+        assert lines[0].startswith("┌─ objc ─")
+        assert _style_of(text.split()[0], " objc ") == EVENT_OBJC_STYLE
         assert "│ class:        NSUserDefaults" in lines
-        assert "│ method:       setObject:forKey:(id value, NSString * key)" in lines
+        assert "│ method:       -setObject:forKey:(id value, NSString * key)" in lines
 
     def test_swift_hook_prints_type_and_method_in_the_swift_color(self):
         hook = {

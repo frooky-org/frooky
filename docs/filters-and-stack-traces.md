@@ -246,11 +246,11 @@ A native hook with both settings and `maxStackFrames: 2` (Android x86_64):
 
 ```json
 "stackTrace": {
-  "javaStackTrace": [
+  "java": [
     "org.owasp.mastestapp.MastgTest.receiveStringsJNI (MastgTest.kt:-2)",
     "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:104)"
   ],
-  "nativeStackTrace": [
+  "native": [
     "Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x34 (libreceiveString.so:0x7dd364d55d44)",
     "art_quick_generic_jni_trampoline+0xdc (libart.so:0x7dd36de2b5ec)"
   ]

@@ -417,6 +417,7 @@ final class MastgBox: MastgNamed {
     func echo(_ a: Int) -> Int { a }
 }
 struct MastgAbiError: Error {}
+enum MastgLoginError: Error { case locked(Int), unknown }
 // two Int32 in one 8-byte chunk, which the calling convention merges into one x register
 struct MastgPair32: Equatable { let a: Int32; let b: Int32 }
 // a Bool and an Int8 merged into one x register, a Float in an s register
@@ -504,6 +505,23 @@ enum MastgAbiCatalog {
     static func passAsyncIndex(_ a: Int) async -> Int {
         try? await Task.sleep(nanoseconds: 1_000_000)
         return a
+    }
+    // typed throws: the error of a known type, and of the type that the caller chooses
+    static func passTypedThrowing(_ a: Int, fail: Bool) throws(MastgLoginError) -> Int {
+        if fail { throw .locked(3) }
+        return a
+    }
+    static func passGenericThrowing<E: Error>(_ a: Int, _ error: E?) throws(E) -> Int {
+        if let error { throw error }
+        return a
+    }
+    // pointers whose number of bytes or elements is another parameter, or what the function returns
+    static func passBytes(_ bytes: UnsafeRawPointer, count: Int) -> Int { UnsafeRawBufferPointer(start: bytes, count: count).reduce(0) { $0 + Int($1) } }
+    static func passInt32s(_ values: UnsafePointer<Int32>?, count: Int) -> Int { UnsafeBufferPointer(start: values, count: count).reduce(0) { $0 + Int($1) } }
+    static func fillBytes(_ buffer: UnsafeMutableRawPointer, capacity: Int) -> Int {
+        let text = Array("frooky".utf8.prefix(capacity))
+        buffer.copyMemory(from: text, byteCount: text.count)
+        return text.count
     }
     // the same kinds of parameters in other orders
     static func passIntDoubleInt(_ a: Int, _ b: Double, _ c: Int) -> Int { c }
@@ -609,6 +627,17 @@ enum MastgAbiCatalog {
     static func callBoxEcho() -> Int { MastgBox(value: int(2)).echo(int(1)) == int(1) ? 1 : 0 }
     static func callThrowingReturns() -> Int { (try? passThrowing(int(1), fail: false)) == int(1) ? 1 : 0 }
     static func callThrowingThrows() -> Int { (try? passThrowing(int(1), fail: true)) == nil ? 1 : 0 }
+    static func callTypedThrowingReturns() -> Int { (try? passTypedThrowing(int(1), fail: false)) == int(1) ? 1 : 0 }
+    static func callTypedThrowingThrows() -> Int { (try? passTypedThrowing(int(1), fail: true)) == nil ? 1 : 0 }
+    static func callGenericThrowing() -> Int { (try? passGenericThrowing(int(1), MastgLoginError.locked(3))) == nil ? 1 : 0 }
+    // a buffer with more bytes than the function uses
+    static func callBytes() -> Int { Array("frooky and more".utf8).withUnsafeBytes { passBytes($0.baseAddress!, count: 6) } == 666 ? 1 : 0 }
+    static func callInt32s() -> Int { ([-1, 7, 9, 100] as [Int32]).withUnsafeBufferPointer { passInt32s($0.baseAddress, count: 3) } == 15 ? 1 : 0 }
+    static func callInt32sNone() -> Int { passInt32s(nil, count: 0) == 0 ? 1 : 0 }
+    static func callFillBytes() -> Int {
+        var buffer = [UInt8](repeating: 0x2E, count: 16)
+        return buffer.withUnsafeMutableBytes { fillBytes($0.baseAddress!, capacity: $0.count) } == 6 ? 1 : 0
+    }
     // starts passAsync and returns at once: its event comes when it completes
     static func callAsync() -> Int {
         Task { _ = await passAsync(int(1)) }
@@ -706,6 +735,8 @@ struct MastgTest {
     static func increment(_ counter: inout Int) { counter += 1 }
     static func echoUser(_ user: (name: String, isAdmin: Bool)) -> (name: String, isAdmin: Bool) { user }
     static func transform(_ value: Int, with f: (Int) -> Int) -> Int { f(value) }
+    // a buffer and its length, as an app passes it to C code
+    static func send(_ bytes: UnsafeRawPointer, count: Int) -> Int { count }
     static func area(of shape: any MastgShape) -> Int { shape.area() }
     static func fetchToken(user: String) async -> String {
         try? await Task.sleep(nanoseconds: 10_000_000)
@@ -826,6 +857,7 @@ struct MastgTest {
         r.add(status: .pass, message: echoUser((name: "admin", isAdmin: true)).name)
         r.add(status: .pass, message: String(transform(21, with: { $0 * 2 })))
         r.add(status: .pass, message: String(area(of: MastgSquare(side: 3))))
+        r.add(status: .pass, message: String(Array("GET /login HTTP/1.1".utf8).withUnsafeBytes { send($0.baseAddress!, count: 10) }))
 
         // An async method: mastgTest() finishes once it has completed. nonisolated(unsafe) lets the Task capture the
         // results and the completion, which aren't Sendable, under Swift 6's strict concurrency checking.

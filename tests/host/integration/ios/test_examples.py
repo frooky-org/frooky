@@ -24,6 +24,7 @@ class TestIosExamples:
             *sorted(EXAMPLES.glob("objc/0[1-7]_*/*.yaml")),
             *sorted(EXAMPLES.glob("objc/09_custom_scripts/*.yaml")),
             *sorted(EXAMPLES.glob("objc/10_set_values/*.yaml")),
+            *sorted(EXAMPLES.glob("swift/10_set_values/*.yaml")),
             *sorted(EXAMPLES.glob("native/0[1-7]_*/*.yaml")),
             *sorted(EXAMPLES.glob("swift/0[1-7]_*/*.yaml")),
         ]

@@ -560,7 +560,7 @@ struct point *get_points(void) { return points; }
 
       const settings = normalizeValueSettings({ decoder: "sockaddr", slice: { length: "size" } }, DEFAULT_BASE_DECODER_SETTINGS);
       for (const type of ["const struct sockaddr *", "Address"]) {
-        const { returns } = withTypes({ returns: { type, settings, author: "registry" as const } }, registry, readTypes(types));
+        const { returns } = withTypes({ returns: { type, settings, origin: "registry" as const } }, registry, readTypes(types));
         const decoder = new NativeDecoderResolver(returns, registry).resolveDecoder();
         expect(decoder.decode(intsAt(5, 6, 7, 8), { length: 16 }).value).toEqual({ first: 5 });
       }

@@ -14,7 +14,6 @@ import frida
 import yaml
 from jsonschema import Draft7Validator
 
-from ..sanitize import escape_controls
 from .feed import Feed
 from .hook_file_hints import hints_of, reserved_decoder_hint
 from .messages import create_log_handler, create_user_script_message_handler
@@ -202,15 +201,6 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
     raise ValueError("; ".join(lines))
 
 
-def _unique_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    block: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in block:
-            raise ValueError(f"'{key}' is set twice in the same block")
-        block[key] = value
-    return block
-
-
 class _NamedText(io.StringIO):
     """StringIO with a filename so PyYAML reports the file path in error messages."""
 
@@ -220,17 +210,16 @@ class _NamedText(io.StringIO):
 
 
 def parse_hook_config(hook_path: Path) -> Any:
+    if Path(hook_path).suffix.lower() == ".json":
+        raise ValueError(f"a hook file is written in YAML. JSON is valid YAML in most cases, so try to rename it to {Path(hook_path).stem}.yaml")
     with open(hook_path, encoding="utf-8") as f:
         text = f.read(MAX_HOOK_FILE_CHARS + 1)
     if len(text) > MAX_HOOK_FILE_CHARS:
         raise ValueError(f"larger than {MAX_HOOK_FILE_CHARS // (1024 * 1024)} MiB")
-    if Path(hook_path).suffix.lower() != ".json":
-        try:
-            return yaml.load(_NamedText(text, str(hook_path)), Loader=_HOOK_FILE_LOADER)
-        except yaml.YAMLError as err:
-            raise ValueError(str(err)) from err
-    logger.warning("%s is in JSON format, which is deprecated. Please migrate to YAML.", escape_controls(Path(hook_path).name))
-    return json.loads(text, object_pairs_hook=_unique_json_keys)
+    try:
+        return yaml.load(_NamedText(text, str(hook_path)), Loader=_HOOK_FILE_LOADER)
+    except yaml.YAMLError as err:
+        raise ValueError(str(err)) from err
 
 
 def _check_values(config: Any) -> Any:

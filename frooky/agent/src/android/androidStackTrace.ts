@@ -78,12 +78,7 @@ export function areStacksRead(upTo: number): boolean {
 
 // Reads the frames only when the event is sent, as their text takes much longer than capturing the stack. Meanwhile the
 // Java code that writes it runs without the JavaScript lock, and the app's thread doesn't wait for it.
-function readLater(
-  readStack: () => JavaStack,
-  throwable: NativePointer,
-  range: FrameRange,
-  rest: Omit<HookStackTrace, "javaStackTrace">,
-): HookStackTrace {
+function readLater(readStack: () => JavaStack, throwable: NativePointer, range: FrameRange, rest: Omit<HookStackTrace, "java">): HookStackTrace {
   const stackNumber = ++lastStackNumber;
   unreadStacks.add(stackNumber);
   const discard = () => {
@@ -91,7 +86,7 @@ function readLater(
   };
   let frames: string[] | undefined;
   const stackTrace: HookStackTrace = {
-    get javaStackTrace() {
+    get java() {
       if (!frames) {
         // A hook on a method that reads the stack would otherwise create another event for every event it sends.
         const tid = enterHookCode();
@@ -171,12 +166,12 @@ export const AndroidStackTrace: PlatformStackTrace = {
     const wantsJavaFrames = javaStackTrace && limit > 0;
 
     if (!wantsNativeFrames && !wantsJavaFrames && !filterCallers) {
-      return { javaStackTrace: [], nativeStackTrace: [] };
+      return { java: [], native: [] };
     }
 
     if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") {
       if (filterCallers) throw FilterMismatchError.INSTANCE;
-      return { javaStackTrace: [], nativeStackTrace: [], skipped: unsafeContext };
+      return { java: [], native: [], skipped: unsafeContext };
     }
 
     const linkerBusy = unsafeContext === "linker-busy";
@@ -197,11 +192,11 @@ export const AndroidStackTrace: PlatformStackTrace = {
     let isReadLater = false;
     try {
       if (filterCallers && !(throwable && passesCallerFilter(throwable, callerFilter, readStack))) throw FilterMismatchError.INSTANCE;
-      const rest = { nativeStackTrace: nativeFrames(), ...skipped };
-      if (!throwable || !wantsJavaFrames) return { javaStackTrace: [], ...rest };
+      const rest = { native: nativeFrames(), ...skipped };
+      if (!throwable || !wantsJavaFrames) return { java: [], ...rest };
       isReadLater = unreadStacks.size < MAX_UNREAD_STACKS;
       if (isReadLater) return readLater(readStack, throwable, callers, rest);
-      return { javaStackTrace: withJavaVm(() => formatJavaFrames(readStack(), callers)) ?? [], ...rest };
+      return { java: withJavaVm(() => formatJavaFrames(readStack(), callers)) ?? [], ...rest };
     } finally {
       if (throwable && !isReadLater) release(throwable);
     }

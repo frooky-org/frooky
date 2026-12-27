@@ -16,11 +16,11 @@ class TestDescribeEvent:
         assert describe_event({"type": "call", "kind": "java", "javaClass": "com.example.Foo", "method": "bar"}) == "com.example.Foo.bar"
 
     def test_objc_instance_method(self):
-        event = {"type": "call", "kind": "objc", "objcClass": "NSUserDefaults", "method": "setObject:forKey:", "methodType": "instance"}
+        event = {"type": "call", "kind": "objc", "objcClass": "NSUserDefaults", "method": "-setObject:forKey:"}
         assert describe_event(event) == "-[NSUserDefaults setObject:forKey:]"
 
     def test_objc_class_method(self):
-        event = {"type": "call", "kind": "objc", "objcClass": "NSURL", "method": "URLWithString:", "methodType": "class"}
+        event = {"type": "call", "kind": "objc", "objcClass": "NSURL", "method": "+URLWithString:"}
         assert describe_event(event) == "+[NSURL URLWithString:]"
 
     def test_swift_method_is_described_by_its_type_not_its_symbol(self):

@@ -62,6 +62,7 @@ The first of the [four levels](../decoder-resolution.md#the-four-levels) that na
   { decoder: "bytes", bytes } // what javaDecodingRules.ts gives for a byte[]
   ```
 
+- **A decoder with code** is a file with one function, `decode(value, settings)`, for all languages ([Writing a Decoder](../develop.md#writing-a-decoder)). `codeDecoder.ts` gives it the value as a `Value`, which reads fields, methods, text, bytes and elements with the functions of the entry and of the resolver, and frees the references afterwards. What it returns can have such values in it, and only then frooky knows how deep they are, so it applies `maxDepth`. `Value` applies the other limits when it reads, and the decoder only to a text or a list that it builds itself.
 - **A decoder uses the function that it needs,** whichever language it is from: `hex` takes `bytes`, so it is the same code for a `byte[]` and a `void *`. It doesn't fit a type without this function.
 - **Values inside a value** go through the same four levels, with one level of `maxDepth` less.
 - **The numbers of an array** are read all at once (`numbers`), unless something names a decoder for them.
@@ -116,7 +117,7 @@ What all kinds share, in `HookManager`:
 
 **Sources:**
 
-- [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/baseDecoderResolver.ts), [`decoderTypes.ts`](../../frooky/agent/src/shared/decoders/decoderTypes.ts), [`decoders.ts`](../../frooky/agent/src/shared/decoders/decoders.ts)
+- [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/baseDecoderResolver.ts), [`decoderTypes.ts`](../../frooky/agent/src/shared/decoders/decoderTypes.ts), [`decoders.ts`](../../frooky/agent/src/shared/decoders/decoders.ts), [`codeDecoder.ts`](../../frooky/agent/src/shared/decoders/codeDecoder.ts)
 - [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/javaRegistry.ts), [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/androidNativeRegistry.ts), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/iosNativeRegistry.ts), [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/objcRegistry.ts), [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts)
 - [`javaDecodingRules.ts`](../../frooky/agent/src/android/java/decoders/javaDecodingRules.ts), [`nativeDecodingRules.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecodingRules.ts), [`objcDecodingRules.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecodingRules.ts), [`swiftDecodingRules.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecodingRules.ts)
 - [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`resolveParamDecoders()`, `resolveDecoderArgSources()`)

@@ -32,7 +32,7 @@ async function waitUntil(condition: () => boolean): Promise<void> {
   while (!condition()) await sleepMilliseconds(5);
 }
 
-const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const fakeStackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 
 function fakeHook(overrides: Partial<Hook> = {}): Hook {
   return { hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };
