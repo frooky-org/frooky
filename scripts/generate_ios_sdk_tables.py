@@ -9,8 +9,8 @@ Writes six tables from the iOS SDK (default: the iOS Simulator SDK of the select
 - frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts: `@frozen` structs and enums from `.swiftinterface` files of
   modules built for library evolution (passed in registers; other library structs/enums are passed by address).
 - frooky/agent/src/ios/native/decoders/importedCTypes.generated.ts: C enums, option sets and typed constants (`NS_ENUM`, `NS_OPTIONS`,
-  `CF_ENUM`, `CF_OPTIONS`, `NS_TYPED_ENUM`, `NS_STRING_ENUM` and their extensible/CF forms) from C headers, by
-  underlying C type.
+  `CF_ENUM`, `CF_OPTIONS`, `NS_TYPED_ENUM`, `NS_STRING_ENUM` and their extensible/CF forms, and plain C enums) from C
+  headers, by underlying C type.
 - frooky/ios-enums.json: the names and values of these enums and option sets. It stays on the host, which replaces
   `enum` in a hook file by them. Prints which of them an existing hook file would notice.
 - frooky/agent/src/ios/native/decoders/iosKnownFunctions.generated.ts: the C functions of scripts/native_functions/ with the types of
@@ -34,7 +34,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from sdk_tables_lib._c_enums import enum_constants, option_sets
+from sdk_tables_lib._c_enums import enum_constants, option_sets, plain_enums
 from sdk_tables_lib._known_structs import generate_known_structs
 from sdk_tables_lib._native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
 from sdk_tables_lib._system_constants import generate_system_constants
@@ -256,6 +256,7 @@ def kind_of(c_type: str, pointer: bool, aliases: dict[str, tuple[str, bool]]) ->
 
 
 def imported_types(texts: list[str]) -> tuple[dict[str, str], Counter[str]]:
+    plain = [(name, enum.c_type) for text in texts for name, enum in plain_enums(text).items()]
     texts = [COMMENT.sub(" ", text) for text in texts]
     aliases: dict[str, tuple[str, bool]] = {}
     for text in texts:
@@ -271,6 +272,9 @@ def imported_types(texts: list[str]) -> tuple[dict[str, str], Counter[str]]:
                 unresolved[" ".join(c_type.split()) + (" *" if pointer else "")] += 1
             else:
                 found.setdefault(name, kind)
+    for name, c_type in plain:
+        if kind := kind_of(c_type, False, aliases):
+            found.setdefault(name, kind)
     return found, unresolved
 
 

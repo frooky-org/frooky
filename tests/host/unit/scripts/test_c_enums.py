@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from sdk_tables_lib import _c_enums
-from sdk_tables_lib._c_enums import enum_constants, enumerators, option_sets
+from sdk_tables_lib._c_enums import enum_constants, enumerators, option_sets, plain_enums
 from sdk_tables_lib._native_functions import Toolchain
 
 MACROS = """
@@ -38,6 +38,37 @@ typedef NS_OPTIONS(NSUInteger, AuthOptions) {
 """
 
 
+# As in CommonCrypto and other old headers.
+PLAIN = """
+typedef unsigned int uint32_t;
+enum {
+    kCCAlgorithmAES128 = 0, /* Deprecated, name phased out due to ambiguity with key size */
+    kCCAlgorithmAES = 0,
+    kCCAlgorithmDES
+};
+typedef uint32_t CCAlgorithm;
+typedef uint32_t CCOther;
+
+enum { ccNoPadding = 0, ccPKCS7Padding = 1 };   /*!
+    What the type is for.
+*/
+typedef uint32_t CCPadding;
+
+enum { kCCKeySizeAES128 = 16 };
+enum { kUTTypeOne };
+typedef uint32_t CCUnrelated;
+
+typedef uint32_t CCReversed;
+enum { kCCReversedOne };
+
+typedef enum { kABOne = -1, kABTwo } ABError;
+typedef enum CTTag : unsigned char { kCTOne, kCTTwo } NS_SWIFT_NAME(Scope) CTScope API_AVAILABLE(ios(8.0), macos(10.12));
+typedef enum { kABFast = 1, kABSafe = 2 } ABOptions;
+typedef enum { kModeOne } Mode;
+typedef enum { P_ALL } idtype_t;
+"""
+
+
 def find_clang() -> str | None:
     ndk = sorted(Path("/opt/android-sdk/ndk").glob("*/toolchains/llvm/prebuilt/*/bin/clang"))
     return shutil.which("clang") or (str(ndk[-1]) if ndk else None)
@@ -48,6 +79,40 @@ def test_enumerators_reads_the_names_of_the_constants_of_each_enum() -> None:
         "LAPolicy": ["LAPolicyBiometrics", "LAPolicyOwner", "LAPolicyWatch", "LAPolicyLast"],
         "AuthOptions": ["AuthOptionNone", "AuthOptionFast", "AuthOptionAll"],
     }
+
+
+def test_plain_enums_takes_the_type_that_an_enum_names_or_that_directly_follows_it() -> None:
+    enums = plain_enums(PLAIN)
+
+    assert {name: enum.c_type for name, enum in enums.items()} == {
+        "ABError": "int",
+        "CTScope": "unsigned char",
+        "ABOptions": "unsigned int",
+        "CCAlgorithm": "uint32_t",
+        "CCOther": "uint32_t",
+        "CCPadding": "uint32_t",
+    }
+    assert enums["CCPadding"].constants == ["ccNoPadding", "ccPKCS7Padding"]
+    assert option_sets([PLAIN]) == {"ABOptions"}
+
+
+def test_plain_enums_puts_a_deprecated_name_behind_the_current_one() -> None:
+    assert plain_enums(PLAIN)["CCAlgorithm"].constants == ["kCCAlgorithmAES", "kCCAlgorithmDES", "kCCAlgorithmAES128"]
+
+
+def test_plain_enums_leaves_out_the_enums_of_apples_macros() -> None:
+    assert plain_enums(MACROS + POLICY) == {}
+
+
+def test_imported_types_has_the_c_type_of_a_plain_enum(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
+    from generate_ios_sdk_tables import imported_types
+
+    found, _ = imported_types([PLAIN])
+
+    assert found["CCAlgorithm"] == "uint32"
+    assert found["ABError"] == "int32"
+    assert found["CTScope"] == "uint8"
 
 
 def test_enum_changes_lists_what_an_existing_hook_file_would_notice(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -101,6 +166,7 @@ def test_enum_constants_takes_the_values_from_clang(tmp_path: Path) -> None:
         "System/Library/Frameworks/Auth.framework/Headers/Policy.h": POLICY,
         "System/Library/Frameworks/Auth.framework/Headers/Extra.h": "#import <Auth/Defines.h>\ntypedef NS_ENUM(NSInteger, Extra) { ExtraOne = 'a' };\n",
         "System/Library/Frameworks/Auth.framework/Headers/Broken.h": "#import <Auth/Missing.h>\ntypedef NS_ENUM(NSInteger, Broken) { BrokenOne };\n",
+        "usr/include/CommonCrypto/CommonCrypto.h": MACROS + PLAIN,
         "usr/include/sys/mode.h": MACROS + "typedef NS_ENUM(NSInteger, Mode) { ModeA = -2, ModeB };\n",
     }
     for name, text in files.items():
@@ -115,6 +181,14 @@ def test_enum_constants_takes_the_values_from_clang(tmp_path: Path) -> None:
             "AuthOptions": {"AuthOptionNone": 0, "AuthOptionFast": 1, "AuthOptionAll": -1},
             "Extra": {"ExtraOne": 97},
             "LAPolicy": {"LAPolicyBiometrics": 1, "LAPolicyOwner": 2, "LAPolicyLast": 3},
+        },
+        "CommonCrypto/CommonCrypto.h": {
+            "ABError": {"kABOne": -1, "kABTwo": 0},
+            "ABOptions": {"kABFast": 1, "kABSafe": 2},
+            "CCAlgorithm": {"kCCAlgorithmAES": 0, "kCCAlgorithmDES": 1, "kCCAlgorithmAES128": 0},
+            "CCOther": {"kCCAlgorithmAES": 0, "kCCAlgorithmDES": 1, "kCCAlgorithmAES128": 0},
+            "CCPadding": {"ccNoPadding": 0, "ccPKCS7Padding": 1},
+            "CTScope": {"kCTOne": 0, "kCTTwo": 1},
         },
         "sys/mode.h": {"Mode": {"ModeA": -2, "ModeB": -1}},
     }

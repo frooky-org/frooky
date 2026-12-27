@@ -1,4 +1,4 @@
-"""The names and values of the C enums and options in an iOS SDK (`NS_ENUM`, `NS_OPTIONS`, `CF_ENUM`, `CF_OPTIONS`).
+"""The names and values of the C enums and options in an iOS SDK: `NS_ENUM`, `NS_OPTIONS`, `CF_ENUM`, `CF_OPTIONS`, and plain C enums.
 
 The headers only say which names an enum has. Their values can be macros or expressions, so the SDK's clang computes them.
 """
@@ -11,6 +11,7 @@ import sys
 from collections import defaultdict
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,15 @@ COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 # An attribute macro can stand between the enum's name and its `{`, a forward declaration ends with `;`.
 ENUM_BODY = re.compile(r"\b(?:NS|CF)_(?:CLOSED_ENUM|ENUM|OPTIONS)\s*\(\s*[A-Za-z_][\w\s]*?\s*,\s*([A-Za-z_]\w*)\s*\)[^{};]*\{([^{}]*)\}")
 OPTION_SET = re.compile(r"\b(?:NS|CF)_OPTIONS\s*\(\s*[A-Za-z_][\w\s]*?\s*,\s*([A-Za-z_]\w*)\s*\)")
+# `typedef enum { ... } CTFontManagerScope;`
+NAMED_ENUM = re.compile(r"\btypedef\s+enum\b\s*\w*\s*(?::\s*([\w\s]+?))?\s*\{([^{}]*)\}\s*([^;{}]*);")
+# `enum { ... }; typedef uint32_t CCAlgorithm;`: to C, the type is only a number.
+NAMELESS_ENUM = re.compile(r"(?<!typedef )\benum\s*\{([^{}]*)\}\s*;((?:\s*typedef\s+[\w\s]+;)+)")
+INTEGER_TYPEDEF = re.compile(r"typedef\s+(\w[\w\s]*?)\s+(\w+)\s*;")
+# An app can have a `Mode` of its own, but hardly a `CCMode`.
+APPLE_NAME = re.compile(r"[A-Z]{2}\w*[a-z]\w*")
+OPTIONS_NAME = re.compile(r"(?:Options|Flags|Mask)$")
+DEPRECATED = re.compile(r"^\s*(\w+)\b[^\n]*/[*/]\W*deprecated\b", re.I | re.M)
 PREPROCESSOR = re.compile(r"^[ \t]*#(?:[^\n\\]|\\.|\\\n)*", re.M)
 COMPILED_VALUE = re.compile(rf"^@{CONSTANT_PREFIX}(\w+) = .*?\bconstant i64 (-?\d+)", re.M)
 ERROR = re.compile(r"^(.*?):(\d+):\d+: (?:fatal )?error:", re.M)
@@ -29,22 +39,64 @@ MAX_ATTEMPTS = 4
 TIMEOUT_SECONDS = 60
 
 
+def without_macros(text: str) -> str:
+    """Without e.g. `API_AVAILABLE(ios(8.0), macos(10.10))`, whose commas separate no constants."""
+    while text != (flat := re.sub(r"\w*\s*\([^()]*\)", " ", text)):
+        text = flat
+    return text
+
+
+def constants_in(body: str) -> list[str]:
+    return [match[1] for item in without_macros(body).split(",") if (match := re.match(r"\s*([A-Za-z_]\w*)", item))]
+
+
+@dataclass
+class PlainEnum:
+    constants: list[str]
+    # Of C, e.g. `uint32_t`.
+    c_type: str
+
+
+def belong_together(name: str, constants: list[str]) -> bool:
+    """Whether the constants have the prefix of the type, e.g. `kCCEncrypt` and `ccNoPadding` the one of `CCOperation`."""
+    return all(re.sub(r"^k(?=[A-Z])", "", constant).lower().startswith(name[:2].lower()) for constant in constants)
+
+
+def plain_enums(text: str) -> dict[str, PlainEnum]:
+    """The enums without a macro of Apple's, by the name of their type."""
+    deprecated = set(DEPRECATED.findall(text))
+    code = PREPROCESSOR.sub("", COMMENT.sub(" ", text))
+    found: dict[str, PlainEnum] = {}
+
+    def add(name: str, body: str, c_type: str) -> None:
+        # Of two names with the same value, the first one is shown.
+        constants = sorted(constants_in(body), key=deprecated.__contains__)
+        if constants and APPLE_NAME.fullmatch(name):
+            found.setdefault(name, PlainEnum(constants, c_type))
+
+    for underlying, body, declarator in NAMED_ENUM.findall(code):
+        names = re.findall(r"[A-Za-z_]\w*", without_macros(declarator))
+        if names:
+            add(names[0], body, underlying or ("int" if re.search(r"=\s*-", body) else "unsigned int"))
+    for body, typedefs in NAMELESS_ENUM.findall(code):
+        for c_type, name in INTEGER_TYPEDEF.findall(typedefs):
+            if belong_together(name, constants_in(body)):
+                add(name, body, c_type)
+    return found
+
+
 def enumerators(text: str) -> dict[str, list[str]]:
     """The names of each enum's constants in their order, also of those that only exist on another platform."""
     found: dict[str, list[str]] = {}
     for name, body in ENUM_BODY.findall(PREPROCESSOR.sub("", COMMENT.sub(" ", text))):
-        # Commas in the arguments of e.g. `API_AVAILABLE(ios(8.0), macos(10.10))` separate no constants.
-        while body != (flat := re.sub(r"\([^()]*\)", " ", body)):
-            body = flat
-        constants = [match[0] for item in body.split(",") if (match := re.match(r"\s*([A-Za-z_]\w*)", item)) and (match := re.search(r"\w+", match[0]))]
-        if constants:
+        if constants := constants_in(body):
             found.setdefault(name, constants)
-    return found
+    return {name: enum.constants for name, enum in plain_enums(text).items()} | found
 
 
 def option_sets(texts: Iterable[str]) -> set[str]:
-    """The names of the enums whose constants are flags that can be combined."""
-    return {name for text in texts for name in OPTION_SET.findall(COMMENT.sub(" ", text))}
+    """The names of the enums whose constants are flags that can be combined. A plain enum only says so with its name."""
+    return {name for text in texts for name in (*OPTION_SET.findall(COMMENT.sub(" ", text)), *filter(OPTIONS_NAME.search, plain_enums(text)))}
 
 
 def include_of(header: Path, sdk: Path) -> tuple[str, str]:
