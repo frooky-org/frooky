@@ -47,7 +47,6 @@ enum {
     kCCAlgorithmDES
 };
 typedef uint32_t CCAlgorithm;
-typedef uint32_t CCOther;
 
 enum { ccNoPadding = 0, ccPKCS7Padding = 1 };   /*!
     What the type is for.
@@ -89,11 +88,25 @@ def test_plain_enums_takes_the_type_that_an_enum_names_or_that_directly_follows_
         "CTScope": "unsigned char",
         "ABOptions": "unsigned int",
         "CCAlgorithm": "uint32_t",
-        "CCOther": "uint32_t",
         "CCPadding": "uint32_t",
     }
     assert enums["CCPadding"].constants == ["ccNoPadding", "ccPKCS7Padding"]
     assert option_sets([PLAIN]) == {"ABOptions"}
+
+
+@pytest.mark.parametrize(
+    ("header", "types"),
+    [
+        ("enum { kCCSuccess = 0, kCCParamError = -4300 }; typedef int32_t CCStatus; typedef int32_t CCCryptorStatus;", ["CCStatus", "CCCryptorStatus"]),
+        ("enum { kDNSServiceErr_NoError = 0, kDNSServiceErr_Unknown = -65537 }; typedef uint32_t DNSServiceFlags; typedef int32_t DNSServiceErrorType;", ["DNSServiceErrorType"]),
+        ("enum { kSFNTLookupSimpleArray = 0 }; typedef UInt16 SFNTLookupOffset; typedef UInt32 SFNTLookupKind;", []),
+        ("enum { kIOConnectMethodVarOutputSize = -3 }; typedef unsigned int IODeviceNumber;", []),
+        ("enum { TWRequestMethodGET }; typedef SLRequestMethod TWRequestMethod;", []),
+        ("enum { kUTTypeOne }; typedef uint32_t CCUnrelated;", []),
+    ],
+)
+def test_plain_enums_only_takes_the_type_after_an_enum_whose_name_fits(header: str, types: list[str]) -> None:
+    assert list(plain_enums(header)) == types
 
 
 def test_plain_enums_puts_a_deprecated_name_behind_the_current_one() -> None:
@@ -186,7 +199,6 @@ def test_enum_constants_takes_the_values_from_clang(tmp_path: Path) -> None:
             "ABError": {"kABOne": -1, "kABTwo": 0},
             "ABOptions": {"kABFast": 1, "kABSafe": 2},
             "CCAlgorithm": {"kCCAlgorithmAES": 0, "kCCAlgorithmDES": 1, "kCCAlgorithmAES128": 0},
-            "CCOther": {"kCCAlgorithmAES": 0, "kCCAlgorithmDES": 1, "kCCAlgorithmAES128": 0},
             "CCPadding": {"ccNoPadding": 0, "ccPKCS7Padding": 1},
             "CTScope": {"kCTOne": 0, "kCTTwo": 1},
         },

@@ -27,10 +27,13 @@ OPTION_SET = re.compile(r"\b(?:NS|CF)_OPTIONS\s*\(\s*[A-Za-z_][\w\s]*?\s*,\s*([A
 NAMED_ENUM = re.compile(r"\btypedef\s+enum\b\s*\w*\s*(?::\s*([\w\s]+?))?\s*\{([^{}]*)\}\s*([^;{}]*);")
 # `enum { ... }; typedef uint32_t CCAlgorithm;`: to C, the type is only a number.
 NAMELESS_ENUM = re.compile(r"(?<!typedef )\benum\s*\{([^{}]*)\}\s*;((?:\s*typedef\s+[\w\s]+;)+)")
-INTEGER_TYPEDEF = re.compile(r"typedef\s+(\w[\w\s]*?)\s+(\w+)\s*;")
+TYPEDEF = re.compile(r"typedef\s+(\w[\w\s]*?)\s+(\w+)\s*;")
+INTEGER = re.compile(r"(?:unsigned |signed )?(?:char|short|int|long|long long)|unsigned|u?int\d+_t|[US]Int\d+|NSU?Integer")
+UNSIGNED = re.compile(r"u|UInt|NSUInteger")
+NEGATIVE = re.compile(r"=\s*\(?\s*-")
 # An app can have a `Mode` of its own, but hardly a `CCMode`.
 APPLE_NAME = re.compile(r"[A-Z]{2}\w*[a-z]\w*")
-OPTIONS_NAME = re.compile(r"(?:Options|Flags|Mask)$")
+OPTIONS_NAME = re.compile(r"(?:Attributes|Flags?|Mask|Options)$")
 DEPRECATED = re.compile(r"^\s*(\w+)\b[^\n]*/[*/]\W*deprecated\b", re.I | re.M)
 PREPROCESSOR = re.compile(r"^[ \t]*#(?:[^\n\\]|\\.|\\\n)*", re.M)
 COMPILED_VALUE = re.compile(rf"^@{CONSTANT_PREFIX}(\w+) = .*?\bconstant i64 (-?\d+)", re.M)
@@ -57,9 +60,24 @@ class PlainEnum:
     c_type: str
 
 
-def belong_together(name: str, constants: list[str]) -> bool:
-    """Whether the constants have the prefix of the type, e.g. `kCCEncrypt` and `ccNoPadding` the one of `CCOperation`."""
-    return all(re.sub(r"^k(?=[A-Z])", "", constant).lower().startswith(name[:2].lower()) for constant in constants)
+def shared_prefix(name: str, constants: list[str]) -> int:
+    """How many letters of the type all constants start with, e.g. 2 for `CCOperation` with `kCCEncrypt` and `kCCDecrypt`."""
+    columns = zip(name.lower(), *(re.sub(r"^k(?=[A-Z])", "", constant).lower() for constant in constants), strict=False)
+    return next((i for i, letters in enumerate(columns) if len(set(letters)) > 1), min(map(len, [name, *constants])))
+
+
+def types_of_nameless_enum(body: str, typedefs: str) -> dict[str, str]:
+    """The types after an enum that have its constants, with their integer type. Only the names can tell, so none in doubt."""
+    constants = constants_in(body)
+    candidates = {name: c_type for c_type, name in TYPEDEF.findall(typedefs) if INTEGER.fullmatch(" ".join(c_type.split()))}
+    shared = {name: shared_prefix(name, constants) for name in candidates}
+    longest = max(shared.values(), default=0)
+    closest = [name for name in candidates if shared[name] == longest]
+    # `CCStatus` and `CCCryptorStatus` are the same, `SFNTLookupOffset` and `SFNTLookupKind` aren't.
+    are_same = len({re.split(r"(?=[A-Z][a-z])", name)[-1] for name in closest}) == 1
+    if longest < 2 or not are_same:
+        return {}
+    return {name: candidates[name] for name in closest if not (UNSIGNED.match(candidates[name]) and NEGATIVE.search(body))}
 
 
 def plain_enums(text: str) -> dict[str, PlainEnum]:
@@ -77,11 +95,10 @@ def plain_enums(text: str) -> dict[str, PlainEnum]:
     for underlying, body, declarator in NAMED_ENUM.findall(code):
         names = re.findall(r"[A-Za-z_]\w*", without_macros(declarator))
         if names:
-            add(names[0], body, underlying or ("int" if re.search(r"=\s*-", body) else "unsigned int"))
+            add(names[0], body, underlying or ("int" if NEGATIVE.search(body) else "unsigned int"))
     for body, typedefs in NAMELESS_ENUM.findall(code):
-        for c_type, name in INTEGER_TYPEDEF.findall(typedefs):
-            if belong_together(name, constants_in(body)):
-                add(name, body, c_type)
+        for name, c_type in types_of_nameless_enum(body, typedefs).items():
+            add(name, body, c_type)
     return found
 
 
