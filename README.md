@@ -62,6 +62,8 @@ frooky writes every call to `output.ndjson`, one JSON event per line. One event 
 }
 ```
 
+**Test for real risks:** the [OWASP MASTG](https://mas.owasp.org/MASTG/demos/) has demo apps with real weaknesses, and frooky hook files that reveal them at runtime. Use the same hook files on the app you test.
+
 Start with the [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured. Both have a JSON schema: [hook files](./docs/schema/frooky-config.schema.json) and [output records](./docs/schema/frooky-output-ndjson.schema.json).
 
 ## Installation
