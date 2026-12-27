@@ -611,3 +611,20 @@ class TestRemoteOptions:
 
         options = stub_runner.call_args.args[0]
         assert (options.host, options.token) == ("10.0.0.2", "secret")
+
+    @pytest.mark.parametrize(
+        ("arguments", "variable", "token"),
+        [
+            (["-H", "10.0.0.2"], "hidden", "hidden"),
+            (["-H", "10.0.0.2"], "", None),
+            (["-H", "10.0.0.2", "--token", "given"], "hidden", "given"),
+            (["-U"], "hidden", None),
+        ],
+    )
+    def test_reads_the_token_of_a_remote_server_from_the_environment(self, monkeypatch, hooks_file, stub_runner, arguments, variable, token):
+        monkeypatch.setenv("FROOKY_TOKEN", variable)
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", *arguments, str(hooks_file)])
+
+        main()
+
+        assert stub_runner.call_args.args[0].token == token

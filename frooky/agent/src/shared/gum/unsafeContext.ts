@@ -185,7 +185,8 @@ function threadStackReader(): (() => StackBounds | null) | null {
   };
 }
 
-function threadStack(): StackBounds | null {
+// On Android, with the guard pages.
+export function threadStack(): StackBounds | null {
   if (readThreadStack === undefined) readThreadStack = threadStackReader();
   try {
     return readThreadStack?.() ?? null;

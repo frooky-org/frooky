@@ -399,6 +399,18 @@ class TestAppiumRestartGadget:
         no_team_phone = _device.Device(id="ios-phone", platform="ios", kind="device", frida_mode="gadget")
         assert "Xcode -> Settings -> Accounts" in _appium._format_appium_session_error(no_team_phone, "xcodebuild failed")
 
+    def test_prepare_takes_none_of_several_devices_by_itself(self, monkeypatch):
+        phones = [_device.Device(id=name, platform="android", kind="device", frida_mode="usb") for name in ("phone-1", "phone-2")]
+        monkeypatch.delenv("ANDROID_SERIAL", raising=False)
+        monkeypatch.setattr(_device_selection, "load_device_config", list)
+        monkeypatch.setattr(_device_selection, "discover_devices", lambda **_: phones)
+
+        with pytest.raises(SystemExit, match="pass -d <id>"):
+            devices_cli.cmd_prepare(devices_cli.build_parser().parse_args(["prepare"]))
+
+        args = devices_cli.build_parser().parse_args(["prepare", "-a"])
+        assert _device_selection.select_devices(args, default_all=False, probe_remote=False) == phones
+
     def test_prepare_provisions_ios_gadget_targets_via_appium(self):
         phone = _device.Device(
             id="00008140-00045506363A801C",

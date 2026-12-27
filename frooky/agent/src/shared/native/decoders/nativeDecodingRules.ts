@@ -1,3 +1,4 @@
+import { countText } from "../../decoders/decodedText";
 import { formatBytes } from "../../bytes";
 import type { DecoderArgValues } from "../../decoders/decoderArgs";
 import { countArg } from "../../decoders/decoderArgs";
@@ -71,8 +72,10 @@ function memoryRule(
   const utf16: NativeRead<"text"> = (address, limit, slice) => {
     const { start, byteLength } = partOf(address, slice, size ?? 2);
     const units = byteLength === undefined ? undefined : Math.floor(byteLength / 2);
-    return utf16Text(
-      ...(slice?.length === undefined ? readUpToZero(start, limit, { unitSize: 2, count: units }) : readBytes(start, units! * 2, limit * 2)),
+    return countText(
+      utf16Text(
+        ...(slice?.length === undefined ? readUpToZero(start, limit, { unitSize: 2, count: units }) : readBytes(start, units! * 2, limit * 2)),
+      ),
     );
   };
   const list: NativeRead<"list"> = (address, limit, visit, slice) => {

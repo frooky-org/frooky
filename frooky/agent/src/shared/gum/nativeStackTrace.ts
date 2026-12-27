@@ -1,5 +1,6 @@
+import { unwoundCalls } from "../hook/unwoundCalls";
 import { moduleRegistry } from "./moduleRegistry";
-import { isLinkerBusy } from "./unsafeContext";
+import { isLinkerBusy, threadStack } from "./unsafeContext";
 
 // Frida 17 accepts { backtracer, limit } (not in @types/frida-gum yet).
 type BacktraceWithOptions = (context: CpuContext | undefined, options: { backtracer: Backtracer; limit: number }) => NativePointer[];
@@ -54,25 +55,65 @@ export function nativeStackFrames(ctx: CpuContext, limit: number, fuzzyOnly = fa
     // the full stack; request at least 2 from FUZZY and slice to `limit`.
     let frames = fuzzyOnly || forceFuzzyBacktracer || isLinkerBusy() ? [] : backtrace(ctx, { backtracer: Backtracer.ACCURATE, limit });
     if (frames.length === 0) frames = backtrace(ctx, { backtracer: Backtracer.FUZZY, limit: Math.max(limit, 2) });
-    return frames.slice(0, limit).map(formatNativeFrame);
+    frames = frames.slice(0, limit);
+    return withoutDetours(ctx, frames, limit).map(formatNativeFrame);
   } catch (_) {
     return [];
   }
 }
 
-// Maximum Frida/libffi detour frames above the real caller inside a NativeCallback.
-const SWIZZLE_DETOUR_FRAMES = 16;
-
-// The caller of a swizzled method and the frames above it, without Frida's detour frames (addresses outside loaded modules).
-export function swizzledStackFrames(limit: number): string[] {
+// The caller of a swizzled method and the frames above it. For the context of a NativeCallback, Frida leaves out the frames
+// of the callback itself.
+export function swizzledStackFrames(ctx: CpuContext, limit: number): string[] {
   try {
-    const fetchLimit = limit + SWIZZLE_DETOUR_FRAMES;
-    let raw = forceFuzzyBacktracer ? [] : backtrace(undefined, { backtracer: Backtracer.ACCURATE, limit: fetchLimit });
-    if (raw.length === 0) raw = backtrace(undefined, { backtracer: Backtracer.FUZZY, limit: fetchLimit });
-    const modules = moduleRegistry.moduleMap();
-    const caller = raw.findIndex((address) => modules.has(address));
-    return caller === -1 ? [] : raw.slice(caller, caller + limit).map(formatNativeFrame);
+    return withoutDetours(ctx, backtrace(ctx, { backtracer: Backtracer.ACCURATE, limit }), limit).map(formatNativeFrame);
   } catch (_) {
     return [];
   }
+}
+
+// Frida's own code is in no loaded module, as it hides its module.
+const isDetour = (address: NativePointer): boolean => !moduleRegistry.moduleMap().has(address);
+
+// A swizzled method that is still running is a caller too. The frames of Frida and its JavaScript engine are then between
+// those of the method and its caller, so the frames from its caller on are read from the context of its callback.
+function withoutDetours(ctx: CpuContext, frames: NativePointer[], limit: number): NativePointer[] {
+  if (!unwoundCalls.hasRunCallbacks) return frames;
+  const callbacks = unwoundCalls.runningCallbacks();
+  if (callbacks.length === 0) return frames;
+  const appFrames: NativePointer[] = [];
+  let part = frames;
+  let from: CpuContext | undefined = ctx;
+  while (appFrames.length < limit) {
+    const end = part.findIndex(isDetour);
+    from = end === -1 ? undefined : callbackAbove(from, callbacks);
+    if (from === undefined) {
+      appFrames.push(...part);
+      break;
+    }
+    appFrames.push(...part.slice(0, end));
+    part = backtrace(from, { backtracer: Backtracer.ACCURATE, limit });
+  }
+  return appFrames.slice(0, limit);
+}
+
+const MAX_FRAME_RECORDS = 2000;
+
+// The frame records of a thread are a linked list, so a callback of another thread isn't in it.
+// https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms
+function callbackAbove(ctx: CpuContext, callbacks: CpuContext[]): CpuContext | undefined {
+  const stackEnd = threadStack()?.high;
+  if (stackEnd === undefined) return undefined;
+  const last = stackEnd.sub(2 * Process.pointerSize);
+  const byRecord = new Map(callbacks.map((callback) => [(callback as Arm64CpuContext).fp.toString(), callback]));
+  let record = (ctx as Arm64CpuContext).fp;
+  if (record.compare(ctx.sp) < 0) return undefined;
+  for (let i = 0; i < MAX_FRAME_RECORDS && record.compare(last) <= 0; i++) {
+    const next = record.readPointer();
+    if (next.compare(record) <= 0) return undefined;
+    const callback = byRecord.get(next.toString());
+    if (callback) return callback;
+    record = next;
+  }
+  return undefined;
 }

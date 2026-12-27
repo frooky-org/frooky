@@ -17,6 +17,7 @@ How to build, test and extend frooky on Linux or macOS. The [devcontainer](../.d
 - [Scripts](#scripts)
   - [Remote Devices](#remote-devices)
   - [Benchmarks](#benchmarks)
+  - [Before a Release](#before-a-release)
 - [CI](#ci)
 - [Releases](#releases)
 
@@ -40,6 +41,9 @@ For the device tests you also need:
 - **A device:** an Android emulator or device with `frida-server` (`scripts/devices.py prepare` sets it up), or an iOS app with Frida Gadget, see [Testing on iOS](#testing-on-ios).
 - **Appium 4** for the integration tests, with the drivers `uiautomator2@^10` (Android, started with `--allow-insecure=uiautomator2:adb_shell`) and, on macOS, `xcuitest@^13` (iOS). `.github/scripts/*/install-appium.sh` install them.
 - **With the devcontainer:** `adb` and Appium on the host, plus `socat` on Linux and `gum-graft` on macOS for iPhone builds. `host-services.sh start` runs when VS Code starts, and warns about what is missing.
+
+> [!WARNING]
+> `.devcontainer/host-services.sh` runs on your computer, not in the container, whenever VS Code opens the devcontainer. Look at the changes in `.devcontainer/` before you open the branch of someone else. On Linux, other containers of your computer can reach adb and Appium too while it runs, and so control your devices: `host-services.sh stop` ends it.
 
 ## Tested Environments
 
@@ -225,7 +229,7 @@ Real examples are [`javaByteBufferDecoder.ts`](../frooky/agent/src/android/java/
 
 ## Scripts
 
-All in `scripts/`, run with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` selects a device (`devices.py list` shows the ids), `-a` all of them. `devices.py prepare`, `install` and `delete` have no `-a`, as they take all devices without `-d`.
+All in `scripts/`, run with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` selects a device (`devices.py list` shows the ids), `-a` all of them. `devices.py install` and `delete` have no `-a`, as they take all devices without `-d`.
 
 | Script                     | What it does                                                                                                                                                                                                        | Example                                              |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -233,6 +237,7 @@ All in `scripts/`, run with `uv run scripts/<name>`. `--help` shows all options.
 | `target_apps.py`           | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. Also runs on macOS without `.venv`                                                                                                        | `build -p ios --sdk device --gum-graft`              |
 | `devices.py`               | Lists devices, prepares Android devices (root, SELinux permissive, and the matching `frida-server`, checked against GitHub's SHA-256), installs, deletes and restarts target apps, runs agent and integration tests | `test-integration -d emulator-5554 -k early_hooking` |
 | `benchmark.py`             | Measures the time of hooks, their installation, the startup and the throughput, checks the stability, and writes the performance pages, see [Benchmarks](#benchmarks)                                               | `hooks -d emulator-5554 -k callerFilter`             |
+| `record_examples.py`       | Records all examples on devices, checks their `# Expected` comments, and compares the events with an earlier version, see [Before a Release](#before-a-release)                                                     | `-a --compare`                                       |
 | `generate_*_sdk_tables.py` | Tables of the Android NDK and the iOS SDK, see [its notes](../scripts/AGENTS.md#generated-sdk-tables)                                                                                                               | `--check`                                            |
 
 Run `prepare` again after an emulator restarts, as `frida-server` doesn't survive it, and when frida reports `unable to connect to remote frida-server`.
@@ -257,7 +262,7 @@ android-api36: { adb: 192.0.2.20, serial: emulator-5554 } # an adb server, port 
 
 ### Benchmarks
 
-Run a benchmark before and after a change to the code it measures, with nothing else running on the machine or the device. Compare only the times of one device.
+Run a benchmark before and after a change to the code it measures, with nothing else running on the machine or the device. `benchmark.py compare` does both, see [Before a Release](#before-a-release). Compare only the times of one device.
 
 | Command                      | Measures                                                                                              | Run it after a change to                           |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -268,7 +273,7 @@ Run a benchmark before and after a change to the code it measures, with nothing 
 | `benchmark.py load --stress` | Only whether the app survives and no event is lost, see below                                         | How hooks are installed, removed or called         |
 | `benchmark.py stress`        | Starts an Android app 20 times with many hooks, with and without `installEarly`                       | Spawning or early hooking                          |
 
-All take `-d <id>` or `-a`. `hooks`, `install` and `load` also take `-k <text>` for some cases, and `startup` and `stress` take `-n <starts>`.
+All take `-d <id>` or `-a`. `hooks`, `install`, `load` and `compare` also take `-k <text>` for some cases, and `startup` and `stress` take `-n <starts>`.
 
 Each prints Markdown tables, and `-o <file>` writes every measurement as JSON. Show results in the style of the `write-messages` skill.
 
@@ -288,6 +293,46 @@ uv run scripts/benchmark.py tables --measure results
 
 `benchmark.py load --stress` checks stability instead: for 5 seconds per case, threads call hooked functions while hooks are removed and installed again, frooky stops, libraries load, or a hooked function throws or calls itself. A case passes if the app survives, no call is lost, and no thread waits longer than 2 seconds. Run it on all devices after a change to how hooks are installed, removed or called, for native hooks with `--runtime v8` too.
 
+### Before a Release
+
+Two scripts compare the working tree with the last release. They get it by its git tag, build it in a temporary folder, and run both versions on the same device with the same app. So only frooky differs, unlike in a comparison with the numbers of [Performance](./performance.md). They report and change nothing. Both take another version too, from `v0.13.0b1` on.
+
+**What a hook records:**
+
+```bash
+uv run scripts/compile_agent.py --prod
+uv run scripts/record_examples.py -a --compare                      # with the last release, or --compare <tag, branch or commit>
+uv run scripts/record_examples.py -d emulator-5554 -k 03_decoders   # after a change to some examples, without a comparison
+```
+
+It records all [examples](./examples/README.md) of a platform on each device, 3 to 5 minutes with `--compare`. It needs the installed target apps and Appium, like the integration tests.
+
+| Line            | Meaning                                                                                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DOESN'T FIT`   | The `# Expected` comment names something that no event has, or says `none` for a method that has events. Or the example has no events, its run failed, or frooky doesn't accept its hook file. The exit code is 1 |
+| `FAILED`        | The device couldn't be used, so none of its examples is checked. The exit code is 1                                                                                                                               |
+| `NOT CHECKED`   | The device can't record the example, e.g. as its `offset` fits another build only. Check it by hand                                                                                                               |
+| `CHANGED since` | The fields with other values than in the earlier version: `-` before, `+` now. Each one is either intended or a bug. The exit code stays 0                                                                        |
+| `NOT COMPARED`  | The field differs between two recordings of the same version, e.g. random bytes                                                                                                                                   |
+| `NEW since`     | The earlier version doesn't have this example                                                                                                                                                                     |
+
+The comments are written for people, so the check only finds a text, key, value or number that no event has. It doesn't check the order or the number of the events. `objectId`, `address` and `fd` have another value in every run, so only their names are compared. The recordings are in `results/examples/<device>/<version>/`.
+
+**How fast it is:**
+
+```bash
+uv run scripts/benchmark.py compare -a                              # with the last release, or with a version: compare v0.13.0b1 -a
+uv run scripts/benchmark.py compare -d <id> --only hooks -k "<case>"   # again, for a case that is slower or unclear
+```
+
+- **It takes about 45 minutes** for six devices, and needs them and their computers alone. Don't edit the Python files of the working tree meanwhile.
+- **Three runs per version,** in the order before, now, now, before, before, now, so that a device that gets warmer hits both versions the same. The middle run counts, so an outlier changes nothing. `--runs 2` is faster.
+- **Slower or faster** is a case whose medians differ by more than 7%, if no run of one version is among those of the other one. If some are, it is **unclear**: measure it again. Everything else is the same.
+- **Read the lists at the top first:** what got slower, what is unclear, and what has no result, about which the tables say nothing.
+- **The median ratio of a device** below each table is about 1.00. If it isn't, the whole device or everything in frooky got slower or faster.
+- **`--only hooks install load`** selects the benchmarks, by default `hooks` with the cases of the performance page, and `install`. `--only-report <folder>` shows the tables of an earlier comparison again.
+- **The exit code** is 1 if a run gave no result or nothing could be compared, but 0 if something got slower.
+
 ## CI
 
 | Workflow                                  | Runs                                                                                                         |
@@ -295,7 +340,7 @@ uv run scripts/benchmark.py tables --measure results
 | `verify-host.yml`                         | Every push: wheel, host unit tests, the static checks, generated schemas, standalone agent with all examples |
 | `test-android.yml`                        | Agent and integration tests at the same time, on emulators with API 35 and API 36                            |
 | `test-agent-ios.yml`, `test-host-ios.yml` | Agent and integration tests in an iOS Simulator on a macOS runner                                            |
-| `build-target-apps-*.yml`                 | The target apps, cached until their sources or the upstream base app change                                  |
+| `build-target-apps-*.yml`                 | The target apps, cached until their sources change, with the commit of the base app                          |
 
 - **The device workflows run only when a file their tests use changes,** as listed in their `paths:`. Add a file there when a test starts to depend on it.
 - **The static checks** run locally too: `uv run scripts/format_and_lint.py`. A failed check prints its output and the command it ran.

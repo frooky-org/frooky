@@ -40,7 +40,7 @@ The apps are [MASTG demo apps](https://mas.owasp.org/MASTG/demos/) based on [`ma
 
 The build of an app:
 
-1. **Clones the base app** into `<app>/build/`. A later build checks the upstream repository first. If upstream has a newer commit, the clone is reset to it and the app is built from scratch. Without network access, the build warns and uses the existing clone. `target_apps.py` skips an app as `cached` if nothing changed in this repository, without this check: `--clean` builds it on the newest base app, which CI always uses.
+1. **Clones the base app** into `<app>/build/`. The `Makefile` names the commit (`REPO_COMMIT`): if it changes, the clone is reset to it and the app is built from scratch. A build runs the code of the base app, so read what changed before you update the commit.
 2. **Copies the app's files** into it, sets the package id, and with `--gadget` adds `libfrida-gadget.so`.
 3. **Runs Gradle.**
 

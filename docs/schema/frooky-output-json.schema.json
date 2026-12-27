@@ -1344,6 +1344,10 @@
           "$ref": "#/definitions/NonNegativeInteger",
           "description": "Number of calls dropped by this hook's filters."
         },
+        "unrecorded": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself. Only if there were any."
+        },
         "waitsFor": {
           "type": "string",
           "description": "Class or module still not loaded when the session ended, if `state` is `\"waiting\"`."
@@ -1408,6 +1412,10 @@
         "filtered": {
           "$ref": "#/definitions/NonNegativeInteger",
           "description": "Number of calls dropped by this hook's filters."
+        },
+        "unrecorded": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself. Only if there were any."
         },
         "waitsFor": {
           "type": "string",
@@ -1479,6 +1487,10 @@
         "filtered": {
           "$ref": "#/definitions/NonNegativeInteger",
           "description": "Number of calls dropped by this hook's filters."
+        },
+        "unrecorded": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself. Only if there were any."
         },
         "waitsFor": {
           "type": "string",
@@ -1554,6 +1566,10 @@
         "filtered": {
           "$ref": "#/definitions/NonNegativeInteger",
           "description": "Number of calls dropped by this hook's filters."
+        },
+        "unrecorded": {
+          "$ref": "#/definitions/NonNegativeInteger",
+          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself. Only if there were any."
         },
         "waitsFor": {
           "type": "string",

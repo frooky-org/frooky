@@ -117,4 +117,7 @@ For the files in `docs/examples/<platform>/<kind>/<topic>/`:
    uv run python .agents/skills/write-docs/check_docs.py --fix   # writes the tables of contents
    (cd frooky/agent && npx prettier --write ../../docs/<page>.md)   # paths are relative to frooky/agent
    uv run scripts/format_and_lint.py prettier markdownlint docs  # formatting, lint, links, anchors, tables of contents
+   uv run pytest tests/host/unit/test_docs.py                    # YAML blocks, tables of settings, decoders, options and output fields
    ```
+
+   `test_docs.py` compares the docs with the schemas and the code. Every `yaml` block has to be a hook file or a part of one. Write a placeholder as `<method name>` or `<settings>`, and leave out constants with `, ...`: the test fills them in and still checks the keys. A block that is something else belongs into `OTHER_YAML` of the test, and a new language of code blocks into `LANGUAGES`. The test knows the column headers of the settings and decoder tables, so change them in both places.

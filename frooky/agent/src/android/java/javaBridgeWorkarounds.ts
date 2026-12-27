@@ -91,6 +91,17 @@ function manglerOf(method: Java.Method): ArtMethodMangler | undefined {
 
 const UFFD_ART_METHOD_RETRIES = 3;
 const knownMethodPointers = new Map<string, KnownMethodPointers>();
+// The address of each hooked method by the one of its replacement, as stackMethods() gives them. Also of hooks that were
+// removed, as a stack that isn't read yet can have them.
+const hookedByReplacement = new Map<number, number>();
+
+const addressOf = (method: NativePointer): number => Number(method.and("0xffffffffffff"));
+
+// A hooked method is on the stack twice: its replacement, which calls it, and the method itself. Without the call of the
+// original, e.g. in a script of the user, the replacement is the only frame of the method.
+export function isReplacementOf(method: number, callee: number): boolean {
+  return hookedByReplacement.get(method) === callee;
+}
 let cachedJniIdManager: NativePointer | null | undefined;
 
 function getJniIdManager(api: ArtHookApi): NativePointer | null {
@@ -175,6 +186,7 @@ function getFaultInRange(): NativeFunction<number, [NativePointer, number]> | nu
 function recordMethodPointers(method: Java.Method, mangler: ArtMethodMangler | undefined): void {
   const { hookedMethodId, replacementMethodId } = mangler ?? {};
   if (!hookedMethodId || hookedMethodId.isNull()) return;
+  if (replacementMethodId && !replacementMethodId.isNull()) hookedByReplacement.set(addressOf(replacementMethodId), addressOf(hookedMethodId));
   const key = method.handle.toString();
   const previous = knownMethodPointers.get(key);
   knownMethodPointers.set(key, {

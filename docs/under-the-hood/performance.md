@@ -256,7 +256,6 @@ How long it takes to record the [stack trace](../filters-and-stack-traces.md#sta
 <sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
 
 - **On the main thread of an Android app on ARM64**, a native hook needs much longer for `nativeStackTrace` than on any other thread. Combine it with a `callerFilter` or `argFilter` if the app calls the function often.
-- **On an iPhone without a jailbreak**, an Objective-C hook only gets 3 to 5 frames, whatever `maxStackFrames` says: Frida's own frames take the rest of the 16.
 - **With `javaStackTrace`**, the call only captures the stack: its frames are read when the event is sent.
 
 ## Start and Attach

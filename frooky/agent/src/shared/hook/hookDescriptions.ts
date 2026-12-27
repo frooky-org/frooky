@@ -32,6 +32,7 @@ export type HookSummary = {
   state: HookSummaryState;
   recorded: number;
   filtered: number;
+  unrecorded?: number;
   waitsFor?: string;
   reason?: string;
 };

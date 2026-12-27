@@ -33,6 +33,15 @@ Name the part of the version that the changes need. The maintainer sets it with 
 - **MAJOR** for a breaking change to the hook-file format, the CLI or the output events. The release notes say what breaks.
 - **While the version is `0.x`,** PATCH and MINOR already mean this, as frooky is used in production, and a breaking change bumps MINOR. `1.0.0` is released on purpose, together with frida-test, and not because a change is breaking.
 
+### Previews
+
+A version is released in steps, and each one is a GitHub release with notes. The tag is written like `v0.13.0b9` or `v0.13.0rc1`, as the publish workflow rejects every other spelling, e.g. `v0.13.0-rc1`.
+
+1. **Beta** (`b1`, `b2`, ...) while features and formats still change. Its notes say what changed since the last preview.
+2. **Release candidate** (`rc1`, ...) once the maintainer is confident that this is what will be released. Only bug fixes follow. If something breaking is needed after all, it goes into the next one (`rc2`), as this version isn't released yet. A beta can't follow a release candidate: its version would be older.
+3. **Projects that use frooky** can try the release candidate, and what they find is fixed before the version is released.
+4. **The version itself** (`v0.13.0`), with the merge into `main`. Its notes combine those of all previews and say what changed since the last released version. A breaking change after it needs the next minor version, e.g. `v0.14.0b1`.
+
 ## Benchmark tables
 
 Show every benchmark result in this one style, as in the [v0.11.0 release notes](https://github.com/frooky-org/frooky/releases/tag/v0.11.0): in replies, commit messages, release notes and docs.

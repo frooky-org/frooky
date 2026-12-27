@@ -29,6 +29,8 @@ export type SwizzledObjcHook<C = unknown> = {
   enterSwizzled(self: NativePointer, args: NativePointer[], buildStackTrace: () => HookStackTrace, tid: number, sp: NativePointer): C | undefined;
   leaveSwizzled(returnValue: NativePointer, call: C): void;
   releaseSwizzled?(call: C): void;
+  // For a call that hook code makes.
+  skipSwizzled?(self: NativePointer): void;
   unwindHandler: UnwindHandler<C>;
   // `set` writes into the arguments the original implementation is called with, and replaces its result.
   changeSwizzledArgs?(rawArgs: (NativePointer | number)[], call: C): void;
@@ -242,6 +244,7 @@ export class ObjcSwizzler<C = unknown> {
       const activeHooks = entry.hooks;
       const tid = enterHookCode();
       if (tid === undefined) {
+        for (const activeHook of activeHooks) activeHook.skipSwizzled?.(self);
         return origFn(self, _cmd, ...rawArgs);
       }
 
@@ -270,7 +273,7 @@ export class ObjcSwizzler<C = unknown> {
               if (frames === undefined) {
                 const unsafeContext = detectUnsafe(ctx);
                 if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") skipped = unsafeContext;
-                frames = skipped === undefined ? swizzledStackFrames(entry.maxFrames) : [];
+                frames = skipped === undefined ? swizzledStackFrames(ctx, entry.maxFrames) : [];
               }
               return { javaStackTrace: [], nativeStackTrace: frames.slice(0, h.maxStackFrames), ...(skipped && { skipped }) };
             };
@@ -292,7 +295,7 @@ export class ObjcSwizzler<C = unknown> {
         leaveHookCode(tid);
       }
 
-      const running: RunningMethod<C> = { sp: ctx.sp, calls };
+      const running: RunningMethod<C> = { sp: ctx.sp, callback: ctx, calls };
       unwoundCalls.enter(running, unwindHandler);
       const retVal = origFn(self, _cmd, ...rawArgs);
       if (!unwoundCalls.leave(running)) return retVal;

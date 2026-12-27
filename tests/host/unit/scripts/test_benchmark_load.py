@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
+from benchmark_lib import load
 from benchmark_lib.load import AppHangs, describe, event_line, load_once, stress_failure, with_timeout
 
 PASSED = {"name": "native", "calls": 100, "eventsPerCall": 2, "recorded": 150, "dropped": 50, "longestWaitNs": 1e6, "callsAfterwards": 10, "recordedAfterwards": 20}
@@ -59,6 +60,24 @@ def test_a_load_without_two_batches_of_events_has_no_rate(batches):
     app.exports.load.side_effect = send_batches
     with pytest.raises(AppHangs, match="too few events arrived"):
         load_once(app, 0, {})
+
+
+@pytest.mark.parametrize(("sent", "lost"), [(4, 0), (3, 1)])
+def test_only_calls_count_as_events(monkeypatch, sent, lost):
+    monkeypatch.setattr(load, "ARRIVAL_TIMEOUT", 0)
+    app = MagicMock()
+    hook = event_line("text").replace('"type":"call"', '"type":"hook"')
+    assert hook != event_line("text")
+
+    def send_batches(*_):
+        receive = app.script.on.call_args.args[1]
+        receive({"type": "send", "payload": f"{hook}\n"}, None)
+        for _ in range(sent):
+            receive({"type": "send", "payload": f"{event_line('text')}\n"}, None)
+        return {"calls": 4, "dropped": 0}
+
+    app.exports.load.side_effect = send_batches
+    assert load_once(app, 0, {})["lost"] == lost
 
 
 def test_with_timeout_returns_the_result_or_raises_the_error():

@@ -6,7 +6,7 @@ import type { Decodable } from "../../../shared/decoders/decodable";
 import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import type { JavaHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
-import { countFilteredCall } from "../../../shared/hook/hook";
+import { countFilteredCall, countUnrecordedCall } from "../../../shared/hook/hook";
 import { closeCallGroup, openCallGroup } from "../../../shared/event/callGroup";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
@@ -32,7 +32,7 @@ import {
   RetiredReplacements,
 } from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
-import { isSameObject, RuntimeClassName } from "../jni";
+import { isInstanceOf, isSameObject, RuntimeClassName } from "../jni";
 import { isInterface, isOverridableMethod, subclassesOverridingBatch } from "../javaSubclasses";
 import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
 import { compileNamePattern } from "../../../shared/namePattern";
@@ -67,7 +67,7 @@ type InstalledJavaHook = {
   returnSet?: { set: SetValue };
   // A `set` the declared type can't take is reported once, not on every call.
   reportedSetErrors: Set<string>;
-  // Retained JNI global reference for inheritedBy.isInstance(), disposed when the hook is removed.
+  // Retained JNI global reference to the class of `inheritedBy`, disposed when the hook is removed.
   receiverClass?: Java.Wrapper;
 };
 
@@ -106,6 +106,13 @@ function buildDexMethodMatcher(declarations: readonly JavaHookDeclaration[]): (d
     return (name: string) => name === declaration.method;
   });
   return (dexMethodName: string) => matchers.some((matches) => matches(dexMethodName));
+}
+
+// An inherited method also runs for the other subclasses of the class that implements it.
+function isReceiverOf({ hook, receiverClass }: InstalledJavaHook, instance: Java.Wrapper): boolean {
+  if (!receiverClass || isInstanceOf(instance.$h, receiverClass.$h)) return true;
+  countFilteredCall(hook);
+  return false;
 }
 
 const classOfThrown = new RuntimeClassName();
@@ -470,6 +477,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     for (const wait of overload.barriers) wait();
     const enterTid = enterHookCode();
     if (enterTid === undefined) {
+      for (const installedHook of overload.hooks) {
+        if (isReceiverOf(installedHook, instance)) countUnrecordedCall(installedHook.hook);
+      }
       const returnValue = overload.method.apply(instance, args);
       this.runObservers(overload, instance, args, returnValue);
       return returnValue;
@@ -546,12 +556,8 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     detectUnsafe: () => UnsafeContext | undefined,
     enterTid: number,
   ): JavaHookCall | null {
-    const { hook, target, inArgDecoders, receiverClass } = installedHook;
-    // Check receiverClass before stack trace and decoders; enterHookCode() prevents re-entry if Class methods are hooked.
-    if (receiverClass && !receiverClass.isInstance(instance)) {
-      countFilteredCall(hook);
-      return null;
-    }
+    const { hook, target, inArgDecoders } = installedHook;
+    if (!isReceiverOf(installedHook, instance)) return null;
     const { sameHookCalls } = hook;
     const isInstance = hook.methodType === "instance";
     if (sameHookCalls?.canDelegate && sameHookCalls.isSuppressed(enterTid, hook, isInstance ? instance.$h : undefined)) {

@@ -2,7 +2,7 @@ name: Build iOS target apps
 
 # Builds the iOS target apps for the iOS Simulator into the cache under the key in the cache-key output; the test
 # jobs restore tests/target-apps/ios/dist from it. A Linux job looks the apps up first, so the macOS build only runs when
-# the app sources, this workflow or the upstream base app's commit changed.
+# the app sources or this workflow changed. The Makefile, which names the commit of the base app, is one of the sources.
 on:
   workflow_call:
     outputs:
@@ -28,13 +28,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # the Makefile builds on the newest commit of the base app, so the key has its commit
       - name: Compute cache key
         id: key
         run: |
-          upstream="$(git ls-remote https://github.com/cpholguera/mas-app-ios HEAD | cut -f1)"
-          [ -n "$upstream" ] || { echo "::error::Cannot read the base app's commit"; exit 1; }
-          echo "key=target-apps-ios-${upstream}-${{ hashFiles('tests/target-apps/ios/**', '!**/*.md', '.github/workflows/build-target-apps-ios.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "key=target-apps-ios-${{ hashFiles('tests/target-apps/ios/**', '!**/*.md', '.github/workflows/build-target-apps-ios.yml') }}" >> "$GITHUB_OUTPUT"
 
       # enableCrossOsArchive: the apps are cached on macOS
       - name: Look up cached apps

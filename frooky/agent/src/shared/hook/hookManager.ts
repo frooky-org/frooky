@@ -1,3 +1,4 @@
+import { takeDecodedText } from "../decoders/decodedText";
 import type { AgentContext } from "./agentContext";
 import type { Decoder } from "../decoders/baseDecoder";
 import type { Decodable, Direction, Param, RetType } from "../decoders/decodable";
@@ -124,6 +125,8 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   protected reportHookError(hook: THook, e: unknown, message: string): void {
     if (e instanceof FilterMismatchError) countFilteredCall(hook);
     else logger.error(`${message}: ${e}`);
+    // No event has what was decoded for this call.
+    takeDecodedText();
   }
 
   protected resolveArgDecoders(params: Param[] | undefined, returns?: RetType): { in: ParamDecoder<TValue>[]; out: ParamDecoder<TValue>[] } {

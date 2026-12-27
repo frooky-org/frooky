@@ -1,3 +1,5 @@
+import { countText } from "./decoders/decodedText";
+
 export class FilterMismatchError extends Error {
   static readonly INSTANCE = new FilterMismatchError();
 }
@@ -49,12 +51,12 @@ export function formatHashCode(hashCode: number): string {
 }
 
 export function truncateString(text: string, limit: number): string {
-  if (text.length <= limit) return text;
+  if (text.length <= limit) return countText(text);
   let end = limit;
   const lastCode = text.charCodeAt(end - 1);
   // Drop a dangling high surrogate so the truncated string stays valid UTF-16.
   if (lastCode >= 0xd800 && lastCode <= 0xdbff) end--;
-  return text.slice(0, end) + "...";
+  return countText(text.slice(0, end) + "...");
 }
 
 export function sleepMilliseconds(milliSeconds: number): Promise<void> {

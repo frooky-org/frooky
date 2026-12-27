@@ -47,7 +47,7 @@ If no device is listed, stop and tell the user. The emulator and host services h
 If frida-server isn't running, or `frida` reports `Need Gadget to attach on jailed Android`, prepare the devices (they must be rooted, as on emulator `google_apis` images):
 
 ```bash
-uv run scripts/devices.py prepare                # all attached Android devices; -d <id> for one
+uv run scripts/devices.py prepare -d <id>        # -a for all devices; a single one needs neither
 ```
 
 For each device, `prepare`:

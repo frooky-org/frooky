@@ -28,13 +28,14 @@ A [user script](./cli.md#custom-scripts) runs inside the app with all of Frida's
 
 ## The App Is Not Trusted
 
-The analyzed app shares its process with the frooky agent. It can detect frooky, and change what the agent records or sends. It can also run code that frooky doesn't record: what frooky's decoders call runs without its hooks, e.g. a method that a hook file names with [`call`](./decoders.md#call-call-methods-of-an-object), or `toString()` and `-description`.
+The analyzed app shares its process with the frooky agent. It can detect frooky, and change what the agent records or sends. It can also run code that frooky doesn't record: what frooky's decoders call runs without its hooks, e.g. a method that a hook file names with [`call`](./decoders.md#call-call-methods-of-an-object), or `toString()` and `-description`. The [`session-end`](./output.md#session-end) record counts such calls of hooked methods (`unrecorded`).
 
 frooky can show you what an app does, not prove what it doesn't do.
 
 The agent limits what values of the app can make it do:
 
 - A decoded value expands at most 20,000 elements in all (see [limits](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)), so a collection that contains itself can't hang or crash the app.
+- At most 10,000 events wait in the app's memory, with at most 256 MB of text in all of them together, so large values can't fill it. frooky then slows the app down, and drops events with an error.
 - Keys of maps and dictionaries are kept as they are, also `__proto__`. Keys whose text is equal get a number, e.g. `null #2`, instead of replacing each other.
 - Names are matched against wildcard patterns in time proportional to the length of the pattern times the length of the name, so that no name of the app can make this take very long.
 
@@ -54,7 +55,7 @@ The events hold what the app passes to the hooked functions: keys, passwords, to
 - **It isn't written through a link.** frooky refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. A shared folder or repository can't make it overwrite e.g. `~/.bashrc` by containing an `output.json` that links there. To write through a link on purpose, give the file it links to.
 
 > [!WARNING]
-> The file isn't encrypted, and an administrator of the computer can read it. The terminal shows recorded values too with `-e`, and so does everything that saves its output, e.g. the log of a CI job.
+> The file isn't encrypted, and an administrator of the computer can read it. The terminal shows recorded values too with `-e` and `-vv`, and so does everything that saves its output, e.g. the log of a CI job or one that you attach to a public issue.
 
 The file also names the device, the app with its version, and each hook file with its path as given and its `metadata`, see [Session Records](./output.md#session-records). Look at it before you pass the file on. `--minimal` leaves these records out.
 
@@ -64,7 +65,8 @@ frida-server gives anyone who can connect to it control over every process of th
 
 ```bash
 frida-server --listen=0.0.0.0:27042 --token=<secret> --certificate=server.pem   # on the device
-frooky -H 192.0.2.10:27042 --token <secret> --certificate server.pem -f com.example.app hooks.yaml
+read -rs FROOKY_TOKEN && export FROOKY_TOKEN   # type the secret, it isn't shown
+frooky -H 192.0.2.10:27042 --certificate server.pem -f com.example.app hooks.yaml
 ```
 
-`--token` and `--certificate` only work together with `-H`. A token given on the command line is visible to other users of your computer, e.g. in `ps`.
+`--token` and `--certificate` only work together with `-H`. A token given with `--token` instead of `FROOKY_TOKEN` is visible to other users of your computer, e.g. in `ps`, and stays in the history of your shell.

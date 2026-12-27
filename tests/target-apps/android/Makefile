@@ -1,4 +1,6 @@
 REPO_URL       := https://github.com/cpholguera/mas-app-android
+# A build runs the code of this commit. Read what changed since then before you update it.
+REPO_COMMIT    := 8a7ae1c64a77921a97edb76de38d9b1db8a8280e
 PREPARE_SCRIPT := $(CURDIR)/prepare_android_build.py
 DIST_DIR       := $(CURDIR)/dist
 
@@ -42,16 +44,11 @@ endef
 build: $(BUILD_DIR) $(DIST_DIR)
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make build TARGET_APP=<name>"; exit 1; }
 
-	@# The clone is patched in place below, so a newer upstream replaces it (reset + clean) instead of a pull.
-	@if [ ! -d "$(BUILD_DIR)/.git" ]; then \
-		git clone $(REPO_URL) $(BUILD_DIR); \
-	elif ! git -C "$(BUILD_DIR)" fetch --quiet origin; then \
-		echo "WARNING: cannot fetch $(REPO_URL), building on $$(git -C "$(BUILD_DIR)" rev-parse --short HEAD)."; \
-	elif [ "$$(git -C "$(BUILD_DIR)" rev-parse HEAD)" != "$$(git -C "$(BUILD_DIR)" rev-parse origin/HEAD)" ]; then \
-		echo "Upstream changed: $$(git -C "$(BUILD_DIR)" rev-parse --short HEAD) -> $$(git -C "$(BUILD_DIR)" rev-parse --short origin/HEAD), clean build."; \
-		git -C "$(BUILD_DIR)" reset --quiet --hard origin/HEAD && git -C "$(BUILD_DIR)" clean --quiet -ffdx; \
-	else \
-		echo "Upstream unchanged ($$(git -C "$(BUILD_DIR)" rev-parse --short HEAD))."; \
+	@# The clone is patched in place below, so another commit replaces everything in it.
+	@[ -d "$(BUILD_DIR)/.git" ] || git clone $(REPO_URL) $(BUILD_DIR)
+	@if [ "$$(git -C "$(BUILD_DIR)" rev-parse HEAD)" != "$(REPO_COMMIT)" ]; then \
+		git -C "$(BUILD_DIR)" cat-file -e "$(REPO_COMMIT)^{commit}" 2>/dev/null || git -C "$(BUILD_DIR)" fetch --quiet origin; \
+		git -C "$(BUILD_DIR)" reset --quiet --hard "$(REPO_COMMIT)" && git -C "$(BUILD_DIR)" clean --quiet -ffdx; \
 	fi
 	@echo "Base app: $(REPO_URL) @ $$(git -C "$(BUILD_DIR)" rev-parse --short HEAD)"
 

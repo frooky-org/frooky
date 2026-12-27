@@ -24,7 +24,7 @@ import type { DecodedException, DecodedArgs, DecodedReturnValue, DecodedValue } 
 import { VOID_RETURN_VALUE } from "../../decoders/decodedValue";
 import type { NativeHookTarget } from "../../output/frookyOutput";
 import type { ArgMatcher } from "../../hook/argFilter";
-import { countFilteredCall } from "../../hook/hook";
+import { countFilteredCall, countUnrecordedCall } from "../../hook/hook";
 import { guardHookCode } from "../../hook/hookCodeGuard";
 import type { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../hook/hookDeclaration";
 import type { LaterHooks, ParamDecoder, Resolution, Waiting } from "../../hook/hookManager";
@@ -526,7 +526,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const callerFilter = hook.hookSettings.callerFilter ? new NativeCallerFilter(hook.hookSettings.callerFilter, target) : undefined;
     const enterError = (e: unknown) => this.reportHookError(hook, e, `Error during 'onEnter' of ${target}`);
     const leaveError = (e: unknown) => this.reportHookError(hook, e, `Error during 'onLeave' of ${target}`);
-    const enter = guardHookCode(this.enter.bind(this, plan), enterError);
+    const enter = guardHookCode(this.enter.bind(this, plan), enterError, () => countUnrecordedCall(hook));
     return {
       hook,
       target,

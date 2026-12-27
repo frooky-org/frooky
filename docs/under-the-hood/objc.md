@@ -191,7 +191,7 @@ sequenceDiagram
 
 - **Interceptor:** every call of the code runs the hook, also through another `Method` with the same IMP. Frida passes the call's CPU context and return address, so the caller filter needs no stack walk.
 - **Swizzle, which calls:** only those through this `Method` run the hook, also those of subclasses that inherit it. A `Method` of another class with the same IMP still jumps to the original code, so its calls aren't recorded.
-- **Swizzle, what is known of a call:** `objc_msgSend()` jumps into the `NativeCallback`, so the callback's return address is the caller's, which the caller filter needs. But there is no CPU context of the call to walk the stack from, see [Stack Traces](#stack-traces).
+- **Swizzle, what is known of a call:** `objc_msgSend()` jumps into the `NativeCallback`, so the callback's return address is the caller's, which the caller filter needs. The CPU context is the one of the callback, see [Stack Traces](#stack-traces).
 
 #### When frooky Swizzles
 
@@ -419,7 +419,9 @@ The call is then recorded once it has ended, without `exception` and without a r
 An Objective-C hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is only for Android. `IosStackTrace` symbolizes the frames, so Objective-C methods show up by their names, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)`.
 
 - **Interceptor:** the stack is walked from the call's CPU context (`nativeStackFrames()`), after `detectUnsafeContext()`.
-- **Swizzled:** there is no CPU context of the call, so the stack is walked from inside the `NativeCallback` (`swizzledStackFrames()`), and the frames before the first one in a loaded module (Frida's detour) are dropped. One walk serves all hooks of the call that need a stack trace, up to the largest `maxStackFrames` of the method's hooks. Before it, `detectUnsafeContext()` checks the call once, with the callback's context (Frida's `CallbackContext`), whose `sp` is on the calling thread's stack.
+- **Swizzled:** the stack is walked from the context of the `NativeCallback` (`swizzledStackFrames()`), for which Frida leaves out the frames of the callback itself. One walk serves all hooks of the call that need a stack trace, up to the largest `maxStackFrames` of the method's hooks. Before it, `detectUnsafeContext()` checks the call once, with the callback's context (Frida's `CallbackContext`), whose `sp` is on the calling thread's stack.
+
+**Swizzled callers leave no frames:** if a caller of the method is swizzled too, the frames of Frida and its JavaScript engine are between the caller's own code and what called it. frooky leaves out these frames, whose addresses are in no loaded module, as Frida hides its own. It then goes on from the context of the caller's callback, which it keeps while the method runs (`runningCallbacks()`). It follows the frame records from one context to the next, so it never takes the callback of another thread. Native and Swift hooks do the same.
 
 On `signal-stack` or `low-stack`, nothing is walked in both cases, and the stack trace is skipped with that reason. `linker-busy` and `before-ready` don't occur on iOS, see [Native Hooks: Unsafe Calls](./native.md#unsafe-calls).
 

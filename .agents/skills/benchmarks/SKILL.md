@@ -12,7 +12,7 @@ What each benchmark measures, and how `benchmark.py tables` fills the pages, is 
 - **Ask first.** A run needs its devices and its machine alone, some for many minutes, and the user may be using them. Say which devices it takes and for how long.
 - **Nothing else on that machine or device** while it runs, or the numbers are wrong: no tests, builds or other benchmarks.
 - **All devices** (`-a`), not only the local emulator. Report each device that wasn't reachable.
-- **Before and after** a change come from the same script, options and devices, one after the other. Benchmarks are the exception to "Run in Parallel" in `AGENTS.md`: only run them at the same time on different physical devices, e.g. on two phones, and run nothing else there. Emulators and simulators share the CPU of their computer, so run those of one computer one after the other. Compare only the times of one device.
+- **Before and after** a change come from the same script, options and devices, one after the other. Benchmarks are the exception to "Run in Parallel" in `AGENTS.md`: only run them at the same time on different physical devices, e.g. on two phones, and run nothing else there. Emulators and simulators share the CPU of their computer, so run those of one computer one after the other. Compare only the times of one device. `benchmark.py compare` does this for the last release and the working tree, see `docs/develop.md#before-a-release`: measure what it calls slower or unclear again before you look for a cause.
 
 ## Commands
 
@@ -20,6 +20,7 @@ What each benchmark measures, and how `benchmark.py tables` fills the pages, is 
 
 ```bash
 uv run scripts/benchmark.py hooks -a                   # also: install, load, startup
+uv run scripts/benchmark.py compare -a                 # the last release and the working tree, once per release
 uv run scripts/benchmark.py load --host-only           # only how fast the host writes events
 uv run scripts/benchmark.py load --stress -a
 uv run scripts/benchmark.py stress -a --platform android

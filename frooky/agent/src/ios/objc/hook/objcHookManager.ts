@@ -15,7 +15,7 @@ import type { DecodedException, DecodedArgs, DecodedValue } from "../../../share
 import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
 import type { ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
-import { countFilteredCall } from "../../../shared/hook/hook";
+import { countFilteredCall, countUnrecordedCall } from "../../../shared/hook/hook";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
@@ -625,7 +625,10 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const callerFilter = hook.hookSettings.callerFilter ? new NativeCallerFilter(hook.hookSettings.callerFilter, target) : undefined;
     const reportError = (what: string) => (e: unknown) => this.reportHookError(hook, e, `${what} of ${target}`);
     const enterError = reportError("Decoder error during 'onEnter' argument decoding");
-    const enter = guardHookCode(this.enter.bind(this, plan), enterError);
+    const skip = (self: NativePointer) => {
+      if (isReceiverOf(hook, self)) countUnrecordedCall(hook);
+    };
+    const enter = guardHookCode(this.enter.bind(this, plan), enterError, (_context, args) => skip(args[0]));
     return {
       hook,
       target,
@@ -655,6 +658,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         }
       },
       leaveSwizzled: this.leaveSwizzled.bind(this, plan),
+      skipSwizzled: skip,
       releaseSwizzled: (call) => {
         if (call.activeSameHook) plan.hook.sameHookCalls?.leave(call.activeSameHook);
       },

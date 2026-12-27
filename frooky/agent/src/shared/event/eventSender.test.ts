@@ -1,11 +1,14 @@
 import { SEND_INTERVAL_MS } from "../defaultValues";
 import type { JavaCallTarget } from "../output/frookyOutput";
+import type { DecodedException } from "../decoders/decodedValue";
 import { isJsThread } from "../jsThread";
 import { BaseEvent } from "./baseEvent";
 import type { EventSenderOptions } from "./eventSender";
 import { EventSender, serializeEvents } from "./eventSender";
 import { HookEvent } from "./hookEvent";
-import { sleepMilliseconds } from "../utils";
+import { sleepMilliseconds, truncateString } from "../utils";
+import { formatBytes } from "../bytes";
+import { takeDecodedText } from "../decoders/decodedText";
 
 function runOnNewThread(fn: () => void): void {
   const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);
@@ -25,6 +28,22 @@ class TestEvent extends BaseEvent {
 
   constructor(public readonly value: string) {
     super();
+  }
+}
+
+class TextEvent extends HookEvent {
+  readonly kind = "java";
+
+  constructor(value: unknown, exception?: DecodedException) {
+    super({ in: [{ type: "java.lang.Object", value }] }, undefined, undefined, exception);
+  }
+
+  protected override targetFields(): JavaCallTarget {
+    return { javaClass: "com.example.Foo", method: "bar", methodType: "instance" };
+  }
+
+  override describeTarget(): string {
+    return "com.example.Foo.bar";
   }
 }
 
@@ -386,10 +405,31 @@ describe("EventSender", () => {
 
       expect(delivered).toEqual(["1", "2", "3", "4"]);
       expect(sender.size).toBe(0);
-      expect(errorSpy).toHaveBeenCalledWith("Dropped 2 events because the event queue reached its limit of 4");
+      expect(errorSpy).toHaveBeenCalledWith("Dropped 2 events because the event queue reached its limit of 4 events or 256 MB of text");
       errorSpy.mockRestore();
     });
   });
+
+  const TEXT = "x".repeat(50);
+  for (const [what, event] of [
+    ["a text", () => new TextEvent(truncateString(TEXT, 1000))],
+    ["bytes", () => new TextEvent(formatBytes(new Uint8Array(50).fill(0x78)))],
+    ["an exception", () => new TextEvent(1, { type: "a.B", value: TEXT })],
+  ] as const) {
+    it(`caps the text of the buffered events, here of ${what}, and takes new ones once it is sent`, () => {
+      const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+      const sender = createSender({ sendFn: () => {}, maxQueueText: 100 });
+      takeDecodedText();
+
+      for (let i = 0; i < 5; i++) sender.push(event());
+      expect([sender.size, sender.droppedCount]).toEqual([2, 3]);
+
+      sender.flushNow();
+      for (let i = 0; i < 3; i++) sender.push(event());
+      expect([sender.size, sender.droppedCount]).toEqual([2, 4]);
+      errorSpy.mockRestore();
+    });
+  }
 
   describe("flushNow() and stop()", () => {
     it("flushNow() synchronously drains all remaining events in batches", () => {

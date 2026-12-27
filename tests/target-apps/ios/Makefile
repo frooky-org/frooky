@@ -1,4 +1,6 @@
 REPO_URL       := https://github.com/cpholguera/mas-app-ios
+# A build runs the code of this commit. Read what changed since then before you update it.
+REPO_COMMIT    := 448598c8e314c20aab2a48e98ae2c761863f091c
 PREPARE_SCRIPT := $(CURDIR)/prepare_ios_build.py
 # A third-party SDK that every app embeds as a dynamic framework
 SDK_SOURCE     := $(CURDIR)/MastgSDK/MastgSDK.swift
@@ -68,11 +70,13 @@ build: $(BUILD_DIR) $(DIST_DIR)
 		$(if $(TEAM_ID),--team-id "$(TEAM_ID)") \
 		--gum-graft "$(GUM_GRAFT)"
 
-	@if [ ! -d "$(CLONE_DIR)/.git" ]; then \
-		git clone $(REPO_URL) $(CLONE_DIR); \
-	else \
-		echo "Repo already cloned, skipping git clone."; \
+	@# The clone is patched in place below, so another commit replaces everything in it.
+	@[ -d "$(CLONE_DIR)/.git" ] || git clone $(REPO_URL) $(CLONE_DIR)
+	@if [ "$$(git -C "$(CLONE_DIR)" rev-parse HEAD)" != "$(REPO_COMMIT)" ]; then \
+		git -C "$(CLONE_DIR)" cat-file -e "$(REPO_COMMIT)^{commit}" 2>/dev/null || git -C "$(CLONE_DIR)" fetch --quiet origin; \
+		git -C "$(CLONE_DIR)" reset --quiet --hard "$(REPO_COMMIT)" && git -C "$(CLONE_DIR)" clean --quiet -ffdx; \
 	fi
+	@echo "Base app: $(REPO_URL) @ $$(git -C "$(CLONE_DIR)" rev-parse --short HEAD)"
 
 	@cp -f "$(TARGET_APP)/MastgTest.swift" \
 		"$(CLONE_DIR)/MASTestApp/MastgTest.swift" && \

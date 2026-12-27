@@ -49,7 +49,7 @@ frooky takes the same short options as Frida to choose the device and the app, a
 | `-D`, `-s`, `--device <id>`               | Device with this ID, e.g. the adb serial `emulator-5554`                                 |
 | `-H`, `--host <host:port>`                | Remote `frida-server` or Frida Gadget, see [Security](./security.md#remote-frida-server) |
 | `-R`, `--remote`                          | Remote `frida-server` on the default address                                             |
-| `--token <token>`, `--certificate <file>` | Authentication and TLS, only with `-H`                                                   |
+| `--token <token>`, `--certificate <file>` | Authentication and TLS, only with `-H`. `FROOKY_TOKEN` sets the token too                |
 | None                                      | The local device, e.g. apps in the [iOS Simulator](./ios.md#ios-simulator) on a Mac      |
 
 **Output**, see [Output Format](./output.md):
@@ -131,7 +131,7 @@ Without a terminal, there are no keys. `^C` (SIGINT) and SIGTERM, which `kill` a
 | Hooks, but no events              | The app didn't call the hooked method, or a filter dropped the calls | Start the app with `-f` to record its startup. Hook the other overloads or a [wildcard](./java-hook-declaration.md#method-wildcards). The `Filtered` column of `s` counts dropped calls                                            |
 | Hooks, but no events on an iPhone | iOS doesn't let frooky see some calls without a jailbreak            | See [Missing Events](./ios.md#missing-events)                                                                                                                                                                                      |
 
-`-v` logs how frooky reads the hook files, resolves the hooks and [picks the decoder of a value](./decoder-resolution.md#find-out-why). `-vv` adds the contents of the hook files and every decoded value.
+`-v` logs how frooky reads the hook files, resolves the hooks and [picks the decoder of a value](./decoder-resolution.md#find-out-why). `-vv` adds the contents of the hook files and every decoded value, so look for [recorded secrets](./security.md#the-output-file) before you share such a log.
 
 ## Watch Mode
 

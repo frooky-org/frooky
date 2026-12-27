@@ -18,10 +18,11 @@ export function leaveHookCode(tid: number): void {
 export function guardHookCode<F extends (...args: any[]) => unknown>(
   run: F,
   onError: (e: unknown) => void,
+  onSkip?: (...args: Parameters<F>) => void,
 ): (...args: Parameters<F>) => ReturnType<F> | undefined {
   const guarded = (a?: unknown, b?: unknown, c?: unknown, d?: unknown): unknown => {
     const tid = enterHookCode();
-    if (tid === undefined) return undefined;
+    if (tid === undefined) return void (onSkip as ((...args: unknown[]) => void) | undefined)?.(a, b, c, d);
     try {
       return run(a, b, c, d);
     } catch (e) {

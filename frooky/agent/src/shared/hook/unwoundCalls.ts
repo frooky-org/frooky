@@ -15,6 +15,8 @@ import { enterHookCode, leaveHookCode } from "./hookCodeGuard";
 export type RunningCall = {
   // The stack pointer when the function was called.
   sp: NativePointer;
+  // Of a call that runs in a NativeCallback: the context of the callback.
+  callback?: CpuContext;
 };
 
 // One per hook, for all of its calls.
@@ -57,12 +59,21 @@ function threadsOfApp(ids: Set<ThreadId>): ThreadDetails[] {
 export class UnwoundCalls {
   private readonly running = new Map<RunningCall, UnwindHandler<any>>();
   private readonly thrown = new Map<RunningCall, Throw>();
+  // Stays true, as a stack trace only asks whether it can skip the search.
+  hasRunCallbacks = false;
   private checksLeft = 0;
   private isCheckScheduled = false;
 
   enter<C extends RunningCall>(call: C, handler: UnwindHandler<C>): void {
     if (this.thrown.size > 0) this.endBelow(call.sp);
+    if (call.callback) this.hasRunCallbacks = true;
     this.running.set(call, handler);
+  }
+
+  runningCallbacks(): CpuContext[] {
+    const callbacks: CpuContext[] = [];
+    for (const { callback } of this.running.keys()) if (callback) callbacks.push(callback);
+    return callbacks;
   }
 
   // False if `ended` ran.

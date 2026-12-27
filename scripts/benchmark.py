@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 COMMANDS = {
+    "compare": "what got slower or faster since an earlier version, once per release",
     "hooks": "what a hooked call costs, per hook kind and setting",
     "install": "how long frooky takes to install hooks",
     "load": "how many events per second frooky records, sends and writes (--stress: until it fails)",

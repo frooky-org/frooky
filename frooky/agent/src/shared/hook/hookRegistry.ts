@@ -81,6 +81,7 @@ export class HookRegistry {
             state: "hooked",
             recorded: hook.recordedCalls ?? 0,
             filtered: filteredCallCount(hook),
+            unrecorded: hook.unrecordedCalls,
           });
         }
       }

@@ -1,3 +1,4 @@
+import { countText } from "./decoders/decodedText";
 import type { ByteFormat } from "./frookySettings";
 
 export const HEX_TABLE: readonly string[] = Object.freeze(Array.from({ length: 256 }, (_, i) => (i < 16 ? "0" : "") + i.toString(16)));
@@ -146,13 +147,13 @@ export function tryUtf8Text(bytes: Uint8Array): string | null {
 export function formatBytes(bytes: Uint8Array, byteFormat: ByteFormat = "auto", truncated: boolean = false): string {
   const suffix = truncated ? "..." : "";
   if (byteFormat === "hex") {
-    return toHex(bytes) + suffix;
+    return countText(toHex(bytes) + suffix);
   }
   const textSlice = truncated ? trimIncompleteUtf8Tail(bytes) : bytes;
   if (byteFormat === "string") {
-    return bytesToString(textSlice) + suffix;
+    return countText(bytesToString(textSlice) + suffix);
   }
-  return (tryUtf8Text(textSlice) ?? toHex(bytes)) + suffix;
+  return countText((tryUtf8Text(textSlice) ?? toHex(bytes)) + suffix);
 }
 
 export function bytesToString(bytes: Uint8Array): string {

@@ -1400,6 +1400,52 @@ describe("JavaHookManager", () => {
       expect(eventsOf(agent, "reverse")).toHaveLength(1);
     });
 
+    it("counts the call of another hooked method in the hook's own code", async () => {
+      const Integer = Java.use("java.lang.Integer");
+      const callingStackTrace: PlatformStackTrace = {
+        build: () => {
+          Integer.bitCount(7);
+          return { javaStackTrace: [], nativeStackTrace: [] };
+        },
+      };
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = createTestHookManager(callingStackTrace, agent);
+      const declarations = ["reverse", "bitCount"].map((method) => javaHook("java.lang.Integer", method));
+      const [[reverse], [bitCount]] = (await resultsOf(await manager.resolveHooks(declarations))) as JavaHook[][];
+
+      try {
+        manager.registerHooks([reverse, bitCount]);
+        Integer.reverse(1);
+      } finally {
+        manager.unregisterHooks([reverse, bitCount]);
+      }
+
+      expect([reverse.recordedCalls, reverse.unrecordedCalls, bitCount.unrecordedCalls]).toEqual([undefined, undefined, 1]);
+      expect(eventsOf(agent, "bitCount")).toEqual([]);
+    });
+
+    it("doesn't count the call of an inherited method on an object of another class", async () => {
+      const vector = Java.use("java.util.Vector").$new();
+      const callingStackTrace: PlatformStackTrace = {
+        build: () => {
+          vector.addElement(null);
+          return { javaStackTrace: [], nativeStackTrace: [] };
+        },
+      };
+      const manager = createTestHookManager(callingStackTrace, { addEventToLog: fn() } as unknown as FrookyAgent);
+      const declarations = [javaHook("java.lang.Integer", "reverse"), javaHook("java.util.Stack", "addElement")];
+      const [[reverse], [addElement]] = (await resultsOf(await manager.resolveHooks(declarations))) as JavaHook[][];
+
+      try {
+        manager.registerHooks([reverse, addElement]);
+        Java.use("java.lang.Integer").reverse(1);
+      } finally {
+        manager.unregisterHooks([reverse, addElement]);
+      }
+
+      expect([addElement.unrecordedCalls, addElement.filteredCalls]).toEqual([undefined, 1]);
+    });
+
     it("records the hooked methods that the original method calls", async () => {
       const Nested = registerTestClass({
         name: `frooky.test.NestedCalls${Date.now()}`,

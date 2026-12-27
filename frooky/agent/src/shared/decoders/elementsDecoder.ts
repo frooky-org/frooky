@@ -1,3 +1,4 @@
+import { countText } from "./decodedText";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import { addEntry } from "../utils";
 import { TypedValue } from "./decodedValue";
@@ -59,7 +60,7 @@ export function mapDecoder(
   const decodeKey = elementDecoder({ ...context, settings: keySettings, resolver: resolver.withoutHookFile() });
   // A key is shown like any other value if this is a text, otherwise by its class and id.
   const textOf = (key: unknown, declared: string | undefined): string => {
-    if (typeof key === "string") return key;
+    if (typeof key === "string") return countText(key);
     const decoded = decodeKey(key, declared);
     const { value, objectId } = decoded instanceof TypedValue ? decoded : { value: decoded, objectId: undefined };
     if (objectId === undefined && value !== MAX_DEPTH_MARKER && (typeof value !== "object" || value === null)) return String(value);

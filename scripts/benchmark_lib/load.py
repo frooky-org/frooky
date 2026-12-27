@@ -18,6 +18,7 @@ from typing import Any
 from rich.console import Console
 
 from benchmark_lib._benchmark import App, AppHangs, benchmark_parser, device_table, measure, run_as_worker, run_cases, write_reports
+from frooky.runner.event_lines import is_call, split_events
 from frooky.runner.feed import Feed
 from frooky.runner.messages import create_message_handler
 from frooky.runner.output import OutputWriter
@@ -97,7 +98,8 @@ class Receiver:
     def __call__(self, message: Any, data: bytes | None) -> None:
         self.handle(message, data)
         if isinstance(payload := message.get("payload"), str):
-            self.events.append(payload.count("\n"))
+            # Without the records about the hooks.
+            self.events.append(sum(map(is_call, split_events(payload))))
             self.times.append(time.perf_counter())
 
     def wait_for(self, events: int) -> None:

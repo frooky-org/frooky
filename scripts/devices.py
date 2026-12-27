@@ -68,7 +68,8 @@ def _prepare_ios_device(args: argparse.Namespace, device: Device) -> str:
 
 def cmd_prepare(args: argparse.Namespace) -> int:
     apply_adb_host(args.adb_host)
-    selected = select_devices(args, default_all=True, probe_remote=False)
+    # It turns SELinux off and starts a root server, so never on a device that nobody chose.
+    selected = select_devices(args, default_all=False, probe_remote=False)
     if not selected:
         sys.exit("No target device found (check `adb devices` or connected iOS devices)")
     selected, unreachable = split_unreachable(selected)
@@ -137,9 +138,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_common_args(p_list)
     p_list.add_argument("--platform", choices=("android", "ios"), help="Limit to one platform")
 
-    p_prep = sub.add_parser("prepare", help="Prepare Android devices (root, SELinux, frida-server)")
+    p_prep = sub.add_parser("prepare", help="Prepare Android devices (root, SELinux, frida-server). With several devices, choose with -d or -a")
     add_common_args(p_prep)
-    add_selection_args(p_prep)
+    add_selection_args(p_prep, allow_all=True)
     p_prep.add_argument("--frida-version", help="frida-server version to install on Android devices")
 
     p_install = sub.add_parser("install", help="Install built target apps onto selected devices (build first with scripts/target_apps.py)")

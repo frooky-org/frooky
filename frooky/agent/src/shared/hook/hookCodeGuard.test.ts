@@ -28,13 +28,19 @@ describe("hookCodeGuard", () => {
 
   it("skips a nested call on the same thread", () => {
     let innerCalls = 0;
+    let skipped = 0;
     const ignoreError = () => {};
-    const inner = guardHookCode(() => ++innerCalls, ignoreError);
+    const inner = guardHookCode(
+      () => ++innerCalls,
+      ignoreError,
+      () => void skipped++,
+    );
     const outer = guardHookCode(() => inner(), ignoreError);
 
     expect(outer()).toBeUndefined();
-    expect(innerCalls).toBe(0);
+    expect([innerCalls, skipped]).toEqual([0, 1]);
     expect(inner()).toBe(1);
+    expect(skipped).toBe(1);
   });
 
   it("reports an error and lets the thread enter again", () => {

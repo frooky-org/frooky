@@ -257,7 +257,9 @@ A native hook with both settings and `maxStackFrames: 2` (Android x86_64):
 }
 ```
 
-A native stack trace has at most 16 frames, whatever `maxStackFrames` says. On an iPhone without a jailbreak, an Objective-C method of iOS only gets 3 to 5, as Frida's own frames take the rest.
+A native stack trace has 16 frames at most, whatever `maxStackFrames` says, and only more on an iPhone without a jailbreak if a caller is a hooked Objective-C method.
+
+Hooks don't change the stack traces of each other: a caller that is hooked too shows up once, as without its hook. The only exception is a native stack trace on Android below a hooked Java method: after the frames of the native code, it shows how Frida calls the method, and then ends. Use `javaStackTrace` for the Java callers.
 
 On Android arm64, i.e. on phones and on emulators of a Mac with Apple silicon, the native frames after the direct caller are approximate: frooky finds them by scanning the stack for return addresses, and some of them can be addresses that no call returns to. On Android x86_64 and on iOS, frooky follows the real call chain. [How Native Stack Traces Are Captured](./under-the-hood/native.md#how-native-stack-traces-are-captured) explains why.
 

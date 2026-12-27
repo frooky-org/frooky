@@ -37,6 +37,8 @@ export const DEFAULT_SETTING_LOG_LEVEL = "info";
 export const SEND_INTERVAL_MS = 100;
 export const SEND_BATCH_SIZE = 200;
 export const MAX_EVENT_QUEUE_SIZE = 10000;
+// The characters of the texts in all queued events together. They are in the memory of the app.
+export const MAX_EVENT_QUEUE_TEXT = 256 * 1024 * 1024;
 export const FLUSH_BUDGET_MS = 5;
 export const PAUSE_MS = 1;
 export const BREAK_INTERVAL_MS = 20;

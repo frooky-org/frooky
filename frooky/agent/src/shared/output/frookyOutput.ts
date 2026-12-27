@@ -633,6 +633,12 @@ interface HookSummaryBase {
   /** Number of calls dropped by this hook's filters. */
   filtered: NonNegativeInteger;
 
+  /**
+   * Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app
+   * or by frooky itself. Only if there were any.
+   */
+  unrecorded?: NonNegativeInteger;
+
   /** Class or module still not loaded when the session ended, if `state` is `"waiting"`. */
   waitsFor?: string;
 

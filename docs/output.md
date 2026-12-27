@@ -169,9 +169,9 @@ If a method or function throws, its event has an `exception` instead of a `retur
 
 A call that a filter drops has no event. These calls have none either:
 
-- **The app calls hooks faster than frooky can send the events.** Up to 10,000 events wait in the app's memory. frooky first slows down the threads that record, and then drops new events, with an error in the log: `Dropped 25 events because the event queue reached its limit of 10000`. [Tips for Optimal Performance](./performance.md#tips-for-optimal-performance) says how to record fewer calls.
+- **The app calls hooks faster than frooky can send the events.** Up to 10,000 events wait in the app's memory, with at most 256 MB of text in all of them together. frooky first slows down the threads that record, and then drops new events, with an error in the log: `Dropped 25 events because the event queue reached its limit of 10000 events or 256 MB of text`. [Tips for Optimal Performance](./performance.md#tips-for-optimal-performance) says how to record fewer calls.
 - **frooky can't read the call,** e.g. because of an unexpected error in a decoder. The log has the error, and the app's call goes on.
-- **frooky makes the call itself,** e.g. a `toString()` to show an object.
+- **The call is made while frooky records another call, e.g. decodes a value or captures a stack trace,** by frooky itself or by the code of the app that it runs, e.g. a `toString()` to show an object. An app can hide a call there, so [`session-end`](#session-end) has the number for each hook (`unrecorded`). A Java method that calls itself there isn't counted.
 - **The call never returns,** e.g. `exit()`, unless it is recorded on entry, like a native call without `returns` and without `out` or `inout` parameters.
 - **The app ends** before its last events are sent. `-v` [saves them](./startup-and-stability.md#why-the-session-ended) if the app ends itself.
 - **On an iPhone without a jailbreak,** iOS hides some calls, see [Missing Events](./ios.md#missing-events).
@@ -442,12 +442,12 @@ One record for each hook, whenever its state changes. A hook is named by the sam
 
 ### `session-end`
 
-| Field      | Description                                                                                                                                                |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reason`   | `user-interrupt` (`q`, Ctrl+C or SIGTERM), `error`, why Frida lost the app, e.g. `process-terminated`, or `stopped` if frooky ended for another reason     |
-| `message`  | The text of an error or a crash                                                                                                                            |
-| `duration` | Seconds since frooky attached to the app                                                                                                                   |
-| `hooks`    | Each hook as in its last [`hook`](#hook) record, with the calls it `recorded` and the calls its filters dropped (`filtered`). Not there if the app is gone |
+| Field      | Description                                                                                                                                                                                                                                                                                                     |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reason`   | `user-interrupt` (`q`, Ctrl+C or SIGTERM), `error`, why Frida lost the app, e.g. `process-terminated`, or `stopped` if frooky ended for another reason                                                                                                                                                          |
+| `message`  | The text of an error or a crash                                                                                                                                                                                                                                                                                 |
+| `duration` | Seconds since frooky attached to the app                                                                                                                                                                                                                                                                        |
+| `hooks`    | Each hook as in its last [`hook`](#hook) record, with the calls it `recorded` and the calls its filters dropped (`filtered`). `unrecorded`, if there were any, counts those that frooky saw while it recorded another call, see [Calls Without an Event](#calls-without-an-event). Not there if the app is gone |
 
 ```json
 {

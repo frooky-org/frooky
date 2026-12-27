@@ -3,7 +3,7 @@ output.json
 output.ndjson
 *.jsonl
 
-# Files of scripts/benchmark.py tables --measure results
+# Results of scripts/benchmark.py and scripts/record_examples.py
 /results/
 
 # Python bytecode

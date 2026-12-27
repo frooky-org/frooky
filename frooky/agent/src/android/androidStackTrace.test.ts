@@ -5,6 +5,7 @@ import type { CallerFilter, HookSettings } from "../shared/frookySettings";
 import { normalizeJavaHook } from "../shared/input/inputJavaHookCollection";
 import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
 import type { UnsafeContext } from "../shared/platformStackTrace";
+import { installJavaHook, revertJavaHook } from "./java/javaBridgeWorkarounds";
 import { FilterMismatchError, sleepMilliseconds } from "../shared/utils";
 import { AndroidStackTrace, areStacksRead, currentStackNumber, formatJavaFrames, formatStackTraceElement, readJavaStack } from "./androidStackTrace";
 
@@ -256,6 +257,101 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     });
     expect(frames).toEqual(elements);
     expect(frames.some((frame) => frame.startsWith("java.lang.reflect.Method.invoke (") && frame.endsWith(":-2)"))).toBe(true);
+  });
+
+  describe("of methods that are hooked themselves", () => {
+    const collectionsSort = () => Java.use("java.util.Collections").sort.overload("java.util.List");
+    const namesOf = (frames: string[]) => frames.map((frame) => frame.slice(0, frame.indexOf(" (")).replace(/Element\d+/, "Element"));
+    const CALLERS = [
+      "java.util.ComparableTimSort.countRunAndMakeAscending",
+      "java.util.ComparableTimSort.sort",
+      // Two overloads, of which one calls the other.
+      "java.util.Arrays.sort",
+      "java.util.Arrays.sort",
+      "java.util.ArrayList.sort",
+      "java.util.Collections.sort",
+    ];
+
+    // Collections.sort() calls ArrayList.sort() and Arrays.sort(), which calls compareTo() of the elements.
+    async function framesOfCompareTo(
+      replace: () => (() => void)[],
+      request: { isJavaHook: boolean; callerFilter?: CallerFilter },
+    ): Promise<string[]> {
+      const Element = Java.registerClass({
+        name: `frooky.test.Element${Date.now()}`,
+        implements: [Java.use("java.lang.Comparable")],
+        methods: {
+          compareTo(): number {
+            built ??= AndroidStackTrace.build(
+              { ...settings, javaStackTrace: true, maxStackFrames: request.isJavaHook ? 6 : 7, callerFilter: request.callerFilter ?? null },
+              { isJavaHook: request.isJavaHook },
+            );
+            return 0;
+          },
+        },
+      });
+      let built: ReturnType<typeof AndroidStackTrace.build> | undefined;
+      const restore = replace();
+      try {
+        await untilHooked(
+          () => {
+            const list = Java.use("java.util.ArrayList").$new();
+            for (let i = 0; i < 2; i++) list.add(Element.$new());
+            collectionsSort().call(Java.use("java.util.Collections"), list);
+          },
+          () => built !== undefined,
+        );
+      } finally {
+        restore.forEach((run) => run());
+      }
+      return namesOf(built!.javaStackTrace);
+    }
+
+    // As frooky does it for a hook.
+    const replaceMethod = (method: Java.Method) => {
+      installJavaHook(method, function (this: Java.Wrapper, ...args: Java.Wrapper[]) {
+        return method.apply(this, args);
+      } as Java.MethodImplementation);
+      return () => revertJavaHook(method);
+    };
+    const hookAll = () => [
+      replaceMethod(collectionsSort()),
+      replaceMethod(Java.use("java.util.ArrayList").sort.overload("java.util.Comparator")),
+      replaceMethod(Java.use("java.util.Arrays").sort.overload("[Ljava.lang.Object;", "int", "int", "java.util.Comparator")),
+      replaceMethod(Java.use("java.util.Arrays").sort.overload("[Ljava.lang.Object;", "int", "int")),
+    ];
+
+    for (const isJavaHook of [true, false]) {
+      it(`leaves out what the hooks add, and reads as many frames as without them, isJavaHook ${isJavaHook}`, async () => {
+        const expected = isJavaHook ? CALLERS : ["frooky.test.Element.compareTo", ...CALLERS];
+
+        expect(await framesOfCompareTo(() => [], { isJavaHook })).toEqual(expected);
+        expect(await framesOfCompareTo(hookAll, { isJavaHook })).toEqual(expected);
+      });
+    }
+
+    it("leaves it out with a callerFilter too, which reads the stack first", async () => {
+      const callerFilter = { startsWith: "java.util.Collections" };
+      expect(await framesOfCompareTo(hookAll, { isJavaHook: true, callerFilter })).toEqual(CALLERS);
+    });
+  });
+
+  it("keeps the frame of a method whose replacement doesn't call the original", async () => {
+    const sort = Java.use("java.util.Collections").sort.overload("java.util.List");
+    let frames: string[] | undefined;
+    installJavaHook(sort, () => {
+      const { javaStackTrace } = AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 3 }, { isJavaHook: false });
+      frames = javaStackTrace;
+    });
+    try {
+      await untilHooked(
+        () => sort.call(Java.use("java.util.Collections"), Java.use("java.util.ArrayList").$new()),
+        () => frames !== undefined,
+      );
+    } finally {
+      revertJavaHook(sort);
+    }
+    expect(frames![0]).toMatch(/^java\.util\.Collections\.sort \(/);
   });
 
   it("reads frames with any name, file and line like their StackTraceElement", async () => {

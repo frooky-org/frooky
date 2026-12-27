@@ -24,6 +24,7 @@ uv run scripts/target_apps.py build -p android      # build the target apps (cac
 uv run scripts/devices.py list             # also: prepare, install, delete, restart (-d <id> for one device)
 uv run scripts/devices.py test-agent -a    # agent tests on all devices
 uv run scripts/devices.py test-integration -k <pattern>   # integration tests
+uv run scripts/record_examples.py -d <id> -k <text>       # record examples and check their `# Expected` comments
 
 cd frooky/agent
 npm run build:dev:android                  # rebuild one agent only; or build:dev:ios
@@ -114,6 +115,7 @@ Task-specific instructions live in `.agents/skills/<name>/SKILL.md`. **Before st
 - [`write-messages`](.agents/skills/write-messages/SKILL.md): write a commit message or release notes, or show benchmark results.
 - [`benchmarks`](.agents/skills/benchmarks/SKILL.md): run a benchmark or stress run, or change the performance pages.
 - [`frooky`](skills/frooky/SKILL.md): write or review a hook file. It is the skill for users of frooky, see [skills/AGENTS.md](skills/AGENTS.md).
+- [`maintenance`](.agents/skills/maintenance/SKILL.md): search for bugs and outdated parts, or check frooky before a release. It asks before it changes anything.
 - [`update-native-offsets`](.agents/skills/update-native-offsets/SKILL.md): update the `offset:` values of the examples after a native target app changed.
 - [`update-swift-abi`](.agents/skills/update-swift-abi/SKILL.md): on a Mac, after a new Xcode, iOS or Swift version, or for a new kind of Swift value.
 

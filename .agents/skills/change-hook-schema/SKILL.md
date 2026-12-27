@@ -77,6 +77,7 @@ npm run build:jsonSchema   # -> docs/schema/*.schema.json and frooky/frooky-conf
 - The README's "Structured Input / Output" section, if the top-level shape changed.
 - `docs/examples/`: add or adjust an example with a `# Docs:` link to the upstream API. For settings, also update `docs/examples/android/{java,native}/06_settings_precedence/` (and `docs/examples/ios/{objc,swift}/06_settings_precedence/` when applicable). Keep the `# Expected` comments true: check all changed examples in one run per app (`device-testing` skill, "Run many hook files at once"). The host unit tests check that every example is a valid hook file; if `tests/host/integration/android/test_examples.py` runs the example, update its expectations too.
 - The skill for users, `skills/frooky/`: the table and rules of `SKILL.md`, and the reference file of the hook kind or `references/settings.md`. Users install it, so it must describe the format as it is.
+- `tests/host/unit/test_docs.py` fails if a setting, decoder, condition or `metadata` field of the schema is missing in the tables of `docs/` or of the skill for users.
 - On a rename, grep for the old name across `docs/`, `skills/`, `README.md`, `tests/` and `frooky/`. Old names tend to survive in prose and example YAML.
 
 ## 5. Verify

@@ -88,9 +88,9 @@ sequenceDiagram
     Host->>Host: write to output.ndjson,<br/>update the status bar, print (-e)
 ```
 
-`EventSender` buffers events in a bounded queue (up to 10,000 events):
+`EventSender` buffers events in a bounded queue (up to 10,000 events, and 256 MB of text in all of them together, as an app that passes large values would otherwise fill its own memory):
 
-- **`push()` never waits for the host:** it is O(1) and never serializes or calls `send()` on the caller's thread.
+- **`push()` never waits for the host:** it only adds up the lengths of the texts, which the decoders have counted (`decodedText.ts`), and never serializes or calls `send()` on the caller's thread.
 - **Two triggers for a flush:** as soon as 200 events are queued, `push()` schedules a coalesced flush on Frida's JS thread, and a periodic timer flushes whatever is queued every 100 ms.
 - **Expensive parts are left for the flush:** what costs time and can wait is only produced then, e.g. the text of the ID and the timestamp, the name of the hooked method and the frames of a [Java stack trace](./java.md#stack-traces).
 - **Format:** each batch is one NDJSON string, one JSON object per line. A hook event writes its own line (`HookEvent.toJsonText()`): the fields that name the hooked method or function are the same for every event of a hook, so their text is only built once. Empty structural fields are left out unless the host asks to keep them (`keepEmptyFields`).
@@ -125,7 +125,7 @@ The [session records](../output.md#session-records) take the same way as the eve
 - [`frookyOutput.ts`](../../frooky/agent/src/shared/output/frookyOutput.ts) (output record types and JSON schemas)
 - [`eventSender.ts`](../../frooky/agent/src/shared/event/eventSender.ts) (event batches)
 - [`hookStateEvent.ts`](../../frooky/agent/src/shared/event/hookStateEvent.ts), [`skippedHooks.ts`](../../frooky/agent/src/shared/hook/skippedHooks.ts), [`session_records.py`](../../frooky/runner/session_records.py) (session records)
-- [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `FLUSH_BUDGET_MS`, `PAUSE_MS`, `BREAK_INTERVAL_MS`, `BUSY_EVENTS_PER_MS`, `PROGRESS_INTERVAL_MS`)
+- [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `MAX_EVENT_QUEUE_TEXT`, `FLUSH_BUDGET_MS`, `PAUSE_MS`, `BREAK_INTERVAL_MS`, `BUSY_EVENTS_PER_MS`, `PROGRESS_INTERVAL_MS`)
 - [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts) (progress, crash and self-termination messages)
 - [`messages.py`](../../frooky/runner/messages.py) (agent messages, `output.ndjson`)
 

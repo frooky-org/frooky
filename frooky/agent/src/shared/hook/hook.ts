@@ -11,6 +11,8 @@ export interface Hook {
   returns?: RetType;
   filteredCalls?: number;
   recordedCalls?: number;
+  // Made while frooky records another call, by a `toString()` of the app or by frooky itself.
+  unrecordedCalls?: number;
   // Summed whole-ms Date.now() deltas: avoids the 10x overhead of NativeFunction clock_gettime().
   decodeMs?: number;
   // Counts calls dropped in native code before reaching JS (see NativeFilteredListener).
@@ -33,6 +35,10 @@ export function keepNativeFilteredCalls(hook: Hook): void {
 export function countRecordedCall(hook: Hook, decodeMs: number): void {
   hook.recordedCalls = (hook.recordedCalls ?? 0) + 1;
   hook.decodeMs = (hook.decodeMs ?? 0) + decodeMs;
+}
+
+export function countUnrecordedCall(hook: Hook): void {
+  hook.unrecordedCalls = (hook.unrecordedCalls ?? 0) + 1;
 }
 
 export function countFilteredCall(hook: Hook): void {

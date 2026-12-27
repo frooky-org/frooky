@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -18,6 +19,9 @@ EPILOG = """examples:
   frooky --validate hooks/*.yaml                   check hook files without a device
 
 Docs: https://github.com/frooky-org/frooky/blob/main/docs/cli.md"""
+
+
+TOKEN_VARIABLE = "FROOKY_TOKEN"
 
 
 def _help_formatter(prog: str) -> argparse.HelpFormatter:
@@ -48,7 +52,7 @@ def _add_device_args(parser: argparse.ArgumentParser) -> None:
     group.add_argument("-H", "--host", metavar="HOST[:PORT]", help="Remote frida-server or Frida Gadget")
     group.add_argument("-R", "--remote", action="store_true", help="Remote frida-server on the default address")
     group.add_argument("--certificate", metavar="FILE", help="TLS certificate of the frida-server (with -H)")
-    group.add_argument("--token", metavar="TOKEN", help="Authentication token of the frida-server (with -H)")
+    group.add_argument("--token", metavar="TOKEN", help=f"Authentication token of the frida-server (with -H). Default: ${TOKEN_VARIABLE}, which other users of this computer can't see")
 
 
 def _add_output_args(parser: argparse.ArgumentParser) -> None:
@@ -159,7 +163,8 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         remote=args.remote,
         host=args.host,
         certificate=args.certificate,
-        token=args.token,
+        # An empty variable counts as not set.
+        token=args.token or (os.environ.get(TOKEN_VARIABLE) or None if args.host else None),
         attach_frontmost=args.attach_frontmost,
         attach_name=args.attach_name,
         attach_identifier=args.attach_identifier,

@@ -395,6 +395,8 @@ The reference of an event that is dropped before it is sent is deleted when the 
 
 Reading them as `StackTraceElement` objects would take several calls from JavaScript into Java for each frame, which is most of the time on a deep stack. Only a shown frame whose text has no file or no line, e.g. `(Native Method)`, is read from its `StackTraceElement`, once per frame text.
 
+**Hooked callers leave no frames:** frida-java-bridge replaces a hooked method by a native copy of it, which calls the original. So the stack has a hooked caller twice, first the original with its line, then the replacement, e.g. `MastgTest.kt:-2`. frooky knows the addresses of its replacements (`isReplacementOf()`), and leaves out such a frame if the frame before it is the original. If a replacement doesn't call the original, its frame is the only one of the method and stays.
+
 `detectUnsafeContext()` runs once per call, if a hook needs a stack trace or has a `callerFilter`. Of its [reasons](./native.md#unsafe-calls), these apply to Java hooks:
 
 - `signal-stack`: no stack trace; a `callerFilter` drops the call.

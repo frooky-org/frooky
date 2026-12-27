@@ -11,7 +11,7 @@ import type { DecodedException, DecodedArgs, DecodedValue } from "../../../share
 import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
 import type { SwiftHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
-import { countFilteredCall } from "../../../shared/hook/hook";
+import { countFilteredCall, countUnrecordedCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { SwiftHookDeclaration, SwiftParamDeclaration } from "../../../shared/hook/hookDeclaration";
 import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
@@ -609,7 +609,10 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           return undefined;
         }
         const tid = enterHookCode();
-        if (tid === undefined) return undefined;
+        if (tid === undefined) {
+          countUnrecordedCall(hook);
+          return undefined;
+        }
         try {
           const logTarget = hookManager.callLogTarget(target);
           const decodeStart = Date.now();

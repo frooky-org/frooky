@@ -80,7 +80,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
       return initializedFrookyAgent()
         .hookSummary()
         .map(
-          ({ hookFile, kind, target, state, recorded, filtered, waitsFor, reason }) =>
+          ({ hookFile, kind, target, state, recorded, filtered, unrecorded, waitsFor, reason }) =>
             ({
               hookFile,
               kind,
@@ -88,6 +88,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
               state,
               recorded,
               filtered,
+              unrecorded,
               waitsFor,
               reason,
             }) as HookSummaryRow,

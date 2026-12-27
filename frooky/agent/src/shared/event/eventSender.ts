@@ -3,12 +3,14 @@ import {
   BUSY_EVENTS_PER_MS,
   FLUSH_BUDGET_MS,
   MAX_EVENT_QUEUE_SIZE,
+  MAX_EVENT_QUEUE_TEXT,
   PAUSE_MS,
   SEND_BATCH_SIZE,
   SEND_INTERVAL_MS,
 } from "../defaultValues";
 import { isJsThread, runOnJsThread } from "../jsThread";
 import { plural } from "../utils";
+import { takeDecodedText } from "../decoders/decodedText";
 import type { BaseEvent } from "./baseEvent";
 import { HookEvent } from "./hookEvent";
 
@@ -19,6 +21,7 @@ export type EventSenderOptions = {
   sendFn?: (events: BaseEvent[]) => void;
   batchSize?: number;
   maxQueueSize?: number;
+  maxQueueText?: number;
   flushBudgetMs?: number;
   pauseFn?: () => void;
   keepEmptyFields?: boolean;
@@ -48,9 +51,12 @@ function defaultSendEvents(events: BaseEvent[], keepEmptyFields = false, fridaTy
   if (ndjson) send(ndjson);
 }
 
-// Buffers events from any thread in O(1) and flushes NDJSON batches on Frida's JS thread to keep app threads off IPC.
+// Buffers events from any thread and flushes NDJSON batches on Frida's JS thread to keep app threads off IPC.
 export class EventSender {
   private queue: (BaseEvent | undefined)[] = [];
+  // Of the event at the same index in `queue`.
+  private textLengths: number[] = [];
+  private queuedText = 0;
   private head = 0;
   private totalDropped = 0;
   private unreportedDropped = 0;
@@ -68,6 +74,7 @@ export class EventSender {
   private readonly sendFn: (events: BaseEvent[]) => void;
   private readonly batchSize: number;
   private readonly maxQueueSize: number;
+  private readonly maxQueueText: number;
   private readonly flushBudgetMs: number;
   private readonly pauseFn: () => void;
 
@@ -76,6 +83,7 @@ export class EventSender {
     sendFn,
     batchSize = SEND_BATCH_SIZE,
     maxQueueSize = MAX_EVENT_QUEUE_SIZE,
+    maxQueueText = MAX_EVENT_QUEUE_TEXT,
     flushBudgetMs = FLUSH_BUDGET_MS,
     pauseFn = () => Thread.sleep(PAUSE_MS / 1000),
     keepEmptyFields = false,
@@ -84,6 +92,7 @@ export class EventSender {
     this.sendIntervalMs = sendIntervalMs;
     this.sendFn = sendFn ?? ((events) => defaultSendEvents(events, keepEmptyFields, fridaTypes));
     this.maxQueueSize = Math.max(1, maxQueueSize);
+    this.maxQueueText = maxQueueText;
     this.flushBudgetMs = flushBudgetMs;
     this.pauseFn = pauseFn;
     this.batchSize = Math.min(Math.max(1, batchSize), this.maxQueueSize);
@@ -100,17 +109,22 @@ export class EventSender {
   // `always` is for the records about hooks, which are few and which the calls that follow refer to.
   public push(event: BaseEvent, always = false): void {
     const queued = this.queue.length - this.head;
-    if (queued >= this.maxQueueSize && !always) {
+    // Also of an event that is dropped, or the next one would have its text too.
+    const textLength = takeDecodedText() + (event instanceof HookEvent ? (event.exception?.value?.length ?? 0) : 0);
+    if ((queued >= this.maxQueueSize || this.queuedText >= this.maxQueueText) && !always) {
       this.totalDropped++;
       this.unreportedDropped++;
     } else {
       this.queue.push(event);
+      this.textLengths.push(textLength);
+      this.queuedText += textLength;
     }
     if (queued + 1 >= this.batchSize && !this.backoffToInterval) this.scheduleFlush();
 
     // A pause releases the JavaScript lock. Busy app threads otherwise take it again before a waiting thread is awake:
     // the JS thread, so that events are dropped, or one that rarely calls a hook, e.g. the UI thread.
-    const pauses = this.isBreak() || (queued * 2 >= this.maxQueueSize && !this.backoffToInterval);
+    const isHalfFull = queued * 2 >= this.maxQueueSize || this.queuedText * 2 >= this.maxQueueText;
+    const pauses = this.isBreak() || (isHalfFull && !this.backoffToInterval);
     if (pauses && this.intervalId !== null && !isJsThread()) this.pauseFn();
   }
 
@@ -200,13 +214,16 @@ export class EventSender {
     const end = this.head + count;
     for (let i = this.head; i < end; i++) {
       this.queue[i] = undefined;
+      this.queuedText -= this.textLengths[i];
     }
     this.head = end;
     if (this.head === this.queue.length) {
       this.queue.length = 0;
+      this.textLengths.length = 0;
       this.head = 0;
     } else if (this.head >= Math.min(COMPACT_THRESHOLD, this.maxQueueSize) && this.head * 2 >= this.queue.length) {
       this.queue = this.queue.slice(this.head);
+      this.textLengths = this.textLengths.slice(this.head);
       this.head = 0;
     }
   }
@@ -215,6 +232,8 @@ export class EventSender {
     if (this.unreportedDropped === 0) return;
     const dropped = this.unreportedDropped;
     this.unreportedDropped = 0;
-    console.error(`Dropped ${plural(dropped, "event")} because the event queue reached its limit of ${this.maxQueueSize}`);
+    console.error(
+      `Dropped ${plural(dropped, "event")} because the event queue reached its limit of ${this.maxQueueSize} events or ${this.maxQueueText / 1024 / 1024} MB of text`,
+    );
   }
 }

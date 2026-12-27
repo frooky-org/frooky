@@ -1,7 +1,7 @@
 name: Build Android target apps
 
 # Builds the Android target apps and uploads them as the target-apps-android artifact. The APKs are cached: the build
-# only runs when the app sources, this workflow or the upstream base app's commit changed.
+# only runs when the app sources or this workflow changed. The Makefile, which names the commit of the base app, is one of the sources.
 on:
   workflow_call:
 
@@ -20,13 +20,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # the Makefile builds on the newest commit of the base app, so the key has its commit
       - name: Compute cache key
         id: key
         run: |
-          upstream="$(git ls-remote https://github.com/cpholguera/mas-app-android HEAD | cut -f1)"
-          [ -n "$upstream" ] || { echo "::error::Cannot read the base app's commit"; exit 1; }
-          echo "key=target-apps-android-${upstream}-${{ hashFiles('tests/target-apps/android/**', '!**/*.md', '.github/workflows/build-target-apps-android.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "key=target-apps-android-${{ hashFiles('tests/target-apps/android/**', '!**/*.md', '.github/workflows/build-target-apps-android.yml') }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore cached APKs
         id: cache
