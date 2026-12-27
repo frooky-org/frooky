@@ -17,10 +17,11 @@ hookCollections:
         returns: int
 """
 
+# About 2,000 calls per second: with 10,000, the emulator of API 35 sometimes loses its adb connection on CI.
 CALL_ATOI = """\
 const atoi = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("atoi"), "int", ["pointer"]);
 const text = Memory.allocUtf8String("42");
-setInterval(() => { for (let i = 0; i < 50; i++) atoi(text); }, 5);
+setInterval(() => { for (let i = 0; i < 10; i++) atoi(text); }, 5);
 """
 
 
