@@ -25,6 +25,9 @@ import type { NativeRegistry } from "../decoders/nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "../decoders/nativeRegistry";
 import type { SystemConstants } from "../../decoders/constantNames";
 
+// A Simulator that has just booted takes seconds to load a library.
+const IOS_LIBRARY_TIMEOUT_MS = 30_000;
+
 const itOnAndroid = CURRENT_PLATFORM === "android" ? it : it.skip;
 const itOnIos = CURRENT_PLATFORM === "ios" ? it : it.skip;
 const LIBC = Process.getModuleByAddress(Module.getGlobalExportByName("atoi")).name;
@@ -575,27 +578,31 @@ describe("NativeHookManager", () => {
     });
 
     // One test for a hook by name and one by pattern, as a test process has few system libraries that nothing loaded.
-    itOnIos("installs the hooks of a library that loads later while dyld loads it, by its name and by a pattern", async () => {
-      const { name, path, symbol, pattern } = unloadedIosLibrary();
-      const manager = new NativeHookManager(stackTrace, frookyAgent);
-      const patternManager = new NativeHookManager(stackTrace, frookyAgent);
+    itOnIos(
+      "installs the hooks of a library that loads later while dyld loads it, by its name and by a pattern",
+      async () => {
+        const { name, path, symbol, pattern } = unloadedIosLibrary();
+        const manager = new NativeHookManager(stackTrace, frookyAgent);
+        const patternManager = new NativeHookManager(stackTrace, frookyAgent);
 
-      const pending = await manager.resolveHooks([nativeHook(name, symbol)]);
-      const [byPattern] = await patternManager.resolveHooks([nativeHook(pattern, symbol)], undefined, removableLaterHooks());
-      const { waiting } = await waitingOf(byPattern);
-      const module = Module.load(path);
+        const pending = await manager.resolveHooks([nativeHook(name, symbol)]);
+        const [byPattern] = await patternManager.resolveHooks([nativeHook(pattern, symbol)], undefined, removableLaterHooks());
+        const { waiting } = await waitingOf(byPattern);
+        const module = Module.load(path);
 
-      // no await since Module.load(): the hook by name was installed while dyld loaded the library
-      expect(module.name).toBe(name);
-      expect(manager.hookIndex.describeHooksInModulesOf([module.base])).toEqual([`${name}!${symbol}`]);
-      expect(manager.hookIndex.isInHookedCode(module.base)).toBe(true);
-      const hooks = await eventually(pending[0]);
-      const patternHooks = (await waiting)!;
-      expect(hooks![0].address.strip().equals(module.getExportByName(symbol).strip())).toBe(true);
-      expect(patternHooks.map((hook) => `${hook.moduleName}!${hook.symbolName}`)).toEqual([`${name}!${symbol}`]);
-      expect(manager.registerHooks(hooks!)).toBe(1);
-      manager.unregisterHooks(hooks!);
-    });
+        // no await since Module.load(): the hook by name was installed while dyld loaded the library
+        expect(module.name).toBe(name);
+        expect(manager.hookIndex.describeHooksInModulesOf([module.base])).toEqual([`${name}!${symbol}`]);
+        expect(manager.hookIndex.isInHookedCode(module.base)).toBe(true);
+        const hooks = await eventually(pending[0]);
+        const patternHooks = (await waiting)!;
+        expect(hooks![0].address.strip().equals(module.getExportByName(symbol).strip())).toBe(true);
+        expect(patternHooks.map((hook) => `${hook.moduleName}!${hook.symbolName}`)).toEqual([`${name}!${symbol}`]);
+        expect(manager.registerHooks(hooks!)).toBe(1);
+        manager.unregisterHooks(hooks!);
+      },
+      IOS_LIBRARY_TIMEOUT_MS,
+    );
 
     itOnIos("stops waiting for a library once its declaration is removed, and hooks nothing when it loads", async () => {
       const { name, path, symbol } = unloadedIosLibrary();

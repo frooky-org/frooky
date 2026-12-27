@@ -18,6 +18,9 @@ import { objcObjects, typeOfObject } from "./helpers/objcObjects";
 
 type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?: InputTypes; encoding?: string };
 
+// A Simulator that has just booted takes seconds to create the first text field or text view.
+const FIRST_USE_TIMEOUT_MS = 30_000;
+
 function decoderFor(type: string, { name, types, encoding, ...settings }: TestSettings = {}) {
   const { definitions, settings: settingsByType } = readTypes(types);
   const decodable: ObjcDecodable = {
@@ -192,44 +195,48 @@ describe("ObjcDecoderResolver", () => {
       }
     });
 
-    it("calls protocol methods forwarded at runtime on UITextField and UITextView", async () => {
-      const callSpec = [
-        "isSecureTextEntry",
-        [
-          "autocorrectionType",
-          {
-            decoder: {
-              constant: {
-                UITextAutocorrectionTypeDefault: 0,
-                UITextAutocorrectionTypeNo: 1,
-                UITextAutocorrectionTypeYes: 2,
+    it(
+      "calls protocol methods forwarded at runtime on UITextField and UITextView",
+      async () => {
+        const callSpec = [
+          "isSecureTextEntry",
+          [
+            "autocorrectionType",
+            {
+              decoder: {
+                constant: {
+                  UITextAutocorrectionTypeDefault: 0,
+                  UITextAutocorrectionTypeNo: 1,
+                  UITextAutocorrectionTypeYes: 2,
+                },
               },
             },
-          },
-        ],
-      ];
+          ],
+        ];
 
-      const { fieldResult, viewResult, hasDirectMethod } = await runOnMain(() => {
-        const textField = ObjC.classes.UITextField.alloc().init();
-        textField.setSecureTextEntry_(true);
-        textField.setAutocorrectionType_(1);
+        const { fieldResult, viewResult, hasDirectMethod } = await runOnMain(() => {
+          const textField = ObjC.classes.UITextField.alloc().init();
+          textField.setSecureTextEntry_(true);
+          textField.setAutocorrectionType_(1);
 
-        const textView = ObjC.classes.UITextView.alloc().init();
-        textView.setSecureTextEntry_(false);
-        textView.setAutocorrectionType_(2);
+          const textView = ObjC.classes.UITextView.alloc().init();
+          textView.setSecureTextEntry_(false);
+          textView.setAutocorrectionType_(2);
 
-        return {
-          hasDirectMethod: !ObjC.api.class_getInstanceMethod(ObjC.classes.UITextField.handle, ObjC.selector("isSecureTextEntry")).isNull(),
-          fieldResult: decode("UITextField *", textField, { decoder: { call: callSpec } }),
-          viewResult: decode("UITextView *", textView, { decoder: { call: callSpec } }),
-        };
-      });
+          return {
+            hasDirectMethod: !ObjC.api.class_getInstanceMethod(ObjC.classes.UITextField.handle, ObjC.selector("isSecureTextEntry")).isNull(),
+            fieldResult: decode("UITextField *", textField, { decoder: { call: callSpec } }),
+            viewResult: decode("UITextView *", textView, { decoder: { call: callSpec } }),
+          };
+        });
 
-      expect(hasDirectMethod).toBe(false);
-      expect(fieldResult).toEqual({ isSecureTextEntry: true, autocorrectionType: "UITextAutocorrectionTypeNo" });
-      expect(viewResult).toEqual({ isSecureTextEntry: false, autocorrectionType: "UITextAutocorrectionTypeYes" });
-      expect(warnings()).toEqual([]);
-    });
+        expect(hasDirectMethod).toBe(false);
+        expect(fieldResult).toEqual({ isSecureTextEntry: true, autocorrectionType: "UITextAutocorrectionTypeNo" });
+        expect(viewResult).toEqual({ isSecureTextEntry: false, autocorrectionType: "UITextAutocorrectionTypeYes" });
+        expect(warnings()).toEqual([]);
+      },
+      FIRST_USE_TIMEOUT_MS,
+    );
 
     it("omits unimplemented @optional protocol methods cleanly without throwing unrecognized selector", () => {
       const suffix = Date.now();
@@ -304,88 +311,104 @@ describe("ObjcDecoderResolver", () => {
       return view;
     }
 
-    it("are shown by their text and what identifies them, without changing them", async () => {
-      const shown = await runOnMain(() => {
-        const field = newTextField();
-        const before = field.description().toString();
-        const values = [decode("UITextField *", field), decode("UITextView *", newTextView()), decode("id", field)];
-        const empty = decode("UITextField *", ObjC.classes.UITextField.alloc().init());
-        return { values, empty, isUnchanged: field.description().toString() === before };
-      });
-
-      expect(shown.values).toEqual([FIELD, VIEW, { type: "UITextField", value: FIELD }]);
-      expect(shown.empty).toEqual({ text: "", placeholder: null, accessibilityIdentifier: null, isSecureTextEntry: false });
-      expect(shown.isUnchanged).toBe(true);
-      expect(warnings()).toEqual([]);
-    });
-
-    it("are shown in the same way as an object of a subclass of iOS", async () => {
-      // SwiftUI has this class for its TextField.
-      const swiftUiField = ObjC.classes["SwiftUI.UIKitTextField"];
-      const shown = await runOnMain(() => decode("UITextField *", newTextField(swiftUiField)));
-
-      expect(shown).toEqual(FIELD);
-    });
-
-    it("are shown by their description outside the main thread", async () => {
-      const [field, view] = await runOnMain(() => [newTextField(), newTextView()]);
-      // The test would go on where the last one ended.
-      await sleepMilliseconds(1);
-      expect(isMainThread()).toBe(false);
-
-      expect(decode("UITextField *", field)).toMatch(/^<UITextField: 0x/);
-      expect(decode("UITextView *", view)).toMatch(/^<UITextView: 0x/);
-      expect(warnings()).toEqual([]);
-    });
-
-    it("are shown by their description if the app has replaced a method that would run, but not another one", async () => {
-      const called: string[] = [];
-      const subclassWith = (name: string, method: string, retType: string, implementation: () => any) =>
-        registerClass({
-          name: `FrookyTextField${name}${Date.now()}`,
-          super: ObjC.classes.UITextField,
-          methods: { [`- ${method}`]: { retType, argTypes: [], implementation: () => (called.push(method), implementation()) } },
+    it(
+      "are shown by their text and what identifies them, without changing them",
+      async () => {
+        const shown = await runOnMain(() => {
+          const field = newTextField();
+          const before = field.description().toString();
+          const values = [decode("UITextField *", field), decode("UITextView *", newTextView()), decode("id", field)];
+          const empty = decode("UITextField *", ObjC.classes.UITextField.alloc().init());
+          return { values, empty, isUnchanged: field.description().toString() === before };
         });
-      const Overriding = [
-        subclassWith("Placeholder", "placeholder", "object", () => nsString("of the app")),
-        subclassWith("Secure", "isSecureTextEntry", "bool", () => 0),
-      ];
-      const respondsToSelector = function (this: { super: ObjC.Object }, selector: NativePointer) {
-        called.push("respondsToSelector:");
-        return this.super.respondsToSelector_(selector);
-      };
-      Overriding.push(
-        registerClass({
-          name: `FrookyTextFieldResponds${Date.now()}`,
-          super: ObjC.classes.UITextField,
-          methods: { "- respondsToSelector:": { retType: "bool", argTypes: ["pointer"], implementation: respondsToSelector as any } },
-        }),
-      );
-      const Other = subclassWith("Other", "description", "object", () => nsString("of the app"));
 
-      const callsOf = (work: () => unknown): string[] => {
-        called.length = 0;
-        work();
-        return [...called];
-      };
+        expect(shown.values).toEqual([FIELD, VIEW, { type: "UITextField", value: FIELD }]);
+        expect(shown.empty).toEqual({ text: "", placeholder: null, accessibilityIdentifier: null, isSecureTextEntry: false });
+        expect(shown.isUnchanged).toBe(true);
+        expect(warnings()).toEqual([]);
+      },
+      FIRST_USE_TIMEOUT_MS,
+    );
 
-      const results = await runOnMain(() =>
-        [...Overriding, Other].map((cls) => {
-          const field = newTextField(cls);
-          let shown: any;
-          return { calls: callsOf(() => (shown = decode("UITextField *", field))), callsOfDescription: callsOf(() => field.description()), shown };
-        }),
-      );
+    it(
+      "are shown in the same way as an object of a subclass of iOS",
+      async () => {
+        // SwiftUI has this class for its TextField.
+        const swiftUiField = ObjC.classes["SwiftUI.UIKitTextField"];
+        const shown = await runOnMain(() => decode("UITextField *", newTextField(swiftUiField)));
 
-      const [other, ...overriding] = results.reverse();
-      for (const { shown, calls, callsOfDescription } of overriding) {
-        expect(String(shown)).toMatch(/^<FrookyTextField/);
-        // The description of UIKit asks for them too.
-        expect(calls).toEqual(callsOfDescription);
-      }
-      expect(other.shown).toEqual(FIELD);
-      expect(other.calls).toEqual([]);
-    });
+        expect(shown).toEqual(FIELD);
+      },
+      FIRST_USE_TIMEOUT_MS,
+    );
+
+    it(
+      "are shown by their description outside the main thread",
+      async () => {
+        const [field, view] = await runOnMain(() => [newTextField(), newTextView()]);
+        // The test would go on where the last one ended.
+        await sleepMilliseconds(1);
+        expect(isMainThread()).toBe(false);
+
+        expect(decode("UITextField *", field)).toMatch(/^<UITextField: 0x/);
+        expect(decode("UITextView *", view)).toMatch(/^<UITextView: 0x/);
+        expect(warnings()).toEqual([]);
+      },
+      FIRST_USE_TIMEOUT_MS,
+    );
+
+    it(
+      "are shown by their description if the app has replaced a method that would run, but not another one",
+      async () => {
+        const called: string[] = [];
+        const subclassWith = (name: string, method: string, retType: string, implementation: () => any) =>
+          registerClass({
+            name: `FrookyTextField${name}${Date.now()}`,
+            super: ObjC.classes.UITextField,
+            methods: { [`- ${method}`]: { retType, argTypes: [], implementation: () => (called.push(method), implementation()) } },
+          });
+        const Overriding = [
+          subclassWith("Placeholder", "placeholder", "object", () => nsString("of the app")),
+          subclassWith("Secure", "isSecureTextEntry", "bool", () => 0),
+        ];
+        const respondsToSelector = function (this: { super: ObjC.Object }, selector: NativePointer) {
+          called.push("respondsToSelector:");
+          return this.super.respondsToSelector_(selector);
+        };
+        Overriding.push(
+          registerClass({
+            name: `FrookyTextFieldResponds${Date.now()}`,
+            super: ObjC.classes.UITextField,
+            methods: { "- respondsToSelector:": { retType: "bool", argTypes: ["pointer"], implementation: respondsToSelector as any } },
+          }),
+        );
+        const Other = subclassWith("Other", "description", "object", () => nsString("of the app"));
+
+        const callsOf = (work: () => unknown): string[] => {
+          called.length = 0;
+          work();
+          return [...called];
+        };
+
+        const results = await runOnMain(() =>
+          [...Overriding, Other].map((cls) => {
+            const field = newTextField(cls);
+            let shown: any;
+            return { calls: callsOf(() => (shown = decode("UITextField *", field))), callsOfDescription: callsOf(() => field.description()), shown };
+          }),
+        );
+
+        const [other, ...overriding] = results.reverse();
+        for (const { shown, calls, callsOfDescription } of overriding) {
+          expect(String(shown)).toMatch(/^<FrookyTextField/);
+          // The description of UIKit asks for them too.
+          expect(calls).toEqual(callsOfDescription);
+        }
+        expect(other.shown).toEqual(FIELD);
+        expect(other.calls).toEqual([]);
+      },
+      FIRST_USE_TIMEOUT_MS,
+    );
 
     it("are shown as a hook file says", async () => {
       const shown = await runOnMain(() => decode("UITextField *", newTextField(), { types: { UITextField: { decoder: { call: "placeholder" } } } }));

@@ -9,6 +9,9 @@ import type { SwizzledObjcHook } from "./objcSwizzle";
 import { callbackArgTypes, ObjcSwizzler, swizzleCallTypes } from "./objcSwizzle";
 import { sleepMilliseconds } from "../../../shared/utils";
 
+// The first DebugSymbol.fromAddress() call on iOS Simulator indexes the dyld shared cache via CoreSymbolication.
+const FIRST_SYMBOL_TIMEOUT_MS = 120_000;
+
 const LIBC = Process.getModuleByAddress(Module.getGlobalExportByName("atoi")).name;
 const CLASS_NAME = "FrookyObjcSwizzleTest";
 const IDLE_MS = 50;
@@ -223,23 +226,27 @@ describe("ObjcSwizzler", () => {
       });
     }
 
-    it("records a stack trace that starts with the code that sent the message", async () => {
-      const swizzler = new ObjcSwizzler(IDLE_MS);
-      const stackTraces: HookStackTrace[] = [];
-      const [two, three] = [Memory.alloc(8).writeInt(2), Memory.alloc(8).writeInt(3)];
-      swizzler.add(method(), original, TWO_INTS, tracingHook(stackTraces));
-      try {
-        invoke(instance, "add:to:", [two, three]);
-      } finally {
-        expect(await swizzler.restoreAll(5000)).toBe(true);
-      }
+    it(
+      "records a stack trace that starts with the code that sent the message",
+      async () => {
+        const swizzler = new ObjcSwizzler(IDLE_MS);
+        const stackTraces: HookStackTrace[] = [];
+        const [two, three] = [Memory.alloc(8).writeInt(2), Memory.alloc(8).writeInt(3)];
+        swizzler.add(method(), original, TWO_INTS, tracingHook(stackTraces));
+        try {
+          invoke(instance, "add:to:", [two, three]);
+        } finally {
+          expect(await swizzler.restoreAll(5000)).toBe(true);
+        }
 
-      expect(stackTraces).toHaveLength(1);
-      const modules = stackTraces[0].nativeStackTrace.map((frame) => /\(([^:]+):/.exec(frame)?.[1]);
-      // -[NSInvocation invokeWithTarget:], -[NSInvocation invoke] and __invoking___
-      expect(modules.slice(0, 3)).toEqual(Array(3).fill("CoreFoundation"));
-      expect(modules.length).toBeGreaterThan(3);
-    });
+        expect(stackTraces).toHaveLength(1);
+        const modules = stackTraces[0].nativeStackTrace.map((frame) => /\(([^:]+):/.exec(frame)?.[1]);
+        // -[NSInvocation invokeWithTarget:], -[NSInvocation invoke] and __invoking___
+        expect(modules.slice(0, 3)).toEqual(Array(3).fill("CoreFoundation"));
+        expect(modules.length).toBeGreaterThan(3);
+      },
+      FIRST_SYMBOL_TIMEOUT_MS,
+    );
 
     describe("with swizzled callers", () => {
       const NSInvocation = ObjC.classes.NSInvocation;
@@ -268,49 +275,57 @@ describe("ObjcSwizzler", () => {
         }
       }
 
-      it("records the same frames as without these hooks", async () => {
-        const swizzler = new ObjcSwizzler(IDLE_MS);
-        const stackTraces: HookStackTrace[] = [];
-        const args = [Memory.alloc(8).writeInt(2), Memory.alloc(8).writeInt(3)];
-        swizzler.add(method(), original, TWO_INTS, tracingHook(stackTraces));
-        try {
-          const call = () => invoke(instance, "add:to:", args);
-          for (const callers of [[], CALLERS.slice(0, 1), CALLERS.slice(1), CALLERS]) await whileSwizzled(callers, call);
-        } finally {
-          expect(await swizzler.restoreAll(5000)).toBe(true);
-        }
-
-        const [plain, ...hooked] = stackTraces.map(({ nativeStackTrace }) => nativeStackTrace.slice(0, 3));
-        expect(plain[1]).toContain("-[NSInvocation invoke]");
-        expect(plain[2]).toContain("-[NSInvocation invokeWithTarget:]");
-        expect(hooked).toEqual([plain, plain, plain]);
-      });
-
-      itWithInterceptor("records the same frames in a hook of the Interceptor", async () => {
-        const traces: string[][] = [];
-        const tid = Process.getCurrentThreadId();
-        const target = ObjC.classes.NSObject.alloc().init();
-        const listener = Interceptor.attach(ObjC.classes.NSObject["- hash"].implementation, {
-          onEnter(args) {
-            if (this.threadId === tid && args[0].equals(target.handle)) traces.push(nativeStackFrames(this.context, 8).slice(0, 3));
-          },
-        });
-        try {
-          while (traces.length === 0) {
-            invoke(target, "hash", []);
-            await sleepMilliseconds(5);
+      it(
+        "records the same frames as without these hooks",
+        async () => {
+          const swizzler = new ObjcSwizzler(IDLE_MS);
+          const stackTraces: HookStackTrace[] = [];
+          const args = [Memory.alloc(8).writeInt(2), Memory.alloc(8).writeInt(3)];
+          swizzler.add(method(), original, TWO_INTS, tracingHook(stackTraces));
+          try {
+            const call = () => invoke(instance, "add:to:", args);
+            for (const callers of [[], CALLERS.slice(0, 1), CALLERS.slice(1), CALLERS]) await whileSwizzled(callers, call);
+          } finally {
+            expect(await swizzler.restoreAll(5000)).toBe(true);
           }
-          traces.length = 0;
-          for (const callers of [[], CALLERS]) await whileSwizzled(callers, () => invoke(target, "hash", []));
-        } finally {
-          listener.detach();
-          target.release();
-        }
 
-        expect(traces).toHaveLength(2);
-        expect(traces[0][2]).toContain("-[NSInvocation invokeWithTarget:]");
-        expect(traces[1]).toEqual(traces[0]);
-      });
+          const [plain, ...hooked] = stackTraces.map(({ nativeStackTrace }) => nativeStackTrace.slice(0, 3));
+          expect(plain[1]).toContain("-[NSInvocation invoke]");
+          expect(plain[2]).toContain("-[NSInvocation invokeWithTarget:]");
+          expect(hooked).toEqual([plain, plain, plain]);
+        },
+        FIRST_SYMBOL_TIMEOUT_MS,
+      );
+
+      itWithInterceptor(
+        "records the same frames in a hook of the Interceptor",
+        async () => {
+          const traces: string[][] = [];
+          const tid = Process.getCurrentThreadId();
+          const target = ObjC.classes.NSObject.alloc().init();
+          const listener = Interceptor.attach(ObjC.classes.NSObject["- hash"].implementation, {
+            onEnter(args) {
+              if (this.threadId === tid && args[0].equals(target.handle)) traces.push(nativeStackFrames(this.context, 8).slice(0, 3));
+            },
+          });
+          try {
+            while (traces.length === 0) {
+              invoke(target, "hash", []);
+              await sleepMilliseconds(5);
+            }
+            traces.length = 0;
+            for (const callers of [[], CALLERS]) await whileSwizzled(callers, () => invoke(target, "hash", []));
+          } finally {
+            listener.detach();
+            target.release();
+          }
+
+          expect(traces).toHaveLength(2);
+          expect(traces[0][2]).toContain("-[NSInvocation invokeWithTarget:]");
+          expect(traces[1]).toEqual(traces[0]);
+        },
+        FIRST_SYMBOL_TIMEOUT_MS,
+      );
     });
 
     it("is checked without a stack walk, so also on a signal stack", async () => {

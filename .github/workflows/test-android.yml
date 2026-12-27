@@ -181,4 +181,5 @@ jobs:
             test-results-android.json
             test-failures/
             appium.log
+            adb-server.log
           if-no-files-found: ignore

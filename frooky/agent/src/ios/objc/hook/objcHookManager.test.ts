@@ -21,6 +21,9 @@ import { cModuleUnavailableReason } from "../../../shared/gum/cModule";
 
 // Frameworks that the target app doesn't load by itself, each with one of its classes. A framework stays loaded, so each
 // test takes the next one. Not every version of iOS has all of them.
+// A Simulator that has just booted takes seconds to load a framework, or to use one for the first time.
+const FRAMEWORK_TIMEOUT_MS = 30_000;
+
 const FRAMEWORKS = [
   ["WatchConnectivity", "WCSession"],
   ["AdSupport", "ASIdentifierManager"],
@@ -405,47 +408,55 @@ describe("ObjcHookManager", () => {
       for (const hook of hooks!) expect(hook).toMatchObject({ objcClass: framework.objcClass, methodType: "instance" });
     });
 
-    it("stops waiting for an unloaded class once its declaration is removed", async () => {
-      const framework = unloadedFramework();
-      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
-      const registerSpy = spyOn(manager, "registerHooks");
-      const cancellations: (() => void)[] = [];
-      let removed = false;
-      const later: LaterHooks<ObjcHook[]> = {
-        wanted: () => !removed,
-        installed: () => {},
-        onRemoved: (_i, cancel) => cancellations.push(cancel),
-      };
+    it(
+      "stops waiting for an unloaded class once its declaration is removed",
+      async () => {
+        const framework = unloadedFramework();
+        const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+        const registerSpy = spyOn(manager, "registerHooks");
+        const cancellations: (() => void)[] = [];
+        let removed = false;
+        const later: LaterHooks<ObjcHook[]> = {
+          wanted: () => !removed,
+          installed: () => {},
+          onRemoved: (_i, cancel) => cancellations.push(cancel),
+        };
 
-      try {
-        const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: framework.objcClass })], undefined, later);
+        try {
+          const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: framework.objcClass })], undefined, later);
+          const result = await resolution;
+          if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${framework.objcClass}`);
+          removed = true;
+          for (const cancel of cancellations) cancel();
+          framework.load();
+          await sleepMilliseconds(300);
+
+          expect(registerSpy).not.toHaveBeenCalled();
+          expect(await Promise.race([result.waiting.then(() => "settled"), sleepMilliseconds(100).then(() => "pending")])).toBe("pending");
+        } finally {
+          registerSpy.mockRestore();
+        }
+      },
+      FRAMEWORK_TIMEOUT_MS,
+    );
+
+    it(
+      "matches a class pattern once a framework with a matching class loads",
+      async () => {
+        const framework = unloadedFramework();
+        const pattern = `${framework.objcClass.slice(0, -1)}*`;
+        const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+
+        const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: pattern })]);
         const result = await resolution;
-        if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${framework.objcClass}`);
-        removed = true;
-        for (const cancel of cancellations) cancel();
+        if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${pattern}`);
         framework.load();
-        await sleepMilliseconds(300);
+        const hooks = await result.waiting;
 
-        expect(registerSpy).not.toHaveBeenCalled();
-        expect(await Promise.race([result.waiting.then(() => "settled"), sleepMilliseconds(100).then(() => "pending")])).toBe("pending");
-      } finally {
-        registerSpy.mockRestore();
-      }
-    });
-
-    it("matches a class pattern once a framework with a matching class loads", async () => {
-      const framework = unloadedFramework();
-      const pattern = `${framework.objcClass.slice(0, -1)}*`;
-      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
-
-      const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: pattern })]);
-      const result = await resolution;
-      if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${pattern}`);
-      framework.load();
-      const hooks = await result.waiting;
-
-      expect(hooks!.map((hook) => hook.objcClass)).toContain(framework.objcClass);
-    });
+        expect(hooks!.map((hook) => hook.objcClass)).toContain(framework.objcClass);
+      },
+      FRAMEWORK_TIMEOUT_MS,
+    );
 
     it("falls back to a fresh runtime class scan when a module load brings many Objective-C images", () => {
       const matched = loadedClassesMatching(compileNamePattern("NSStrin*"), [], Process.enumerateModules());
@@ -993,28 +1004,32 @@ describe("ObjcHookManager", () => {
       expect(defaultsEvent?.argsIn?.map((arg) => (arg.value as { value?: string }).value)).toEqual(["secret-token", defaultsKey]);
     });
 
-    it("decodes LAContext -canEvaluatePolicy:error: policy constants and NSError ** out parameter", async () => {
-      const events = await eventsOf(
-        objcHook("-canEvaluatePolicy:error:", {
-          objcClass: "LAContext",
-          params: normalizeInputParams(
-            [
-              ["NSInteger", "policy", { decoder: { constant: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } } }],
-              ["NSError **", "error", { direction: "out" }],
-            ],
-            DEFAULT_DECODER_SETTINGS,
-          ),
-        }),
-        () => {
-          const errPtr = Memory.alloc(Process.pointerSize);
-          errPtr.writePointer(NULL);
-          ObjC.classes.LAContext.alloc().init().canEvaluatePolicy_error_(1, errPtr);
-        },
-      );
+    it(
+      "decodes LAContext -canEvaluatePolicy:error: policy constants and NSError ** out parameter",
+      async () => {
+        const events = await eventsOf(
+          objcHook("-canEvaluatePolicy:error:", {
+            objcClass: "LAContext",
+            params: normalizeInputParams(
+              [
+                ["NSInteger", "policy", { decoder: { constant: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } } }],
+                ["NSError **", "error", { direction: "out" }],
+              ],
+              DEFAULT_DECODER_SETTINGS,
+            ),
+          }),
+          () => {
+            const errPtr = Memory.alloc(Process.pointerSize);
+            errPtr.writePointer(NULL);
+            ObjC.classes.LAContext.alloc().init().canEvaluatePolicy_error_(1, errPtr);
+          },
+        );
 
-      expect(events[0].argsIn).toEqual([{ type: "NSInteger", name: "policy", value: "deviceOwnerAuthenticationWithBiometrics" }]);
-      expect(events[0].argsOut).toHaveLength(1);
-    });
+        expect(events[0].argsIn).toEqual([{ type: "NSInteger", name: "policy", value: "deviceOwnerAuthenticationWithBiometrics" }]);
+        expect(events[0].argsOut).toHaveLength(1);
+      },
+      FRAMEWORK_TIMEOUT_MS,
+    );
   });
 
   describe("prepareDetach()", () => {
