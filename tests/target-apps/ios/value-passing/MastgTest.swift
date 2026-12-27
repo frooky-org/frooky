@@ -195,6 +195,48 @@ enum MastgCrypto {
     }
 }
 
+// A class with a private method. Its symbol has a hash of the file too, as two files can use one name for private code:
+// MASTestApp.MastgSafe.(unlock in _6E8A...)(with: Swift.String, attempts: inout Swift.Int) -> Swift.Bool
+class MastgSafe {
+    let pin: String
+
+    init(pin: String) { self.pin = pin }
+
+    // the private method: a String and an Int that it changes
+    private func unlock(with pin: String, attempts: inout Int) -> Bool {
+        attempts += 1
+        return pin == self.pin
+    }
+
+    // calls unlock(with:attempts:) with 0 attempts, and returns the attempts if the pin is right
+    func check(_ pin: String) -> Int {
+        var attempts = 0
+        let isUnlocked = unlock(with: pin, attempts: &attempts)
+        return isUnlocked ? attempts : 0
+    }
+
+    // A class nested in a class. The Objective-C runtime only knows its mangled name, _TtCC10MASTestApp9MastgSafe5Entry.
+    class Entry: NSObject {
+        let label = "wifi"
+
+        // -isSame: (an instance of this class)
+        @objc dynamic func isSame(_ other: Entry) -> Bool { other === self }
+    }
+}
+
+// A private type with a method: MASTestApp.(MastgSecret in _6E8A...).repeated(Swift.Int) -> Swift.String
+private struct MastgSecret {
+    let text: String
+
+    func repeated(_ times: Int) -> String { String(repeating: text, count: times) }
+}
+
+// A method that the app adds to a type of Foundation. Its symbol is in the binary of the app:
+// (extension in MASTestApp):Foundation.URL.mastgSigned(with: Swift.String) -> Swift.String
+extension URL {
+    func mastgSigned(with token: String) -> String { absoluteString + "?sig=" + token }
+}
+
 // A struct of a floating-point and an integer field: the Swift calling convention passes it in a d and an x register
 struct MastgMixed: Equatable {
     let ratio: Double
@@ -335,6 +377,15 @@ enum MastgSwiftApis {
     static func callTimeZone() -> Int {
         TimeZone(identifier: "Europe/Zurich")?.secondsFromGMT(for: Date(timeIntervalSinceReferenceDate: 0)) ?? 0
     }
+    // MastgSafe(pin: "1234").check("1234"), which calls the private unlock(with: "1234", attempts: 0); returns the
+    // attempts, 1
+    static func callPrivateMethod() -> Int { MastgSafe(pin: "1234").check("1234") }
+    // MastgSecret(text: "frooky").repeated(2) of a private type; returns the length of "frookyfrooky", 12
+    static func callPrivateType() -> Int { MastgSecret(text: "frooky").repeated(2).count }
+    // URL.mastgSigned(with: "abc") of an extension; returns the length of "https://mas.owasp.org/MASTG/?sig=abc", 36
+    static func callExtension() -> Int { URL(string: "https://mas.owasp.org/MASTG/")!.mastgSigned(with: "abc").count }
+    // MastgSafe.Entry.isSame(_:) of a nested class with another instance of it; returns 0
+    static func callNestedClass() -> Int { MastgSafe.Entry().isSame(MastgSafe.Entry()) ? 1 : 0 }
 
     static func run() -> [String] {
         [
@@ -342,7 +393,7 @@ enum MastgSwiftApis {
             callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum(), callHMAC(),
             callURLRequest(), callAppendPath(), callReadFile(), callBase64(), callUUID(), callAESGCMOpen(), callBase64Encode(),
             callAppendDirectory(), callBase64Data(), callReadMissingFile(), callJSONEncoder(), callSession(), callAnalytics(),
-            callTokenVault(), callLicense(),
+            callTokenVault(), callLicense(), callPrivateMethod(), callPrivateType(), callExtension(), callNestedClass(),
         ].map { String($0) }
     }
 }
@@ -425,7 +476,7 @@ enum MastgAbiCatalog {
     static func passOptionalInt32(_ a: Int32?) -> Int32? { a }
     static func passOptionalMixed(_ a: MastgMixed?) -> MastgMixed? { a }
     static func passOptionalColor(_ a: MastgColor?) -> MastgColor? { a }
-    // Foundation's Data and Date are @frozen, passed in registers; URL isn't, passed by address
+    // Foundation's Data is @frozen, passed in registers; Date and URL aren't, passed by address
     static func passData(_ a: Data) -> Data { a }
     static func passDate(_ a: Date) -> Date { a }
     static func passURL(_ a: URL) -> URL { a }

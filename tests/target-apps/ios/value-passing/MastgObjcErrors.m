@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-// Objective-C methods that throw, which Swift code can neither do nor catch. mastgTest() calls -run.
+// Objective-C methods that throw, catch or take variable arguments, which Swift code can't do. mastgTest() calls -run.
 @interface MastgObjcErrors : NSObject
 @end
 
@@ -39,8 +39,23 @@
     }
 }
 
+// Joins its texts, of which the last one is nil.
+- (NSString *)join:(NSString *)first, ...
+{
+    NSMutableArray *texts = [NSMutableArray array];
+    va_list arguments;
+    va_start(arguments, first);
+    for (NSString *text = first; text != nil; text = va_arg(arguments, NSString *))
+    {
+        [texts addObject:text];
+    }
+    va_end(arguments);
+    return [texts componentsJoinedByString:@"-"];
+}
+
 - (NSString *)run
 {
+    [self join:@"frooky", @"joins", @"texts", nil];
     NSInteger valid = [self portOrDefault:@"8080"];
     NSInteger invalid = [self portOrDefault:@"not-a-port"];
     [self requireToken:@"frooky-token"];

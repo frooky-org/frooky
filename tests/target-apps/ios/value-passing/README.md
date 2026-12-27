@@ -98,6 +98,10 @@ Each `call...` function takes no argument and returns an `Int`, so an agent test
 | `callAnalytics()`       | `MastgSDK.MastgAnalytics.init(apiKey: "frooky-api-key")`, then `track(event: "login", properties: ["user": "admin"])`                                                                                                                                                                                                                            |      `1`       |
 | `callTokenVault()`      | `MastgSDK.MastgTokenVault.store(token: "frooky-token", account: "admin")`, which returns `"vault/admin/12"`                                                                                                                                                                                                                                      |      `14`      |
 | `callLicense()`         | `MastgLicense.isValid(_:)` with `9701`, valid as `9701 % 97 == 1` (see [`MastgLicense`](#mastgsession-and-mastglicense))                                                                                                                                                                                                                         |      `1`       |
+| `callPrivateMethod()`   | `MastgSafe.check(_:)` with `"1234"`, which calls the private `unlock(with: "1234", attempts: 0)`, an `inout Int` that it changes to `1`                                                                                                                                                                                                          |      `1`       |
+| `callPrivateType()`     | `MastgSecret.repeated(_:)` with `2`, a method of a private struct with `"frooky"`, returns `"frookyfrooky"`                                                                                                                                                                                                                                      |      `12`      |
+| `callExtension()`       | `Foundation.URL.mastgSigned(with: "abc")`, which an extension of the app adds, on `https://mas.owasp.org/MASTG/`                                                                                                                                                                                                                                 |      `36`      |
+| `callNestedClass()`     | `MastgSafe.Entry.isSame(_:)`, Objective-C `-isSame:`, with another instance: a class nested in a class, `_TtCC10MASTestApp9MastgSafe5Entry` in Objective-C                                                                                                                                                                                       |      `0`       |
 
 `MastgCrypto.Legacy.Checksum` is a struct in an enum used as a namespace, as CryptoKit's `Insecure.MD5`. Its `of(_:)` computes `h = h * 31 + byte` over the UTF-8 bytes, wrapping.
 
@@ -144,7 +148,7 @@ These functions are for frooky's Swift agent tests and the type catalog of the S
 | `passPair32`, `passFlags`                                      | a struct of two `Int32` (`-3`, `7`), merged into one x register; of a `Bool`, an `Int8` and a `Float` (`true`, `-2`, `2.5`)                           |
 | `passLabeled`                                                  | a struct in a struct: a `MastgMixed` of `double(1)` and `int(1)`, and `"frooky"`                                                                      |
 | `passOptionalInt32`, `passOptionalMixed`, `passOptionalColor`  | `-3`, a `MastgMixed` of `double(1)` and `int(1)`, `MastgColor.blue`, each also `nil`                                                                  |
-| `passData`, `passDate`, `passURL`                              | `Data("frooky".utf8)` and `Date(timeIntervalSinceReferenceDate: double(1))`, `@frozen`; `https://mas.owasp.org/MASTG/`, a `URL`, passed by address    |
+| `passData`, `passDate`, `passURL`                              | `Data("frooky".utf8)`, `@frozen`; `Date(timeIntervalSinceReferenceDate: double(1))` and `https://mas.owasp.org/MASTG/`, a `URL`, passed by address    |
 | `passStringArray`                                              | `["a", "frooky"]`                                                                                                                                     |
 | `passClosure`, `passGeneric`                                   | `{ $0 + 1 }`, which it calls with 41; `int(1)` as `T`                                                                                                 |
 | `passHashable`, `passDataProtocol`                             | `int(1)` as `T: Hashable`; `Data("frooky".utf8)` as `D: DataProtocol`, the constraint of CryptoKit's functions                                        |
@@ -186,13 +190,14 @@ Swift classes derived from `NSObject` with `@objc dynamic` methods: Swift calls 
 
 ## `MastgObjcErrors` (Objective-C class)
 
-In `MastgObjcErrors.m`, as Swift code can neither throw nor catch an exception of Objective-C.
+In `MastgObjcErrors.m`, as Swift code can neither throw nor catch an exception of Objective-C, nor write a method with variable arguments.
 
 | Selector          | Called with                                                                                                  |
 | ----------------- | ------------------------------------------------------------------------------------------------------------ |
 | `-parsePort:`     | `"8080"`, returns `8080`, and `"not-a-port"`, throws `NSInvalidArgumentException`: `'not-a-port' is no port` |
 | `-portOrDefault:` | The same texts: calls `-parsePort:` and returns `443` if it throws                                           |
 | `-requireToken:`  | `"frooky-token"`, and `""`, throws `MastgTokenError`: `no token`. Returns nothing                            |
+| `-join:`          | `"frooky", "joins", "texts", nil`, variable arguments, returns `"frooky-joins-texts"`                        |
 | `-run`            | Nothing: calls the others and catches what they throw                                                        |
 
 ## System APIs (`MastgSystemApis`)

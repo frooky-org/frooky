@@ -74,16 +74,17 @@ build: $(BUILD_DIR) $(DIST_DIR)
 		echo "Repo already cloned, skipping git clone."; \
 	fi
 
-	@[ -f "$(TARGET_APP)/MastgTest.swift" ] && \
-		cp -f "$(TARGET_APP)/MastgTest.swift" \
-			"$(CLONE_DIR)/MASTestApp/MastgTest.swift" && \
-		echo "Copied MastgTest.swift" || true
+	@cp -f "$(TARGET_APP)/MastgTest.swift" \
+		"$(CLONE_DIR)/MASTestApp/MastgTest.swift" && \
+		echo "Copied MastgTest.swift"
 
 	cp $(CLONE_DIR)/.github/Local.xcconfig.ci $(CLONE_DIR)/Local.xcconfig
 
+# perl succeeds even if nothing matches, so grep checks the replacement.
 	@perl -i -pe 's|^(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*).*|$${1}$(APP_ID)|' \
-		"$(CLONE_DIR)/Local.xcconfig" && \
-		echo "Set PRODUCT_BUNDLE_IDENTIFIER to $(APP_ID)"
+		"$(CLONE_DIR)/Local.xcconfig"
+	@grep -q '^PRODUCT_BUNDLE_IDENTIFIER.*$(APP_ID)' "$(CLONE_DIR)/Local.xcconfig" || { echo "ERROR: PRODUCT_BUNDLE_IDENTIFIER not found in $(CLONE_DIR)/Local.xcconfig"; exit 1; }
+	@echo "Set PRODUCT_BUNDLE_IDENTIFIER to $(APP_ID)"
 
 	@printf '\nINFOPLIST_KEY_CFBundleDisplayName = frooky: %s\n' "$(TARGET_APP)" >> "$(CLONE_DIR)/Local.xcconfig" && \
 		echo "Set CFBundleDisplayName to frooky: $(TARGET_APP)"
