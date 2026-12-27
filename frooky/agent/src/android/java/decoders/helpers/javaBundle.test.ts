@@ -135,6 +135,46 @@ describe("decoding a Bundle", () => {
     expect(parcelableCalls).toBe(0);
   });
 
+  it("runs no code of a Serializable of the app in a Bundle of another process", () => {
+    let readCalls = 0;
+    let decoded: any;
+    let bundle: Java.Wrapper;
+    // A method of the class decodes the Bundle, so that the nearest class loader on the stack finds the class.
+    const Item = registerTestClass({
+      name: "frooky.test.SerializableItem",
+      implements: [Java.use("java.io.Serializable")],
+      methods: {
+        readResolve: {
+          returnType: "java.lang.Object",
+          argumentTypes: [],
+          implementation(this: Java.Wrapper) {
+            readCalls++;
+            return this;
+          },
+        },
+        decode: { returnType: "void", argumentTypes: [], implementation: () => void (decoded = valueOf("android.os.Bundle", bundle)) },
+        read: { returnType: "void", argumentTypes: [], implementation: () => void bundle.getSerializable("item") },
+      },
+    });
+    const item = Item.$new();
+    const content = Bundle.$new();
+    content.putString("user", "alice");
+    content.putSerializable("item", item);
+    content.putSerializable("created", Java.use("java.util.Date").$new(int64(0)));
+    bundle = received(content);
+
+    item.decode();
+
+    expect(readCalls).toBe(0);
+    expect(decoded).toEqual({
+      user: typedString("alice"),
+      item: "[not unpacked yet]",
+      created: typed("java.util.Date", "1970-01-01T00:00:00.000Z"),
+    });
+    item.read();
+    expect(readCalls).toBe(1);
+  });
+
   it("shows an entry that the app hasn't read yet as not unpacked", () => {
     const content = Bundle.$new();
     content.putString("user", "alice");

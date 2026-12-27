@@ -1,7 +1,9 @@
+import type { DecodedException } from "../decoders/decodedValue";
 import { closeCallGroup, openCallGroup } from "../event/callGroup";
 import { stackBounds } from "../gum/unsafeContext";
 import { setTimeoutOnJsThread } from "../jsThread";
 import { logger } from "../logger";
+import { CURRENT_PLATFORM } from "../platform";
 import { enterHookCode, leaveHookCode } from "./hookCodeGuard";
 
 // Frida runs a hook when a function returns, but not when an exception leaves it. So frooky keeps the running calls of
@@ -20,14 +22,37 @@ export type UnwindHandler<C> = {
   // Runs when the exception is thrown, as what the `out` parameters point to can be gone once frooky sees that the call ended.
   thrown?(call: C): void;
   // Runs instead of the hook's `leave`. Without an exception, the function caught it.
-  ended(call: C, exception?: string): void;
+  ended(call: C, exception?: DecodedException): void;
 };
 
-type Throw = { threadId: ThreadId; stackEnd: NativePointer; exception: string; isCaught: boolean; handler: UnwindHandler<any> };
+type Throw = { threadId: ThreadId; stackEnd: NativePointer; exception: DecodedException; isCaught: boolean; handler: UnwindHandler<any> };
 
 const CHECK_INTERVAL_MS = 10;
 // Then only the next hooked call of the thread shows where it is.
 const MAX_CHECKS = 100;
+
+let parkingFunction: NativePointer | null | undefined;
+const SYSCALL_SIZE = 16;
+// WQOPS_THREAD_RETURN, WQOPS_THREAD_KEVENT_RETURN and WQOPS_THREAD_WORKLOOP_RETURN:
+// https://github.com/apple-oss-distributions/xnu/blob/main/bsd/pthread/workqueue_syscalls.h
+const PARKING_OPERATIONS = [0x4, 0x40, 0x100];
+
+// iOS keeps a thread of a dispatch queue without work deeper on its stack than a call that it has just run.
+function isParked({ context }: ThreadDetails): boolean {
+  parkingFunction ??= Module.findGlobalExportByName("__workq_kernreturn");
+  const { pc, x0 } = context as Arm64CpuContext;
+  if (!parkingFunction || !x0) return false;
+  const offset = pc.strip().sub(parkingFunction.strip());
+  return offset.compare(SYSCALL_SIZE) < 0 && PARKING_OPERATIONS.some((operation) => x0.equals(operation));
+}
+
+// Without Frida's own threads. enumerateThreads() leaves them out, but on Android, it stops each thread, and can wait up to
+// 15 s for one of Frida's.
+function threadsOfApp(ids: Set<ThreadId>): ThreadDetails[] {
+  if (CURRENT_PLATFORM !== "android") return Process.enumerateThreads().filter((thread) => !isParked(thread));
+  ids.delete(Process.getCurrentThreadId());
+  return [...ids].flatMap((id) => Process.findThreadById(id) ?? []);
+}
 
 export class UnwoundCalls {
   private readonly running = new Map<RunningCall, UnwindHandler<any>>();
@@ -47,6 +72,13 @@ export class UnwoundCalls {
       this.end(([other, { stackEnd }]) => call.sp.compare(other.sp) > 0 && call.sp.compare(stackEnd) < 0);
     }
     return this.running.delete(call);
+  }
+
+  // For the end of the session, after which no hooked call shows where its thread is.
+  endThrown(): void {
+    // Without a jailbreak, nothing tells frooky of a catch, so a marked call can still be running.
+    if (Process.codeSigningPolicy === "required") this.checkThreads();
+    else this.end(([, { isCaught }]) => !isCaught);
   }
 
   private endBelow(sp: NativePointer): void {
@@ -83,16 +115,16 @@ export class UnwoundCalls {
   }
 
   // For a platform that sees every `throw`: the exception can leave all calls below which it is thrown.
-  onThrow(sp: NativePointer, exceptionText: () => string | undefined): void {
-    this.addThrow(exceptionText, (stackEnd) => this.callsBetween(sp, stackEnd));
+  onThrow(sp: NativePointer, readException: () => DecodedException | undefined): void {
+    this.addThrow(readException, (stackEnd) => this.callsBetween(sp, stackEnd));
   }
 
   // For a platform that only sees which calls an exception is about to leave.
-  onUnwind(callSp: NativePointer, exceptionText: () => string | undefined): void {
-    this.addThrow(exceptionText, () => [...this.running.keys()].filter((call) => call.sp.equals(callSp) && !this.thrown.has(call)));
+  onUnwind(callSp: NativePointer, readException: () => DecodedException | undefined): void {
+    this.addThrow(readException, () => [...this.running.keys()].filter((call) => call.sp.equals(callSp) && !this.thrown.has(call)));
   }
 
-  private addThrow(exceptionText: () => string | undefined, findCalls: (stackEnd: NativePointer) => RunningCall[]): void {
+  private addThrow(readException: () => DecodedException | undefined, findCalls: (stackEnd: NativePointer) => RunningCall[]): void {
     if (this.running.size === 0) return;
     // An exception in what frooky calls itself, e.g. `description`, leaves no call of the app.
     const tid = enterHookCode();
@@ -101,7 +133,7 @@ export class UnwoundCalls {
       const stack = stackBounds();
       if (!stack) return;
       const calls = findCalls(stack.high);
-      const exception = calls.length > 0 ? exceptionText() : undefined;
+      const exception = calls.length > 0 ? readException() : undefined;
       if (exception === undefined) return;
       for (const call of calls) {
         const handler = this.running.get(call)!;
@@ -141,7 +173,8 @@ export class UnwoundCalls {
 
   private checkThreads(): void {
     if (this.thrown.size === 0) return;
-    const stackPointers = new Map(Process.enumerateThreads().map(({ id, context }) => [id, context.sp]));
+    const threads = threadsOfApp(new Set([...this.thrown.values()].map(({ threadId }) => threadId)));
+    const stackPointers = new Map(threads.map(({ id, context }) => [id, context.sp]));
     this.end(([call, { threadId, stackEnd }]) => {
       const sp = stackPointers.get(threadId);
       return sp === undefined || (sp.compare(call.sp) >= 0 && sp.compare(stackEnd) < 0);

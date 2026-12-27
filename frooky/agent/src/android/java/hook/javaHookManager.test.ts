@@ -383,7 +383,7 @@ describe("JavaHookManager", () => {
 
     it("resolves returns with the method's return type and the declared decoder settings", async () => {
       const manager = createTestHookManager(stackTrace, frookyAgent);
-      const returnSettings = { ...DEFAULT_DECODER_SETTINGS, decoder: "hashCode" as const };
+      const returnSettings = { ...DEFAULT_DECODER_SETTINGS, decoder: "objectId" as const };
       const hook: JavaHookDeclaration = {
         javaClass: "java.lang.String",
         method: "indexOf",
@@ -827,7 +827,7 @@ describe("JavaHookManager", () => {
         expect(counter.get()).toBe(1);
       });
 
-      it("records the same hashCode, the instance's, from every hook", async () => {
+      it("records the same objectId, the instance's, from every hook", async () => {
         const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
         const manager = createTestHookManager(stackTrace, agent);
         const declare = (): JavaHookDeclaration => javaHook("java.util.concurrent.atomic.AtomicInteger", "incrementAndGet");
@@ -845,7 +845,7 @@ describe("JavaHookManager", () => {
 
         const events = (agent.addEventToLog as unknown as Mock).mock.calls
           .map((call) => call[0] as JavaHookEvent)
-          .filter((event) => event.hashCode === formatHashCode(identityHashCode(counter)));
+          .filter((event) => event.objectId === formatHashCode(identityHashCode(counter)));
         expect(events).toHaveLength(2);
         expect(events.map((event) => event.methodType)).toEqual(["instance", "instance"]);
       });
@@ -868,15 +868,15 @@ describe("JavaHookManager", () => {
 
       const events = (agent.addEventToLog as unknown as Mock).mock.calls
         .map((call) => call[0] as JavaHookEvent)
-        .filter((event) => event.hashCode === expected);
+        .filter((event) => event.objectId === expected);
       expect(events).toHaveLength(2);
       expect(formatHashCode(bits.hashCode())).not.toBe(expected);
     });
 
-    it("gives an object decoded with `decoder: hashCode` the hashCode of the events about it", async () => {
+    it("gives an object decoded with `decoder: objectId` the objectId of the events about it", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
       const manager = createTestHookManager(stackTrace, agent);
-      const or = { ...javaHook("java.util.BitSet", "or"), params: normalizeInputParams([["java.util.BitSet", "other", { decoder: "hashCode" }]]) };
+      const or = { ...javaHook("java.util.BitSet", "or"), params: normalizeInputParams([["java.util.BitSet", "other", { decoder: "objectId" }]]) };
       const [orHooks, setHooks] = (await resultsOf(await manager.resolveHooks([or, javaHook("java.util.BitSet", "set")]))) as JavaHook[][];
       const bits = Java.use("java.util.BitSet").$new();
       const other = Java.use("java.util.BitSet").$new();
@@ -892,9 +892,9 @@ describe("JavaHookManager", () => {
       }
 
       const events = (agent.addEventToLog as unknown as Mock).mock.calls.map((call) => call[0] as JavaHookEvent);
-      const orEvent = events.find((event) => event.method === "or" && event.hashCode === formatHashCode(identityHashCode(bits)));
-      const setEvent = events.find((event) => event.method === "set" && event.hashCode === formatHashCode(identityHashCode(other)));
-      expect(orEvent?.argsIn).toEqual([{ type: "java.util.BitSet", name: "other", value: "java.util.BitSet", hashCode: setEvent?.hashCode }]);
+      const orEvent = events.find((event) => event.method === "or" && event.objectId === formatHashCode(identityHashCode(bits)));
+      const setEvent = events.find((event) => event.method === "set" && event.objectId === formatHashCode(identityHashCode(other)));
+      expect(orEvent?.argsIn).toEqual([{ type: "java.util.BitSet", name: "other", value: "java.util.BitSet", objectId: setEvent?.objectId }]);
     });
 
     it("shows an array that the method takes and returns as an Object", async () => {
@@ -912,7 +912,7 @@ describe("JavaHookManager", () => {
       }
 
       const events = (agent.addEventToLog as unknown as Mock).mock.calls.map((call) => call[0] as JavaHookEvent);
-      const event = events.find(({ hashCode }) => hashCode === formatHashCode(identityHashCode(stack)));
+      const event = events.find(({ objectId }) => objectId === formatHashCode(identityHashCode(stack)));
       const shown = [event?.argsIn?.[0], event?.returnValue].map((value) => value?.value);
       expect(shown).toEqual([
         { type: "[B", value: "hi" },
@@ -920,7 +920,35 @@ describe("JavaHookManager", () => {
       ]);
     });
 
-    it("records no hashCode for a static method", async () => {
+    it("shows the elements that an array of objects has before and after the call, also if it throws", async () => {
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const params = normalizeInputParams([["[Ljava.lang.Object;", "target", { direction: "inout" }]], DEFAULT_DECODER_SETTINGS);
+      const [hooks] = (await resultsOf(await manager.resolveHooks([{ ...javaHook("java.util.Vector", "toArray"), params }]))) as JavaHook[][];
+      const vector = Java.use("java.util.Vector").$new();
+      vector.add(Java.use("java.lang.String").$new("a"));
+      vector.add(Java.use("java.lang.Integer").$new(7));
+
+      try {
+        manager.registerHooks(hooks);
+        vector.toArray(Java.array("java.lang.Object", ["x", null, "z"]));
+        // Copies the string before it finds that the Integer is none.
+        expect(() => vector.toArray(Java.array("java.lang.String", ["x", null, "z"]))).toThrow("ArrayStoreException");
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+
+      const events = (agent.addEventToLog as unknown as Mock).mock.calls.map((call) => call[0] as JavaHookEvent);
+      const ofVector = events.filter(({ objectId }) => objectId === formatHashCode(identityHashCode(vector)));
+      const string = (value: string) => ({ type: "java.lang.String", value });
+      const before = [string("x"), null, string("z")];
+      expect(ofVector.map(({ argsIn, argsOut }) => [argsIn?.[0].value, argsOut?.[0].value])).toEqual([
+        [before, [string("a"), { type: "java.lang.Integer", value: 7 }, null]],
+        [before, [string("a"), null, string("z")]],
+      ]);
+    });
+
+    it("records no objectId for a static method", async () => {
       const { manager, reverse, addEventToLog } = setup();
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "reverse")]))) as JavaHook[][];
 
@@ -933,7 +961,7 @@ describe("JavaHookManager", () => {
 
       const event = addEventToLog.mock.calls[0][0] as JavaHookEvent;
       expect(event.methodType).toBe("static");
-      expect(event.hashCode).toBeUndefined();
+      expect(event.objectId).toBeUndefined();
     });
   });
 
@@ -1062,7 +1090,7 @@ describe("JavaHookManager", () => {
       expect(event.javaClass).toBe("java.util.Stack");
       expect(event.declaringClass).toBe("java.util.Vector");
       expect(event.method).toBe("addElement");
-      expect(event.hashCode).toBe(formatHashCode(identityHashCode(stack)));
+      expect(event.objectId).toBe(formatHashCode(identityHashCode(stack)));
       const keys = Object.keys(JSON.parse(JSON.stringify(event)));
       const order = [
         "id",
@@ -1074,7 +1102,7 @@ describe("JavaHookManager", () => {
         "declaringClass",
         "method",
         "methodType",
-        "hashCode",
+        "objectId",
         "argsIn",
         "argsOut",
         "returnValue",
@@ -1131,7 +1159,7 @@ describe("JavaHookManager", () => {
 
       const equalsEvents = (agent.addEventToLog as unknown as Mock).mock.calls
         .map(([event]) => event as JavaHookEvent)
-        .filter((event) => event.method === "equals" && event.hashCode === formatHashCode(identityHashCode(stack)));
+        .filter((event) => event.method === "equals" && event.objectId === formatHashCode(identityHashCode(stack)));
       expect(equalsEvents.map((event) => [event.javaClass, event.declaringClass])).toEqual([["java.util.Stack", "java.util.Vector"]]);
     });
 
@@ -1191,25 +1219,25 @@ describe("JavaHookManager", () => {
         manager.unregisterHooks(hooks);
         await manager.prepareDetach();
       }
-      const hashCode = formatHashCode(identityHashCode(object));
+      const objectId = formatHashCode(identityHashCode(object));
       const events = (agent.addEventToLog as unknown as Mock).mock.calls.map(([event]) => event as JavaHookEvent);
-      return { hashCode, returnValues: events.filter((event) => event.hashCode === hashCode).map((event) => event.returnValue) };
+      return { objectId, returnValues: events.filter((event) => event.objectId === objectId).map((event) => event.returnValue) };
     }
 
     const putString = async (settings: Partial<JavaHookDeclaration> = {}) => {
       const editor = newEditor();
-      const { hashCode, returnValues } = await returnValuesOf({ ...javaHook(EDITOR, "putString"), ...settings }, editor, () =>
+      const { objectId, returnValues } = await returnValuesOf({ ...javaHook(EDITOR, "putString"), ...settings }, editor, () =>
         editor.putString("token", "abc"),
       );
       expect(returnValues).toHaveLength(1);
-      return { hashCode, returnValue: returnValues[0] };
+      return { objectId, returnValue: returnValues[0] };
     };
     const TOKEN = { type: "java.util.HashMap", value: { token: { type: "java.lang.String", value: "abc" } } };
 
-    it("shows it as its class, with the hashCode of the event, if it would be shown by its members", async () => {
-      const { hashCode, returnValue } = await putString();
+    it("shows it as its class, with the objectId of the event, if it would be shown by its members", async () => {
+      const { objectId, returnValue } = await putString();
 
-      expect(returnValue).toEqual({ type: "android.content.SharedPreferences$Editor", value: EDITOR, hashCode });
+      expect(returnValue).toEqual({ type: "android.content.SharedPreferences$Editor", value: EDITOR, objectId });
     });
 
     it("logs no warning for a method that returns no object", async () => {
@@ -1237,7 +1265,7 @@ describe("JavaHookManager", () => {
       expect(cloned.returnValues).toEqual([
         { type: "android.content.Intent", name: undefined, value: { action: "android.intent.action.VIEW", flags: [] } },
       ]);
-      expect(changed.returnValues).toEqual([{ type: "android.content.Intent", value: "android.content.Intent", hashCode: changed.hashCode }]);
+      expect(changed.returnValues).toEqual([{ type: "android.content.Intent", value: "android.content.Intent", objectId: changed.objectId }]);
     });
 
     it("keeps the text of a StringBuilder and the elements of JSON", async () => {
@@ -1260,8 +1288,8 @@ describe("JavaHookManager", () => {
         const { returnValue } = await putString({ settingsByType: { [type]: modified } });
         expect(returnValue?.value).toEqual({ type: EDITOR, value: { mModified: TOKEN } });
       }
-      const { hashCode, returnValue } = await putString({ settingsByType: { "java.lang.Object": { maxItems: 1 } } });
-      expect(returnValue?.hashCode).toBe(hashCode);
+      const { objectId, returnValue } = await putString({ settingsByType: { "java.lang.Object": { maxItems: 1 } } });
+      expect(returnValue?.objectId).toBe(objectId);
     });
 
     it("shows it by its members to a returnFilter, and with `set`", async () => {
@@ -1310,8 +1338,7 @@ describe("JavaHookManager", () => {
       expect(returned[0]).not.toHaveProperty("exception");
       expect(threw).toHaveLength(1);
       expect(threw[0].argsIn).toHaveLength(1);
-      expect(threw[0].exception).toContain("java.lang.NumberFormatException");
-      expect(threw[0].exception).toContain("frooky-no-number");
+      expect(threw[0].exception).toEqual({ type: "java.lang.NumberFormatException", value: 'For input string: "frooky-no-number"' });
       expect(threw[0]).not.toHaveProperty("returnValue");
       expect(threw[0].javaClass).toBe("java.lang.Integer");
       expect(threw[0].methodType).toBe("static");
@@ -1335,17 +1362,17 @@ describe("JavaHookManager", () => {
       }
 
       const [event] = (agent.addEventToLog as unknown as Mock).mock.calls.map(([recorded]) => recorded as JavaHookEvent);
-      expect(event.exception).toContain("java.util.zip.DataFormatException");
+      expect(event.exception!.type).toBe("java.util.zip.DataFormatException");
       expect(event.argsOut).toEqual([{ type: "[B", name: "output", value: "hi" }]);
     });
   });
 
   describe("calls made by hook code", () => {
     function eventsOf(agent: FrookyAgent, method: string, instance?: Java.Wrapper): JavaHookEvent[] {
-      const hashCode = instance ? formatHashCode(identityHashCode(instance)) : undefined;
+      const objectId = instance ? formatHashCode(identityHashCode(instance)) : undefined;
       return (agent.addEventToLog as unknown as Mock).mock.calls
         .map((call) => call[0] as JavaHookEvent)
-        .filter((event) => event.method === method && (hashCode === undefined || event.hashCode === hashCode));
+        .filter((event) => event.method === method && (objectId === undefined || event.objectId === objectId));
     }
 
     it("runs a hooked method that the hook's own code calls without its hooks", async () => {
@@ -1470,7 +1497,7 @@ describe("JavaHookManager", () => {
       }
 
       const cipherHash = formatHashCode(identityHashCode(cipher));
-      const cipherEvents = events.filter((e) => e.javaClass === "javax.crypto.Cipher" && e.hashCode === cipherHash);
+      const cipherEvents = events.filter((e) => e.javaClass === "javax.crypto.Cipher" && e.objectId === cipherHash);
       expect(cipherEvents.map((e) => e.argsIn!.length)).toEqual([2, 2]);
 
       const fosEvents = events.filter((e) => e.javaClass === "java.io.FileOutputStream" && String(e.argsIn?.[0]?.value).includes("frooky-dedup-"));
@@ -1537,8 +1564,8 @@ describe("JavaHookManager", () => {
       const parentHash = formatHashCode(identityHashCode(parent));
       const childHash = formatHashCode(identityHashCode(child));
       const summary = events
-        .filter((e) => e.hashCode === parentHash || e.hashCode === childHash)
-        .map((e) => [e.hashCode === parentHash ? "parent" : "child", e.method, e.argsIn!.length, Boolean(e.exception)]);
+        .filter((e) => e.objectId === parentHash || e.objectId === childHash)
+        .map((e) => [e.objectId === parentHash ? "parent" : "child", e.method, e.argsIn!.length, Boolean(e.exception)]);
       expect(summary).toEqual([
         ["parent", "compute", 1, true],
         ["parent", "compute", 1, false],
@@ -1713,7 +1740,7 @@ describe("JavaHookManager", () => {
         expect(trustEvents).toHaveLength(1);
         expect(trustEvents[0].argsIn?.[1]?.value).toBe("RSA");
 
-        const compareEvents = events.filter((e) => e.method === "compareTo" && e.hashCode === formatHashCode(identityHashCode(uriA)));
+        const compareEvents = events.filter((e) => e.method === "compareTo" && e.objectId === formatHashCode(identityHashCode(uriA)));
         expect(compareEvents).toHaveLength(1);
         expect(compareEvents[0].argsIn?.[0]?.type).toBe("android.net.Uri");
       } finally {
@@ -1757,7 +1784,7 @@ describe("JavaHookManager", () => {
           ["android.app.ApplicationPackageManager", undefined, ["GET_META_DATA"]],
           ["android.app.ApplicationPackageManager", undefined, []],
         ]);
-        const cursorEvents = events.filter((e) => e.method === "getType" && e.hashCode === formatHashCode(identityHashCode(cursor)));
+        const cursorEvents = events.filter((e) => e.method === "getType" && e.objectId === formatHashCode(identityHashCode(cursor)));
         expect(cursorEvents.map((e) => [e.javaClass, e.declaringClass, e.returnValue?.value])).toEqual([
           ["android.database.MatrixCursor", undefined, "FIELD_TYPE_STRING"],
         ]);
@@ -1806,7 +1833,7 @@ describe("JavaHookManager", () => {
         expect(ReplacingClient.$new().handleUrl("two")).toBe("replaced:two");
         expect(SuperCallingClient.$new().handleUrl("three")).toBe("super+base:three");
 
-        const hostEvents = events.filter((e) => e.method === "getHost" && e.hashCode === formatHashCode(identityHashCode(parsedUri)));
+        const hostEvents = events.filter((e) => e.method === "getHost" && e.objectId === formatHashCode(identityHashCode(parsedUri)));
         expect(hostEvents).toHaveLength(1);
         expect(hostEvents[0].javaClass).toContain("android.net.Uri$");
         expect(hostEvents[0].returnValue?.value).toBe("sub.example.org");
@@ -1853,6 +1880,21 @@ describe("JavaHookManager", () => {
         expect(
           warnings.some((w) => w.includes("'java.util.Iterator.next' with 'includeSubclasses: true' matched") && w.includes("slow the app down")),
         ).toBe(true);
+      } finally {
+        warnSpy.mockRestore();
+        await manager.prepareDetach();
+      }
+    });
+
+    it("warns about no subclasses for a constructor, which they can't override", async () => {
+      const { manager } = setupSubclasses();
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        // Conscrypt's subclasses override methods whose numbers in ART are those of the constructors.
+        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("java.net.Socket", "$init")]));
+
+        expect(hooks!.length).toBeGreaterThan(5);
+        expect(warnSpy.mock.calls.map(([message]) => String(message))).toEqual([]);
       } finally {
         warnSpy.mockRestore();
         await manager.prepareDetach();

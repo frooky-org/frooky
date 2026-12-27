@@ -28,7 +28,7 @@ metadata:
   id: crypto-symmetric-encryption
   name: Symmetric encryption
   platform: Android
-  description: Records the transformation, the mode and the key of every Cipher the app uses.
+  description: Records the transformation, the mode, the key and the parameters of the Ciphers the app uses.
 
 hookCollections:
   # Docs: https://developer.android.com/reference/javax/crypto/Cipher
@@ -39,6 +39,11 @@ hookCollections:
         params:
           - [int, opmode, { decoder: { constant: { names: "*_MODE" } } }]
           - [java.security.Key, key]
+      - method: init # `params` selects one overload. This one takes an IV, e.g. for AES/GCM
+        params:
+          - [int, opmode, { decoder: { constant: { names: "*_MODE" } } }]
+          - [java.security.Key, key]
+          - [java.security.spec.AlgorithmParameterSpec, params]
 ```
 
 Only `hookCollections` is required. Each collection names a class, type or module by the key of its hook kind, and lists its `hooks`.
@@ -55,7 +60,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 | Installed when spawning | Framework classes right away, app classes at `targetReady` | Android: at `targetReady`, or earlier with `installEarly`; iOS: right away | Right away, or shortly after the class loads | Right away, or about 50 ms after the module loads |
 | Reference               | [java.md](./references/java.md)                            | [native.md](./references/native.md)                                        | [objc.md](./references/objc.md)              | [swift.md](./references/swift.md)                 |
 
-`targetReady` is the point in the startup of a spawned Android app just before the app's own code runs. frooky rejects a setting that a hook kind doesn't have, e.g. `javaStackTrace` on an `objcClass`; in the `settings` of the file, it has no effect on these hooks.
+`targetReady` is the point in the startup of a spawned Android app just before the app's own code runs. frooky rejects a setting that a hook kind doesn't have, e.g. `javaStackTrace` on an `objcClass`; in the `settings` of the file, it has no effect on these hooks. `set` and `slice` on a Swift hook aren't rejected, although they don't work there.
 
 ## Rules
 
@@ -111,7 +116,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 ### 4. Performance
 
-1. **Cost is the time per call times the number of calls.** Even the simplest hook makes a short function about 5x slower, so hook one method instead of a pattern, and never hook `malloc` or `HashMap.put` without a filter.
+1. **Cost is the time per call times the number of calls.** Even the simplest native hook makes a function of 1 µs about 5x slower, and a Java hook more than 20x, so hook one method instead of a pattern, and never hook `malloc` or `HashMap.put` without a filter.
 2. **A filter also saves time, except a `returnFilter`, and a `callerFilter` on a Java hook.**
    - On native, Objective-C and Swift hooks, a `callerFilter` drops a call before anything is decoded, so it makes a frequent hook cheap.
    - On Java hooks, a `callerFilter` reads the Java stack on every call, so it cuts noise but not time. To make a frequent Java hook faster, add an `argFilter` if the question allows one, or hook a method that is called less often.

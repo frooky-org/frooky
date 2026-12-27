@@ -3,6 +3,7 @@ import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { sliceBounds } from "../../../shared/decoders/decoderArgs";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { isPrimitiveTypeName, PRIMITIVE_NAMES } from "../../../shared/input/inputJavaNames";
+import { truncateString } from "../../../shared/utils";
 import { arrayLength, JAVA_STRING, readByteArray, readPrimitiveArray, RuntimeClassName, visitArray } from "../jni";
 import { hasOwnText } from "./helpers/javaAppCode";
 import { BOXED, handleOf, javaIdentityHashCode, numberEntry, objectHandle, TO_JSON, toText } from "./helpers/javaValues";
@@ -33,10 +34,7 @@ function arrayRule(type: string): TypeEntry<any> {
     const [elements, hasMore] = read(value, limit, slice);
     return [toJson ? elements.map(toJson) : elements, hasMore];
   };
-  const text: TypeEntry<any>["text"] = (value, limit, slice) => {
-    const [characters, hasMore] = read(value, limit, slice);
-    return characters.join("") + (hasMore ? "..." : "");
-  };
+  const text: TypeEntry<any>["text"] = (value, limit, slice) => truncateString(read(value, limit + 1, slice)[0].join(""), limit);
   return { ...(element === "char" ? { decoder: "string", text } : { decoder: "elements" }), elementType, list, numbers, identity };
 }
 
@@ -53,7 +51,7 @@ function elementsOfType(type: string): TypeEntry<any>["list"] {
 }
 
 // Object.toString() would call the hashCode() of the app.
-const classAndHashCode = (value: any) => `${new RuntimeClassName().of(handleOf(value))}@${javaIdentityHashCode(value)}`;
+const classAndId = (value: any) => `${new RuntimeClassName().of(handleOf(value))}@${javaIdentityHashCode(value)}`;
 
 // How a value is shown whose type has no entry in javaRegistry.ts: a primitive as a number, an array by its elements, and an
 // object by the toString() of its class, if it has one, or by its fields.
@@ -64,7 +62,7 @@ export function ruleFor(type: string): TypeEntry<any> {
   return {
     decoder: hasOwnText(type) ? "string" : "fields",
     text: toText,
-    reference: classAndHashCode,
+    reference: classAndId,
     identity: (value) => new ObjectId(type, javaIdentityHashCode(value)),
   };
 }

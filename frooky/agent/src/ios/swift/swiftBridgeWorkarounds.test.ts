@@ -2,6 +2,7 @@ import ObjC from "frida-objc-bridge";
 import type { Metadata } from "frida-swift-bridge/abi";
 import { asSwiftObject, ClassMetadata, metadataFor, metadataOf } from "frida-swift-bridge/abi";
 import {
+  attachToMethod,
   attachToPlainFunction,
   attachWithoutDroppedCalls,
   fieldsOfSwiftClass,
@@ -95,6 +96,29 @@ describe("swiftBridgeWorkarounds", () => {
       }
 
       expect(calls[0]).toEqual([1, ptr("0x1234"), null]);
+    });
+  });
+
+  describe("attachToMethod()", () => {
+    it("lets the bridge hook an address as the method of a symbol, also a private one and one with another alphabet", async () => {
+      const address = Module.getGlobalExportByName("receive_request");
+      const receive = new NativeFunction(address, "int", ["int", "pointer", "pointer"]);
+      const file = "33_0123456789ABCDEF0123456789ABCDEFLL";
+      // MyApp.Api.check(Swift.Int) -> Swift.Int, and the last one with the name `größe`.
+      const symbols = ["5check", `5check${file}`, `009gre_GkaIi${file}`].map((name) => `$s5MyApp3ApiC${name}yS2iF`);
+      for (const [i, symbol] of symbols.entries()) {
+        const calls: unknown[][] = [];
+        const listener = attachToMethod(address, symbol, () => Swift.Interceptor.attach(address, { onEnter: (args) => void calls.push(args) }));
+        try {
+          await untilHooked(
+            () => receive(i, NULL, NULL),
+            () => calls.length > 0,
+          );
+        } finally {
+          listener.detach();
+        }
+        expect([symbol, ...calls[0]]).toEqual([symbol, int64(i)]);
+      }
     });
   });
 

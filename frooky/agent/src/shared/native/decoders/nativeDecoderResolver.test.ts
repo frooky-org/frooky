@@ -395,8 +395,8 @@ describe("values of C", () => {
 
     it("are left out with a warning if they fit nothing", () => {
       expect(valueOf("int", ptr(7), { name: "n", decoder: "base64" })).toBe(7);
-      expect(valueOf("SSL *", ptr(0x10), { name: "ssl", decoder: "hashCode" })).toBe("0x10");
-      expect(warnings()).toEqual(["Decoder 'base64' doesn't fit int 'n'", "Decoder 'hashCode' doesn't fit SSL * 'ssl'"]);
+      expect(valueOf("SSL *", ptr(0x10), { name: "ssl", decoder: "objectId" })).toBe("0x10");
+      expect(warnings()).toEqual(["Decoder 'base64' doesn't fit int 'n'", "Decoder 'objectId' doesn't fit SSL * 'ssl'"]);
     });
   });
 

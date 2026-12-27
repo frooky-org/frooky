@@ -23,6 +23,15 @@ const TEST_CERTIFICATE_DER_BASE64 =
 
 const TEST_CERTIFICATE_SHA256 = "53d38f26714c02ee455115c7b4c610e8978e0b70865039bac08a1e007d4a14cd";
 
+// Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
+function registerTestClass(spec: Java.ClassSpec): Java.Wrapper {
+  const { loader } = Java.classFactory;
+  Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+  const testClass = Java.registerClass(spec);
+  (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+  return testClass;
+}
+
 describe("the certificate in the bytes of a Signature", () => {
   const newSignature = (bytes: unknown) => Java.use("android.content.pm.Signature").$new(bytes);
   const der = Java.use("android.util.Base64").decode(TEST_CERTIFICATE_DER_BASE64, 0);
@@ -33,6 +42,40 @@ describe("the certificate in the bytes of a Signature", () => {
     expect(certificateIn(der)).toMatchObject({ subject: "O=frooky, CN=frooky.test", sha256: TEST_CERTIFICATE_SHA256 });
     const types: InputTypes = { "java.security.cert.X509Certificate": { decoder: { call: ["getVersion"] } } };
     expect(certificateIn(der, { types })).toEqual({ getVersion: 3 });
+  });
+
+  it("is read by Android, also if the app has put a security provider of its own first", () => {
+    const requested: string[] = [];
+    const AppProvider = registerTestClass({
+      name: "frooky.test.AppProvider",
+      superClass: Java.use("java.security.Provider"),
+      methods: {
+        $init: {
+          returnType: "void",
+          argumentTypes: [],
+          implementation(this: Java.Wrapper) {
+            this.$super.$init.overload("java.lang.String", "double", "java.lang.String").call(this, "AppProvider", 1, "");
+          },
+        },
+        getService: {
+          returnType: "java.security.Provider$Service",
+          argumentTypes: ["java.lang.String", "java.lang.String"],
+          implementation: (type: string, algorithm: string) => {
+            requested.push(`${type} ${algorithm}`);
+            return null;
+          },
+        },
+      },
+    });
+    const Security = Java.use("java.security.Security");
+    Security.insertProviderAt(AppProvider.$new(), 1);
+    try {
+      expect(certificateIn(der)).toMatchObject({ subject: "O=frooky, CN=frooky.test", sha256: TEST_CERTIFICATE_SHA256 });
+    } finally {
+      Security.removeProvider("AppProvider");
+    }
+
+    expect(requested).toEqual([]);
   });
 
   it("is shown as bytes if they are no certificate, or more than maxBytesRead", () => {

@@ -17,6 +17,27 @@ describe("constantNames", () => {
       expect(decodeConstant(7, constants)).toBe(7);
       expect(decodeConstant("01", constants)).toBe("01");
     });
+
+    it("compares all 64 bits, also of a constant beyond 2^53, which is text", () => {
+      const large = { NOT_FOUND: "9223372036854775807", NEXT: "9007199254740993", ALL: "18446744073709551615" };
+
+      expect(decodeConstant("9223372036854775807", large)).toBe("NOT_FOUND");
+      expect(decodeConstant("9223372036854775806", large)).toBe("9223372036854775806");
+      expect(decodeConstant("9007199254740993", large)).toBe("NEXT");
+      expect(decodeConstant(-1, large, () => uint64("0xffffffffffffffff"))).toBe("ALL");
+    });
+
+    it("finds the constant that has the same 64 bits, signed or unsigned", () => {
+      expect(decodeConstant("18446744073709551615", constants, () => uint64("0xffffffffffffffff"))).toBe("MINUS");
+      expect(decodeConstant("-9223372036854775808", { TOP: "9223372036854775808" }, () => uint64("0x8000000000000000"))).toBe("TOP");
+      // 128 bits
+      expect(decodeConstant("1267650600228229401496703205376", constants)).toBe("1267650600228229401496703205376");
+    });
+
+    it("finds a constant that is a boolean, and the number of one for a boolean", () => {
+      expect([true, false].map((value) => decodeConstant(value, { DEBUG: true, QUIET: false }))).toEqual(["DEBUG", "QUIET"]);
+      expect([true, false].map((value) => decodeConstant(value, constants))).toEqual(["ONE", "NONE"]);
+    });
   });
 
   describe("decodeBitmask()", () => {
@@ -44,6 +65,33 @@ describe("constantNames", () => {
       expect(decodeBitmask(uint64(0), set)).toEqual(["NONE"]);
       expect(decodeBitmask(uint64(1), set)).toEqual(["A"]);
       expect(decodeBitmask(uint64(0), { constants: { A: 1 } })).toEqual([]);
+    });
+
+    it("compares all 64 bits of a constant beyond 2^53, which is text", () => {
+      const set: ConstantSet = { constants: { A: 1, MOST: "9223372036854775807", ALL: "18446744073709551615" } };
+      expect(decodeBitmask(uint64("0xffffffffffffffff"), set)).toEqual(["ALL"]);
+      expect(decodeBitmask(uint64("0x7fffffffffffffff"), set)).toEqual(["MOST"]);
+      expect(decodeBitmask(uint64("0x7ffffffffffffffd"), set)).toEqual(["A", "0x7ffffffffffffffc"]);
+      expect(decodeBitmask(uint64(4), set)).toEqual(["0x4"]);
+      expect(decodeBitmask(uint64("0x8000000000000001"), { constants: { A: 1, TOP: "-9223372036854775808" } })).toEqual(["A", "TOP"]);
+    });
+
+    it("gives a constant below 0 as many bits as the value, 32 or 64", () => {
+      const set: ConstantSet = { constants: { NONE: 0, A: 1, B: 2, ALL: -1 } };
+      expect(decodeBitmask(uint64("0xffffffffffffffff"), set)).toEqual(["ALL"]);
+      expect(decodeBitmask(uint64("0xffffffff"), set)).toEqual(["ALL"]);
+      expect(decodeBitmask(uint64("0x1ffffffff"), set)).toEqual(["A", "B", "0x1fffffffc"]);
+      expect(decodeBitmask(uint64(3), set)).toEqual(["A", "B"]);
+      expect(decodeBitmask(uint64(0), set)).toEqual(["NONE"]);
+
+      const top: ConstantSet = { constants: { TOP: -0x80000000, TWO: 0xc0000000 } };
+      expect(decodeBitmask(uint64(0x80000000), top)).toEqual(["TOP"]);
+      expect(decodeBitmask(uint64(0xc0000000), top)).toEqual(["TWO"]);
+      expect(decodeBitmask(uint64("0xffffffff80000000"), top)).toEqual(["TOP"]);
+    });
+
+    it("never shows a constant that isn't 0 and has none of the 64 bits", () => {
+      expect(decodeBitmask(uint64(5), { constants: { HUGE: 2 ** 64, A: 1 } })).toEqual(["A", "0x4"]);
     });
 
     it("names the enum field first and uses up its bits", () => {

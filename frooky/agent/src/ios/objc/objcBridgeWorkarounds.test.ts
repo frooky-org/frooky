@@ -52,6 +52,11 @@ describe("objcBridgeWorkarounds", () => {
       expect(parseObjcMethodEncoding("v32@0:8@16@24").structCallTypes).toBeUndefined();
     });
 
+    it("knows no struct that is larger than one of a method can be, as Frida's type has an entry for each value in it", () => {
+      const { structCallTypes, structLayouts } = parseObjcMethodEncoding("v@:{Huge=[1000000c]}");
+      expect([structCallTypes, structLayouts?.args]).toEqual([undefined, [undefined]]);
+    });
+
     it("reads blocks, selectors and classes", () => {
       expect(parseObjcMethodEncoding("v40@0:8@?16:24#32").argTypes).toEqual(["block", "SEL", "Class"]);
     });

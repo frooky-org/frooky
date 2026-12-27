@@ -68,6 +68,7 @@ hookCollections:
 #   URLComponents init(string:):  argsIn ["0x68747470733a2f2f6d61732e6f776173702e6f72672f617069"]
 #   TimeZone secondsFromGMT(for:): returnValue {type: Swift.Int, value: "CET"}
 #   Data init(contentsOf:options:): returnValue {type: Foundation.Data, value: "frooky file"}
-#   Data init(base64Encoded:options:): argsIn [{..., name: base64Encoded, value: "frooky"}, ...]
+#   Data init(base64Encoded:options:): argsIn [{..., name: base64Encoded, value: "frooky"}, ...], and a second event
+#                                 for the certificate that the app pins, value "0x3082..."
 #   Data base64EncodedString(options:): options [] and ["lineLength64Characters", "endLineWithLineFeed"]
 #   URLRequest init(...):         cachePolicy "reloadIgnoringLocalCacheData"

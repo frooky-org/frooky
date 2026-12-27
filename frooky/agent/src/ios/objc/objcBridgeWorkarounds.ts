@@ -19,14 +19,23 @@ import ObjC from "frida-objc-bridge";
 //   Workaround: `loadedObjcClassNames()` lists the names of all registered classes without their modules, also those that
 //     an app registers at run time, which have no module.
 //   Upstream PR: Take the module from `class_getImageName(cls)`, which `ObjC.api` has already.
-let cachedClassCount = -1;
+let cachedState: string | undefined;
 let cachedClassNames: string[] = [];
+
+let imageCount: NativeFunction<number, []> | undefined;
+
+// Changes when a library is loaded, also if as many classes have been disposed as it adds.
+export function classListState(): string {
+  imageCount ??= new NativeFunction(Module.getGlobalExportByName("_dyld_image_count"), "uint32", []);
+  return `${ObjC.api.objc_getClassList(NULL, 0)}:${imageCount()}`;
+}
 
 export function loadedObjcClassNames(): readonly string[] {
   const api = ObjC.api;
-  const count: number = api.objc_getClassList(NULL, 0);
-  if (count === cachedClassCount) return cachedClassNames;
+  const state = classListState();
+  if (state === cachedState) return cachedClassNames;
 
+  const count: number = api.objc_getClassList(NULL, 0);
   const buffer = Memory.alloc(count * Process.pointerSize);
   const actual = api.objc_getClassList(buffer, count) as number;
   const filled = Math.min(count, actual);
@@ -36,7 +45,7 @@ export function loadedObjcClassNames(): readonly string[] {
     names[i] = api.class_getName(cls).readUtf8String()!;
   }
   if (actual === count) {
-    cachedClassCount = count;
+    cachedState = state;
     cachedClassNames = names;
   }
   return names;
@@ -284,6 +293,15 @@ export function fridaTypeOf(layout: ValueLayout): NativeFunctionArgumentType {
   return types;
 }
 
+// An app can register a method with any encoding, and the type of Frida has an entry for every value in a struct.
+const MAX_STRUCT_SIZE = 64 * 1024;
+
+// As layoutFromEncoding(), for what a method takes or returns.
+export function layoutOfValue(encoding: string): ValueLayout | undefined {
+  const layout = layoutFromEncoding(encoding);
+  return layout && layout.size <= MAX_STRUCT_SIZE ? layout : undefined;
+}
+
 const PASSED_BY_VALUE = /^[{([b]/;
 
 export function parseObjcMethodEncoding(encoding: string): ObjcMethodSignature {
@@ -302,7 +320,7 @@ export function parseObjcMethodEncoding(encoding: string): ObjcMethodSignature {
   if (!types.some((type) => PASSED_BY_VALUE.test(type))) return signature;
 
   // C passes an array as a pointer to it, so one by value is nothing a call can have.
-  const layoutOf = (type: string) => (type[0] === "[" ? undefined : layoutFromEncoding(type));
+  const layoutOf = (type: string) => (type[0] === "[" ? undefined : layoutOfValue(type));
   const structOf = (layout: ValueLayout | undefined) => (layout?.kind === "struct" ? layout : undefined);
   const args = argEncodings.map(layoutOf);
   const returns = layoutOf(returnEncoding);

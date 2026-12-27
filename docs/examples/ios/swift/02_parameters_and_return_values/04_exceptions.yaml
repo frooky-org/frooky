@@ -1,7 +1,8 @@
 metadata:
   name: "Parameters (iOS, Swift, preview): Thrown Errors"
   description: |
-    When a method throws, its event has no returnValue, and `exception` has the error, bridged to NSError.
+    When a method throws, its event has no returnValue, and `exception` has the type of the error, or
+    the domain of an NSError, and its description.
   version: 1
   author: frooky dev
   platform: iOS
@@ -24,5 +25,5 @@ hookCollections:
 #   init(contentsOf:options:): argsIn [{type: Foundation.URL, name: contentsOf, value: "file:///.../tmp/frooky-read.txt"}, ...],
 #                              returnValue {type: Foundation.Data, value: "frooky file"}
 #   init(contentsOf:options:): argsIn [{..., value: "file:///.../tmp/frooky-missing.txt"}, ...], no returnValue,
-#                              exception: NSCocoaErrorDomain, code 260, "The file “frooky-missing.txt” couldn’t be
-#                              opened because there is no such file."
+#                              exception {type: NSCocoaErrorDomain, value: "Code=260 \"The file “frooky-missing.txt” couldn’t be
+#                              opened because there is no such file.\" UserInfo={...}"}

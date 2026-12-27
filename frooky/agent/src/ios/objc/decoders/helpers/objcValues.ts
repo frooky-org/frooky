@@ -1,3 +1,4 @@
+import { stringOfCharCodes, utf8EncodeLimited } from "../../../../shared/bytes";
 import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
 import { exactInteger, truncateString } from "../../../../shared/utils";
 import { objcMessages } from "../../objcBridgeWorkarounds";
@@ -7,11 +8,20 @@ import { objcMessages } from "../../objcBridgeWorkarounds";
 type Read<TName extends "list" | "map" | "text" | "bytes"> = NonNullable<TypeEntry<NativePointer>[TName]>;
 
 const NS_UTF8_STRING_ENCODING = 4;
+const NS_UTF16_LITTLE_ENDIAN_STRING_ENCODING = 0x94000100;
+
+function utf16Text(string: NativePointer): string {
+  const [bytes] = dataBytes(objcMessages.dataUsingEncoding(string, NS_UTF16_LITTLE_ENDIAN_STRING_ENCODING, 0), Infinity);
+  return stringOfCharCodes(new Uint16Array(bytes.buffer));
+}
 
 export const stringText = (string: NativePointer, limit: number = Infinity): string => {
-  const isCut = Number(objcMessages.length(string)) > limit;
-  const shown = isCut ? objcMessages.substringToIndex(string, limit + 1) : string;
-  return truncateString(String(objcMessages.utf8String(shown).readUtf8String()), limit);
+  const length = Number(objcMessages.length(string));
+  const shown = length > limit ? objcMessages.substringToIndex(string, limit + 1) : string;
+  const utf8 = objcMessages.utf8String(shown).readUtf8String();
+  // Half of a surrogate pair, e.g. where the text was cut, has no UTF-8, and a C string ends at a NUL character.
+  const isComplete = utf8 !== null && utf8.length === Math.min(length, limit + 1);
+  return truncateString(isComplete ? utf8 : utf16Text(shown), limit);
 };
 
 export const dataBytes: Read<"bytes"> = (data, limit) => {
@@ -24,9 +34,9 @@ export const dataBytes: Read<"bytes"> = (data, limit) => {
 export const utf8Bytes: Read<"bytes"> = (string, limit) => {
   // A UTF-16 code unit encodes to at least one UTF-8 byte, so `limit` code units bound the byte count.
   const isCut = Number(objcMessages.length(string)) > limit;
-  // Lossy conversion turns lone surrogates into `?` instead of returning nil.
-  const utf8 = objcMessages.dataUsingEncoding(isCut ? objcMessages.substringToIndex(string, limit) : string, NS_UTF8_STRING_ENCODING, 1);
-  const [bytes, hasMore] = dataBytes(utf8, limit);
+  const shown = isCut ? objcMessages.substringToIndex(string, limit) : string;
+  const utf8 = objcMessages.dataUsingEncoding(shown, NS_UTF8_STRING_ENCODING, 0);
+  const [bytes, hasMore] = utf8.isNull() ? utf8EncodeLimited(utf16Text(shown), limit) : dataBytes(utf8, limit);
   return [bytes, isCut || hasMore];
 };
 

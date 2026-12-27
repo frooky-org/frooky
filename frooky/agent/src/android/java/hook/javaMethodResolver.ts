@@ -91,13 +91,18 @@ export function resolveMethodHooks(
         warnNoOwnImplementation(className, declaration.method, isInterface(javaClass));
       }
     } catch (e) {
+      const error = errorMessage(e);
+      // An error of Java or of the bridge doesn't name the class.
+      const message = error.startsWith("Skipping hook")
+        ? error
+        : `Skipping hook for '${declaration.method}' of '${logTypeName(className)}': ${error}`;
       if (
         isSubtype ||
         ((declaration.javaClass.includes("*") || includeSubclasses) && e instanceof Error && e.message.includes("declares no constructors"))
       ) {
-        logger.debug(errorMessage(e));
+        logger.debug(message);
       } else {
-        logger.warn(errorMessage(e));
+        logger.warn(message);
       }
     }
   }
@@ -161,24 +166,21 @@ function warnInheritedStatic(className: string, method: string, declaringClass: 
 
 // More than one if a type without its package fits several classes, e.g. `Date`.
 function findOverloads(dispatcher: Java.MethodDispatcher, paramTypes: string[]): Java.Method[] {
-  try {
-    return [dispatcher.overload(...paramTypes)];
-  } catch (_) {
-    const withTypes = (matches: (declared: string, actual: string) => boolean) =>
-      dispatcher.overloads.filter(
-        ({ argumentTypes }) =>
-          argumentTypes.length === paramTypes.length && argumentTypeNames(argumentTypes).every((type, i) => matches(paramTypes[i], type)),
-      );
-    const sameNames = withTypes(isSameTypeName);
-    if (sameNames.length > 0) {
-      const nonBridge = sameNames.filter((overload) => !isBridgeMethod(overload));
-      return (nonBridge.length > 0 ? nonBridge : sameNames).slice(0, 1);
-    }
-    const fitting = withTypes((declared, actual) => isSameTypeName(declared, actual) || isTypeNameWithoutPackage(declared, actual));
-    const preferred = [...fitting].sort((a, b) => Number(isBridgeMethod(a)) - Number(isBridgeMethod(b)));
-    // Bridge methods have the same parameters as the method they call.
-    return [...new Map(preferred.reverse().map((overload) => [argumentTypeNames(overload.argumentTypes).join(), overload])).values()].reverse();
+  const withTypes = (matches: (declared: string, actual: string) => boolean) =>
+    dispatcher.overloads.filter(
+      ({ argumentTypes }) =>
+        argumentTypes.length === paramTypes.length && argumentTypeNames(argumentTypes).every((type, i) => matches(paramTypes[i], type)),
+    );
+  const exact = withTypes((declared, actual) => declared === actual);
+  const sameNames = exact.length > 0 ? exact : withTypes(isSameTypeName);
+  if (sameNames.length > 0) {
+    const nonBridge = sameNames.filter((overload) => !isBridgeMethod(overload));
+    return (nonBridge.length > 0 ? nonBridge : sameNames).slice(0, 1);
   }
+  const fitting = withTypes((declared, actual) => isSameTypeName(declared, actual) || isTypeNameWithoutPackage(declared, actual));
+  const preferred = [...fitting].sort((a, b) => Number(isBridgeMethod(a)) - Number(isBridgeMethod(b)));
+  // Bridge methods have the same parameters as the method they call.
+  return [...new Map(preferred.reverse().map((overload) => [argumentTypeNames(overload.argumentTypes).join(), overload])).values()].reverse();
 }
 
 // Of the nearest superclass that has one with these types.

@@ -40,7 +40,7 @@ The apps are [MASTG demo apps](https://mas.owasp.org/MASTG/demos/) based on [`ma
 
 The build of an app:
 
-1. **Clones the base app** into `<app>/build/`. It checks the upstream repository on every build. If upstream has a newer commit, the clone is reset to it and the app is built from scratch, so a local build uses the same base app and toolchain (Gradle plugin, NDK) as CI. Without network access, the build warns and uses the existing clone.
+1. **Clones the base app** into `<app>/build/`. A later build checks the upstream repository first. If upstream has a newer commit, the clone is reset to it and the app is built from scratch. Without network access, the build warns and uses the existing clone. `target_apps.py` skips an app as `cached` if nothing changed in this repository, without this check: `--clean` builds it on the newest base app, which CI always uses.
 2. **Copies the app's files** into it, sets the package id, and with `--gadget` adds `libfrida-gadget.so`.
 3. **Runs Gradle.**
 
@@ -76,7 +76,7 @@ Building and installing runs on macOS with Xcode. Swift hooks need an arm64 proc
 ```bash
 # From the repository root on macOS (`python3` works directly if `.venv` isn't on the host):
 
-# iOS Simulator without Gadget (used by CI and `fridaMode: local`):
+# iOS Simulator without Gadget (used by CI and by the tests on a Mac):
 uv run scripts/target_apps.py build -p ios
 
 # iOS Simulator with Frida Gadget (listens on 127.0.0.1:27042 by default; no gum-graft or teamId needed):

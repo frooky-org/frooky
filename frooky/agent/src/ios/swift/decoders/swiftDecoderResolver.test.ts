@@ -11,7 +11,6 @@ import { normalizeValueSettings } from "../../../shared/input/inputSettings";
 import type { InputTypes } from "../../../shared/input/inputTypes";
 import { readTypes } from "../../../shared/input/inputTypes";
 import { logger } from "../../../shared/logger";
-import { addressHashCode } from "../../../shared/utils";
 import { decodeImportedCMemory, importedCKindOf } from "../../native/decoders/helpers/importedCTypes";
 import { ObjcDecoderResolver } from "../../objc/decoders/objcDecoderResolver";
 import { objcObjects, typeOfObject } from "../../objc/decoders/helpers/objcObjects";
@@ -141,10 +140,10 @@ describe("SwiftDecoderResolver", () => {
       expect(decoderFor("__C.NSDictionary", { types }).decode(dictionary.handle).value).toEqual({
         user: { type: "NSString", value: "0x6869" },
       });
-      expect(decoderFor("Swift.Optional<__C.NSDictionary>", { decoder: "hashCode" }).decode(dictionary.handle)).toEqual({
+      expect(decoderFor("Swift.Optional<__C.NSDictionary>", { decoder: "objectId" }).decode(dictionary.handle)).toEqual({
         type: "Swift.Optional<__C.NSDictionary>",
         value: "NSDictionary",
-        hashCode: addressHashCode(dictionary.handle),
+        objectId: String(dictionary.handle),
       });
     });
 
@@ -217,12 +216,12 @@ describe("SwiftDecoderResolver", () => {
     it("is left out with a warning, and the next one shows the value", () => {
       expect(decode("Foundation.Date", { _time: 1.5 }, { name: "start", decoder: "hex" })).toBe("2001-01-01T00:00:01.500Z");
       expect(decode("MASTestApp.MastgPair32", { a: -3, b: 7 }, { decoder: "string" })).toEqual({ a: -3, b: 7 });
-      expect(decode("Swift.String", "abc", { decoder: "hashCode" })).toBe("abc");
+      expect(decode("Swift.String", "abc", { decoder: "objectId" })).toBe("abc");
       expect(decode("Swift.String", "a", { decoder: "fd" })).toBe("a");
       expect(warnings()).toEqual([
         "Decoder 'hex' doesn't fit Foundation.Date 'start'",
         "Decoder 'string' doesn't fit MASTestApp.MastgPair32",
-        "Decoder 'hashCode' doesn't fit Swift.String",
+        "Decoder 'objectId' doesn't fit Swift.String",
         "Decoder 'fd' doesn't fit Swift.String: hooks of this language don't have it",
       ]);
     });
@@ -312,12 +311,12 @@ describe("SwiftDecoderResolver", () => {
     });
   });
 
-  describe("decoder: hashCode", () => {
-    it("decodes a class instance as its class, with the hash of its address", () => {
-      const { hashCode, ...shown } = decodeAppValue("box", { decoder: "hashCode" });
+  describe("decoder: objectId", () => {
+    it("decodes a class instance as its class, with its address", () => {
+      const { objectId, ...shown } = decodeAppValue("box", { decoder: "objectId" });
       expect(shown).toEqual({ type: "MASTestApp.MastgBox", name: undefined, value: "MASTestApp.MastgBox" });
-      expect(typeof hashCode).toBe("string");
-      expect(decodeAppValue("box", { types: { MastgBox: { decoder: "hashCode" } } }).value).toBe("MASTestApp.MastgBox");
+      expect(typeof objectId).toBe("string");
+      expect(decodeAppValue("box", { types: { MastgBox: { decoder: "objectId" } } }).value).toBe("MASTestApp.MastgBox");
     });
   });
 
@@ -461,8 +460,8 @@ describe("swiftFieldsOf()", () => {
   it("decodes a field with the settings of its Swift type or of its class", () => {
     const session = newSession().handle;
     expect(decodeInObjc(session, { types: { "Swift.Int": { decoder: "hex" } } })).toEqual({ type: SESSION, value: { logins: "0x0" } });
-    const byHash = decodeInObjc(session, { types: { MastgSession: { decoder: "hashCode" } } });
-    expect(byHash).toEqual({ type: SESSION, value: SESSION, hashCode: addressHashCode(session) });
+    const byHash = decodeInObjc(session, { types: { MastgSession: { decoder: "objectId" } } });
+    expect(byHash).toEqual({ type: SESSION, value: SESSION, objectId: String(session) });
   });
 
   it("shows only the named fields", () => {

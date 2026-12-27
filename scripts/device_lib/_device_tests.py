@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from itertools import pairwise
 from pathlib import Path
 
 from device_lib._appium import appium_restart_app, ios_wda_platform_version
@@ -59,6 +60,8 @@ FRIDA_TEST_VALUE_FLAGS = {
     "-d",
     "--delay",
 }
+# Options of pytest whose value can have the name of an existing file or folder, e.g. `-k docs`.
+PYTEST_NAME_FLAGS = {"-k", "-m", "-c", "--config-file", "--rootdir", "--confcutdir", "--basetemp", "--ignore", "--ignore-glob", "--deselect", "--junitxml", "--junit-xml", "--report-log", "--log-file", "--cov", "--cov-config"}
 
 
 def _has_frida_test_paths(args: list[str] | None) -> bool:
@@ -75,15 +78,17 @@ def _has_frida_test_paths(args: list[str] | None) -> bool:
     return False
 
 
-def _has_shared_report_arg(args: list[str] | None) -> bool:
-    return any(arg in ("-o", "--output", "--report-log", "--junitxml") or arg.startswith(("--output=", "--report-log=", "--junitxml=")) for arg in args or [])
+def _reject_shared_report(devices: list[Device], args: list[str], report_flags: tuple[str, ...]) -> None:
+    used = next((flag for arg in args if (flag := arg.partition("=")[0]) in report_flags), None)
+    if used and len(devices) > 1:
+        sys.exit(f"{used} needs a single device (-d <id>), as each device overwrites the report of the one before")
 
 
-def _effective_jobs(requested_jobs: int, device_count: int, pass_through_args: list[str] | None) -> int:
+def _effective_jobs(requested_jobs: int, device_count: int) -> int:
     if device_count <= 1:
         return 1
     if requested_jobs <= 0:
-        return 1 if _has_shared_report_arg(pass_through_args) else device_count
+        return device_count
     return min(requested_jobs, device_count)
 
 
@@ -180,6 +185,7 @@ def _agent_test_command(
         suite, device_args = "android", ["-D", device.serial]
     elif device.frida_mode == "local":
         suite, notes = "ios:simulator", ["simulator local"]
+        env["DEVICE_UDID"] = device.appium_udid or device.id
     else:
         # Jailbroken iOS USB device with frida-server.
         suite, device_args = "ios", ["-D", device.serial]
@@ -197,9 +203,10 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
     selected = select_devices(args, default_all=False, probe_remote=True)
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
+    _reject_shared_report(selected, extra_args, ("-o", "--output"))
 
     dedup_shared = len(selected) > 1 and not getattr(args, "full", False) and not _has_frida_test_paths(extra_args)
-    jobs = _effective_jobs(getattr(args, "jobs", 0), len(selected), extra_args)
+    jobs = _effective_jobs(getattr(args, "jobs", 0), len(selected))
 
     def run_one(index: int, device: Device, title: str, capture: bool) -> tuple[int, str]:
         include_shared = not dedup_shared or index == 0
@@ -284,7 +291,7 @@ def _run_pytest_for_device(
 ) -> tuple[int, str]:
     env = _integration_env(device, appium_url, system_port=system_port)
     default_dir = INTEGRATION_TESTS_DIR / device.platform
-    has_path = any(not arg.startswith("-") and Path(arg.split("::")[0]).exists() for arg in pytest_args)
+    has_path = any(previous not in PYTEST_NAME_FLAGS and not arg.startswith("-") and Path(arg.split("::")[0]).exists() for previous, arg in pairwise(["", *pytest_args]))
     cmd = [sys.executable, "-P", "-m", "pytest", *([] if has_path else [str(default_dir)]), *pytest_args]
     if not capture:
         return subprocess.run(cmd, env=env).returncode, ""
@@ -297,6 +304,7 @@ def cmd_test_integration(args: argparse.Namespace, pytest_args: list[str]) -> in
     selected = select_devices(args, default_all=False, probe_remote=True)
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
+    _reject_shared_report(selected, pytest_args, ("--report-log", "--junitxml", "--junit-xml"))
     appium_urls, problems = ready_appium_urls(args, selected)
 
     requested_jobs = getattr(args, "jobs", 0)
@@ -307,7 +315,7 @@ def cmd_test_integration(args: argparse.Namespace, pytest_args: list[str]) -> in
     if serialize_adb and len(android_devices) == len(selected) and len(adb_servers) == 1:
         jobs = 1
     else:
-        jobs = _effective_jobs(requested_jobs, len(selected), pytest_args)
+        jobs = _effective_jobs(requested_jobs, len(selected))
     android_ports = {device.id: APPIUM_BASE_SYSTEM_PORT + idx for idx, device in enumerate(android_devices)} if len(android_devices) > 1 else {}
     adb_locks = {server: threading.Lock() for server in adb_servers}
 

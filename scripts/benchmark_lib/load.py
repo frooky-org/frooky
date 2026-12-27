@@ -117,6 +117,8 @@ def load_once(app: App, index: int, options: dict[str, int]) -> dict[str, Any]:
                 receiver.wait_for(result["calls"] - result["dropped"])
             finally:
                 app.script.off("message", receiver)
+        if len(receiver.times) < 2:
+            raise AppHangs("too few events arrived to measure their rate")
         events, seconds = sum(receiver.events[1:]), receiver.times[-1] - receiver.times[0]
         size = file.stat().st_size * events / sum(receiver.events)
     lost = result["calls"] - result["dropped"] - sum(receiver.events)
@@ -170,7 +172,7 @@ def run_worker(job: dict[str, Any]) -> dict[str, Any]:
 def describe(result: dict[str, Any]) -> str:
     if error := result.get("error"):
         return f"{result['name']}: {error}"
-    return f"{result['name']}: {value_of(result, 'Recorded events')},000 events/s, {value_of(result, 'Written to the output file')} MB/s, {value_of(result, 'Dropped events')} events dropped"
+    return f"{result['name']}: {rate(result, 'events'):,.0f} events/s, {value_of(result, 'Written to the output file')} MB/s, {value_of(result, 'Dropped events')} events dropped"
 
 
 def stress_failure(result: dict[str, Any]) -> str | None:
@@ -222,7 +224,7 @@ def event_line(text: str) -> str:
         "module": "libc.so",
         "symbol": "open",
         "address": "0x7000000000",
-        "hashCode": "0x1",
+        "objectId": "0x1",
         "argsIn": [{"type": "char *", "name": "path", "value": text}, {"type": "int", "name": "flags", "value": 0}],
         "returnValue": {"type": "int", "value": 3},
     }

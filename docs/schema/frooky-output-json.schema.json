@@ -720,10 +720,6 @@
           },
           "description": "Identifiers of the hook files whose hooks recorded this call with identical output."
         },
-        "hashCode": {
-          "type": "string",
-          "description": "Identity hash or address of the receiver object or function in hex."
-        },
         "argsIn": {
           "type": "array",
           "items": {
@@ -743,7 +739,7 @@
           "description": "Return value of the call (absent for `void` by default, and absent when `exception` is set)."
         },
         "exception": {
-          "type": "string",
+          "$ref": "#/definitions/DecodedException",
           "description": "Uncaught exception or error that left the call, instead of a `returnValue`."
         },
         "stackTrace": {
@@ -754,6 +750,10 @@
           "type": "string",
           "const": "java",
           "description": "Hook kind."
+        },
+        "objectId": {
+          "type": "string",
+          "description": "The object that the method was called on, by its identity hash code in hex. Not for a static method."
         }
       },
       "required": [
@@ -793,9 +793,9 @@
           "$ref": "#/definitions/JsonValue",
           "description": "Decoded value passed to or returned by the call."
         },
-        "hashCode": {
+        "objectId": {
           "type": "string",
-          "description": "Hash code of the object (`decoder: hashCode`), matching `hashCode` on events about the same object."
+          "description": "Identifies the object (`decoder: objectId`), as `objectId` does in the events about it."
         }
       },
       "required": [
@@ -840,9 +840,9 @@
           "$ref": "#/definitions/JsonValue",
           "description": "Decoded value passed to or returned by the call."
         },
-        "hashCode": {
+        "objectId": {
           "type": "string",
-          "description": "Hash code of the object (`decoder: hashCode`), matching `hashCode` on events about the same object."
+          "description": "Identifies the object (`decoder: objectId`), as `objectId` does in the events about it."
         },
         "errno": {
           "anyOf": [
@@ -892,6 +892,24 @@
       "additionalProperties": false,
       "description": "Error number (`errno`) captured when a native function failed."
     },
+    "DecodedException": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The class of a Java exception, the name of an Objective-C exception, the type of a C++ exception or a Swift error, or the domain of an `NSError`."
+        },
+        "value": {
+          "type": "string",
+          "description": "What the exception says, if it says anything."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "What a hooked method or function threw."
+    },
     "OutputStackTrace": {
       "type": "object",
       "properties": {
@@ -936,7 +954,7 @@
         },
         "symbol": {
           "type": "string",
-          "description": "Exported or debug symbol name, for hooks declared by `symbol`."
+          "description": "Exported symbol name, for hooks declared by `symbol`."
         },
         "offset": {
           "type": "string",
@@ -966,10 +984,6 @@
           },
           "description": "Identifiers of the hook files whose hooks recorded this call with identical output."
         },
-        "hashCode": {
-          "type": "string",
-          "description": "Hash of the function address in hex."
-        },
         "argsIn": {
           "type": "array",
           "items": {
@@ -989,7 +1003,7 @@
           "description": "Return value of the call (absent for `void` by default, and absent when `exception` is set)."
         },
         "exception": {
-          "type": "string",
+          "$ref": "#/definitions/DecodedException",
           "description": "Uncaught exception or error that left the call, instead of a `returnValue`."
         },
         "stackTrace": {
@@ -1004,7 +1018,6 @@
       },
       "required": [
         "address",
-        "hashCode",
         "id",
         "kind",
         "module",
@@ -1071,10 +1084,6 @@
           },
           "description": "Identifiers of the hook files whose hooks recorded this call with identical output."
         },
-        "hashCode": {
-          "type": "string",
-          "description": "Identity hash or address of the receiver object or function in hex."
-        },
         "argsIn": {
           "type": "array",
           "items": {
@@ -1094,7 +1103,7 @@
           "description": "Return value of the call (absent for `void` by default, and absent when `exception` is set)."
         },
         "exception": {
-          "type": "string",
+          "$ref": "#/definitions/DecodedException",
           "description": "Uncaught exception or error that left the call, instead of a `returnValue`."
         },
         "stackTrace": {
@@ -1105,6 +1114,10 @@
           "type": "string",
           "const": "objc",
           "description": "Hook kind."
+        },
+        "objectId": {
+          "type": "string",
+          "description": "The object that the method was called on, by its address. Not for a class method."
         }
       },
       "required": [
@@ -1172,10 +1185,6 @@
           },
           "description": "Identifiers of the hook files whose hooks recorded this call with identical output."
         },
-        "hashCode": {
-          "type": "string",
-          "description": "Identity hash or address of the receiver object or function in hex."
-        },
         "argsIn": {
           "type": "array",
           "items": {
@@ -1195,7 +1204,7 @@
           "description": "Return value of the call (absent for `void` by default, and absent when `exception` is set)."
         },
         "exception": {
-          "type": "string",
+          "$ref": "#/definitions/DecodedException",
           "description": "Uncaught exception or error that left the call, instead of a `returnValue`."
         },
         "stackTrace": {
@@ -1206,6 +1215,10 @@
           "type": "string",
           "const": "swift",
           "description": "Hook kind."
+        },
+        "objectId": {
+          "type": "string",
+          "description": "The instance of a class that the method was called on, by its address. Not for a static method, a struct or an enum."
         }
       },
       "required": [

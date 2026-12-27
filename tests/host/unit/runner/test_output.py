@@ -1,5 +1,9 @@
 import json
+import os
+import sys
 import threading
+from contextlib import contextmanager
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -158,7 +162,119 @@ class TestOutputWriter:
         assert lines and all(json.loads(line)["padding"] == "x" * 200 for line in lines)
 
 
+@contextmanager
+def file_size_limit(size):
+    import resource
+
+    limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (size, limits[1]))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="limits the size of a file, which only POSIX has")
+class TestFailedWrite:
+    @pytest.mark.parametrize("is_open", [True, False])
+    @pytest.mark.parametrize("output_format", ["ndjson", "json"])
+    def test_reports_it_once_and_keeps_the_events_before(self, tmp_path, output_format, is_open):
+        errors = []
+        writer = OutputWriter(tmp_path / "out", output_format=output_format, on_write_error=errors.append)
+        writer.truncate()
+        if is_open:
+            writer.open()
+        writer.append(json.dumps({"n": 1}))
+
+        with file_size_limit(200):
+            writer.append(json.dumps({"n": 2, "padding": "x" * 300}))
+        writer.append(json.dumps({"n": 3}))
+        writer.close()
+
+        assert [type(error) for error in errors] == [OSError]
+        text = writer.output_path.read_text(encoding="utf-8")
+        if output_format == "json":
+            assert json.loads(text) == [{"n": 1}]
+        else:
+            first, partial = text.splitlines()
+            assert json.loads(first) == {"n": 1}
+            assert partial.startswith('{"n": 2')
+
+    def test_leaves_a_valid_array_if_only_its_end_fails(self, tmp_path):
+        writer = OutputWriter(tmp_path / "out", output_format="json")
+        writer.truncate()
+        writer.append(json.dumps({"n": 1}))
+        size = writer.output_path.stat().st_size
+
+        # The second event has the size of the first one, and nothing is left for the end of the array.
+        with file_size_limit(2 * (size - len("\n]\n"))):
+            writer.append(json.dumps({"n": 2}))
+
+        assert json.loads(writer.output_path.read_text(encoding="utf-8")) == [{"n": 1}]
+
+    def test_leaves_an_empty_array_if_the_first_event_fails(self, tmp_path):
+        writer = OutputWriter(tmp_path / "out", output_format="json")
+        writer.truncate()
+
+        with file_size_limit(200):
+            writer.append(json.dumps({"padding": "x" * 300}))
+
+        assert json.loads(writer.output_path.read_text(encoding="utf-8")) == []
+
+
+class TestCheckWritable:
+    def test_changes_nothing(self, tmp_path):
+        existing, missing = tmp_path / "old.ndjson", tmp_path / "new.ndjson"
+        existing.write_text("old\n")
+
+        OutputWriter(existing).check_writable()
+        OutputWriter(missing).check_writable()
+
+        assert existing.read_text() == "old\n"
+        assert not missing.exists()
+
+    def test_reports_a_missing_folder(self, tmp_path):
+        with pytest.raises(OSError, match="doesn't exist"):
+            OutputWriter(tmp_path / "missing" / "out.ndjson").check_writable()
+
+    @pytest.mark.skipif(sys.platform == "win32" or getattr(os, "geteuid", lambda: 0)() == 0, reason="needs a user whom permissions apply to")
+    def test_reports_a_folder_that_is_not_writable(self, tmp_path):
+        tmp_path.chmod(0o500)
+        try:
+            with pytest.raises(OSError, match="isn't writable"):
+                OutputWriter(tmp_path / "out.ndjson").check_writable()
+        finally:
+            tmp_path.chmod(0o700)
+
+
 class TestOutputFileSafety:
+    @pytest.mark.skipif(sys.platform == "win32", reason="Windows has other permissions")
+    @pytest.mark.parametrize("exists", [False, True])
+    def test_only_the_owner_can_read_it(self, tmp_path, exists):
+        path = tmp_path / "output.ndjson"
+        if exists:
+            path.touch()
+            path.chmod(0o644)
+        writer = OutputWriter(path)
+
+        writer.truncate()
+        writer.append("{}")
+
+        assert path.stat().st_mode & 0o777 == 0o600
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Windows has other permissions")
+    def test_warns_if_others_can_still_read_it(self, tmp_path, monkeypatch):
+        path = tmp_path / "output.ndjson"
+        path.touch()
+        path.chmod(0o644)
+        monkeypatch.setattr(os, "fchmod", MagicMock(side_effect=PermissionError))
+        warn = MagicMock()
+
+        OutputWriter(path, warn=warn).truncate()
+
+        warn.assert_called_once()
+        assert "Other users of this computer can read" in warn.call_args.args[0]
+
     def test_does_not_follow_a_symbolic_link(self, tmp_path):
         target = tmp_path / "bashrc"
         target.write_text("keep me\n")

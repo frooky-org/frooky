@@ -14,8 +14,8 @@ function withJavaTypes(value: unknown): unknown {
 }
 
 export function toJavaOutput(decoded: DecodedValue): DecodedValue {
-  // The value of `decoder: hashCode` is the object's class.
-  const isClass = decoded.hashCode !== undefined && typeof decoded.value === "string";
+  // The value of `decoder: objectId` is the object's class.
+  const isClass = decoded.objectId !== undefined && typeof decoded.value === "string";
   return {
     ...decoded,
     type: toJavaTypeName(decoded.type),

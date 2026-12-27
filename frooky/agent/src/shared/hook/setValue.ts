@@ -4,7 +4,8 @@ import type { SetBytes, SetValue } from "../frookySettings";
 import { logger } from "../logger";
 import { logTypeName } from "../logTypeName";
 import { base64ToBytes } from "../bytes";
-import { errorMessage, previewValue } from "../utils";
+import type { LargeInteger } from "../utils";
+import { errorMessage, isLargeInteger, previewValue } from "../utils";
 
 // A `set` that the hook kind or the declared type can't write. The hook is installed and records, without changing.
 export class SetNotSupported extends Error {}
@@ -17,23 +18,16 @@ export function warnValueNotSet(target: string, what: string, reason: string): v
   logger.warn(`${target}: ${what} ${reason}. The hook records the call without changing the value.`);
 }
 
-// `value` is what the app got, and `originalValue` what `set` replaced.
+// `value` is what the app got, also its `objectId`, and `originalValue` what `set` replaced.
 export function withSetValue<T extends DecodedValue>(decoded: T, setDecoded: DecodedValue | undefined): T {
-  const { value, ...rest } = decoded;
-  return { ...rest, originalValue: value, value: setDecoded?.value } as T;
+  const { value, objectId: _, ...rest } = decoded;
+  const { objectId } = setDecoded ?? {};
+  return { ...rest, ...(objectId !== undefined && { objectId }), originalValue: value, value: setDecoded?.value } as T;
 }
 
 export function setNotSupported(type: string, set: SetValue, reason: string): SetNotSupported {
   const preview = previewValue(set).replace(/\{"\$integer":"(-?\d+)"\}/g, "$1");
   return new SetNotSupported(`can't set ${type} to ${preview}: ${reason}`);
-}
-
-// An integer that a JavaScript number can't hold exactly. The host (frooky/runner/set_values.py) and the build of a
-// standalone agent (setIntegers.js) send it as text.
-type LargeInteger = { $integer: string };
-
-function isLargeInteger(set: SetValue): set is LargeInteger {
-  return set !== null && typeof set === "object" && !Array.isArray(set) && typeof (set as LargeInteger).$integer === "string";
 }
 
 export function isSetNumber(set: SetValue): set is number | LargeInteger {

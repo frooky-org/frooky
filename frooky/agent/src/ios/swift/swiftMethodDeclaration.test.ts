@@ -4,6 +4,9 @@ import {
   matchesSwiftMethodName,
   parseSwiftMethodSignature,
   returnsVoid,
+  takesSameValues,
+  typesWithOrigin,
+  withoutOrigin,
   withoutStatic,
   withoutSymbolPrefix,
 } from "./swiftMethodDeclaration";
@@ -114,10 +117,10 @@ describe("swiftMethodDeclaration", () => {
       });
       expect(parseSwiftMethodSignature("MyApp.Api.save(Swift.Int) throws(MyApp.SaveError) -> ()")).toMatchObject({
         throws: true,
-        throwsTypedError: true,
+        thrownTypeName: "MyApp.SaveError",
         retTypeName: "()",
       });
-      expect(parseSwiftMethodSignature("MyApp.Api.save(Swift.Int) throws -> ()")).not.toHaveProperty("throwsTypedError");
+      expect(parseSwiftMethodSignature("MyApp.Api.save(Swift.Int) throws -> ()")).not.toHaveProperty("thrownTypeName");
       expect(parseSwiftMethodSignature("MyApp.Api.count() -> Swift.Int")).not.toHaveProperty("throws");
     });
 
@@ -171,6 +174,47 @@ describe("swiftMethodDeclaration", () => {
   it("returnsVoid() recognizes the demangler's `()`", () => {
     expect(returnsVoid({ methodName: "f", argLabels: [], argTypeNames: [], retTypeName: "()" })).toBe(true);
     expect(returnsVoid({ methodName: "f", argLabels: [], argTypeNames: [], retTypeName: "Swift.Int" })).toBe(false);
+  });
+
+  it("takesSameValues() compares the types of the values and how a function returns, not its name and labels", () => {
+    const [save, ...others] = [
+      "MyApp.Api.save(id: Swift.Int) -> Swift.Bool",
+      "static MyApp.Store.load(Swift.Int) -> Swift.Bool",
+      "MyApp.Api.save(id: Swift.String) -> Swift.Bool",
+      "MyApp.Api.save(id: Swift.Int) -> ()",
+      "MyApp.Api.save(id: Swift.Int) throws -> Swift.Bool",
+    ].map((symbol) => parseSwiftMethodSignature(symbol)!);
+
+    expect(others.map((other) => takesSameValues(save, other))).toEqual([true, false, false, false]);
+  });
+
+  describe("names with an origin", () => {
+    const FILE = "in _52A34860FC1D9F87FB0A99C608112EB3";
+
+    it("withoutOrigin() leaves out the file of a private name and the module of an extension", () => {
+      const names = [
+        [`MyApp.Api.(secret ${FILE})(key: Swift.String) -> ()`, "MyApp.Api.secret(key: Swift.String) -> ()"],
+        [
+          `MyApp.(Vault ${FILE}).(Item ${FILE}).move<A>(to: MyApp.(Vault ${FILE}), A) -> Swift.Array<MyApp.(Vault ${FILE})>`,
+          "MyApp.Vault.Item.move<A>(to: MyApp.Vault, A) -> Swift.Array<MyApp.Vault>",
+        ],
+        [`MyApp.Api.(${FILE}).init(name: Swift.String) -> MyApp.Api`, "MyApp.Api.init(name: Swift.String) -> MyApp.Api"],
+        ["(extension in MyApp):Foundation.URL.sign((extension in MyApp):Foundation.URL.Key) -> ()", "Foundation.URL.sign(Foundation.URL.Key) -> ()"],
+        ["MyApp.Api.run((Swift.Int) -> Swift.Bool) -> ()", "MyApp.Api.run((Swift.Int) -> Swift.Bool) -> ()"],
+      ];
+
+      expect(names.map(([name]) => withoutOrigin(name))).toEqual(names.map(([, name]) => name));
+    });
+
+    it("typesWithOrigin() lists the types that are private or in an extension, also in other types", () => {
+      const symbols = [
+        `MyApp.Api.(secret ${FILE})(key: Swift.String) -> ()`,
+        `MyApp.(Vault ${FILE}).Item.move(to: Swift.Optional<MyApp.Box<A>.(Lid ${FILE})>) -> Swift.Bool`,
+        "MyApp.Api.sign(key: (extension in MyApp):Foundation.URL.Key, done: (Swift.Int) -> ()) -> ()",
+      ];
+
+      expect(symbols.map(typesWithOrigin)).toEqual([[], ["MyApp.Vault.Item", "MyApp.Box.Lid"], ["Foundation.URL.Key"]]);
+    });
   });
 
   describe("isMangledSwiftSymbol()", () => {

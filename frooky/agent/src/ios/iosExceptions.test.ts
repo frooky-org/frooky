@@ -1,3 +1,4 @@
+import type { DecodedException } from "../shared/decoders/decodedValue";
 import ObjC from "frida-objc-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { onCallGroupClosed, openCallGroupOfThread } from "../shared/event/callGroup";
@@ -7,9 +8,11 @@ import { normalizeInputParams, normalizeInputReturn } from "../shared/input/inpu
 import type { NativeHook } from "../shared/native/hook/nativeHook";
 import type { NativeHookEvent } from "../shared/native/hook/nativeHookEvent";
 import { NativeHookManager } from "../shared/native/hook/nativeHookManager";
+import { unwoundCalls } from "../shared/hook/unwoundCalls";
 import { watchExceptions } from "./iosExceptions";
+import { filteredCallCount } from "../shared/hook/hook";
 import type { PlatformStackTrace } from "../shared/platformStackTrace";
-import { addressHashCode, sleepMilliseconds } from "../shared/utils";
+import { sleepMilliseconds } from "../shared/utils";
 import type { ObjcHook } from "./objc/hook/objcHook";
 import type { ObjcHookEvent } from "./objc/hook/objcHookEvent";
 import type { ObjcHookMechanism } from "./objc/hook/objcHookManager";
@@ -29,18 +32,18 @@ const newException = (name: string, reason: string): ObjC.Object =>
   ObjC.classes.NSException.exceptionWithName_reason_userInfo_(nsString(name), nsString(reason), NULL);
 
 // Of the objects of the tests, as the app calls the hooked methods too.
-const hashCodes = new Set<string>();
+const objectIds = new Set<string>();
 
 // Runs `target selector:argument` in -[NSInvocationOperation main], which catches what it throws.
 function operationOf(target: ObjC.Object, selector: string, argument: ObjC.Object): ObjC.Object {
   const init = ObjC.selector("initWithTarget:selector:object:");
   const allocated = ObjC.classes.NSInvocationOperation.alloc();
   const operation = new ObjC.Object(initInvocation(allocated.handle, init, target.handle, ObjC.selector(selector), argument.handle));
-  for (const object of [target, operation, operation.invocation()]) hashCodes.add(addressHashCode(object.handle));
+  for (const object of [target, operation, operation.invocation()]) objectIds.add(String(object.handle));
   return operation;
 }
 
-type Recorded = [method: string, exception: string | undefined];
+type Recorded = [method: string, exception: DecodedException | undefined];
 // Sorted, as frooky notices a bit later that an exception has left a call.
 const recorded = (events: ObjcHookEvent[]): Recorded[] =>
   events.map(({ method, exception }): Recorded => [method, exception]).sort(([a], [b]) => a.localeCompare(b));
@@ -61,7 +64,7 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
         stackTrace,
         {
           addEventToLog: (event: ObjcHookEvent) => {
-            if (!hashCodes.has(event.hashCode!)) return;
+            if (!objectIds.has(event.objectId!)) return;
             events.push(event);
             openCallGroupOfThread()?.push(event);
           },
@@ -93,9 +96,9 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       await until(() => events.length >= 3);
 
       expect(recorded(events)).toEqual([
-        ["invoke", "FrookyError: why"],
+        ["invoke", { type: "FrookyError", value: "why" }],
         ["main", undefined],
-        ["raise", "FrookyError: why"],
+        ["raise", { type: "FrookyError", value: "why" }],
       ]);
     });
 
@@ -108,7 +111,7 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       expect(recorded(events)).toEqual([
         ...Array(4).fill(["main", undefined]),
         ...Array(2).fill(["name", undefined]),
-        ...Array(2).fill(["raise", "FrookyError: why"]),
+        ...Array(2).fill(["raise", { type: "FrookyError", value: "why" }]),
       ]);
     });
 
@@ -121,7 +124,8 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       const [event] = events;
       expect(event.argsIn).toEqual([{ type: "id", value: { type: "NSString", value: "missing" } }]);
       expect(event.returnValue).toBeUndefined();
-      expect(event.exception).toMatch(/^NSUnknownKeyException: \[<NSObject 0x[0-9a-f]+> valueForUndefinedKey:\]/);
+      expect(event.exception!.type).toBe("NSUnknownKeyException");
+      expect(event.exception!.value).toMatch(/^\[<NSObject 0x[0-9a-f]+> valueForUndefinedKey:\]/);
     });
 
     it("keeps the `out` parameters, as they were when it was thrown", async () => {
@@ -133,6 +137,16 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       expect(events[0].argsOut).toEqual([{ type: "NSString *", name: "key", value: "missing" }]);
     });
 
+    it("only records a call whose `out` parameters match their argFilter", async () => {
+      await hook(["NSObject", "-valueForKey:", [["NSString *", "key", { direction: "out", argFilter: { equals: "missing" } }]]]);
+
+      for (const key of ["other", "missing"]) operationOf(ObjC.classes.NSObject.new(), "valueForKey:", nsString(key)).start();
+      await until(() => events.length >= 1 && filteredCallCount(hooks[0]) >= 1);
+
+      expect(events.map(({ argsOut }) => argsOut!.map(({ value }) => value))).toEqual([["missing"]]);
+      expect(filteredCallCount(hooks[0])).toBeGreaterThan(0);
+    });
+
     it("is in one event if several hook files record the call, with all of them", async () => {
       await hook(["NSException", "-raise"], ["NSException", "-raise"]);
       const groups: ObjcHookEvent[][] = [];
@@ -142,7 +156,32 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       await until(() => groups.length >= 1);
       onCallGroupClosed(previous);
 
-      expect(groups.map(recorded)).toEqual([Array(2).fill(["raise", "FrookyError: why"])]);
+      expect(groups.map(recorded)).toEqual([Array(2).fill(["raise", { type: "FrookyError", value: "why" }])]);
+    });
+
+    it("leaves a call that goes on after it when frooky stops", async () => {
+      await hook(["NSException", "-raise"], ["NSInvocationOperation", "-main"]);
+      const worker = ObjC.registerClass({
+        name: `FrookyWorker${Date.now()}`,
+        methods: {
+          "- work:": {
+            retType: "void",
+            argTypes: ["object"],
+            implementation() {
+              operationOf(newException("FrookyError", "why"), "raise", nsString("unused")).start();
+              unwoundCalls.endThrown();
+            },
+          },
+        },
+      });
+      ObjC.classes.NSOperationQueue.new().addOperation_(operationOf(worker.new(), "work:", nsString("unused")));
+      await until(() => events.length >= 3);
+
+      expect(recorded(events)).toEqual([
+        ["main", undefined],
+        ["main", undefined],
+        ["raise", { type: "FrookyError", value: "why" }],
+      ]);
     });
 
     it("is found on another thread, many times", async () => {
@@ -152,8 +191,8 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       for (let i = 0; i < 200; i++) queue.addOperation_(operationOf(newException("FrookyError", String(i)), "raise", nsString("x")));
       await until(() => events.length >= 400);
 
-      const raised = new Set(events.filter(({ method }) => method === "raise").map(({ exception }) => exception));
-      expect(raised).toEqual(new Set(Array.from({ length: 200 }, (_, i) => `FrookyError: ${i}`)));
+      const raised = new Set(events.filter(({ method }) => method === "raise").map(({ exception }) => exception?.value));
+      expect(raised).toEqual(new Set(Array.from({ length: 200 }, (_, i) => String(i))));
       expect(recorded(events).filter(([method, exception]) => method === "main" && exception === undefined).length).toBe(200);
     });
   });
@@ -215,13 +254,13 @@ describe("an exception that leaves a hooked C function", () => {
     const events = await eventsOf(Module.getGlobalExportByName("objc_exception_throw"), () => operation.start());
 
     expect(events.map(({ exception, argsOut, returnValue }) => [exception, argsOut?.length, returnValue])).toEqual([
-      ["FrookyError: why", 1, undefined],
+      [{ type: "FrookyError", value: "why" }, 1, undefined],
     ]);
   });
 
   itWithInterceptor("is in its event, for an exception of C++", async () => {
     const events = await eventsOf(throwBadAlloc, catchBadAlloc);
 
-    expect(events.map(({ exception }) => exception)).toEqual(["std::bad_alloc: std::bad_alloc"]);
+    expect(events.map(({ exception }) => exception)).toEqual([{ type: "std::bad_alloc", value: "std::bad_alloc" }]);
   });
 });

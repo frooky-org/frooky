@@ -1,7 +1,7 @@
 import { unwoundCalls } from "../shared/hook/unwoundCalls";
 import { logger } from "../shared/logger";
-import { cppExceptionText } from "../shared/native/cppException";
-import { exceptionText } from "./objc/decoders/helpers/objcObjects";
+import { cppException } from "../shared/native/cppException";
+import { objcException } from "./objc/decoders/helpers/objcObjects";
 
 // Tells `unwoundCalls` of the exceptions of Objective-C and C++.
 
@@ -31,7 +31,7 @@ function attach(): () => void {
   // Those of libobjc call these three of C++.
   const listeners = [
     attachTo("__cxa_throw", ([thrown, typeInfo], sp) =>
-      unwoundCalls.onThrow(sp, () => (isObjcThrow(thrown, typeInfo) ? exceptionText(thrown.readPointer()) : cppExceptionText(thrown, typeInfo))),
+      unwoundCalls.onThrow(sp, () => (isObjcThrow(thrown, typeInfo) ? objcException(thrown.readPointer()) : cppException(thrown, typeInfo))),
     ),
     attachTo("__cxa_begin_catch", (_args, sp) => unwoundCalls.onCatch(sp, true)),
     attachTo("__cxa_rethrow", (_args, sp) => unwoundCalls.onCatch(sp, false)),
@@ -54,7 +54,7 @@ function setPreprocessor(): () => void {
   let next: ((thrown: NativePointer) => NativePointer) | undefined;
   const preprocessor = new NativeCallback(
     function (this: CallbackContext, thrown: NativePointer): NativePointer {
-      unwoundCalls.onThrow(this.context.sp, () => exceptionText(thrown));
+      unwoundCalls.onThrow(this.context.sp, () => objcException(thrown));
       return next ? next(thrown) : thrown;
     },
     "pointer",

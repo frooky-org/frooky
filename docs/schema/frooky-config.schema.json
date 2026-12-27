@@ -151,7 +151,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -161,7 +161,7 @@
         },
         "maxStackFrames": {
           "type": "integer",
-          "description": "Maximum number of stack frames captured per event, a whole number. Default: `5`.",
+          "description": "Maximum number of frames captured per stack trace, a whole number. Default: `5`.",
           "minimum": 0
         },
         "nativeStackTrace": {
@@ -374,7 +374,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -422,14 +422,14 @@
         "base64",
         "hex",
         "sha256",
-        "hashCode",
+        "objectId",
         "fields",
         "elements",
         "utf16",
         "fd",
         "nullTerminatedArray"
       ],
-      "description": "Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
+      "description": "Decoders of native hooks, selected with `decoder:`: `objectId` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
     },
     "InputConstantDecoder_CConstants": {
       "type": "object",
@@ -494,7 +494,7 @@
         "enum"
       ],
       "additionalProperties": false,
-      "description": "iOS: a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
+      "description": "iOS: a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the constants of the enum."
     },
     "NativeConstantsPresetName": {
       "type": "string",
@@ -642,7 +642,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -662,7 +662,7 @@
       "properties": {
         "length": {
           "$ref": "#/definitions/DecoderArgValue",
-          "description": "How many elements the data has, e.g. bytes of a buffer or elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. Default: up to the end of a Java array or of a NUL-terminated string, else one element. If the caller of a native function passes a negative length for a text, it is read up to its terminator."
+          "description": "How many elements the data has, e.g. bytes of a buffer or elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. Default: up to the end of a Java array, of a C array such as `int[4]` or of a NUL-terminated string, else one element. If the caller of a native function passes a negative length for a text, it is read up to its terminator."
         },
         "offset": {
           "$ref": "#/definitions/DecoderArgValue",
@@ -713,7 +713,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -806,7 +806,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -891,7 +891,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -934,7 +934,7 @@
         "base64",
         "hex",
         "sha256",
-        "hashCode",
+        "objectId",
         "constant",
         "bitmask",
         "fields",
@@ -1107,7 +1107,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -1150,7 +1150,7 @@
         "base64",
         "hex",
         "sha256",
-        "hashCode",
+        "objectId",
         "constant",
         "bitmask",
         "fields",
@@ -1159,7 +1159,7 @@
         "fd",
         "nullTerminatedArray"
       ],
-      "description": "Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
+      "description": "Decoders of native hooks, selected with `decoder:`: `objectId` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md."
     },
     "InputObjcMembersDecoder": {
       "type": "object",
@@ -1269,7 +1269,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -1426,7 +1426,7 @@
       "properties": {
         "javaClass": {
           "type": "string",
-          "description": "Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package segment, while `**` matches across package segments (e.g. `android.**` hooks all matching classes in `android` and its subpackages). A nested class is written with `.` or `$`, e.g. `android.content.ClipData.Item`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.",
+          "description": "Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package segment, while `**` matches across package segments (e.g. `android.**` hooks the loaded classes in `android` and its subpackages). A nested class is written with `.` or `$`, e.g. `android.content.ClipData.Item`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.",
           "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
         },
         "classLoader": {
@@ -1492,7 +1492,7 @@
       "properties": {
         "maxStackFrames": {
           "type": "integer",
-          "description": "Maximum number of stack frames captured per event, a whole number. Default: `5`.",
+          "description": "Maximum number of frames captured per stack trace, a whole number. Default: `5`.",
           "minimum": 0
         },
         "javaStackTrace": {
@@ -1526,7 +1526,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -1568,7 +1568,7 @@
     },
     "InputParam_JavaValueType_InputJavaDecoder": {
       "$ref": "#/definitions/InputValue_JavaValueType_InputParamSettings_InputJavaDecoder",
-      "description": "A parameter in a hook file, normalized to a  {@link  Param } ."
+      "description": "A parameter in a hook file."
     },
     "InputValue_JavaValueType_InputParamSettings_InputJavaDecoder": {
       "anyOf": [
@@ -1647,7 +1647,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -1661,11 +1661,11 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "direction": {
           "$ref": "#/definitions/Direction",
-          "description": "When the parameter is decoded. Default: `\"in\"`."
+          "description": "When the parameter is decoded. Default: `\"in\"`, and `\"inout\"` for an `inout` parameter of Swift."
         },
         "slice": {
           "$ref": "#/definitions/Slice",
@@ -1673,7 +1673,7 @@
         },
         "argFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
+          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
         }
       },
       "additionalProperties": false,
@@ -1833,7 +1833,7 @@
       "type": "object",
       "properties": {
         "fields": {
-          "description": "The fields to check, each with its own filter, e.g. `{ isForMainFrame: { equals: true } }`. Every named field must exist and match.",
+          "description": "The fields to check, each with its own filter, e.g. `{ forMainFrame: { equals: true } }`. Every named field must exist and match.",
           "minProperties": 1,
           "type": "object",
           "additionalProperties": {
@@ -1928,7 +1928,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -1942,11 +1942,11 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
+          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
         }
       },
       "additionalProperties": false,
@@ -2050,7 +2050,7 @@
     },
     "InputParam_NativeValueType_InputNativeDecoder": {
       "$ref": "#/definitions/InputValue_NativeValueType_InputParamSettings_InputNativeDecoder",
-      "description": "A parameter in a hook file, normalized to a  {@link  Param } ."
+      "description": "A parameter in a hook file."
     },
     "InputValue_NativeValueType_InputParamSettings_InputNativeDecoder": {
       "anyOf": [
@@ -2124,7 +2124,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -2138,11 +2138,11 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "direction": {
           "$ref": "#/definitions/Direction",
-          "description": "When the parameter is decoded. Default: `\"in\"`."
+          "description": "When the parameter is decoded. Default: `\"in\"`, and `\"inout\"` for an `inout` parameter of Swift."
         },
         "slice": {
           "$ref": "#/definitions/Slice",
@@ -2150,7 +2150,7 @@
         },
         "argFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
+          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
         }
       },
       "additionalProperties": false,
@@ -2180,7 +2180,7 @@
     },
     "InputReturn": {
       "$ref": "#/definitions/InputValue_NativeValueType_InputNativeReturnSettings",
-      "description": "The return value of a native hook, in the same forms as a parameter. Normalized to a  {@link  RetType } ."
+      "description": "The return value of a native hook, in the same forms as a parameter."
     },
     "InputValue_NativeValueType_InputNativeReturnSettings": {
       "anyOf": [
@@ -2254,7 +2254,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -2268,11 +2268,11 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
+          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
         },
         "errno": {
           "type": "boolean",
@@ -2355,7 +2355,7 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Name of the class to hook, e.g. `NSUserDefaults`. Only the methods the class implements itself are hooked, not the ones it inherits. A `*` matches any characters, e.g. `NSURL*` hooks every loaded class whose name starts with `NSURL`, also classes that load later.",
+          "description": "Name of the class to hook, e.g. `NSUserDefaults`. A method that it inherits is hooked too, but only the calls on this class and its subclasses are recorded. A `*` matches any characters, e.g. `NSURL*` hooks every loaded class whose name starts with `NSURL`, also classes that load later. With a `*` here or in the method, only the methods that a class implements itself are hooked.",
           "pattern": "^[A-Za-z_*][A-Za-z0-9_.*]*$"
         },
         "includeSubclasses": {
@@ -2416,7 +2416,7 @@
       "properties": {
         "maxStackFrames": {
           "type": "integer",
-          "description": "Maximum number of stack frames captured per event, a whole number. Default: `5`.",
+          "description": "Maximum number of frames captured per stack trace, a whole number. Default: `5`.",
           "minimum": 0
         },
         "nativeStackTrace": {
@@ -2450,7 +2450,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -2492,7 +2492,7 @@
     },
     "InputParam_ObjcValueType_InputObjcDecoder": {
       "$ref": "#/definitions/InputValue_ObjcValueType_InputParamSettings_InputObjcDecoder",
-      "description": "A parameter in a hook file, normalized to a  {@link  Param } ."
+      "description": "A parameter in a hook file."
     },
     "InputValue_ObjcValueType_InputParamSettings_InputObjcDecoder": {
       "anyOf": [
@@ -2571,7 +2571,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -2585,11 +2585,11 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "direction": {
           "$ref": "#/definitions/Direction",
-          "description": "When the parameter is decoded. Default: `\"in\"`."
+          "description": "When the parameter is decoded. Default: `\"in\"`, and `\"inout\"` for an `inout` parameter of Swift."
         },
         "slice": {
           "$ref": "#/definitions/Slice",
@@ -2597,7 +2597,7 @@
         },
         "argFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
+          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
         }
       },
       "additionalProperties": false,
@@ -2664,7 +2664,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -2678,11 +2678,11 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
+          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
         }
       },
       "additionalProperties": false,
@@ -2716,7 +2716,7 @@
         "base64",
         "hex",
         "sha256",
-        "hashCode",
+        "objectId",
         "fields",
         "elements",
         "utf16",
@@ -2749,7 +2749,7 @@
         "hooks"
       ],
       "additionalProperties": false,
-      "description": "Collection of hooks on methods of one Swift class, struct or enum. The methods of a struct or an enum are found by their symbols, so the app's symbols must not be stripped."
+      "description": "Collection of hooks on methods of one Swift class, struct or enum. frooky finds the methods by their symbols, which the app's own types only have if the app isn't stripped."
     },
     "SwiftTypeName": {
       "type": "string",
@@ -2782,7 +2782,7 @@
     },
     "SwiftMethodName": {
       "type": "string",
-      "description": "A Swift method: its name, e.g. `authenticate`, which hooks every overload, or its name with the argument labels as in the Swift documentation, e.g. `authenticate(user:password:)`, which hooks only that overload (`_` for an unlabeled argument). A `*` in the name matches any characters, e.g. `load*`. Or the mangled symbol of one method, e.g. `$s5MyApp14LoginViewModelC12authenticate4user8passwordSbSS_SStF`, also with a leading `_` as in a Mach-O symbol table; it also finds methods that aren't in a class's vtable, e.g. `final` ones.",
+      "description": "A Swift method: its name, e.g. `authenticate`, which hooks every overload, or its name with the argument labels as in the Swift documentation, e.g. `authenticate(user:password:)`, which hooks only that overload (`_` for an unlabeled argument). A `*` in the name matches any characters, e.g. `load*`. Or the mangled symbol of one method, e.g. `$s5MyApp14LoginViewModelC12authenticate4user8passwordSbSS_SStF`, also with a leading `_` as in a Mach-O symbol table.",
       "pattern": "^([A-Za-z_*][A-Za-z0-9_*]*(\\(([A-Za-z_][A-Za-z0-9_]*:)*\\))?|_?(\\$[sS]|_T0)[A-Za-z0-9_$]+)$"
     },
     "InputSwiftHookDetails": {
@@ -2820,7 +2820,7 @@
     },
     "InputParam_SwiftValueType_InputSwiftDecoder": {
       "$ref": "#/definitions/InputValue_SwiftValueType_InputParamSettings_InputSwiftDecoder",
-      "description": "A parameter in a hook file, normalized to a  {@link  Param } ."
+      "description": "A parameter in a hook file."
     },
     "InputValue_SwiftValueType_InputParamSettings_InputSwiftDecoder": {
       "anyOf": [
@@ -2899,7 +2899,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -2913,11 +2913,11 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "direction": {
           "$ref": "#/definitions/Direction",
-          "description": "When the parameter is decoded. Default: `\"in\"`."
+          "description": "When the parameter is decoded. Default: `\"in\"`, and `\"inout\"` for an `inout` parameter of Swift."
         },
         "slice": {
           "$ref": "#/definitions/Slice",
@@ -2925,7 +2925,7 @@
         },
         "argFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
+          "description": "Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: \"^(GET|POST)$\" }` or `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does."
         }
       },
       "additionalProperties": false,
@@ -2992,7 +2992,7 @@
         },
         "maxLength": {
           "type": "integer",
-          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "maxBytesRead": {
@@ -3006,11 +3006,11 @@
         },
         "set": {
           "$ref": "#/definitions/SetValue",
-          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter` of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "returnFilter": {
           "$ref": "#/definitions/ArgFilter",
-          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
+          "description": "Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`, `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: \"^TLSv1\" }` or `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an exception has no return value and isn't recorded."
         }
       },
       "additionalProperties": false,
@@ -3044,7 +3044,7 @@
         "base64",
         "hex",
         "sha256",
-        "hashCode",
+        "objectId",
         "fields",
         "elements"
       ],

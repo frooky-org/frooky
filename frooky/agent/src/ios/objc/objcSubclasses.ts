@@ -1,17 +1,23 @@
 import ObjC from "frida-objc-bridge";
 import { compileCModule } from "../../shared/gum/cModule";
+import { classListState } from "./objcBridgeWorkarounds";
+
+// The class that the runtime creates for an observed object. Its setters are functions of Foundation, which all these classes
+// share, and call the ones of the object's own class.
+export const isObservedClass = (name: string): boolean => name.startsWith("NSKVONotifying_");
 
 // Uses objc_getClassList so runtime-registered classes are included, unlike ObjC.enumerateLoadedClassesSync().
 export function loadedSubclasses(base: ObjC.Object): Map<string, ObjC.Object> {
   const subclasses = new Map<string, ObjC.Object>();
   for (const subclass of subclassPointers(base.handle)) {
-    subclasses.set(ObjC.api.class_getName(subclass).readUtf8String(), new ObjC.Object(subclass));
+    const name: string = ObjC.api.class_getName(subclass).readUtf8String();
+    if (!isObservedClass(name)) subclasses.set(name, new ObjC.Object(subclass));
   }
   return subclasses;
 }
 
 // Indexes the classes in native code: for ~100,000 classes about 15 times as fast as the JS index, which is built
-// where C code can't be compiled. The index is rebuilt whenever the number of classes changes.
+// where C code can't be compiled. The index is rebuilt whenever the number of classes changes or a library is loaded.
 const SUBCLASS_INDEX_SOURCE = `
 #include <stdint.h>
 
@@ -102,7 +108,7 @@ export type SubclassIndex = (base: NativePointer) => NativePointer[];
 
 let nativeIndex: NativeSubclassIndex | null | undefined;
 let subclassIndex: SubclassIndex | undefined;
-let indexedClassCount = -1;
+let indexedState: string | undefined;
 const subclassesCache = new Map<string, NativePointer[]>();
 
 function getNativeIndex(): NativeSubclassIndex | null {
@@ -183,10 +189,10 @@ function indexInJs(classCount: number): SubclassIndex {
 }
 
 function subclassPointers(base: NativePointer): NativePointer[] {
-  const classCount: number = ObjC.api.objc_getClassList(NULL, 0);
-  if (!subclassIndex || classCount !== indexedClassCount) {
-    subclassIndex = buildSubclassIndex(classCount);
-    indexedClassCount = classCount;
+  const state = classListState();
+  if (!subclassIndex || state !== indexedState) {
+    subclassIndex = buildSubclassIndex(ObjC.api.objc_getClassList(NULL, 0));
+    indexedState = state;
     subclassesCache.clear();
   }
   const baseKey = base.toString();
@@ -235,6 +241,7 @@ function collectOverriding(
     if (implementations.size === 0) continue;
     implementationsByClass.set(subclass.toString(), implementations);
     const name: string = class_getName(subclass).readUtf8String();
+    if (isObservedClass(name)) continue;
     for (const [i, implementation] of implementations) {
       if (!implementation.equals(methods[i].implementation)) overriding[i].push(name);
     }
@@ -270,5 +277,5 @@ function subclassesOverridingMethod(base: ObjC.Object, { kind, selector, impleme
     if (method.isNull()) continue;
     if (!api.method_getImplementation(method).equals(implementation)) names.push(api.class_getName(subclass).readUtf8String());
   }
-  return names;
+  return names.filter((name) => !isObservedClass(name));
 }

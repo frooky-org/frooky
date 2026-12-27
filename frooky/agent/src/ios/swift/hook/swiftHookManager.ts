@@ -7,7 +7,7 @@ import { NativeCallerFilter } from "../../../shared/gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable, Param } from "../../../shared/decoders/decodable";
-import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
 import type { SwiftHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
@@ -22,7 +22,7 @@ import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { logger } from "../../../shared/logger";
 import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
-import { addressHashCode, fromSource, plural } from "../../../shared/utils";
+import { fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { infoOfClass } from "../../objc/decoders/helpers/objcClassInfo";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
@@ -44,15 +44,16 @@ import {
   matchesSwiftMethodName,
   parseSwiftMethodSignature,
   returnsVoid,
+  takesSameValues,
   withoutInout,
 } from "../swiftMethodDeclaration";
 import type { SwiftMethodDetails } from "../swiftMethodSymbols";
 import {
+  ambiguousTypeOf,
   clearSymbolCaches,
   findMethodBySymbol,
   findTypeMethods,
   hasSwiftSymbols,
-  mangledNameAt,
   releaseSymbolCaches,
   retainSymbolCaches,
 } from "../swiftMethodSymbols";
@@ -110,10 +111,11 @@ async function ensureSwiftAvailable(): Promise<boolean> {
   return swiftAvailable;
 }
 
-type SwiftLeaveResult = { retval: unknown; error?: unknown };
+type SwiftLeaveResult = { retval: unknown; thrown?: DecodedException };
 
 type SpecializedSwiftCall = {
   swiftType: string;
+  thrownTypeName?: string;
   inArgDecoders: ParamDecoder<SwiftHookValue>[];
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
   retTypeDecoder?: Decoder<SwiftHookValue>;
@@ -145,17 +147,22 @@ function hookAddresses(hook: SwiftHook): NativePointer[] {
   return hook.allocatingAddress ? [hook.address, hook.allocatingAddress] : [hook.address];
 }
 
+// The symbols of `init` and `__allocating_init` are `...fc` and `...fC`.
+function mangledSymbolAt(address: NativePointer, { allocatingAddress, mangledSymbol }: SwiftHook): string {
+  return allocatingAddress?.equals(address) ? mangledSymbol.replace(/c$/, "C") : mangledSymbol;
+}
+
 function isClassInit(hook: SwiftHook): boolean {
   return hook.swiftKind === "class" && (hook.methodName === "init" || hook.methodName === "__allocating_init");
 }
 
-function returnedClassHashCode(raw: unknown, declaredType?: string): string | undefined {
+function returnedObjectId(raw: unknown, declaredType?: string): string | undefined {
   const unwrapped = declaredType ? unwrapInterceptorValue(raw, declaredType) : raw;
   if (isSwiftBridgeObject(unwrapped) && unwrapped.$kind === "object" && !unwrapped.$handle.isNull()) {
-    return addressHashCode(unwrapped.$handle);
+    return String(unwrapped.$handle);
   }
   if (unwrapped instanceof NativePointer && !unwrapped.isNull()) {
-    return addressHashCode(unwrapped);
+    return String(unwrapped);
   }
   return undefined;
 }
@@ -163,7 +170,9 @@ function returnedClassHashCode(raw: unknown, declaredType?: string): string | un
 type SwiftHookCall = {
   logTarget: string;
   swiftType: string;
-  hashCode?: string;
+  // Of `throws(E)`, if `E` is a type parameter.
+  thrownTypeName?: string;
+  objectId?: string;
   args: unknown[];
   argsIn: DecodedValue[];
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
@@ -181,6 +190,7 @@ function createGenericSpecializer(
   retTypeDecoder?: Decoder<SwiftHookValue>,
 ): (context: InvocationContext) => SpecializedSwiftCall | undefined {
   const cache = new Map<string, SpecializedSwiftCall>();
+  const { thrownTypeName } = hook.signature;
   const specializeParamDecoders = (decoders: ParamDecoder<SwiftHookValue>[], typeMap: ReadonlyMap<string, string>) =>
     decoders.map((paramDecoder) => {
       const param = hook.params[paramDecoder.argIndex];
@@ -200,6 +210,8 @@ function createGenericSpecializer(
       if (!built) return undefined;
       specialized = {
         swiftType: built.swiftType,
+        ...(thrownTypeName &&
+          mentionsGenericSwiftParam(thrownTypeName) && { thrownTypeName: substituteGenericSwiftParams(thrownTypeName, built.typeMap) }),
         inArgDecoders: specializeParamDecoders(inArgDecoders, built.typeMap),
         outArgDecoders: specializeParamDecoders(outArgDecoders, built.typeMap),
         retTypeDecoder:
@@ -213,15 +225,6 @@ function createGenericSpecializer(
   };
 }
 
-function formatSwiftException(error: unknown): string {
-  if (typeof error === "string") return error;
-  try {
-    return JSON.stringify(error) ?? String(error);
-  } catch {
-    return String(error);
-  }
-}
-
 export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, SwiftHookValue> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
   private readonly failedHooks = new WeakSet<SwiftHook>();
@@ -230,12 +233,13 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   private readonly listeners = new FunctionListeners<unknown[], SwiftLeaveResult, InstalledSwiftHook>((address, callbacks, installedHook, hooks) =>
     attachSwiftHook(
       address,
+      mangledSymbolAt(address, installedHook.hook),
       installedHook.hook.signature,
       {
         onEnter: callbacks.onEnter,
         onLeave: callbacks.onLeave
-          ? function (retval, error) {
-              callbacks.onLeave!.call(this, { retval, error });
+          ? function (retval, thrown) {
+              callbacks.onLeave!.call(this, { retval, thrown });
             }
           : undefined,
       },
@@ -304,7 +308,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           hooksFor: (index, entries) => entries.flatMap((entry) => this.resolveMethodHooks(entry, declarations[index])),
           warnNoHooks: (index, entries) => {
             const { method } = declarations[index];
-            const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(entries);
+            const reason = isMangledSwiftSymbol(method)
+              ? ": the symbol isn't loaded, is no method of it or is one of an extension with a `where` clause"
+              : strippedReason(entries);
             logger.warn(`No hookable method of Swift type '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
           },
           install: (hooks) => this.registerHooks(hooks, source),
@@ -380,6 +386,11 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         mismatches.push(`Skipping '${method.name}' for the overload (${declaredTypes}): ${mismatch}`);
         continue;
       }
+      const ambiguousType = ambiguousTypeOf(method);
+      if (ambiguousType) {
+        logger.warn(`Skipping '${method.name}': several types are named '${ambiguousType}', and frooky can't tell them apart`);
+        continue;
+      }
       hooks.push(this.swiftHook(entry, declaration, method, signature));
     }
     // Like in Java, a pattern only hooks the declared overload of the methods that have it.
@@ -416,7 +427,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       methodType,
       sameHookCalls,
       methodSymbol: method.name,
-      mangledSymbol: method.mangledName ?? mangledNameAt(method.address),
+      mangledSymbol: method.mangledName,
       address: method.address,
       ...(method.allocatingAddress && { allocatingAddress: method.allocatingAddress }),
       argLabels: signature.argLabels,
@@ -453,6 +464,10 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         this.failedHooks.add(hook);
         logger.warn(`Failed to hook ${target} (${hook.methodSymbol}): ${e}`);
         continue;
+      }
+      const folded = this.otherHooksOnSameFunction(hook).find(({ mangledSymbol }) => mangledSymbol !== hook.mangledSymbol);
+      if (folded) {
+        logger.warn(`${target} is the same function as ${describeSwiftHook(folded)} (${hook.address}): each call is recorded once per hook.`);
       }
       logger.info(`Hooked ${target}${fromSource(source)}`);
       countSuccessfulHooks++;
@@ -499,6 +514,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   }
 
   private install(hook: SwiftHook, target: string): void {
+    // One listener reads the arguments for all hooks of a function.
+    const other = this.otherHooksOnSameFunction(hook).find(({ signature }) => !takesSameValues(signature, hook.signature));
+    if (other) throw new Error(`it is the same function as ${other.methodSymbol}, which takes or returns other values`);
     warnSetNotSupported(target, "Swift", hook.params, hook.returns);
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
@@ -584,7 +602,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           countFilteredCall(hook);
           return undefined;
         }
-        // Class instance methods pass the instance reference in x20 on arm64; class initializers derive hashCode from the returned instance.
+        // Class instance methods pass the instance reference in x20 on arm64; class initializers derive objectId from the returned instance.
         const self = hook.swiftKind === "class" && hook.methodType === "instance" && !classInit ? selfOf(context.context) : undefined;
         if (hook.sameHookCalls?.isSuppressed(context.threadId, hook, self, context.context.sp)) {
           countFilteredCall(hook);
@@ -610,7 +628,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           const call: SwiftHookCall = {
             logTarget,
             swiftType: specialized?.swiftType ?? hook.swiftType,
-            hashCode: self && !self.isNull() ? addressHashCode(self) : undefined,
+            thrownTypeName: specialized?.thrownTypeName,
+            objectId: self && !self.isNull() ? String(self) : undefined,
             args,
             argsIn,
             outArgDecoders: specialized ? specialized.outArgDecoders : installedHook.outArgDecoders,
@@ -633,7 +652,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         return undefined;
       };
 
-      const leave = (context: InvocationContext, { retval, error }: SwiftLeaveResult, call: SwiftHookCall) => {
+      const leave = (context: InvocationContext, { retval, thrown }: SwiftLeaveResult, call: SwiftHookCall) => {
         if (call.activeSameHook) hook.sameHookCalls?.leave(call.activeSameHook);
         if (isAllocatingEntry) pendingInnerInit!.delete(context.threadId);
         if (!recordsOnLeave) return;
@@ -650,8 +669,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             hookManager.leave(installedHook, { ...call, outArgDecoders: [] }, undefined, false);
             return;
           }
-          if (error !== undefined) {
-            hookManager.leave(installedHook, call, undefined, false, formatSwiftException(error));
+          if (thrown !== undefined) {
+            hookManager.leave(installedHook, call, undefined, false, { ...thrown, ...(call.thrownTypeName && { type: call.thrownTypeName }) });
             return;
           }
           hookManager.leave(installedHook, call, retval, hook.returns !== undefined);
@@ -673,7 +692,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     call: SwiftHookCall,
     returnValue: SwiftHookValue,
     hasReturnValue: boolean,
-    exception?: string,
+    exception?: DecodedException,
   ): void {
     const { hook, target, matchesReturnFilter } = installedHook;
     const { outArgDecoders, retTypeDecoder } = call;
@@ -702,9 +721,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         return;
       }
     }
-    const hashCode =
-      call.hashCode ?? (exception === undefined && isClassInit(hook) ? returnedClassHashCode(returnValue, retTypeDecoder?.declaredType) : undefined);
-    const event = new SwiftHookEvent(hook, call.swiftType, hashCode, decodedArgs, decodedRetValue, call.stackTrace, exception);
+    const objectId =
+      call.objectId ?? (exception === undefined && isClassInit(hook) ? returnedObjectId(returnValue, retTypeDecoder?.declaredType) : undefined);
+    const event = new SwiftHookEvent(hook, call.swiftType, objectId, decodedArgs, decodedRetValue, call.stackTrace, exception);
     this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - decodeStart);
   }
 }

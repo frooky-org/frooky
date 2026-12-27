@@ -12,6 +12,7 @@ import pytest
 
 from frooky.runner.config import load_hook_config, parse_hook_config, validate_hook_config
 from frooky.runner.sdk_enums import _constant_name, _flag_names, enum_of_type, find_enum, name_enums_in_events, resolve_enums
+from frooky.runner.set_values import mark_large_integers
 
 REPOSITORY = Path(__file__).parents[4]
 IOS_EXAMPLES = sorted((REPOSITORY / "docs" / "examples" / "ios").rglob("*.yaml"))
@@ -131,10 +132,14 @@ STRUCTS: dict[str, Any] = {
 }
 
 
+CALL = config_of({"objcClass": "A"}, {"method": "-f:", "params": [["id", "request", {"decoder": {"fields": "_token", "call": ["URL", ["cachePolicy", {"decoder": {"constant": {"enum": "LAPolicy"}}}]]}}]]})
+
+
+LARGE = config_of({"module": "Photos"}, {"symbol": "f", "params": ["PHAssetCollectionSubtype", ["PDFAreaOfInterest", "area"], ["long", {"decoder": {"constant": {"enum": "PHCollectionListSubtype"}}}]], "returns": "MTLStages"})
+
+
 def test_resolve_enums_replaces_an_enum_in_what_a_called_method_returns() -> None:
-    decoder = {"fields": "_token", "call": ["URL", ["cachePolicy", {"decoder": {"constant": {"enum": "LAPolicy"}}}]]}
-    config = config_of({"objcClass": "A"}, {"method": "-f:", "params": [["id", "request", {"decoder": decoder}]]})
-    resolved = resolve_enums(config)["hookCollections"][0]["hooks"][0]["params"][0][2]["decoder"]
+    resolved = resolve_enums(copy.deepcopy(CALL))["hookCollections"][0]["hooks"][0]["params"][0][2]["decoder"]
     assert resolved["fields"] == "_token"
     assert resolved["call"][0] == "URL"
     assert resolved["call"][1][1]["decoder"]["constant"][BIOMETRICS] == 1
@@ -188,15 +193,15 @@ def test_a_hook_file_with_an_unknown_enum_is_rejected(tmp_path: Path, param: str
 def test_the_build_of_a_standalone_agent_replaces_enums_like_the_host() -> None:
     own = {"types": {"LAPolicy": "int"}}
     spelled = {"types": {"LAPolicy": {"decoder": "hex"}, "NSURLRequestCachePolicy": {"decoder": "hex"}, "java.lang.Integer": {"decoder": "constant"}}}
-    configs = [NATIVE, {**NATIVE, **own}, {**SWIFT, **spelled}, {**JAVA, **spelled}, STRUCTS, OBJC, {**OBJC, **own}, SWIFT, {**SWIFT, **own}, JAVA, *(parse_hook_config(path) for path in IOS_EXAMPLES)]
+    configs = [NATIVE, {**NATIVE, **own}, {**SWIFT, **spelled}, {**JAVA, **spelled}, STRUCTS, CALL, LARGE, OBJC, {**OBJC, **own}, SWIFT, {**SWIFT, **own}, JAVA, *(parse_hook_config(path) for path in IOS_EXAMPLES)]
     script = f"""
         import {{ resolveEnums }} from {json.dumps((REPOSITORY / "frooky" / "agent" / "scripts" / "build_lib" / "sdkEnums.js").as_uri())};
         let input = "";
         for await (const chunk of process.stdin) input += chunk;
-        console.log(JSON.stringify(JSON.parse(input).map(resolveEnums)));
+        console.log(JSON.stringify(JSON.parse(input).map((config) => resolveEnums(config, {{ exactConstants: true }}))));
     """
     result = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(configs), capture_output=True, text=True, check=True)
-    assert json.loads(result.stdout) == [resolve_enums(copy.deepcopy(config)) for config in configs]
+    assert json.loads(result.stdout) == [mark_large_integers(resolve_enums(copy.deepcopy(config))) for config in configs]
 
 
 def event_line(*values: Any, **fields: Any) -> str:
@@ -217,6 +222,10 @@ def test_events_name_the_values_of_apples_enums() -> None:
     assert named("__C.NSDataWritingOptions", 0x30000000 | 0x1 | 1 << 40) == ["NSDataWritingAtomic", "NSDataWritingFileProtectionCompleteUnlessOpen", "0x10000000000"]
     # An integer beyond 2^53 is text.
     assert named("__C.NSDataWritingOptions", str(1 | 1 << 60)) == ["NSDataWritingAtomic", "0x1000000000000000"]
+    assert named("__C.PHAssetCollectionSubtype", str(2**63 - 1)) == "PHAssetCollectionSubtypeAny"
+    # The table has a constant of all 64 bits as -1.
+    assert named("__C.UIRectCorner", str(2**64 - 1)) == ["UIRectCornerAllCorners"]
+    assert named("__C.PKPassType", str(2**64 - 1)) == "PKPassTypeAny"
 
 
 @pytest.mark.parametrize(
@@ -259,5 +268,7 @@ def test_flag_names_follow_the_rules_of_the_agent() -> None:
     assert _flag_names(0x7, {"B": 0x6, "A": 0x3}) == ["B", "0x1"]
     assert _flag_names(0, {"NONE": 0, "A": 1}) == ["NONE"]
     assert _flag_names(1, {"NONE": 0, "A": 1, "ALL": -1}) == ["A"]
+    assert [_flag_names(bits, {"A": 1, "ALL": -1}) for bits in (2**32 - 1, 2**64 - 1, 2**33 - 1)] == [["ALL"], ["ALL"], ["A", "0x1fffffffe"]]
+    assert [_flag_names(bits, {"TOP": -(2**31), "TWO": 3 << 30}) for bits in (1 << 31, 3 << 30)] == [["TOP"], ["TWO"]]
     assert _constant_name(2**32 - 1, {"MINUS": -1}) == "MINUS"
     assert _constant_name(1, {"ONE": 1, "UNO": 1}) == "ONE"

@@ -173,9 +173,9 @@ class TestOutputWriterWithJsonFormat:
     def test_formats_minimal_events(self, tmp_path):
         writer = OutputWriter(tmp_path / "out.json", minimal=True, output_format="json")
 
-        writer.append(json.dumps({"id": "1", "type": "call", "method": "run", "argsIn": [{"type": "T", "value": "\ud83d", "hashCode": "c437358"}]}))
+        writer.append(json.dumps({"id": "1", "type": "call", "method": "run", "argsIn": [{"type": "T", "value": "\ud83d", "objectId": "c437358"}]}))
 
-        assert self.read(writer) == '[\n  {\n    "method": "run",\n    "argsIn": [{ "type": "T", "value": "\\ud83d", "hashCode": "c437358" }]\n  }\n]\n'
+        assert self.read(writer) == '[\n  {\n    "method": "run",\n    "argsIn": [{ "type": "T", "value": "\\ud83d", "objectId": "c437358" }]\n  }\n]\n'
 
     def test_keeps_the_empty_fields_of_keep_empty_fields(self, writer):
         writer.append('{"argsIn":[],"argsOut":[],"returnValue":{"type":"void"},"stackTrace":{"javaStackTrace":[]}}')

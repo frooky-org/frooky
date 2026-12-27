@@ -105,6 +105,15 @@ function resolverFiltersFor(declaredName: string): string[] {
   return [base, `*.${base}`, `*:${base}`];
 }
 
+// Two files can each have a private type of one name, and two modules an extension with one. A type of C isn't ambiguous,
+// although each module that uses it describes it again.
+export function isAmbiguousTypeName(qualifiedName: string): boolean {
+  if (/^__C\.\w+$/.test(qualifiedName)) return false;
+  const [filter] = resolverFiltersFor(`*${qualifiedName}`);
+  const types = [...swiftTypes(filter)].filter(({ fullTypeName }) => fullTypeName === qualifiedName);
+  return new Set(types.map(({ handle }) => handle.toString())).size > 1;
+}
+
 function classMetadataNamed(name: string): ClassMetadata | undefined {
   const type = Swift.type(name);
   return type ? new ClassMetadata(metadataOf(type).handle) : undefined;

@@ -1,3 +1,4 @@
+import { TypedValue } from "../decoders/decodedValue";
 import type { ArgFilter } from "../frookySettings";
 import { compileArgFilter } from "./argFilter";
 
@@ -18,7 +19,7 @@ describe("compileArgFilter()", () => {
     expect(matches({ equals: false }, true)).toBe(false);
   });
 
-  it("compares 64-bit integers, which decoders return as text, exactly with equals", () => {
+  it("compares integers beyond 2^53, which decoders return as text, exactly with equals", () => {
     expect(matches({ equals: 200 }, "200")).toBe(true);
     expect(matches({ equals: "9223372036854775807" }, "9223372036854775807")).toBe(true);
     expect(matches({ equals: "9223372036854775806" }, "9223372036854775807")).toBe(false);
@@ -40,7 +41,7 @@ describe("compileArgFilter()", () => {
     expect(matches({ equals: 0xffffffff }, -1)).toBe(true);
     expect(matches({ equals: -1 }, "0xffffffff")).toBe(true);
     expect(matches({ equals: 0x7fffffff }, -2147483648)).toBe(false);
-    // 64-bit integers are text
+    // A text isn't compared by its bits.
     expect(matches({ equals: 0x80000000 }, "-2147483648")).toBe(false);
   });
 
@@ -138,11 +139,26 @@ describe("compileArgFilter()", () => {
   });
 
   it("matches the inner value of a value decoded with its runtime type", () => {
-    const object = { type: "java.lang.String", name: "key", value: "token" };
+    const object = new TypedValue("java.lang.String", "token");
     expect(matches({ equals: "token" }, object)).toBe(true);
     expect(matches({ contains: "String" }, object)).toBe(false);
     expect(matches({ equals: "token" }, [object])).toBe(true);
     expect(matches({ equals: "token" }, { key: object })).toBe(true);
+  });
+
+  it("matches an object of the app that has the fields 'type' and 'value' by these and its other fields", () => {
+    const card = { type: "card", value: 5, id: 1 };
+    const filters: ArgFilter[] = [
+      { fields: { type: { equals: "card" } } },
+      { fields: { value: { equals: 5 }, id: { equals: 1 } } },
+      { equals: "card" },
+      { equals: 1 },
+    ];
+
+    for (const value of [card, new TypedValue("com.example.Card", card)]) {
+      expect(filters.map((filter) => matches(filter, value))).toEqual([true, true, true, true]);
+      expect(filters.map((filter) => matches({ fields: { card: filter } }, { card: value }))).toEqual([true, true, true, true]);
+    }
   });
 
   it("compares the name of a constant by its number too, if it knows the constants", () => {
@@ -165,6 +181,22 @@ describe("compileArgFilter()", () => {
     expect(matches({ equals: 1 }, "ONE")).toBe(false);
   });
 
+  it("compares the name of a constant by its number beyond 2^53, which is text, and by its boolean", () => {
+    const constants = { ONE: 1, NOT_FOUND: "9223372036854775807", ALL: -1, DEBUG: true };
+    const matchesNamed = (filter: ArgFilter, value: unknown) => compileArgFilter(filter, constants)(value);
+
+    expect(matchesNamed({ equals: "9223372036854775807" }, "NOT_FOUND")).toBe(true);
+    expect(matchesNamed({ equals: "9223372036854775806" }, "NOT_FOUND")).toBe(false);
+    expect(matchesNamed({ min: 1 }, "NOT_FOUND")).toBe(true);
+    expect(matchesNamed({ max: 1 }, "NOT_FOUND")).toBe(false);
+    // The same 64 bits
+    expect(matchesNamed({ equals: "18446744073709551615" }, ["ALL"])).toBe(true);
+    expect(matchesNamed({ equals: -1 }, ["ALL"])).toBe(true);
+    expect([true, false].map((equals) => matchesNamed({ equals }, "DEBUG"))).toEqual([true, false]);
+    // As text that looks like the number
+    expect(matchesNamed({ equals: "1" }, "ONE")).toBe(false);
+  });
+
   it("matches specific named fields of an object or map with fields", () => {
     const request = { isForMainFrame: false, isRedirect: true, method: "POST", url: "https://example.org/login" };
 
@@ -175,16 +207,10 @@ describe("compileArgFilter()", () => {
   });
 
   it("matches nested fields and runtime-typed wrappers at every level", () => {
-    const wrapped = {
-      type: "com.example.Session",
-      value: {
-        token: { type: "java.lang.String", value: "tok_secret" },
-        user: {
-          type: "com.example.AdminUser",
-          value: { name: "alice", roles: ["viewer", "admin"] },
-        },
-      },
-    };
+    const wrapped = new TypedValue("com.example.Session", {
+      token: new TypedValue("java.lang.String", "tok_secret"),
+      user: new TypedValue("com.example.AdminUser", { name: "alice", roles: ["viewer", "admin"] }),
+    });
 
     expect(matches({ fields: { token: { startsWith: "tok_" } } }, wrapped)).toBe(true);
     expect(matches({ fields: { user: { fields: { name: { equals: "alice" }, roles: { equals: "admin" } } } } }, wrapped)).toBe(true);

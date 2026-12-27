@@ -178,11 +178,12 @@ export function base64ToBytes(base64: string): Uint8Array {
       // The code below says what is wrong with the text.
     }
   }
-  const padding = clean.length - clean.replace(/=+$/, "").length;
+  let dataLength = clean.length;
+  while (clean[dataLength - 1] === "=") dataLength--;
+  const padding = clean.length - dataLength;
   if (padding > 2 || (padding > 0 && clean.length % 4 !== 0)) {
     throw new Error("Invalid base64 padding");
   }
-  const dataLength = clean.length - padding;
   if (dataLength % 4 === 1) {
     throw new Error("Invalid base64 string length");
   }

@@ -15,7 +15,7 @@ import type { SwiftHookDeclaration } from "../../../shared/hook/hookDeclaration"
 import type { ArgFilter, CallerFilter } from "../../../shared/frookySettings";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { addressHashCode, sleepMilliseconds } from "../../../shared/utils";
+import { sleepMilliseconds } from "../../../shared/utils";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import { attachToPlainFunction } from "../swiftBridgeWorkarounds";
@@ -52,6 +52,8 @@ const SERVICE = `${TARGET_APP}.MastgSwiftService`;
 const STRUCT = `${TARGET_APP}.MastgTest`;
 const ENUM = `${TARGET_APP}.MastgDirection`;
 const CHECKSUM = `${TARGET_APP}.MastgCrypto.Legacy.Checksum`;
+// The compiler generates it for `Codable`, as a private enum.
+const PRIVATE_ENUM = `${TARGET_APP}.DemoResult.CodingKeys`;
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
 function swiftHook(swiftType: string, method: string, overrides: Partial<SwiftHookDeclaration> = {}): SwiftHookDeclaration {
@@ -308,7 +310,7 @@ describe("SwiftHookManager", () => {
 
     it("resolves a struct's method by the mangled symbol of its hook by name", async () => {
       const byName = await resolve(swiftHook("MastgTest", "passString"));
-      const mangledSymbol = byName.hooks![0].mangledSymbol!;
+      const mangledSymbol = byName.hooks![0].mangledSymbol;
 
       const bySymbol = await resolve(swiftHook("MastgTest", mangledSymbol));
 
@@ -328,10 +330,20 @@ describe("SwiftHookManager", () => {
     it("finds a method of a nested type by its mangled symbol", async () => {
       const byName = await resolve(swiftHook("Legacy.Checksum", "of"));
 
-      const bySymbol = await resolve(swiftHook("Legacy.Checksum", byName.hooks![0].mangledSymbol!));
+      const bySymbol = await resolve(swiftHook("Legacy.Checksum", byName.hooks![0].mangledSymbol));
 
       expect(targetsOf(bySymbol.hooks)).toEqual([`${CHECKSUM}.of(_:)`]);
       expect(bySymbol.hooks![0].address).toEqual(byName.hooks![0].address);
+    });
+
+    it("skips a method of an extension with a `where` clause, and says so", async () => {
+      const encode = "$s10Foundation20PredicateExpressionsO5EqualVAASeRzSERzSeR_SER_rlE6encode2toys7Encoder_p_tKF";
+
+      const { hooks, warnings } = await resolve(swiftHook("Foundation.PredicateExpressions.Equal", encode));
+
+      expect(hooks).toBeNull();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("one of an extension with a `where` clause");
     });
 
     it("resolves Apple framework methods with resilient structs, Optionals, C option sets, and generics", async () => {
@@ -527,10 +539,10 @@ describe("SwiftHookManager", () => {
       const events = await eventsOf(swiftHook("MastgBox", "init(value:)"), () => makeBox());
 
       expect(events).toHaveLength(1);
-      expect([events[0].argsIn, typeof events[0].hashCode]).toEqual([[{ type: "Swift.Int", name: "value", value: 7 }], "string"]);
+      expect([events[0].argsIn, typeof events[0].objectId]).toEqual([[{ type: "Swift.Int", name: "value", value: 7 }], "string"]);
     });
 
-    it("records the hashCode of an instance method's self, in x20", async () => {
+    it("records the objectId of an instance method's self, in x20", async () => {
       const [callBoxEcho] = (await resolve(swiftHook(CATALOG, "callBoxEcho"))).hooks!;
       const call = new NativeFunction(callBoxEcho.address, "int64", []);
 
@@ -541,7 +553,7 @@ describe("SwiftHookManager", () => {
         { type: "Swift.Int", value: CATALOG_INT_1 },
       ]);
       expect(events[0].methodType).toBe("instance");
-      expect(typeof events[0].hashCode).toBe("string");
+      expect(typeof events[0].objectId).toBe("string");
     });
 
     it("records an inherited method only for instances of the named class", async () => {
@@ -551,12 +563,12 @@ describe("SwiftHookManager", () => {
         child.receiveInt_(2);
       });
 
-      const { swiftType, declaringClass, argsIn, hashCode } = events[0];
-      expect([swiftType, declaringClass, argsIn![0].value, hashCode]).toEqual([
+      const { swiftType, declaringClass, argsIn, objectId } = events[0];
+      expect([swiftType, declaringClass, argsIn![0].value, objectId]).toEqual([
         `${TARGET_APP}.MastgObjcChild`,
         `${TARGET_APP}.MastgObjcTest`,
         2,
-        addressHashCode(child.handle),
+        String(child.handle),
       ]);
     });
 
@@ -565,25 +577,139 @@ describe("SwiftHookManager", () => {
       expect(new Set(hooks!.map((hook) => String(SwiftHookEvent.targetOf(hook).params)))).toEqual(new Set(["Swift.Int", "Swift.String"]));
     });
 
-    it("gives a class instance decoded with `decoder: hashCode` the hash of its address, as the events about it have", async () => {
+    it("gives a class instance decoded with `decoder: objectId` its address, as the events about it have", async () => {
       const boxes: NativePointer[] = [];
-      const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "hashCode" as const };
+      const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "objectId" as const };
 
       const events = await eventsOf(swiftHook("MastgTest", "box", { returns }), (address) => {
         boxes.push(new NativeFunction(address, "pointer", [])());
       });
 
-      const { hashCode, ...identified } = events[0].returnValue!;
+      const { objectId, ...identified } = events[0].returnValue!;
       expect(identified).toEqual({ type: "MASTestApp.MastgBox", value: "MASTestApp.MastgBox" });
-      expect(boxes.map(addressHashCode)).toContain(String(hashCode));
+      expect(boxes.map(String)).toContain(String(objectId));
     });
 
-    it("records a class method as static without hashCode, with an Int as a number", async () => {
+    it("records a class method as static without objectId, with an Int as a number", async () => {
       const events = await eventsOf(swiftHook("MastgSwiftService", "version"), (address) => new NativeFunction(address, "int64", [])());
 
       expect(events[0].methodType).toBe("static");
-      expect(events[0].hashCode).toBeUndefined();
+      expect(events[0].objectId).toBeUndefined();
       expect(events[0].returnValue).toEqual({ type: "Swift.Int", value: 2 });
+    });
+
+    it("records the methods of a private type, by their names and by their symbols", async () => {
+      const fromText = await eventsOf(swiftHook(PRIVATE_ENUM, "init(stringValue:)"), (address) =>
+        new NativeFunction(address, "uint8", ["uint64", "uint64"])(...smallString("demoId")),
+      );
+      const hash = (address: NativePointer) => new NativeFunction(address, "void", ["pointer", "uint8"])(Memory.alloc(Process.pageSize), 1);
+      const byName = await eventsOf(swiftHook(PRIVATE_ENUM, "hash"), hash);
+      const bySymbol = await eventsOf(swiftHook(PRIVATE_ENUM, byName[0].symbol!), hash);
+
+      expect([fromText[0].argsIn, fromText[0].returnValue]).toEqual([
+        [{ type: "Swift.String", name: "stringValue", value: "demoId" }],
+        { type: `Swift.Optional<${PRIVATE_ENUM}>`, value: "demoId" },
+      ]);
+      for (const [event] of [byName, bySymbol]) {
+        expect([event.swiftType, event.swiftKind, event.method, event.methodType]).toEqual([PRIVATE_ENUM, "enum", "hash(into:)", "instance"]);
+        expect(event.argsIn!.map(({ type, name }) => [type, name])).toEqual([["Swift.Hasher", "into"]]);
+      }
+    });
+
+    it("records private methods, methods of private types and methods of extensions of the app", async () => {
+      const recorded = async (type: string, method: string, caller: string) => {
+        const event = (await apiEvent(swiftHook(type, method), caller, () => true))!;
+        return [
+          event.swiftType,
+          event.method,
+          event.argsIn!.map(({ value }) => value),
+          event.argsOut!.map(({ value }) => value),
+          event.returnValue?.value,
+        ];
+      };
+
+      expect(await recorded(`${TARGET_APP}.MastgSafe`, "unlock", "callPrivateMethod")).toEqual([
+        `${TARGET_APP}.MastgSafe`,
+        "unlock(with:attempts:)",
+        ["1234", 0],
+        [1],
+        true,
+      ]);
+      expect(await recorded("MastgSecret", "repeated", "callPrivateType")).toEqual([
+        `${TARGET_APP}.MastgSecret`,
+        "repeated(_:)",
+        [2],
+        [],
+        "frookyfrooky",
+      ]);
+      expect(await recorded("Foundation.URL", "$s10Foundation3URLV10MASTestAppE11mastgSigned4withS2S_tF", "callExtension")).toEqual([
+        "Foundation.URL",
+        "mastgSigned(with:)",
+        ["abc"],
+        [],
+        "https://mas.owasp.org/MASTG/?sig=abc",
+      ]);
+    });
+
+    it("records a method of an extension in another module, hooked by its mangled symbol", async () => {
+      const declaration = swiftHook("Swift.String", "$sSS10FoundationE36_unconditionallyBridgeFromObjectiveCySSSo8NSStringCSgFZ");
+      const isTemporaryDirectory = (event: SwiftHookEvent) => String(firstArg(event)).endsWith("/tmp/");
+
+      const event = (await apiEvent(declaration, "callDataWrite", isTemporaryDirectory))!;
+
+      expect([event.swiftType, event.method, event.methodType]).toEqual(["Swift.String", "_unconditionallyBridgeFromObjectiveC(_:)", "static"]);
+      expect(event.returnValue).toEqual({ type: "Swift.String", value: firstArg(event) });
+    });
+
+    // The linker of a release build folds functions of the same machine code into one.
+    it("reads the arguments of a method as it takes them, also if the bridge finds another function at its address", async () => {
+      const [[byAddress], [byValue]] = (await resultsOf(
+        await new SwiftHookManager(stackTrace, {} as AgentContext).resolveHooks([swiftHook(CATALOG, "passInout"), swiftHook(CATALOG, "passInt")]),
+      )) as SwiftHook[][];
+      const events: SwiftHookEvent[] = [];
+      const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as AgentContext;
+      const manager = new SwiftHookManager(stackTrace, agent);
+      const hook = { ...byAddress, address: byValue.address };
+      const number = Memory.alloc(8).writeS64(42);
+      expect(manager.registerHooks([hook])).toBe(1);
+      try {
+        await untilHooked(
+          () => new NativeFunction(hook.address, "int64", ["pointer"])(number),
+          () => events.length > 0,
+        );
+      } finally {
+        manager.unregisterHooks([hook]);
+      }
+
+      expect(events[0].argsIn).toEqual([{ type: "Swift.Int", value: 42 }]);
+    });
+
+    it("records a call once for each hooked method at its address, and skips one that takes other values", async () => {
+      const declarations = ["callDate", "callURL", "passMixed"].map((method) => swiftHook(SWIFT_APIS, method));
+      const events: SwiftHookEvent[] = [];
+      const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as AgentContext;
+      const manager = new SwiftHookManager(stackTrace, agent);
+      const [[callDate], [callURL], [passMixed]] = (await resultsOf(await manager.resolveHooks(declarations))) as SwiftHook[][];
+      const { address } = callDate;
+      const hooks = [callDate, { ...callURL, address }, { ...passMixed, address }];
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        expect(manager.registerHooks(hooks)).toBe(2);
+        await untilHooked(
+          () => new NativeFunction(address, "int64", [])(),
+          () => events.length > 1,
+        );
+        expect(events.slice(0, 2).map(({ method, argsIn, returnValue }) => [method, argsIn, returnValue?.value])).toEqual([
+          ["callDate()", [], 60],
+          ["callURL()", [], 60],
+        ]);
+        const [sameValues, otherValues] = warnSpy.mock.calls.map(([message]) => String(message));
+        expect(sameValues).toContain(`${SWIFT_APIS}.callURL() is the same function as ${SWIFT_APIS}.callDate() (${address})`);
+        expect(otherValues).toContain(`it is the same function as ${SWIFT_APIS}.callDate() -> Swift.Int, which takes or returns other values`);
+      } finally {
+        warnSpy.mockRestore();
+        manager.unregisterHooks(hooks);
+      }
     });
 
     it("lists the other hooks on the same method, and records nothing once they are unregistered", async () => {
@@ -849,7 +975,7 @@ describe("SwiftHookManager", () => {
   });
 
   describe("the values of an event", () => {
-    it("decodes the argument and return value of a struct's static method, without hashCode", async () => {
+    it("decodes the argument and return value of a struct's static method, without objectId", async () => {
       const events = await eventsOf(swiftHook("MastgTest", "passInt32"), (address) => new NativeFunction(address, "int", ["int"])(2147483647));
 
       const event = events[0];
@@ -857,7 +983,7 @@ describe("SwiftHookManager", () => {
       expect(String(event.symbol)).toMatch(/^\$s10MASTestApp9MastgTestV9passInt32/);
       expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.Int32", 2147483647]]);
       expect(event.returnValue!.value).toBe(2147483647);
-      expect(event.hashCode).toBeUndefined();
+      expect(event.objectId).toBeUndefined();
     });
 
     it("decodes a Swift.String and a Swift.Character argument and return value", async () => {
@@ -1295,7 +1421,7 @@ describe("SwiftHookManager", () => {
 
       expect([events[0].returnValue?.value, events[0].exception]).toEqual([CATALOG_INT_1, undefined]);
       expect(events[1].returnValue).toBeUndefined();
-      expect(String(events[1].exception)).toMatch(/MastgAbiError/);
+      expect(events[1].exception).toEqual({ type: `${TARGET_APP}.MastgAbiError`, value: `${TARGET_APP}.MastgAbiError()` });
     });
 
     it("records an async function's argument and return value when it completes after suspending", async () => {
@@ -1355,7 +1481,7 @@ describe("SwiftHookManager", () => {
 
       expect(returned?.returnValue?.value).toBe(CATALOG_INT_1);
       expect(thrown?.returnValue).toBeUndefined();
-      expect(String(thrown?.exception)).toMatch(/MastgAbiError/);
+      expect(thrown?.exception).toEqual({ type: `${TARGET_APP}.MastgAbiError`, value: `${TARGET_APP}.MastgAbiError()` });
     });
 
     it("records what an async function returns in memory, as a generic value and in d registers", async () => {
@@ -1689,7 +1815,7 @@ describe("SwiftHookManager", () => {
 
         expect(initEvent?.argsIn).toEqual([{ type: "Swift.String", name: "apiKey", value: "frooky-api-key" }]);
         expect(initEvent?.returnValue?.value).toEqual({ apiKey: "frooky-api-key" });
-        for (const event of [initEvent, trackEvent]) expect(event?.hashCode).toMatch(/^[0-9a-f]+$/);
+        for (const event of [initEvent, trackEvent]) expect(event?.objectId).toMatch(/^0x[0-9a-f]+$/);
         expect([trackEvent?.argsIn, trackEvent?.returnValue]).toEqual([
           [
             { type: "Swift.String", name: "event", value: "login" },

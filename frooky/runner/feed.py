@@ -5,8 +5,8 @@ import re
 import threading
 import time
 from collections import deque
-from collections.abc import Generator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from typing import cast
 
@@ -20,13 +20,13 @@ from rich.text import Span, Text
 
 from ..palette import ACCENT_STYLES, LEVEL_STYLES
 from ..pp_hook_event import format_hook_event
-from ..sanitize import escape_controls, escape_strings
+from ..sanitize import LONE_SURROGATES, escape_controls, escape_strings, escaped
 
 # Captures the hook call number from agent "Decoded ... [call N] " debug logs.
 _DECODED_LOG_PATTERN = re.compile(r"^Decoded .*?\[call (\d+)\] ")
 
 # Control characters except ESC, tab, and line feed; see _log_message_text().
-_CONTROL_EXCEPT_ESC = re.compile(r"[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f-\x9f]")
+_CONTROL_EXCEPT_ESC = re.compile(rf"[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f-\x9f{LONE_SURROGATES}]")
 
 # Frida reports console.warn() as "warning".
 _LEVEL_ALIASES = {"warning": "warn"}
@@ -42,7 +42,7 @@ def _log_message_text(message: str, style: str, colored: bool) -> Text:
     if not colored or "\x1b" not in message:
         return Text(escape_controls(message, keep_lines=True), style=style)
     # Let from_ansi() parse ESC sequences (colors/links) and drop all other control sequences.
-    text = Text.from_ansi(_CONTROL_EXCEPT_ESC.sub(lambda m: f"\\x{ord(m.group()):02x}", message), style=style)
+    text = Text.from_ansi(_CONTROL_EXCEPT_ESC.sub(escaped, message), style=style)
     # from_ansi() keeps the ESC of a sequence it doesn't know, e.g. `ESC c`, which resets the terminal.
     if "\x1b" in text.plain:
         text = Text("\\x1b", style=style).join(text.split("\x1b"))
@@ -303,6 +303,18 @@ class _StatusBar:
         yield self.build(console.get_time(), options.max_width)
 
 
+class _Console(Console):
+    def __init__(self, on_closed: Callable[[], None]):
+        super().__init__(highlight=False)
+        self._on_closed = on_closed
+
+    def on_broken_pipe(self) -> None:
+        # Rich raises a SystemExit, which ends the whole process at once in a callback of Frida.
+        with suppress(SystemExit):
+            super().on_broken_pipe()
+        self._on_closed()
+
+
 class Feed:
     """Thread-safe terminal feed above a live status bar; prints hook events on a background thread between start() and stop().
 
@@ -320,20 +332,23 @@ class Feed:
     LOG_LEVEL_WIDTH = 5
     LOG_INDENT = len("HH:MM:SS") + 2 + LOG_LEVEL_WIDTH + 2
 
-    def __init__(self, console: Console | None = None):
-        self.console = console or Console(highlight=False)
+    def __init__(self, console: Console | None = None, on_closed: Callable[[], None] = lambda: None):
+        self.console = console or _Console(on_closed)
         self._hook_status: HookStatus | None = None
         # Replaced atomically as a tuple so count and last event stay from the same batch.
         self._event_status: tuple[int | None, str] = (None, "")
         self._started_at: float | None = None
         self._status_bar = _StatusBar(self)
-        self._live = Live(self._status_bar, console=self.console, refresh_per_second=8, transient=False)
+        # Without a terminal, Rich would only print the last status bar.
+        self._transient = not self.console.is_terminal
+        self._live = Live(self._status_bar, console=self.console, refresh_per_second=8, transient=self._transient)
         self._events: deque[dict | str] = deque()
         self._events_changed = threading.Condition()
         self._closed = False
         self._skipped_events = 0
         self._skipped_reported_at = float("-inf")
         self._failed_events = 0
+        self._last_failure = ""
         self._failure_reported_at = float("-inf")
         self._printer_thread: threading.Thread | None = None
 
@@ -359,6 +374,7 @@ class Feed:
                 # Only the events currently being printed remain.
                 printer.join(timeout=self.STOP_TIMEOUT_SECONDS)
         self._report_skipped_events(force=True)
+        self._report_failed_events(force=True)
         self._live.stop()
 
     @contextmanager
@@ -368,7 +384,7 @@ class Feed:
         try:
             yield
         finally:
-            self._live.transient = False
+            self._live.transient = self._transient
             self._live.start()
 
     def print(self, text: str | Text = "") -> None:
@@ -461,15 +477,20 @@ class Feed:
         self.log("warn", f"Skipped printing {skipped:,} {'event' if skipped == 1 else 'events'} to keep up; the output file has all events")
 
     def _report_failed_event(self, error: Exception) -> None:
-        now = time.monotonic()
         with self._events_changed:
             self._failed_events += 1
-            if now - self._failure_reported_at < self.ERROR_INTERVAL_SECONDS:
+            self._last_failure = f"{type(error).__name__}: {error}"
+        self._report_failed_events()
+
+    def _report_failed_events(self, force: bool = False) -> None:
+        now = time.monotonic()
+        with self._events_changed:
+            if not self._failed_events or (not force and now - self._failure_reported_at < self.ERROR_INTERVAL_SECONDS):
                 return
             failed, self._failed_events = self._failed_events, 0
             self._failure_reported_at = now
         what = "an event" if failed == 1 else f"{failed:,} events, the last"
-        self.log("error", f"Failed to print {what}: {type(error).__name__}: {error}")
+        self.log("error", f"Failed to print {what}: {self._last_failure}")
 
     def status(self, event_count: int, last_event: str) -> None:
         self._event_status = (event_count, last_event)

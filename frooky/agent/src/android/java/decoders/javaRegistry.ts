@@ -10,6 +10,7 @@ import {
   elements,
   enumName,
   isoTime,
+  isoTimeOf,
   mapEntries,
   numberEntry,
   remainingBytes,
@@ -20,7 +21,7 @@ import {
 const all = (classes: string[], settings: TypeEntry<any>): Record<string, TypeEntry<any>> =>
   Object.fromEntries(classes.map((name) => [name, settings]));
 
-const isoDate: DecoderFactory = ({ entry: { number } }) => number && ((value) => new Date(Number(number(value))).toISOString());
+const isoDate: DecoderFactory = ({ entry: { number } }) => number && ((value) => isoTimeOf(number(value) as number | string));
 
 const GETTERS = { call: ["get*", "is*"] };
 
@@ -274,7 +275,7 @@ export const JAVA_REGISTRY: { types: Readonly<Record<string, TypeEntry<any>>> } 
         "java.util.concurrent.Executor",
         "kotlin.coroutines.Continuation",
       ],
-      { decoder: "hashCode" },
+      { decoder: "objectId" },
     ),
 
     ...all(

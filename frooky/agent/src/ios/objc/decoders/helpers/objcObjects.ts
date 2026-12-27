@@ -1,8 +1,11 @@
 import ObjC from "frida-objc-bridge";
-import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
+import type { DecodedException } from "../../../../shared/decoders/decodedValue";
+import { decoderParts } from "../../../../shared/decoders/decoderChoice";
+import type { DecoderFactory, TypeEntry } from "../../../../shared/decoders/decoderTypes";
 import type { NativeObjects } from "../../../../shared/native/decoders/nativeRegistry";
 import { objcMessages } from "../../objcBridgeWorkarounds";
-import { classInfo, hasClass, identity, infoOf, infoOfClass, isObject, knownClassOf, OBJECT_OF_CLASS, shownName } from "./objcClassInfo";
+import { hasAppCode, isAppClass } from "./objcAppCode";
+import { classInfo, hasClass, identity, infoOf, infoOfClass, isKnown, isObject, knownClassOf, OBJECT_OF_CLASS, shownName } from "./objcClassInfo";
 import { ruleFor } from "../objcDecodingRules";
 import { OBJC_REGISTRY } from "../objcRegistry";
 import { stringText } from "./objcValues";
@@ -24,14 +27,27 @@ export const classOfType = (type: string): NativePointer | undefined => infoOf(t
 
 const UNTYPED = /^(id|instancetype)\b/;
 
-// `Session *` also names a class of Swift, MyApp.Session. A class that is shown under the name of its superclass, e.g. an
-// NSMutableArray as NSArray, is known better by the declared type.
+const withoutGenericArgs = (name: string): string => {
+  const shorter = name.replace(/<(?:->|[^<>])*>/g, "");
+  return shorter === name ? name : withoutGenericArgs(shorter);
+};
+
+// A Swift class also has the names without its generic arguments, its module and the types around it, e.g. `Coordinator` for
+// `MyApp.WebView.Coordinator`, unless a class of iOS that frooky knows has that name.
+function namesOf(className: string): string[] {
+  const parts = withoutGenericArgs(className).split(".");
+  const shorter = parts.map((_, i) => parts.slice(i).join(".")).filter((name) => !isKnown(name));
+  return [...new Set([className, ...shorter])];
+}
+
+// A class that is shown under the name of its superclass, e.g. an NSMutableArray as NSArray, is known better by the declared
+// type.
 function isNamedBy(declared: string, type: string): boolean {
   if (UNTYPED.test(declared)) return false;
   const info = infoOf(type);
   if (!info) return true;
-  const name = /^[\w.]+/.exec(declared)?.[0];
-  const declaredClass = info.ancestors.findIndex((ancestor) => ancestor === name || ancestor.endsWith(`.${name}`));
+  const name = /^[\w.]+/.exec(declared)?.[0] ?? "";
+  const declaredClass = info.ancestors.findIndex((ancestor) => namesOf(ancestor).includes(name));
   return declaredClass >= 0 && info.ancestors.indexOf(shownName(info)) >= declaredClass;
 }
 
@@ -39,16 +55,24 @@ function isNamedBy(declared: string, type: string): boolean {
 export const objcObjects: NativeObjects & { identity: typeof identity } = {
   isType: (type) => OBJECT_OF_CLASS.test(type) || type === NO_OBJECT || type === "SEL" || type === "Class",
   runtimeType: (declared) => (declared === "SEL" || declared === "Class" ? undefined : typeOfObject),
-  typeNames: (type) =>
-    // A Swift class also has the name without its module, e.g. `Credentials` for `MyApp.Credentials`.
-    infoOf(type)?.ancestors.flatMap((name) => (name.includes(".") ? [name, name.slice(name.lastIndexOf(".") + 1)] : [name])),
+  typeNames: (type) => infoOf(type)?.ancestors.flatMap(namesOf),
   shownType: (type) => {
     if (type === NO_OBJECT) return "void *";
     const info = infoOf(type);
     return info && shownName(info);
   },
   isNamedBy,
-  settingsOf: (className) => (Object.hasOwn(OBJC_REGISTRY.types, className) ? OBJC_REGISTRY.types[className] : undefined),
+  settingsOf: (className) => (isKnown(className) ? OBJC_REGISTRY.types[className] : undefined),
+  runsAppCode: (type, declaredBy) => {
+    const objcClass = classOfType(type);
+    const decoder = isKnown(declaredBy) && OBJC_REGISTRY.types[declaredBy].decoder;
+    if (!objcClass || !decoder) return false;
+    const { name, options } = decoderParts(decoder);
+    // A collection that the app has written has to list its elements itself.
+    if (name === "elements") return isAppClass(objcClass);
+    const { calls } = (options ?? {}) as Pick<DecoderFactory, "calls">;
+    return calls !== undefined && hasAppCode(objcClass, calls);
+  },
   ruleFor,
   isObject: (address, type) => type === "SEL" || isObject(address),
   identity,
@@ -60,11 +84,10 @@ export function entryOfObject(object: NativePointer): TypeEntry<NativePointer> {
   return Object.assign({}, ruleFor(type), ...(objcObjects.typeNames!(type) ?? []).map((name) => objcObjects.settingsOf!(name)).reverse());
 }
 
-// As Java writes one: its name and what it says. Any object can be thrown.
-export function exceptionText(thrown: NativePointer): string {
+// Any object can be thrown. The name of an NSException says what it is, as most have no class of their own.
+export function objcException(thrown: NativePointer): DecodedException {
   const { className, ancestors } = infoOfClass(ObjC.api.object_getClass(thrown));
-  if (!ancestors.includes("NSException")) return `${className}: ${stringText(objcMessages.description(thrown))}`;
+  if (!ancestors.includes("NSException")) return { type: className, value: stringText(objcMessages.description(thrown)) };
   const reason = objcMessages.reason(thrown);
-  const name = stringText(objcMessages.name(thrown));
-  return reason.isNull() ? name : `${name}: ${stringText(reason)}`;
+  return { type: stringText(objcMessages.name(thrown)), ...(!reason.isNull() && { value: stringText(reason) }) };
 }

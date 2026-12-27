@@ -260,6 +260,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     apply_adb_host(args.adb_host)
-    reports = measure_devices(select_devices(args, default_all=False), lambda device: measure_device(device, args), args.output)
+    devices = select_devices(args, default_all=False)
+    if not devices:
+        sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
+    reports = measure_devices(devices, lambda device: measure_device(device, args), args.output)
     print("\n\n".join(markdown_table(reports, key) for key in TABLES))
-    return 1 if any("error" in result for report in reports for result in report["results"]) else 0
+    return 1 if len(reports) < len(devices) or any("error" in result for report in reports for result in report["results"]) else 0

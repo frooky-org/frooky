@@ -1,4 +1,4 @@
-import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
 import type { CallRecord, CallTarget, OutputStackTrace } from "../output/frookyOutput";
 import type { Hook, HookKind } from "../hook/hook";
 import type { HookStackTrace } from "../platformStackTrace";
@@ -6,20 +6,26 @@ import { BaseEvent } from "./baseEvent";
 
 export abstract class HookEvent extends BaseEvent {
   declare stackTrace?: HookStackTrace;
-  declare hashCode?: string;
+  declare objectId?: string;
   declare argsIn?: DecodedValue[];
   declare argsOut?: DecodedValue[];
   declare returnValue?: DecodedReturnValue;
-  declare exception?: string;
+  declare exception?: DecodedException;
   declare protected readonly hook?: object;
   // Only set when hooks of several hook files recorded the call in the same way.
   declare private mergedHookFiles?: string[];
   declare private content?: { text: string; keepEmptyFields: boolean; fridaTypes: boolean };
   abstract readonly kind: HookKind;
 
-  constructor(decodedArgs?: DecodedArgs, returnValue?: DecodedReturnValue, stackTrace?: HookStackTrace, exception?: string, hashCode?: string) {
+  constructor(
+    decodedArgs?: DecodedArgs,
+    returnValue?: DecodedReturnValue,
+    stackTrace?: HookStackTrace,
+    exception?: DecodedException,
+    objectId?: string,
+  ) {
     super();
-    this.hashCode = hashCode;
+    this.objectId = objectId;
     if (decodedArgs) {
       this.argsIn = decodedArgs.in;
       this.argsOut = decodedArgs.out;
@@ -86,7 +92,7 @@ export abstract class HookEvent extends BaseEvent {
       : jsonField("argsIn", nonEmpty(argsIn)) + jsonField("argsOut", nonEmpty(argsOut)) + jsonField("returnValue", compactReturnValue(returnValue));
     return (
       this.targetText(fridaTypes) +
-      jsonField("hashCode", this.hashCode) +
+      jsonField("objectId", this.objectId) +
       values +
       jsonField("exception", this.exception) +
       jsonField("stackTrace", keepEmptyFields ? this.stackTrace : compactStackTrace(this.stackTrace))

@@ -1,3 +1,4 @@
+import { logTypeName } from "../logTypeName";
 import type { HookKind, HookTarget } from "../output/frookyOutput";
 
 export type SkippedHook = { kind: HookKind; target: HookTarget; reason: string };
@@ -28,8 +29,8 @@ export function declaredTargetFields(kind: HookKind, declaration: unknown): Hook
   for (const key of TARGET_KEYS) {
     if (declared[key] !== undefined) target[key] = declared[key];
   }
-  const params = declared.params as { type?: unknown }[] | undefined;
+  const params = declared.params as { type: string }[] | undefined;
   // Only in these kinds do the parameters choose the overload.
-  if ((kind === "java" || kind === "swift") && Array.isArray(params)) target.params = params.map((param) => param.type);
+  if ((kind === "java" || kind === "swift") && Array.isArray(params)) target.params = params.map((param) => logTypeName(param.type));
   return target as unknown as HookTarget;
 }

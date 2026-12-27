@@ -9,16 +9,16 @@
 
 ## Installation
 
-Copy the folder into the skills folder of your agent. For Claude Code, for all your projects:
+Copy the folder to where your agent looks for skills, e.g. `.agents/skills/` in your project:
 
 ```bash
 git clone --depth 1 https://github.com/frooky-org/frooky.git
-mkdir -p ~/.claude/skills
-cp -r frooky/skills/frooky ~/.claude/skills/
+mkdir -p .agents/skills
+cp -r frooky/skills/frooky .agents/skills/
 ```
 
-For one project, copy it into the project's skills folder instead, e.g. `.claude/skills/` or `.agents/skills/`.
+To use it in all your projects, copy it into the skills folder of your user account instead, see the documentation of your agent.
 
-The skill describes the hook-file format of the branch you copy it from. To match an installed release, clone its tag, e.g. `--branch v0.11.1`.
+The skill describes the hook-file format of the branch you copy it from. To match an installed release, clone its tag, e.g. `--branch v0.13.0`, the first one with the skill.
 
 The skill needs no access to this repository: it links to the [documentation](../docs/README.md) by URL. The skills for developing frooky are in [`.agents/skills/`](../.agents/skills/), see [AGENTS.md](../AGENTS.md#skills).

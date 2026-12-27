@@ -1,6 +1,7 @@
-import type { ConstantValues, DecoderChoice } from "../frookySettings";
+import type { DecoderChoice } from "../frookySettings";
 import { Decoder } from "./baseDecoder";
 import type { BaseDecoderResolver } from "./baseDecoderResolver";
+import type { Constants } from "./constantNames";
 import type { DecodedValue } from "./decodedValue";
 import { ObjectId } from "./decodedValue";
 import type { DecoderArgRole, DecoderArgValues } from "./decoderArgs";
@@ -38,13 +39,13 @@ export class ValueDecoder<T> extends Decoder<T> {
   }
 
   // Only looked up for a value with a filter, as the constants of a class take a while to read.
-  override get filterConstants(): ConstantValues | undefined {
+  override get filterConstants(): Constants | undefined {
     return this.filteredChoice === undefined ? undefined : constantsForFilter(this.filteredChoice, this.resolver);
   }
 
   decode(value: T, slice?: DecoderArgValues): DecodedValue {
     const { type, name } = this;
     const shown = this.show(value, slice);
-    return shown instanceof ObjectId ? { type, name, value: shown.value, hashCode: shown.hashCode } : { type, name, value: shown };
+    return shown instanceof ObjectId ? { type, name, value: shown.value, objectId: shown.objectId } : { type, name, value: shown };
   }
 }

@@ -75,7 +75,7 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 
 ## Settings
 
-`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. Each has its own scope (`settings` and `types` of a file never affect other hook files in the same run; limit settings and `byteFormat` flow into nested values, while `decoder` applies only to its single value), and the closest level wins. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and, for C types, a `slice` with numbers, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work. See [Scope of Settings and Decoders](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#scope-of-settings-and-decoders).
+`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. Each has its own scope (`settings` and `types` of a file never affect other hook files in the same run; limit settings and `byteFormat` flow into nested values, while `decoder` applies only to its single value), and the closest level wins. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and, for C types, a `slice` with numbers, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work, but not `set` and `slice` on a Swift hook. See [Scope of Settings and Decoders](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#scope-of-settings-and-decoders).
 
 | Setting            |  Default  | What it does                                                                 | File, collection, hook | Parameter | Return value |
 | ------------------ | :-------: | ---------------------------------------------------------------------------- | :--------------------: | :-------: | :----------: |
@@ -119,14 +119,14 @@ A decoder that doesn't fit is left out with a warning, and the next one decides.
 | `base64`                             |  ✅  |   ✅   |     ✅      |       ✅        | Base64 text or bytes as the bytes it encodes                                                                                        |
 | `constant`                           |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the name of its constant                                                                                              |
 | `bitmask`                            |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the names of the constants whose bits are set                                                                         |
-| `hashCode`                           |  ✅  |   ⚠️   |     ✅      |       ✅        | An object as its class, with the `hashCode` of the events about it                                                                  |
+| `objectId`                           |  ✅  |   ⚠️   |     ✅      |       ✅        | An object as its class, with the `objectId` of the events about it                                                                  |
 | `sha256`                             |  ✅  |   ✅   |     ✅      |       ✅        | A checksum in place of the bytes, which frooky calculates, to find a known key or file                                              |
 | `{ fields: [a, [b, name]] }`         |  ✅  |   ✅   |     ✅      |       ✅        | These fields of an object or a struct. `fields`: all                                                                                |
 | `elements`                           |  ✅  |   ✅   |     ✅      |       ✅        | Each element of a list, an array or a map                                                                                           |
 | `{ call: [getA, [isB, name]] }`      |  ✅  |   ❌   |     ✅      |      some       | What these methods return. Only methods without arguments. **Runs code of the app, which can change what it does**: prefer `fields` |
 | `fd`, `utf16`, `nullTerminatedArray` |  ❌  |   ✅   |  C values   |       ❌        | See [native.md](./native.md)                                                                                                        |
 
-⚠️ In a native hook, `hashCode` works on references to objects, e.g. a `jobject` or an `id`.
+⚠️ In a native hook, `objectId` works on references to objects, e.g. a `jobject` or an `id`.
 
 A field or a method can have settings of its own, like a parameter: `{ fields: [token, [key, { decoder: hex }]] }`.
 
@@ -172,7 +172,7 @@ Text is compared case-sensitively. For several names, use `matches`. Inline flag
         - [java.lang.String, spec, { argFilter: { not: { startsWith: "https://" } } }]
 ```
 
-- **Specific fields of an object, map or struct:** `{ argFilter: { fields: { isForMainFrame: { equals: true } } } }` checks only the named fields (also nested); missing fields never match, even with `not`, also those that frooky leaves out because they are `null`, e.g. of an `Intent`.
+- **Specific fields of an object, map or struct:** `{ argFilter: { fields: { forMainFrame: { equals: true } } } }` checks only the named fields (also nested), by their names in the event: `isForMainFrame()` of a `WebResourceRequest` is `forMainFrame`. Missing fields never match, even with `not` inside `fields`, also those that frooky leaves out because they are `null`, e.g. of an `Intent`.
 - **Internal overload or `super` delegation:** when a hooked method delegates to another overload of itself or `super` on the same object, frooky records only the outer call.
 - A list matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: { bitmask: openFlags }`.
 - `null` matches no condition, so it is only recorded with `not`.

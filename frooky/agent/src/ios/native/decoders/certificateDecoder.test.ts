@@ -91,7 +91,7 @@ describe("certificates", () => {
       expect(element.value).toMatchObject(FIELDS);
     }
     expect(decode("native", "CFTypeRef", certificate).type).toBe(CERTIFICATE);
-    expect(decode("objc", "id", certificate, { decoder: "hashCode" })).toBe(CERTIFICATE);
+    expect(decode("objc", "id", certificate, { decoder: "objectId" })).toBe(CERTIFICATE);
   });
 
   it("are left alone by the entry for them, if it is another object", () => {

@@ -57,12 +57,12 @@ export function mapDecoder(
   const decodeElement = elementDecoder(context, elementSettings);
   const keySettings = { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: settings.maxDepth, objectLevelsLeft: 0 };
   const decodeKey = elementDecoder({ ...context, settings: keySettings, resolver: resolver.withoutHookFile() });
-  // A key is shown like any other value if this is a text, otherwise by its class and hash code.
+  // A key is shown like any other value if this is a text, otherwise by its class and id.
   const textOf = (key: unknown, declared: string | undefined): string => {
     if (typeof key === "string") return key;
     const decoded = decodeKey(key, declared);
-    const { value, hashCode } = decoded instanceof TypedValue ? decoded : { value: decoded, hashCode: undefined };
-    if (hashCode === undefined && value !== MAX_DEPTH_MARKER && (typeof value !== "object" || value === null)) return String(value);
+    const { value, objectId } = decoded instanceof TypedValue ? decoded : { value: decoded, objectId: undefined };
+    if (objectId === undefined && value !== MAX_DEPTH_MARKER && (typeof value !== "object" || value === null)) return String(value);
     const type = resolver.runtimeType(declared)?.(key as any) ?? declared!;
     const { reference } = resolver.entryOf(type, keySettings);
     return reference ? String(reference(key)) : JSON.stringify(value);

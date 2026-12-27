@@ -11,7 +11,7 @@ import type { DecoderChoice, HookSettings } from "../../frookySettings";
 import type { InputParamSettings } from "../../input/inputSettings";
 import { enterHookCode, leaveHookCode } from "../../hook/hookCodeGuard";
 import type { PlatformStackTrace } from "../../platformStackTrace";
-import { addressHashCode, sleepMilliseconds } from "../../utils";
+import { sleepMilliseconds } from "../../utils";
 import type { NativeHookEvent } from "./nativeHookEvent";
 import type { NativeSymbolHookDeclaration, NativeOffsetHookDeclaration } from "../../hook/hookDeclaration";
 import { filteredCallCount } from "../../hook/hook";
@@ -20,6 +20,7 @@ import { CURRENT_PLATFORM } from "../../platform";
 import type { LaterHooks, Resolution, Waiting } from "../../hook/hookManager";
 import { isWaiting } from "../../hook/hookManager";
 import { cModuleUnavailableReason } from "../../gum/cModule";
+import { stackBounds } from "../../gum/unsafeContext";
 import type { NativeRegistry } from "../decoders/nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "../decoders/nativeRegistry";
 import type { SystemConstants } from "../../decoders/constantNames";
@@ -166,6 +167,7 @@ const cm = canCompileCModule
   // called with more arguments than it declares, which are where the caller puts them
   int take_many (int n) { return n + 3; }
   int take_text (const void *text, int n) { return n; }
+  void call_back (int *out, void (*callback) (int *)) { callback (out); }
   // like read(2): writes 5 bytes into a larger buffer, returns how many, or -1 for an error
   int fill_hello (char *buf, int len, int fail) {
     if (fail) return -1;
@@ -942,7 +944,6 @@ describe("NativeHookManager", () => {
           "symbol",
           "offset",
           "address",
-          "hashCode",
           "argsIn",
           "argsOut",
           "returnValue",
@@ -1038,7 +1039,7 @@ describe("NativeHookManager", () => {
         expect(events).toHaveLength(0);
       });
 
-      it("records the same address and hashCode, the function's, from every hook", async () => {
+      it("records the address of the function from every hook, and no objectId", async () => {
         const events: NativeHookEvent[] = [];
         const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
         const manager = new NativeHookManager(stackTrace, agent);
@@ -1063,7 +1064,7 @@ describe("NativeHookManager", () => {
         }
 
         expect(events.map((event) => event.address)).toEqual([cm.add_one.toString(), cm.add_one.toString()]);
-        expect(events.map((event) => event.hashCode)).toEqual([addressHashCode(cm.add_one), addressHashCode(cm.add_one)]);
+        for (const event of events) expect(JSON.parse(event.toJsonText(true))).not.toHaveProperty("objectId");
       });
 
       it("records with the other hooks when one hook's filter does not match", async () => {
@@ -1600,6 +1601,70 @@ describe("NativeHookManager", () => {
       } finally {
         manager.unregisterHooks([filtered, probe]);
       }
+    });
+
+    describe("on an out parameter of a call that ends with an exception", () => {
+      // As the platform tells frooky of an exception of the app: one that the function catches, or that leaves it.
+      const catchException = () => {
+        unwoundCalls.onThrow(stackBounds()!.low, () => ({ type: "Caught" }));
+        unwoundCalls.onCatch(stackBounds()!.low, true);
+      };
+      const leaveFunction = () => {
+        unwoundCalls.onThrow(stackBounds()!.low, () => ({ type: "Why" }));
+        unwoundCalls.endThrown();
+      };
+
+      // The `out` value and the exception of each event, and how many calls the filter dropped.
+      async function recordCalls(throwException: (out: NativePointer) => void, ...values: number[]) {
+        const events: NativeHookEvent[] = [];
+        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
+        const manager = new NativeHookManager(stackTrace, agent);
+        const params = normalizeInputParams([["int *", "out", { direction: "out", argFilter: { equals: 42 } }]], DEFAULT_DECODER_SETTINGS);
+        const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params })]));
+        const hook: NativeHook = { ...hooks![0], symbolName: "call_back", address: cm.call_back };
+        const callBack = new NativeFunction(cm.call_back, "void", ["pointer", "pointer"]);
+        const returning = new NativeCallback(() => {}, "void", ["pointer"]);
+        const throwing = new NativeCallback(throwException, "void", ["pointer"]);
+        const call = (value: number, callback: NativePointer) => callBack(Memory.alloc(4).writeInt(value), callback);
+
+        manager.registerHooks([hook]);
+        try {
+          await untilHooked(
+            () => call(42, returning),
+            () => events.length > 0,
+          );
+          events.length = 0;
+          const droppedBefore = filteredCallCount(hook);
+          for (const value of values) call(value, throwing);
+          return {
+            recorded: events.map(({ argsOut, exception }) => [argsOut?.[0]?.value, exception]),
+            dropped: filteredCallCount(hook) - droppedBefore,
+          };
+        } finally {
+          manager.unregisterHooks([hook]);
+        }
+      }
+
+      it("compares the value when it was thrown", async () => {
+        expect(await recordCalls(leaveFunction, 7, 42)).toEqual({ recorded: [[42, { type: "Why" }]], dropped: 1 });
+      });
+
+      it("compares the value of the exception that left the function, not of one that it caught before", async () => {
+        const throwAgain = (out: NativePointer) => {
+          catchException();
+          out.writeInt(7);
+          leaveFunction();
+        };
+        expect(await recordCalls(throwAgain, 42)).toEqual({ recorded: [], dropped: 1 });
+      });
+
+      it("drops the call if the function caught it and frooky didn't see it return, as the value is unknown", async () => {
+        const endUnseen = () => {
+          catchException();
+          unwoundCalls.onCatch(stackBounds()!.high.sub(Process.pointerSize), true);
+        };
+        expect(await recordCalls(endUnseen, 7, 42)).toEqual({ recorded: [], dropped: 2 });
+      });
     });
 
     it("skips a hook with a returnFilter on a function that returns nothing", async () => {

@@ -1,6 +1,5 @@
 import ObjC from "frida-objc-bridge";
 import type { TypeEntry } from "../../../shared/decoders/decoderTypes";
-import { addressHashCode } from "../../../shared/utils";
 import { identity, infoOf, nameOfClass, shownName } from "./helpers/objcClassInfo";
 import { description } from "./helpers/objcValues";
 
@@ -33,7 +32,7 @@ export function ruleFor(type: string): TypeEntry<NativePointer> {
     return {
       decoder: hasOwnDescription(info.handle) ? "string" : "fields",
       text: description,
-      reference: (object) => `${shownName(info)}@${addressHashCode(object)}`,
+      reference: (object) => `${shownName(info)}@${String(object)}`,
       identity,
     };
   }

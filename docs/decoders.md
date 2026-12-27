@@ -19,7 +19,7 @@ This page covers the decoders and settings that all hooks share. What each kind 
     - [A Map of Constants](#a-map-of-constants)
     - [Java Hooks: The Constants of a Class](#java-hooks-the-constants-of-a-class)
     - [iOS Hooks: Apple's Enums](#ios-hooks-apples-enums)
-  - [`hashCode`: Follow an Object](#hashcode-follow-an-object)
+  - [`objectId`: Follow an Object](#objectid-follow-an-object)
 - [Choose a Decoder](#choose-a-decoder)
   - [`decoder`: Override the Default Decoder](#decoder-override-the-default-decoder)
   - [`types`: Decode All Values of a Type](#types-decode-all-values-of-a-type)
@@ -61,7 +61,7 @@ The decoders that you can [choose](#choose-a-decoder) in a hook file, e.g. `["by
 | [`bitmask`](#constant-and-bitmask-decode-named-constants)         |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set                    |
 | [`fields`](#fields-choose-the-fields-to-show)                     |  ✅  | ✅ structs |     ✅     |       ✅        | The fields of an object or a struct that you name                              |
 | [`elements`](#elements-show-each-element)                         |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map                                      |
-| [`hashCode`](#hashcode-follow-an-object)                          |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it             |
+| [`objectId`](#objectid-follow-an-object)                          |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `objectId` of the events about it             |
 | [`call`](#call-call-methods-of-an-object)                         |  ✅  |     ❌     |     ✅     |     ⚠️ some     | What methods of an object return, e.g. `isExpired()`. **Runs code of the app** |
 | [`utf16`](./decoders-native.md#utf-16-strings)                    |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                                   |
 | [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays) |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer                  |
@@ -71,7 +71,7 @@ The decoders that you can [choose](#choose-a-decoder) in a hook file, e.g. `["by
 
 ### `string`: Decode Bytes as Text
 
-Decodes bytes as UTF-8, or as ASCII with `.` for non-printable bytes if they aren't valid UTF-8. A number or a boolean is shown as text, e.g. `"255"` or `"true"`.
+Decodes bytes as UTF-8. Bytes that aren't valid UTF-8, and ASCII text with control characters, e.g. a NUL byte, are shown as ASCII with `.` for each byte that isn't printable, except tabs and line breaks. A number or a boolean is shown as text, e.g. `"255"` or `"true"`.
 
 | Hook        | Decodes                                                                                                                                                                                                                                                                                |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -254,7 +254,7 @@ Shows each element of a list, a set or an array, and the entries of a map. frook
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | A list or a map whose class is one of the app, as reading its elements runs code of the app | [By its `toString()`](./decoders-java.md#other-objects) |
 | A `char[]` or a `java.nio.file.Path`                                                        | As text                                                 |
-| An `unsigned char *` with a `slice`, or a `[UInt8]` of Swift                                | As text or hex                                          |
+| An `unsigned char *` with the `length` of a `slice`, or a `[UInt8]` of Swift                | As text or hex                                          |
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -376,9 +376,9 @@ hooks:
 
 See [`05_constants_and_bitmasks.yaml`](./examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml). [Under the Hood](./under-the-hood/decoders.md#names-of-apples-enums) explains where the names come from.
 
-### `hashCode`: Follow an Object
+### `objectId`: Follow an Object
 
-Decodes an object as its class and adds its `hashCode`: the same text as the [`hashCode`](./output.md#hashcode) of the events about this object. Compare the two to find every event of an object, e.g. where a key was created and which cipher uses it:
+Decodes an object as its class and adds its `objectId`: the same text as the [`objectId`](./output.md#objectid) of the events about this object. In Java it is the identity hash code of the object, in Objective-C and Swift its address. Compare the two to find every event of an object, e.g. where a key was created and which cipher uses it:
 
 ```yaml
 hookCollections:
@@ -390,15 +390,15 @@ hookCollections:
       - method: init
         params:
           - [int, opmode]
-          - [java.security.Key, key, { decoder: hashCode }]
+          - [java.security.Key, key, { decoder: objectId }]
           - [java.security.spec.AlgorithmParameterSpec, params]
 ```
 
 The two events, without their other fields and arguments:
 
 ```json
-{ "javaClass": "javax.crypto.spec.SecretKeySpec", "method": "$init", "hashCode": "75da55a" }
-{ "javaClass": "javax.crypto.Cipher", "method": "init", "hashCode": "8dd038b", "argsIn": [{ "type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "hashCode": "75da55a" }] }
+{ "javaClass": "javax.crypto.spec.SecretKeySpec", "method": "$init", "objectId": "75da55a" }
+{ "javaClass": "javax.crypto.Cipher", "method": "init", "objectId": "8dd038b", "argsIn": [{ "type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "objectId": "75da55a" }] }
 ```
 
 | Hook        | Decodes                                                                                                                                 | `value`                                           |
@@ -408,15 +408,15 @@ The two events, without their other fields and arguments:
 | Objective-C | An object                                                                                                                               | Its class, a private subclass by its public class |
 | Swift       | An instance of a class, also of an Objective-C class                                                                                    | Its runtime class, e.g. `Foundation.JSONEncoder`  |
 
-- **Values without an identity** are decoded as without a `decoder`, with a warning: Java primitives, strings and arrays of objects such as `String[]`, Swift structs and enums, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`.
-- **JNI references:** a `jobject` has another address in each call, so only its `hashCode` tells that two calls got the same object. It is the one of the events of Java hooks.
-- **Other native pointers,** e.g. `SSL *`, have no `hashCode`: frooky logs a warning and shows the address, which is the same in every event.
+- **Values without an identity** are decoded as without a `decoder`, with a warning: Java primitives, strings and arrays of objects such as `String[]` (with `direction: out` or `inout`, such an array has one in `argsOut`), Swift structs and enums, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`.
+- **JNI references:** a `jobject` has another address in each call, so only its `objectId` tells that two calls got the same object. It is the one of the events of Java hooks.
+- **Other native pointers,** e.g. `SSL *`, have no `objectId`: frooky logs a warning and shows the address, which is the same in every event. On iOS, the address of an object is its `objectId`.
 - **Without a `decoder`,** the return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object), e.g. of a builder, is shown like this too.
 - **[`--minimal`](./output.md#minimal-output)** keeps it.
 
-[Output](./output.md#hashcode) says what a `hashCode` is in each kind of hook, and how long it identifies an object.
+[Output](./output.md#objectid) has a table of what the `objectId` is in each language, and says how long it identifies an object.
 
-Examples: [Java](./examples/android/java/03_decoders/06_hash_code.yaml), [native](./examples/android/native/03_decoders/07_hash_code.yaml), [Objective-C](./examples/ios/objc/03_decoders/04_hash_code.yaml), [Swift](./examples/ios/swift/03_decoders/05_hash_code.yaml)
+Examples: [Java](./examples/android/java/03_decoders/06_object_id.yaml), [native](./examples/android/native/03_decoders/07_object_id.yaml), [Objective-C](./examples/ios/objc/03_decoders/04_object_id.yaml), [Swift](./examples/ios/swift/03_decoders/05_object_id.yaml)
 
 ## Choose a Decoder
 
@@ -601,7 +601,7 @@ See [`04_slice.yaml`](./examples/android/java/04_decoder_settings/04_slice.yaml)
 
 #### `slice` in Java Hooks
 
-Java can't pass a pointer into the middle of an array, so many APIs take an array with an offset and a length and only use that slice. `slice` works on every array, e.g. `byte[]`, `int[]` or `java.lang.String[]`, and with every decoder except `hashCode`. A slice that reaches past the end of the array is cut to the array.
+Java can't pass a pointer into the middle of an array, so many APIs take an array with an offset and a length and only use that slice. `slice` works on every array, e.g. `byte[]`, `int[]` or `java.lang.String[]`, and with every decoder except `objectId`. A slice that reaches past the end of the array is cut to the array.
 
 [`SecretKeySpec(byte[] key, int offset, int len, String algorithm)`](<https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20int,%20int,%20java.lang.String)>) takes the key from the middle of a larger buffer. With `slice`, only the key is decoded, not the whole buffer:
 
@@ -641,7 +641,7 @@ hooks:
 
 #### `slice` in Native Hooks
 
-`slice` works on every pointer and array whose elements frooky can count, and with every decoder except `hashCode`:
+`slice` works on every pointer and array whose elements frooky can count, and with every decoder except `objectId`:
 
 | Pointer                                                                                        | `length` and `offset` count                                                   |
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -733,13 +733,13 @@ hooks:
 
 ### `byteFormat`: Choose How Byte Buffers Are Decoded
 
-`byteFormat` decides how byte buffers are shown: Java `byte[]` and `ByteBuffer`, `NSData`, `Foundation.Data`, Swift `[UInt8]`, a `jbyteArray`, and native buffers with a `slice` (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`).
+`byteFormat` decides how byte buffers are shown: Java `byte[]` and `ByteBuffer`, `NSData`, `Foundation.Data`, Swift `[UInt8]`, a `jbyteArray`, and native buffers with the `length` of a `slice` (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`).
 
 | `byteFormat`     | Shows                                                                                               | Empty buffer |
 | ---------------- | --------------------------------------------------------------------------------------------------- | ------------ |
 | `auto` (default) | UTF-8 text if every byte is printable (including tabs and line breaks), else hex, e.g. `"0x00ff41"` | `""`         |
 | `hex`            | Always hex                                                                                          | `"0x"`       |
-| `string`         | Always text: UTF-8 if valid, else ASCII with `.` for non-printable bytes                            | `""`         |
+| `string`         | Always text, as [`decoder: string`](#string-decode-bytes-as-text) shows a `byte[]`                  | `""`         |
 
 It is a setting of a file, a hook collection, a hook, a type in `types` or a single value, and also applies to the buffers inside a value, e.g. in a `Bundle`, a `Map` or an `NSDictionary`. `decoder: hex` and `decoder: string` win over it. The bytes of keys, IVs and salts, e.g. `Key.getEncoded()`, are hex unless `types` or the value itself says something else.
 

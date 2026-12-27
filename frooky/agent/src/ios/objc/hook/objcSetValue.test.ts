@@ -74,6 +74,10 @@ const TestClass: ObjC.Object =
         `- ${name}:`,
         { retType: "object", argTypes: ["object"], implementation: (value: ObjC.Object) => value },
       ]),
+      ...["copyText", "copyTextSwizzled", "copyList", "copyListSwizzled"].map((name) => [
+        `- ${name}`,
+        { retType: "object", argTypes: [], implementation: () => nsString("original") },
+      ]),
     ]),
   });
 
@@ -304,6 +308,20 @@ describe("ObjcHookManager with 'set'", () => {
       expect(recording.argsIn).toEqual([{ type: "int", name: "value", value: 42 }]);
       expect(recording.returnValue).toEqual({ type: "int", value: 7 });
     });
+
+    it(`gives the caller of a copy, which releases it, an object of its own, with ${name}`, async () => {
+      const retainCountOfNext = (method: string) => Number(instance[method + suffix]().retainCount());
+      const text = "a text that is too long for a tagged pointer";
+      const texts = await withHooks(
+        objcHook(`-copyText${suffix}`, returns({ set: text })),
+        () => [retainCountOfNext("copyText"), retainCountOfNext("copyText")],
+        options,
+      );
+      const list = await withHooks(objcHook(`-copyList${suffix}`, returns({ set: ["a"] })), () => retainCountOfNext("copyList"), options);
+
+      // The text is one object for all calls, and each list a new one, which is also in the autorelease pool.
+      expect([texts.result[1] - texts.result[0], list.result]).toEqual([1, 2]);
+    });
   }
 
   it("gives every call an array of its own", async () => {
@@ -341,7 +359,7 @@ describe("objcSetSource()", () => {
   });
 
   it("gives every call a mutable string or data of its own", () => {
-    const text = objcSetSource("id", "NSMutableString *", "a");
+    const text = objcSetSource("id", "NSMutableString * _Nullable", "a");
     const data = objcSetSource("id", "NSMutableData *", { hex: "0001" });
     const next = (source: ObjcSetSource) => new ObjC.Object((source() as { bits: NativePointer }).bits);
     const changedText = next(text);

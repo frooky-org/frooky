@@ -1,13 +1,15 @@
 import Swift, { isSwiftSymbol } from "frida-swift-bridge";
 import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
-import { withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
+import { isInApp } from "../appBundle";
+import { typesWithOrigin, withoutOrigin, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
+import { isAmbiguousTypeName } from "./swiftRuntimeTypes";
 
 export type SwiftMethodDetails = {
   name: string;
   address: NativePointer;
   allocatingAddress?: NativePointer;
-  mangledName?: string;
+  mangledName: string;
   isStatic?: boolean;
 };
 
@@ -19,14 +21,14 @@ type ModuleSymbols = { symbols: NamedAddress[]; names: string; starts: Uint32Arr
 const MAX_CACHED_MODULES = 8;
 const moduleSymbolsCache = new Map<string, ModuleSymbols>();
 const typeMethodsCache = new Map<string, SwiftMethodDetails[]>();
-const mangledNamesCache = new Map<string, Map<string, string>>();
+const ambiguousTypesCache = new Map<string, boolean>();
 let activeSymbolLookups = 0;
 let cacheReleaseScheduled = false;
 
 export function clearSymbolCaches(): void {
   moduleSymbolsCache.clear();
   typeMethodsCache.clear();
-  mangledNamesCache.clear();
+  ambiguousTypesCache.clear();
 }
 
 export function retainSymbolCaches(): void {
@@ -106,29 +108,14 @@ export function hasSwiftSymbols(module: Module): boolean {
   return moduleSymbols(module).symbols.some(({ name, address }) => isSwiftSymbol(name) && !address.isNull());
 }
 
-// Skips '>' in '->' so closure arrows do not close angle-bracket groups.
-function closingBracket(text: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    const c = text[i];
-    if (c === ">" && text[i - 1] === "-") continue;
-    if (c === "(" || c === "[" || c === "<") depth++;
-    else if ((c === ")" || c === "]" || c === ">") && --depth === 0) return i;
-  }
-  return -1;
-}
-
+// Undefined for a method of an extension with a `where` clause, `Type< where A: P>.method()`: the bridge doesn't know what
+// such a method takes behind its arguments.
 function memberTailOf(demangledWithoutStatic: string, typeName: string): string | undefined {
-  if (demangledWithoutStatic.startsWith(`${typeName}.`)) {
-    return demangledWithoutStatic.slice(typeName.length + 1);
-  }
-  if (demangledWithoutStatic.startsWith(`${typeName}<`)) {
-    const close = closingBracket(demangledWithoutStatic, typeName.length);
-    if (close !== -1 && demangledWithoutStatic[close + 1] === ".") {
-      return demangledWithoutStatic.slice(close + 2);
-    }
-  }
-  return undefined;
+  const moduleName = typeName.slice(0, typeName.indexOf("."));
+  // Most symbols are no methods, and withoutOrigin() takes longer than all other checks.
+  if (!demangledWithoutStatic.startsWith(moduleName) && !demangledWithoutStatic.startsWith("(extension in ")) return undefined;
+  const name = withoutOrigin(demangledWithoutStatic);
+  return name.startsWith(`${typeName}.`) ? name.slice(typeName.length + 1) : undefined;
 }
 
 const IDENTIFIER_SUBWORDS = /[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+/g;
@@ -198,9 +185,10 @@ export function findTypeMethods(module: Module, typeName: string): SwiftMethodDe
   // Exclude nested types and property accessors.
   const methodStart = /^[A-Za-z_]\w*(<.*>)?\(/;
 
-  const methods = new Map<string, SwiftMethodDetails>();
+  // Several can have one address, as the linker folds methods of the same machine code into one.
+  const methods: SwiftMethodDetails[] = [];
   const methodsBySignature = new Set<string>();
-  const initsBySignature = new Map<string, SwiftMethodDetails>();
+  const initsBySymbol = new Map<string, SwiftMethodDetails>();
   const allocatingInits: { name: string; address: NativePointer; mangledName: string }[] = [];
   const dispatchThunks: { stripped: string; tail: string; address: NativePointer; mangledName: string; isStatic: boolean }[] = [];
   const symbols = symbolsOfType(module, typeName);
@@ -221,7 +209,7 @@ export function findTypeMethods(module: Module, typeName: string): SwiftMethodDe
       continue;
     }
     if (tail.startsWith("__allocating_init(")) {
-      const normalized = `${typeName}.${tail.replace(/^__allocating_/, "")}`;
+      const normalized = stripped.replace("__allocating_init(", "init(");
       allocatingInits.push({ name: normalized, address, mangledName });
       continue;
     }
@@ -231,35 +219,37 @@ export function findTypeMethods(module: Module, typeName: string): SwiftMethodDe
       mangledName,
       isStatic: /^(?:static|class) /.test(demangled),
     };
-    methods.set(address.toString(), detail);
+    methods.push(detail);
     methodsBySignature.add(stripped);
-    if (tail.startsWith("init(")) initsBySignature.set(stripped, detail);
+    if (tail.startsWith("init(")) initsBySymbol.set(mangledName, detail);
   }
 
   for (const alloc of allocatingInits) {
-    const init = initsBySignature.get(alloc.name);
+    // By their symbols, `...fC` and `...fc`, as the demangler writes the file of a private initializer only for `init`.
+    const initSymbol = alloc.mangledName.replace(/C$/, "c");
+    const init = initsBySymbol.get(initSymbol);
     if (init) {
       if (!init.allocatingAddress && !init.address.equals(alloc.address)) {
         init.allocatingAddress = alloc.address;
       }
-    } else if (!methods.has(alloc.address.toString())) {
+    } else {
       const detail: SwiftMethodDetails = {
         name: alloc.name,
         address: alloc.address,
         mangledName: alloc.mangledName,
         isStatic: false,
       };
-      methods.set(alloc.address.toString(), detail);
+      methods.push(detail);
       methodsBySignature.add(alloc.name);
-      initsBySignature.set(alloc.name, detail);
+      initsBySymbol.set(initSymbol, detail);
     }
   }
 
   // Resilient classes in the dyld shared cache often strip internal method bodies and export only `Tj` dispatch thunks.
   for (const thunk of dispatchThunks) {
-    const normalized = thunk.tail.startsWith("__allocating_init(") ? `${typeName}.${thunk.tail.replace(/^__allocating_/, "")}` : thunk.stripped;
-    if (methodsBySignature.has(normalized) || methods.has(thunk.address.toString())) continue;
-    methods.set(thunk.address.toString(), {
+    const normalized = thunk.stripped.replace("__allocating_init(", "init(");
+    if (methodsBySignature.has(normalized)) continue;
+    methods.push({
       name: normalized,
       address: thunk.address,
       mangledName: thunk.mangledName,
@@ -268,12 +258,30 @@ export function findTypeMethods(module: Module, typeName: string): SwiftMethodDe
     methodsBySignature.add(normalized);
   }
 
-  const result = [...methods.values()];
+  const result = methods.map((method) => ({ ...method, name: withoutOrigin(method.name) }));
   typeMethodsCache.set(cacheKey, result);
   return result;
 }
 
-// Falls back to global lookup for cross-module extensions.
+// A type in the symbol of a method that isn't the only one with its name.
+export function ambiguousTypeOf({ mangledName }: SwiftMethodDetails): string | undefined {
+  const demangled = Swift.demangle(mangledName)!.replace(DISPATCH_THUNK_PREFIX, "");
+  return typesWithOrigin(withoutStatic(demangled)).find((typeName) => {
+    let isAmbiguous = ambiguousTypesCache.get(typeName);
+    if (isAmbiguous === undefined) ambiguousTypesCache.set(typeName, (isAmbiguous = isAmbiguousTypeName(typeName)));
+    return isAmbiguous;
+  });
+}
+
+function findSymbolInApp(name: string): NativePointer | null {
+  for (const module of moduleRegistry.modules()) {
+    const address = isInApp(module.base) ? module.findSymbolByName(name) : null;
+    if (address) return address;
+  }
+  return null;
+}
+
+// Falls back to the exports of all modules and the symbols of the app for extensions in another module.
 export function findMethodBySymbol(module: Module, typeName: string, mangledName: string): SwiftMethodDetails | undefined {
   const symbol = withoutSymbolPrefix(mangledName);
   // Frida may include or omit the leading Mach-O '_' depending on the lookup API; check the Mach-O export trie first.
@@ -289,7 +297,7 @@ export function findMethodBySymbol(module: Module, typeName: string, mangledName
   }
   for (const name of names) {
     if (address) break;
-    address = DebugSymbol.findFunctionsNamed(name)[0] ?? null;
+    address = Module.findGlobalExportByName(name) ?? findSymbolInApp(name);
   }
   if (!address) return undefined;
 
@@ -298,22 +306,5 @@ export function findMethodBySymbol(module: Module, typeName: string, mangledName
   const demangled = rawDemangled.replace(DISPATCH_THUNK_PREFIX, "");
   const name = withoutStatic(demangled);
   if (memberTailOf(name, typeName) === undefined) return undefined;
-  return { name, address: address.strip(), mangledName: symbol, isStatic: /^(?:static|class) /.test(demangled) };
-}
-
-// Uses the module symbol table because DebugSymbol returns demangled names on Darwin.
-export function mangledNameAt(address: NativePointer): string | undefined {
-  const stripped = address.strip();
-  const module = moduleRegistry.findByAddress(stripped);
-  if (!module) return undefined;
-  let mangledNames = mangledNamesCache.get(module.path);
-  if (!mangledNames) {
-    mangledNames = new Map();
-    for (const symbol of definedSymbols(moduleSymbols(module).symbols, isSwiftSymbol)) {
-      const key = symbol.address.toString();
-      if (!mangledNames.has(key)) mangledNames.set(key, symbol.name);
-    }
-    mangledNamesCache.set(module.path, mangledNames);
-  }
-  return mangledNames.get(stripped.toString());
+  return { name: withoutOrigin(name), address: address.strip(), mangledName: symbol, isStatic: /^(?:static|class) /.test(demangled) };
 }

@@ -20,7 +20,8 @@ class TestAndroidExamples:
 
         not_found = [(item["config"], item["target"]) for item in checked if item["state"] == "notFound"]
         assert not_found == []
-        assert any(item["state"] == "resolved" for item in checked)
+        # The app creates the class loader of this example when "Start" is pressed.
+        assert {item["config"] for item in checked if item["state"] == "waiting"} == {"java/01_basic_hooking/04_custom_class_loaders.yaml"}
 
     def test_native_examples_resolve(self, check_example_configs, frida_device):
         is_x86_64 = frida_device.query_system_parameters().get("arch") == "x64"

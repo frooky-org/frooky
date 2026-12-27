@@ -69,7 +69,7 @@ npm run test:android -- -U                                          # -D <serial
 
 This spawns `value_passing_java.frooky.target.app` (`FRIDA_TEST_APP=<package>` overrides it) and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. The app is only a clean host process that is the same on all devices and API levels: keep the Android and shared agent tests independent of its `MastgTest` methods.
 
-**iOS:** on a Mac, `npm run test:ios:simulator` (`fridaMode: local`). From the devcontainer (`docs/develop.md#testing-on-ios`):
+**iOS:** on a Mac, `npm run test:ios:simulator`. From the devcontainer (`docs/develop.md#testing-on-ios`):
 
 1. Build and install the target app on macOS: `uv run scripts/target_apps.py build -p ios --gadget`, or `--sdk device --gadget --gum-graft` for an iPhone, then `uv run scripts/devices.py install`.
 2. Run `uv run scripts/devices.py test-agent -d <ios-id>` (alias `test-unit`). It restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`.
@@ -134,7 +134,7 @@ This function spawns an Android target app, waits for the hooks, taps "Start", w
 ```bash
 record() {  # record <device id> <package> <output folder> <hook file>...
   local id=$1 app=$2 out=$3; shift 3
-  mkdir -p "$out"; adb -s "$id" logcat -c
+  mkdir -p "$out"; rm -f "$out/events.ndjson"; adb -s "$id" logcat -c
   uv run frooky -D "$id" -f "$app" -o "$out/events.ndjson" "$@" > "$out/frooky.log" 2>&1 & local frooky=$!
   timeout 60 bash -c "until grep -q 'Hooks ready' '$out/frooky.log'; do sleep 0.3; done"
   local start; start=$(adb -s "$id" exec-out uiautomator dump /dev/tty | grep -oE 'text="Start"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+,[0-9]+' | tr ',\n' '  ')

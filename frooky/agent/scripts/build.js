@@ -145,17 +145,19 @@ function cleanupBuildDir(config) {
 function createHookFileValidator(config) {
   const schemaPath = path.join(config.rootDir, "..", "frooky-config.schema.json");
   const schema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
-  return new Ajv({ allErrors: true }).compile(schema);
+  return new Ajv({ allErrors: true, strictTypes: false }).compile(schema);
 }
 
 // Parses and validates a hook file like the host does: YAML 1.2 core schema, e.g. `off` is a string and `012` is 12.
 // Throws an Error that names the file and every schema violation.
 function loadHookFile(file, validate) {
   let frookyConfig;
+  let exactConfig;
   try {
     const content = fs.readFileSync(file, "utf8");
-    const ext = path.extname(file).toLowerCase();
-    frookyConfig = ext === ".yaml" || ext === ".yml" ? loadYaml(content) : JSON.parse(content);
+    // JSON is YAML too.
+    frookyConfig = loadYaml(content);
+    exactConfig = loadYaml(content, { exactConstants: true });
   } catch (error) {
     throw new Error(`Cannot read hook file ${file}: ${error.message}`, { cause: error });
   }
@@ -167,7 +169,7 @@ function loadHookFile(file, validate) {
     throw new Error(`Invalid hook file ${file}:\n${[...new Set(problems)].join("\n")}`);
   }
   try {
-    return resolveEnums(frookyConfig);
+    return resolveEnums(exactConfig, { exactConstants: true });
   } catch (error) {
     throw new Error(`Invalid hook file ${file}: ${error.message}`, { cause: error });
   }
@@ -183,7 +185,8 @@ function generateHooksFile(config) {
   const targetFile = path.join(config.buildDir, `index.${config.target}.ts`);
   // The paths as given name the hook files in the events, as in a run of frooky.
   const replacement = [
-    `const frookyConfigs: InputFrookyConfig[] = ${JSON.stringify(frookyConfigs)} as InputFrookyConfig[];`,
+    // An exact constant is an object, which isn't in the type.
+    `const frookyConfigs = ${JSON.stringify(frookyConfigs)} as unknown as InputFrookyConfig[];`,
     `const frookyConfigIds: string[] = ${JSON.stringify(config.hooksFilePaths.map((file) => path.normalize(file)))};`,
   ].join("\n");
   const blockRegex = /(\/\/%%% REPLACE START\r?\n)[\s\S]*?(\/\/%%% REPLACE STOP)/;

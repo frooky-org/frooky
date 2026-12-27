@@ -76,10 +76,16 @@ export function isTypeNameWithoutPackage(name: string, type: string): boolean {
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Without the `.` before it, `$init` can also belong to a nested class, e.g. `Outer$init`.
+const CONSTRUCTOR_OR_CLASS = "(?:<init>|\\$init)";
+
 // A nested class can be written with `.` or `$`, and a constructor as `$init`.
 function toJavaCallerCondition(condition: CallerFilterCondition): CallerFilterCondition {
   if ("matches" in condition) return { matches: toJavaCallerPattern(condition.matches) };
-  const toPattern = (name: string) => escapeRegExp(name.replace(/\.\$init(?!\w)/g, ".<init>")).replace(/\\\./g, "[.$]");
+  const toPattern = (name: string) =>
+    escapeRegExp(name.replace(/\.\$init(?!\w)/g, ".<init>"))
+      .replace(/\\\./g, "[.$]")
+      .replace(/^\\\$init(?!\w)/, CONSTRUCTOR_OR_CLASS);
   if ("equals" in condition) return { matches: `^${toPattern(condition.equals)}$` };
   if ("startsWith" in condition) return { matches: `^${toPattern(condition.startsWith)}` };
   return { matches: toPattern(condition.contains) };
@@ -92,8 +98,9 @@ export function toJavaCallerFilter(filter: CallerFilter): CallerFilter {
 // In a callerFilter regex, `$` before a name can never match as an anchor, so it is the `$` of a nested class. Stack
 // traces name constructors `<init>`, hook files `$init`.
 export function toJavaCallerPattern(pattern: string): string {
-  return pattern.replace(/(\\?\.)\\?\$init(?!\w)|\\[^]|\$(?=\$*\w)/g, (match, dot?: string) => {
+  return pattern.replace(/(\\?\.)\\?\$init(?!\w)|\\?\$init(?![\w*+?{])|\\[^]|\$(?=\$*\w)/g, (match, dot?: string) => {
     if (dot !== undefined) return `${dot}<init>`;
+    if (match.endsWith("$init")) return CONSTRUCTOR_OR_CLASS;
     return match === "$" ? "\\$" : match;
   });
 }

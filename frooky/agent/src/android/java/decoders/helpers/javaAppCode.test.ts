@@ -118,7 +118,7 @@ describe("decoding an object of the app", () => {
       ];
       calls.length = 0;
 
-      for (const settings of [{}, { decoder: "hashCode" }, { decoder: "fields" }] as const) {
+      for (const settings of [{}, { decoder: "objectId" }, { decoder: "fields" }] as const) {
         for (const object of [value, ...holders]) valueOf("java.lang.Object", object, settings);
       }
 

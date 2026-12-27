@@ -39,8 +39,6 @@ htmlcov/
 .DS_Store
 .idea/
 
-.claude
-
 # local environment of the VS Code Python extension, e.g. ANDROID_SERIAL for the Testing view
 .env
 

@@ -154,7 +154,7 @@ uv run scripts/devices.py install --platform ios
 - **An iPhone build** needs `gum-graft` on `PATH` and an Apple Development team, which is read from the Keychain. Why `gum-graft` is needed: [frooky on iOS](./ios.md#why-an-iphone-without-a-jailbreak-is-different).
 - **The Gadget port closes when the app stops.** `devices.py test-agent` and `test-integration` restart the app through Appium and wait for the port. Before a manual run: `uv run scripts/devices.py restart -d ios-simulator`.
 - **WebDriverAgent:** the first Appium session builds it, which can outlast the driver's timeout. `WDA_DERIVED_DATA_PATH=<dir>` uses one built beforehand, as CI does with `.github/scripts/ios/build-webdriveragent.sh`.
-- **[The Swift ABI probe](./swift-abi/README.md#the-swift-abi-probe)** (`npm run probe:ios:simulator`) checks the rules of [Swift Calling Convention](./swift-abi.md). It isn't a test.
+- **[The Swift ABI probe](./swift-abi/README.md#the-swift-abi-probe)** (`npm run probe:ios -- -H host.docker.internal:27042 -n Gadget`) checks the rules of [Swift Calling Convention](./swift-abi.md). It isn't a test.
 
 ## Writing a Decoder
 
@@ -225,7 +225,7 @@ Real examples are [`javaByteBufferDecoder.ts`](../frooky/agent/src/android/java/
 
 ## Scripts
 
-All in `scripts/`, run with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` selects a device (`devices.py list` shows the ids), `-a` all of them.
+All in `scripts/`, run with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` selects a device (`devices.py list` shows the ids), `-a` all of them. `devices.py prepare`, `install` and `delete` have no `-a`, as they take all devices without `-d`.
 
 | Script                     | What it does                                                                                                                                                                                                        | Example                                              |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -244,7 +244,7 @@ Devices that `devices.py` can't discover, e.g. on another machine, get a name in
 ```yaml
 iphone: { gadget: 192.0.2.10 }                       # an app with Frida Gadget, port 27042; WebDriverAgent on 8100
 ios-simulator: { gadget: 192.0.2.20, simulator: true }
-a16-arm64: { adb: 192.0.2.20, serial: emulator-5554 } # an adb server, port 5037, and Appium on 4723 of the same host
+android-api36: { adb: 192.0.2.20, serial: emulator-5554 } # an adb server, port 5037, and Appium on 4723 of the same host
 ```
 
 - **The name is what `-d` takes,** and `-a`, `prepare`, `install` and `delete` include the entries. `list` shows whether they are reachable.
@@ -301,7 +301,7 @@ uv run scripts/benchmark.py tables --measure results
 - **The static checks** run locally too: `uv run scripts/format_and_lint.py`. A failed check prints its output and the command it ran.
 - **More configurations** by hand (**Actions → Run workflow**): the host tests on Linux, macOS and Windows with Python 3.12 and 3.14, or other Android versions than API 35 and API 36.
 - **The iOS jobs pin** macOS 26, Xcode 26.6 and the iOS 26.5 Simulator. Change them together.
-- **Security:** no secrets, read-only tokens, actions pinned to exact versions (Dependabot updates them). Pass values to `run:` scripts through `env:`, not as `${{ }}`.
+- **Security:** no secrets, actions pinned to exact versions (Dependabot updates them), and tokens that can only read, except those of `sync-labels.yml`, which adds labels, and `publish.yml`, which uploads to PyPI. Pass values to `run:` scripts through `env:`, not as `${{ }}`.
 
 ## Releases
 

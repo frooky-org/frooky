@@ -52,4 +52,4 @@ For an iPhone or Frida Gadget, see [frooky on iOS](../ios.md).
 
 ## How the Examples Are Tested
 
-The host unit tests check that every example is a valid hook file. The integration tests for [Android](../../tests/host/integration/android/test_examples.py) and [iOS](../../tests/host/integration/ios/test_examples.py) check that their hooks are found in the target apps. The agent tests check what the hooks record.
+The host unit tests check that every example is a valid hook file. The integration tests for [Android](../../tests/host/integration/android/test_examples.py) and [iOS](../../tests/host/integration/ios/test_examples.py) check that their hooks are found in the target apps, except those of the crash example, and of an `offset` that doesn't fit the tested build. The agent tests check how values are recorded, but nothing checks the `# Expected` comments: compare them with a run after you change an example or its app.

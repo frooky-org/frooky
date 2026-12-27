@@ -70,27 +70,43 @@ hooks:
   - method: shouldInterceptRequest
     params:
       - [android.webkit.WebView, view]
-      - [android.webkit.WebResourceRequest, request, { argFilter: { fields: { isForMainFrame: { equals: true } } } }]
+      - [android.webkit.WebResourceRequest, request, { argFilter: { fields: { forMainFrame: { equals: true } } } }]
 ```
 
 ```json
-{ "type": "android.webkit.WebResourceRequest", "name": "request", "value": { "url": "https://example.com/", "isForMainFrame": true, "isRedirect": false, "method": "GET" } }
+{
+  "type": "android.webkit.WebResourceRequest",
+  "name": "request",
+  "value": {
+    "type": "...",
+    "value": {
+      "method": "GET",
+      "requestHeaders": { "type": "...", "value": { "...": "..." } },
+      "url": { "type": "android.net.Uri.StringUri", "value": "https://example.com/" },
+      "forMainFrame": true,
+      "redirect": false,
+      "hasGesture": false
+    }
+  }
+}
 ```
 
-Only `isForMainFrame` is checked, so other boolean fields such as `isRedirect` cannot match by accident. If `fields` lists several entries, all of them must match. A missing field never matches, even with `not`, also one that frooky [leaves out because it is `null`](./decoders.md#fields-choose-the-fields-to-show). `fields` can be nested for inner objects and maps.
+Only `forMainFrame` is checked, so other boolean fields such as `redirect` cannot match by accident. Write a name as the event shows it: for a [class that frooky knows](./decoders-java.md#known-classes), the getter `isForMainFrame()` is `forMainFrame`.
 
-| Value                       | How it is compared                                                                                                                                                                                                         |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A list                      | Matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: { bitmask: openFlags }`. With `not`, no element may match                                                                                        |
-| An object or map            | With `fields`, checks each named field (also nested). With another condition, matches if any field value at the top level matches, e.g. the `path` of `decoder: fd`                                                        |
-| A value with a runtime type | By its inner value, e.g. a `String` passed as a `java.lang.Object`                                                                                                                                                         |
-| `null`                      | Matches no condition, so it is only recorded with `not`                                                                                                                                                                    |
-| A number                    | `equals`, `min` and `max` compare the number, also if the event shows it as hex, as text or as the name of a constant: `{ equals: 0xc }` matches `"0xc"`. `startsWith`, `contains` and `matches` compare it as it is shown |
-| A 32-bit integer            | `equals` compares the bits: `{ equals: 0x80000000 }` matches the `int` `-2147483648`, and `{ equals: -1 }` the `unsigned int` `4294967295`                                                                                 |
-| A `float`                   | By the decimal number, e.g. `{ equals: 3.14 }`, although the event shows `3.140000104904175`                                                                                                                               |
-| An integer beyond 2^53      | Write it in quotes: `{ equals: "9223372036854775807" }`. `min` and `max` can't be beyond 2^53                                                                                                                              |
-| NaN and infinity            | `min` and `max` compare infinity. NaN is in no range, but matches its text: `{ equals: "NaN" }` in Java, `{ equals: "nan" }` otherwise                                                                                     |
-| A cut text                  | As it is after [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)                                                                                                                  |
+If `fields` lists several entries, all of them must match. A missing field never matches, also one that frooky [leaves out because it is `null`](./decoders.md#fields-choose-the-fields-to-show): with `not` inside `fields`, the call is dropped, and with `not` around `fields`, it is recorded. `fields` can be nested for inner objects and maps.
+
+| Value                       | How it is compared                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A list                      | Matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: { bitmask: openFlags }`. With `not`, no element may match. Only the texts, numbers and booleans in it are compared, and `fields` never matches a list                                                                                                               |
+| An object or map            | With `fields`, checks each named field (also nested). With another condition, matches if any field value at the top level matches, e.g. the `path` of `decoder: fd`                                                                                                                                                                           |
+| A value with a runtime type | By its inner value, e.g. a `String` passed as a `java.lang.Object`                                                                                                                                                                                                                                                                            |
+| `null`                      | Matches no condition, so it is only recorded with `not`                                                                                                                                                                                                                                                                                       |
+| A number                    | `equals`, `min` and `max` compare the number, also if the event shows it as hex, as text or as the name of a constant: `{ equals: 0xc }` matches `"0xc"`. In `fields`, write a constant by its name, e.g. `{ fields: { opmode: { equals: ENCRYPT_MODE } } }` for a `Cipher`. `startsWith`, `contains` and `matches` compare it as it is shown |
+| A 32-bit integer            | `equals` compares the bits: `{ equals: 0x80000000 }` matches the `int` `-2147483648`, and `{ equals: -1 }` the `unsigned int` `4294967295`                                                                                                                                                                                                    |
+| A `float`                   | By the decimal number, e.g. `{ equals: 3.14 }`, although the event shows `3.140000104904175`                                                                                                                                                                                                                                                  |
+| An integer beyond 2^53      | Write it in quotes: `{ equals: "9223372036854775807" }`. `min` and `max` can't be beyond 2^53                                                                                                                                                                                                                                                 |
+| NaN and infinity            | `min` and `max` compare infinity. NaN is in no range, but matches its text: `{ equals: "NaN" }` in Java, `{ equals: "nan" }` otherwise                                                                                                                                                                                                        |
+| A cut text                  | As it is after [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)                                                                                                                                                                                                                                     |
 
 A parameter with `direction: inout` is compared by its value on entry, one with `direction: out` on return.
 
@@ -156,15 +172,15 @@ hooks:
 
 This records the `trackEvent` calls that go through an SDK, but not those the app makes directly. Other conditions:
 
-| Condition                                                                     | Matches callers in               |
-| ----------------------------------------------------------------------------- | -------------------------------- |
-| `{ startsWith: org.owasp.mastestapp. }`                                       | The package and its subpackages  |
-| `{ startsWith: org.owasp.mastestapp.MastgTest. }`                             | The class and its nested classes |
-| `{ equals: org.owasp.mastestapp.VulnerableActivity.onActivityResult }`        | One method                       |
-| `{ equals: org.owasp.mastestapp.PluginClassLoader.$init }`                    | The constructors                 |
-| `{ startsWith: androidx.security.crypto.EncryptedSharedPreferences.Editor. }` | A nested class                   |
-| `{ matches: '^(com\.myapp\|com\.sdk)\.' }`                                    | One of two packages              |
-| `{ matches: '^(?!(android\|androidx\|java\|kotlin)\.)' }`                     | Any code outside these packages  |
+| Condition                                                                                                               | Matches callers in                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `{ startsWith: org.owasp.mastestapp. }`                                                                                 | The package and its subpackages                                                                       |
+| `{ startsWith: org.owasp.mastestapp.MastgTest. }`                                                                       | The class and its nested classes                                                                      |
+| `{ equals: org.owasp.mastestapp.VulnerableActivity.onActivityResult }`                                                  | One method                                                                                            |
+| `{ equals: org.owasp.mastestapp.PluginClassLoader.$init }`                                                              | The constructors                                                                                      |
+| `{ startsWith: androidx.security.crypto.EncryptedSharedPreferences.Editor. }`                                           | A nested class                                                                                        |
+| `{ matches: '^(com\.myapp\|com\.sdk)\.' }`                                                                              | One of two packages                                                                                   |
+| `{ matches: '^(?!(android\|androidx\|com\.android\.internal\|java\|javax\|kotlin\|kotlinx\|dalvik\|libcore\|sun)\.)' }` | Any code outside these packages. Keep `com.android.internal`: it is on every stack of the main thread |
 
 - **Indirect calls count.** If the app calls OkHttp and that calls `Cipher.init`, a filter on the app's package records the call. A call on a framework thread without any method of the app on its stack is dropped.
 - **With `not`, no method on the stack may match.** `{ not: { startsWith: com.sdk. } }` drops the calls an SDK causes, but `{ not: { startsWith: android. } }` drops nearly all calls, as the framework is at the bottom of most stacks.

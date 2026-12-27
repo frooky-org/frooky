@@ -82,7 +82,7 @@ hookCollections:
 # Expected events. Types are written as in Java, with `--frida-types` as in the hooks above.
 #   receiveBooleanArray:          argsIn [{type: "boolean[]", value: [true, false]}]
 #   receiveByteArray:             argsIn [{type: "byte[]", value: "0x010203"}]
-#   receiveCharArray:             argsIn [{type: "char[]", value: ["x", "y", "z"]}]
+#   receiveCharArray:             argsIn [{type: "char[]", value: "xyz"}]
 #   receiveShortArray:            argsIn [{type: "short[]", value: [1, 2, 3]}]
 #   receiveIntArray:              argsIn [{type: "int[]", value: [1, 2, 3]}], and again as [1, 2, 3, "[truncated at 3]"]
 #   receiveLongArray:             argsIn [{type: "long[]", value: ["9223372036854775805", "9223372036854775806", "9223372036854775807"]}]

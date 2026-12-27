@@ -1,37 +1,19 @@
 import time
 from collections.abc import Iterable
 
+import pytest
 from rich.text import Text
 
 from frooky.palette import EVENT_BORDER_STYLE, EVENT_JAVA_STYLE, EVENT_NATIVE_STYLE, EVENT_OBJC_STYLE, EVENT_SWIFT_STYLE
-from frooky.pp_hook_event import _is_decoded_value, _local_time, _unwrap, format_hook_event
-
-
-class TestIsDecodedValue:
-    def test_plain_envelope_is_decoded_value(self):
-        assert _is_decoded_value({"type": "String", "value": "hi"}) is True
-
-    def test_envelope_with_name_is_decoded_value(self):
-        assert _is_decoded_value({"type": "String", "name": "x", "value": "hi"}) is True
-
-    def test_dict_without_value_key_is_not(self):
-        assert _is_decoded_value({"type": "String"}) is False
-
-    def test_dict_with_extra_keys_is_not(self):
-        assert _is_decoded_value({"type": "String", "value": "hi", "extra": 1}) is False
-
-    def test_non_dict_is_not(self):
-        assert _is_decoded_value("hi") is False
-        assert _is_decoded_value(None) is False
-        assert _is_decoded_value([1, 2]) is False
+from frooky.pp_hook_event import _local_time, _unwrap, format_hook_event
 
 
 class TestUnwrap:
-    def test_unwraps_scalar_envelope(self):
+    def test_unwraps_a_typed_value(self):
         assert _unwrap({"type": "String", "value": "hi"}) == "hi"
 
-    def test_unwraps_nested_envelope(self):
-        nested = {"type": "String", "value": {"type": "String", "value": "hi"}}
+    def test_unwraps_a_typed_value_in_another_one(self):
+        nested = {"type": "Object", "value": {"type": "String", "value": "hi"}}
         assert _unwrap(nested) == "hi"
 
     def test_passes_through_plain_scalars(self):
@@ -43,37 +25,24 @@ class TestUnwrap:
         value = {"flags": {"type": "int", "value": 1}, "label": "plain"}
         assert _unwrap(value) == {"flags": 1, "label": "plain"}
 
-    def test_list_of_unnamed_entries_stays_a_list(self):
-        value = [{"type": "String", "value": "a"}, {"type": "String", "value": "b"}]
-        assert _unwrap(value) == ["a", "b"]
-
-    def test_list_of_uniquely_named_entries_becomes_a_dict(self):
-        value = [
-            {"type": "String", "name": "k1", "value": "v1"},
-            {"type": "int", "name": "k2", "value": 2},
-        ]
-        assert _unwrap(value) == {"k1": "v1", "k2": 2}
-
-    def test_list_with_duplicate_names_stays_a_list(self):
-        value = [
-            {"type": "String", "name": "k1", "value": "v1"},
-            {"type": "String", "name": "k1", "value": "v2"},
-        ]
-        assert _unwrap(value) == ["v1", "v2"]
-
-    def test_list_of_named_dicts_with_keys_of_their_own_stays_a_list(self):
-        value = [{"name": "alice", "id": 1}, {"name": "bob", "id": 2}]
-        assert _unwrap(value) == [{"name": "alice", "id": 1}, {"name": "bob", "id": 2}]
-
-    def test_empty_list_stays_a_list(self):
+    def test_walks_lists_recursively(self):
         assert _unwrap([]) == []
+        assert _unwrap([{"type": "String", "value": "a"}, {"type": "String", "value": None}, "b"]) == ["a", None, "b"]
 
-    def test_list_with_partial_names_stays_a_list(self):
-        value = [
-            {"type": "String", "name": "k1", "value": "v1"},
-            {"type": "String", "value": "v2"},
-        ]
-        assert _unwrap(value) == ["v1", "v2"]
+    @pytest.mark.parametrize(
+        "value",
+        [
+            {"name": "Authorization", "value": "Bearer abc"},
+            {"value": 5},
+            {"type": "String"},
+            {"type": "String", "name": "x", "value": "hi"},
+            {"value": "Session", "objectId": "75da55a"},
+            {"type": 3, "value": 5},
+        ],
+    )
+    def test_keeps_the_fields_of_an_object(self, value):
+        assert _unwrap(value) == value
+        assert _unwrap({"type": "Object", "value": [value]}) == [value]
 
 
 class TestFormatHookEvent:
@@ -153,7 +122,7 @@ class TestFormatHookEvent:
         assert "libfoo.so" in out
         assert "0x1a2b4()" in out
 
-    def test_native_hook_prints_address_and_hash_code_below_the_function(self):
+    def test_native_hook_prints_the_address_below_the_function(self):
         hook = {
             "type": "call",
             "kind": "native",
@@ -161,15 +130,14 @@ class TestFormatHookEvent:
             "module": "libc.so",
             "symbol": "open",
             "address": "0x7b3c2a1f40",
-            "hashCode": "3c2a1f3b",
             "argsIn": [],
         }
 
         lines = _plain(format_hook_event(hook))
 
-        assert lines[3:6] == ["│ function:     open()", "│ address:      0x7b3c2a1f40", "│ hashCode:     3c2a1f3b"]
+        assert lines[3:5] == ["│ function:     open()", "│ address:      0x7b3c2a1f40"]
 
-    def test_java_hook_prints_hash_code_below_the_method(self):
+    def test_java_hook_prints_object_id_below_the_method(self):
         hook = {
             "type": "call",
             "kind": "java",
@@ -177,13 +145,13 @@ class TestFormatHookEvent:
             "javaClass": "org.owasp.mastestapp.MastgTest",
             "method": "receiveString",
             "methodType": "instance",
-            "hashCode": "c437358",
+            "objectId": "c437358",
             "argsIn": [],
         }
 
         lines = _plain(format_hook_event(hook))
 
-        assert lines[3:5] == ["│ method:       receiveString()", "│ hashCode:     c437358"]
+        assert lines[3:5] == ["│ method:       receiveString()", "│ objectId:     c437358"]
 
     def test_inherited_method_prints_the_declaring_class_below_the_hooked_class(self):
         hook = {
@@ -208,7 +176,7 @@ class TestFormatHookEvent:
             "javaClass": "java.lang.Class",
             "method": "forName",
             "argsIn": [{"type": "java.lang.String", "value": "com.example.Missing"}],
-            "exception": "java.lang.ClassNotFoundException: com.example.Missing",
+            "exception": {"type": "java.lang.ClassNotFoundException", "value": "com.example.Missing"},
         }
 
         out = "\n".join(_plain(format_hook_event(hook)))
@@ -221,13 +189,13 @@ class TestFormatHookEvent:
 
         assert "declared in:" not in "\n".join(_plain(format_hook_event(hook)))
 
-    def test_hook_without_address_and_hash_code_prints_neither(self):
+    def test_hook_without_address_and_object_id_prints_neither(self):
         hook = {"type": "call", "kind": "java", "timestamp": "t", "javaClass": "C", "method": "m", "argsIn": []}
 
         out = "\n".join(_plain(format_hook_event(hook)))
 
         assert "address:" not in out
-        assert "hashCode:" not in out
+        assert "objectId:" not in out
 
     def test_return_value_with_data_is_printed(self):
         hook = {
@@ -251,15 +219,15 @@ class TestFormatHookEvent:
         start = lines.index("│ returns:")
         assert lines[start + 1 : start + 4] == ["│     int", "│       -1", "│       errno: ENOENT (No such file or directory)"]
 
-    def test_hash_code_of_a_decoded_object_is_printed_below_its_class(self):
-        key = {"type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "hashCode": "1f2e3d4"}
-        hook = {"type": "call", "kind": "java", "javaClass": "C", "method": "m", "argsIn": [key], "returnValue": {"type": "C", "value": "C", "hashCode": "c437358"}}
+    def test_object_id_of_a_decoded_object_is_printed_below_its_class(self):
+        key = {"type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "objectId": "1f2e3d4"}
+        hook = {"type": "call", "kind": "java", "javaClass": "C", "method": "m", "argsIn": [key], "returnValue": {"type": "C", "value": "C", "objectId": "c437358"}}
 
         lines = _plain(format_hook_event(hook))
 
         start = lines.index("│ arguments in:")
-        assert lines[start + 1 : start + 4] == ["│     java.security.Key key", "│       'javax.crypto.spec.SecretKeySpec'", "│       hashCode: 1f2e3d4"]
-        assert lines[lines.index("│ returns:") + 1 :][:3] == ["│     C", "│       'C'", "│       hashCode: c437358"]
+        assert lines[start + 1 : start + 4] == ["│     java.security.Key key", "│       'javax.crypto.spec.SecretKeySpec'", "│       objectId: 1f2e3d4"]
+        assert lines[lines.index("│ returns:") + 1 :][:3] == ["│     C", "│       'C'", "│       objectId: c437358"]
 
     def test_errno_without_a_name_is_printed_as_its_number(self):
         errno = {"number": 9999, "name": None, "message": "Unknown error 9999"}
@@ -523,13 +491,18 @@ class TestFormatHookEvent:
 
         assert "│ method:       m(? x)" in _plain(format_hook_event(hook))
 
+    def test_exception_that_says_nothing_prints_its_type(self):
+        hook = {"type": "call", "kind": "native", "module": "m", "symbol": "f", "exception": {"type": "int"}}
+
+        assert "│ throws:       int" in _plain(format_hook_event(hook))
+
     def test_multiline_exception_keeps_the_gutter_and_aligns_its_lines(self):
         hook = {
             "type": "call",
             "kind": "java",
             "javaClass": "C",
             "method": "m",
-            "exception": "java.lang.IllegalStateException: first\nsecond\r\n\tat C.m",
+            "exception": {"type": "java.lang.IllegalStateException", "value": "first\nsecond\r\n\tat C.m"},
         }
 
         lines = _plain(format_hook_event(hook))
@@ -659,7 +632,7 @@ class TestIntegerStrings:
         return lines[lines.index(f"│     {t} x") + 1]
 
     def test_64_bit_integer_types_are_printed_without_quotes(self):
-        for t in ("size_t", "ssize_t", "const size_t", "unsigned long", "off_t", "uint64_t", "long"):
+        for t in ("size_t", "ssize_t", "const size_t", "unsigned long", "off_t", "uint64_t", "long", "jlong", "java.lang.Long", "NSInteger", "NSUInteger", "CFIndex", "Swift.Int", "Swift.UInt64"):
             assert self._row(t, "524288") == "│       524288", t
 
     def test_negative_values_are_printed_without_quotes(self):

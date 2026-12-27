@@ -1,7 +1,8 @@
+import type { Constants } from "./constantNames";
 import type { Decodable } from "./decodable";
 import type { DecodedValue } from "./decodedValue";
 import type { DecoderArgRole, DecoderArgValues } from "./decoderArgs";
-import type { ConstantValues, DecoderSettings } from "../frookySettings";
+import type { DecoderSettings } from "../frookySettings";
 
 export abstract class Decoder<TValue> {
   // Explicit name for log messages because class names are minified in release builds.
@@ -24,7 +25,7 @@ export abstract class Decoder<TValue> {
   }
 
   // A filter can use the values of these instead of their names.
-  public get filterConstants(): ConstantValues | undefined {
+  public get filterConstants(): Constants | undefined {
     return undefined;
   }
 

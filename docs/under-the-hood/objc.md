@@ -227,6 +227,7 @@ The agent tests force swizzling with `new ObjcHookManager(..., { mechanism: "swi
 
 - **Arguments:** `self` and `_cmd` as pointers, then one slot per argument: `float`, `double` or a pointer-sized integer (`argSlotType()`). The return type is built the same way.
 - **An integer on the stack** has its own size instead (`callbackArgTypes()`), as iOS packs the arguments there and the original implementation must get them in the same place.
+- **Variable arguments** (`...`) aren't in the type encoding. iOS passes them on the stack, and a method gets their address from the frame pointer, e.g. with `add x8, x29, #16`. If `takesVariableArgs()` finds such an instruction in the first 4 KB of the implementation, the callback also takes the registers that are left and the next 64 words of the stack, and passes them on as they are. That adds a few microseconds per call.
 - **A struct by value:** the method is called with the exact types of its type encoding, a struct as the list of its fields (`layoutFromEncoding()`, `fridaTypeOf()`). `{CGSize=dd}` becomes `["double", "double"]`, from which libffi knows the registers. Frida gives the callback such a struct as an array, which `writeStruct()` writes back into memory for the decoder.
 - **Not possible:** Frida's libffi puts a struct whose fields are all smaller than 8 bytes (except 1 to 4 `float`) on the stack in another place than Clang does. frooky doesn't swizzle a method that gets one there (`canPassOnStructs()`).
 
@@ -301,7 +302,7 @@ What frooky knows about C comes from the [registry](./decoders.md#registries) of
 - the enums of the SDK and structs,
 - the objects of Core Foundation, e.g. `SecKeyRef`.
 
-A name that frooky doesn't know, e.g. an enum of the app, is decoded as its raw value.
+A name that frooky doesn't know, e.g. an enum of the app, is decoded as its raw value. If the type encoding has an object there, the name is one of a typedef such as `NSNotificationName`, and the value is decoded as an `id` (`isTypedefOfObject()`).
 
 The runtime ends the app if it is asked for the class of something that is no object. So `hasClass()` first reads the class pointer itself and checks that it leads to a root class. Behind a pointer, e.g. an `NSError **`, `isObject()` also checks that the object isn't freed, as the memory may not be initialized.
 
@@ -335,6 +336,8 @@ frooky can't work that out for a union, a bit field, a vector or a C++ class. So
 
 The declared type of an object says little: it is `id`, or the public class of a class cluster while the object has a private one. So each object is decoded by its runtime class. `classInfo()` walks this class and its superclasses, once per runtime class, and finds the first Foundation class it knows. The object's type in the output is that public class, e.g. `NSString` for `__NSCFString`, `NSTaggedPointerString` or `NSPathStore2`.
 
+The runtime only has the mangled name of a Swift class that is nested, private or generic, e.g. `_TtCV5MyApp7WebView11Coordinator`. If the class belongs to the app (`isAppClass()`), frooky shows its name in Swift, `MyApp.WebView.Coordinator` (`swiftNameOf()`). One of iOS counts as private.
+
 frooky sends the messages for that, e.g. `length` and `UTF8String`, straight through `objc_msgSend()` (`objcMessages`), as every new `ObjC.Object` looks its methods up again. How each class is shown:
 
 | Family                             | Output                                                                                       |
@@ -348,13 +351,13 @@ frooky sends the messages for that, e.g. `length` and `UTF8String`, straight thr
 | `NSDate`                           | its time in UTC, in ISO 8601                                                                 |
 | `NSNull`                           | `null`                                                                                       |
 | with a `-description` of its own   | this text, at most `maxLength` characters                                                    |
-| anything else                      | its fields, or its class and hash code                                                       |
+| anything else                      | its fields, or its class and `objectId`                                                      |
 
 **The class in the output:** an object of another class than the declared one has it, e.g. `{ type: "NSString", value: "abc" }` for an `id` or an `NSObject *`, while an `NSString *` is just its value. `isNamedBy()` compares the class that the event would show, so a private subclass doesn't count as another one. A class object (as opposed to an instance) is output as `{ type: "Class", value: "<name>" }`.
 
 **Messages to the app's objects:** decoding sends e.g. `-length`, `-count` or `-description`, on the app's thread and without frooky's hooks (see [Capture an Event](./events.md#capture-an-event)). A `-description` that the app wrote is the app's code. frooky calls it all the same, as by convention it only returns a text, like Java's `toString()`.
 
-**Getters of UIKit:** the entries of `UITextField` and `UITextView` (`objcTextInputDecoder.ts`) name the methods that they call, and those that UIKit then sends to the object itself. `hasAppCode()` (`objcAppCode.ts`) looks up the implementation of each, once per class. If one is in the app, in a block or in code created at runtime, `runsAppCode()` leaves the entry out.
+**Getters of UIKit:** the entries of `UITextField` and `UITextView` (`objcTextInputDecoder.ts`) name the methods that they call, and those that UIKit then sends to the object itself. `hasAppCode()` (`objcAppCode.ts`) looks up the implementation of each, once per class. If one is in the app, in a block or in code created at runtime, `runsAppCode()` leaves the entry out. A collection that is shown by its elements has no such names: its entry is left out for a class of the app, which has to list its elements itself (`isAppClass()`).
 
 **Objects without a `-description` of their own:** the one of `NSObject` only has the class and the address, so `hasOwnDescription()` compares the method with it. Such an object is shown by its fields instead: `fieldsOfClass()` lists the instance variables with their type encodings and offsets, and they are read like those of a struct. A field can point to an object that is freed, so `isObject()` checks it first.
 
@@ -380,7 +383,7 @@ A recorded call of an Objective-C hook goes through the [common steps](./events.
 1. **On enter:** the `callerFilter` first, then the re-entry guard. The arguments are read from the call's registers and stack (`collectArgs()`), as for [native hooks](./native.md#capture): `float` and `double` arguments in FP registers from the CPU context, all others from Frida's `args`, after `self` and `_cmd`. Then the `in` arguments are decoded and checked against their `argFilter`. The stack trace comes last, so an `argFilter` saves the stack walk.
 2. **The original runs** and returns to the Interceptor.
 3. **On leave:** a `float` or `double` return value is read from the FP register, any other from Frida's return value. The return value is decoded first and checked against the `returnFilter`, then the `out` arguments, e.g. an `NSError **`, whose pointer was kept from enter.
-4. **Event:** `ObjcHookEvent` with `objcClass`, `method` (the selector) and `methodType` (`instance` or `class`), and for an instance method a hash of `self`'s address as `hashCode`, which tells calls on the same object apart.
+4. **Event:** `ObjcHookEvent` with `objcClass`, `method` (the selector) and `methodType` (`instance` or `class`), and for an instance method `self`'s address as `objectId`, which tells calls on the same object apart.
 
 Every call is recorded on leave, also of a method that returns `void`, as only then it's known whether it threw.
 
@@ -399,7 +402,7 @@ Frida runs no `onLeave` for a call that an exception leaves. A swizzle doesn't g
 1. **On `@throw`, before the stack is unwound,** it reads the exception and the `out` parameters, and marks the running calls of this thread. What tells it of the exception:
    - **A hook of `__cxa_throw()`**, which C++ and `@throw` call.
    - **[`objc_setExceptionPreprocessor()`](https://github.com/apple-oss-distributions/objc4/blob/main/runtime/objc-exception.h)** on an iPhone without a jailbreak, where that function can't be hooked. frooky's preprocessor runs the one of Foundation after its own. C++ has nothing like it.
-2. **A marked call has ended once its thread is above it on the stack,** as the stack grows down. frooky compares the stack pointers when the thread calls the next hooked method, and every 10 ms for up to a second from the JavaScript thread.
+2. **A marked call has ended once its thread is above it on the stack,** as the stack grows down. frooky compares the stack pointers when the thread calls the next hooked method, and every 10 ms for up to a second from the JavaScript thread. When frooky stops, it records the calls that are still marked. On an iPhone without a jailbreak, where it sees no `@catch`, it only records those that have ended, as the others can still be running.
 3. **A call that returns loses its mark.** Its method caught the exception, so it is recorded as usual.
 
 A method with the `@catch` needs one more step with the Interceptor. To unwind a stack, Frida gives the frames their return addresses back, so such a method returns past the Interceptor, without `onLeave`:
@@ -413,7 +416,7 @@ The call is then recorded once it has ended, without `exception` and without a r
 
 ## Stack Traces
 
-An Objective-C hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` has no effect. `IosStackTrace` symbolizes the frames, so Objective-C methods show up by their names, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)`.
+An Objective-C hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is only for Android. `IosStackTrace` symbolizes the frames, so Objective-C methods show up by their names, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)`.
 
 - **Interceptor:** the stack is walked from the call's CPU context (`nativeStackFrames()`), after `detectUnsafeContext()`.
 - **Swizzled:** there is no CPU context of the call, so the stack is walked from inside the `NativeCallback` (`swizzledStackFrames()`), and the frames before the first one in a loaded module (Frida's detour) are dropped. One walk serves all hooks of the call that need a stack trace, up to the largest `maxStackFrames` of the method's hooks. Before it, `detectUnsafeContext()` checks the call once, with the callback's context (Frida's `CallbackContext`), whose `sp` is on the calling thread's stack.

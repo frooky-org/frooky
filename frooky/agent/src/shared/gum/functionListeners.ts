@@ -278,10 +278,10 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
           if (hook.leave) (calls ??= []).push([hook, call]);
           if (hook.changeArgs) (changes ??= []).push([hook, call]);
         }
+        if (changes) for (const [hook, call] of changes) hook.changeArgs!(this, args, call);
       } finally {
         if (grouped) closeCallGroup(tid);
       }
-      if (changes) for (const [hook, call] of changes) hook.changeArgs!(this, args, call);
       if (calls) this.hookCalls = calls;
     };
     if (!withLeave) return { onEnter };
@@ -301,10 +301,10 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
           hook.leave(this, returnValue, call, errno);
           if (hook.changeResult) (changes ??= []).push(calls[i]);
         }
+        if (changes) for (const [hook, call] of changes) hook.changeResult!(this, returnValue, call);
       } finally {
         if (grouped) closeCallGroup(tid);
       }
-      if (changes) for (const [hook, call] of changes) hook.changeResult!(this, returnValue, call);
     };
     return { onEnter, onLeave };
   }

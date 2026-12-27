@@ -9,5 +9,5 @@
 
 iphone: { gadget: 192.0.2.10 }
 ios-simulator: { gadget: 192.0.2.20, simulator: true }
-a16-arm64: { adb: 192.0.2.20, serial: emulator-5554 }
-a15-arm64: { adb: 192.0.2.20, serial: emulator-5556 }
+android-api36: { adb: 192.0.2.20, serial: emulator-5554 }
+android-api35: { adb: 192.0.2.20, serial: emulator-5556 }

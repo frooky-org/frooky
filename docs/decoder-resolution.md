@@ -46,13 +46,13 @@ flowchart LR
 
 ### A Java Method That Returns Its Own Object
 
-A builder or an `Editor` returns the object that the method was called on, and the arguments already show what the call changed. As part of level 3, frooky shows such a return value as [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) does, here for `putString()` of an `Editor`:
+A builder or an `Editor` returns the object that the method was called on, and the arguments already show what the call changed. As part of level 3, frooky shows such a return value as [`decoder: objectId`](./decoders.md#objectid-follow-an-object) does, here for `putString()` of an `Editor`:
 
 ```json
-{ "type": "android.content.SharedPreferences.Editor", "value": "android.app.SharedPreferencesImpl.EditorImpl", "hashCode": "b5c689b" }
+{ "type": "android.content.SharedPreferences.Editor", "value": "android.app.SharedPreferencesImpl.EditorImpl", "objectId": "b5c689b" }
 ```
 
-The `hashCode` is the one of the event. This applies if:
+The `objectId` is the one of the event. This applies if:
 
 - **The hook file has no decoder for the value,** neither in `returns` nor in `types`, where an entry for a superclass or an interface counts too. `returns: { decoder: fields }` shows all fields of the object.
 - **The object would be shown by its fields or by what its methods return.** One that is shown by its text or its elements stays as it is, e.g. a `StringBuilder` or a `JSONObject`.
@@ -88,7 +88,7 @@ What the event shows without a setting, with a `decoder` at the value, and with 
 | -------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `NSData *`                                   | **3** `"frooky"`                                                                  | **1** `hex`: `"0x66726f6f6b79"`                                      | **2** `NSData: { decoder: hex }`: the same, for every `NSData`             |
 | `Foundation.Date` of Swift                   | **3** `"2001-01-01T00:00:00.000Z"`                                                | **3** `hex` doesn't fit: a warning, and `"2001-01-01T00:00:00.000Z"` | **3** `{ decoder: hex }`: the same                                         |
-| An instance of the Swift class `JSONEncoder` | **4** its fields, `{ "options": { "outputFormatting": { "rawValue": 0 }, ... } }` | **1** `hashCode`: `"Foundation.JSONEncoder"` with its `hashCode`     | **2** `Foundation.JSONEncoder: { decoder: hashCode }`: the same everywhere |
+| An instance of the Swift class `JSONEncoder` | **4** its fields, `{ "options": { "outputFormatting": { "rawValue": 0 }, ... } }` | **1** `objectId`: `"Foundation.JSONEncoder"` with its `objectId`     | **2** `Foundation.JSONEncoder: { decoder: objectId }`: the same everywhere |
 
 A `decoder` counts for one value only. Here, the hook on `receiveData:` gets and returns the same `NSData`:
 
@@ -152,7 +152,7 @@ An object can have several types. frooky looks for each of them in `types`, then
 | Objective-C | The class at runtime. A C value has its declared type, as in native hooks               | The class, its superclasses. A private class is found by its public one, e.g. `__NSCFString` by `NSString` | `NSData`, without the `*`                                                               |
 | Swift       | The type in the method's symbol, or the one at runtime for a class, `Any` or a protocol | The type, and for a class its superclasses                                                                 | As in `params`: `Foundation.Data` or `Data`, `[UInt8]`, and `Array` for every array     |
 
-- **All types in `types` come before those that frooky knows.** An entry for a superclass wins over frooky's entry for the class itself: `java.lang.Object: { decoder: hashCode }` also changes an `Intent`.
+- **All types in `types` come before those that frooky knows.** An entry for a superclass wins over frooky's entry for the class itself: `java.lang.Object: { decoder: objectId }` also changes an `Intent`.
 - **The type that you declare in `params`** only chooses the overload in Java. In C it decides: the same buffer is `"0x7dd2d864b2a3"` as a `void *`, and `"Hello frooky"` as a `char *`.
 - **Java:** a `String`, a number such as `Integer` and an array only have their own name, e.g. an entry for `java.lang.Object` or `java.lang.Number` doesn't apply to them.
 - **Swift:** `Data` and `NSData` are two types, so each needs an entry of its own. `[UInt8]` is closer than `Array`.
@@ -186,7 +186,7 @@ An object can have several types. frooky looks for each of them in `types`, then
 
 - **Empty fields** (`null` or `nil`) are left out.
 - **Two levels:** the fields of an object inside the object are shown, but not those of an object inside that one.
-- **By its class and a number,** e.g. `Session@75da55a`, frooky shows an object on the third level, one with more than 50 fields, and one that has no field with a value. The number is its [`hashCode`](./output.md#hashcode).
+- **By its class and a number,** e.g. `Session@75da55a`, on iOS `Session@0x283f2a0c0`, frooky shows an object on the third level, one with more than 50 fields, and one that has no field with a value. The number is its [`objectId`](./output.md#objectid).
 
 With [`decoder: fields`](./decoders.md#fields-choose-the-fields-to-show), you see all fields of an object, also empty ones and more than 50.
 

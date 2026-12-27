@@ -1,5 +1,11 @@
 import type { SwiftGenericShape } from "./swiftGenerics";
-import { buildGenericSpecialization, genericParamName, mentionsGenericSwiftParam, substituteGenericSwiftParams } from "./swiftGenerics";
+import {
+  buildGenericSpecialization,
+  genericParamName,
+  mentionsGenericSwiftParam,
+  resolveSwiftGenericShape,
+  substituteGenericSwiftParams,
+} from "./swiftGenerics";
 
 describe("swiftGenerics", () => {
   it("names generic parameters by depth and index as Swift's demangler does", () => {
@@ -34,6 +40,16 @@ describe("swiftGenerics", () => {
       substituteGenericSwiftParams("CryptoKit.HashedAuthenticationCode<A>", map),
       substituteGenericSwiftParams("CryptoKit.AES.GCM", map),
     ]).toEqual(["Foundation.Data", "Swift.Optional<Foundation.Data>", "CryptoKit.HashedAuthenticationCode<CryptoKit.SHA256>", "CryptoKit.AES.GCM"]);
+  });
+
+  it("names a generic type in an extension after the extended type, and reads no name from the context of a private type", () => {
+    const publisher = resolveSwiftGenericShape("Swift.Optional.Publisher", "Swift.Optional.Publisher.count() -> Swift.Int", [], "Swift.Int");
+    const privateType = "MASTestApp.DemoResult.CodingKeys";
+
+    expect([publisher?.moduleName, publisher?.segments]).toEqual(["Swift.Optional", [{ name: "Publisher", isGeneric: true }]]);
+    expect(
+      resolveSwiftGenericShape(privateType, `${privateType}.hash(into: inout Swift.Hasher) -> ()`, ["inout Swift.Hasher"], "()"),
+    ).toBeUndefined();
   });
 
   it("builds specializations for generic methods on plain and generic types", () => {

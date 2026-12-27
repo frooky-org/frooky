@@ -11,6 +11,8 @@ import { RetiredCalls } from "../../shared/hook/retiredCalls";
 import { areStacksRead, currentStackNumber } from "../androidStackTrace";
 import { forgetMethods } from "./javaCallerFilter";
 import { classFactoryOf } from "./javaClassFactories";
+import type { JniEnv } from "./jni";
+import { jniFunctions, readJavaString } from "./jni";
 
 declare module "frida-java-bridge/lib/android.js" {
   export function getArtMethodSpec(vm: Java.VM): { size: number; offset: { jniCode: number; quickCode: number; accessFlags: number } };
@@ -32,17 +34,22 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 5: Crash when first hook attaches GC listeners mid-`ConcurrentCopying` cycle
 //   - Issue 6: Corrupted prologue when multiple methods share one AOT `quickCode` trampoline (frida/frida-java-bridge#426)
 //   - Issue 7: Deadlock in `Java.enumerateLoadedClassesSync()` with `DefineClass()` and MarkCompact GC on Android 15+
-//   - Issue 8: Wrong names of array types in constructors with generic parameters
+//   - Issue 8: Wrong names of the array types that methods with generic parameters return
 //   - Issue 9: Crash after a thread suspension while the JVMTI plugin loads on arm64
 //   - Issue 10: Hooks of static methods lost on arm64 when ART marks their class as visibly initialized
 //   - Issue 11: Stack overflow in the first call of a method of a class while a method that the bridge uses for it is hooked
 //   - Issue 12: Crash of a thread that is still in a replacement after it was reverted
 //   - Issue 14: `ClassNotFoundException` for an array that a method of `.class` returns, in some class loaders
+//   - Issue 18: Strings with a NUL character or half a surrogate pair cut or swallowed by a hook
+//   - Issue 19: Hooked constructors of inner classes with a generic parameter don't run
+//   - Issue 20: Abort if a constructor or method has a parameter of a class that the app doesn't have
+//   - Issue 21: Abort if a hooked method throws an exception without a text
 // No bugs: the bridge works as designed, but frooky needs more:
 //   - Issue 13: Find the overloads that only a superclass declares
 //   - Issue 15: Get the JNI ids of fields and methods, also of hidden fields
 //   - Issue 16: Wrap an object or an array without a global reference
 //   - Issue 17: Read the memory of Java objects in ART's runnable thread state
+//   - Issue 22: Read an array of objects after the call that it was passed to
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -565,12 +572,11 @@ export function enumerateLoadedClassNames(): string[] {
 }
 
 // Issue 8 (frida-java-bridge `lib/env.js`: `Env.prototype.getArrayTypeName()`):
-//   Symptom: Calling a hooked constructor that has a generic parameter and a primitive array, e.g. of
-//     `KeyGenParameterSpec`, throws `ClassNotFoundException: Didn't find class "int"`, and `overload("[I", ...)` doesn't
-//     find the constructor.
-//   Root cause: The bridge reads the parameters of constructors with `getGenericParameterTypes()`, which returns a
-//     `GenericArrayType` for every array if the constructor has a generic signature. `getArrayTypeName()` names it
-//     `[L<component>;`, also if the component is a primitive (`[Lint;`) or an array (`[L[Lint;;`).
+//   Symptom: Calling a hooked method that has a generic parameter and returns a primitive array, e.g.
+//     `int[] convertToIntArray(List<Integer>)`, crashes the app, as its return type is named `[Lint;`.
+//   Root cause: The bridge reads the return type with `getGenericReturnType()`, which returns a `GenericArrayType` for every
+//     array if the method has a generic signature. `getArrayTypeName()` names it `[L<component>;`, also if the component is
+//     a primitive (`[Lint;`) or an array (`[L[Lint;;`).
 //   Upstream PR: In `getArrayTypeName()`, return `[` and the component's descriptor, which has `L...;` only for classes.
 const getArrayTypeName: (this: unknown, type: NativePointer) => string = Env.prototype.getArrayTypeName;
 Env.prototype.getArrayTypeName = function (type: NativePointer): string {
@@ -787,3 +793,103 @@ export function inRunnableThread<T>(fn: () => T): T {
   });
   return result;
 }
+
+// Issue 18 (frida-java-bridge `lib/env.js`: `Env.prototype.stringFromJni()`, `Env.prototype.newStringUtf()`):
+//   Symptom: A hook cuts each `String` that a method takes or returns at its first NUL character. With half a surrogate pair in
+//     an argument, e.g. in a text that was cut inside an emoji, the method doesn't run, and the app gets null.
+//   Root cause: The bridge converts each `String` to JavaScript and back. `readUtf16String()` and `Memory.allocUtf8String()` stop
+//     at a NUL character, and `readUtf16String()` throws `invalid string` for half a pair.
+//   Workaround: `readJavaString()` reads such a text by its UTF-16 code units, and `NewString()` creates it from them.
+//   Upstream PR: Do the same in both functions, or pass on the reference of a `String` that the replacement doesn't change.
+Env.prototype.stringFromJni = function (this: JniEnv, string: NativePointer): string {
+  return readJavaString(string, Infinity, this);
+};
+
+const newStringUtf: (this: JniEnv, text: string) => NativePointer = Env.prototype.newStringUtf;
+Env.prototype.newStringUtf = function (this: JniEnv, text: string): NativePointer {
+  const { handle } = this;
+  const { newString, getStringLength, deleteLocalRef } = jniFunctions(this);
+  if (text.isWellFormed()) {
+    const string = newStringUtf.call(this, text);
+    // It is shorter than a text with a NUL character. To search the text for one takes longer.
+    if (string.isNull() || getStringLength(handle, string) === text.length) return string;
+    deleteLocalRef(handle, string);
+  }
+  const units = new Uint16Array(text.length);
+  for (let i = 0; i < text.length; i++) units[i] = text.charCodeAt(i);
+  const characters = Memory.alloc(units.byteLength);
+  characters.writeByteArray(units.buffer);
+  return newString(handle, characters, text.length);
+};
+
+// Issue 19 (frida-java-bridge `lib/class-factory.js`: `makeConstructor()`):
+//   Symptom: The constructor of an inner class with a generic parameter, e.g. of `TreeMap.EntryIterator`, doesn't run once it is
+//     hooked, and the app goes on with an object whose fields aren't set.
+//   Root cause: The bridge reads the parameters of a constructor with `getGenericParameterTypes()`, which leaves out those that
+//     the compiler adds: the outer object, and the variables that a local class captures.
+//   Upstream PR: Read them with `getParameterTypes()`, as `makeMethodFromSpec()` does for a method.
+let constructorMethodIds: { getGenericParameterTypes: NativePointer } | undefined;
+Env.prototype.javaLangReflectConstructor = function (this: JniEnv): { getGenericParameterTypes: NativePointer } {
+  if (!constructorMethodIds) {
+    const constructorClass = this.findClass("java/lang/reflect/Constructor");
+    constructorMethodIds = { getGenericParameterTypes: this.getMethodId(constructorClass, "getParameterTypes", "()[Ljava/lang/Class;") };
+    jniFunctions(this).deleteLocalRef(this.handle, constructorClass);
+  }
+  return constructorMethodIds;
+};
+
+// Issue 20 (frida-java-bridge `lib/class-factory.js`: `makeConstructor()`, `makeMethodFromSpec()`):
+//   Symptom: The app aborts with `java_array == null in call to GetArrayLength` if one constructor of a hooked class, or one
+//     overload of a hooked method with a generic signature, has a parameter of a class that the app doesn't have, e.g. of an
+//     optional library or of a newer Android version.
+//   Root cause: `getParameterTypes()` throws `NoClassDefFoundError`, and the bridge asks for the length of its result without
+//     checking for an exception.
+//   Upstream PR: Call `env.throwIfExceptionPending()` after `getParameterTypes()`, and leave out only this constructor, as
+//     `makeMethodFromSpec()` does with an overload.
+const getArrayLength: (this: JniEnv, array: NativePointer) => number = Env.prototype.getArrayLength;
+Env.prototype.getArrayLength = function (this: JniEnv, array: NativePointer): number {
+  if (array.isNull()) this.throwIfExceptionPending();
+  return getArrayLength.call(this, array);
+};
+
+// Issue 21 (frida-java-bridge `lib/env.js`: `Env.prototype.throwIfExceptionPending()`):
+//   Symptom: The app aborts with `java_string == null in call to GetStringChars` if a hooked method throws an exception whose
+//     `toString()` returns null or throws.
+//   Root cause: The bridge reads the text of each exception without checking whether `toString()` returned one.
+//   Upstream PR: Clear what `toString()` threw, and use the name of the class if it returned no text.
+type ThrowingEnv = JniEnv & {
+  vm: { perform(fn: (env: JniEnv) => void): void };
+  exceptionOccurred(): NativePointer;
+  deleteLocalRef(reference: NativePointer): void;
+  javaLangObject(): { toString: NativePointer };
+  getObjectClassName(object: NativePointer): string;
+  stringFromJni(string: NativePointer): string;
+};
+
+Env.prototype.throwIfExceptionPending = function (this: ThrowingEnv): void {
+  const throwable = this.exceptionOccurred();
+  if (throwable.isNull()) return;
+  this.exceptionClear();
+  const reference = this.newGlobalRef(throwable);
+  this.deleteLocalRef(throwable);
+
+  const text: NativePointer = this.vaMethod("pointer", [])(this.handle, reference, this.javaLangObject().toString);
+  this.exceptionClear();
+  const error = new Error(text.isNull() ? this.getObjectClassName(reference) : this.stringFromJni(text)) as Error & { $h: NativePointer };
+  this.deleteLocalRef(text);
+
+  error.$h = reference;
+  const { vm } = this;
+  Script.bindWeak(error, () => vm.perform((env) => env.deleteGlobalRef(reference)));
+  throw error;
+};
+
+// Issue 22, no bug (frida-java-bridge `lib/types.js`: `fromJni()` of `getArrayType()`):
+//   Need: the elements that an array of objects has after the hooked call, e.g. the array that `List.toArray(T[])` fills.
+//   Today: a hook gets this array as a JavaScript array with a copy of the elements from before the call. The array itself is
+//     only in the private `$w`.
+//   Workaround: `arrayReference()` reads `$w`. The reference is only valid as long as the one that the bridge got, i.e. until
+//     the hooked call returns.
+//   Upstream PR: Add a public property with the wrapper of the array.
+export const arrayReference = (value: unknown): NativePointer | undefined =>
+  Array.isArray(value) ? (value as { $w?: Java.Wrapper }).$w?.$h : undefined;

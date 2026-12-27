@@ -1,4 +1,4 @@
-import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
 import type { ObjcCallTarget, ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { HookStackTrace } from "../../../shared/platformStackTrace";
@@ -9,13 +9,13 @@ export class ObjcHookEvent extends HookEvent {
 
   constructor(
     hook: ObjcHook,
-    hashCode: string | undefined,
+    objectId: string | undefined,
     decodedArgs?: DecodedArgs,
     returnValue?: DecodedValue,
     stackTrace?: HookStackTrace,
-    exception?: string,
+    exception?: DecodedException,
   ) {
-    super(decodedArgs, returnValue, stackTrace, exception, hashCode);
+    super(decodedArgs, returnValue, stackTrace, exception, objectId);
     this.hook = hook;
   }
 

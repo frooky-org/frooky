@@ -5,6 +5,7 @@ import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import type { Resolution } from "../../../shared/hook/hookManager";
 import { isWaiting } from "../../../shared/hook/hookManager";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import { JavaClassResolver } from "./javaClassResolver";
 import { JavaHookManager } from "./javaHookManager";
 
 // Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
@@ -79,6 +80,21 @@ describe("JavaClassResolver", () => {
     } finally {
       await manager.prepareDetach();
     }
+  });
+
+  it("finds java.lang.Object by a pattern with includeSubclasses, but not all its subclasses", async () => {
+    const found: string[] = [];
+    const resolver = new JavaClassResolver(
+      () => {},
+      () => Promise.resolve(),
+    );
+
+    await new Promise<void>((markWaiting) => {
+      const onFound = (classes: Java.Wrapper[]) => found.push(...classes.map((javaClass) => String(javaClass.$className)));
+      resolver.watch("java.lang.Objec*", undefined, { onFound, markWaiting }, { includeSubclasses: true });
+    });
+
+    expect(found.slice(0, 5)).toEqual(["java.lang.Object"]);
   });
 
   it("finds a nested class and class loader written with '.' once the class loader loads the class", async () => {

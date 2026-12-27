@@ -1,9 +1,10 @@
 import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
 import type { RetType } from "../decoders/decodable";
+import type { DecodedValue } from "../decoders/decodedValue";
 import type { SetBytes } from "../frookySettings";
 import { normalizeInputParams } from "../input/inputDecodableTypes";
 import { logger } from "../logger";
-import { integerBits, isSetBytes, isSetMap, setBytes, setInteger, setNumber, warnSetNotSupported } from "./setValue";
+import { integerBits, isSetBytes, isSetMap, setBytes, setInteger, setNumber, warnSetNotSupported, withSetValue } from "./setValue";
 
 const hex = (bytes: SetBytes) => Array.from(setBytes(bytes));
 
@@ -67,6 +68,26 @@ describe("warnSetNotSupported()", () => {
       expect(warnSpy.mock.calls.length).toBe(0);
     } finally {
       warnSpy.mockRestore();
+    }
+  });
+});
+
+describe("withSetValue()", () => {
+  const original: DecodedValue = { type: "java.lang.Object", name: "key", value: "a.OldKey", objectId: "abc" };
+
+  it("has the id of the new object, not the one of the object that it replaces", () => {
+    expect(withSetValue(original, { type: "java.lang.Object", value: "a.NewKey", objectId: "def" })).toEqual({
+      type: "java.lang.Object",
+      name: "key",
+      originalValue: "a.OldKey",
+      value: "a.NewKey",
+      objectId: "def",
+    });
+  });
+
+  it("has no id if the new value has none", () => {
+    for (const set of [{ type: "java.lang.Object", value: null }, undefined]) {
+      expect(Object.keys(withSetValue(original, set))).not.toContain("objectId");
     }
   });
 });

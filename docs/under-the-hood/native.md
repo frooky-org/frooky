@@ -562,7 +562,7 @@ The names of `errno` and the constants of system calls are generated, like the k
 A recorded call of a native hook goes through the [common steps](./events.md#capture-an-event), in `enter()` and `leave()`:
 
 - **On enter:** the `callerFilter` first, then the `in` and `inout` arguments are decoded and checked against their `argFilter`, then the stack trace is built if the hook needs one. Decoding comes before the stack trace, so an `argFilter` saves the stack walk.
-- **On leave:** `errno` is read right after the call, before frooky's code (e.g. the `readlink` of `decoder: fd`) can change it. Then follow the return value, checked against the `returnFilter`, and the `out` and `inout` arguments. A hook without `returns` or `out` parameters records its event on enter and has no leave callback.
+- **On leave:** `errno` is read right after the call, before frooky's code (e.g. the `readlink` of `decoder: fd`) can change it. Then follow the return value, checked against the `returnFilter`, and the `out` and `inout` arguments. A hook without `returns` and without `out` or `inout` parameters records its event on enter and has no leave callback.
 
 `planArgSlots()` plans where each argument is when the hook is installed, by the calling convention. That's why frooky must know the type of every parameter:
 
@@ -695,13 +695,13 @@ If requested frames are missing, the event's `stackTrace` has a `skipped` field 
 
 Besides the [shared caches](./README.md#caching):
 
-| What                                                             | Cached per                                   | Where                                 |
-| ---------------------------------------------------------------- | -------------------------------------------- | ------------------------------------- |
-| Module lookup                                                    | module, for all hooks that name it           | `NativeHookManager`                   |
-| Exports of a module that is loading                              | module                                       | `moduleExports()`                     |
-| Sections and imports of a module                                 | module path and base address                 | `nativeAddressResolver.ts`            |
-| Argument slots of the params, the hash code of a native function | hook, when it is installed                   | `NativeHookManager.createCallbacks()` |
-| Address ranges of the modules a `callerFilter` matches           | hook, updated when a module loads or unloads | `NativeCallerFilter`                  |
-| Range table the CModule reads                                    | function, replaced when the ranges change    | `NativeFilteredListener`              |
+| What                                                   | Cached per                                   | Where                                 |
+| ------------------------------------------------------ | -------------------------------------------- | ------------------------------------- |
+| Module lookup                                          | module, for all hooks that name it           | `NativeHookManager`                   |
+| Exports of a module that is loading                    | module                                       | `moduleExports()`                     |
+| Sections and imports of a module                       | module path and base address                 | `nativeAddressResolver.ts`            |
+| Argument slots of the params                           | hook, when it is installed                   | `NativeHookManager.createCallbacks()` |
+| Address ranges of the modules a `callerFilter` matches | hook, updated when a module loads or unloads | `NativeCallerFilter`                  |
+| Range table the CModule reads                          | function, replaced when the ranges change    | `NativeFilteredListener`              |
 
 **Source:** the files in the `Where` column

@@ -70,6 +70,16 @@ class TestCreateMessageHandler:
         assert output.event_count == 0
         assert not output.output_path.exists()
 
+    def test_keeps_an_event_with_other_line_separators_whole(self, tmp_path):
+        output, feed = OutputWriter(tmp_path / "out.json"), MagicMock()
+        on_message = create_message_handler(output, feed, print_events=lambda: True)
+        line = json.dumps({"type": "call", "kind": "java", "javaClass": "a.B", "method": "f", "text": "a\u2028b\u2029c\x85d"}, separators=(",", ":"), ensure_ascii=False)
+
+        on_message({"type": "send", "payload": line + "\n"}, None)
+
+        feed.events.assert_called_once_with([line])
+        assert output.last_event == "a.B.f"
+
     def test_writes_ndjson_string_payload_and_updates_status(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")
         on_message = create_message_handler(output, MagicMock(), print_events=lambda: False)

@@ -2,6 +2,7 @@ import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_FROOKY_SETTINGS, DEFAULT_HOOK_SE
 import type { InputFrookyConfig } from "../input/frookyConfig";
 import type { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { normalizeKindHooks } from "../hook/hookKind";
+import { collectSkippedHooks } from "../hook/skippedHooks";
 import type { InputNativeHook, InputNativeHookBase } from "../input/inputNativeHookCollection";
 import { logger } from "../logger";
 import type { NativeRegistry } from "./decoders/nativeRegistry";
@@ -147,6 +148,33 @@ describe("types of a hook file", () => {
 
     expect(normalize([{ symbol: "f", params: ["Point", "int"], returns: "struct point" }], types)).toEqual([]);
     expect(warnings()[0]).toContain("Skipping f of libapp.so: the function takes or returns Point, struct point by value. Use a basic type");
+  });
+
+  it("that a skipped hook lacks are the reason in its record", () => {
+    const types: InputFrookyConfig["types"] = { "struct point": { fields: [["int", "x"]] }, Id: "Handle" };
+    const { skipped } = collectSkippedHooks(() =>
+      normalize(
+        [
+          { symbol: "draw", params: [["GLfloat", "x"], "int", "GLenum"], returns: "GLfloat" },
+          { offset: "0x1a2b4", params: ["struct point"], returns: "Id" },
+          { symbol: "known", params: ["int"] },
+        ],
+        types,
+      ),
+    );
+
+    expect(skipped).toEqual([
+      {
+        kind: "native",
+        target: { module: "libapp.so", symbol: "draw" },
+        reason: "frooky doesn't know the type GLfloat, frooky doesn't know the type GLenum",
+      },
+      {
+        kind: "native",
+        target: { module: "libapp.so", offset: "0x1a2b4" },
+        reason: "it takes or returns struct point by value, frooky doesn't know the type Handle",
+      },
+    ]);
   });
 
   it("win over the C type that the registry has for a name, e.g. of an enum", () => {

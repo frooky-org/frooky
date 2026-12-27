@@ -74,7 +74,7 @@ class TestStrippedApp:
         [track] = find_matched_events({"swiftType": "MastgSDK.MastgAnalytics", "method": "track(event:properties:)"})
         assert [arg.get("value") for arg in track["argsIn"]] == ["login", {"user": "admin"}], track
         assert track["returnValue"]["value"] is True, track
-        assert init_event["hashCode"] == track["hashCode"], (init_event, track)
+        assert init_event["objectId"] == track["objectId"], (init_event, track)
         # Only the call through NotificationCenter: Swift code calls the method's Swift implementation directly.
         [login] = find_matched_events({"objcClass": "MASTestApp.MastgSession", "method": "didLogIn:"})
         assert "MastgSessionDidLogIn" in str(login["argsIn"]), login

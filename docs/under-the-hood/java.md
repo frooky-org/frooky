@@ -113,7 +113,7 @@ A **Java method** is resolved by `resolveMethodHooks()`:
 
 1. It looks up the method by name on the class (`javaClass[method]`). frida-java-bridge returns a method dispatcher with all overloads of that name. A method name with a wildcard is matched against the methods the class declares itself, not inherited methods or constructors.
 2. Without `params`, every overload is hooked, each as its own hook. Its parameters are built from the overload's argument types, e.g. `[B`, `int` or `java.lang.String`, each with the decoder settings of the declaration. The return type comes from the overload as well. So a Java hook needs no `params` or `returns` in the hook file.
-3. With `params`, only the overload with these types is hooked (`method.overload(...types)`), with the parameters of the hook file. If it doesn't exist, the hook is skipped with a warning. The types can be written in several ways:
+3. With `params`, only the overload with these types is hooked (`findOverloads()`), with the parameters of the hook file, and not a compiler `bridge` method with the same types. If it doesn't exist, the hook is skipped with a warning. The types can be written in several ways:
    - Array types (`byte[]`) were normalized to those of Frida (`[B`).
    - Nested classes written with `.` and classes without their package (`String`) are compared with the argument types of the overloads.
 
@@ -166,7 +166,7 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
   - Fix: `installJavaHook()`, `repairAccessFlags()` and `revertJavaHook()` fault `ArtMethod` ranges in natively (`exceptions: "propagate"`) so ART's `SIGBUS` handler maps them
 - **Android 15:** `Java.enumerateLoadedClassesSync()` deadlocks with class definition and the MarkCompact GC
   - Fix: `enumerateLoadedClassNames()` reads each class's descriptor natively inside ART's class visitor, used by `matchPatterns()`
-- **All versions:** A hooked constructor with a generic parameter and a primitive array, e.g. of `KeyGenParameterSpec`, throws `ClassNotFoundException`
+- **All versions:** A hooked method with a generic parameter that returns a primitive array, e.g. `int[] convertToIntArray(List<Integer>)`, crashes the app
   - Fix: `Env.prototype.getArrayTypeName()` is wrapped to return the names of arrays (`[I` instead of `[Lint;`)
 - **All versions:** A hook on `StringBuilder.append()` or `toString()` calls itself until the stack overflows, as the bridge uses a `StringBuilder` when a method is first used
   - Fix: `resolveClassMembers()` uses the methods that a hook needs before the first hook of a class loader
@@ -178,12 +178,21 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
   - Fix: `loadJvmti()` loads it before any `Java.use()`, also one of a user script, with `exceptions: "propagate"`, so the signal reaches ART
 - **All versions:** If installing a hook fails halfway, `method.implementation` keeps the replacement that is only half installed, and reverting it can throw a `TypeError`
   - Fix: `cleanupFailedImplementation()` reverts what was installed, so the method is as before
+- **All versions:** A hook cuts each `String` that a method takes or returns at its first NUL character, and a method that gets half a surrogate pair, e.g. a text that was cut inside an emoji, doesn't run
+  - Fix: `Env.prototype.stringFromJni()` and `newStringUtf()` are replaced: such a text is read and created by its UTF-16 code units
+- **All versions:** A hooked constructor of an inner class with a generic parameter, e.g. of `TreeMap.EntryIterator`, doesn't run, and the app goes on with an object whose fields aren't set
+  - Fix: `Env.prototype.javaLangReflectConstructor()` makes the bridge read the parameters with `getParameterTypes()`, which also has the outer object
+- **All versions:** The app aborts if a constructor of a hooked class or an overload of a hooked method has a parameter of a class that the app doesn't have
+  - Fix: `Env.prototype.getArrayLength()` throws the pending `NoClassDefFoundError`, so frooky only skips this overload, or the hook of the constructors
+- **All versions:** The app aborts if a hooked method throws an exception whose `toString()` returns null or throws
+  - Fix: `Env.prototype.throwIfExceptionPending()` is replaced, and then uses the name of the class
 
 **No bugs.** The bridge works as designed, but frooky needs more:
 
 - **Overloads of superclasses:** the bridge looks a method up by its name and stops at the first class that declares one. `dispatchersOfSuperclasses()` also finds an overload that only a superclass declares, e.g. `BufferedInputStream.read(byte[])`.
 - **IDs of fields and methods:** `declaredMembersOf()` and `fieldIdOf()` read them from the bridge's own model of a class, which has no public interface.
 - **Wrappers without a global reference:** `borrowAs()` and `wrapPrimitiveArray()` create a wrapper that is only valid during the call. `Java.cast()` creates a global reference, whose deletion makes the threads of the app wait: 19.1 µs instead of 48.3 µs on an ARM64 emulator (2.5×).
+- **An array of objects after the call:** a hook gets it as a copy of the elements from before the call. `arrayReference()` reads the array itself, for a parameter with `direction: out` or `inout`.
 - **Reading object memory in runnable state:** `inRunnableThread()` enters ART's `kRunnable` state through the bridge's `withRunnableArtThread()` before reading the heap, so the MarkCompact GC cannot remap `dalvik-main space` underneath a check.
 
 **Source:**
@@ -192,14 +201,14 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
 
 ### Timing
 
-Java hooks don't wait for `targetReady`, only lookups do that need the app's class loaders. These are the lookups of a class that the default class loader doesn't have, and all lookups with a class wildcard or a `classLoader`:
+Java hooks don't wait for `targetReady`, only lookups do that need the app's class loaders. These are the lookups of a class that the default class loader doesn't have, and all lookups with a class wildcard, a `classLoader` or `includeSubclasses: true`:
 
-| Class                                                          | Hooked                                                                       |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| A framework class named exactly, e.g. `javax.crypto.Cipher`    | Right away, in stage 1 (paused at spawn), before `loadFrookyConfigs` returns |
-| An app class, e.g. `org.owasp.mastestapp.MainActivity`         | At `targetReady`, before the app's main thread loads the `Application` class |
-| Classes that match a wildcard, or with a `classLoader`         | From `targetReady` on, also framework classes                                |
-| A class of a class loader the app creates later, e.g. a plugin | While that class loader is created, before the app uses its classes          |
+| Class                                                                               | Hooked                                                                       |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| A framework class named exactly, e.g. `javax.crypto.Cipher`                         | Right away, in stage 1 (paused at spawn), before `loadFrookyConfigs` returns |
+| An app class, e.g. `org.owasp.mastestapp.MainActivity`                              | At `targetReady`, before the app's main thread loads the `Application` class |
+| Classes that match a wildcard, or with a `classLoader` or `includeSubclasses: true` | From `targetReady` on, also framework classes                                |
+| A class of a class loader the app creates later, e.g. a plugin                      | While that class loader is created, before the app uses its classes          |
 
 Between the resume and `targetReady` (stage 2), app classes stay `resolving`. See [Native Hooks: Timing on Android](./native.md#timing-on-android) for the stages and what native hooks do in each.
 
@@ -287,13 +296,14 @@ Most of them look up their caller on the stack. frida-java-bridge calls the orig
 | `java.lang.Object.$init`                              | Every object allocation in the runtime calls `Object.<init>`, so hooking it floods the event log and destabilizes ART.                                                                                                              |
 | `java.lang.Object.getClass`                           | frida-java-bridge checks the type of an object with `Class.isInstance()`, which calls `getClass()` itself on Android 12 and 14, so the hook calls itself until the thread's stack overflows. On Android 13 it didn't crash the app. |
 | `java.lang.Class.forName(String)`                     | It loads the class with its caller's class loader, which becomes the boot class loader: the app's classes aren't found (`ClassNotFoundException`).                                                                                  |
-| `java.lang.System.loadLibrary`                        | It loads the library with its caller's class loader, which becomes the boot class loader: the app's libraries aren't found (`UnsatisfiedLinkError`).                                                                                |
+| `System.loadLibrary`, `Runtime.loadLibrary(String)`   | It loads the library with its caller's class loader, which becomes the boot class loader: the app's libraries aren't found (`UnsatisfiedLinkError`).                                                                                |
+| `System.load`, `Runtime.load(String)`                 | It loads the library for its caller's class loader, which becomes the boot class loader: the app's native methods aren't found in it (`UnsatisfiedLinkError`).                                                                      |
 | `newUpdater` of the `Atomic*FieldUpdater` classes     | It checks its caller's access to the field, and the caller becomes the updater class: it throws `IllegalAccessException` on private fields, e.g. those of Kotlin coroutines.                                                        |
 | `VMStack.getStackClass2`, `Reflection.getCallerClass` | The hook adds a frame, so they return the wrong caller and e.g. `Class.forName()` doesn't find the app's classes. On Android 15, `getCallerClass` didn't break the app.                                                             |
 
-- **How a method is matched:** by the exact class name and, for `forName`, by the parameter types.
+- **How a method is matched:** by the exact class name and, for `forName` and the methods of `Runtime`, by the parameter types.
 - **When a hook is dropped:** a hook with `params` on a blocked overload while the hook declarations are normalized. A hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`).
-- **Measured** on Android 12 and 15 (x86_64).
+- **Measured** on Android 12 and 15 (x86_64), `load` and the methods of `Runtime` only on Android 15.
 
 See [Blocked Functions](../startup-and-stability.md#blocked-functions) for the list with alternatives.
 
@@ -362,7 +372,7 @@ A recorded call of a Java hook goes through the [common steps](./events.md#captu
    3. the stack trace if the hook needs one or has a `callerFilter`, after checking for an [unsafe context](./native.md#unsafe-calls) once per call
    4. the other `in` and `inout` arguments
 4. **The original method runs once**, for all hooks (`overload.method.apply()`). If it throws, every hook that passed its filters and has no `returnFilter` records an event with the `exception` and the `out` arguments, without a return value. The exception is thrown on to the app, which handles it itself, e.g. `Class.forName()` for a class that doesn't exist.
-5. **On leave:** the observers, then per hook the return value and the `out` and `inout` arguments in the common order, then the event (`JavaHookEvent`) with the object's identity hash code for an instance method. A return value that is the object itself (`IsSameObject` of JNI) has a decoder of its own, see [A Java Method That Returns Its Own Object](../decoder-resolution.md#a-java-method-that-returns-its-own-object). Whether it applies is looked up once per class.
+5. **On leave:** the observers, then per hook the return value and the `out` and `inout` arguments in the common order, then the event (`JavaHookEvent`) with the object's identity hash code as `objectId` for an instance method. A return value that is the object itself (`IsSameObject` of JNI) has a decoder of its own, see [A Java Method That Returns Its Own Object](../decoder-resolution.md#a-java-method-that-returns-its-own-object). Whether it applies is looked up once per class.
 
 **Source:**
 

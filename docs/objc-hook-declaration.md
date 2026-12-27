@@ -52,7 +52,7 @@ hooks:
 
 - Quote selectors, see [YAML Rules](./hook-files.md#yaml-rules).
 - Whitespace in the method is ignored, so `- setObject:forKey:` is the same method.
-- Events and log messages name a method as `-[NSUserDefaults setObject:forKey:]`.
+- Log messages name a method as `-[NSUserDefaults setObject:forKey:]`. An event has the parts of this name, see [Objective-C Events](./output.md#objective-c-events-ios).
 
 See the [examples](./examples/ios/objc/01_basic_hooking/).
 
@@ -61,7 +61,7 @@ See the [examples](./examples/ios/objc/01_basic_hooking/).
 - `-sel` hooks the instance method `sel`, `+sel` the class method.
 - Without `-` or `+`, frooky hooks both, if the class implements both.
 
-The `methodType` field of an event is `instance` or `class`. Events of instance methods carry a `hashCode` of the receiver (`self`), so events with the same `hashCode` are about the same object.
+The `methodType` field of an event is `instance` or `class`. Events of instance methods have the address of the receiver (`self`) as `objectId`, so events with the same `objectId` are about the same object.
 
 ## Class and Selector Wildcards
 
@@ -73,8 +73,8 @@ hooks:
   - "-dataTask*"
 ```
 
-- A class pattern matches every loaded class of a module (the app, a framework or a dynamic library) whose name matches, and later also those that [load later](#classes-that-load-later). Enumerating all classes takes a moment in a large app.
-- Classes registered at run time (`objc_allocateClassPair`) belong to no module: only their exact name finds them.
+- A class pattern matches every loaded class whose name matches, and later also those that [load later](#classes-that-load-later). Enumerating all classes takes a moment in a large app.
+- Classes registered at run time (`objc_allocateClassPair`) belong to no module: a pattern finds those that exist when frooky loads the hook file. To hook one that is registered later, write its exact name: frooky finds it [when the app next loads a module](#classes-that-load-later).
 - A selector pattern only matches the methods each class implements itself, not [inherited ones](#inherited-methods).
 
 ## Inherited Methods
@@ -139,7 +139,7 @@ See [Parameters](./hook-files.md#parameters) for how to write them.
 
 A Swift class derived from `NSObject` is an Objective-C class too, with its `@objc` methods, also in a stripped app:
 
-- **Name:** `<Module>.<Class>`, e.g. `MASTestApp.MastgSession`. The mangled name from the binary, e.g. `_TtC10MASTestApp12MastgSession`, works too. With `@objc(Name)`, the class has that name.
+- **Name:** `<Module>.<Class>`, e.g. `MASTestApp.MastgSession`. The mangled name from the binary, e.g. `_TtC10MASTestApp12MastgSession`, works too. With `@objc(Name)`, the class has that name. A nested, private or generic class only has its mangled name.
 - **Recorded calls:** only those through the Objective-C runtime, e.g. from `NotificationCenter`, a selector or Objective-C code. Swift code calls the Swift implementation directly, unless the method is `@objc dynamic`.
 
 See [`03_objc_methods.yaml`](./examples/ios/swift/08_stripped_apps/03_objc_methods.yaml).
@@ -155,7 +155,7 @@ A class that is registered at run time, without a module load, is only found at 
 - A hook doesn't cover the subclasses that implement the method again, e.g. those of class clusters, see [Subclasses and Class Clusters](#subclasses-and-class-clusters).
 - frooky hooks the code of a method, its implementation (IMP). The linker of a release build can fold methods with the same machine code into one. The hook then records the calls of all of them, as calls of the hooked method. frooky warns about the methods of the same class that share a hooked implementation.
 - A union, a bit field, a vector or a C++ class passed or returned by value isn't decoded, nor are the arguments after it, e.g. `[id not decoded]`. Structs such as `CGRect` are, see [Structs](./decoders-objc.md#structs).
-- Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded.
+- Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded. On an iPhone without a jailbreak, a hooked one gets at most 64 variable arguments, so don't hook a method that the app calls with more.
 - `javaStackTrace` and `installEarly` are only for Android; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.
 - `callerFilter` matches the direct caller's module.
 - **On an iPhone without a jailbreak,** `callerFilter` is slower, and some of Apple's methods can't be hooked: those that take or return a union, a bit field, a vector or a C++ class by value, or get a small struct on the stack. See [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).

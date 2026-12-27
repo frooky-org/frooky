@@ -10,6 +10,9 @@ import { objcSetSource } from "./objcSetValue";
 type ObjcSet = { paramIndex: number; place: NativeArgSlot; source: ObjcSetSource };
 export type ObjcChanges = { sets: ObjcSet[]; returnSet?: ObjcSetSource; changedParams: ReadonlySet<number> };
 
+// The methods whose caller owns the returned object: https://clang.llvm.org/docs/AutomaticReferenceCounting.html#method-families
+const RETURNS_OWNED_OBJECT = /^_*(alloc|new|copy|mutableCopy|init)(?![a-z])/;
+
 // Builds what a hook's `set` writes, once at install time. An encoding that can't take the value is reported here.
 export function planObjcChanges(hook: ObjcHook, argPlaces: readonly ArgPlace[]): ObjcChanges {
   const sets: ObjcSet[] = [];
@@ -40,7 +43,7 @@ export function planObjcChanges(hook: ObjcHook, argPlaces: readonly ArgPlace[]):
   const returnsSet = hook.returns?.settings.set;
   if (returnsSet !== undefined) {
     try {
-      returnSet = objcSetSource(hook.encodedReturnType, hook.returns!.type, returnsSet);
+      returnSet = objcSetSource(hook.encodedReturnType, hook.returns!.type, returnsSet, RETURNS_OWNED_OBJECT.test(hook.selector));
     } catch (e) {
       report("'set' of the return value", e);
     }

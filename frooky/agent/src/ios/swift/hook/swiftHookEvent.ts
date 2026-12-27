@@ -1,4 +1,4 @@
-import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
 import type { SwiftCallTarget, SwiftHookTarget } from "../../../shared/output/frookyOutput";
 import type { MethodType } from "../../../shared/hook/hook";
@@ -15,13 +15,13 @@ export class SwiftHookEvent extends HookEvent {
   constructor(
     hook: SwiftHook,
     swiftType: string,
-    hashCode: string | undefined,
+    objectId: string | undefined,
     decodedArgs?: DecodedArgs,
     returnValue?: DecodedValue,
     stackTrace?: HookStackTrace,
-    exception?: string,
+    exception?: DecodedException,
   ) {
-    super(decodedArgs, returnValue, stackTrace, exception, hashCode);
+    super(decodedArgs, returnValue, stackTrace, exception, objectId);
     this.hook = hook;
     this.swiftType = swiftType;
   }

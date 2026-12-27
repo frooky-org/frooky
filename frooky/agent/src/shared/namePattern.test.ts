@@ -44,6 +44,13 @@ describe("compileNamePattern()", () => {
     expect(matchOf(compileNamePattern("ab*ab"), "abxabxab")).toBe("abxabxab");
   });
 
+  it("matches characters beyond U+FFFF, which have two UTF-16 units", () => {
+    for (const pattern of ["get𝒳", "*𝒳", "get𝒳*", "g*𝒳"]) {
+      expect([pattern, compileNamePattern(pattern).test("get𝒳")]).toEqual([pattern, true]);
+      expect([pattern, compileNamePattern(pattern).test("get𝒴")]).toEqual([pattern, false]);
+    }
+  });
+
   it("takes no longer with many wildcards", () => {
     const pattern = compileNamePattern("*a".repeat(12) + "*b");
     const name = "a".repeat(200);
@@ -146,6 +153,13 @@ describe("compileClassPattern()", () => {
 
     expect(matchOf(pattern, "Outer$Inner")).toBe("Outer$Inner");
     expect(matchOf(pattern, "OuterXInner")).toBeNull();
+  });
+
+  it("matches characters beyond U+FFFF, which have two UTF-16 units", () => {
+    for (const pattern of ["a.𝒳", "**.𝒳", "*.𝒳"]) {
+      expect([pattern, compileClassPattern(pattern).test("a.𝒳")]).toEqual([pattern, true]);
+      expect([pattern, compileClassPattern(pattern).test("a.𝒴")]).toEqual([pattern, false]);
+    }
   });
 
   it("takes no longer with many wildcards", () => {

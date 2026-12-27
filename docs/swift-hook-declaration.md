@@ -68,7 +68,7 @@ See the [examples](./examples/ios/swift/01_basic_hooking/).
 | `CryptoKit.Insecure.MD5` | The type `MD5` nested in `Insecure`. `Insecure.MD5` and `MD5` match it too |
 | `MyApp.*ViewModel`       | Every matching type. `*` matches any characters, also none                 |
 
-Events always have the full name, see [Swift Events](./output.md#swift-events-ios-preview). Nested types in an extension, and `private` and `fileprivate` types, are only found by their module and own name, e.g. `MyApp.Bar` or `Bar`.
+Events always have the full name, see [Swift Events](./output.md#swift-events-ios-preview). `private` and `fileprivate` types are named and found like any other type. A type in an extension has the name of the extended type, e.g. `Foundation.URL.Bar` if your app adds `Bar` to `URL`. If several types have the same full name, as private types in two files can, frooky skips the methods with such a type and warns.
 
 A hook on a type that isn't loaded yet is `waiting`. frooky hooks it about 50 ms after the app has loaded the module, so the first calls are missed, e.g. those of the module's initializers.
 
@@ -113,7 +113,7 @@ hooks:
 ```
 
 - Symbols start with `$s` (Swift 5), `$S` (4.2) or `_T0` (4). The additional `_` in Mach-O symbol tables can be left out.
-- The symbol must belong to a method of the declared type. frooky searches the module of the type first, then all others, e.g. for an extension.
+- The symbol must belong to a method of the declared type. frooky searches the module of the type first, then the exports of all others and the symbols of the app. This way, it also finds a method that another module adds in an extension, unless the extension has a `where` clause.
 - `swift demangle <symbol>` on a Mac shows the method.
 
 ## Parameters and Return Values

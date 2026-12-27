@@ -7,6 +7,7 @@ import { callerOf, inLocalFrame, JAVA_OBJECT, JavaMethod, readJavaString } from 
 import { useClassObject, useJavaClass } from "./javaValues";
 
 const PUBLIC = 0x1;
+const BRIDGE = 0x40;
 
 // getName() is `name`, isMock() is `mock` and getIV() is `IV`. hasAltitude() stays, as getAltitude() is `altitude`.
 function propertyName(getter: string): string {
@@ -49,6 +50,7 @@ type MemberFactory = (classRef: NativePointer, id: NativePointer) => Member<Nati
 const fieldMember: MemberFactory = (classRef, id) => {
   const env = Java.vm.getEnv();
   const field = env.toReflectedField(classRef, id, 0);
+  env.throwIfExceptionPending();
   const type: string = env.getClassName(fieldOf.type.call(field));
   const get = env.getField(JNI_TYPES[type] ?? "pointer");
   return {
@@ -63,11 +65,23 @@ const methodMember: MemberFactory = (classRef, id) => {
   const method = env.toReflectedMethod(classRef, id, 0);
   const type: string = env.getClassName(methodOf.type.call(method));
   if (type === "void" || parameterCount.call(method) > 0) return undefined;
+  const modifiers = methodOf.modifiers.call(method);
+  // The compiler adds it next to a method that returns a subtype of what the overridden one returns.
+  if ((modifiers & BRIDGE) !== 0) return undefined;
   const name = readJavaString(methodOf.name.call(method), Infinity);
-  const isPublic = (methodOf.modifiers.call(method) & PUBLIC) !== 0;
+  const isPublic = (modifiers & PUBLIC) !== 0;
   const call = callerOf(method, JNI_TYPES[type] ?? "pointer");
   return { name, label: propertyName(name), type, onlyByFullName: !isPublic || !isGetter(name), read: (object) => fromJni(call(object), type) };
 };
+
+function memberOf(classRef: NativePointer, id: NativePointer, create: MemberFactory): Member<NativePointer> | undefined {
+  try {
+    return inLocalFrame(() => create(classRef, id));
+  } catch {
+    // The app doesn't have the class of its type.
+    return undefined;
+  }
+}
 
 function instanceMembers(javaClass: Java.Wrapper, ofMethods: boolean, create: MemberFactory): Member<NativePointer>[] {
   const classObject = javaClass.class;
@@ -76,7 +90,7 @@ function instanceMembers(javaClass: Java.Wrapper, ofMethods: boolean, create: Me
       if (isMethod !== ofMethods) return [];
       // ART can end the app if a thread reads this field during a garbage collection. get() waits for it.
       if (javaClass.$className === "java.lang.ref.Reference" && name === "referent") return [];
-      return instanceIds.flatMap((id) => inLocalFrame(() => create(classObject.$h, id)) ?? []);
+      return instanceIds.flatMap((id) => memberOf(classObject.$h, id, create) ?? []);
     });
   } finally {
     classObject.$dispose();

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from .event_lines import is_call
+from .event_lines import is_call, split_events
 from .feed import Feed
 from .output import OutputWriter
 from .sdk_enums import name_enums_in_events
@@ -65,7 +65,7 @@ def create_message_handler(
 
         if isinstance(payload, str) and payload.lstrip().startswith("{"):
             payload = name_enums_in_events(payload)
-            lines = [line for line in payload.splitlines() if line]
+            lines = split_events(payload)
             if not lines:
                 return
 

@@ -218,6 +218,12 @@ describe("base64ToBytes()", () => {
     expect(() => base64ToBytes("TQ==TQ==")).toThrow("Invalid base64 character");
   });
 
+  it("takes no longer for many '=' that aren't at the end", () => {
+    const start = Date.now();
+    expect(() => base64ToBytes("=".repeat(20_000) + "A")).toThrow("Invalid base64");
+    expect(Date.now() - start).toBeLessThan(100);
+  });
+
   it("throws an error for mixed standard and URL-safe alphabets", () => {
     expect(() => base64ToBytes("+_-/")).toThrow("mixes the standard and URL-safe alphabets");
   });

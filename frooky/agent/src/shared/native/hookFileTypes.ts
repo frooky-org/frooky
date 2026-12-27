@@ -1,6 +1,7 @@
 import type { Decodable } from "../decoders/decodable";
 import type { ValueSettings } from "../decoders/decoderTypes";
 import type { NativeHookDeclaration } from "../hook/hookDeclaration";
+import { declaredTargetFields, reportSkippedHook } from "../hook/skippedHooks";
 import { paramNameHint } from "../input/inputDecodableTypes";
 import type { InputTypeDefinitions } from "../input/inputStructTypes";
 import { structFieldParts } from "../input/inputStructTypes";
@@ -101,6 +102,11 @@ export function skipHooksWithUnknownTypes(hooks: NativeHookDeclaration[], module
     const nameHint = hook.params && unknown.includes(hook.params[1]) ? paramNameHint(hook.params) : undefined;
     if (nameHint) nameHints.add(nameHint);
     skipped.push(hook.symbol ?? hook.offset);
+    const reasons = unknown.map(({ type, cType }) => {
+      const { name } = typeParts(type);
+      return types.shapeOf(type).kind === "struct" ? `it takes or returns ${name} by value` : `frooky doesn't know the type ${cType ?? name}`;
+    });
+    reportSkippedHook({ kind: "native", target: declaredTargetFields("native", hook), reason: [...new Set(reasons)].join(", ") });
     return false;
   });
   if (skipped.length > 0) {

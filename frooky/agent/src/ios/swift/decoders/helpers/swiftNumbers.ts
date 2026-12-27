@@ -55,7 +55,13 @@ export function numberEntry(type: string): TypeEntry<unknown> | undefined {
   if (cType === "bool") return { decoder: "number", number: (value) => value, text: asText, bits: (value) => uint64(Number(value)) };
   const size = FUNDAMENTAL_TYPE_SIZES[cType];
   if (cType !== "float" && cType !== "double") {
-    return { decoder: "number", number: size === 8 ? exact : (value) => value, text: asText, bits: (value) => bitsOfInteger(value, size) };
+    return {
+      decoder: "number",
+      number: size === 8 ? exact : (value) => value,
+      text: asText,
+      bits: (value) => bitsOfInteger(value, size),
+      ...(size < 4 && { bitCount: size * 8 }),
+    };
   }
   return {
     decoder: "number",

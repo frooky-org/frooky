@@ -67,6 +67,8 @@ describe("letExceptionsPassHooks()", () => {
       manager.unregisterHooks(hooks);
     }
 
-    expect(events.map(({ exception, returnValue }) => [exception, returnValue])).toEqual([["std::bad_alloc: std::bad_alloc", undefined]]);
+    expect(events.map(({ exception, returnValue }) => [exception, returnValue])).toEqual([
+      [{ type: "std::bad_alloc", value: "std::bad_alloc" }, undefined],
+    ]);
   });
 });

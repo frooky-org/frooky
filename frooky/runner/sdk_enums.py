@@ -128,8 +128,8 @@ def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def _constant_name(value: int, constants: dict[str, int]) -> str | None:
-    # 32 bits are one number signed and another one unsigned.
-    same = {value, value - 2**32, value + 2**32}
+    # 32 bits are one number signed and another one unsigned, and so are 64 bits, which the table has signed.
+    same = {value, value - 2**32, value + 2**32, value - 2**64}
     return next((name for wanted in sorted(same, key=lambda number: number != value) for name, constant in constants.items() if constant == wanted), None)
 
 
@@ -137,11 +137,14 @@ def _flag_names(bits: int, constants: dict[str, int]) -> list[str]:
     """As decodeBitmask() of the agent: a constant with several bits wins over those it includes, and bits without a name are shown in hex."""
     if bits == 0:
         return [name for name, constant in constants.items() if constant == 0][:1]
+    # A constant below 0 has as many bits as the value.
+    size = 32 if bits < 2**32 else 64
+    flags = {name: constant % 2**size if -(2 ** (size - 1)) <= constant < 0 else constant for name, constant in constants.items()}
     found = set()
-    for name, constant in sorted(constants.items(), key=lambda item: -item[1].bit_count()):
-        if constant > 0 and bits & constant == constant:
+    for name, flag in sorted(flags.items(), key=lambda item: -item[1].bit_count()):
+        if flag > 0 and bits & flag == flag:
             found.add(name)
-            bits &= ~constant
+            bits &= ~flag
     return [name for name in constants if name in found] + ([hex(bits)] if bits else [])
 
 

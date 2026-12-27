@@ -1,3 +1,4 @@
+import type Java from "frida-java-bridge";
 import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
 import { Placeholder } from "../../../../shared/decoders/decoderTypes";
 import { borrowAs } from "../../javaBridgeWorkarounds";
@@ -26,14 +27,17 @@ const unpackedEntries: Entries = (value, limit, visit) => {
   });
 };
 
+let bootClassLoader: Java.Wrapper | undefined;
+
 // The first read of a received Bundle unpacks it with the class loader that it has at that time, and the app could no longer
-// set another one. So a copy is read, without the classes of the app, as unpacking them runs their code.
+// set another one. So a copy is read, without the classes of the app, as unpacking them runs their code. It needs a class loader
+// for that: without one, Android finds the class of a Serializable through the nearest method of the app on the stack.
 const entriesOfCopy: Entries = (value, limit, visit) => {
   const type = new RuntimeClassName().of(handleOf(value));
   const Bundle = useJavaClass(type);
   const copy = Bundle.$new.overload(type).call(Bundle, borrowAs(handleOf(value), Bundle));
   try {
-    copy.setClassLoader?.(null);
+    copy.setClassLoader?.((bootClassLoader ??= Bundle.class.getClassLoader()));
     return inLocalFrame(() =>
       visitElements(keySet.call(copy.$h), limit, (key) => {
         let entry: NativePointer | Placeholder = NOT_UNPACKED;

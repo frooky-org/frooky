@@ -158,6 +158,18 @@ describe("decoder: bitmask", () => {
     expect(namesOf(FLAGS, ptr("0xffffffff00000001"))).toEqual(["READ"]);
     expect(namesOf(FLAGS, ptr(0x101), "uint8_t")).toEqual(["READ"]);
   });
+
+  it("gives a constant below 0 as many bits as the type", () => {
+    for (const [type, top] of [
+      ["int8_t", -128],
+      ["short", -32768],
+      ["int", -2147483648],
+      ["int64_t", -2147483648],
+    ] as const) {
+      const names = { LOW: 1, TOP: top, ALL: -1 };
+      expect([type, namesOf(names, negative(top), type), namesOf(names, negative(-1), type)]).toEqual([type, ["TOP"], ["ALL"]]);
+    }
+  });
 });
 
 describe("the constants of system calls, e.g. { bitmask: openFlags }", () => {

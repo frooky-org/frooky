@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import math
 import re
 from functools import cache
 from importlib.resources import files
@@ -13,6 +14,7 @@ import frida
 import yaml
 from jsonschema import Draft7Validator
 
+from ..sanitize import escape_controls
 from .feed import Feed
 from .hook_file_hints import hints_of, reserved_decoder_hint
 from .messages import create_log_handler, create_user_script_message_handler
@@ -76,7 +78,7 @@ def _construct_int(loader: yaml.Loader, node: yaml.ScalarNode) -> int:
 def _hook_file_loader() -> type[yaml.SafeLoader]:
     """Safe YAML 1.2 loader; PyYAML defaults to YAML 1.1 where `on`/`off`/`yes`/`no`, `012`, and dates collide with hook names and offsets."""
     base: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-    replaced = {_YAML_TAG + name for name in (*_YAML_SCALARS, "timestamp")}
+    replaced = {_YAML_TAG + name for name in (*_YAML_SCALARS, "timestamp", "merge", "value")}
 
     class HookFileLoader(base):
         def construct_object(self, node, deep=False):
@@ -91,6 +93,8 @@ def _hook_file_loader() -> type[yaml.SafeLoader]:
             for key_node, _ in node.value:
                 if not isinstance(key_node, yaml.ScalarNode):
                     continue
+                # A key is text, as in JSON, also `1`, `true` or `~`.
+                key_node.tag = _YAML_TAG + "str"
                 key, line = key_node.value, key_node.start_mark.line + 1
                 if key in lines:
                     problem = f"'{key}' is set twice in the same block, first on line {lines[key]}. Remove one, or start a new list entry with `- `"
@@ -130,9 +134,23 @@ def _leaf_errors(error) -> list:
     branches: dict[Any, list] = {}
     for sub in error.context:
         branches.setdefault(sub.schema_path[0], []).append(sub)
-    # A union branch of another type or without its required keys is another form, e.g. a native collection for `javaClass`.
-    meant = [subs for subs in branches.values() if not any(sub.validator in ("type", "required") and not sub.path for sub in subs)]
-    return [leaf for subs in meant or branches.values() for sub in subs for leaf in _leaf_errors(sub)]
+
+    def is_other_type(sub) -> bool:
+        return sub.validator == "type" and not sub.path
+
+    # A branch for another type or without its required keys is another form, e.g. a native collection for `javaClass`. So is a union
+    # of such branches, e.g. a native hook with `symbol` or with `offset`.
+    def is_other_form(sub) -> bool:
+        return not sub.path and (sub.validator in ("type", "required") or (bool(sub.context) and all(map(is_other_type, sub.context))))
+
+    # If one list fits better than another one, e.g. `[type, name, settings]` than `[type, settings]`.
+    def is_other_list(sub) -> bool:
+        return (sub.validator in ("minItems", "maxItems") and not sub.path) or (sub.validator == "type" and len(sub.path) == 1 and isinstance(error.instance, list))
+
+    meant = list(branches.values())
+    for is_other in (is_other_form, is_other_list):
+        meant = [subs for subs in meant if not any(map(is_other, subs))] or meant
+    return [leaf for subs in meant for sub in subs for leaf in _leaf_errors(sub)]
 
 
 def _message(error, errors: list) -> str:
@@ -206,18 +224,22 @@ def parse_hook_config(hook_path: Path) -> Any:
         text = f.read(MAX_HOOK_FILE_CHARS + 1)
     if len(text) > MAX_HOOK_FILE_CHARS:
         raise ValueError(f"larger than {MAX_HOOK_FILE_CHARS // (1024 * 1024)} MiB")
-    if Path(hook_path).suffix in (".yaml", ".yml"):
+    if Path(hook_path).suffix.lower() != ".json":
         try:
             return yaml.load(_NamedText(text, str(hook_path)), Loader=_HOOK_FILE_LOADER)
         except yaml.YAMLError as err:
             raise ValueError(str(err)) from err
-    logger.warning("%s is in JSON format, which is deprecated. Please migrate to YAML.", Path(hook_path).name)
+    logger.warning("%s is in JSON format, which is deprecated. Please migrate to YAML.", escape_controls(Path(hook_path).name))
     return json.loads(text, object_pairs_hook=_unique_json_keys)
 
 
-def _check_depth(config: Any) -> Any:
+def _check_values(config: Any) -> Any:
     level = [config]
     for _ in range(MAX_HOOK_FILE_DEPTH):
+        for value in level:
+            # JSON can't hold it, so the agent wouldn't get the hook file.
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError(f"a number has to be finite, not {value}")
         level = [child for value in level if isinstance(value, (dict, list)) for child in (value.values() if isinstance(value, dict) else value)]
         if not level:
             return config
@@ -226,7 +248,7 @@ def _check_depth(config: Any) -> Any:
 
 def load_hook_config(hook_path: Path) -> dict:
     try:
-        return mark_large_integers(resolve_enums(validate_hook_config(_check_depth(parse_hook_config(hook_path)))))
+        return mark_large_integers(resolve_enums(validate_hook_config(_check_values(parse_hook_config(hook_path)))))
     except RecursionError:
         raise ValueError(f"Invalid hook file {Path(hook_path).name}: nested too deeply") from None
     except ValueError as err:

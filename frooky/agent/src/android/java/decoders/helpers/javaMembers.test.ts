@@ -3,6 +3,7 @@ import { logger } from "../../../../shared/logger";
 import type { DecoderChoice } from "../../../../shared/frookySettings";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../../shared/frookySettings";
+import { isExceptionPending } from "../../jni";
 import { JavaDecoderResolver } from "../javaDecoderResolver";
 import { javaFields, javaMethods } from "./javaMembers";
 
@@ -75,6 +76,13 @@ describe("the methods of a Java object", () => {
     expect(javaMethods("java.nio.ByteBuffer").filter(({ name }) => name === "position")).toHaveLength(1);
   });
 
+  it("have the type that the class declares, not the one of the method that they override", () => {
+    const buffer = Java.use("java.nio.ByteBuffer").wrap(javaBytes(0x68, 0x69));
+
+    // Buffer.array() returns an Object.
+    expect(valueOf("java.nio.ByteBuffer", buffer, { decoder: { call: ["array"] } })).toEqual({ array: "hi" });
+  });
+
   it("are only selected by a wildcard if they return what the object holds", () => {
     expect(wildcardNames("java.nio.ByteBuffer").filter((name) => /^get(Char|Short|Int|Long|Float|Double)?$/.test(name))).toEqual([]);
     expect(wildcardNames("java.nio.ByteBuffer")).toContain("isDirect");
@@ -95,6 +103,38 @@ describe("the methods of a Java object", () => {
     expect(file.exists()).toBe(true);
     expect(Java.cast(buffer, Java.use("java.nio.Buffer")).position()).toBe(0);
     file.delete();
+  });
+});
+
+describe("a class with members whose types the app doesn't have", () => {
+  const className = "frooky.test.MissingTypes";
+  let object: Java.Wrapper;
+  beforeAll(() => {
+    const missing = "com.example.Missing";
+    const text = { returnType: "java.lang.String", argumentTypes: [], implementation: () => "b" };
+    const MissingTypes = registerTestClass({
+      name: className,
+      fields: { before: missing, known: "java.lang.String", later: missing },
+      methods: {
+        getBefore: { returnType: missing, argumentTypes: [], implementation: () => null },
+        getKnown: text,
+        getLater: { returnType: missing, argumentTypes: ["int"], implementation: () => null },
+      },
+    });
+    object = MissingTypes.$new();
+    object.known.value = "a";
+  });
+
+  it("has its other members, and leaves no exception behind for the app", () => {
+    expect(javaFields(className).map(({ name }) => name)).toEqual(["known"]);
+    expect(isExceptionPending()).toBe(false);
+    expect(javaMethods(className).map(({ name }) => name)).toEqual(["getKnown"]);
+    expect(isExceptionPending()).toBe(false);
+  });
+
+  it("is shown by its other members", () => {
+    expect(valueOf(className, object)).toEqual({ known: "a" });
+    expect(valueOf(className, object, { decoder: { call: ["get*"] } })).toEqual({ getKnown: "b" });
   });
 });
 

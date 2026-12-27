@@ -79,7 +79,7 @@ export type InputValue<T extends ValueType, TSettings> =
   T | [T, ValueName] | [T, TSettings] | [T, ValueName, TSettings] | InputValueObject<T, TSettings>;
 
 /**
- * A parameter in a hook file, normalized to a {@link Param}.
+ * A parameter in a hook file.
  *
  * @public
  */
@@ -131,7 +131,7 @@ export interface InputNativeReturnSettings extends InputReturnSettings<InputNati
 }
 
 /**
- * The return value of a native hook, in the same forms as a parameter. Normalized to a {@link RetType}.
+ * The return value of a native hook, in the same forms as a parameter.
  *
  * @public
  */

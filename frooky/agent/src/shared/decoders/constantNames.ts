@@ -1,7 +1,11 @@
 import type { NativeBitmaskPresetName, NativeConstantsPresetName } from "../frookySettings";
 
+// An integer beyond 2^53 is text. A constant of a Java class can also be a boolean or a character.
+type Constant = number | string | boolean;
+export type Constants = Readonly<Record<string, Constant>>;
+
 export type ConstantSet = {
-  constants: Record<string, number>;
+  constants: Constants;
   enumMask?: number;
   enumConstants?: Record<string, number>;
 };
@@ -18,7 +22,8 @@ type Bits = { lo: number; hi: number };
 type Flag = Bits & { name: string; order: number };
 
 type CompiledConstantSet = {
-  flags: Flag[];
+  // By the size of the value, as a constant below 0 has as many bits as this one.
+  flagsBySize: Map<number, Flag[]>;
   zeroName?: string;
   enumMask?: Bits;
   enumNames?: Map<number, string>;
@@ -30,33 +35,52 @@ const numberBits = (n: number): Bits => ({ lo: n >>> 0, hi: Math.floor(n / TWO_P
 
 const uint64Bits = (n: UInt64): Bits => ({ lo: n.and(0xffffffff).toNumber(), hi: n.shr(32).toNumber() });
 
+function bitsOf64(constant: Constant): Bits {
+  if (typeof constant !== "string") return numberBits(Number(constant));
+  const bits = BigInt.asUintN(64, BigInt(constant));
+  return { lo: Number(bits & 0xffffffffn), hi: Number(bits >> 32n) };
+}
+
+function bitsOf(constant: Constant, size: number): Bits {
+  const { lo, hi } = bitsOf64(constant);
+  if (size === 64 || typeof constant !== "number" || constant >= 0 || constant < -(2 ** (size - 1))) return { lo, hi };
+  return { lo: lo % 2 ** size, hi: 0 };
+}
+
 function popcount32(n: number): number {
   n = n - ((n >>> 1) & 0x55555555);
   n = (n & 0x33333333) + ((n >>> 2) & 0x33333333);
   return Math.imul((n + (n >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
 }
 
-function nameByValue(constants: Record<string, number>): Map<string, string> {
+const keyOf = (value: Constant): string => String(typeof value === "boolean" ? Number(value) : value);
+
+function nameByValue(constants: Constants): Map<string, string> {
   const names = new Map<string, string>();
   for (const [name, value] of Object.entries(constants)) {
-    const key = String(value);
+    const key = keyOf(value);
     if (!names.has(key)) names.set(key, name);
   }
   return names;
 }
 
-const nameCache = new WeakMap<Record<string, number>, Map<string, string>>();
+const nameCache = new WeakMap<Constants, Map<string, string>>();
 const setCache = new WeakMap<ConstantSet, CompiledConstantSet>();
 
-function compileConstantSet(set: ConstantSet): CompiledConstantSet {
-  const entries = Object.entries(set.constants);
-  const flags = entries
-    .filter(([, value]) => value > 0)
-    .map(([name, value], order) => ({ name, order, ...numberBits(value) }))
+function compileFlags(constants: Constants, size: number): Flag[] {
+  return Object.entries(constants)
+    .map(([name, value], order) => ({ name, order, ...bitsOf(value, size) }))
+    .filter(({ lo, hi }) => lo !== 0 || hi !== 0)
     .map((flag) => ({ flag, count: popcount32(flag.lo) + popcount32(flag.hi) }))
     .sort((a, b) => b.count - a.count || a.flag.order - b.flag.order)
     .map(({ flag }) => flag);
-  const compiled: CompiledConstantSet = { flags, zeroName: entries.find(([, value]) => value === 0)?.[0] };
+}
+
+function compileConstantSet(set: ConstantSet): CompiledConstantSet {
+  const compiled: CompiledConstantSet = {
+    flagsBySize: new Map(),
+    zeroName: Object.entries(set.constants).find(([, value]) => value === 0)?.[0],
+  };
   if (set.enumMask !== undefined && set.enumConstants) {
     compiled.enumMask = numberBits(set.enumMask);
     compiled.enumNames = new Map();
@@ -68,21 +92,34 @@ function compileConstantSet(set: ConstantSet): CompiledConstantSet {
 }
 
 // `bitsOf` gives the bits of the value in the size of its type.
-export function decodeConstant<T extends number | string | boolean>(value: T, constants: Record<string, number>, bitsOf?: () => UInt64): T | string {
+export function decodeConstant<T extends number | string | boolean>(value: T, constants: Constants, bitsOf?: () => UInt64): T | string {
   let names = nameCache.get(constants);
   if (!names) {
     names = nameByValue(constants);
     nameCache.set(constants, names);
   }
-  const number = typeof value === "boolean" ? Number(value) : value;
-  return names.get(String(number)) ?? (typeof number === "number" ? names.get(sameBits(number, bitsOf)) : undefined) ?? value;
+  return names.get(keyOf(value)) ?? names.get(sameBits(value, bitsOf)) ?? value;
 }
 
-// The same 32 bits read unsigned instead of signed or the other way round: 0x80000000 and -2147483648 are one constant.
-const sameBits = (n: number, bitsOf?: () => UInt64): string => String(n < 0 ? (bitsOf?.() ?? n + TWO_POW_32) : n - TWO_POW_32);
+// The same bits read unsigned instead of signed or the other way round: 0x80000000 and -2147483648 are one constant.
+function sameBits(value: Constant, bitsOf?: () => UInt64): string {
+  if (typeof value === "number") return String(value < 0 ? (bitsOf?.() ?? value + TWO_POW_32) : value - TWO_POW_32);
+  // Without `bitsOf`, the value can have more than 64 bits.
+  return (bitsOf && same64Bits(value)) ?? String(value);
+}
 
-// Matches flags with more bits first so composite flags (e.g. O_SYNC) consume their subset flags.
-export function decodeBitmask(bits: UInt64, set: ConstantSet): string[] {
+const LARGE_INTEGER = /^-?\d{16,}$/;
+
+// As sameBits(), of an integer that is text, as it is beyond 2^53: "18446744073709551615" and "-1".
+export function same64Bits(value: Constant): string | undefined {
+  if (typeof value !== "string" || !LARGE_INTEGER.test(value)) return undefined;
+  const integer = BigInt(value);
+  return String(integer < 0n ? BigInt.asUintN(64, integer) : BigInt.asIntN(64, integer));
+}
+
+// Matches flags with more bits first so composite flags (e.g. O_SYNC) consume their subset flags. `size` is the one of a type
+// with less than 32 bits.
+export function decodeBitmask(bits: UInt64, set: ConstantSet, size?: number): string[] {
   let compiled = setCache.get(set);
   if (!compiled) {
     compiled = compileConstantSet(set);
@@ -90,6 +127,9 @@ export function decodeBitmask(bits: UInt64, set: ConstantSet): string[] {
   }
   const names: string[] = [];
   let { lo, hi } = uint64Bits(bits);
+  const flagSize = size ?? (hi === 0 ? 32 : 64);
+  let flags = compiled.flagsBySize.get(flagSize);
+  if (!flags) compiled.flagsBySize.set(flagSize, (flags = compileFlags(set.constants, flagSize)));
   const { enumMask, enumNames } = compiled;
   if (enumMask && enumNames) {
     const field = ((lo & enumMask.lo) >>> 0) + ((hi & enumMask.hi) >>> 0) * TWO_POW_32;
@@ -102,7 +142,7 @@ export function decodeBitmask(bits: UInt64, set: ConstantSet): string[] {
   }
 
   const matched: Flag[] = [];
-  for (const flag of compiled.flags) {
+  for (const flag of flags) {
     if ((lo & flag.lo) >>> 0 === flag.lo && (hi & flag.hi) >>> 0 === flag.hi) {
       matched.push(flag);
       lo = (lo & ~flag.lo) >>> 0;

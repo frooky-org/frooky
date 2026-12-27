@@ -93,9 +93,9 @@ An instance is shown by the text of its `description` or `debugDescription` if i
 | `fields`   | A struct or an instance of a class: its stored fields, or those that you name, e.g. `{ fields: [token] }`. Reading a field runs no code                                                                               |
 | `call`     | A type that is a class in Objective-C too, e.g. `{ call: [host, path] }` for a `URL`, and methods marked with `@objc`. **It runs code of the app**, see [the warning](./decoders.md#call-call-methods-of-an-object)   |
 | `elements` | A collection. It is shown by its elements without a decoder too                                                                                                                                                       |
-| `hashCode` | An instance of a class: its class, with the `hashCode` of the events about it                                                                                                                                         |
+| `objectId` | An instance of a class: its class, with the `objectId` of the events about it                                                                                                                                         |
 
-- **Any other combination,** e.g. `string` on a struct or `hashCode` on a `String`, doesn't fit: frooky logs a warning and shows the value as without a decoder.
+- **Any other combination,** e.g. `string` on a struct or `objectId` on a `String`, doesn't fit: frooky logs a warning and shows the value as without a decoder.
 - **On a collection,** a decoder for one value applies to its elements: `hex` on an `[Int32]` shows each number as hex. A `[UInt8]` is one buffer: `hex` and `sha256` take all of its bytes, and `elements` shows them one by one.
 - **On an `Optional`,** a generic parameter or `Any`, a decoder gets the value inside it.
 - **An Objective-C object** has the [decoders of Objective-C hooks](./decoders-objc.md#decoders-for-objects).

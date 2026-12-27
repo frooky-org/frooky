@@ -12,6 +12,7 @@ jobs:
   build-host:
     name: Build frooky host
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       # the tags give setuptools-scm the version of the package
       - name: Checkout repository
@@ -47,11 +48,15 @@ jobs:
       - name: Build frooky package
         run: uv build
 
-      - name: Check build artifacts
+      # a file that is missing in the package only fails when frooky needs it, e.g. ios-enums.json for an `enum` on iOS
+      - name: Check the package
         run: |
           ls -lh dist/
-          test -f dist/*.whl
           test -f dist/*.tar.gz
+          files="$(unzip -l dist/*.whl)"
+          for file in agent/dist/agent-android.js agent/dist/agent-ios.js agent/dist/version.json frooky-config.schema.json ios-enums.json; do
+            grep -F "frooky/$file" <<< "$files" || { echo "::error::The wheel has no frooky/$file"; exit 1; }
+          done
 
       - name: Upload frooky host artifact
         uses: actions/upload-artifact@v7.0.2

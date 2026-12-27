@@ -7,11 +7,15 @@ function appBundleOf(path: string): string | undefined {
   return /^(?:\/private)?(\/.*?\.app\/)/.exec(path)?.[1];
 }
 
+export function isAppImage(path: string): boolean {
+  const bundle = appBundleOf(path);
+  return bundle !== undefined && bundle === appBundleOf(Process.mainModule.path);
+}
+
 // Whether the code is the app's own or that of a framework it embeds, and not a part of iOS.
 export function isInApp(address: NativePointer): boolean {
   const module = moduleRegistry.findByAddress(address.strip());
-  const bundle = module && appBundleOf(module.path);
-  return bundle ? bundle === appBundleOf(Process.mainModule.path) : false;
+  return module ? isAppImage(module.path) : false;
 }
 
 export function describeApp(): AppInfo {

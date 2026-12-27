@@ -168,7 +168,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_int = sub.add_parser("test-integration", help="Run host integration tests (pytest) on selected device(s)")
     add_common_args(p_int)
     add_selection_args(p_int, allow_all=True)
-    p_int.add_argument("-j", "--jobs", type=int, default=0, metavar="N", help="Max parallel devices (default: all selected; 1 for sequential)")
+    p_int.add_argument("-j", "--jobs", type=int, default=0, metavar="N", help="Max parallel devices (default: all selected, but Android devices of one adb server one after the other)")
 
     return parser
 

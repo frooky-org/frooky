@@ -1,6 +1,6 @@
 // When libloadTime.so loads, starts a thread that stays in a hook callback of this script for 300ms. Frida keeps an
 // Interceptor transaction open meanwhile, so hooks that frooky installs while the library loads are only committed
-// if frooky waits for them, see NativeHookManager.waitUntilCommitted().
+// if frooky waits for them, see NativeModuleWatcher.waitUntilCommitted().
 const libc = Process.getModuleByName("libc.so");
 const cm = new CModule(
   `

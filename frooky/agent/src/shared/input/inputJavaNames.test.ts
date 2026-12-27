@@ -148,6 +148,19 @@ describe("toJavaCallerPattern()", () => {
     expect(matches("Outer$initializer", "a.Outer$initializer.run")).toBe(true);
   });
 
+  it("matches constructors written as $init without the dot before it", () => {
+    for (const pattern of ["$init", "\\$init", "^a\\..*\\$init$", "\\.(\\$init|send)$"]) {
+      expect([pattern, matches(pattern, "a.Api.<init>")]).toEqual([pattern, true]);
+      expect([pattern, matches(pattern, "a.Api.initialize")]).toEqual([pattern, false]);
+    }
+  });
+
+  it("matches a nested class that is called init", () => {
+    for (const pattern of ["$init", "\\$init", "Outer$init", "Outer\\$init\\$1", "$init$1"]) {
+      expect([pattern, matches(pattern, "a.Outer$init$1.invoke")]).toEqual([pattern, true]);
+    }
+  });
+
   it("keeps regular expressions", () => {
     for (const pattern of ["^com\\.myapp\\.", "run$", "(foo$|bar)", "Outer\\$Inner", "Outer\\$Inner$", "^a\\\\b$", "[$]x"]) {
       expect(toJavaCallerPattern(pattern)).toBe(pattern);
@@ -175,6 +188,16 @@ describe("toJavaCallerFilter()", () => {
   it("matches constructors written as $init", () => {
     expect(matches({ equals: "a.Api.$init" }, "a.Api.<init>")).toBe(true);
     expect(matches({ startsWith: "a.Api.$init" }, "a.Api.send")).toBe(false);
+    for (const contains of ["$init", ".$init", "Api.$init"]) {
+      expect([contains, matches({ contains }, "a.Api.<init>")]).toEqual([contains, true]);
+      expect([contains, matches({ contains }, "a.Api.initialize")]).toEqual([contains, false]);
+    }
+  });
+
+  it("matches a nested class that is called init", () => {
+    for (const contains of ["$init", "Outer$init", "$init$1"]) {
+      expect([contains, matches({ contains }, "a.Outer$init$1.invoke")]).toEqual([contains, true]);
+    }
   });
 
   it("converts the condition of 'not'", () => {

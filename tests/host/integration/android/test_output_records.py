@@ -79,5 +79,5 @@ class TestOutputRecords:
 
         welcome = {"type": "java.lang.String", "value": WELCOME}
         [event] = output_records()
-        assert re.fullmatch(r"[0-9a-f]{1,8}", event.pop("hashCode"))
+        assert re.fullmatch(r"[0-9a-f]{1,8}", event.pop("objectId"))
         assert event == {"javaClass": MASTG_CLASS, "method": "receiveString", "argsIn": [welcome], "returnValue": welcome}

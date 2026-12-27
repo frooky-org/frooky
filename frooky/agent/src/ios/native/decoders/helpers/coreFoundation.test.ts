@@ -3,7 +3,6 @@ import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues"
 import type { DecoderChoice } from "../../../../shared/frookySettings";
 import { NativeDecoderResolver } from "../../../../shared/native/decoders/nativeDecoderResolver";
 import { logger } from "../../../../shared/logger";
-import { addressHashCode } from "../../../../shared/utils";
 import { coreFoundation } from "./coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../iosNativeRegistry";
 
@@ -18,6 +17,16 @@ const pointerTo = (value: NativePointer): NativePointer => {
   pointer.writePointer(value);
   return pointer;
 };
+
+const AppArray = ObjC.registerClass({
+  name: "FrookyCoreFoundationTestArray",
+  super: ObjC.classes.NSArray,
+  methods: {
+    "- count": { types: "Q16@0:8", implementation: () => 1 as any },
+    "- objectAtIndex:": { types: "@24@0:8Q16", implementation: () => nsString("a") as any },
+    "- description": { types: "@16@0:8", implementation: () => nsString("of the app") as any },
+  },
+});
 
 describe("the types of Core Foundation", () => {
   it("are objects", () => {
@@ -37,6 +46,13 @@ describe("values of Core Foundation", () => {
     const value = { key: { type: "NSString", value: "value" } };
     expect(decode("CFDictionaryRef", dictionary.handle)).toEqual({ type: "CFDictionaryRef", value });
     expect(decode("CFTypeRef *", pointerTo(dictionary.handle)).value).toEqual({ type: "NSDictionary", value });
+  });
+
+  it("shows a collection that the app has written by its description, and by its elements with decoder: elements", () => {
+    const array = AppArray.alloc().init().handle;
+
+    expect(decode("CFArrayRef", array).value).toBe("of the app");
+    expect(decodeWith("CFArrayRef", array, "elements").value).toEqual([{ type: "NSString", value: "a" }]);
   });
 
   it("applies an entry of the hook file for a type also to what a pointer to it points to", () => {
@@ -69,11 +85,11 @@ describe("values of Core Foundation", () => {
     expect(decode("CFStringRef *", constant("kCFRunLoopDefaultMode")).value).toBe("kCFRunLoopDefaultMode");
   });
 
-  it("shows the address of what isn't an object, also with decoder: hashCode", () => {
+  it("shows the address of what isn't an object, also with decoder: objectId", () => {
     const warnSpy = spyOn(logger, "warn");
     try {
       const noObject = Memory.alloc(64);
-      for (const decoder of [undefined, "hashCode"] as const) {
+      for (const decoder of [undefined, "objectId"] as const) {
         expect(decodeWith("CFStringRef", noObject, decoder).value).toBe(noObject.toString());
         expect(decodeWith("id", noObject, decoder).value).toBe(noObject.toString());
       }
@@ -86,16 +102,16 @@ describe("values of Core Foundation", () => {
     expect(decode("int", ptr(7)).value).toBe(7);
   });
 
-  describe("decoder: hashCode", () => {
-    const identify = (type: string, value: NativePointer) => decodeWith(type, value, "hashCode");
+  describe("decoder: objectId", () => {
+    const identify = (type: string, value: NativePointer) => decodeWith(type, value, "objectId");
 
-    it("decodes a Core Foundation value and an id as the class of the object, with the hash of its address as hashCode", () => {
+    it("decodes a Core Foundation value and an id as the class of the object, with its address as objectId", () => {
       const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
-      const hashCode = addressHashCode(dictionary.handle);
+      const objectId = String(dictionary.handle);
 
-      expect(identify("CFDictionaryRef", dictionary.handle)).toEqual({ type: "CFDictionaryRef", value: "NSDictionary", hashCode });
-      expect(identify("CFTypeRef", dictionary.handle)).toEqual({ type: "CFTypeRef", value: "NSDictionary", hashCode });
-      expect(identify("id", dictionary.handle)).toEqual({ type: "id", value: "NSDictionary", hashCode });
+      expect(identify("CFDictionaryRef", dictionary.handle)).toEqual({ type: "CFDictionaryRef", value: "NSDictionary", objectId });
+      expect(identify("CFTypeRef", dictionary.handle)).toEqual({ type: "CFTypeRef", value: "NSDictionary", objectId });
+      expect(identify("id", dictionary.handle)).toEqual({ type: "id", value: "NSDictionary", objectId });
       expect(identify("CFDictionaryRef", NULL)).toEqual({ type: "CFDictionaryRef", value: null });
     });
 
@@ -103,7 +119,7 @@ describe("values of Core Foundation", () => {
       const warnSpy = spyOn(logger, "warn");
       try {
         expect(identify("SSL *", ptr(0x1000)).value).toBe("0x1000");
-        expect(warnSpy.mock.calls.map(([message]) => message)).toEqual(["Decoder 'hashCode' doesn't fit SSL *"]);
+        expect(warnSpy.mock.calls.map(([message]) => message)).toEqual(["Decoder 'objectId' doesn't fit SSL *"]);
       } finally {
         warnSpy.mockRestore();
       }

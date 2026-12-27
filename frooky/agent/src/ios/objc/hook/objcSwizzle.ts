@@ -11,6 +11,7 @@ import { RetiredCalls } from "../../../shared/hook/retiredCalls";
 import { logger } from "../../../shared/logger";
 import type { HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { EMPTY_STACK_TRACE } from "../../../shared/platformStackTrace";
+import { originalImplementations } from "../decoders/helpers/objcAppCode";
 import { canPassOnStructs, planArgPlaces } from "../objcStructs";
 import { writeStruct } from "../objcBridgeWorkarounds";
 import type { ObjcCallTypes, ObjcMethodSignature, StructLayout } from "../objcBridgeWorkarounds";
@@ -101,6 +102,32 @@ export function swizzleCallTypes(
   return { argTypes: callbackArgTypes(encodedArgTypes), returnType: toReturnType(encodedReturnType) };
 }
 
+// `add x<n>, x29, #<offset>` and `add x29, sp, #<offset>`, with any register and offset.
+const ADD_TO_FRAME_POINTER = "a0 03 00 91 : e0 03 c0 ff";
+const SET_FRAME_POINTER = "fd 03 00 91 : ff 03 c0 ff";
+const MAX_SCANNED_BYTES = 4096;
+
+// Whether the method has a `...`, which its type encoding doesn't say. Apple's arm64 passes these arguments on the stack, and
+// `va_start()` gets their address from the frame pointer: from the offset 16 on, it is above the frame of the method.
+function takesVariableArgs(implementation: NativePointer): boolean {
+  if (Process.arch !== "arm64") return false;
+  const code = implementation.strip();
+  const find = (instruction: string): NativePointer[] =>
+    Memory.scanSync(code, MAX_SCANNED_BYTES, instruction).flatMap(({ address }) => (address.and(3).isNull() ? [address] : []));
+  try {
+    const vaStart = find(ADD_TO_FRAME_POINTER).find((address) => ((address.readU32() >>> 10) & 0xfff) >= 16);
+    // The second frame is the one of another function behind the method.
+    const [, nextFrame] = vaStart ? find(SET_FRAME_POINTER) : [];
+    return vaStart !== undefined && (nextFrame === undefined || vaStart.compare(nextFrame) < 0);
+  } catch {
+    return false;
+  }
+}
+
+// 64 words of the stack, after the up to 6 registers that the other arguments leave free. Also the first function of a thread
+// can read them, as each stack ends with the pthread_t of its thread.
+const VARIABLE_ARG_TYPES = new Array<NativeCallbackArgumentType>(6 + 64).fill("int64");
+
 let replaceMethod: NativeFunction<NativePointer, [NativePointer, NativePointer, NativePointer, NativePointer]> | undefined;
 
 // method_setImplementation() doesn't know the class of the method, so it flushes the method caches of all classes, which
@@ -151,7 +178,8 @@ export class ObjcSwizzler<C = unknown> {
     if (this.restored) throw new Error("frooky is detaching");
 
     const slotTypes = callTypes.argTypes as NativeCallbackArgumentType[];
-    const argFridaTypes: NativeCallbackArgumentType[] = ["pointer", "pointer", ...slotTypes];
+    const variableArgTypes = slotTypes.length > 0 && takesVariableArgs(origImp) ? VARIABLE_ARG_TYPES : [];
+    const argFridaTypes: NativeCallbackArgumentType[] = ["pointer", "pointer", ...slotTypes, ...variableArgTypes];
     const retFridaType = callTypes.returnType;
     const { structLayouts } = callTypes;
     const NativeFnCtor = NativeFunction as unknown as new (
@@ -231,8 +259,8 @@ export class ObjcSwizzler<C = unknown> {
             continue;
           }
           if (methodArgs === undefined) {
-            methodArgs = new Array(rawArgs.length);
-            for (let j = 0; j < rawArgs.length; j++) {
+            methodArgs = new Array(slotTypes.length);
+            for (let j = 0; j < slotTypes.length; j++) {
               methodArgs[j] = rawToPointer(rawArgs[j] as NativePointer | number, slotTypes[j], structLayouts?.args[j]);
             }
           }
@@ -298,6 +326,7 @@ export class ObjcSwizzler<C = unknown> {
     }
 
     setImplementation(methodHandle, entry.callback, hook.hook.classHandle);
+    originalImplementations.set(entry.callback.strip().toString(), origImp);
     this.methods.set(key, entry);
   }
 
@@ -323,6 +352,7 @@ export class ObjcSwizzler<C = unknown> {
 
   private restore(entry: SwizzledMethod<C>): void {
     setImplementation(entry.methodHandle, entry.origImp, entry.classHandle);
+    originalImplementations.delete(entry.callback.strip().toString());
     this.retired.add(entry, entry);
   }
 }

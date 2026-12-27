@@ -1,8 +1,8 @@
 metadata:
   name: "Decoder Settings (Native): maxItems and maxLength"
   description: |
-    `maxLength` limits how many bytes of a string or buffer are read. Native values have no nested
-    containers, so `maxDepth` has no effect on native hooks.
+    `maxLength` limits how many bytes of a string or buffer are read, and `maxItems` the elements of an array.
+    `maxDepth` only limits nested structs.
   version: 1
   author: frooky dev
   platform: Android

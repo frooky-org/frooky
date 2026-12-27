@@ -1,6 +1,6 @@
 import { base64ReadLimit, bytesToString, decodeBase64Value, formatBytes, toHex } from "../bytes";
-import type { ConstantValues, DecoderChoice } from "../frookySettings";
-import type { ConstantSet } from "./constantNames";
+import type { DecoderChoice } from "../frookySettings";
+import type { Constants, ConstantSet } from "./constantNames";
 import { decodeBitmask, decodeConstant } from "./constantNames";
 import { constantsWithValues, decoderParts } from "./decoderChoice";
 import type { DecoderArgValues } from "./decoderArgs";
@@ -65,7 +65,7 @@ function constantsOf(context: DecoderContext<any>, asBits: boolean, example: str
 }
 
 // The numbers of the names that `constant` and `bitmask` show, or undefined for another decoder.
-export function constantsForFilter(decoder: DecoderChoice, resolver: BaseDecoderResolver<any>): ConstantValues | undefined {
+export function constantsForFilter(decoder: DecoderChoice, resolver: BaseDecoderResolver<any>): Constants | undefined {
   const { name, options } = decoderParts(decoder);
   if (name !== "constant" && name !== "bitmask") return undefined;
   try {
@@ -86,14 +86,14 @@ const constant: DecoderFactory = (context) => {
 };
 
 const bitmask: DecoderFactory = (context) => {
-  const { bits } = context.entry;
+  const { bits, bitCount } = context.entry;
   if (!bits) return undefined;
   const constants = constantsOf(context, true, "decoder: { bitmask: { O_CREAT: 0x40 } }");
-  return (value) => decodeBitmask(bits(value), constants);
+  return (value) => decodeBitmask(bits(value), constants, bitCount);
 };
 
-const hashCode: DecoderFactory = ({ entry }) => entry.identity;
-hashCode.sliceRoles = [];
+const objectId: DecoderFactory = ({ entry }) => entry.identity;
+objectId.sliceRoles = [];
 
 // As text or as hex, as `byteFormat` says.
 export const bytesDecoder: DecoderFactory = ({ entry: { bytes }, settings: { maxLength, byteFormat } }) =>
@@ -110,7 +110,7 @@ const DECODERS: Record<string, DecoderFactory> = {
   sha256,
   constant,
   bitmask,
-  hashCode,
+  objectId,
   elements: (context) => elementsDecoder(context),
   fields: fieldsDecoder,
   call: (context) => membersDecoder(context, context.options),
@@ -118,7 +118,7 @@ const DECODERS: Record<string, DecoderFactory> = {
   field: fieldDecoder,
   bytes: bytesDecoder,
   number: ({ entry }) => entry.number,
-  // The address of a pointer, or the class and the hash code of an object.
+  // The address of a pointer, or the class and the id of an object.
   reference: ({ entry }) => entry.reference,
 };
 

@@ -23,7 +23,7 @@ Three things the running app can't tell frooky or the bridge come from the iOS S
 - **`ios-enums.json` isn't part of the agent:** the host (`frooky/runner/sdk_enums.py`) and the standalone build (`frooky/agent/scripts/build_lib/sdkEnums.js`) replace an enum in a hook file by its constants. `scripts/sdk_tables_lib/_c_enums.py` finds the names in the headers and lets clang compute the values.
 - **The script also writes the tables of the known C functions, structs and system constants,** see `scripts/AGENTS.md#generated-sdk-tables`.
 
-All of this is the developer's job, on a Mac: no CI workflow generates the tables or runs the probe, so they stay as they are until someone runs this skill. Commit the tables and reports with the change that needs them.
+All of this is the developer's job, on a Mac: no CI workflow generates the tables or runs the probe, so they stay as they are until someone runs this skill. The tables and reports belong to the change that needs them.
 
 **The ABI doesn't change:** the Swift 5 ABI is stable on Apple platforms. A new version adds rules for new features, it doesn't change existing ones. A difference in an existing rule is far more likely a bug in frooky, a type missing from a table, or a mistake in the catalog.
 
@@ -65,7 +65,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
    - **C types that were left out:** the script also prints the C types of enums that aren't in its `C_TYPE_KINDS`, e.g. a new integer typedef. Add each with its kind, and run it again.
    - **Changes that an existing hook file would notice** (`Changed: ...`), e.g. a constant that Apple renamed: mention these in the release notes.
 
-   Read the diff before you commit it. Types may move between modules (e.g. from `SwiftUI` to `SwiftUICore`) and new ones appear. But a type that disappears from `frozenSwiftTypes.generated.ts` while the SDK still has it is a parser bug:
+   Read the diff. Types may move between modules (e.g. from `SwiftUI` to `SwiftUICore`) and new ones appear. But a type that disappears from `frozenSwiftTypes.generated.ts` while the SDK still has it is a parser bug:
    1. Check the type in its module's `.swiftinterface`: `<sdk>/System/Library/Frameworks/<Module>.framework/Modules/<Module>.swiftmodule/arm64-apple-ios-simulator.swiftinterface`. The interface files of a new Swift compiler may write declarations differently, e.g. `extension Combine::Subscribers` with a module selector.
    2. Fix `frozen_types()` in `generate_ios_sdk_tables.py`, and generate again. Never edit a table by hand.
 
@@ -123,10 +123,10 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
 
    Run them (see the `device-testing` skill). The iOS workflows run the iOS tests on a push.
 
-   | Where               | Run                                                                                                             |
-   | ------------------- | --------------------------------------------------------------------------------------------------------------- |
-   | On a Mac            | `npm run test:ios:simulator`, and `npm run test:ios -- -U` on a device                                          |
-   | In the devcontainer | `npm run typecheck`, `npm run build:dev:ios`, and `npm run test:android -- -U` if shared or native code changed |
+   | Where               | Run                                                                                                                                                                                                          |
+   | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+   | On a Mac            | `npm run test:ios:simulator`, and `npm run test:ios -- -U` on a device                                                                                                                                       |
+   | In the devcontainer | `npm run typecheck`, `npm run build:dev:ios`, `uv run scripts/devices.py test-agent -d <ios-id>` if a Simulator or an iPhone is reachable, and `npm run test:android -- -U` if shared or native code changed |
 
 5. **Record:**
    - Replace `docs/swift-abi/ios-simulator-arm64.json` and `docs/swift-abi/ios-device-arm64e.json` with the new reports, and add a report for a new kind of device or architecture (`ios-<simulator|device>-<arch>.json`). They contain no device names, identifiers or paths.

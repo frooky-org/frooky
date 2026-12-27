@@ -193,10 +193,10 @@ Every hook kind has the same parts, so code is in the same place in each: `andro
 
 Android and iOS differ in when a hook can be installed while the app starts:
 
-| Platform                        | `targetReady`                                                  | Hooks that wait for it                                                                              | `Readiness` strategy |
-| ------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------- |
-| [Android](#android-targetready) | The app's class loader exists, its `Application` class is next | App classes, class wildcards, hooks with a `classLoader`, native hooks without `installEarly: true` | `TargetReady`        |
-| [iOS](#ios-no-targetready)      | None                                                           | None                                                                                                | `ImmediateReadiness` |
+| Platform                        | `targetReady`                                                  | Hooks that wait for it                                                                                                           | `Readiness` strategy |
+| ------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| [Android](#android-targetready) | The app's class loader exists, its `Application` class is next | App classes, class wildcards, hooks with a `classLoader` or `includeSubclasses: true`, native hooks without `installEarly: true` | `TargetReady`        |
+| [iOS](#ios-no-targetready)      | None                                                           | None                                                                                                                             | `ImmediateReadiness` |
 
 The platform's entry point passes its `Readiness` strategy to `FrookyAgent`, so the shared and native code can wait for `targetReady` without knowing the platform: on iOS, it is resolved from the start. When a pending readiness resolves (Android), `FrookyAgent`:
 
@@ -210,7 +210,7 @@ Each hook manager then looks up what waited for it (see [Resolutions](#resolutio
 
 **`targetReady`** is the point in the startup of an Android app at which the app's own code is loaded and about to run. Three things wait for it:
 
-- **Lookups of the app's own classes**, which are only found through the app's class loader, and lookups with a class wildcard or a `classLoader`, which search all class loaders, see [Java Hooks: Resolve the Class](./java.md#resolve-the-class).
+- **Lookups of the app's own classes**, which are only found through the app's class loader, and lookups with a class wildcard, a `classLoader` or `includeSubclasses: true`, which search all class loaders, see [Java Hooks: Resolve the Class](./java.md#resolve-the-class).
 - **Native hooks without `installEarly: true`**, as a hook can deadlock the runtime while it starts, see [Native Hooks: Timing on Android](./native.md#timing-on-android).
 - **The Java frames of a native hook's stack trace**, as walking the Java stack of a thread that is still attaching to the Java VM crashes the app, see [Native Hooks: Stack Traces](./native.md#stack-traces).
 
@@ -335,7 +335,7 @@ Java, Objective-C and Swift hooks may leave out `params`. Their normalized decla
 
 A hook file is checked in two places, on the Python host before connecting to the device (and before sending an edited file in `--watch` mode), and in the agent:
 
-- **Host:** `validate_hook_config()` checks the parsed YAML directly against the generated JSON Schema (`frooky-config.schema.json`). It rejects unknown properties (such as a misspelled `returs`), unsupported `schemaVersion` values, invalid Java type descriptors or C types, wrong platform decoders, and malformed declarations. `metadata` is informational and may include custom fields.
+- **Host:** `validate_hook_config()` checks the parsed YAML directly against the generated JSON Schema (`frooky-config.schema.json`). It rejects unknown properties (such as a misspelled `returs`), unsupported `schemaVersion` values, invalid Java type descriptors or C types, wrong platform decoders, and malformed declarations. `metadata` doesn't change what is recorded, and has fields of your own only in `custom`.
 - **Agent:** `normalizeKindHooks()` unpacks shorthands, merges settings and resets the settings a kind doesn't support to their defaults (`resetUnsupportedSettings()`). It also applies the safety rules that depend on the target: blocked Java methods ([Java](./java.md#danger-zone-blocked-java-methods)), blocked native functions, some of them only under V8, and warnings about `installEarly: true` ([native](./native.md#danger-zone-blocked-native-functions)).
 
 **Sources:**
@@ -427,7 +427,7 @@ A script loaded with `-l` adds listeners of its own, so two of them with both ca
 
 **The list of hooks of a method or function is replaced, never changed** (copy on write): a call that is running keeps running the hooks it started with.
 
-**`onLeave` only if needed:** `FunctionListeners` attaches a listener without `onLeave` while no hook needs one (e.g. a native hook without `returns` and `out` parameters), and replaces it with one that has `onLeave` when such a hook is added.
+**`onLeave` only if needed:** `FunctionListeners` attaches a listener without `onLeave` while no hook needs one (e.g. a native hook without `returns` and without `out` or `inout` parameters), and replaces it with one that has `onLeave` when such a hook is added.
 
 **Events with the same content are merged.** This only happens for a function with more than one hook:
 
@@ -525,11 +525,11 @@ An `argFilter` drops a call by the decoded value of one of its parameters, a `re
 - **Checked after decoding**: `HookManager.decodeArgs()` decodes the parameter, then checks it against its filter. On a mismatch it throws `FilterMismatchError`, which the hook managers count as filtered, not as an error.
 - **Order of the parameters**: those with a filter are decoded before all others, wherever they are in the declaration (`decodeFilteredArgs()`). The filter of an `in` or `inout` parameter runs on enter, the one of an `out` parameter on leave, after the method ran.
 - **Return value**: `HookManager.decodeReturnValue()` does the same for it, before the `out` parameters.
-- **Calls that threw**: they have no return value to compare, so a `returnFilter` drops them, for every hook kind. The same applies to a call that frooky saw end without its return value, e.g. an Objective-C method that caught an exception itself, or an `async` Swift method whose result it can't observe.
+- **Calls that threw**: they have no return value to compare, so a `returnFilter` drops them, for every hook kind. The same applies to a call that frooky saw end without its return value, e.g. an Objective-C method that caught an exception itself, or an `async` Swift method whose result it can't observe. An `argFilter` of an `out` parameter compares the value at the time of the exception, and on a native or an Objective-C hook also drops a call that frooky saw end without its return value.
 - **What is compared:** `not` inverts the result for the whole value, and one match is enough in a list or an object.
   - A value decoded by its runtime type, e.g. `{ type: "java.lang.String", value: "..." }` or an Objective-C object declared as `id`, is unwrapped to its inner value first.
   - Of a list, its elements are compared.
-  - Of an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, its fields are. With `{ fields: { <name>: <condition> } }`, each named field must exist (`Object.hasOwn()`) and match its compiled sub-filter after unwrapping `{ type, value }` wrappers, so missing fields return `false` even under `not`.
+  - Of an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, its fields are. With `{ fields: { <name>: <condition> } }`, each named field must exist (`Object.hasOwn()`) and match its compiled sub-filter after unwrapping `{ type, value }` wrappers, so missing fields return `false` even with `not` inside `fields`.
 - **Names of constants:** `equals`, `min` and `max` compare a name that `constant` or `bitmask` shows by its number. `constantsForFilter()` looks the numbers up once, when the hook is installed: in the hook file, a Java class or the constants of system calls.
 - **Integers beyond 2^53** are decoded as decimal text (`exactInteger()`). `equals` compares them as text, so they stay exact. `min` and `max` compare them as numbers, which is exact too, as these two limits are within ±2^53.
 

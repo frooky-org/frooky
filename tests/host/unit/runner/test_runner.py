@@ -3,7 +3,9 @@ import json
 import os
 import re
 import signal
+import sys
 import threading
+from typing import cast
 from unittest.mock import MagicMock
 
 import frida
@@ -123,6 +125,15 @@ class TestOnSessionDetached:
             runner._on_session_detached("application-requested", None)
 
             assert runner._end.stop_reason == "device-lost"
+        finally:
+            runner._stop_live_terminal()
+
+    def test_the_own_detach_is_no_reason(self, tmp_path):
+        runner = make_runner(tmp_path)
+        try:
+            runner._on_session_detached("application-requested", None)
+
+            assert (runner._end.stop_reason, runner._end.exit_code) == (None, 0)
         finally:
             runner._stop_live_terminal()
 
@@ -334,6 +345,17 @@ class TestRunSessionLoss:
         runner = FrookyRunner(RunnerOptions(**defaults))
         return runner, session
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="a file name on Windows can't have control characters")
+    def test_escapes_the_output_path_in_the_summary(self, monkeypatch, tmp_path, capsys):
+        runner, _ = self._make_wired_runner(monkeypatch, tmp_path, output_path=tmp_path / "a\x1b[31m.json")
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", lambda seconds: signal.raise_signal(signal.SIGINT))
+
+        runner.run()
+
+        out = capsys.readouterr().out
+        assert "Output written to:" in out
+        assert "\x1b[31m.json" not in out
+
     def test_exits_gracefully_when_session_detaches(self, monkeypatch, tmp_path, capsys):
         runner, session = self._make_wired_runner(monkeypatch, tmp_path)
 
@@ -358,7 +380,26 @@ class TestRunSessionLoss:
 
         exit_code = runner.run()
 
+        out = capsys.readouterr().out
         assert exit_code == 0
+        assert "Stopped: stopped by user" in out
+        assert "\b" not in out
+
+    def test_a_signal_right_after_the_first_one_does_not_end_the_stop(self, monkeypatch, tmp_path, capsys):
+        runner, session = self._make_wired_runner(monkeypatch, tmp_path)
+        record_user_stop = runner._end.record_user_stop
+
+        def interrupted_again():
+            signal.raise_signal(signal.SIGTERM)
+            record_user_stop()
+
+        monkeypatch.setattr(runner._end, "record_user_stop", interrupted_again)
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", lambda seconds: signal.raise_signal(signal.SIGTERM))
+
+        exit_code = runner.run()
+
+        assert exit_code == 0
+        session.detach.assert_called_once()
         assert "Stopped: stopped by user" in capsys.readouterr().out
 
     def test_handles_sigint_when_started_with_sigint_ignored(self, monkeypatch, tmp_path, capsys):
@@ -379,6 +420,67 @@ class TestRunSessionLoss:
 
         assert exit_code == 0
         assert "Stopped: stopped by user" in capsys.readouterr().out
+
+    def test_sigterm_stops_like_ctrl_c(self, monkeypatch, tmp_path, capsys):
+        runner, session = self._make_wired_runner(monkeypatch, tmp_path)
+        before = signal.getsignal(signal.SIGTERM)
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", lambda seconds: signal.raise_signal(signal.SIGTERM))
+
+        exit_code = runner.run()
+
+        assert exit_code == 0
+        session.detach.assert_called_once()
+        assert "Stopped: stopped by user" in capsys.readouterr().out
+        assert signal.getsignal(signal.SIGTERM) == before
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="only a signal of POSIX interrupts the main thread")
+    def test_q_stops_a_run_whose_agent_does_not_answer(self, monkeypatch, tmp_path, capsys):
+        runner, session = self._make_wired_runner(monkeypatch, tmp_path)
+
+        def never_answers(*_):
+            threading.Thread(target=runner._on_key, args=("q",)).start()
+            assert not threading.Event().wait(10)
+            raise AssertionError("'q' didn't end the wait")
+
+        session.create_script.return_value.exports_sync.load_frooky_configs.side_effect = never_answers
+
+        exit_code = runner.run()
+
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "'q' didn't end the wait" not in out
+        assert "Stopped: stopped by user" in out
+
+    def test_a_crash_stays_the_reason_if_the_user_stops_right_after_it(self, monkeypatch, tmp_path, capsys):
+        runner, _ = self._make_wired_runner(monkeypatch, tmp_path)
+
+        def fake_sleep(seconds):
+            runner._on_session_detached("process-terminated", None)
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", fake_sleep)
+
+        exit_code = runner.run()
+
+        assert exit_code == 1
+        assert "Stopped: Process terminated" in capsys.readouterr().out
+
+    def test_stops_if_it_cannot_write_the_output_file(self, monkeypatch, tmp_path, capsys):
+        runner, _ = self._make_wired_runner(monkeypatch, tmp_path)
+
+        write = MagicMock(side_effect=OSError(28, "No space left on device"))
+
+        def fake_sleep(seconds):
+            assert not write.called, "the run goes on"
+            monkeypatch.setattr(runner.output, "_write", write)
+            runner.output.append('{"type": "call"}')
+
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", fake_sleep)
+
+        exit_code = runner.run()
+
+        assert exit_code == 1
+        assert "Stopped: Error: can't write the output file: No space left on device" in capsys.readouterr().out
 
     def test_prepares_the_agent_for_the_detach_before_unloading_it(self, monkeypatch, tmp_path):
         runner, session = self._make_wired_runner(monkeypatch, tmp_path)
@@ -412,28 +514,24 @@ class TestRunSessionLoss:
         script.unload.assert_called_once()
         session.detach.assert_called_once()
 
-    def test_waits_for_the_detach_when_interrupted_again(self, monkeypatch, tmp_path, capsys):
+    @pytest.mark.parametrize("step", ["prepare_detach", "detach"])
+    @pytest.mark.parametrize("signal_number", [signal.SIGINT, signal.SIGTERM])
+    def test_waits_for_the_detach_when_interrupted_again(self, monkeypatch, tmp_path, capsys, step, signal_number):
         runner, session = self._make_wired_runner(monkeypatch, tmp_path)
-        waiting_again = threading.Event()
         calls = []
 
-        def detach():
-            waiting_again.wait(10)
-            calls.append("detach")
+        def interrupted():
+            signal.raise_signal(signal_number)
+            # The main thread would leave run() now.
+            threading.Event().wait(0.05)
 
-        session.detach.side_effect = detach
+        def end(name):
+            if name == step:
+                interrupted()
+            calls.append(name)
 
-        class InterruptedOnce(threading.Thread):
-            def join(self, timeout=None):
-                if self.name == "frooky-detach" and not waiting_again.is_set() and not calls:
-                    if getattr(self, "interrupted", False):
-                        waiting_again.set()
-                    else:
-                        self.interrupted = True
-                        raise KeyboardInterrupt
-                super().join(timeout)
-
-        monkeypatch.setattr("frooky.runner.runner.threading.Thread", InterruptedOnce)
+        session.create_script.return_value.exports_sync.prepare_detach.side_effect = lambda: end("prepare_detach")
+        session.detach.side_effect = lambda: end("detach")
 
         def fake_sleep(seconds):
             raise KeyboardInterrupt
@@ -444,14 +542,14 @@ class TestRunSessionLoss:
 
         out = capsys.readouterr().out
         assert exit_code == 0
-        assert calls == ["detach"]
+        assert calls == ["prepare_detach", "detach"]
         assert "The agent didn't respond" not in out
         assert "Stopped: stopped by user" in out
 
     def test_stops_when_the_agent_does_not_respond(self, monkeypatch, tmp_path, capsys):
         runner, session = self._make_wired_runner(monkeypatch, tmp_path)
-        never_detached = threading.Event()
-        session.detach.side_effect = lambda: never_detached.wait()
+        never_prepared = threading.Event()
+        session.create_script.return_value.exports_sync.prepare_detach.side_effect = lambda: never_prepared.wait()
         monkeypatch.setattr("frooky.runner.runner.DETACH_TIMEOUT_SECONDS", 0.1)
 
         def fake_sleep(seconds):
@@ -461,7 +559,7 @@ class TestRunSessionLoss:
 
         exit_code = runner.run()
 
-        never_detached.set()
+        never_prepared.set()
         out = capsys.readouterr().out
         assert exit_code == 0
         assert "The agent didn't respond within 0.1 s" in out
@@ -926,6 +1024,21 @@ class TestSessionRecords:
 
         assert calls == ["hook_summary", "prepare_detach"]
 
+    def test_a_hooked_call_that_never_returns_is_no_agent_that_does_not_respond(self, monkeypatch, tmp_path, capsys):
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
+        rows = [{"hookFile": "rules/a.yaml", "kind": "native", "module": "libc.so", "symbol": "accept", "state": "hooked", "recorded": 0, "filtered": 0}]
+        script.exports_sync.hook_summary.return_value = rows
+        never_unloaded = threading.Event()
+        script.unload.side_effect = lambda: never_unloaded.wait()
+        monkeypatch.setattr("frooky.runner.runner.UNLOAD_TIMEOUT_SECONDS", 0.1)
+
+        exit_code, records = self._run(monkeypatch, runner)
+
+        never_unloaded.set()
+        assert exit_code == 0
+        assert records[-1]["hooks"] == rows
+        assert "didn't respond" not in capsys.readouterr().out
+
     def test_a_session_that_the_app_ended_has_no_hooks_in_its_last_record(self, monkeypatch, tmp_path):
         runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
 
@@ -937,17 +1050,32 @@ class TestSessionRecords:
         assert records[-1]["reason"] == "process-terminated"
         assert "hooks" not in records[-1]
 
-    def test_a_run_that_reaches_no_device_still_has_its_records(self, monkeypatch, tmp_path):
+    @pytest.mark.parametrize("error", [RuntimeError("no device"), KeyboardInterrupt])
+    @pytest.mark.parametrize("fails", ["get_device", "attach_or_spawn"])
+    def test_a_run_that_attaches_to_no_app_keeps_the_last_output(self, monkeypatch, tmp_path, capsys, fails, error):
         runner, _, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
-        monkeypatch.setattr("frooky.runner.runner.get_device", MagicMock(side_effect=RuntimeError("no device")))
+        monkeypatch.setattr(f"frooky.runner.runner.{fails}", MagicMock(side_effect=error))
+        runner.options.output_path.write_text('{"n": 1}\n')
 
         exit_code, records = self._run(monkeypatch, runner)
 
-        assert exit_code == 1
+        assert (exit_code, records) == (1, [{"n": 1}])
+        out = " ".join(capsys.readouterr().out.split())
+        assert "Output file of an earlier run kept:" in out
+        assert "Output written to:" not in out
+
+    def test_does_not_ask_the_device_or_the_agent_after_a_failed_start(self, monkeypatch, tmp_path):
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"}, attach_identifier="re.frida.Gadget")
+        script.exports_sync.init_frooky_agent.side_effect = RuntimeError("boom")
+
+        _, records = self._run(monkeypatch, runner)
+
+        script.exports_sync.describe_app.assert_not_called()
+        device = cast(MagicMock, runner.device)
+        device.query_system_parameters.assert_not_called()
+        device.enumerate_applications.assert_not_called()
         assert [record["type"] for record in records] == ["session-start", "hook-file", "session-end"]
-        assert "device" not in records[0]
-        assert (records[-1]["reason"], records[-1]["message"]) == ("error", "no device")
-        assert "duration" not in records[-1]
+        assert records[-1]["message"] == "boom"
 
     def test_minimal_output_has_only_the_calls(self, monkeypatch, tmp_path):
         runner, _, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"}, minimal=True)

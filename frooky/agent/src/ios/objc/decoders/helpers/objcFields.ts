@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 
-// `encoding` is empty for a field that is declared in Swift, see swiftFields.ts.
+// `encoding` is empty for a field that is declared in Swift, see swiftFieldsOf().
 export type ObjcField = { name: string; encoding: string; offset: number };
 
 const textAt = (text: NativePointer): string => (text.isNull() ? "" : text.readUtf8String()!);

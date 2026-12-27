@@ -43,7 +43,7 @@ More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts
 ## Testing Guide
 
 - **While you change the agent, run the affected agent tests** on one device: `frida-test:android` with the test files or folders next to the changed code. They take seconds, so don't run the whole suite after every edit. Set `FRIDA_TEST_REPORTER=failures` for every run of which you only need the result.
-- **When the change is finished, run the full agent suite once, on all devices:** `uv run scripts/devices.py test-agent -a`. Phones are ARM64, and hooking, stack traces and native code differ between platforms, Android versions and architectures, so the local emulator alone isn't enough. Name each device that wasn't reachable. Run it earlier for a change to code that most tests use (`HookManager`, `FrookyAgent`, `src/shared/utils.ts`), and not at all for changes to docs or host code only.
+- **When the change is finished, run the agent suite once, on all devices:** `uv run scripts/devices.py test-agent -a`. The first device runs all tests, the others those that depend on the device (`--full`: all). Phones are ARM64, and hooking, stack traces and native code differ between platforms, Android versions and architectures, so the local emulator alone isn't enough. Name each device that wasn't reachable. Run it earlier for a change to code that most tests use (`HookManager`, `FrookyAgent`, `src/shared/utils.ts`), and not at all for changes to docs or host code only.
 - **After a change to Python code, and before you call any change finished,** run `uv run scripts/format_and_lint.py` and `uv run pytest tests/host/unit`.
 - **Integration tests only cover what needs the host, the agent and a real app together:** the CLI and Frida options, `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and that the hooks of `docs/examples/` are found. Test a hook-file feature, a decoder, a setting or an API lookup with an agent test next to the code. Run only the integration tests that a change affects, never the whole suite.
 
@@ -74,8 +74,9 @@ More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts
 - **A new version of frooky or Frida also goes into the header at the top of the [README](README.md),** in the same change: `Frooky v...`, and the three `Frida` lines with the version in `uv.lock`. Keep the columns aligned.
 - **The target apps are the only apps** that tests and examples run against, never system libraries or third-party apps: a situation a test needs belongs in a target app (`target-apps` skill). Build and install them only with `scripts/target_apps.py` and `scripts/devices.py`, not with Gradle or `adb`.
 - **Swift is a preview, iOS isn't.** Label Swift hooks "preview" in the docs, never "beta", as `frida-swift-bridge` 4 is itself a preview, and don't label iOS, Objective-C hooks or native hooks on iOS.
-- **Don't claim iOS behavior that the source doesn't show.** The devcontainer can't build for iOS, but reaches the Simulator or an iPhone through Frida Gadget (docs/develop.md, "Testing on iOS"). Changes to shared code must keep `npm run typecheck` and `npm run build:dev:ios` passing.
+- **Don't claim iOS behavior that the source doesn't show.** The devcontainer can't build iOS apps, but reaches the Simulator or an iPhone through Frida Gadget (docs/develop.md, "Testing on iOS"). Changes to shared code must keep `npm run typecheck` and `npm run build:dev:ios` passing.
 - **The repository is `https://github.com/frooky-org/frooky`.** Use this URL everywhere, not the one of a fork.
+- **Nothing for a single LLM vendor or tool:** frooky is open source, so don't add files, settings or ignore rules for one of them. The instructions for all tools are in the `AGENTS.md` files and `.agents/skills/`. The only exception is `.github/copilot-instructions.md`, which GitHub uses: keep it as a pointer to them.
 
 **Decisions about decoders and filters.** Don't propose the opposite again; more are in [frooky/agent/AGENTS.md](frooky/agent/AGENTS.md#decisions):
 
@@ -103,7 +104,7 @@ More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts
 
 ## Skills
 
-Task-specific instructions live in `.agents/skills/<name>/SKILL.md` (`.claude/skills` is a symlink to the same folder). **Before starting a task that matches one of these, read its `SKILL.md` in full and follow it**, even if your tool doesn't load skills automatically:
+Task-specific instructions live in `.agents/skills/<name>/SKILL.md`. **Before starting a task that matches one of these, read its `SKILL.md` in full and follow it**, even if your tool doesn't load skills automatically:
 
 - [`change-hook-schema`](.agents/skills/change-hook-schema/SKILL.md): change the hook-file format.
 - [`add-decoder`](.agents/skills/add-decoder/SKILL.md): add or change how a value is decoded.

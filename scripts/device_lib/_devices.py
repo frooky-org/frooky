@@ -7,6 +7,8 @@ import plistlib
 import re
 import shutil
 import subprocess
+import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +23,9 @@ ANDROID_PROPS = ("ro.build.version.release", "ro.build.version.sdk", "ro.product
 _LOCAL_USB_RELAY = UsbmuxRelayManager(bind_host="127.0.0.1", base_port=0)
 atexit.register(_LOCAL_USB_RELAY.close)
 _LOOPBACK_OR_WILDCARD_HOSTS = {"", "127.0.0.1", "localhost", "::1", "0.0.0.0", "::"}
+# Seconds. The discovery server answers an unknown path at once, but runs `xcrun` and `appium` before it answers `/devices`.
+DISCOVERY_CONNECT_TIMEOUT = 2.0
+DISCOVERY_TIMEOUT = 30.0
 
 
 def adb_devices(env: dict[str, str] | None = None) -> list[tuple[str, str]]:
@@ -28,7 +33,8 @@ def adb_devices(env: dict[str, str] | None = None) -> list[tuple[str, str]]:
         output = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT, env=env).stdout
     except (OSError, subprocess.SubprocessError):
         return []
-    return [(parts[0], parts[1]) for parts in (line.split() for line in output.splitlines()[1:]) if len(parts) == 2]
+    # A state can have several words, e.g. "no permissions (...)".
+    return [(serial, state.strip()) for serial, tab, state in (line.partition("\t") for line in output.splitlines()[1:]) if tab]
 
 
 def attached_serials() -> list[str]:
@@ -41,11 +47,14 @@ def _probe_android_device(device: Device, adb_state: str) -> Device:
         return device
     cmd = "; ".join(f"getprop {prop}" for prop in ANDROID_PROPS)
     try:
-        output = subprocess.run(["adb", "-s", device.serial, "shell", cmd], capture_output=True, text=True, timeout=ADB_TIMEOUT, env=device.env()).stdout
+        result = subprocess.run(["adb", "-s", device.serial, "shell", cmd], capture_output=True, text=True, timeout=ADB_TIMEOUT, env=device.env())
     except (OSError, subprocess.SubprocessError):
         device.state = "timeout"
         return device
-    values = (output.replace("\r", "").split("\n") + [""] * len(ANDROID_PROPS))[: len(ANDROID_PROPS)]
+    if result.returncode != 0:
+        device.state = "adb shell failed"
+        return device
+    values = (result.stdout.replace("\r", "").split("\n") + [""] * len(ANDROID_PROPS))[: len(ANDROID_PROPS)]
     device.os_version, device.api_level, device.arch, device.name = values
     device.state = "ready"
     return device
@@ -88,13 +97,26 @@ def probe_configured_devices(devices: list[Device], probe_remote: bool = True) -
         return list(pool.map(lambda device: _probe_configured_device(device, probe_remote), devices))
 
 
-def _fetch_remote_ios_devices(discovery_url: str, timeout: float = 2.0) -> list[dict[str, Any]]:
+def _discovery_server_answers(discovery_url: str) -> bool:
+    try:
+        with urllib.request.urlopen(discovery_url, timeout=DISCOVERY_CONNECT_TIMEOUT):
+            return True
+    except urllib.error.HTTPError as err:
+        err.close()
+        return True
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+
+
+def _fetch_remote_ios_devices(discovery_url: str, timeout: float, *, warn: bool = False) -> list[dict[str, Any]]:
     try:
         with urllib.request.urlopen(f"{discovery_url.rstrip('/')}/devices", timeout=timeout) as resp:
             if resp.status != 200:
                 return []
             data = json.loads(resp.read().decode("utf-8"))
-    except (OSError, ValueError, http.client.HTTPException):
+    except (OSError, ValueError, http.client.HTTPException) as err:
+        if warn and isinstance(err, TimeoutError):
+            print(f"Warning: the iOS devices are missing, as the discovery server at {discovery_url} needs more than {timeout:.0f} s", file=sys.stderr)
         return []
     items = data.get("devices") if isinstance(data, dict) else None
     return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
@@ -238,7 +260,8 @@ def _ios_devices_of_this_mac(xcrun: str) -> list[Device]:
 def _ios_devices_of_discovery_server(url: str) -> list[Device]:
     host = urllib.parse.urlsplit(url).hostname or "host.docker.internal"
     simulator_gadget = f"{host}:{GADGET_DEFAULT_PORT}"
-    return [_simulator_device(item, frida_mode="gadget", frida_host=simulator_gadget) if item.get("kind") == "simulator" else _physical_ios_device(item, host) for item in _fetch_remote_ios_devices(url) if item.get("udid") or item.get("id")]
+    items = _fetch_remote_ios_devices(url, DISCOVERY_TIMEOUT, warn=True) if _discovery_server_answers(url) else []
+    return [_simulator_device(item, frida_mode="gadget", frida_host=simulator_gadget) if item.get("kind") == "simulator" else _physical_ios_device(item, host) for item in items if item.get("udid") or item.get("id")]
 
 
 def discover_ios_targets(*, appium: str | None = None, probe_remote: bool = True) -> list[Device]:

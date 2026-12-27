@@ -29,6 +29,7 @@ on:
       - .github/workflows/build-target-apps-ios.yml
       - .github/actions/setup-host-test-env/**
       - .github/scripts/ios/**
+      - .github/scripts/start-appium.sh
       - .github/scripts/summarize-test-results.py
       - "!**/*.md"
   # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
@@ -161,7 +162,7 @@ jobs:
         env:
           WDA_DERIVED_DATA_PATH: ${{ runner.temp }}/WebDriverAgent
         run: |
-          bash .github/scripts/ios/start-appium.sh
+          bash .github/scripts/start-appium.sh
           python scripts/devices.py list --platform ios
           python scripts/devices.py test-integration -d "${{ steps.simulator.outputs.udid }}" -- --maxfail=3 --report-log=test-results-ios.json
 

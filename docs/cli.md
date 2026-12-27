@@ -54,14 +54,14 @@ frooky takes the same short options as Frida to choose the device and the app, a
 
 **Output**, see [Output Format](./output.md):
 
-| Option                    | Description                                                                                          |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `-o`, `--output <path>`   | Output file. Default: `output.ndjson` (`output.json` with `--format json`), overwritten on every run |
-| `--format <ndjson\|json>` | One event per line (default), or one readable JSON array                                             |
-| `-e`, `--print-events`    | Also print the events to the terminal                                                                |
-| `-m`, `--minimal`         | Only the events, with their essential fields                                                         |
-| `--keep-empty-fields`     | Keep empty fields. Not together with `--minimal`                                                     |
-| `--frida-types`           | Write Java types in the [syntax of Frida](./java-hook-declaration.md#frida-syntax)                   |
+| Option                    | Description                                                                                                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-o`, `--output <path>`   | Output file. Default: `output.ndjson` (`output.json` with `--format json`). Overwritten once the app is attached, [readable only by you](./security.md#the-output-file) |
+| `--format <ndjson\|json>` | One event per line (default), or one readable JSON array                                                                                                                |
+| `-e`, `--print-events`    | Also print the events to the terminal                                                                                                                                   |
+| `-m`, `--minimal`         | Only the events, with their essential fields                                                                                                                            |
+| `--keep-empty-fields`     | Keep empty fields. Not together with `--minimal`                                                                                                                        |
+| `--frida-types`           | Write Java types in the [syntax of Frida](./java-hook-declaration.md#frida-syntax)                                                                                      |
 
 **Agent:**
 
@@ -118,16 +118,18 @@ Without a terminal, e.g. with the output piped to a file, there is no status bar
 | `r`       | [Reload](#watch-mode) the hook files, and retry hooks whose method or symbol wasn't found |
 | `s`       | Print the [hook statistics](#hook-statistics)                                             |
 | `e`       | Show or hide events in the terminal, like `-e`. The output file always gets them          |
-| `q`, `^C` | Stop, and print the summary. Without a terminal, only `^C` works                          |
+| `q`, `^C` | Stop, and print the summary                                                               |
+
+Without a terminal, there are no keys. `^C` (SIGINT) and SIGTERM, which `kill` and `timeout 60 frooky ...` send, stop frooky in the same way.
 
 ### If Nothing Is Recorded
 
-| The status bar shows              | Why                                                                  | What to do                                                                                                                                                                                  |
-| --------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `not found`                       | The class has no such method, or the module no such symbol           | The warning above the status bar names it. Fix the name, then press `r` or use [`-w`](#watch-mode)                                                                                          |
-| `waiting`                         | The class or module isn't loaded yet                                 | Use the part of the app that loads it. `s` shows what each hook waits for. Classes of [custom class loaders](./java-hook-declaration.md#classes-of-custom-class-loaders) need `classLoader` |
-| Hooks, but no events              | The app didn't call the hooked method, or a filter dropped the calls | Start the app with `-f` to record its startup. Hook the other overloads or a [wildcard](./java-hook-declaration.md#method-wildcards). The `Filtered` column of `s` counts dropped calls     |
-| Hooks, but no events on an iPhone | iOS doesn't let frooky see some calls without a jailbreak            | See [Missing Events](./ios.md#missing-events)                                                                                                                                               |
+| The status bar shows              | Why                                                                  | What to do                                                                                                                                                                                                                         |
+| --------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not found`                       | The class has no such method, or the module no such symbol           | The warning above the status bar names it. Fix the name, then press `r` or use [`-w`](#watch-mode)                                                                                                                                 |
+| `waiting`                         | The class or module isn't loaded yet, or its name is wrong           | Use the part of the app that loads it. If it stays `waiting`, check the name: `s` shows what each hook waits for. Classes of [custom class loaders](./java-hook-declaration.md#classes-of-custom-class-loaders) need `classLoader` |
+| Hooks, but no events              | The app didn't call the hooked method, or a filter dropped the calls | Start the app with `-f` to record its startup. Hook the other overloads or a [wildcard](./java-hook-declaration.md#method-wildcards). The `Filtered` column of `s` counts dropped calls                                            |
+| Hooks, but no events on an iPhone | iOS doesn't let frooky see some calls without a jailbreak            | See [Missing Events](./ios.md#missing-events)                                                                                                                                                                                      |
 
 `-v` logs how frooky reads the hook files, resolves the hooks and [picks the decoder of a value](./decoder-resolution.md#find-out-why). `-vv` adds the contents of the hook files and every decoded value.
 

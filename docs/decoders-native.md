@@ -24,18 +24,18 @@ How frooky shows the parameters and return values of C and C++ functions. [Decod
 
 A native value has no type at runtime, so frooky uses the type from the hook file, or the one of a [known function](./native-hook-declaration.md#known-functions). Without a `decoder` for the value or its type, the type decides:
 
-| Declared type                                                                         | Shown as                                                                                       |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| A basic type, e.g. `int`, `size_t`, `bool` or `double`                                | Its value, see [Numbers and Null](./output.md#numbers-and-null) for those that JSON can't hold |
-| `jstring` and `jbyteArray`                                                            | Their text and bytes, like the `String` and the `byte[]` in Java hooks                         |
-| `char *`, and a pointer to [UTF-16](#utf-16-strings) code units, e.g. `const jchar *` | Its text                                                                                       |
-| Another pointer to a type that frooky knows, e.g. `int *` or `char **`, or an array   | What it points to or holds, see [Pointers and Arrays](#pointers-and-arrays)                    |
-| A pointer to a struct of `types` or of the C library                                  | An object of its fields, see [Structs](#structs)                                               |
-| Any other pointer, e.g. `SSL *`, `FILE *` or `jobject`                                | Its address in hex                                                                             |
-| Any other name                                                                        | The hook is skipped, see [Own Type Names](#own-type-names)                                     |
+| Declared type                                                                                                                                                      | Shown as                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| A basic type, e.g. `int`, `size_t`, `bool` or `double`                                                                                                             | Its value, see [Numbers and Null](./output.md#numbers-and-null) for those that JSON can't hold |
+| `jstring` and `jbyteArray`                                                                                                                                         | Their text and bytes, like the `String` and the `byte[]` in Java hooks                         |
+| `char *`, `unsigned char *` without a [`length`](./decoders.md#slice-in-native-hooks), and a pointer to [UTF-16](#utf-16-strings) code units, e.g. `const jchar *` | Its text                                                                                       |
+| Another pointer to a type that frooky knows, e.g. `int *` or `char **`, or an array                                                                                | What it points to or holds, see [Pointers and Arrays](#pointers-and-arrays)                    |
+| A pointer to a struct of `types` or of the C library                                                                                                               | An object of its fields, see [Structs](#structs)                                               |
+| Any other pointer, e.g. `SSL *`, `FILE *` or `jobject`                                                                                                             | Its address in hex                                                                             |
+| Any other name                                                                                                                                                     | The hook is skipped, see [Own Type Names](#own-type-names)                                     |
 
 - `const`, `volatile`, `restrict`, `_Nonnull` and `_Nullable` are ignored. A reference of C++, e.g. `int &`, is read like a pointer.
-- Any other reference of JNI, e.g. `jobject`, has another address in each call. [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) shows which object it refers to, on iOS also for an `id` and a value of Core Foundation.
+- Any other reference of JNI, e.g. `jobject`, has another address in each call. [`decoder: objectId`](./decoders.md#objectid-follow-an-object) shows which object it refers to, on iOS also for an `id` and a value of Core Foundation.
 - A plain `char` is a number from 0 to 255 on Android devices (arm64), and from -128 to 127 on iOS and in x86_64 emulators, as in C. `signed char` and `unsigned char` are the same everywhere.
 - These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `mode_t`, `off_t`, `time_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
 - **A struct passed by value** can't be decoded, only a [pointer to it](#structs). Leave out this parameter and all after it. On x86_64, a function that returns a struct of more than 16 bytes has a hidden first parameter: declare it as a `void *`.
@@ -92,7 +92,7 @@ See [`06_own_type_names.yaml`](./examples/android/native/03_decoders/06_own_type
 | Declared                                      | Decoded as                                                                                                                               |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `int *`                                       | One `int`                                                                                                                                |
-| `char *`                                      | The text up to the `\0`                                                                                                                  |
+| `char *`, `unsigned char *`                   | The text up to the `\0`                                                                                                                  |
 | `char **`                                     | The text of the first pointer                                                                                                            |
 | `int *` with `slice: { length: n }`           | An array of `n` elements, e.g. `[3, 1, 4]`                                                                                               |
 | `char **` with `slice: { length: n }`         | An array of `n` texts, e.g. `["alpha", "beta"]`                                                                                          |
@@ -412,7 +412,7 @@ hooks:
 - It is only added if the call failed, i.e. returned `-1`, `NULL` or `MAP_FAILED`. A `float` or `double` never has one.
 - `name` is `null` for a number that frooky has no name for.
 - It can be combined with a `decoder`, e.g. `returns: [int, { decoder: fd, errno: true }]`. [Known functions](./native-hook-declaration.md#known-functions) of libc have it without a declaration.
-- Functions that return the error number, e.g. `pthread_create`, don't set `errno`. Name the numbers with `{ decoder: { constant: { OK: 0, EAGAIN: 11, EINVAL: 22 } } }`.
+- Functions that return the error number, e.g. `pthread_create`, don't set `errno`. Name the numbers with a map, on Android e.g. `{ decoder: { constant: { OK: 0, EAGAIN: 11, EINVAL: 22 } } }`. On iOS, `EAGAIN` is 35.
 
 This lists the failed calls:
 

@@ -54,7 +54,7 @@ hookCollections:
           - [java.lang.String, changing, { argFilter: { matches: "^\\s*(INSERT|UPDATE|DELETE|DROP|ALTER)" } }]
 
 # Expected events:
-#   receiveString:  2 per call, with the same hashCode: `first` with the full string, `second` cut to "Welco..."
+#   receiveString:  2 per call, with the same objectId: `first` with the full string, `second` cut to "Welco..."
 #   receiveInt:     every call from the first hook; the call with Integer.MAX_VALUE also from the second, with a stack trace
 #   receiveBoolean: 1 per call
 #   execSQL:        sql "CREATE TABLE users (id INTEGER, name TEXT)" and "INSERT INTO users VALUES (1, 'alice')"

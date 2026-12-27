@@ -118,6 +118,12 @@ class TestArgumentParsing:
 
         assert args.verbose == expected
 
+    def test_rejects_an_abbreviated_option(self, capsys):
+        with pytest.raises(SystemExit):
+            build_parser().parse_args(["-F", "--verb", "hooks.yaml"])
+
+        assert "unrecognized arguments: --verb" in capsys.readouterr().err
+
     def test_print_events_flag(self):
         parser = build_parser()
         args = parser.parse_args(["-F", "-e", "hooks.yaml"])
@@ -246,6 +252,18 @@ class TestMain:
 
         assert exc_info.value.code == 2
         assert "-D/-s/--device" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("option", ["-D", "-H"])
+    def test_rejects_a_device_without_a_value(self, monkeypatch, tmp_path, capsys, option):
+        hooks_file = tmp_path / "hooks.yaml"
+        hooks_file.write_text("hookCollections: []\n")
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", option, "", str(hooks_file)])
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == 2
+        assert "need a value" in capsys.readouterr().err
 
     def test_missing_hooks_file_errors(self, monkeypatch, tmp_path, capsys):
         missing = tmp_path / "does-not-exist.yaml"
@@ -462,6 +480,26 @@ class TestValidate:
         assert "callerFilters" in invalid
         assert valid == "Valid hook file valid.yaml"
         stub_runner.assert_not_called()
+
+    def test_goes_on_after_a_file_it_cannot_read(self, monkeypatch, tmp_path, valid_file, capsys):
+        (tmp_path / "folder").mkdir()
+        monkeypatch.setattr("sys.argv", ["frooky", "--validate", str(tmp_path / "folder"), str(valid_file)])
+
+        assert main() == 1
+
+        unreadable, valid = capsys.readouterr().out.splitlines()
+        assert unreadable.startswith("Can't read hook file folder: ")
+        assert valid == "Valid hook file valid.yaml"
+
+    def test_rejects_two_files_with_the_same_id(self, monkeypatch, tmp_path, capsys):
+        paths = [tmp_path / "a.yaml", tmp_path / "b.yaml"]
+        for path in paths:
+            path.write_text(f"metadata: {{ id: crypto }}\n{VALID_HOOKS}", encoding="utf-8")
+        monkeypatch.setattr("sys.argv", ["frooky", "--validate", *map(str, paths)])
+
+        assert main() == 1
+
+        assert "have the same id 'crypto'" in capsys.readouterr().out
 
     def test_ignores_the_options_of_a_run(self, monkeypatch, valid_file, capsys, stub_runner):
         monkeypatch.setattr("sys.argv", ["frooky", "-U", "-f", "com.example.app", "--validate", str(valid_file)])

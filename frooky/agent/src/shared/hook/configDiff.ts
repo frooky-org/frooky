@@ -14,6 +14,8 @@ export type LoadedHookEntry = {
   declaredTarget: HookTarget;
   lookup: string;
   waitsFor: string;
+  // As in the last record of the hook.
+  reason?: string;
   hooks?: Hook[];
   hookedCount?: number;
 };

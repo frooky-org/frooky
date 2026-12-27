@@ -297,10 +297,10 @@ export type InputSwiftDecoder<TDecoder extends SwiftDecoderName = SwiftDecoderNa
 export interface InputValueSettings<TDecoder> extends InputDecoding<TDecoder> {
   /**
    * The value the app gets instead of this one, e.g. `false`, `0`, `"text"` or `{ hex: "00ff" }`. The call still
-   * runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A
-   * native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with
-   * `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see
-   * docs/set-values.md.
+   * runs, and the event shows the replaced one as `originalValue`. Only applies if the `callerFilter` and the `argFilter`
+   * of the hook match, and on a return value also its `returnFilter`. A native pointer takes `~` (NULL), text or bytes,
+   * which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks
+   * and for some types, which log a warning instead, see docs/set-values.md.
    */
   set?: SetValue;
 }
@@ -314,7 +314,7 @@ export interface InputReturnSettings<TDecoder> extends InputValueSettings<TDecod
   /**
    * Only records the call if the decoded return value matches: `{ equals: -1 }`, `{ min: 1, max: 1024 }`,
    * `{ startsWith: /data/ }`, `{ contains: token }`, `{ matches: "^TLSv1" }` or
-   * `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches
+   * `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 0 } }`. A list matches
    * if one of its elements does, an object without `fields` if one of its scalar fields does. A call that ends with an
    * exception has no return value and isn't recorded.
    */
@@ -335,7 +335,7 @@ export type InputMethodReturn<TDecoder> = InputReturnSettings<TDecoder> | { sett
  * @public
  */
 export interface InputParamSettings<TDecoder> extends InputValueSettings<TDecoder> {
-  /** When the parameter is decoded. Default: `"in"`. */
+  /** When the parameter is decoded. Default: `"in"`, and `"inout"` for an `inout` parameter of Swift. */
   direction?: Direction;
 
   /**
@@ -347,7 +347,7 @@ export interface InputParamSettings<TDecoder> extends InputValueSettings<TDecode
   /**
    * Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`,
    * `{ startsWith: button_ }`, `{ contains: token }`, `{ matches: "^(GET|POST)$" }` or
-   * `{ fields: { isForMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches
+   * `{ fields: { forMainFrame: { equals: true } } }`, or the opposite with `{ not: { equals: 7 } }`. A list matches
    * if one of its elements does, an object without `fields` if one of its scalar fields does.
    */
   argFilter?: ArgFilter;

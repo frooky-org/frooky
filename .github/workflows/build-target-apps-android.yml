@@ -1,21 +1,16 @@
-name: Build Android target app
+name: Build Android target apps
 
 # Builds the Android target apps and uploads them as the target-apps-android artifact. The APKs are cached: the build
 # only runs when the app sources, this workflow or the upstream base app's commit changed.
 on:
   workflow_call:
-    inputs:
-      target_app:
-        description: "Optional path to a custom target app. Will be pass as TARGET_APP to make build"
-        required: false
-        type: string
 
 permissions:
   contents: read
 
 jobs:
   build-target-apps-android:
-    name: Build & Upload Android App Target App
+    name: Build Android target apps
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -28,13 +23,10 @@ jobs:
       # the Makefile builds on the newest commit of the base app, so the key has its commit
       - name: Compute cache key
         id: key
-        # an environment variable, not ${{ }} in the script, so the input can't inject shell code
-        env:
-          TARGET_APP: ${{ inputs.target_app || 'all' }}
         run: |
           upstream="$(git ls-remote https://github.com/cpholguera/mas-app-android HEAD | cut -f1)"
           [ -n "$upstream" ] || { echo "::error::Cannot read the base app's commit"; exit 1; }
-          echo "key=target-apps-android-${TARGET_APP}-${upstream}-${{ hashFiles('tests/target-apps/android/**', '!**/*.md', '.github/workflows/build-target-apps-android.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "key=target-apps-android-${upstream}-${{ hashFiles('tests/target-apps/android/**', '!**/*.md', '.github/workflows/build-target-apps-android.yml') }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore cached APKs
         id: cache
@@ -66,17 +58,7 @@ jobs:
       - name: Build Android target apps
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: tests/target-apps/android
-        # an environment variable, not ${{ }} in the script, so the input can't inject shell code
-        env:
-          TARGET_APP: ${{ inputs.target_app }}
-        run: |
-          if [ -n "$TARGET_APP" ]; then
-            echo "Building the custom app target app: $TARGET_APP"
-            make build TARGET_APP="$TARGET_APP"
-          else
-            echo "Building all target apps"
-            make build-all
-          fi
+        run: make build-all
 
       - name: Cache APKs
         if: steps.cache.outputs.cache-hit != 'true'

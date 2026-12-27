@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import signal
+import sys
 import threading
 import time
 from contextlib import contextmanager, suppress
@@ -29,27 +30,42 @@ from .keys import KeyListener
 from .messages import create_log_handler, create_message_handler
 from .options import RunnerOptions
 from .output import OutputWriter
-from .session_end import USER_INTERRUPT, SessionEnd
+from .session_end import SessionEnd
 from .session_records import check_unique_hook_file_ids, describe_device, hook_file, hook_file_sha256, session_end, session_start
 from .session_records import describe_target as describe_target_record
 from .watcher import HookFileWatcher, describe_reload_error
 
-# How long unloading the scripts and detaching may take. Both need the agent, which never responds again when the app
-# deadlocks inside a hook. Under heavy load, a normal stop takes up to ~8 s, plus 1 to 3 s for prepareDetach().
+# How long the agent may take to end its work, 1 to 3 s under heavy load. It never responds again when the app deadlocks
+# inside a hook.
 DETACH_TIMEOUT_SECONDS = 13.0
+# After that, Frida removes the last hooks, and waits for each running call of a hooked function. One that an exception left
+# never ends. Frida goes on without frooky.
+UNLOAD_TIMEOUT_SECONDS = 3.0
 
 
 @contextmanager
-def _default_sigint_handler():
-    # Non-interactive service runners may start processes with SIGINT ignored, preventing graceful Ctrl+C stops.
-    if threading.current_thread() is not threading.main_thread() or signal.getsignal(signal.SIGINT) != signal.SIG_IGN:
+def _signal_handlers(handler, *signals):
+    # Only the main thread can set them.
+    if threading.current_thread() is not threading.main_thread():
         yield
         return
-    signal.signal(signal.SIGINT, signal.default_int_handler)
+    previous = {number: signal.signal(number, handler) for number in signals}
     try:
         yield
     finally:
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        for number, previous_handler in previous.items():
+            signal.signal(number, previous_handler)
+
+
+def _ignore(*_) -> None:
+    pass
+
+
+def _interrupt(*_) -> None:
+    # `timeout` sends SIGTERM twice, and a second KeyboardInterrupt would end the stop.
+    signal.signal(signal.SIGINT, _ignore)
+    signal.signal(signal.SIGTERM, _ignore)
+    raise KeyboardInterrupt
 
 
 class FrookyRunner:
@@ -68,17 +84,21 @@ class FrookyRunner:
             minimal=options.minimal,
             output_format=options.output_format,
             warn=lambda text: self.feed.log("warn", text),
+            on_write_error=self._on_write_error,
         )
-        # Set once the output file is truncated so a run that fails earlier reports no output.
+        # Set once the app is attached: a run that fails earlier keeps the output file of the last one.
         self._output_opened = False
         self._session_start_written = False
         # By resolved path: the name and the content each hook file was loaded with.
         self._hook_files: dict[Path, tuple[str, dict]] = {}
         self._loaded_sha256: dict[Path, str | None] = {}
         self._hook_summary: object = None
-        self.feed = Feed()
-        self._hook_status = HookStatus()
         self._stop_event = threading.Event()
+        # Without a reader of its output, e.g. after `| head`, frooky stops.
+        self.feed = Feed(on_closed=self._stop_event.set)
+        self._hook_status = HookStatus()
+        # While the main thread waits for the agent, which may not answer, only a signal stops it.
+        self._waits_for_agent = False
         self._end = SessionEnd()
         self._reload_requested = threading.Event()
         self._statistics_requested = threading.Event()
@@ -91,6 +111,11 @@ class FrookyRunner:
 
     def _stop_live_terminal(self):
         self.feed.stop()
+
+    def _on_write_error(self, error: OSError) -> None:
+        if self._end.stop_reason is None:
+            self._end.stop_reason = f"error: can't write the output file: {error.strerror or error}"
+        self._stop_event.set()
 
     def _on_session_detached(self, reason: str, crash) -> None:
         if self._end.record_detachment(reason, crash):
@@ -118,6 +143,9 @@ class FrookyRunner:
         elif key in ("q", "Q"):
             self._end.record_user_stop()
             self._stop_event.set()
+            main_thread_id = threading.main_thread().ident
+            if self._waits_for_agent and main_thread_id is not None and sys.platform != "win32":
+                signal.pthread_kill(main_thread_id, signal.SIGINT)
 
     def _print_hook_statistics(self) -> None:
         try:
@@ -182,7 +210,9 @@ class FrookyRunner:
             if hooks_summary := self._hook_status.summary():
                 self.feed.print(f"  Hooks: {hooks_summary}")
             self.feed.print(f"  Events captured: {self.output.event_count:,}")
-            self.feed.print(f"  Output written to: {self.options.output_path}")
+            self.feed.print(f"  Output written to: {escape_controls(str(self.options.output_path))}")
+        elif self.options.output_path.exists():
+            self.feed.print(f"  Output file of an earlier run kept: {escape_controls(str(self.options.output_path))}")
         self.feed.print()
 
     def _update_status_line(self) -> None:
@@ -247,6 +277,8 @@ class FrookyRunner:
             self._update_frooky_config(path, hook_config, retry_not_found=True)
 
     def _detach(self) -> bool:
+        is_prepared = threading.Event()
+
         def detach() -> None:
             if self.script:
                 # Read before the hooks are removed, and only from an agent that is still there.
@@ -256,6 +288,7 @@ class FrookyRunner:
                 # Unhook what script.unload() cannot remove safely; see FrookyAgent.prepareDetach().
                 with suppress(Exception):
                     self._call_agent("prepare_detach")
+            is_prepared.set()
             for script in [self.script, *self.user_scripts]:
                 if script:
                     with suppress(Exception):
@@ -267,12 +300,10 @@ class FrookyRunner:
         # Daemon thread so a deadlocked agent cannot block exit.
         thread = threading.Thread(target=detach, name="frooky-detach", daemon=True)
         thread.start()
-        # Another Ctrl+C ends a join early. Stopping then would skip the agent's safe unhooking.
-        deadline = time.monotonic() + DETACH_TIMEOUT_SECONDS
-        while thread.is_alive() and (remaining := deadline - time.monotonic()) > 0:
-            with suppress(KeyboardInterrupt):
-                thread.join(remaining)
-        return not thread.is_alive()
+        if not is_prepared.wait(DETACH_TIMEOUT_SECONDS):
+            return False
+        thread.join(UNLOAD_TIMEOUT_SECONDS)
+        return True
 
     def _kill_unresumed_spawn(self) -> None:
         if self.spawned_pid is None or self._spawned_resumed or self.device is None:
@@ -323,9 +354,9 @@ class FrookyRunner:
         log_level = self.options.agent_log_level
         self._call_agent("init_frooky_agent", log_level, self.options.keep_empty_fields, log_level != "warn", self.options.frida_types)
 
-    def _write_session_start(self) -> None:
+    def _write_session_start(self, ask: bool = True) -> None:
         self._session_start_written = True
-        device = self.device
+        device = self.device if ask else None
         self.output.append(
             session_start(
                 self.options,
@@ -341,7 +372,8 @@ class FrookyRunner:
         if not self._output_opened:
             return
         if not self._session_start_written:
-            self._write_session_start()
+            # The device or the agent can be why the session ends, and never answer.
+            self._write_session_start(ask=False)
         duration = None if self._end.attached_at is None else time.monotonic() - self._end.attached_at
         # A detach thread that is still running can set the summary at any time.
         hook_summary = self._hook_summary if detached else None
@@ -349,6 +381,9 @@ class FrookyRunner:
 
     def _start_session(self, hook_configs: list[dict]) -> None:
         device, session, platform = self._connect()
+        self.output.truncate()
+        self.output.open()
+        self._output_opened = True
         self._key_listener.start()
         self._print_header(device)
         self._print_swift_preview_notice(hook_configs)
@@ -401,7 +436,8 @@ class FrookyRunner:
         self._print_summary()
 
     def run(self) -> int:
-        with _default_sigint_handler():
+        # SIGTERM, e.g. of `timeout` and `kill`, stops like Ctrl+C, also if a service runner starts frooky with SIGINT ignored.
+        with _signal_handlers(_interrupt, signal.SIGINT, signal.SIGTERM):
             try:
                 self.feed.start()
                 watcher = HookFileWatcher(self.options.hook_paths, self._on_reload_error) if self.options.watch else None
@@ -411,16 +447,17 @@ class FrookyRunner:
                 self._loaded_sha256 = {path: hook_file_sha256(path) for path in self._hook_files}
                 check_unique_hook_file_ids(self._hook_files)
 
-                self.output.truncate()
-                self.output.open()
-                self._output_opened = True
+                self.output.check_writable()
 
+                self._waits_for_agent = True
                 self._start_session(hook_configs)
                 self._handle_requests(watcher)
 
             except KeyboardInterrupt:
-                print("\b\b  ", end="", flush=True)
-                self._end.stop_reason = USER_INTERRUPT
+                if self.feed.console.is_terminal and not self._stop_event.is_set():
+                    # Over the `^C` that the terminal shows.
+                    print("\b\b  ", end="", flush=True)
+                self._end.record_user_stop()
 
             except Exception as e:
                 self.feed.log("error", f"Error: {e}")
@@ -429,9 +466,13 @@ class FrookyRunner:
                     self._end.stop_reason = f"error: {e}"
 
             finally:
-                self._finish()
+                self._waits_for_agent = False
+                # Another one would leave the hooks in the app and the terminal without echo.
+                with _signal_handlers(_ignore, signal.SIGINT, signal.SIGTERM):
+                    self._finish()
 
-        return self._end.exit_code
+        # The output file is the one of an earlier run if this one never attached.
+        return self._end.exit_code if self._output_opened else 1
 
 
 def _has_swift_hooks(hook_config: dict) -> bool:

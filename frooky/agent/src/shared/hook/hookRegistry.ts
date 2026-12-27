@@ -67,7 +67,7 @@ export class HookRegistry {
             state: waiting ? "waiting" : "notFound",
             recorded: 0,
             filtered: 0,
-            ...(waiting && { waitsFor: entry.waitsFor }),
+            ...(waiting ? { waitsFor: entry.waitsFor } : { reason: entry.reason }),
           });
           continue;
         }

@@ -1,5 +1,6 @@
 import { logger } from "../logger";
 import { compileNamePattern } from "../namePattern";
+import { addEntry } from "../utils";
 import { TypedValue } from "./decodedValue";
 import type { Decode, DecoderContext, DecoderFactory, Member, ValueSettings } from "./decoderTypes";
 import { Placeholder } from "./decoderTypes";
@@ -110,7 +111,9 @@ export function membersDecoder(
       }
       if (withoutNull && value === null) continue;
       isEmpty = false;
-      values[label] = value;
+      // An assignment to `__proto__` would set the prototype.
+      if (label === "__proto__") addEntry(values, label, value);
+      else values[label] = value;
     }
     if (members.length > 0 && errors.length === members.length) throw errors[0];
     return isEmpty ? undefined : values;

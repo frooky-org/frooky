@@ -1,4 +1,4 @@
-// What benchmarks/install-*.ts hooks by its exact name. Each class implements the method of the case itself, and each name exists on
+// What install-*.ts hooks by its exact name. Each class implements the method of the case itself, and each name exists on
 // Android 15 and 16, or on iOS 27 devices and in the Simulator.
 const words = (text: string): string[] => text.trim().split(/\s+/);
 

@@ -1,6 +1,7 @@
 import { DEFAULT_FROOKY_SETTINGS } from "../../../shared/defaultValues";
 import type { InputJavaHookCollection } from "../../../shared/input/inputJavaHookCollection";
 import { normalizeJavaHook } from "../../../shared/input/inputJavaHookCollection";
+import { collectSkippedHooks } from "../../../shared/hook/skippedHooks";
 import { logger } from "../../../shared/logger";
 import { filterBlockedMethods } from "./javaBlockedMethods";
 
@@ -41,6 +42,24 @@ describe("filterBlockedMethods()", () => {
     expect(warnings()[0]).toContain("Skipping hook for java method 'getClass' from class 'java.lang.Object'");
   });
 
+  it("skips the methods that load a library for their caller's class loader, and keeps those that take a class loader", () => {
+    const loadsFor = (javaClass: string, ...params: string[]) =>
+      hooksOf(javaClass, [
+        { method: "load", params },
+        { method: "loadLibrary", params },
+      ]);
+
+    expect(loadsFor("java.lang.System", "java.lang.String")).toEqual([]);
+    expect(loadsFor("java.lang.Runtime", "java.lang.String")).toEqual([]);
+    expect(warnings().map((warning) => warning.split(":")[0])).toEqual([
+      "Skipping hook for java method 'load' from class 'java.lang.System'",
+      "Skipping hook for java method 'loadLibrary' from class 'java.lang.System'",
+      "Skipping hook for java method 'load(java.lang.String)' from class 'java.lang.Runtime'",
+      "Skipping hook for java method 'loadLibrary(java.lang.String)' from class 'java.lang.Runtime'",
+    ]);
+    expect(loadsFor("java.lang.Runtime", "java.lang.String", "java.lang.ClassLoader").map((hook) => hook.method)).toEqual(["load", "loadLibrary"]);
+  });
+
   it("matches the class by its full name", () => {
     expect(hooksOf("com.example.String", ["$init"]).map((hook) => hook.method)).toEqual(["$init"]);
   });
@@ -69,5 +88,16 @@ describe("filterBlockedMethods()", () => {
     expect(warnings()).toHaveLength(1);
     expect(warnings()[0]).toContain("includeSubclasses: true");
     expect(warnings()[0]).toContain("java.lang.Object");
+  });
+
+  it("names the types of a skipped overload as in Java", () => {
+    const declaration = { method: "update", params: ["byte[]", "java.lang.String..."] };
+    const { skipped } = collectSkippedHooks(() =>
+      filterBlockedMethods(normalizeJavaHook("java.lang.Object", declaration, DEFAULT_FROOKY_SETTINGS, undefined, true)),
+    );
+
+    expect(skipped.map(({ target }) => target)).toEqual([
+      { javaClass: "java.lang.Object", method: "update", params: ["byte[]", "java.lang.String[]"] },
+    ]);
   });
 });

@@ -7,8 +7,13 @@ const DECODERS = ["constant", "bitmask"];
 
 let table;
 
+function loadTable(exactConstants) {
+  const markLargeInteger = (_key, value, { source }) => (typeof value === "number" && !Number.isSafeInteger(value) ? { $integer: source } : value);
+  const content = fs.readFileSync(new URL("../../../ios-enums.json", import.meta.url), "utf8");
+  return JSON.parse(content, exactConstants ? markLargeInteger : undefined);
+}
+
 function findEnum(name, onlyApples = false) {
-  table ??= JSON.parse(fs.readFileSync(new URL("../../../ios-enums.json", import.meta.url), "utf8"));
   const parts = name.replace(/\?+$/, "").split(".");
   for (let start = 0; start < Math.min(2, parts.length); start++) {
     const cName = parts.slice(start).join("");
@@ -29,8 +34,8 @@ function settingsOf(value) {
 
 function resolveDecoder(settings, type, isOfIos = true) {
   const { decoder } = settings;
-  if (decoder?.fields || decoder?.getters) {
-    for (const member of [...(decoder.fields ?? []), ...(decoder.getters ?? [])]) resolveDecoder(settingsOf(member), "", isOfIos);
+  if (decoder?.fields || decoder?.call) {
+    for (const member of [...(decoder.fields ?? []), ...(decoder.call ?? [])]) resolveDecoder(settingsOf(member), "", isOfIos);
     return;
   }
   const isBare = DECODERS.includes(decoder);
@@ -53,7 +58,9 @@ function withDefaultDecoder(param, types) {
   return Array.isArray(param) ? [...param.filter((item) => typeof item === "string"), settings] : { ...param, settings };
 }
 
-export function resolveEnums(config) {
+// `exactConstants` as in setIntegers.js.
+export function resolveEnums(config, { exactConstants = false } = {}) {
+  table ??= loadTable(exactConstants);
   const { types = {} } = config;
   for (const [name, definition] of Object.entries(types)) {
     resolveDecoder(settingsOf(definition), name, false);

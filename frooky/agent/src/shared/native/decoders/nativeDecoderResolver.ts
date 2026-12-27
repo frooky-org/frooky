@@ -82,6 +82,10 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
     return typeof known === "object" && "decoder" in known ? known : registry.objects?.settingsOf?.(type);
   }
 
+  override runsAppCode(type: string, declaredBy: string): boolean {
+    return this.objects?.runsAppCode?.(type, declaredBy) === true;
+  }
+
   ruleFor(type: string, settings: ValueSettings): TypeEntry<NativePointer> {
     return ruleFor(this, type, settings);
   }

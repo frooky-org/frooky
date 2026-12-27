@@ -5,7 +5,7 @@ export interface NamePattern {
 }
 
 type PatternToken =
-  | { kind: "char"; char: string }
+  | { kind: "char"; char: string } // One UTF-16 unit, as `split("")` gives them.
   | { kind: "dot" }
   | { kind: "any" } // .*
   | { kind: "segment" } // [^.]+
@@ -117,13 +117,13 @@ export function compileClassPattern(pattern: string): NamePattern {
   const tokens: PatternToken[] = [];
   marked.split("\0").forEach((part, i) => {
     if (i % 2 === 1) tokens.push({ kind: part as Exclude<PatternToken["kind"], "char"> });
-    else for (const char of part) tokens.push(char === "." ? { kind: "dot" } : { kind: "char", char });
+    else for (const char of part.split("")) tokens.push(char === "." ? { kind: "dot" } : { kind: "char", char });
   });
   return compilePattern(tokens);
 }
 
 export function compileNamePattern(pattern: string): NamePattern {
   const tokens: PatternToken[] = [];
-  for (const char of pattern.replace(/\*+/g, "*")) tokens.push(char === "*" ? { kind: "any" } : { kind: "char", char });
+  for (const char of pattern.replace(/\*+/g, "*").split("")) tokens.push(char === "*" ? { kind: "any" } : { kind: "char", char });
   return compilePattern(tokens);
 }

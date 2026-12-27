@@ -56,6 +56,15 @@ describe("parseCStruct()", () => {
     ]);
   });
 
+  it("reads the names of C++ types, whose '::' is no bit-field", () => {
+    expect(parseCStruct("struct s { std::string *name; gl::Id id, *ids; ::Handle handle; };").fields).toEqual([
+      ["std::string *", "name"],
+      ["gl::Id", "id"],
+      ["gl::Id *", "ids"],
+      ["::Handle", "handle"],
+    ]);
+  });
+
   it("says what it can't read, and what to write instead", () => {
     const error = (text: string) => {
       try {
@@ -67,6 +76,7 @@ describe("parseCStruct()", () => {
     };
 
     expect(error("struct s { int a : 3; };")).toContain("'int a : 3' is a bit-field");
+    expect(error("struct s { gl::Flags a:3; };")).toContain("'gl::Flags a:3' is a bit-field");
     expect(error("struct s { union { int a; float b; } value; };")).toContain("a struct or union is declared inside it");
     expect(error("union u { int a; float b; };")).toBe("it is a union, which frooky can't decode");
     expect(error("struct s { char key[KEY_LEN]; };")).toContain("the length 'KEY_LEN' of the array 'key' is not a number");

@@ -63,6 +63,12 @@ class TestLoadHookConfigs:
         assert collection["hooks"][2]["method"] == "yes"
         assert collection["hooks"][2]["params"] == [["[B", "b", {"slice": {"offset": "off", "length": "y"}}], ["int", "off"], ["int", "y"]]
 
+    def test_reads_the_special_keys_of_yaml_1_1_as_text(self, tmp_path):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text("=: =\n<<: <<\n")
+
+        assert parse_hook_config(hook_file) == {"=": "=", "<<": "<<"}
+
     def test_reads_numbers_as_yaml_1_2_does(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text("hex: 0x1A2b4\noctal: 0o17\nleading_zero: 012\nnegative: -5\nplus: +5\nzero: 0\nfloat: 1.5\nexponent: 1e3\ndot: .5\nquoted: '0x10'\nunderscore: 1_000\nsexagesimal: 1:30\ndate: 2026-01-01\nnull_value: null\ntilde: ~\n")
@@ -87,6 +93,15 @@ class TestLoadHookConfigs:
             "tilde": None,
         }
         assert all(type(config[key]) is int for key in ("hex", "octal", "leading_zero", "negative", "plus", "zero"))
+
+    def test_reads_every_key_as_text(self, tmp_path):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text("types: { ~: hex, 1: base64, true: string }\nmetadata: { custom: { 1.5: a, <<: b } }\nhookCollections: []\n")
+
+        config = load_hook_config(hook_file)
+
+        assert config["types"] == {"~": "hex", "1": "base64", "true": "string"}
+        assert config["metadata"]["custom"] == {"1.5": "a", "<<": "b"}
 
     def test_loads_the_examples_like_the_schema_validator(self):
         examples = sorted((Path(__file__).parents[4] / "docs" / "examples").rglob("*.yaml"))
@@ -114,6 +129,22 @@ class TestLoadHookConfigs:
                 validated += 1
 
         assert validated >= 14
+
+    @pytest.mark.parametrize("name", ["hooks.YAML", "hooks.yml", "hooks.txt", "hooks"])
+    def test_reads_every_file_but_json_as_yaml(self, tmp_path, caplog, name):
+        hook_file = tmp_path / name
+        hook_file.write_text("hookCollections: []\n")
+
+        assert load_hook_config(hook_file) == {"hookCollections": []}
+        assert caplog.text == ""
+
+    @pytest.mark.parametrize("number", [".nan", ".inf", "-.Inf", "1.0e+400"])
+    def test_rejects_a_number_that_json_cannot_hold(self, tmp_path, number):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text(f"hookCollections: []\nmetadata: {{ custom: {{ limits: [1, {number}] }} }}\n")
+
+        with pytest.raises(ValueError, match=r"^Invalid hook file hooks\.yaml: a number has to be finite, not (nan|-?inf)$"):
+            load_hook_config(hook_file)
 
     def test_loads_deprecated_json_file_and_warns(self, tmp_path, caplog):
         hook_file = tmp_path / "hooks.json"
@@ -250,6 +281,7 @@ class TestLoadHookConfigs:
             ({"a.B": {"fields": ["token"]}}, ".a.B.fields[0]: a field of a C struct has a type and a name, e.g. [int, token]. The fields of a Java class are a decoder, i.e. { decoder: { fields: [token] } }"),
             ({"a.B": {"call": ["getName"]}}, ".a.B: 'call' is a decoder, i.e. { decoder: { call: [...] } }"),
             ({"a.B": {"decoder": "call"}}, ".a.B.decoder: 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
+            ({"a.B": {"decoder": "hashCode"}}, ".a.B.decoder: 'hashCode' is called 'objectId'"),
             ({"a.B": {"decoder": "getters"}}, ".a.B.decoder: 'getters' is called 'call'. 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
             ({"a.B": {"decoder": {"getters": ["getName"]}}}, ".a.B.decoder: 'getters' is called 'call', e.g. { call: [getName, isAdmin] }"),
             ({"a.B": {"decoder": {"fields": ["token"], "constant": {"A": 1}}}}, ".a.B.decoder: a value has one decoder, not 'fields' and 'constant'. Only 'fields' and 'call' can be combined"),
@@ -303,6 +335,17 @@ class TestLoadHookConfigs:
         for field, value in [("id", "weak ciphers"), ("id", ""), ("severity", "High"), ("severity", 3), ("tags", "CWE-327"), ("references", [1]), ("custom", 42), ("version", 1.5)]:
             with pytest.raises(ValueError, match=f"metadata.{field}"):
                 validate_hook_config({"metadata": {field: value}, "hookCollections": []})
+
+    @pytest.mark.parametrize("metadata", ["", "Crypto", "[a]"])
+    @pytest.mark.parametrize("collection", ["javaClass: a.B, hooks: [f]", "module: libc.so, hooks: [f]", "objcClass: A, hooks: ['-f']", "swiftType: A, hooks: [f]"])
+    def test_says_that_metadata_needs_fields(self, tmp_path, metadata, collection):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text(f"metadata: {metadata}\nhookCollections: [{{ {collection} }}]\n")
+
+        with pytest.raises(ValueError) as error:
+            load_hook_config(hook_file)
+
+        assert str(error.value) == "Invalid hook file hooks.yaml: metadata: 'metadata' needs fields, e.g. metadata: { name: My hooks }, or remove it"
 
     def test_validates_against_json_schema(self, tmp_path):
         validate_hook_config({"schemaVersion": 1, "metadata": {"name": "n"}, "hookCollections": []})
@@ -561,6 +604,7 @@ class TestLoadUserScripts:
 class TestForms:
     NATIVE = {"module": "libc.so"}
     JAVA = {"javaClass": "a.B"}
+    OBJC = {"objcClass": "Foo"}
     FD = {"decoder": "fd"}
 
     @staticmethod
@@ -633,10 +677,27 @@ class TestForms:
         with pytest.raises(ValueError, match=message):
             validate_hook_config({**config, "metadata": {"platform": platform}} if platform else config)
 
+    @pytest.mark.parametrize("hooks", [["f"], ["f()", {"method": "g()"}, ["h", ["String"]]]])
     @pytest.mark.parametrize("key", ["swiftClass", "swiftStruct", "swiftEnum"])
-    def test_names_the_key_of_every_swift_type(self, key):
+    def test_names_the_key_of_every_swift_type_once(self, key, hooks):
         with pytest.raises(ValueError, match=rf"^hookCollections\[0\]: '{key}' is called 'swiftType', for a class, a struct or an enum, i\.e\. swiftType: Foundation\.URL$"):
-            validate_hook_config({"hookCollections": [{key: "Foundation.URL", "hooks": ["f"]}]})
+            validate_hook_config({"hookCollections": [{key: "Foundation.URL", "hooks": hooks}]})
+
+    @pytest.mark.parametrize(
+        ("collection", "hook", "message"),
+        [
+            ("JAVA", {"method": "f", "params": [["int", "a", {"maxLength": "x"}]]}, ".params[0][2].maxLength: 'x' is not of type 'integer'"),
+            ("JAVA", ["f", "b"], "[1]: 'b' is not of type 'object'"),
+            ("JAVA", ["f"], ": ['f'] is too short"),
+            ("NATIVE", {"symbol": "f", "returns": ["int", {"maxLength": "x"}]}, ".returns[1].maxLength: 'x' is not of type 'integer'"),
+            ("NATIVE", ["f", ["int"]], "[1]: ['int'] is not of type 'object'"),
+            ("NATIVE", ["f", {"nope": 1}], "[1]: Additional properties are not allowed ('nope' was unexpected)"),
+        ],
+    )
+    def test_a_mistake_in_a_list_has_one_message(self, collection, hook, message):
+        with pytest.raises(ValueError) as error:
+            self.validate(getattr(self, collection), hook)
+        assert str(error.value) == f"hookCollections[0].hooks[0]{message}"
 
     @pytest.mark.parametrize("keys", [["javaClass", "module"], ["module", "objcClass", "swiftType"], ["module"]])
     def test_accepts_native_hooks_with_those_of_either_platform(self, keys):
@@ -692,11 +753,11 @@ class TestForms:
             (["a.b", 8], r"argFilter: 'argFilter' takes one condition. For one of several values: argFilter: { matches: '^(a\.b|8)$' }"),
             ({"not": 7}, "argFilter.not: 'not' needs a condition, e.g. not: { equals: 7 }, or 'min' and 'max' instead of 'equals'"),
             ({"startsWith": "a", "contains": "b"}, "argFilter: 'argFilter' takes one condition, not 'startsWith' and 'contains'. Only 'min' and 'max' of an 'argFilter' or a 'returnFilter' can be combined"),
-            ({"field": {"isForMainFrame": {"equals": True}}}, "argFilter: 'field' is called 'fields', e.g. { fields: { isForMainFrame: { equals: true } } }"),
-            ({"not": {"field": {"x": {"equals": 1}}}}, "argFilter.not: 'field' is called 'fields', e.g. { fields: { isForMainFrame: { equals: true } } }"),
-            ({"fields": {"outer": {"field": {"inner": {"equals": 1}}}}}, "argFilter.fields.outer: 'field' is called 'fields', e.g. { fields: { isForMainFrame: { equals: true } } }"),
+            ({"field": {"forMainFrame": {"equals": True}}}, "argFilter: 'field' is called 'fields', e.g. { fields: { forMainFrame: { equals: true } } }"),
+            ({"not": {"field": {"x": {"equals": 1}}}}, "argFilter.not: 'field' is called 'fields', e.g. { fields: { forMainFrame: { equals: true } } }"),
+            ({"fields": {"outer": {"field": {"inner": {"equals": 1}}}}}, "argFilter.fields.outer: 'field' is called 'fields', e.g. { fields: { forMainFrame: { equals: true } } }"),
             ({"fields": {"isForMainFrame": True}}, "argFilter.fields.isForMainFrame: 'isForMainFrame' needs a condition, e.g. isForMainFrame: { equals: true }, or 'startsWith', 'contains' or 'matches' instead of 'equals'"),
-            ({"fields": ["a"]}, "argFilter.fields: 'fields' in a filter maps each field name to a condition, e.g. fields: { isForMainFrame: { equals: true } }"),
+            ({"fields": ["a"]}, "argFilter.fields: 'fields' in a filter maps each field name to a condition, e.g. fields: { forMainFrame: { equals: true } }"),
         ],
     )
     def test_shows_the_condition_of_a_filter(self, value, message):
@@ -737,6 +798,9 @@ class TestForms:
         [
             ("JAVA", "hex", "a decoder is a setting, i.e. returns: { decoder: hex }"),
             ("JAVA", "fields", "a decoder is a setting, i.e. returns: { decoder: fields }"),
+            ("JAVA", "constant", "a decoder is a setting, i.e. returns: { decoder: constant }"),
+            ("OBJC", "constant", "a decoder is a setting, and 'constant' needs an enum of Apple's here, e.g. returns: { decoder: { constant: { enum: LAPolicy } } }"),
+            ("OBJC", "bitmask", "a decoder is a setting, and 'bitmask' needs an enum of Apple's here, e.g. returns: { decoder: { bitmask: { enum: NSDataWritingOptions } } }"),
             ("JAVA", "String", "frooky finds the return type of a method itself, so 'returns' only has settings, e.g. returns: { decoder: hex }"),
             ("JAVA", ["int", {"maxLength": 3}], "frooky finds the return type of a method itself, so 'returns' only has settings, e.g. returns: { maxLength: 3 }"),
             ("JAVA", {"maxStackFrames": 3}, "'maxStackFrames' is a setting of a hook, a hook collection or the file, not possible here"),
@@ -745,7 +809,7 @@ class TestForms:
         ],
     )
     def test_shows_the_form_of_returns(self, collection, returns, message):
-        target = {"symbol": "f"} if collection == "NATIVE" else {"method": "f"}
+        target = {"NATIVE": {"symbol": "f"}, "OBJC": {"method": "-f"}}.get(collection, {"method": "f"})
         with pytest.raises(ValueError) as error:
             self.validate(getattr(self, collection), {**target, "returns": returns})
         assert str(error.value) == f"hookCollections[0].hooks[0].returns: {message}"
@@ -806,7 +870,7 @@ class TestForms:
     @pytest.mark.parametrize("collection", [{"javaClass": "Foo"}, {"module": "libc.so"}, {"objcClass": "Foo"}, {"swiftType": "Foo"}])
     def test_accepts_the_shared_decoders_in_every_kind_of_hook(self, collection):
         native = "module" in collection
-        for decoder in ("string", "base64", "hex", "sha256", "hashCode", "fields", "elements", {"constant": {"ONE": 1}}, {"bitmask": {"ONE": 1}}, {"fields": ["size", ["mode", "m", {"decoder": "hex"}]]}):
+        for decoder in ("string", "base64", "hex", "sha256", "objectId", "fields", "elements", {"constant": {"ONE": 1}}, {"bitmask": {"ONE": 1}}, {"fields": ["size", ["mode", "m", {"decoder": "hex"}]]}):
             returns = ["int", {"decoder": decoder}] if native else {"decoder": decoder}
             self.validate(collection, {"symbol" if native else "method": "f", "params": [["Foo", "x", {"decoder": decoder}]], "returns": returns})
 

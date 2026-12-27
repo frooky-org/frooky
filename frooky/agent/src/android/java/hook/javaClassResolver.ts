@@ -11,7 +11,7 @@ import { useJavaClass } from "../decoders/helpers/javaValues";
 import { enumerateLoadedClassNames, withClassHandle } from "../javaBridgeWorkarounds";
 import { classFactoryOf, useDeclaredClass } from "../javaClassFactories";
 import { classNameToDescriptor, dexSubtypesInLoaders, loadedSubtypesOf } from "../javaSubclasses";
-import { dexClassNames, identityHashCode, isSameObject } from "../jni";
+import { dexClassNames, identityHashCode, isSameObject, JAVA_OBJECT } from "../jni";
 
 export type MethodObserver = (instance: Java.Wrapper, args: any[], returnValue: any) => void;
 export type ObserveMethod = (method: Java.Method, methodName: string, observer: MethodObserver) => void;
@@ -182,6 +182,8 @@ export class JavaClassResolver {
   private recordBaseClass(lookup: Lookup, wrapper: Java.Wrapper): void {
     const className = String(wrapper.$className);
     lookup.baseClassNames?.add(className);
+    // Every class is a subclass of it.
+    if (className === JAVA_OBJECT) return;
     const isRecorded = withClassHandle(wrapper, (b) => lookup.baseClasses.some((existing) => withClassHandle(existing, (a) => isSameObject(a, b))));
     if (!isRecorded) lookup.baseClasses.push(wrapper);
     lookup.knownDescriptors.add(classNameToDescriptor(className));

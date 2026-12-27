@@ -75,12 +75,13 @@ WebView.loadUrl(url: String, additionalHttpHeaders: MutableMap<String!, String!>
 
 ## Class Wildcards
 
-| Pattern | Matches                                                               | Example                                                                                                                        |
-| ------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `*`     | One package segment or part of one, never across the `.` of a package | `org.owasp.*.HttpClient`, `org.owasp.net.*Client`                                                                              |
-| `**`    | Any number of package segments, also none                             | `android.**` hooks all classes in `android` and its subpackages. `org.owasp.**.HttpClient` also matches `org.owasp.HttpClient` |
+| Pattern | Matches                                                               | Example                                                                                                                               |
+| ------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `*`     | One package segment or part of one, never across the `.` of a package | `org.owasp.*.HttpClient`, `org.owasp.net.*Client`                                                                                     |
+| `**`    | Any number of package segments, also none                             | `android.**` hooks the loaded classes in `android` and its subpackages. `org.owasp.**.HttpClient` also matches `org.owasp.HttpClient` |
 
 - **Classes the app hasn't used yet** are hooked too: frooky hooks every matching class of the app and of its class loaders.
+- **Classes of Android itself** are only hooked if they are loaded at [`targetReady`](./startup-and-stability.md#targetready), or when frooky attaches. To hook another one, write its name without a wildcard.
 - **Class loaders the app creates later:** frooky hooks their matching classes while the class loader is created. If no class matched before, the declaration waits until one does.
 - **Nested classes** match too, as their name at runtime has a `$`: `android.content.*` also hooks `android.content.ClipData.Item`. For the [nested classes](#nested-classes) of one class, write a `.`: `android.content.ClipData.*`.
 - **Classes without a name in Java,** e.g. the anonymous class `MastgTest$1`, match `org.owasp.mastestapp.*`, but not `org.owasp.mastestapp.MastgTest.*`. To select them, write the `$`: `org.owasp.mastestapp.MastgTest$*`.
@@ -183,13 +184,13 @@ hooks:
   "javaClass": "org.owasp.mastestapp.AppTrustManager",
   "method": "checkServerTrusted",
   "argsIn": [
-    { "type": "java.security.cert.X509Certificate[]", "value": [{ "subject": "CN=...", "..." : "..." }] },
+    { "type": "java.security.cert.X509Certificate[]", "value": [{ "type": "com.android.org.conscrypt.OpenSSLX509Certificate", "value": { "subject": "CN=...", "..." : "..." } }] },
     { "type": "java.lang.String", "value": "ECDHE_ECDSA" }
   ]
 }
 ```
 
-- **Interfaces and `abstract` methods:** hooked in every concrete class that implements them. Without `includeSubclasses: true`, frooky skips them and logs a warning, as they have no implementation of their own.
+- **Interfaces and `abstract` methods:** hooked in every concrete class that implements them, and a `default` method of an interface only in the classes that override it. Without `includeSubclasses: true`, frooky skips them and logs a warning, as they have no implementation of their own.
 - **Concrete base classes:** frooky hooks the base method (for subclasses that inherit it without overriding) and every concrete subclass that overrides it. If an override calls `super`, only the outer call is recorded, see [Overloads and Super Calls](./filters-and-stack-traces.md#overloads-and-super-calls). Without `includeSubclasses: true`, frooky warns when loaded subclasses override the method.
 - **In the event:** `javaClass` names the concrete class whose method ran, e.g. `org.owasp.mastestapp.AppTrustManager` or `org.owasp.mastestapp.AppWebViewClient`.
 - **Classes that load later**, e.g. from `DexClassLoader`, `InMemoryDexClassLoader` or the WebView APK, are hooked when their class loader is created.
@@ -291,6 +292,7 @@ Quote a type that starts with `[` in YAML, e.g. `"[B"`. See [`08_frida_syntax.ya
 ## Limitations
 
 - **Deep recursion:** a hooked method that is called near the end of a thread's stack can crash the app, where the call without a hook would still fit. frooky can't detect this. Don't hook a method that the app calls recursively and very deeply.
-- **Android 12 and 13:** a hook runs the static initializer of the class when it is installed, which can be earlier than the app would. Otherwise it would miss calls.
+- **Very large arrays of objects:** a call that passes more than about 50,000 objects in an array, e.g. an `Object[]`, to a hooked method ends the app. Frida's Java bridge makes a reference to each of them, and Android allows 51,200.
+- **Static initializers:** a hook runs the static initializer of its class when it is installed, which can be earlier than the app would. A class pattern runs those of all classes that it matches.
 - **Some methods can't be hooked,** e.g. `System.loadLibrary`, see [Blocked Functions](./startup-and-stability.md#blocked-functions).
-- **`nativeStackTrace` gives no frames,** see [Stack Traces](./filters-and-stack-traces.md#stack-traces).
+- **`nativeStackTrace` isn't for Java hooks:** frooky rejects it in the `settings` of a Java hook collection or hook, and in those of the file it has no effect on them. See [Stack Traces](./filters-and-stack-traces.md#stack-traces).

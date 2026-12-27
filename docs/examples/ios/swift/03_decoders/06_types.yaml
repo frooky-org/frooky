@@ -16,7 +16,7 @@ types:
   # Docs: https://developer.apple.com/documentation/foundation/data
   Foundation.Data: { decoder: hex }
   # Docs: https://developer.apple.com/documentation/foundation/jsonencoder
-  Foundation.JSONEncoder: { decoder: hashCode }
+  Foundation.JSONEncoder: { decoder: objectId }
 
 settings:
   callerFilter: { startsWith: MASTestApp }
@@ -40,6 +40,7 @@ hookCollections:
 # Expected events:
 #   Data init(contentsOf:options:):      returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"}
 #   Data init(base64Encoded:options:):   returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
-#   JSONEncoder init():                  returnValue {type: Foundation.JSONEncoder, value: "Foundation.JSONEncoder", hashCode: "94b5401"}
-#                                        (another hashCode in every run)
-#   And a second event of init(contentsOf:options:), which throws, and of init().
+#   JSONEncoder init():                  returnValue {type: Foundation.JSONEncoder, value: "Foundation.JSONEncoder", objectId: "0x10eefabc0"}
+#                                        (another objectId in every run)
+#   And a second event of init(contentsOf:options:), which throws, of init(base64Encoded:options:), for the certificate that
+#   the app pins, and of init().

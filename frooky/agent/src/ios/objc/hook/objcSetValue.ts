@@ -13,6 +13,7 @@ import {
   wholeNumber,
 } from "../../../shared/hook/setValue";
 import { bytesSource, utf8WithTerminator } from "../../../shared/native/hook/nativeSetValue";
+import { normalizeObjcType } from "../objcTypes";
 
 // What a `set` writes: a pointer or the bits of an integer, or a number for a floating-point value.
 export type ObjcSetValue = { bits: NativePointer } | { float: number };
@@ -23,20 +24,22 @@ export type ObjcSetSource = () => ObjcSetValue;
 // The class of a type such as `NSArray<NSString *> *`, or undefined for `id` and for a name without a `*`, which can be a
 // typedef such as `NSNotificationName`.
 function classNameOf(type: string): string | undefined {
-  return /^(?:const\s+)?(\w+)\s*(?:<.*>)?\s*\*$/.exec(type.trim())?.[1];
+  return /^(\w+)\s*(?:<.*>)?\s*\*$/.exec(normalizeObjcType(type))?.[1];
 }
 
-function objectSource(encodedType: string, declaredType: string, set: SetValue): ObjcSetSource {
+function objectSource(encodedType: string, declaredType: string, set: SetValue, isOwned: boolean): ObjcSetSource {
   if (set === null) return () => ({ bits: NULL });
   if (encodedType === "Class") throw setNotSupported(declaredType, set, "frooky can only set it to '~' (nil)");
   const className = classNameOf(declaredType) ?? classNameOf(encodedType);
   const build = () => objectOfClass(className, declaredType, set);
   const object = build();
   // The app may change a mutable object, so each call gets a new one that these changes don't carry over from.
-  if (Array.isArray(set) || isSetMap(set) || className?.startsWith("NSMutable")) return () => ({ bits: build().handle });
+  if (Array.isArray(set) || isSetMap(set) || className?.startsWith("NSMutable")) {
+    return () => ({ bits: (isOwned ? build().retain() : build()).handle });
+  }
   // Built once and used for all calls, so frooky retains it for the lifetime of the process.
   object.retain();
-  return () => ({ bits: object.handle });
+  return () => ({ bits: (isOwned ? object.retain() : object).handle });
 }
 
 // Returns an autoreleased object.
@@ -114,9 +117,10 @@ function isObjectType(type: string): boolean {
   return type.endsWith(" *") && /^[A-Z]/.test(type);
 }
 
-// Builds the value for a parameter or return value of an Objective-C method, by the name of its type.
-export function objcSetSource(type: string, declaredType: string, set: SetValue): ObjcSetSource {
-  if (isObjectType(type)) return objectSource(type, declaredType, set);
+// Builds the value for a parameter or return value of an Objective-C method, by the name of its type. The caller releases an
+// object that it owns.
+export function objcSetSource(type: string, declaredType: string, set: SetValue, isOwned = false): ObjcSetSource {
+  if (isObjectType(type)) return objectSource(type, declaredType, set, isOwned);
   if (type.endsWith("*") && typeof set === "string") return pointerSource(utf8WithTerminator(set));
   if (type.endsWith("*") && isSetBytes(set)) return pointerSource(setBytes(set));
   const value = plainValue(type, declaredType, set);

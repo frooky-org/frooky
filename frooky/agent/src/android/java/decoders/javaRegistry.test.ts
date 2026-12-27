@@ -5,6 +5,7 @@ import type { MemberChoice, MembersOptions } from "../../../shared/decoders/memb
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { toJavaTypeName } from "../../../shared/input/inputJavaNames";
+import { logger } from "../../../shared/logger";
 import { useDeclaredClass } from "../javaClassFactories";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 import { javaFields, javaMethods } from "./helpers/javaMembers";
@@ -360,7 +361,7 @@ describe("Android", () => {
     expect(decode(Java.use("android.content.ContextWrapper").$new(null))).toBeNull();
   });
 
-  it("shows a WebView by its class and hash code, also one of the app", async () => {
+  it("shows a WebView by its class and id, also one of the app", async () => {
     const AppWebView = registerTestClass({
       name: "frooky.test.AppWebView",
       superClass: Java.use("android.webkit.WebView"),
@@ -377,8 +378,8 @@ describe("Android", () => {
     const decoder = new JavaDecoderResolver({ type: "android.webkit.WebView", settings: DEFAULT_BASE_DECODER_SETTINGS }).resolveDecoder();
 
     // A WebView can only be created on the main thread.
-    const decodedWithHashCode = (javaClass: Java.Wrapper) =>
-      new Promise<[decoded: unknown, hashCode: string]>((resolve, reject) =>
+    const decodedWithId = (javaClass: Java.Wrapper) =>
+      new Promise<[decoded: unknown, objectId: string]>((resolve, reject) =>
         Java.scheduleOnMainThread(() => {
           try {
             const webView = javaClass.$new(application());
@@ -389,16 +390,16 @@ describe("Android", () => {
         }),
       );
 
-    const [decoded, hashCode] = await decodedWithHashCode(Java.use("android.webkit.WebView"));
-    expect(decoded).toEqual({ type: "android.webkit.WebView", value: "android.webkit.WebView", hashCode });
-    const [decodedOfApp, hashCodeOfApp] = await decodedWithHashCode(AppWebView);
+    const [decoded, objectId] = await decodedWithId(Java.use("android.webkit.WebView"));
+    expect(decoded).toEqual({ type: "android.webkit.WebView", value: "android.webkit.WebView", objectId });
+    const [decodedOfApp, idOfApp] = await decodedWithId(AppWebView);
     expect(decodedOfApp).toEqual({
       type: "android.webkit.WebView",
-      value: { type: "frooky.test.AppWebView", value: "frooky.test.AppWebView", hashCode: hashCodeOfApp },
+      value: { type: "frooky.test.AppWebView", value: "frooky.test.AppWebView", objectId: idOfApp },
     });
   });
 
-  it("shows an object that an app works with by its class and hash code", () => {
+  it("shows an object that an app works with by its class and id", () => {
     const looper = Java.use("android.os.Looper").getMainLooper();
     for (const [type, value] of [
       ["android.os.Looper", looper],
@@ -407,7 +408,7 @@ describe("Android", () => {
     ]) {
       const decoded = new JavaDecoderResolver({ type, settings: DEFAULT_BASE_DECODER_SETTINGS }).resolveDecoder().decode(value as Java.Wrapper);
       expect(decoded.value).toBe(type);
-      expect(decoded.hashCode).toMatch(/^[0-9a-f]+$/);
+      expect(decoded.objectId).toMatch(/^[0-9a-f]+$/);
     }
   });
 });
@@ -494,6 +495,24 @@ describe("Java texts", () => {
     expect(valueOf("java.math.BigInteger", Java.use("java.math.BigInteger").$new("123456789012345678901"))).toBe("123456789012345678901");
     expect(valueOf("java.math.BigDecimal", Java.use("java.math.BigDecimal").$new("1.50"))).toBe("1.50");
     expect(valueOf("java.util.Date", Java.use("java.util.Date").$new(int64(0)))).toBe("1970-01-01T00:00:00.000Z");
+  });
+
+  it("shows a time that is beyond the dates of JavaScript, e.g. of what never expires, as its number", () => {
+    const warn = spyOn(logger, "warn");
+    const never = int64("9223372036854775807");
+    const location = Java.use("android.location.Location").$new("gps");
+    location.setTime(never);
+    const dateOf = (milliseconds: Int64) => valueOf("java.util.Date", Java.use("java.util.Date").$new(milliseconds));
+
+    try {
+      expect(dateOf(never)).toBe("9223372036854775807");
+      expect(dateOf(int64("-9223372036854775808"))).toBe("-9223372036854775808");
+      expect(dateOf(int64("8640000000000000"))).toBe("+275760-09-13T00:00:00.000Z");
+      expect(valueOf("android.location.Location", location).time).toBe("9223372036854775807");
+      expect(warn.mock.calls).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
@@ -586,7 +605,7 @@ describe("Java maps", () => {
     expect(valueOf("java.util.Map", headers, { decoder: "elements" })).toEqual({ Accept: typedString("text/html") });
   });
 
-  it("shows a key like any other value if that is a text, otherwise by its class and hash code", () => {
+  it("shows a key like any other value if that is a text, otherwise by its class and id", () => {
     const map = javaMap([
       [Java.use("java.lang.Thread$State").NEW.value, "enum"],
       [integer(5), "number"],

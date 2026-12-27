@@ -1,7 +1,7 @@
 metadata:
   name: "Parameters and Return Values (iOS, Objective-C): Exceptions"
   description: |
-    A call that an exception leaves has `exception`, the name and the reason, instead of a `returnValue`. A method
+    A call that an exception leaves has `exception` with the name and the reason instead of a `returnValue`. A method
     that catches the exception itself returns as usual. The app gets and handles the exception as without the hook.
   version: 1
   author: frooky dev
@@ -23,7 +23,7 @@ hookCollections:
 
 # Expected events:
 #   -parsePort:    argsIn [{type: id, value: {type: NSString, value: "8080"}}], returnValue {type: long long, value: 8080}
-#   -parsePort:    argsIn [{..., value: "not-a-port"}], exception "NSInvalidArgumentException: 'not-a-port' is no port",
-#                  no returnValue
+#   -parsePort:    argsIn [{..., value: "not-a-port"}], exception {type: NSInvalidArgumentException,
+#                  value: "'not-a-port' is no port"}, no returnValue
 #   -requireToken: argsIn [{..., value: "frooky-token"}]
-#   -requireToken: argsIn [{..., value: ""}], exception "MastgTokenError: no token"
+#   -requireToken: argsIn [{..., value: ""}], exception {type: MastgTokenError, value: "no token"}

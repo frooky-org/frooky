@@ -63,14 +63,11 @@ export function resolveSwiftGenericShape(
   retTypeName: string,
 ): SwiftGenericShape | undefined {
   const segments: OuterSegment[] = [];
-  let moduleName = "";
   for (let cur = findType(swiftType); cur !== null; cur = cur.parent) {
-    if (cur.isType && cur.name) {
-      segments.unshift({ name: cur.name, isGeneric: cur.isGeneric });
-    } else if (!cur.isType && cur.name) {
-      moduleName = cur.name;
-    }
+    if (cur.isType && cur.name) segments.unshift({ name: cur.name, isGeneric: cur.isGeneric });
   }
+  // Not from the contexts, as that of a private type has no name and that of an extension is in another module.
+  const moduleName = swiftType.split(".").slice(0, -segments.length).join(".");
   const genericDepthCount = segments.filter((s) => s.isGeneric).length;
   const parsed = parseSwiftSignature(`static ${demangledSymbol}`) ?? parseSwiftSignature(demangledSymbol);
   const ownParamCount = parsed?.kind === "function" ? parsed.genericParams.length : 0;

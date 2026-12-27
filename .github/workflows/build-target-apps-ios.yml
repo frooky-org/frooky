@@ -1,15 +1,10 @@
-name: Build iOS target app
+name: Build iOS target apps
 
 # Builds the iOS target apps for the iOS Simulator into the cache under the key in the cache-key output; the test
 # jobs restore tests/target-apps/ios/dist from it. A Linux job looks the apps up first, so the macOS build only runs when
 # the app sources, this workflow or the upstream base app's commit changed.
 on:
   workflow_call:
-    inputs:
-      target_app:
-        description: "Optional target app, passed as TARGET_APP to make build"
-        required: false
-        type: string
     outputs:
       cache-key:
         description: "Cache key of tests/target-apps/ios/dist, for actions/cache/restore with enableCrossOsArchive"
@@ -20,8 +15,9 @@ permissions:
 
 jobs:
   look-up-target-apps-ios:
-    name: Look up cached iOS Target App
+    name: Look up cached iOS target apps
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       key: ${{ steps.key.outputs.key }}
       cache-hit: ${{ steps.lookup.outputs.cache-hit }}
@@ -35,13 +31,10 @@ jobs:
       # the Makefile builds on the newest commit of the base app, so the key has its commit
       - name: Compute cache key
         id: key
-        # an environment variable, not ${{ }} in the script, so the input can't inject shell code
-        env:
-          TARGET_APP: ${{ inputs.target_app || 'all' }}
         run: |
           upstream="$(git ls-remote https://github.com/cpholguera/mas-app-ios HEAD | cut -f1)"
           [ -n "$upstream" ] || { echo "::error::Cannot read the base app's commit"; exit 1; }
-          echo "key=target-apps-ios-${TARGET_APP}-${upstream}-${{ hashFiles('tests/target-apps/ios/**', '!**/*.md', '.github/workflows/build-target-apps-ios.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "key=target-apps-ios-${upstream}-${{ hashFiles('tests/target-apps/ios/**', '!**/*.md', '.github/workflows/build-target-apps-ios.yml') }}" >> "$GITHUB_OUTPUT"
 
       # enableCrossOsArchive: the apps are cached on macOS
       - name: Look up cached apps
@@ -54,7 +47,7 @@ jobs:
           enableCrossOsArchive: true
 
   build-target-apps-ios:
-    name: Build iOS Target App
+    name: Build iOS target apps
     needs: look-up-target-apps-ios
     if: needs.look-up-target-apps-ios.outputs.cache-hit != 'true'
     # Serialize concurrent misses from test-agent-ios and test-host-ios so the apps are built once.
@@ -88,17 +81,7 @@ jobs:
       - name: Build iOS target apps
         if: steps.lookup.outputs.cache-hit != 'true'
         working-directory: tests/target-apps/ios
-        # an environment variable, not ${{ }} in the script, so the input can't inject shell code
-        env:
-          TARGET_APP: ${{ inputs.target_app }}
-        run: |
-          if [ -n "$TARGET_APP" ]; then
-            echo "Building the target app: $TARGET_APP"
-            make build TARGET_APP="$TARGET_APP"
-          else
-            echo "Building all target apps"
-            make build-all
-          fi
+        run: make build-all
 
       - name: Cache iOS target apps
         if: steps.lookup.outputs.cache-hit != 'true'

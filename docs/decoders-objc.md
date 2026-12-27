@@ -86,7 +86,7 @@ A `UITextField` or a `UITextView` is shown by what the user has entered, also of
 The values come from getters of UIKit. In these cases frooky shows the `-description` instead, which has only the first and the last character of the text:
 
 - **The hook runs outside the main thread,** where UIKit doesn't allow these calls.
-- **The app has replaced one of the getters,** or `-forwardingTargetForSelector:`, in a subclass or by swizzling: frooky doesn't run this code on its own. [`decoder: call`](./decoders.md#call-call-methods-of-an-object) does.
+- **The app has replaced one of the getters,** `-forwardingTargetForSelector:` or `-respondsToSelector:`, in a subclass or by swizzling: frooky doesn't run this code on its own. [`decoder: call`](./decoders.md#call-call-methods-of-an-object) does.
 
 ### Certificates
 
@@ -123,7 +123,7 @@ See [`10_certificates.yaml`](./examples/ios/native/03_decoders/10_certificates.y
 | `constant`, `bitmask` | An `NSNumber`                                                                                                                                                                      |
 | `fields`              | Any object with [fields](#fields-of-an-object) that frooky can read                                                                                                                |
 | `elements`            | A collection. It is shown by its elements without a decoder too                                                                                                                    |
-| `hashCode`            | Any object with an address of its own: its class, with the `hashCode` of the events about it                                                                                       |
+| `objectId`            | Any object with an address of its own: its class, with the `objectId` of the events about it                                                                                       |
 | `call`                | An object: what the methods that you name return, e.g. `{ call: [HTTPMethod, URL] }`. **It runs code of the app**, see [the warning](./decoders.md#call-call-methods-of-an-object) |
 
 On a collection, `hex`, `sha256`, `constant` and `bitmask` apply to its elements: `hex` on an `NSDictionary` shows the bytes of its values. `string` and `base64` take the `-description` of the whole collection, so use [`types`](#own-classes) to decode each text in it, e.g. `NSString: { decoder: base64 }`. [Built-in Decoders](./decoders.md#built-in-decoders) describes each of them.
@@ -131,16 +131,18 @@ On a collection, `hex`, `sha256`, `constant` and `bitmask` apply to its elements
 `call` also resolves protocol getters that a class forwards at runtime, such as `UITextInputTraits` on `UITextField` and `UITextView`:
 
 ```yaml
-objcClass: UITextField
-hooks:
-  - method: "-resignFirstResponder"
-    params: []
 types:
   UITextField:
     decoder:
       call:
         - isSecureTextEntry
         - [autocorrectionType, { decoder: { constant: { enum: UITextAutocorrectionType } } }]
+
+hookCollections:
+  - objcClass: LoginViewController # the delegate of the text field
+    hooks:
+      - method: "-textFieldDidEndEditing:"
+        params: [[UITextField *, textField]]
 ```
 
 ```json
@@ -166,7 +168,7 @@ hookCollections:
 ```
 
 - The name is the one of the class, without a `*`. It also applies to the subclasses, and the closest class wins.
-- A class written in Swift has the name of its module too, e.g. `MyApp.Credentials`, or only `Credentials`.
+- A class written in Swift has the name of its module too, e.g. `MyApp.Credentials`, or only `Credentials`. A nested one has the names around it, e.g. `MyApp.WebView.Coordinator`, or only `Coordinator`.
 - C types and structs are written as in [native hooks](./decoders-native.md#own-type-names).
 
 See [`05_types.yaml`](./examples/ios/objc/03_decoders/05_types.yaml).

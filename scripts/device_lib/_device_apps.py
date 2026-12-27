@@ -61,10 +61,12 @@ def _install_android_app(device: Device, app: str, apk_path: Path, apk_hash: str
 
 def _install_android_apps(device: Device, apks: dict[str, tuple[Path, str]], *, force: bool) -> bool:
     try:
-        return all(_install_android_app(device, app, apk_path, apk_hash, force=force) for app, (apk_path, apk_hash) in apks.items())
+        # A list, so that a failure doesn't skip the other apps.
+        installed = [_install_android_app(device, app, apk_path, apk_hash, force=force) for app, (apk_path, apk_hash) in apks.items()]
     except subprocess.TimeoutExpired as err:
         _report(f"  FAIL  {device.id}: adb timed out after {err.timeout:.0f} s")
         return False
+    return all(installed)
 
 
 def _delete_android_app(device: Device, app: str) -> bool:
@@ -80,8 +82,12 @@ def _delete_android_app(device: Device, app: str) -> bool:
 
 
 def _delete_android_apps(device: Device, apps: list[str]) -> bool:
-    # A list, so that a failure doesn't skip the other apps.
-    deleted = [_delete_android_app(device, app) for app in apps]
+    try:
+        # A list, so that a failure doesn't skip the other apps.
+        deleted = [_delete_android_app(device, app) for app in apps]
+    except subprocess.TimeoutExpired as err:
+        _report(f"  FAIL  {device.id}: adb timed out after {err.timeout:.0f} s")
+        return False
     return all(deleted)
 
 
@@ -145,13 +151,17 @@ def _install_ios_devices(devices: list[Device], apps: list[str]) -> dict[str, bo
             install_vars.append(f"DEVICE_UDID={target_udid}")
 
         dev_ok = True
-        for app in apps:
-            res = _make_ios("install", app, install_vars, capture=True)
-            if res.returncode != 0:
-                print(f"  FAIL  {app}: install failed\n{(res.stdout + res.stderr).strip()}", flush=True)
-                dev_ok = False
-            else:
-                print(f"  ok    {app} installed", flush=True)
+        try:
+            for app in apps:
+                res = _make_ios("install", app, install_vars, capture=True)
+                if res.returncode != 0:
+                    print(f"  FAIL  {app}: install failed\n{(res.stdout + res.stderr).strip()}", flush=True)
+                    dev_ok = False
+                else:
+                    print(f"  ok    {app} installed", flush=True)
+        except subprocess.TimeoutExpired as err:
+            print(f"  FAIL  {device.id}: timed out after {err.timeout:.0f} s", flush=True)
+            dev_ok = False
         installed_targets[install_key] = dev_ok
         results[device.id] = dev_ok
     return results
@@ -185,21 +195,25 @@ def _delete_ios_devices(devices: list[Device], apps: list[str]) -> dict[str, boo
 
         print(f"===== {device.id} =====", flush=True)
         dev_ok = True
-        for app in apps:
-            if ios_platform == "simulator":
-                if not _delete_ios_app_on_simulator(target_udid, app):
-                    dev_ok = False
-            else:
-                uninstall_vars = ["PLATFORM=device"] + ([f"DEVICE_UDID={target_udid}"] if target_udid else [])
-                res = _make_ios("uninstall", app, uninstall_vars, capture=True)
-                combined = (res.stdout + res.stderr).strip()
-                if res.returncode == 0:
-                    print(f"  ok    {app} deleted", flush=True)
-                elif any(marker in combined.lower() for marker in ("not installed", "applicationnotinstalled", "no application")):
-                    print(f"  ok    {app} not installed", flush=True)
+        try:
+            for app in apps:
+                if ios_platform == "simulator":
+                    if not _delete_ios_app_on_simulator(target_udid, app):
+                        dev_ok = False
                 else:
-                    print(f"  FAIL  {app}: delete failed\n{combined}", flush=True)
-                    dev_ok = False
+                    uninstall_vars = ["PLATFORM=device"] + ([f"DEVICE_UDID={target_udid}"] if target_udid else [])
+                    res = _make_ios("uninstall", app, uninstall_vars, capture=True)
+                    combined = (res.stdout + res.stderr).strip()
+                    if res.returncode == 0:
+                        print(f"  ok    {app} deleted", flush=True)
+                    elif any(marker in combined.lower() for marker in ("not installed", "applicationnotinstalled", "no application")):
+                        print(f"  ok    {app} not installed", flush=True)
+                    else:
+                        print(f"  FAIL  {app}: delete failed\n{combined}", flush=True)
+                        dev_ok = False
+        except subprocess.TimeoutExpired as err:
+            print(f"  FAIL  {device.id}: timed out after {err.timeout:.0f} s", flush=True)
+            dev_ok = False
         handled_targets[key] = dev_ok
         results[device.id] = dev_ok
     return results
@@ -217,6 +231,9 @@ def _split_app_targets(args: argparse.Namespace, action_verb: str) -> tuple[list
                 ios_devices.append(d)
             else:
                 print(f"Skipping {d.id}: iOS target apps must be {action_verb} on macOS (`uv run scripts/devices.py {args.command} --platform ios`).")
+        elif d.state != "ready":
+            print(f"FAIL  {d.id}: not reachable: {d.state}", file=sys.stderr, flush=True)
+            unreachable.append(d)
 
     if not android_devices and not ios_devices:
         if unreachable:

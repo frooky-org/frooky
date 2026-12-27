@@ -99,7 +99,7 @@ If a call of the C library fails, [`errno`](./decoders-native.md#errno) tells wh
         - [const char *, path, { argFilter: { startsWith: /data/ } }]
   ```
 
-- **A call that never returns isn't recorded** if frooky decodes a return value, as with `returns` in general, e.g. an `execve` that succeeds. With `returns: void`, such a call is recorded when the function is entered.
+- **A call that never returns isn't recorded** if frooky decodes a return value or an `out` or `inout` parameter, e.g. an `execve` that succeeds. With `returns: void` and only `in` parameters, such a call is recorded when the function is entered.
 - **Wildcards work too.** With `inet_*`, frooky decodes each function it knows and only records the calls of the others.
 - **The list is a selection** of common functions, not the whole API of a library. Declare any other function.
 - **The functions of OpenSSL and SQLite are known in every module**, as many apps ship their own copy. So the list only has names that clearly belong to them (`SSL_`, `EVP_`, `sqlite3_`). It has no `SHA256` or `RAND_bytes`, for example, as an app's own library can have a function of that name with other parameters.

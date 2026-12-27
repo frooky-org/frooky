@@ -11,6 +11,8 @@ type BlockedMethod = {
 };
 
 const CALLER_LOADER_REASON = "it uses its caller's class loader, which the hook turns into the boot class loader, so it doesn't find the app's";
+const LOAD_REASON =
+  "it loads the library for its caller's class loader, which the hook turns into the boot class loader, so the app's native methods aren't found in it";
 
 // Methods whose hooks crash or break ART/app execution regardless of hook-file settings.
 const BLOCKED_METHODS: BlockedMethod[] = [
@@ -33,6 +35,9 @@ const BLOCKED_METHODS: BlockedMethod[] = [
   },
   { javaClass: "java.lang.Class", method: "forName", params: ["java.lang.String"], reason: `${CALLER_LOADER_REASON} classes` },
   { javaClass: "java.lang.System", method: "loadLibrary", reason: `${CALLER_LOADER_REASON} native libraries` },
+  { javaClass: "java.lang.Runtime", method: "loadLibrary", params: ["java.lang.String"], reason: `${CALLER_LOADER_REASON} native libraries` },
+  { javaClass: "java.lang.System", method: "load", reason: LOAD_REASON },
+  { javaClass: "java.lang.Runtime", method: "load", params: ["java.lang.String"], reason: LOAD_REASON },
   ...["AtomicIntegerFieldUpdater", "AtomicLongFieldUpdater", "AtomicReferenceFieldUpdater"].map((updater) => ({
     javaClass: `java.util.concurrent.atomic.${updater}`,
     method: "newUpdater",
@@ -61,7 +66,7 @@ export function warnBlockedMethod(javaClass: string, method: string, blocked: Bl
   logger.warn(`Skipping hook for java method '${target}' from class '${logTypeName(javaClass)}': ${blocked.reason}.`);
   reportSkippedHook({
     kind: "java",
-    target: { javaClass, method, ...(blocked.params && paramTypes && { params: paramTypes }) },
+    target: { javaClass, method, ...(blocked.params && paramTypes && { params: paramTypes.map(logTypeName) }) },
     reason: blocked.reason,
   });
 }
@@ -74,7 +79,7 @@ export function warnObjectSubclasses(method: string, paramTypes?: string[]): voi
   logger.warn(`Skipping hook for java method '${target}' from class 'java.lang.Object': ${OBJECT_SUBCLASSES_REASON}.`);
   reportSkippedHook({
     kind: "java",
-    target: { javaClass: "java.lang.Object", method, ...(paramTypes && { params: paramTypes }) },
+    target: { javaClass: "java.lang.Object", method, ...(paramTypes && { params: paramTypes.map(logTypeName) }) },
     reason: OBJECT_SUBCLASSES_REASON,
   });
 }

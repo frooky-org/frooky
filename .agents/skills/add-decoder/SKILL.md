@@ -43,7 +43,7 @@ Every decoder meets all of these, also one that is only an entry in a registry:
 5. **The event says what is missing:** `...` after a cut text, `"[truncated at N]"` after the last element, or a text such as `"[not read yet]"`.
 6. **It throws if it can't decode a value.** frooky then logs one warning and uses the next decoder. Don't return a guess or a text such as "error".
 7. **It keeps nothing alive:** free the JNI references that it creates, and keep no object of the app after the call.
-8. **It shows a value like every other language does,** e.g. bytes, large integers, `null` and `hashCode`: "How values are shown" in `frooky/agent/AGENTS.md`.
+8. **It shows a value like every other language does,** e.g. bytes, large integers, `null` and `objectId`: "How values are shown" in `frooky/agent/AGENTS.md`.
 9. **What is only true for one language is in the code of this language.** The shared code (`src/shared/decoders/`) knows no language: each language extends `BaseDecoderResolver`. If the shared code would need an `if` for a language, add a method that the language overrides.
 10. **It is tested with frida-test against real objects,** see [Tests](#tests).
 
@@ -89,8 +89,8 @@ uv run scripts/devices.py test-agent -d <ios-id> -g "<title of the tests>"      
 - **An entry is what a user would write into `types`.** Try it there first, with a real app.
 - **Prefer `fields` to `call`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source. A `call` follows [No change of the app](#no-change-of-the-app): only methods without side effects, checked in the source and named one by one.
 - **Name what matters** and give it a readable name (`["mExtras", "extras"]`), rather than to show all of a class with many members.
-- **`decoder: "fields"`** if its `toString()` leaves out what matters, changes the object or asks another process, `decoder: "string"` if frooky shows its fields but the text says it better, and `decoder: "hashCode"` for an object that an app works with and that holds no data, e.g. a `Looper`.
-- It also applies to subclasses and implementations. For a class of the app, only `fields` and `hashCode` apply, as they run no code of it (`withoutAppCode()` in `baseDecoderResolver.ts`).
+- **`decoder: "fields"`** if its `toString()` leaves out what matters, changes the object or asks another process, `decoder: "string"` if frooky shows its fields but the text says it better, and `decoder: "objectId"` for an object that an app works with and that holds no data, e.g. a `Looper`.
+- It also applies to subclasses and implementations. For a class of the app, only `fields` and `objectId` apply, as they run no code of it (`withoutAppCode()` in `baseDecoderResolver.ts`).
 - A test checks that the class and its members exist on the device (`javaRegistry.test.ts`). Add a case with a real object and its exact output, and add the class to the table in `docs/decoders-java.md`.
 
 ## A decoder with code

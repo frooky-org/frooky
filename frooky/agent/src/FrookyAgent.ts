@@ -27,6 +27,7 @@ import { isWaiting } from "./shared/hook/hookManager";
 import { HookRegistry } from "./shared/hook/hookRegistry";
 import type { SkippedHook } from "./shared/hook/skippedHooks";
 import { collectSkippedHooks } from "./shared/hook/skippedHooks";
+import { unwoundCalls } from "./shared/hook/unwoundCalls";
 import { setTimeoutOnJsThread } from "./shared/jsThread";
 import type { LogLevel } from "./shared/logger";
 import { logger } from "./shared/logger";
@@ -268,7 +269,7 @@ export class FrookyAgent {
     this.registry.set(id, entries);
     this.registry.setHookFile(id, hookFile);
     if (previousHookFile !== undefined && previousHookFile !== hookFile) this.renameHookFile(entries.values(), previousHookFile, label);
-    this.recordSkipped(id, hookFile, skipped);
+    this.recordSkipped(id, hookFile, skipped, previousHookFile ?? hookFile);
 
     const parsed = this.hookKinds
       .map((hookKind) => ({ count: declarationsByKind.get(hookKind)?.length ?? 0, kindLabel: `${hookKind.name} hook` }))
@@ -314,6 +315,7 @@ export class FrookyAgent {
   }
 
   private recordDeclared(state: HookState, entry: LoadedHookEntry, source: string, details?: HookStateDetails): void {
+    entry.reason = details?.reason;
     this.recordHookState(state, this.sources.get(source)?.hookFile, entry.kind, entry.declaredTarget, details);
   }
 
@@ -348,17 +350,21 @@ export class FrookyAgent {
         this.tagHooks(entry.hooks ?? [], source);
         this.recordHooked(this.kindOf(entry.kind).manager, entry.kind, entry.hooks ?? []);
       } else if (entry.state !== "removed") {
-        this.recordDeclared(entry.state, entry, source, entry.state === "waiting" ? { waitsFor: entry.waitsFor } : undefined);
+        this.recordDeclared(entry.state, entry, source, entry.state === "waiting" ? { waitsFor: entry.waitsFor } : { reason: entry.reason });
       }
     }
   }
 
-  private recordSkipped(configId: string, hookFile: string, skipped: SkippedHook[]): void {
+  private recordSkipped(configId: string, hookFile: string, skipped: SkippedHook[], previousHookFile: string): void {
     const known = this.skippedHooks.get(configId);
     const current = new Map(skipped.map((hook) => [JSON.stringify(hook), hook]));
     this.skippedHooks.set(configId, current);
+    const isRenamed = previousHookFile !== hookFile;
+    for (const [key, { kind, target }] of known ?? []) {
+      if (isRenamed || !current.has(key)) this.recordHookState("removed", previousHookFile, kind, target);
+    }
     for (const [key, { kind, target, reason }] of current) {
-      if (!known?.has(key)) this.recordHookState("skipped", hookFile, kind, target, { reason });
+      if (isRenamed || !known?.has(key)) this.recordHookState("skipped", hookFile, kind, target, { reason });
     }
   }
 
@@ -562,6 +568,7 @@ export class FrookyAgent {
   public async prepareDetach(): Promise<void> {
     this.selfTerminationWatch?.detach();
     await Promise.all(this.hookKinds.map(({ manager }) => manager.prepareDetach()));
+    unwoundCalls.endThrown();
     setReadiness(ImmediateReadiness);
     logger.flush();
     if (this.progressReportScheduled && this.reportProgress) {
@@ -584,6 +591,7 @@ export class FrookyAgent {
   }
 
   public hookSummary(): HookSummary[] {
+    unwoundCalls.endThrown();
     const rows = this.registry.summary((kind, hook) => this.kindOf(kind).manager.hookTarget(hook, this.fridaTypes));
     for (const [configId, skipped] of this.skippedHooks) {
       const hookFile = this.registry.hookFileOf(configId);

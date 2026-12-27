@@ -32,19 +32,19 @@ _VALUE_STYLE = ""
 _Span = tuple[str, str]
 
 # Integer types whose values beyond 2^53 the agent sends as decimal strings because a JS number can't hold
-# them exactly: the native aliases of int64/uint64/long/ulong/size_t/ssize_t in
-# nativeFridaType.ts, plus Java's long (javaReader.ts). Printed without quotes.
+# them exactly: the native aliases of int64/uint64/long/ulong/size_t/ssize_t in nativeFridaType.ts, and those of
+# the other languages. Printed without quotes.
 _INTEGER_STRING_TYPES = {
     "int64", "int64_t", "long long", "signed long long", "long long int", "llong",
     "uint64", "uint64_t", "unsigned long long", "unsigned long long int", "ullong", "ino_t",
     "long", "signed long", "long int", "intptr_t", "ptrdiff_t", "off_t", "time_t",
     "ulong", "unsigned long", "unsigned long int", "uintptr_t",
     "size_t", "ssize_t",
+    "jlong", "java.lang.long",
+    "nsinteger", "nsuinteger", "cfindex",
+    "swift.int", "swift.uint", "swift.int64", "swift.uint64",
 }  # fmt: skip
 _INTEGER_STRING = _re.compile(r"-?\d+")
-
-# Envelope keys for DecodedValue in the TS agent ("name" is optional).
-_DECODED_VALUE_KEYS = {"type", "value", "name"}
 
 
 def _text_lines(value: object) -> list[str]:
@@ -115,28 +115,19 @@ class _Box:
         return self.text
 
 
-def _is_decoded_value(v) -> bool:
-    return isinstance(v, dict) and "value" in v and len(v) <= 3 and all(k in _DECODED_VALUE_KEYS for k in v)
-
-
-def _entry_name(v) -> str | None:
-    if isinstance(v, dict) and v.keys() <= _DECODED_VALUE_KEYS and isinstance(v.get("name"), str) and v["name"]:
-        return v["name"]
-    return None
+def _is_typed_value(v) -> bool:
+    # Inside another value, a value only has its type next to it, see "Common Event Fields" in docs/output.md.
+    return isinstance(v, dict) and v.keys() == {"type", "value"} and isinstance(v["type"], str)
 
 
 def _unwrap(v):
-    if _is_decoded_value(v):
+    if _is_typed_value(v):
         return _unwrap(v["value"])
 
     if isinstance(v, dict):
         return {k: _unwrap(val) for k, val in v.items()}
 
     if isinstance(v, list):
-        # Convert a list of uniquely named DecodedValues (e.g. a Bundle) into a dict keyed by name.
-        names = [_entry_name(item) for item in v]
-        if v and all(names) and len(set(names)) == len(names):
-            return {item["name"]: _unwrap(item.get("value")) for item in v}
         return [_unwrap(item) for item in v]
 
     return v
@@ -237,9 +228,9 @@ def _item_values(value: dict) -> tuple[object, object]:
     return _unwrap(value.get("originalValue")), _unwrap(value.get("value"))
 
 
-def _add_hash_code(out: _Box, value: dict) -> None:
-    if hash_code := value.get("hashCode"):
-        out.add_wrapped(f"hashCode: {hash_code}", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
+def _add_object_id(out: _Box, value: dict) -> None:
+    if object_id := value.get("objectId"):
+        out.add_wrapped(f"objectId: {object_id}", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
 
 
 def _add_arguments(out: _Box, label: str, args: list, styles: list[str], *, is_swift: bool = False) -> None:
@@ -248,7 +239,7 @@ def _add_arguments(out: _Box, label: str, args: list, styles: list[str], *, is_s
     for a, style in zip(args, styles, strict=True):
         shown, set_value = _item_values(a)
         _add_item(out, style, a.get("type", "?"), a.get("name"), shown, is_swift_param=is_swift, set_value=set_value)
-        _add_hash_code(out, a)
+        _add_object_id(out, a)
 
 
 def _add_return(out: _Box, return_val: dict, *, is_swift: bool = False) -> None:
@@ -257,7 +248,7 @@ def _add_return(out: _Box, return_val: dict, *, is_swift: bool = False) -> None:
     out.add()
     out.add([(_LABEL_RET, EVENT_KEY_STYLE)])
     _add_item(out, EVENT_KEY_STYLE, _swift_display_type(t) if is_swift else t, None, v, set_value=set_value)
-    _add_hash_code(out, return_val)
+    _add_object_id(out, return_val)
     if errno := return_val.get("errno"):
         out.add_wrapped(f"errno: {errno.get('name') or errno.get('number')} ({errno.get('message')})", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
 
@@ -334,8 +325,8 @@ def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
     out.add_wrapped(signature, " " * len(head) + _WRAP_INDENT, head, EVENT_KEY_STYLE)
     if "address" in hook:
         _add_field(out, "address", hook["address"])
-    if "hashCode" in hook:
-        _add_field(out, "hashCode", hook["hashCode"])
+    if "objectId" in hook:
+        _add_field(out, "objectId", hook["objectId"])
 
     if args_in:
         _add_arguments(out, _LABEL_ARGS_IN, args_in, styles_in, is_swift=is_swift)
@@ -345,7 +336,7 @@ def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
         _add_return(out, return_val, is_swift=is_swift)
     if "exception" in hook:
         out.add()
-        _add_field(out, "throws", hook["exception"])
+        _add_field(out, "throws", ": ".join(str(hook["exception"][key]) for key in ("type", "value") if key in hook["exception"]))
     if stack:
         _add_stack(out, stack)
 

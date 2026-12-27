@@ -47,6 +47,39 @@ describe("resolveMethodHooks()", () => {
     expect(hooks.map((hook) => [hook.params, hook.method.argumentTypes.length])).toEqual([[[], 0]]);
   });
 
+  it("resolves declared params to the method itself, not to a bridge method with other return type", () => {
+    // Its bridge methods return an AbstractStringBuilder or an Appendable.
+    const params = [{ type: "java.lang.String", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }];
+
+    const hooks = resolveMethodHooks([Java.use("java.lang.StringBuilder")], javaHook("append", { javaClass: "java.lang.StringBuilder", params }))!;
+
+    expect(hooks.map((hook) => hook.returns?.type)).toEqual(["java.lang.StringBuilder"]);
+  });
+
+  it("resolves a param as it is written if another overload only differs in '.' and '$'", () => {
+    const outer = `com.frooky.test.Types${Date.now()}`;
+    const types = [`${outer}$Both`, `${outer}.Both`];
+    const { loader } = Java.classFactory;
+    Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+    try {
+      // Each class loader has the one before as its parent, so the last class finds both types.
+      for (const name of types) Java.registerClass({ name });
+      const javaClass = Java.registerClass({
+        name: `${outer}User`,
+        methods: { send: types.map((type) => ({ returnType: "void", argumentTypes: [type], implementation: () => {} })) },
+      });
+
+      const resolved = types.map((type) => {
+        const params = [{ type, direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }];
+        return resolveMethodHooks([javaClass], javaHook("send", { javaClass: javaClass.$className, params }))!.map((hook) => hook.params![0].type);
+      });
+
+      expect(resolved).toEqual(types.map((type) => [type]));
+    } finally {
+      (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+    }
+  });
+
   it("applies returns without params to every overload", () => {
     const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "hex" as const };
 
@@ -158,6 +191,22 @@ describe("resolveMethodHooks()", () => {
       ]);
     } finally {
       setFridaTypesInLogs(false);
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("names the class if a parameter of one of its methods has a type that the app doesn't have", () => {
+    const javaClass = registerTestClass({
+      name: `com.frooky.test.MissingType${Date.now()}`,
+      methods: { send: { returnType: "void", argumentTypes: ["com.frooky.test.Missing"], implementation: () => {} } },
+    });
+    const warnSpy = spyOn(logger, "warn");
+    try {
+      expect(resolveMethodHooks([javaClass], javaHook("sen*", { javaClass: javaClass.$className }))).toBeNull();
+      expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+        `Skipping hook for 'sen*' of '${javaClass.$className}': java.lang.NoClassDefFoundError: Failed resolution of: Lcom/frooky/test/Missing;`,
+      ]);
+    } finally {
       warnSpy.mockRestore();
     }
   });

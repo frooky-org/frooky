@@ -10,7 +10,7 @@ import { mergeSettings, normalizeValueSettings, toHookDetails } from "./inputSet
  * in the Swift documentation, e.g. `authenticate(user:password:)`, which hooks only that overload (`_` for an
  * unlabeled argument). A `*` in the name matches any characters, e.g. `load*`. Or the mangled symbol of one method,
  * e.g. `$s5MyApp14LoginViewModelC12authenticate4user8passwordSbSS_SStF`, also with a leading `_` as in a Mach-O
- * symbol table; it also finds methods that aren't in a class's vtable, e.g. `final` ones.
+ * symbol table.
  *
  * @pattern ^([A-Za-z_*][A-Za-z0-9_*]*(\(([A-Za-z_][A-Za-z0-9_]*:)*\))?|_?(\$[sS]|_T0)[A-Za-z0-9_$]+)$
  * @public
@@ -65,8 +65,8 @@ export interface InputSwiftHookDetails {
 export type InputSwiftHook = SwiftMethodName | [SwiftMethodName, InputIosHookSettings] | InputSwiftHookDetails;
 
 /**
- * Collection of hooks on methods of one Swift class, struct or enum. The methods of a struct or an enum are found by
- * their symbols, so the app's symbols must not be stripped.
+ * Collection of hooks on methods of one Swift class, struct or enum. frooky finds the methods by their symbols, which
+ * the app's own types only have if the app isn't stripped.
  *
  * @public
  */

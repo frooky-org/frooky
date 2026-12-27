@@ -36,13 +36,16 @@ export function exactInteger(value: Int64 | UInt64 | bigint | number | string): 
   return Number.isSafeInteger(number) ? number : String(value);
 }
 
-export function formatHashCode(hashCode: number): string {
-  return (hashCode >>> 0).toString(16);
+// An integer that a JavaScript number can't hold exactly. The host (frooky/runner/set_values.py) and the build of a
+// standalone agent (setIntegers.js) send it as text.
+export type LargeInteger = { $integer: string };
+
+export function isLargeInteger(value: unknown): value is LargeInteger {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && typeof (value as LargeInteger).$integer === "string";
 }
 
-// Matches Java's Long.hashCode() (upper and lower 32 bits XORed).
-export function addressHashCode(address: NativePointer): string {
-  return formatHashCode(address.and(0xffffffff).toUInt32() ^ address.shr(32).toUInt32());
+export function formatHashCode(hashCode: number): string {
+  return (hashCode >>> 0).toString(16);
 }
 
 export function truncateString(text: string, limit: number): string {

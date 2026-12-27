@@ -11,7 +11,7 @@ import { NativeCallerFilter, onlyMatchingCallers } from "../../../shared/gum/nat
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable, Param } from "../../../shared/decoders/decodable";
-import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
 import type { ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
@@ -29,7 +29,7 @@ import { logger } from "../../../shared/logger";
 import type { CTypes } from "../../../shared/native/nativeTypes";
 import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
-import { addressHashCode, errorMessage, fromSource, plural } from "../../../shared/utils";
+import { errorMessage, FilterMismatchError, fromSource, plural } from "../../../shared/utils";
 import type { NamePattern } from "../../../shared/namePattern";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
@@ -40,12 +40,12 @@ import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
 import { ObjcUnsupportedDecoder } from "../decoders/objcUnsupportedDecoder";
 import { objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
-import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
+import { isObservedClass, loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
 import type { ArgPlace, StructPlace } from "../objcStructs";
 import { argCountOf, planArgPlaces, readReturnedStruct, readsRegisters, readStructArg, returnsInMemory } from "../objcStructs";
 import type { StructLayout } from "../objcBridgeWorkarounds";
 import { loadedObjcClassNames, parseObjcMethodEncoding } from "../objcBridgeWorkarounds";
-import { argSlotType, ObjcTypes } from "../objcTypes";
+import { argSlotType, isTypedefOfObject, normalizeObjcType, ObjcTypes } from "../objcTypes";
 import type { ObjcHook } from "./objcHook";
 import { describeObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -94,6 +94,7 @@ type ObjcCallPlan = {
   outRegisterDecoders: ParamDecoder<NativePointer>[];
   retTypeDecoder?: Decoder<NativePointer>;
   matchesReturnFilter?: ArgMatcher;
+  filtersArgsOut: boolean;
   argPlaces: ArgPlace[];
   argSlots: NativeArgSlot[];
   structArgs: { place: StructPlace; index: number }[];
@@ -157,7 +158,7 @@ export function loadedClassesMatching(
     : (loadedClassNames ?? loadedObjcClassNames());
   for (let i = 0; i < names.length; i++) {
     const name = names[i];
-    if (!pattern.test(name)) continue;
+    if (!pattern.test(name) || isObservedClass(name)) continue;
     const objcClass = ObjC.classes[name];
     if (objcClass) classes.set(name, objcClass);
   }
@@ -354,7 +355,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       const candidates = [kind ?? ["-", "+"]].flat().map((prefix) => `${prefix} ${selector}`);
       const ownMethods = candidates.filter((name) => declaringClassOf(objcClass, name)?.isOwn);
       // Only of the named class, as the subclasses and the classes that a pattern matches would inherit the same method.
-      const inherits = ownMethods.length === 0 && objcClass.$className === declaration.objcClass;
+      const inherits = ownMethods.length === 0 && ObjC.classes[declaration.objcClass]?.handle.equals(objcClass.handle);
       methodNames = inherits ? candidates.filter((name) => declaringClassOf(objcClass, name)).slice(0, 1) : ownMethods;
     }
 
@@ -430,6 +431,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         ...param,
         type: typeOfParam(param.type, i),
         ...ofValue(structLayouts?.args[i]),
+        ...(isTypedefOfObject(param.type, signature.argTypes[i], cTypes) && {
+          types: { ...types?.definitions, [normalizeObjcType(param.type)]: "id" },
+        }),
       })),
       encodedArgTypes: signature.argTypes,
       encodedReturnType: signature.returnType,
@@ -595,6 +599,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       outRegisterDecoders: outArgDecoders.map(inKnownRegisters),
       retTypeDecoder,
       matchesReturnFilter,
+      filtersArgsOut: outArgDecoders.some(({ matchesArgFilter }) => matchesArgFilter !== undefined),
       argPlaces,
       // A struct's slot is only a placeholder: readStructArg() replaces its value.
       argSlots: argPlaces.map((place): NativeArgSlot => (place.kind === "struct" ? { kind: "int", argIndex: 0 } : place)),
@@ -803,20 +808,23 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   private decodeThrown({ target }: ObjcCallPlan, call: ObjcHookCall): void {
     if (call.outArgDecoders.length === 0) return;
+    call.argsOut = undefined;
     try {
       call.argsOut = this.decodeArgs(call.args, call.outArgDecoders, call.logTarget);
     } catch (e) {
+      if (e instanceof FilterMismatchError) return;
       logger.debug(`Failed to decode the 'out' parameters of ${target}, which threw: ${errorMessage(e)}`);
     }
   }
 
   // Without the return value, which frooky didn't see. The `out` arguments are those when the exception was thrown, so a method
-  // that caught it has none.
-  private recordEnded(plan: ObjcCallPlan, call: ObjcHookCall, exception?: string): void {
+  // that caught it has none, and doesn't match a filter for them.
+  private recordEnded(plan: ObjcCallPlan, call: ObjcHookCall, exception?: DecodedException): void {
     if (call.activeSameHook) plan.hook.sameHookCalls?.leave(call.activeSameHook);
     const { hook } = plan;
     if (!this.installedHooks.has(hook)) return;
-    if (plan.matchesReturnFilter) countFilteredCall(hook);
+    const lacksFilteredArgs = plan.filtersArgsOut && (exception === undefined || !call.argsOut);
+    if (plan.matchesReturnFilter || lacksFilteredArgs) countFilteredCall(hook);
     else this.addEvent(hook, call, { in: call.argsIn, out: (exception !== undefined && call.argsOut) || [] }, undefined, call.decodeMs, exception);
   }
 
@@ -851,10 +859,10 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     decodedArgs: DecodedArgs,
     returnValue: DecodedValue | undefined,
     decodeMs: number,
-    exception?: string,
+    exception?: DecodedException,
   ): void {
-    const hashCode = hook.methodType === "instance" ? addressHashCode(self) : undefined;
+    const objectId = hook.methodType === "instance" ? String(self) : undefined;
     const returned = hook.encodedReturnType === "void" && exception === undefined ? VOID_RETURN_VALUE : returnValue;
-    this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, hashCode, decodedArgs, returned, stackTrace, exception), hook, decodeMs);
+    this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, objectId, decodedArgs, returned, stackTrace, exception), hook, decodeMs);
   }
 }

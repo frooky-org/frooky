@@ -4,6 +4,7 @@ import type { InputStructField, InputTypeDefinitions } from "../../shared/input/
 import type { NativeRegistry } from "../../shared/native/decoders/nativeRegistry";
 import type { TypeShape } from "../../shared/native/nativeTypes";
 import { CTypes } from "../../shared/native/nativeTypes";
+import { cached } from "../../shared/utils";
 import { CORE_FOUNDATION_TYPE, coreFoundation } from "../native/decoders/helpers/coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
 import { objcObjects } from "./decoders/helpers/objcObjects";
@@ -16,15 +17,18 @@ export type ObjcValueKind =
 
 const C_TYPES = new CTypes(IOS_NATIVE_REGISTRY);
 
-export function normalizeObjcType(type: string): string {
-  return type
-    .replace(/\b(const|__strong|__weak|__unsafe_unretained|__autoreleasing|_Nullable|_Nonnull|__nullable|__nonnull|nullable|nonnull)\b/g, "")
+const QUALIFIERS =
+  /\b(const|__strong|__weak|__unsafe_unretained|__autoreleasing|__kindof|_Nullable|_Nonnull|_Nullable_result|__nullable|__nonnull|nullable|nonnull|in|out|inout|bycopy|byref|oneway)\b/g;
+
+export const normalizeObjcType = cached((type) =>
+  type
+    .replace(QUALIFIERS, "")
     .replace(/\s*<\s*/g, "<")
     .replace(/\s*>/g, ">")
     .replace(/\s*\*[\s*]*/g, (stars) => ` ${stars.replace(/\s/g, "")}`)
     .replace(/\s+/g, " ")
-    .trim();
-}
+    .trim(),
+);
 
 // Undefined for the name of a class.
 function cTypeOf(base: string, stars: string, cTypes: CTypes): string | undefined {
@@ -48,13 +52,19 @@ export function objcValueKind(type: string, cTypes: CTypes = C_TYPES): ObjcValue
     return floatType ? { kind: "c", cType, floatType } : { kind: "c", cType };
   }
 
-  if (isAnyObject || /^[A-Za-z_]\w*(<.*>)?$/.test(base)) {
+  if (isAnyObject || /^[A-Za-z_][\w.]*(<.*>)?$/.test(base)) {
     const depth = stars.length + (isAnyObject ? 1 : 0);
     if (depth === 1) return { kind: "object" };
     if (depth === 2) return { kind: "objectPointer" };
   }
   // E.g. an enum of the app, which is shown as its raw value.
   return { kind: "c", cType: normalized };
+}
+
+// Whether a declared type is the name of a typedef that stands for an object, e.g. `NSNotificationName` for `NSString *`, which
+// only the type encoding of the method shows.
+export function isTypedefOfObject(declared: string, encoded: string, cTypes: CTypes): boolean {
+  return encoded === "id" && objcValueKind(declared, cTypes).kind === "c" && cTypes.shapeOf(declared).kind === "unknown";
 }
 
 // The C type whose size an argument has.
@@ -97,6 +107,10 @@ export class ObjcTypes extends CTypes {
     if (byValue) this.addStruct(byValue.type, byValue.layout);
   }
 
+  override namesOf(type: string): string[] {
+    return super.namesOf(normalizeObjcType(type));
+  }
+
   protected override findShape(type: string): TypeShape {
     switch (objcValueKind(type, this.cTypes).kind) {
       case "object":
@@ -108,7 +122,7 @@ export class ObjcTypes extends CTypes {
       case "block":
         return { kind: "pointer" };
       default: {
-        const shape = super.findShape(type);
+        const shape = super.findShape(normalizeObjcType(type));
         return shape.kind === "struct" ? shape : (this.encodedStructs.get(type) ?? shape);
       }
     }

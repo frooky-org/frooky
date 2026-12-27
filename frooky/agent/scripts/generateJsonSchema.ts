@@ -195,7 +195,7 @@ if (process.argv.includes("--check")) {
     .map(([outPath, expected]) => (!existsSync(outPath) || readFileSync(outPath, "utf8") !== expected ? outPath : null))
     .filter(Boolean);
   outdated.forEach((outPath) => console.error(`Out of date: ${outPath}`));
-  if (outdated.length > 0) console.error("Run `npm run build:jsonSchema` in frooky/agent and commit the result.");
+  if (outdated.length > 0) console.error("Run `npm run build:jsonSchema` in frooky/agent. The schemas belong to the same commit as the types.");
   process.exit(outdated.length > 0 ? 1 : 0);
 }
 for (const [outPath, content] of outputs) {

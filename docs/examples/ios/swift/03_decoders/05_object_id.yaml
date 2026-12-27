@@ -1,0 +1,31 @@
+metadata:
+  name: "Decoders (iOS, Swift, preview): Follow an Object with objectId"
+  description: |
+    `decoder: objectId` shows a class instance as its class and its `objectId`, which is the `objectId` of the events
+    about this instance. A struct or an enum has no identity: frooky logs a
+    warning and decodes it as without a decoder.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/05_object_id.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/05_object_id.yaml      (iOS Simulator)
+# See:    docs/decoders.md#objectid-follow-an-object
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/jsonencoder
+  - swiftType: Foundation.JSONEncoder
+    hooks:
+      # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/init()
+      - method: init()
+        returns: { decoder: objectId }
+      # func encode<T>(_ value: T) throws -> Data where T : Encodable
+      # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
+      - encode(_:)
+
+# Expected events (the ids differ in every run):
+#   init():     objectId "0x10eefabc0", returnValue {type: Foundation.JSONEncoder, value: "Foundation.JSONEncoder", objectId: "0x10eefabc0"}
+#   encode(_:): objectId "0x10eefabc0", the encoder that init() returned, argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>",
+#               value: {token: "frooky-token", user: "admin"}}], returnValue {type: Foundation.Data, value: "{\"token\":\"frooky-token\",\"user\":\"admin\"}"}
+#   And an init() and an encode(_:) event of the encoder in DemoResults.toJson(), with another objectId.

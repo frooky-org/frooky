@@ -8,6 +8,7 @@ import type { Decodable } from "./decodable";
 import { ObjectId } from "./decodedValue";
 import { sliceBounds } from "./decoderArgs";
 import { mapDecoder } from "./elementsDecoder";
+import { decodeWithItemBudget, MAX_ITEMS_PER_VALUE } from "./expansionLimit";
 import type { Author, DecoderFactory, Member, SettingsByType, TypeEntry } from "./decoderTypes";
 
 // A small language: numbers, texts, lists and maps of any values, `int[]`, options, and objects of classes that extend each
@@ -75,7 +76,8 @@ function ruleFor(type: string): TypeEntry<any> {
   return { decoder: "fields", reference: (value) => `a ${value.className}`, identity: (value) => new ObjectId(value.className, "0x1") };
 }
 
-const fieldsOf = (type: string): string[] => ({ Dog: ["name", "age", "owner"], Puppy: ["name", "age", "owner"], Broken: ["broken"] })[type] ?? [];
+const FIELDS: Record<string, string[]> = { Dog: ["name", "age", "owner"], Puppy: ["name", "age", "owner"], Broken: ["broken"], Sly: ["__proto__"] };
+const fieldsOf = (type: string): string[] => FIELDS[type] ?? [];
 
 const shout: DecoderFactory = ({ entry: { text }, settings: { maxLength } }) => text && ((value) => `${text(value, maxLength)!.toUpperCase()}!`);
 const failing: DecoderFactory = () => () => {
@@ -210,11 +212,11 @@ describe("the decoder of a value", () => {
     it("the value, then its type in the hook file, then its type in the registry, then the rules", () => {
       const own = { decoder: { fields: ["age"] } };
       const types = { Dog: fields("name") };
-      const known = { Dog: { decoder: "hashCode" } };
+      const known = { Dog: { decoder: "objectId" } };
 
       expect(valueOf("Dog", rex, { ...own, types, known })).toEqual({ age: 3 });
       expect(valueOf("Dog", rex, { types, known })).toEqual({ name: REX.name });
-      expect(decoderOf("Dog", { known }).decode(rex)).toEqual({ type: "Dog", value: "Dog", hashCode: "0x1" });
+      expect(decoderOf("Dog", { known }).decode(rex)).toEqual({ type: "Dog", value: "Dog", objectId: "0x1" });
       expect(valueOf("Dog", rex)).toEqual(REX);
     });
 
@@ -244,7 +246,7 @@ describe("the decoder of a value", () => {
       const type = { type: "Puppy", value: { age: 1 } };
 
       expect(valueOf("Animal", bit, { types: { Dog: fields("age"), Animal: fields("name") } })).toEqual(type);
-      expect(valueOf("Animal", bit, { types: { Dog: fields("age") }, known: { Puppy: { decoder: "hashCode" } } })).toEqual(type);
+      expect(valueOf("Animal", bit, { types: { Dog: fields("age") }, known: { Puppy: { decoder: "objectId" } } })).toEqual(type);
       expect(valueOf("Animal", bit, { known: { Animal: fields("name"), Dog: fields("age") } })).toEqual(type);
     });
 
@@ -321,9 +323,9 @@ describe("the decoder of a value", () => {
           return type.replace(" *", "");
         }
       }
-      const decodable = { type: "Cat", settingsByType: { Cat: { decoder: "hashCode" } }, settings: DEFAULT_BASE_DECODER_SETTINGS } as const;
+      const decodable = { type: "Cat", settingsByType: { Cat: { decoder: "objectId" } }, settings: DEFAULT_BASE_DECODER_SETTINGS } as const;
       new StarredDecoderResolver(decodable).resolveDecoder().decode(new Thing("Cat", {}));
-      expect(messages).toEqual(["info: Decoder for Cat: hashCode ('types' of the hook file: Cat)"]);
+      expect(messages).toEqual(["info: Decoder for Cat: objectId ('types' of the hook file: Cat)"]);
     });
 
     it("is only logged for a type that is declared if it isn't the default", () => {
@@ -346,6 +348,25 @@ describe("the decoder of a value", () => {
 
     it("are also those of the elements", () => {
       expect(decoderOf("int[]", { types: { int: ONE } }).filterConstants).toEqual({ ONE: 1 });
+    });
+  });
+
+  describe("with constants beyond 2^53, which the host sends as text", () => {
+    const constants = { ONE: 1, LARGE: { $integer: "9223372036854775807" } };
+
+    it("names them", () => {
+      const decoder = { constant: constants } as unknown as DecoderChoice;
+      expect(["9223372036854775807", "9223372036854775806", 1].map((value) => valueOf("int", value, { decoder }))).toEqual([
+        "LARGE",
+        "9223372036854775806",
+        "ONE",
+      ]);
+      expect(decoderOf("int", { decoder }).filterConstants).toEqual({ ONE: 1, LARGE: "9223372036854775807" });
+    });
+
+    it("names their bits", () => {
+      const decoder = { bitmask: constants } as unknown as DecoderChoice;
+      expect(["9223372036854775807", 3].map((value) => valueOf("int", value, { decoder }))).toEqual([["LARGE"], ["ONE", "0x2"]]);
     });
   });
 
@@ -398,6 +419,22 @@ describe("the decoder of a value", () => {
     });
   });
 
+  describe("of a list with a large maxItems", () => {
+    const shown = (length: number, maxItems: number) => {
+      const decoder = decoderOf("list", { maxItems });
+      return decodeWithItemBudget(
+        decoder,
+        Array.from({ length }, () => "a"),
+      ).value;
+    };
+
+    it("shows its elements, up to the limit of all elements in a value", () => {
+      expect(shown(3, MAX_ITEMS_PER_VALUE + 1)).toHaveLength(3);
+      expect(shown(MAX_ITEMS_PER_VALUE, 100_000)).toHaveLength(MAX_ITEMS_PER_VALUE);
+      expect(shown(MAX_ITEMS_PER_VALUE + 1, 100_000).at(-1)).toBe(`[truncated at ${MAX_ITEMS_PER_VALUE}]`);
+    });
+  });
+
   describe("of a type with its own decoder", () => {
     it("shows each value in the way that it needs", () => {
       expect(valueOf("option", new Option("none"))).toBe("none");
@@ -425,6 +462,13 @@ describe("the decoder of a value", () => {
 
       expect(valueOf("Dog", rex, { types: { Animal: { decoder } } })).toEqual({ called: "REX!", age: 3, speak: "wo" });
       expect(valueOf("Dog", rex, { types: { Animal: { decoder: { call: [["speak", "says"]] } } } })).toEqual({ says: "woof" });
+    });
+
+    it("shows a field that is called __proto__", () => {
+      const sly = new Thing("Sly", { ["__proto__"]: rex });
+
+      expect(Object.entries(valueOf("Sly", sly))).toEqual([["__proto__", { type: "Dog", value: REX }]]);
+      expect(Object.keys(valueOf("Dog", rex, { decoder: { fields: [["age", "__proto__"], "name"] } }))).toEqual(["__proto__", "name"]);
     });
 
     it("leaves out one that is missing, with a warning", () => {

@@ -384,7 +384,7 @@ describe("ruleFor()", () => {
     });
 
     it("applies types of the hook file to the class of an object behind AnyObject and Any", () => {
-      const settingsByType = { NSString: { decoder: "hex" }, MastgBox: { decoder: "hashCode" } };
+      const settingsByType = { NSString: { decoder: "hex" }, MastgBox: { decoder: "objectId" } };
       const decodeOf = (type: string, value: unknown) =>
         new SwiftDecoderResolver({ type, settings: DEFAULT_DECODER_SETTINGS, settingsByType }).resolveDecoder().decode(value).value;
       const anyObject = resolveTypeByMangledName({ address: Memory.allocUtf8String("yXl"), length: 3 })!;

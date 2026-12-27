@@ -1,3 +1,5 @@
+import type { DecodedException } from "../decoders/decodedValue";
+
 // What a C++ exception says. The layouts are the same in every C++ runtime:
 // https://itanium-cxx-abi.github.io/cxx-abi/abi.html#rtti-layout and https://itanium-cxx-abi.github.io/cxx-abi/abi-eh.html#cxx-data
 
@@ -47,11 +49,11 @@ function readableName(typeInfo: NativePointer): string {
   return name;
 }
 
-export function cppExceptionText(thrown: NativePointer, typeInfo: NativePointer): string {
-  const name = readableName(typeInfo);
-  if (!isStdException(typeInfo)) return name;
+export function cppException(thrown: NativePointer, typeInfo: NativePointer): DecodedException {
+  const type = readableName(typeInfo);
+  if (!isStdException(typeInfo)) return { type };
   const what = new NativeFunction(readTable(thrown).add(WHAT_OFFSET).readPointer(), "pointer", ["pointer"]);
-  return `${name}: ${what(thrown).readUtf8String()}`;
+  return { type, value: what(thrown).readUtf8String() ?? undefined };
 }
 
 // The first word of an _Unwind_Exception, which is part of a __cxa_exception: "CLNGC++" of LLVM or "GNUCC++".
@@ -72,7 +74,7 @@ const isException = (address: NativePointer): boolean => {
 
 // The exception that an unwinder with its frames between these two stack pointers is raising. Undefined if it only reads the
 // stack, e.g. for a backtrace.
-export function cppExceptionOnStack(from: NativePointer, to: NativePointer): string | undefined {
+export function cppExceptionOnStack(from: NativePointer, to: NativePointer): DecodedException | undefined {
   const size = Math.min(Number(to.sub(from)) & ~7, MAX_STACK_BYTES);
   const seen = new Set<string>();
   for (let offset = 0; offset < size; offset += Process.pointerSize) {
@@ -82,7 +84,7 @@ export function cppExceptionOnStack(from: NativePointer, to: NativePointer): str
     const key = address.toString();
     if (seen.has(key)) continue;
     seen.add(key);
-    if (isException(address)) return cppExceptionText(address.add(THROWN_OFFSET), address.add(TYPE_INFO_OFFSET).readPointer());
+    if (isException(address)) return cppException(address.add(THROWN_OFFSET), address.add(TYPE_INFO_OFFSET).readPointer());
   }
   return undefined;
 }

@@ -45,14 +45,15 @@ Use `@asType integer` on JSDoc comments of integer `number` fields/types so `ts-
 
 ```bash
 cd frooky/agent
-npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/frooky-config.schema.json
+npm run build:jsonSchema   # -> docs/schema/*.schema.json and frooky/frooky-config.schema.json
 ```
 
 `frooky/agent/scripts/generateJsonSchema.ts` generates the JSON schema directly from `InputFrookyConfig` (whose collection and parameter types parameterize the allowed `decoder` names and constants per hook kind), flattens nested string-literal unions into `enum`s, and rejects unknown properties (`additionalProperties: false`).
 
 ## 3. Wire up runtime behavior
 
-- Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `frooky/agent/scripts/generateJsonSchema.ts`). If the schema's error for a common mistake doesn't say what to write instead, add a hint to `frooky/runner/hook_file_hints.py`.
+- Host validation: `frooky/runner/config.py` validates hook files against the generated `frooky/frooky-config.schema.json` before connecting to the device. Put platform/type constraints in the TS input types or `frooky/agent/scripts/generateJsonSchema.ts`: Python only checks what a schema can't say, e.g. repeated keys, aliases, the size and the names of Apple's enums. If the schema's error for a common mistake doesn't say what to write instead, add a hint to `frooky/runner/hook_file_hints.py`.
+- Values that the host replaces in a hook file: `frooky/runner/sdk_enums.py` (Apple's enums) and `set_values.py` (large integers of `set` and of constants) walk through the whole file. A new or renamed place for a decoder or a value goes into them and into their copies for the standalone build, `sdkEnums.js` and `setIntegers.js` in `frooky/agent/scripts/build_lib/`, with a case in `tests/host/unit/runner/test_sdk_enums.py` or `test_set_values.py`, which compare the two.
 - Settings & normalization: `frooky/agent/src/FrookyAgent.ts`, `frooky/agent/src/shared/hook/hookKind.ts` and `frooky/agent/src/shared/input/input*HookCollection.ts`.
 - Java: `frooky/agent/src/android/java/javaHookKind.ts`, `frooky/agent/src/android/java/hook/javaBlockedMethods.ts` and `javaHookManager.ts`.
 - Native: `frooky/agent/src/shared/native/nativeHookKind.ts`, `frooky/agent/src/shared/native/hook/nativeHookChecks.ts` and `nativeHookManager.ts`.

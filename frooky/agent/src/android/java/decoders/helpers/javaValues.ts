@@ -83,8 +83,14 @@ export const toText: Read<"text"> = (value, limit) => truncateString(javaText(ha
 const name = new JavaField("java.lang.Enum", "_name"); // The bridge adds the `_`, as there is also a method name().
 export const enumName: Read<"text"> = (value) => readJavaString(name.read(handleOf(value)), Infinity);
 
+// The number if it is beyond the dates of JavaScript, e.g. Long.MAX_VALUE for what never expires.
+export function isoTimeOf(milliseconds: number | string): number | string {
+  const date = new Date(Number(milliseconds));
+  return Number.isNaN(date.getTime()) ? milliseconds : date.toISOString();
+}
+
 const getTime = new JavaMethod<Int64>("java.util.Date", "getTime", "()J", "int64");
-export const isoTime: Read<"text"> = (value) => new Date(Number(getTime.call(handleOf(value)))).toISOString();
+export const isoTime: Read<"text"> = (value) => String(isoTimeOf(exactInteger(getTime.call(handleOf(value)))));
 
 export const elements: Read<"list"> = (value, limit, visit) => visitElements(handleOf(value), limit, (element) => visit(element));
 
@@ -133,6 +139,8 @@ const finiteOrText = (value: number): number | string => (Number.isFinite(value)
 // The primitives with a value that JSON doesn't have.
 export const TO_JSON: Record<string, (value: any) => number | string> = { long: exactInteger, float: finiteOrText, double: finiteOrText };
 
+const BIT_COUNTS: Record<string, number> = { byte: 8, short: 16, char: 16 };
+
 export function numberEntry(type: string, read = (value: any): any => value): TypeEntry<any> {
   const bitsOf = type === "float" || type === "double" ? javaFloatBits : javaBits;
   const toJson = TO_JSON[type];
@@ -141,6 +149,7 @@ export function numberEntry(type: string, read = (value: any): any => value): Ty
     number: toJson ? (value) => toJson(read(value)) : read,
     text: (value) => String(read(value)),
     bits: (value) => bitsOf(read(value), type)!,
+    ...(Object.hasOwn(BIT_COUNTS, type) && { bitCount: BIT_COUNTS[type] }),
   };
 }
 

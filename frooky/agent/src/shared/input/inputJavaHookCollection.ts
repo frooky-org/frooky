@@ -59,7 +59,7 @@ export type InputJavaHook = JavaMethodName | [JavaMethodName, InputJavaHookSetti
 export interface InputJavaHookCollection {
   /**
    * Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package
-   * segment, while `**` matches across package segments (e.g. `android.**` hooks all matching classes in `android`
+   * segment, while `**` matches across package segments (e.g. `android.**` hooks the loaded classes in `android`
    * and its subpackages). A nested class is written with `.` or `$`, e.g. `android.content.ClipData.Item`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.
    *
    * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$

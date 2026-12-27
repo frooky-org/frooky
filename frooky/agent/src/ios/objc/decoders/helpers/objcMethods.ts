@@ -1,7 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { bitsFromNumber } from "../../../../shared/gum/nativeFloatArgs";
 import type { ValueLayout } from "../../objcBridgeWorkarounds";
-import { fridaTypeOf, layoutFromEncoding, objcMessages, returnEncodingOf, writeStruct } from "../../objcBridgeWorkarounds";
+import { fridaTypeOf, layoutOfValue, objcMessages, returnEncodingOf, writeStruct } from "../../objcBridgeWorkarounds";
 
 // `encoding` is the one of what it returns, with the class of an object if a property declares it.
 export type ObjcMethod = {
@@ -158,7 +158,7 @@ function resolveMethodWith(
   }
   if (!typeEncoding) return undefined;
   const returned = returnEncodingOf(typeEncoding);
-  const layout = returned === "v" ? undefined : layoutFromEncoding(returned);
+  const layout = returned === "v" ? undefined : layoutOfValue(returned);
   if (layout === undefined) return undefined;
   const send = new NativeFunction(Module.getGlobalExportByName("objc_msgSend"), fridaTypeOf(layout) as NativeFunctionReturnType, [
     "pointer",

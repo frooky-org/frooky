@@ -20,19 +20,19 @@ An iPhone without a jailbreak can't record some calls. Setups and limits: [frook
 frooky [device] <app> [options] <hook file>...
 ```
 
-| Option                                           | Meaning                                                                                                                            |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `-f <identifier>`                                | Spawn the app, so that its startup is recorded                                                                                     |
-| `-N <identifier>`, `-n <name>`, `-p <pid>`, `-F` | Attach to a running app: by package name or bundle ID, process name, process ID, or the frontmost app                              |
-| `-U`, `-D <id>`, `-H <host:port>`                | USB device or emulator, the device with this ID, a remote `frida-server` or Gadget. None: the local device, e.g. the iOS Simulator |
-| `-o <path>`                                      | Output file. Default: `output.ndjson`, overwritten on every run                                                                    |
-| `-e`                                             | Also print the events to the terminal                                                                                              |
-| `-m`                                             | Only the essential fields of each event                                                                                            |
-| `--format json`                                  | One readable JSON array (`output.json`) instead of one event per line                                                              |
-| `-w`                                             | Apply changes of the hook files while the app runs                                                                                 |
-| `-l <script>`                                    | Load a Frida script of your own before the hooks                                                                                   |
-| `--validate`                                     | Check the hook files and exit, without a device and an app                                                                         |
-| `-v`, `-vv`                                      | Info and debug logs, e.g. why the session ended and which decoders frooky picked                                                   |
+| Option                                           | Meaning                                                                                                                                  |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `-f <identifier>`                                | Spawn the app, so that its startup is recorded                                                                                           |
+| `-N <identifier>`, `-n <name>`, `-p <pid>`, `-F` | Attach to a running app: by package name or bundle ID, process name, process ID, or the frontmost app                                    |
+| `-U`, `-D <id>`, `-H <host:port>`                | USB device or emulator, the device with this ID, a remote `frida-server` or Gadget. None: the local device, e.g. the iOS Simulator       |
+| `-o <path>`                                      | Output file. Default: `output.ndjson`, overwritten once the app is attached. A run that can't attach keeps the old file and exits with 1 |
+| `-e`                                             | Also print the events to the terminal                                                                                                    |
+| `-m`                                             | Only the essential fields of each event                                                                                                  |
+| `--format json`                                  | One readable JSON array (`output.json`) instead of one event per line                                                                    |
+| `-w`                                             | Apply changes of the hook files while the app runs                                                                                       |
+| `-l <script>`                                    | Load a Frida script of your own before the hooks                                                                                         |
+| `--validate`                                     | Check the hook files and exit, without a device and an app                                                                               |
+| `-v`, `-vv`                                      | Info and debug logs, e.g. why the session ended and which decoders frooky picked                                                         |
 
 Use `-f` unless the app must already be in a certain state: attaching misses everything that happened before.
 
@@ -88,7 +88,7 @@ A status bar shows the hooks and the events, and warnings are printed above it:
 | `e`       | Show or hide events in the terminal                                                 |
 | `q`, `^C` | Stop, and print a summary                                                           |
 
-Without a terminal, e.g. in a script or an agent's shell, there is no status bar and there are no keys. frooky logs `Hooks ready: 7 hooked, 1 waiting, 1 not found` once the hooks are installed. Use the app, then stop frooky with `^C` (SIGINT), and read its summary and the output file.
+Without a terminal, e.g. in a script or an agent's shell, there is no status bar and there are no keys. frooky logs `Hooks ready: 7 hooked, 1 waiting, 1 not found` once the hooks are installed. Use the app, then stop frooky with `^C` (SIGINT) or SIGTERM, e.g. of `kill` or `timeout 60 frooky ...`, and read its summary and the output file.
 
 ## If Something Is Wrong
 
@@ -119,7 +119,7 @@ Each line of `output.ndjson` is one record. An event is a record of the `type` `
   "javaClass": "javax.crypto.Cipher",
   "method": "doFinal",
   "methodType": "instance",
-  "hashCode": "c437358",
+  "objectId": "c437358",
   "argsIn": [{ "type": "byte[]", "name": "input", "value": "0xc409872cfbbf18ecc4f22edd77f02028fe6749c6..." }],
   "returnValue": { "type": "byte[]", "value": "We ❤️ OWASP MAS 📱" },
   "stackTrace": {
@@ -128,19 +128,19 @@ Each line of `output.ndjson` is one record. An event is a record of the `type` `
 }
 ```
 
-| Field                               | Content                                                                                                          |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `type`, `kind`                      | `call`, and the kind of hook: `java`, `native`, `objc` or `swift`                                                |
-| `hookFiles`                         | The hook files that recorded the call, by their `metadata.id`, or their path if they have none                   |
-| `javaClass`, `method`, `methodType` | Java hooks. `$init` is a constructor                                                                             |
-| `module`, `symbol` or `offset`      | Native hooks                                                                                                     |
-| `objcClass`, `method`, `methodType` | Objective-C hooks. The class is the one whose implementation ran, e.g. `__NSCFData`                              |
-| `swiftType`, `swiftKind`, `method`  | Swift hooks                                                                                                      |
-| `hashCode`                          | Events with the same one are about the same object, or the same native function, within one run                  |
-| `argsIn`, `argsOut`                 | The arguments decoded on entry and on return, each with `type`, `name` (if it has one) and `value`               |
-| `returnValue`                       | The return value. A failed native call can also have an `errno`                                                  |
-| `exception`                         | What was thrown. A native hook needs `returns` or an `out` parameter for it. The event then has no `returnValue` |
-| `stackTrace`                        | `javaStackTrace`, `nativeStackTrace` or `skipped`, if enabled                                                    |
+| Field                               | Content                                                                                                                                                                               |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`, `kind`                      | `call`, and the kind of hook: `java`, `native`, `objc` or `swift`                                                                                                                     |
+| `hookFiles`                         | The hook files that recorded the call, by their `metadata.id`, or their path if they have none                                                                                        |
+| `javaClass`, `method`, `methodType` | Java hooks. `$init` is a constructor                                                                                                                                                  |
+| `module`, `symbol` or `offset`      | Native hooks                                                                                                                                                                          |
+| `objcClass`, `method`, `methodType` | Objective-C hooks. The class is the one whose implementation ran, e.g. `__NSCFData`                                                                                                   |
+| `swiftType`, `swiftKind`, `method`  | Swift hooks                                                                                                                                                                           |
+| `objectId`                          | The object of the call: events with the same one are about the same object, within one run. Java: the identity hash code, Objective-C and Swift: the address. Native events have none |
+| `argsIn`, `argsOut`                 | The arguments decoded on entry and on return, each with `type`, `name` (if it has one) and `value`                                                                                    |
+| `returnValue`                       | The return value. A failed native call can also have an `errno`                                                                                                                       |
+| `exception`                         | What was thrown, with its `type` and, if it says something, `value`. A native hook needs `returns` or an `out` or `inout` parameter for it. The event then has no `returnValue`       |
+| `stackTrace`                        | `javaStackTrace`, `nativeStackTrace` or `skipped`, if enabled                                                                                                                         |
 
 Empty fields are left out, e.g. the `returnValue` of a `void` method. Integers beyond 2^53 are decimal strings.
 

@@ -27,11 +27,14 @@ ALL_APPS := $(shell for f in */MastgTest.kt; do [ -f "$$f" ] && dirname "$$f"; d
 GRADLE_FILE = $(BUILD_DIR)/app/build.gradle.kts
 
 # $(call inject,<snippet file suffix>,<marker>)
+# perl succeeds even if nothing matches, so grep checks each replacement in this file.
 define inject
-@[ -f "$(TARGET_APP)/build.gradle.kts.$(1)" ] && \
-	perl -i -pe "s|// $(2)|$$(cat "$(TARGET_APP)/build.gradle.kts.$(1)")|" \
-		"$(GRADLE_FILE)" && \
-	echo "Injected build.gradle.kts.$(1) at // $(2)" || true
+@if [ -f "$(TARGET_APP)/build.gradle.kts.$(1)" ]; then \
+	grep -q "// $(2)" "$(GRADLE_FILE)" || { echo "ERROR: // $(2) not found in $(GRADLE_FILE)"; exit 1; }; \
+	SNIPPET=$$(cat "$(TARGET_APP)/build.gradle.kts.$(1)") && \
+	SNIPPET="$$SNIPPET" perl -i -pe 's|// $(2)|$$ENV{SNIPPET}|' "$(GRADLE_FILE)" && \
+	echo "Injected build.gradle.kts.$(1) at // $(2)"; \
+fi
 endef
 
 .PHONY: build build-all install install-all uninstall uninstall-all clean clean-all
@@ -58,15 +61,14 @@ build: $(BUILD_DIR) $(DIST_DIR)
 		"$(BUILD_DIR)/app/src/main/jniLibs" \
 		"$(BUILD_DIR)/app/src/main/java/org/owasp/mastestapp/FrookyGadgetInitProvider.kt"
 
-	@[ -n "$(TARGET_APP)" ] && \
-		perl -i -pe 's|applicationId = "org.owasp.mastestapp"|applicationId = "$(APP_ID)"|' \
-			"$(GRADLE_FILE)" && \
-		echo "Set applicationId to $(APP_ID)" || true
+	@perl -i -pe 's|applicationId = "org.owasp.mastestapp"|applicationId = "$(APP_ID)"|' \
+		"$(GRADLE_FILE)"
+	@grep -q 'applicationId = "$(APP_ID)"' "$(GRADLE_FILE)" || { echo "ERROR: applicationId org.owasp.mastestapp not found in $(GRADLE_FILE)"; exit 1; }
+	@echo "Set applicationId to $(APP_ID)"
 
-	@[ -f "$(TARGET_APP)/MastgTest.kt" ] && \
-		cp -f "$(TARGET_APP)/MastgTest.kt" \
-			"$(BUILD_DIR)/app/src/main/java/org/owasp/mastestapp/MastgTest.kt" && \
-		echo "Copied MastgTest.kt" || true
+	@cp -f "$(TARGET_APP)/MastgTest.kt" \
+		"$(BUILD_DIR)/app/src/main/java/org/owasp/mastestapp/MastgTest.kt" && \
+		echo "Copied MastgTest.kt"
 
 	$(call inject,plugins,ADD_PLUGINS_HERE)
 	$(call inject,build,ADD_BUILD_HERE)
@@ -74,18 +76,20 @@ build: $(BUILD_DIR) $(DIST_DIR)
 	$(call inject,sections,ADD_SECTIONS_HERE)
 	$(call inject,libs,ADD_LIBS_HERE)
 
-	@[ -f "$(TARGET_APP)/AndroidManifest.xml" ] && \
+	@if [ -f "$(TARGET_APP)/AndroidManifest.xml" ]; then \
 		cp "$(TARGET_APP)/AndroidManifest.xml" "$(BUILD_DIR)/app/src/main/AndroidManifest.xml" && \
-		echo "Replaced AndroidManifest.xml" || true
+		echo "Replaced AndroidManifest.xml"; \
+	fi
 
-	@[ -d "$(TARGET_APP)/cpp" ] && \
+	@if [ -d "$(TARGET_APP)/cpp" ]; then \
 		mkdir -p "$(BUILD_DIR)/app/cpp" && cp -R "$(TARGET_APP)/cpp/." "$(BUILD_DIR)/app/cpp/" && \
-		echo "Copied native source code folder." || true
+		echo "Copied native source code folder."; \
+	fi
 
-	@[ -f "$(BUILD_DIR)/app/src/main/res/values/strings.xml" ] && \
-		perl -i -pe "s|<string name=\"app_name\">MASTestApp</string>|<string name=\"app_name\">frooky: $(TARGET_APP)</string>|" \
-			"$(BUILD_DIR)/app/src/main/res/values/strings.xml" && \
-		echo "Replaced app_name in strings.xml" || true
+	@perl -i -pe "s|<string name=\"app_name\">MASTestApp</string>|<string name=\"app_name\">frooky: $(TARGET_APP)</string>|" \
+		"$(BUILD_DIR)/app/src/main/res/values/strings.xml"
+	@grep -q "frooky: $(TARGET_APP)" "$(BUILD_DIR)/app/src/main/res/values/strings.xml" || { echo "ERROR: app_name MASTestApp not found in $(BUILD_DIR)/app/src/main/res/values/strings.xml"; exit 1; }
+	@echo "Replaced app_name in strings.xml"
 
 	@if [ "$(GADGET)" = "1" ]; then \
 		python3 "$(PREPARE_SCRIPT)" stage-gadget \

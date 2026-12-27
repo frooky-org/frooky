@@ -121,4 +121,4 @@ def main() -> int:
         print("No Android device with frida-server selected", file=sys.stderr)
         return 1
     reports = measure_devices(devices, lambda device: stress(device, args.starts), args.output)
-    return 1 if any(result["passed"] < result["starts"] for report in reports for result in report["results"]) else 0
+    return 1 if len(reports) < len(devices) or any(result["passed"] < result["starts"] for report in reports for result in report["results"]) else 0

@@ -53,7 +53,7 @@ def _add_device_args(parser: argparse.ArgumentParser) -> None:
 
 def _add_output_args(parser: argparse.ArgumentParser) -> None:
     group = parser.add_argument_group("output")
-    group.add_argument("-o", "--output", metavar="PATH", help="Output file, overwritten on every run (default: output.ndjson, or output.json with --format json)")
+    group.add_argument("-o", "--output", metavar="PATH", help="Output file, overwritten once the app is attached (default: output.ndjson, or output.json with --format json)")
     group.add_argument("--format", dest="output_format", choices=["ndjson", "json"], default="ndjson", help="ndjson: one record per line (default). json: one readable array")
     group.add_argument("-e", "--print-events", action="store_true", default=False, help="Also print the events to the terminal")
     event_fields = group.add_mutually_exclusive_group()
@@ -84,6 +84,8 @@ def build_parser(require_target: bool = True) -> argparse.ArgumentParser:
         formatter_class=_help_formatter,
         # -h is added to the group "general", so that no group "options" is left.
         add_help=False,
+        # `--valid` would start a run, and a new option can make an abbreviation ambiguous.
+        allow_abbrev=False,
     )
 
     # Only Python 3.14 and later has it.
@@ -119,6 +121,8 @@ def _validate_device_selection(parser: argparse.ArgumentParser, args: argparse.N
     device_count = sum([args.usb, args.device is not None, args.remote, args.host is not None])
     if device_count > 1:
         parser.error("Use only one of -D/-s/--device, -U/--usb, -R/--remote, or -H/--host.")
+    if "" in (args.device, args.host):
+        parser.error("-D/-s/--device and -H/--host need a value, e.g. a shell variable that isn't set gives none.")
     for option, value in (("--certificate", args.certificate), ("--token", args.token)):
         if value is not None and args.host is None:
             parser.error(f"{option} only works with -H/--host.")
@@ -174,20 +178,26 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
     )
 
 
-def _validate_hook_files(hook_paths: list[Path]) -> int:
+def _validate_hook_files(names: list[str], hook_paths: list[Path]) -> int:
     from .runner.config import load_hook_config
+    from .runner.session_records import check_unique_hook_file_ids
 
-    invalid = 0
-    for hook_path in hook_paths:
+    valid: dict[Path, tuple[str, dict]] = {}
+    errors: list[str] = []
+    # The messages quote names, keys and values, which can hold terminal escape sequences.
+    for name, hook_path in zip(names, hook_paths, strict=True):
         try:
-            load_hook_config(hook_path)
-        except ValueError as err:
-            # The message quotes keys and values of the hook file, which can hold terminal escape sequences.
-            print(escape_controls(str(err), keep_lines=True))
-            invalid += 1
-        else:
-            print(f"Valid hook file {hook_path.name}")
-    return 1 if invalid else 0
+            valid[hook_path] = name, load_hook_config(hook_path)
+            print(escape_controls(f"Valid hook file {hook_path.name}"))
+        except (OSError, ValueError) as err:
+            errors.append(f"Can't read hook file {hook_path.name}: {err.strerror}" if isinstance(err, OSError) else str(err))
+            print(escape_controls(errors[-1], keep_lines=True))
+    try:
+        check_unique_hook_file_ids(valid)
+    except ValueError as err:
+        errors.append(str(err))
+        print(escape_controls(errors[-1]))
+    return 1 if errors else 0
 
 
 def main() -> int:
@@ -200,7 +210,7 @@ def main() -> int:
 
     args = parser.parse_args()
     if validate:
-        return _validate_hook_files(_resolve_paths(parser, args.hooks, "Hooks file"))
+        return _validate_hook_files([str(Path(given)) for given in args.hooks], _resolve_paths(parser, args.hooks, "Hooks file"))
 
     if args.output is None:
         args.output = default_output_path(args.output_format)

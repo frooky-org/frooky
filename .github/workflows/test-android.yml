@@ -30,6 +30,7 @@ on:
       - .github/actions/setup-host-test-env/**
       - .github/actions/setup-android-emulator/**
       - .github/scripts/android/**
+      - .github/scripts/start-appium.sh
       - .github/scripts/summarize-test-results.py
       - "!**/*.md"
   # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs

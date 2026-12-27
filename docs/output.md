@@ -1,13 +1,13 @@
 # Output Format
 
-frooky writes every recorded call as an event to `output.ndjson` (`output.json` with `--format json`), or to the file given with `-o`. Around the events, [other records](#session-records) say what ran, which hooks were active and how the run ended. The file is overwritten on every run, see [Security](./security.md#the-output-file). The log messages are shown in the terminal.
+frooky writes every recorded call as an event to `output.ndjson` (`output.json` with `--format json`), or to the file given with `-o`. Around the events, [other records](#session-records) say what ran, which hooks were active and how the run ended. Once frooky is attached to the app, it overwrites the file of the last run. Only you can read the file, see [Security](./security.md#the-output-file). The log messages are shown in the terminal.
 
 <!-- TOC -->
 
 - [Records](#records)
 - [Common Event Fields](#common-event-fields)
   - [`hookFiles`](#hookfiles)
-  - [`hashCode`](#hashcode)
+  - [`objectId`](#objectid)
   - [Exceptions](#exceptions)
   - [Calls Without an Event](#calls-without-an-event)
   - [Numbers and Null](#numbers-and-null)
@@ -51,6 +51,8 @@ Each line is one record, and `type` says which:
 
 Every record has an `id`, a `timestamp` and a `type`. A file without `session-end` is from a run that didn't end normally, e.g. because frooky was killed.
 
+A run that can't attach to the app writes nothing and keeps the file of the last run. It ends with exit code 1, also if you stop it before it is attached, so check that before a script reads the file.
+
 To read only the events of one hook file, e.g. with [jq](https://jqlang.org/):
 
 ```bash
@@ -61,19 +63,19 @@ jq -c 'select(.type == "call" and (.hookFiles | index("crypto-ecb-mode")))' outp
 
 An event is a record of the type `call`. Its fields always have this order. The fields that name the hooked method or function come after `hookFiles`, and depend on the kind of hook.
 
-| Field         |       Type       | Description                                                                                                         |
-| ------------- | :--------------: | ------------------------------------------------------------------------------------------------------------------- |
-| `id`          |     `string`     | Unique identifier (UUID)                                                                                            |
-| `timestamp`   |     `string`     | When the call returned, threw or completed, in ISO 8601 UTC. ¹                                                      |
-| `type`        |     `string`     | `call`                                                                                                              |
-| `kind`        |     `string`     | The kind of hook: `java`, `native`, `objc` or `swift`                                                               |
-| `hookFiles`   |    `string[]`    | The hook files whose hooks recorded the call, see [below](#hookfiles)                                               |
-| `hashCode`    |     `string`     | The object or function of the call, as a 32-bit hash in hex, see [below](#hashcode)                                 |
-| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in` or `inout`)                                                             |
-| `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                           |
-| `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./hook-files.md#return-values) or for a known function |
-| `exception`   |     `string`     | Only if the method threw: what it threw, instead of a `returnValue`, see [below](#exceptions)                       |
-| `stackTrace`  |     `object`     | `javaStackTrace`, `nativeStackTrace` and `skipped`, if [enabled](./filters-and-stack-traces.md#stack-traces)        |
+| Field         |       Type       | Description                                                                                                                 |
+| ------------- | :--------------: | --------------------------------------------------------------------------------------------------------------------------- |
+| `id`          |     `string`     | Unique identifier (UUID)                                                                                                    |
+| `timestamp`   |     `string`     | When the call returned, threw or completed, in ISO 8601 UTC. ¹                                                              |
+| `type`        |     `string`     | `call`                                                                                                                      |
+| `kind`        |     `string`     | The kind of hook: `java`, `native`, `objc` or `swift`                                                                       |
+| `hookFiles`   |    `string[]`    | The hook files whose hooks recorded the call, see [below](#hookfiles)                                                       |
+| `objectId`    |     `string`     | The object that the method was called on, see [below](#objectid). Not for native hooks                                      |
+| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in` or `inout`)                                                                     |
+| `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                                   |
+| `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./hook-files.md#return-values) or for a known function         |
+| `exception`   |     `object`     | Only if the method threw: the `type` and the `value` of what it threw, instead of a `returnValue`, see [below](#exceptions) |
+| `stackTrace`  |     `object`     | `javaStackTrace`, `nativeStackTrace` and `skipped`, if [enabled](./filters-and-stack-traces.md#stack-traces)                |
 
 ¹ A native or synchronous non-throwing Swift hook without a return value and `out` or `inout` parameters records the call on entry.
 
@@ -96,10 +98,10 @@ A value that [`set`](./set-values.md) changed also has an `originalValue`: what 
 { "type": "int", "name": "flags", "originalValue": 42, "value": 7 }
 ```
 
-An object decoded with [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) has its class as `value`, and the [`hashCode`](#hashcode) of the events about it:
+An object decoded with [`decoder: objectId`](./decoders.md#objectid-follow-an-object) has its class as `value`, and the [`objectId`](#objectid) of the events about it:
 
 ```json
-{ "type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "hashCode": "75da55a" }
+{ "type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "objectId": "75da55a" }
 ```
 
 Empty fields are left out: `argsIn` and `argsOut` without arguments, the `returnValue` of `void`, an empty `stackTrace`, and the `errno` of a call that succeeded. Decoded values are always kept, also `""`, `[]`, `{}` and `null`.
@@ -110,42 +112,57 @@ Empty fields are left out: `argsIn` and `argsOut` without arguments, the `return
 
 An event has several hook files if their hooks record the call in exactly the same way. A hook that shows the call differently, e.g. with another parameter name or decoder, has its own event, and a hook file whose filter drops the call isn't listed. See [Multiple Hooks on the Same Method or Function](./hook-files.md#multiple-hooks-on-the-same-method-or-function).
 
-### `hashCode`
+### `objectId`
 
-Events with the same `hashCode` are about the same object or function.
+Events with the same `objectId` are about the same object. It is the number by which the platform itself tells objects apart:
 
-| Hook               | Hash of                                    | None for                                 |
-| ------------------ | ------------------------------------------ | ---------------------------------------- |
-| Java               | The instance (`System.identityHashCode()`) | Static methods                           |
-| Objective-C, Swift | The address of the instance                | Class and static methods, structs, enums |
-| Native             | The address of the function                |                                          |
+| Hook        | `objectId` of an event                                            | Example         | The same number in                                           | None for                                                                  |
+| ----------- | ----------------------------------------------------------------- | --------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| Java        | The object of the call, by its `System.identityHashCode()` in hex | `"88598fa"`     | The default `toString()`, e.g. `com.example.Session@88598fa` | Static methods                                                            |
+| Objective-C | The receiver (`self`), by its address                             | `"0x283f2a0c0"` | The default `-description`, e.g. `<Session: 0x283f2a0c0>`    | Class methods                                                             |
+| Swift       | The instance of the class, by its address                         | `"0x283f2a0c0"` | `ObjectIdentifier(session)`                                  | Static methods, structs and enums                                         |
+| Native      |                                                                   |                 |                                                              | Every event: a C function has no object, and `address` names the function |
 
-An argument or return value decoded with [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) has a `hashCode` too: the same text as the `hashCode` of the events about that object, in every kind of hook. So has the return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object).
+So an object can also be found in what the app logs, in a crash report or in a debugger. In a Frida script, `new ObjC.Object(ptr("0x283f2a0c0"))` is the object of an Objective-C event.
 
-- **One run:** the hash codes of the next run are different.
-- **Two objects can have the same one:** hash codes can collide, and on iOS a new object can get the address of one that was freed.
+An argument or return value decoded with [`decoder: objectId`](./decoders.md#objectid-follow-an-object) has an `objectId` too. It is the same text as in the events about that object:
+
+| Hook        | Value with `decoder: objectId`                | `value`                 | `objectId`      |
+| ----------- | --------------------------------------------- | ----------------------- | --------------- |
+| Java        | An object, or an array of a primitive type    | `"com.example.Session"` | `"88598fa"`     |
+| Objective-C | An object                                     | `"Session"`             | `"0x283f2a0c0"` |
+| Swift       | An instance of a class                        | `"MyApp.Session"`       | `"0x283f2a0c0"` |
+| Native      | Android: a reference of JNI, e.g. a `jobject` | `"com.example.Session"` | `"88598fa"`     |
+| Native      | iOS: an `id`, or a value of Core Foundation   | `"Session"`             | `"0x283f2a0c0"` |
+
+The return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object) has one without a decoder.
+
+- **It isn't Java's `hashCode()`,** which many classes calculate from their content: two equal keys have the same one, and that of a list changes with every element. For a class without a `hashCode()` of its own, both are the same number.
+- **One run:** the same object has another `objectId` in the next run.
+- **Two objects can have the same one:** on Android in rare cases, as it only has 32 bits. On iOS, a new object can get the address of one that was freed.
+- **Pointers on iOS:** a native hook shows an object that is only declared as a pointer, e.g. as `void *`, by its address, which is its `objectId`.
 
 ### Exceptions
 
 If a method or function throws, its event has an `exception` instead of a `returnValue`. The app gets the exception as without the hook. A method that catches one itself returns as usual, so its event has no `exception`. `argsOut` has the `out` parameters as they were when the exception was thrown.
 
 ```json
-{ "objcClass": "MastgObjcErrors", "method": "requireToken:", "exception": "MastgTokenError: no token" }
+{ "objcClass": "MastgObjcErrors", "method": "requireToken:", "exception": { "type": "MastgTokenError", "value": "no token" } }
 ```
 
-| Hook        | `exception`                                                                                                                 | Example                                                                                |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Java        | The class and the message, e.g. `java.lang.ClassNotFoundException: com.example.Missing`                                     | [Java](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml)     |
-| Objective-C | The name and the reason, e.g. `NSInvalidArgumentException: 'not-a-port' is no port`                                         | [Objective-C](./examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml)  |
-| Swift       | The thrown error, described as an `NSError`, or its address if it can't be bridged                                          | [Swift](./examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml)       |
-| Native      | The type, and for a `std::exception` what it says, e.g. `std::invalid_argument: no port`. An Objective-C exception as above | [Native](./examples/android/native/02_parameters_and_return_values/04_exceptions.yaml) |
+| Hook        | `type`                                                                                                   | `value`                                                                         | Example                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Java        | The class, e.g. `java.lang.ClassNotFoundException`                                                       | The message, e.g. `com.example.Missing`                                         | [Java](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml)     |
+| Objective-C | The name, e.g. `NSInvalidArgumentException`                                                              | The reason, e.g. `'not-a-port' is no port`                                      | [Objective-C](./examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml)  |
+| Swift       | The type of the error, e.g. `MyApp.LoginError`, or the domain of an `NSError`, e.g. `NSCocoaErrorDomain` | Its description, for an `NSError` with the code, e.g. `Code=260 "The file ..."` | [Swift](./examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml)       |
+| Native      | The type, e.g. `std::invalid_argument`. An Objective-C exception as above                                | What a `std::exception` says, e.g. `no port`                                    | [Native](./examples/android/native/02_parameters_and_return_values/04_exceptions.yaml) |
 
-- **A native hook needs `returns` or an `out` parameter** to record an exception. With neither, the call is recorded when the function is entered.
-- **The event of a native or Objective-C hook can come some milliseconds later**, also its `timestamp`: frooky isn't told when an exception has left a function, so it looks where the thread is.
+- **`value` is missing** if the exception says nothing, e.g. a Java exception without a message or a thrown C++ `int`.
+- **A native hook needs `returns` or an `out` or `inout` parameter** to record an exception. With none of them, the call is recorded when the function is entered.
+- **The event of a native or Objective-C hook can come later**, also its `timestamp`: usually some milliseconds, and at the latest when frooky stops. frooky isn't told when an exception has left a function, so it looks where the thread is.
 - **A function that catches an exception itself can lack its `returnValue`** in the iOS Simulator and on a jailbroken iPhone, as Frida doesn't see it return.
 - **On an iPhone without a jailbreak**, only Objective-C hooks record exceptions. One that leaves a function with a native or Swift hook [ends the app](./ios.md#what-crashes-the-app).
 - **If nothing catches the exception, it ends the app**, and the last events of native and Objective-C hooks can be lost.
-
 - **Not tested on Android:** C++ exceptions in a library that uses the older C++ runtime of GCC (`libgcc`).
 
 ### Calls Without an Event
@@ -155,7 +172,7 @@ A call that a filter drops has no event. These calls have none either:
 - **The app calls hooks faster than frooky can send the events.** Up to 10,000 events wait in the app's memory. frooky first slows down the threads that record, and then drops new events, with an error in the log: `Dropped 25 events because the event queue reached its limit of 10000`. [Tips for Optimal Performance](./performance.md#tips-for-optimal-performance) says how to record fewer calls.
 - **frooky can't read the call,** e.g. because of an unexpected error in a decoder. The log has the error, and the app's call goes on.
 - **frooky makes the call itself,** e.g. a `toString()` to show an object.
-- **The call never returns,** e.g. `exit()`, unless it is recorded on entry, like a native call without `returns` and `out` parameters.
+- **The call never returns,** e.g. `exit()`, unless it is recorded on entry, like a native call without `returns` and without `out` or `inout` parameters.
 - **The app ends** before its last events are sent. `-v` [saves them](./startup-and-stability.md#why-the-session-ended) if the app ends itself.
 - **On an iPhone without a jailbreak,** iOS hides some calls, see [Missing Events](./ios.md#missing-events).
 
@@ -192,18 +209,22 @@ A field of a 64-bit type, e.g. a `long`, a `size_t` or a Swift `Int`, can theref
   "javaClass": "org.owasp.mastestapp.MastgTest",
   "method": "receiveString",
   "methodType": "instance",
-  "hashCode": "c437358",
+  "objectId": "c437358",
   "argsIn": [
     {
       "type": "java.lang.String",
       "name": "receivedString",
-      "value": "Welcome OWASP MASCon 📱❤️"
+      "value": "Welcome to the first OWASP MASCon 📱❤️"
     }
   ],
+  "returnValue": {
+    "type": "java.lang.String",
+    "value": "Welcome to the first OWASP MASCon 📱❤️"
+  },
   "stackTrace": {
     "javaStackTrace": [
-      "org.owasp.mastestapp.MastgTest.receiveString (MastgTest.kt:-1)",
-      "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:98)"
+      "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:383)",
+      "org.owasp.mastestapp.MainActivityKt.MainScreen$lambda$4$0$0 (MainActivity.kt:101)"
     ]
   }
 }
@@ -219,7 +240,7 @@ Events write types and classes as in Java, with the package, however the hook fi
 | `String` or `java.lang.String`  | `java.lang.String`              | `java.lang.String`              |
 | `android.content.ClipData.Item` | `android.content.ClipData.Item` | `android.content.ClipData$Item` |
 
-Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values always have the names of the runtime, with `$`.
+Anonymous classes, e.g. `MastgTest$run$1`, stack traces and texts in decoded values always have the names of the runtime, with `$`.
 
 ## Native Events
 
@@ -240,7 +261,6 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values alway
   "module": "libreceiveFundamentalReference.so",
   "symbol": "reverse_byte_array",
   "address": "0x763e4c3a2f10",
-  "hashCode": "4c3a592e",
   "argsIn": [
     { "type": "unsigned char *", "name": "data", "value": "Welcome OWASP MASCon" },
     { "type": "int", "name": "length", "value": 20 }
@@ -274,7 +294,7 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values alway
   "objcClass": "NSUserDefaults",
   "method": "setObject:forKey:",
   "methodType": "instance",
-  "hashCode": "1c2e1c9b",
+  "objectId": "0x281c2e1c0",
   "argsIn": [
     { "type": "id", "value": { "type": "NSString", "value": "secret-token" } },
     { "type": "NSString *", "value": "authToken" }
@@ -424,7 +444,7 @@ One record for each hook, whenever its state changes. A hook is named by the sam
 
 | Field      | Description                                                                                                                                                |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reason`   | `user-interrupt` (`q` or Ctrl+C), `error`, or why Frida lost the app, e.g. `process-terminated`                                                            |
+| `reason`   | `user-interrupt` (`q`, Ctrl+C or SIGTERM), `error`, why Frida lost the app, e.g. `process-terminated`, or `stopped` if frooky ended for another reason     |
 | `message`  | The text of an error or a crash                                                                                                                            |
 | `duration` | Seconds since frooky attached to the app                                                                                                                   |
 | `hooks`    | Each hook as in its last [`hook`](#hook) record, with the calls it `recorded` and the calls its filters dropped (`filtered`). Not there if the app is gone |
@@ -462,7 +482,7 @@ A call that several hook files record in the same way is one event, and counts a
 | ----------------------------------------------- | -------------------------------------------------- |
 | `javaClass`, `objcClass`, `swiftType`, `module` | None. The one that is there tells the kind of hook |
 | `method`, `symbol`, `offset`                    | No `symbol` for Swift hooks                        |
-| `hashCode`                                      | Not for native hooks, where it is the function     |
+| `objectId`                                      | None                                               |
 | `argsIn`, `argsOut`, `returnValue`              | None                                               |
 | `exception`, `stackTrace`                       | None                                               |
 
@@ -472,12 +492,13 @@ The example of a [Java event](#java-events) becomes:
 {
   "javaClass": "org.owasp.mastestapp.MastgTest",
   "method": "receiveString",
-  "hashCode": "c437358",
-  "argsIn": [{ "type": "java.lang.String", "name": "receivedString", "value": "Welcome OWASP MASCon 📱❤️" }],
+  "objectId": "c437358",
+  "argsIn": [{ "type": "java.lang.String", "name": "receivedString", "value": "Welcome to the first OWASP MASCon 📱❤️" }],
+  "returnValue": { "type": "java.lang.String", "value": "Welcome to the first OWASP MASCon 📱❤️" },
   "stackTrace": {
     "javaStackTrace": [
-      "org.owasp.mastestapp.MastgTest.receiveString (MastgTest.kt:-1)",
-      "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:98)"
+      "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:383)",
+      "org.owasp.mastestapp.MainActivityKt.MainScreen$lambda$4$0$0 (MainActivity.kt:101)"
     ]
   }
 }
@@ -494,12 +515,12 @@ Without `timestamp`, the order of the events is what is left of their timing: it
   {
     "javaClass": "android.security.keystore.KeyProtection.Builder",
     "method": "setBlockModes",
-    "hashCode": "2dd3d5f",
+    "objectId": "2dd3d5f",
     "argsIn": [{ "type": "java.lang.String[]", "value": ["ECB"] }],
     "returnValue": {
       "type": "android.security.keystore.KeyProtection.Builder",
       "value": "android.security.keystore.KeyProtection.Builder",
-      "hashCode": "2dd3d5f"
+      "objectId": "2dd3d5f"
     }
   }
 ]
@@ -518,7 +539,7 @@ With `-e`/`--print-events`, frooky also prints each event as a box that is as wi
 │ time:         2026-12-24 11:12:19.147
 │ class:        org.owasp.mastestapp.MastgTest
 │ method:       receiveOverloaded(java.lang.String text, int number)
-│ hashCode:     f7b0ec7
+│ objectId:     f7b0ec7
 │
 │ arguments in:
 │     java.lang.String text

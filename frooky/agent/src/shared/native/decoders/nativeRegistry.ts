@@ -17,6 +17,7 @@ export interface NativeObjects {
   shownType?(type: string): string | undefined;
   isNamedBy?(declared: string, type: string): boolean;
   settingsOf?(className: string): TypeEntry<NativePointer> | undefined;
+  runsAppCode?(type: string, declaredBy: string): boolean;
   // Whether an address in memory that may not be initialized is one of an object.
   isObject?(address: NativePointer, type: string): boolean;
   // What `set` writes in a call. Throws SetNotSupported for a value that the type can't have.

@@ -11,6 +11,7 @@ jobs:
   test:
     name: Host unit tests (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     # github.event_name is the caller's event: a push tests one configuration, a release only Linux, as it would wait for
     # a macOS runner otherwise, and other events test all of them
     strategy:

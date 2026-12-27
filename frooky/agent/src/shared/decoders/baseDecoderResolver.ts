@@ -1,7 +1,7 @@
 import { logger } from "../logger";
 import { describeTypedValue, logTypeName } from "../logTypeName";
 import type { Decoder } from "./baseDecoder";
-import type { ConstantSet } from "./constantNames";
+import type { Constants, ConstantSet } from "./constantNames";
 import type { Decodable } from "./decodable";
 import { withType } from "./decodedValue";
 import { MissingCountError, SliceError } from "./decoderArgs";
@@ -10,6 +10,7 @@ import { decoderFactory } from "./decoders";
 import type { Decode, DecoderContext, DecoderFactory, InheritedLimits, Member, OwnSettings, TypeEntry, ValueSettings } from "./decoderTypes";
 import type { DecoderChoice } from "../frookySettings";
 import { elementsDecoder } from "./elementsDecoder";
+import { MAX_ITEMS_PER_VALUE } from "./expansionLimit";
 import type { MembersOptions } from "./membersDecoder";
 import { ValueDecoder } from "./valueDecoder";
 
@@ -27,7 +28,7 @@ function logChoice(message: string): void {
 
 function onlyReadsFields(decoder: NonNullable<ValueSettings["decoder"]>): boolean {
   const { name, options } = decoderParts(decoder);
-  return name === "hashCode" || name === "field" || (name === "fields" && !(options as MembersOptions | undefined)?.call);
+  return name === "objectId" || name === "field" || (name === "fields" && !(options as MembersOptions | undefined)?.call);
 }
 
 // Of an object that is shown by its fields without a decoder, see `objectLimits()`.
@@ -123,6 +124,7 @@ export abstract class BaseDecoderResolver<T> {
   private decoderOfType(type: string, declared: string | undefined, own: OwnSettings, around: InheritedLimits): Decode<T> {
     const sources = this.sourcesOf(type, declared, own);
     const settings: InheritedLimits & ValueSettings = Object.assign({}, around, ...sources.map((source) => source.settings).reverse());
+    settings.maxItems = Math.min(settings.maxItems, MAX_ITEMS_PER_VALUE);
     const candidates = this.decodersThatFit(this.contextOf(type, settings, declared), declared, sources);
     const decoders = [candidates.next().value!];
     const shownType = this.shownType(type);
@@ -281,7 +283,7 @@ export abstract class BaseDecoderResolver<T> {
     return undefined;
   }
   // Without a type those of every type, as a filter doesn't know the one of e.g. the elements of a list.
-  namedConstants(_options: unknown, _type?: string, _asBits?: boolean): Record<string, number> | undefined {
+  namedConstants(_options: unknown, _type?: string, _asBits?: boolean): Constants | undefined {
     return undefined;
   }
   // For `constant` and `bitmask` with the name of constants, e.g. `openFlags`.

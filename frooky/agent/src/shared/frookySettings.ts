@@ -5,7 +5,7 @@
  */
 export interface HookSettings {
   /**
-   * Maximum number of stack frames captured per event, a whole number. Default: `5`.
+   * Maximum number of frames captured per stack trace, a whole number. Default: `5`.
    *
    * @minimum 0
    * @asType integer
@@ -66,8 +66,8 @@ export interface DecodingLimits {
   maxItems: number;
 
   /**
-   * Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A
-   * whole number. Default: `1000`.
+   * Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a
+   * list or map. A whole number. Default: `1000`.
    *
    * @minimum 1
    * @asType integer
@@ -101,7 +101,7 @@ export interface BaseDecoderSettings extends DecodingLimits {
 }
 
 /**
- * Settings that control how a parameter or return value is decoded: the inherited {@link BaseDecoderSettings} and what
+ * Settings that control how a parameter or return value is decoded: the inherited `BaseDecoderSettings` and what
  * only a single parameter or return value can have.
  */
 export interface DecoderSettings extends BaseDecoderSettings {
@@ -163,7 +163,7 @@ export interface JavaClassConstants {
 
 /**
  * iOS: a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host,
- * or the build of an agent with its hook files, replaces it by the {@link ConstantValues} of the enum.
+ * or the build of an agent with its hook files, replaces it by the constants of the enum.
  *
  * @public
  */
@@ -207,7 +207,7 @@ export type MemberLabel = string;
  *
  * @public
  */
-export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "hashCode" | "constant" | "bitmask" | "fields" | "elements";
+export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "objectId" | "constant" | "bitmask" | "fields" | "elements";
 
 /**
  * Decoders of Java hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-java.md.
@@ -231,7 +231,7 @@ export type NativeBitmaskPresetName = "openFlags" | "mmapProt" | "mmapFlags" | "
 export type NativeConstantsPresetName = "socketDomain";
 
 /**
- * Decoders of native hooks, selected with `decoder:`: `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`,
+ * Decoders of native hooks, selected with `decoder:`: `objectId` decodes an object of Java (`jobject`) or of iOS (`id`,
  * `CFTypeRef`). See docs/decoders.md and docs/decoders-native.md.
  *
  * @public
@@ -356,7 +356,7 @@ export interface MatchesCondition {
  */
 export interface FieldsCondition {
   /**
-   * The fields to check, each with its own filter, e.g. `{ isForMainFrame: { equals: true } }`. Every named field must
+   * The fields to check, each with its own filter, e.g. `{ forMainFrame: { equals: true } }`. Every named field must
    * exist and match.
    *
    * @minProperties 1
@@ -453,9 +453,9 @@ export type DecoderArgValue = DecoderArgName | DecoderArgCount;
 export interface Slice {
   /**
    * How many elements the data has, e.g. bytes of a buffer or elements of an array: the name of another parameter, `$ret`
-   * for the return value (only with `direction: out`), or a number. Default: up to the end of a Java array or of a
-   * NUL-terminated string, else one element. If the caller of a native function passes a negative length for a text, it is
-   * read up to its terminator.
+   * for the return value (only with `direction: out`), or a number. Default: up to the end of a Java array, of a C array
+   * such as `int[4]` or of a NUL-terminated string, else one element. If the caller of a native function passes a negative
+   * length for a text, it is read up to its terminator.
    */
   length?: DecoderArgValue;
 

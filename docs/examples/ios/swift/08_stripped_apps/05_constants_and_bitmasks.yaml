@@ -46,4 +46,5 @@ hookCollections:
 #   base64EncodedString:       2 events, options [] and ["NSDataBase64Encoding64CharacterLineLength",
 #                              "NSDataBase64EncodingEndLineWithLineFeed"]
 #   -canEvaluatePolicy:error:: argsIn [{type: LAPolicy, name: policy, value: "LAPolicyDeviceOwnerAuthenticationWithBiometrics"}],
-#                              returnValue false in a simulator, with an LAError in `error`
+#                              returnValue true, or without enrolled Face ID or Touch ID, e.g. in a new simulator,
+#                              false with an LAError in `error`

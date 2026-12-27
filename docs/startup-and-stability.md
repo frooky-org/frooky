@@ -35,7 +35,7 @@ When attaching, frooky installs the hooks right away. When spawning, it depends 
 | [Android](#early-hooking-on-android) | Java framework classes right away ¹, the rest at `targetReady` |      ✅       |       ✅       |
 | [iOS](#early-hooking-on-ios)         | Right away                                                     |       -       |   No effect    |
 
-¹ If the hook names the class without a wildcard and without a `classLoader`.
+¹ If the hook names the class without a wildcard, a `classLoader` or `includeSubclasses: true`.
 
 ### Early Hooking on Android
 
@@ -45,14 +45,14 @@ Android starts the Java runtime and the framework before the app's own code. fro
 
 `targetReady` is the point in the startup of a spawned Android app at which its own code is loaded and about to run: the class loader exists, and the `Application` class comes next. By default, frooky waits for it with everything that isn't possible or safe before:
 
-| What waits                                                                                        | Why                                                                                       |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Java hooks on the app's own classes                                                               | Only the app's class loader finds them                                                    |
-| Java hooks with a [class wildcard](./java-hook-declaration.md#class-wildcards) or a `classLoader` | They search the classes of all class loaders, also those of the app                       |
-| Native hooks without `installEarly: true`                                                         | Hooks on functions like `read` or `close` can deadlock the runtime while it starts        |
-| Java frames in the stack traces of native hooks                                                   | Walking the Java stack of a thread that is still attaching to the Java VM crashes the app |
+| What waits                                                                                                                   | Why                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Java hooks on the app's own classes                                                                                          | Only the app's class loader finds them                                                    |
+| Java hooks with a [class wildcard](./java-hook-declaration.md#class-wildcards), a `classLoader` or `includeSubclasses: true` | They search the classes of all class loaders, also those of the app                       |
+| Native hooks without `installEarly: true`                                                                                    | Hooks on functions like `read` or `close` can deadlock the runtime while it starts        |
+| Java frames in the stack traces of native hooks                                                                              | Walking the Java stack of a thread that is still attaching to the Java VM crashes the app |
 
-Java hooks on framework classes that are named exactly, e.g. `javax.crypto.Cipher`, are installed before the app is resumed.
+Java hooks on framework classes that are named exactly, e.g. `javax.crypto.Cipher`, are installed before the app is resumed, unless they have a `classLoader` or `includeSubclasses: true`.
 
 **Most apps lose no events by this.** An app usually loads its native libraries after `targetReady`, and frooky hooks them while they load, before their constructors and `JNI_OnLoad` run. See [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml).
 
@@ -153,7 +153,8 @@ Except for `dlopen`, these are the functions of the C library. They were measure
 | `java.lang.Object.$init`                                                           | Runs on every allocation, which destabilizes ART                          |                                               |
 | `java.lang.Object.getClass`                                                        | frida-java-bridge calls it itself, so the hook recurses endlessly         |                                               |
 | `java.lang.Class.forName(java.lang.String)`                                        | The caller changes, so it doesn't find the app's classes                  | The overload with a `ClassLoader`             |
-| `java.lang.System.loadLibrary`                                                     | The caller changes, so it doesn't find the app's libraries                |                                               |
+| `java.lang.System.loadLibrary`, `java.lang.Runtime.loadLibrary(java.lang.String)`  | The caller changes, so it doesn't find the app's libraries                |                                               |
+| `java.lang.System.load`, `java.lang.Runtime.load(java.lang.String)`                | The caller changes, so the app can't call the library's native methods    |                                               |
 | `newUpdater` of the `Atomic*FieldUpdater` classes in `java.util.concurrent.atomic` | The caller changes, so it throws on private fields                        |                                               |
 | `dalvik.system.VMStack.getStackClass2`, `sun.reflect.Reflection.getCallerClass`    | They return the wrong caller because of the hook                          |                                               |
 

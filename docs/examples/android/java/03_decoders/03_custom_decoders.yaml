@@ -40,10 +40,10 @@ hookCollections:
         params:
           - ["byte[]", hashed, { decoder: sha256, maxBytesRead: 16777216 }]
 
-      # `hashCode`: the class, and the `hashCode` of the events about the same object (06_hash_code.yaml)
+      # `objectId`: the class, and the `objectId` of the events about the same object (06_object_id.yaml)
       - method: receiveBigInteger
         params:
-          - [java.math.BigInteger, number, { decoder: hashCode }]
+          - [java.math.BigInteger, number, { decoder: objectId }]
 
       # `constant`: the name of the hooked class's static final constant with the value
       - method: receiveMode
@@ -114,7 +114,7 @@ hookCollections:
 #   receiveByteArray:  "0x010203"
 #   receiveInt:        "0x7fffffff"
 #   receiveBase64:     "Hello frooky", and "0x000102030405060708090a0b0c0d0e0f" (a second event)
-#   receiveBigInteger: "java.math.BigInteger", with hashCode "7791802" (another one in every run)
+#   receiveBigInteger: "java.math.BigInteger", with objectId "7791802" (another one in every run)
 #   receiveMode:       mode "MODE_DECRYPT", and opmode "DECRYPT" (a second event)
 #   Builder.$init:     keystoreAlias "TestKeyPair", purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"]
 #   Cipher.init:       opmode "ENCRYPT_MODE"

@@ -62,9 +62,11 @@ export interface TypeEntry<T> extends ValueSettings {
   numbers?: (value: T, limit: number, slice?: DecoderArgValues) => [numbers: unknown[], hasMore: HasMore];
   number?: (value: T) => unknown;
   pointee?: (pointer: T, slice?: DecoderArgValues) => T | Placeholder;
-  // An object by its class and hash code, or a pointer by its address. Other values have none, e.g. a Swift struct.
+  // An object by its class and id, or a pointer by its address. Other values have none, e.g. a Swift struct.
   reference?: (value: T) => unknown;
   bits?: (value: T) => UInt64;
+  // How many of them a type with less than 32 has.
+  bitCount?: number;
   // An `ObjectId`, or what is shown for a value without one.
   identity?: (value: T) => unknown;
 }

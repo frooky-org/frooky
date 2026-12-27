@@ -133,13 +133,13 @@ describe("inputJavaHookCollection", () => {
 
       const declared = normalizeJavaHook(
         "com.example.Foo",
-        { method: "bar", settings: { maxDepth: 40 }, params: ["int", "java.lang.String"], returns: { decoder: "hashCode" } },
+        { method: "bar", settings: { maxDepth: 40 }, params: ["int", "java.lang.String"], returns: { decoder: "objectId" } },
         inherited,
       );
       const onlyReturns = normalizeJavaHook("com.example.Foo", { method: "bar", returns: { decoder: "hex" } }, inherited);
 
       expect(declared.params).toEqual(normalizeInputParams(["int", "java.lang.String"], expectedSettings));
-      expect(declared.returns).toEqual({ ...expectedSettings, decoder: "hashCode" });
+      expect(declared.returns).toEqual({ ...expectedSettings, decoder: "objectId" });
       expect(onlyReturns).not.toHaveProperty("params");
       expect(onlyReturns.returns?.decoder).toBe("hex");
     });

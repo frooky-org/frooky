@@ -1,4 +1,7 @@
-import type { ArgFilter, ArgFilterCondition, ConstantValues, FieldsCondition } from "../frookySettings";
+import type { Constants } from "../decoders/constantNames";
+import { same64Bits } from "../decoders/constantNames";
+import { TypedValue } from "../decoders/decodedValue";
+import type { ArgFilter, ArgFilterCondition, FieldsCondition } from "../frookySettings";
 
 // Whether a call with this decoded argument is recorded.
 export type ArgMatcher = (decodedValue: unknown) => boolean;
@@ -11,7 +14,7 @@ const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const HEX_NUMBER = /^0x[0-9a-f]+$/i;
 
 // With the constants of the argument's decoder, a number also matches the constant that has it, e.g. `1` the name of it.
-export function compileArgFilter(filter: ArgFilter, constants: ConstantValues = {}): ArgMatcher {
+export function compileArgFilter(filter: ArgFilter, constants: Constants = {}): ArgMatcher {
   const negated = "not" in filter;
   const condition = negated ? filter.not : filter;
   if ("fields" in condition) {
@@ -30,13 +33,13 @@ function matchesFields(decodedValue: unknown, entries: readonly (readonly [strin
   return entries.every(([name, matchesField]) => Object.hasOwn(record, name) && matchesField(record[name]));
 }
 
-export function compileCondition(condition: ScalarCondition, constants: ConstantValues = {}): (value: Scalar) => boolean {
-  const named = (value: Scalar): Scalar => (typeof value === "string" && Object.hasOwn(constants, value) ? constants[value] : value);
+export function compileCondition(condition: ScalarCondition, constants: Constants = {}): (value: Scalar) => boolean {
   if ("equals" in condition) {
     const { equals } = condition;
     const expected = String(equals);
-    if (typeof equals !== "number") return (value) => String(value) === expected;
-    return (value) => String(value) === expected || isSameNumber(hexOrNumber(named(value)), equals);
+    const names = new Set<Scalar>(Object.keys(constants).filter((name) => isSameConstant(constants[name], equals)));
+    if (typeof equals !== "number") return (value) => String(value) === expected || names.has(value);
+    return (value) => String(value) === expected || names.has(value) || isSameNumber(hexOrNumber(value), equals);
   }
   if ("startsWith" in condition) {
     return (value) => String(value).startsWith(condition.startsWith);
@@ -50,6 +53,7 @@ export function compileCondition(condition: ScalarCondition, constants: Constant
   }
   const { min = -Infinity, max = Infinity } = condition;
   if (min > max) throw new Error(`min ${min} is greater than max ${max}`);
+  const named = (value: Scalar): Scalar => (typeof value === "string" && Object.hasOwn(constants, value) ? constants[value] : value);
   return (value) => {
     const number = asNumber(named(value));
     return (number >= min || isFloatOf(number, min)) && (number <= max || isFloatOf(number, max));
@@ -69,6 +73,12 @@ function asNumber(value: Scalar): number {
   const infinite = typeof value === "string" ? INFINITE.exec(value) : null;
   if (infinite) return infinite[1] ? -Infinity : Infinity;
   return typeof value === "string" && DECIMAL_NUMBER.test(value) ? Number(value) : hexOrNumber(value);
+}
+
+// An integer beyond 2^53 is text on both sides.
+function isSameConstant(constant: Scalar, equals: Scalar): boolean {
+  if (typeof constant === "number" && typeof equals === "number") return isSameNumber(constant, equals);
+  return constant === equals || same64Bits(constant) === String(equals) || String(constant) === same64Bits(equals);
 }
 
 function isSameNumber(value: number, expected: number): boolean {
@@ -96,10 +106,8 @@ function isScalar(value: unknown): value is Scalar {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 }
 
-// Runtime-typed values, e.g. a java.lang.Object holding a String, are `{ type, value }`.
+// Runtime-typed values, e.g. a java.lang.Object holding a String, name their type.
 function unwrapTyped(value: unknown): unknown {
-  while (typeof value === "object" && value !== null && "value" in value && "type" in value && typeof value.type === "string") {
-    value = value.value;
-  }
+  while (value instanceof TypedValue) value = value.value;
   return value;
 }

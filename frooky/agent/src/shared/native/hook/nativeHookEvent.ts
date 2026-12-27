@@ -1,4 +1,4 @@
-import type { DecodedArgs, DecodedReturnValue } from "../../decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedReturnValue } from "../../decoders/decodedValue";
 import { HookEvent } from "../../event/hookEvent";
 import type { NativeCallTarget, NativeHookTarget } from "../../output/frookyOutput";
 import { describeNativeTarget } from "../../input/inputNativeHookCollection";
@@ -10,13 +10,12 @@ export class NativeHookEvent extends HookEvent {
 
   constructor(
     hook: NativeHook,
-    hashCode: string,
     decodedArgs?: DecodedArgs,
     returnValue?: DecodedReturnValue,
     stackTrace?: HookStackTrace,
-    exception?: string,
+    exception?: DecodedException,
   ) {
-    super(decodedArgs, returnValue, stackTrace, exception, hashCode);
+    super(decodedArgs, returnValue, stackTrace, exception);
     this.hook = hook;
   }
 
@@ -45,7 +44,7 @@ export class NativeHookEvent extends HookEvent {
   }
 
   static targetOf(hook: NativeHook): NativeHookTarget {
-    return new NativeHookEvent(hook, "").targetFields();
+    return new NativeHookEvent(hook).targetFields();
   }
 
   override describeTarget(): string {

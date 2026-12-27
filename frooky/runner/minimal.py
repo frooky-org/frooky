@@ -13,7 +13,7 @@ _KEPT_FIELDS = (
     "method",
     "symbol",
     "offset",
-    "hashCode",
+    "objectId",
     "argsIn",
     "argsOut",
     "returnValue",
@@ -27,9 +27,6 @@ def minimal_event(event: dict) -> dict:
     # A Swift event's symbol is only the mangled form of its type and method.
     if "swiftType" in minimal:
         minimal.pop("symbol", None)
-    # The one of a native event is the hash of its function, which `symbol` or `offset` already names.
-    if event.get("kind") == "native":
-        minimal.pop("hashCode", None)
     return minimal
 
 

@@ -17,7 +17,7 @@ describe("UnwoundCalls", () => {
     const ended: [string, string | undefined][] = [];
     const enter = (name: string, sp: NativePointer) => {
       const call = { sp };
-      calls.enter(call, { ended: (_, exception) => void ended.push([name, exception]) });
+      calls.enter(call, { ended: (_, exception) => void ended.push([name, exception?.type]) });
       return call;
     };
     return { calls, ended, enter };
@@ -29,8 +29,8 @@ describe("UnwoundCalls", () => {
     enter("outer", outerSp);
     enter("inner", innerSp);
 
-    calls.onUnwind(innerSp, () => "why");
-    calls.onUnwind(outerSp, () => "why");
+    calls.onUnwind(innerSp, () => ({ type: "why" }));
+    calls.onUnwind(outerSp, () => ({ type: "why" }));
     expect(ended).toEqual([]);
 
     expect(calls.leave(catching)).toBe(true);
@@ -45,7 +45,7 @@ describe("UnwoundCalls", () => {
     enter("outer", outerSp);
     enter("inner", innerSp);
 
-    calls.onThrow(innerSp.sub(0x10), () => "why");
+    calls.onThrow(innerSp.sub(0x10), () => ({ type: "why" }));
     calls.onCatch(innerSp.add(0x10), true);
     for (let i = 0; i < 100 && ended.length < 2; i++) await sleepMilliseconds(5);
 
@@ -53,6 +53,28 @@ describe("UnwoundCalls", () => {
       ["inner", "why"],
       ["outer", undefined],
     ]);
+  });
+
+  // Without a jailbreak, frooky sees no catch, and only looks where the thread is.
+  const itSeeingCatches = Process.codeSigningPolicy === "required" ? it.skip : it;
+  itSeeingCatches("ends the calls that an exception is about to leave at the end of the session, but not those that go on", () => {
+    const { calls, ended, enter } = record();
+    enter("running", outerSp.add(0x100));
+    const catching = enter("catching", outerSp);
+    enter("inner", innerSp);
+    calls.onThrow(innerSp.sub(0x10), () => ({ type: "caught" }));
+    calls.onCatch(innerSp.add(0x10), true);
+    enter("thrown", innerSp);
+    calls.onUnwind(innerSp, () => ({ type: "why" }));
+
+    calls.endThrown();
+    calls.endThrown();
+
+    expect(ended).toEqual([
+      ["inner", "caught"],
+      ["thrown", "why"],
+    ]);
+    expect(calls.leave(catching)).toBe(true);
   });
 
   it("leaves a call that returns after all, e.g. as only its stack was read", async () => {
@@ -71,8 +93,9 @@ describe("UnwoundCalls", () => {
     calls.enter({ sp: outerSp }, { thrown: () => thrown.push("outer"), ended: () => {} });
 
     // The unwinder looks at each call twice.
-    calls.onUnwind(outerSp, () => "why");
-    calls.onUnwind(outerSp, () => "why");
+    calls.onUnwind(outerSp, () => ({ type: "why" }));
+    calls.onUnwind(outerSp, () => ({ type: "why" }));
     expect(thrown).toEqual(["outer"]);
+    calls.endThrown();
   });
 });

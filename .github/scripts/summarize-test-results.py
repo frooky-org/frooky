@@ -6,8 +6,8 @@ Usage: summarize-test-results.py {pytest|frida-test} <report> <title>
 - pytest: JSONL written by `pytest --report-log=<report>`
 - frida-test: JSON written by `frida-test -o <report>` in frooky/agent (`npm run test:*`)
 
-In GitHub Actions it writes to $GITHUB_STEP_SUMMARY, links each failed frida-test test to its source line and
-annotates that line with the failure.
+In GitHub Actions it writes to $GITHUB_STEP_SUMMARY, links each failed test to its source line and annotates that line
+with the failure: unlike the log and the summary, annotations can be read without a GitHub account.
 """
 
 from __future__ import annotations
@@ -88,6 +88,7 @@ def parse_pytest(path: Path) -> Report:
             # a failing setup/teardown is an error, a failing test body is a failure
             test.outcome = "failed" if when == "call" else "error"
             test.message = longrepr_text(entry.get("longrepr"))
+            test.location = pytest_location(entry)
         elif outcome == "skipped" and test.outcome == "passed":
             test.outcome = "skipped"
             test.message = longrepr_text(entry.get("longrepr"))
@@ -95,6 +96,21 @@ def parse_pytest(path: Path) -> Report:
     if start is not None and stop is not None:
         report.duration = stop - start
     return report
+
+
+def pytest_location(entry: dict) -> tuple[str, int] | None:
+    """The line of the test's file that failed, or the test itself if a fixture in another file failed."""
+    # e.g. ["tests/host/unit/test_cli.py", 41, "TestCli.test_help"], with lines from 0
+    file, line, _ = entry.get("location") or ("", None, "")
+    if not file or line is None:
+        return None
+    file = Path(file).as_posix()
+    longrepr = entry.get("longrepr")
+    frames = (longrepr.get("reprtraceback") or {}).get("reprentries") or [] if isinstance(longrepr, dict) else []
+    # e.g. {"path": "tests/host/unit/test_cli.py", "lineno": 57, "message": "AssertionError"}, with lines from 1
+    places = [(frame.get("data") or {}).get("reprfileloc") or {} for frame in frames]
+    failed = [place["lineno"] for place in places if Path(place.get("path", "")).as_posix().endswith(file)]
+    return file, failed[-1] if failed else line + 1
 
 
 def longrepr_text(longrepr: object) -> str:
@@ -280,6 +296,8 @@ def main() -> int:
 
     summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_file:
+        # Windows has another encoding for a pipe, which lacks characters of the messages.
+        sys.stdout.reconfigure(encoding="utf-8")
         with open(summary_file, "a", encoding="utf-8") as f:
             f.write(markdown + "\n")
         for test in report.tests if report else []:

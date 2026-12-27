@@ -158,21 +158,21 @@ describe("the named decoders on Java values", () => {
     expect(valueOf("java.lang.String", javaString("abc"), { decoder: "sha256", maxLength: 1 })).toBe(hash);
   });
 
-  it("hashCode: shows an object as its class and its identity hash code", () => {
+  it("objectId: shows an object as its class and its identity hash code", () => {
     const list = javaList("a");
-    const hashCode = (Java.use("java.lang.System").identityHashCode(list) >>> 0).toString(16);
+    const objectId = (Java.use("java.lang.System").identityHashCode(list) >>> 0).toString(16);
 
-    expect(decode("java.util.List", list, { decoder: "hashCode", name: "items" })).toEqual({
+    expect(decode("java.util.List", list, { decoder: "objectId", name: "items" })).toEqual({
       type: "java.util.List",
       name: "items",
       value: "java.util.ArrayList",
-      hashCode,
+      objectId,
     });
-    expect(decode("[B", text("a"), { decoder: "hashCode" }).value).toBe("[B");
+    expect(decode("[B", text("a"), { decoder: "objectId" }).value).toBe("[B");
   });
 
-  it("hashCode: shows an array of objects by its elements, as Frida has no reference to it", () => {
-    expect(valueOf("[Ljava.lang.String;", ["a", "b"], { decoder: "hashCode" })).toEqual(["a", "b"]);
+  it("objectId: shows an array of objects by its elements, as Frida has no reference to it", () => {
+    expect(valueOf("[Ljava.lang.String;", ["a", "b"], { decoder: "objectId" })).toEqual(["a", "b"]);
     expect(warnings()[0]).toContain("not the array itself");
   });
 
@@ -229,6 +229,35 @@ describe("constant and bitmask on Java values", () => {
     const ofInteger = { class: "java.lang.Integer", names: "M*_VALUE" };
     expect(valueOf("int", -2147483648, { decoder: { constant: ofInteger } })).toBe("MIN_VALUE");
     expect(valueOf("int", -2147483648, { decoder: { bitmask: ofInteger } })).toEqual(["MIN_VALUE"]);
+    for (const [type, top] of [
+      ["byte", -128],
+      ["short", -32768],
+    ] as const) {
+      expect([type, valueOf(type, top, { decoder: { bitmask: { LOW: 1, TOP: top } } })]).toEqual([type, ["TOP"]]);
+    }
+  });
+
+  it("compare all 64 bits of a constant of a class", () => {
+    const state = { class: "android.media.session.PlaybackState" };
+    const ofLong = { class: "java.lang.Long", names: "M*_VALUE" };
+
+    // PLAYBACK_POSITION_UNKNOWN is -1.
+    expect(valueOf("long", int64(5), { decoder: { bitmask: state } })).toEqual(["ACTION_PLAY", "ACTION_STOP"]);
+    expect(valueOf("long", int64(-1), { decoder: { bitmask: state } })).toEqual(["PLAYBACK_POSITION_UNKNOWN"]);
+    for (const [value, name] of [
+      ["9223372036854775807", "MAX_VALUE"],
+      ["-9223372036854775808", "MIN_VALUE"],
+    ]) {
+      expect(valueOf("long", int64(value), { decoder: { bitmask: ofLong } })).toEqual([name]);
+      expect(valueOf("long", int64(value), { decoder: { constant: ofLong } })).toBe(name);
+    }
+  });
+
+  it("show the name of a constant that is a boolean", () => {
+    const decoder = { constant: { class: "java.util.concurrent.ThreadPoolExecutor", names: "ONLY_*" } };
+
+    expect([true, false].map((value) => valueOf("boolean", value, { decoder }))).toEqual(["ONLY_ONE", false]);
+    expect(valueOf("java.lang.Boolean", (Java.use("java.lang.Boolean") as any).valueOf(true), { decoder })).toBe("ONLY_ONE");
   });
 
   it("show the names of the constants of a class, by default of the hooked one", () => {
@@ -310,7 +339,7 @@ describe("types of the hook file for Java classes", () => {
 
   it("win over what frooky knows, also with an interface over a class", () => {
     const spec = Java.use("javax.crypto.spec.IvParameterSpec").$new(javaBytes(1, 2));
-    const types = { "java.io.Serializable": { decoder: "string" }, "java.security.spec.AlgorithmParameterSpec": { decoder: "hashCode" } } as const;
+    const types = { "java.io.Serializable": { decoder: "string" }, "java.security.spec.AlgorithmParameterSpec": { decoder: "objectId" } } as const;
 
     expect(decode("javax.crypto.spec.IvParameterSpec", spec, { types }).value).toBe("javax.crypto.spec.IvParameterSpec");
   });

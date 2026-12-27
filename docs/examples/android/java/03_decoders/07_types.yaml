@@ -35,7 +35,7 @@ hookCollections:
       - receiveSession
       # the `decoder` of a parameter or a return value wins over `types`
       - method: receiveProfile
-        returns: { decoder: hashCode }
+        returns: { decoder: objectId }
       # class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, String>>
       - receiveHeaders
 
@@ -47,6 +47,6 @@ hookCollections:
 # Expected values:
 #   receiveSession: argsIn[0].value   {token: "eyJhbGciOi...", user: {name: "alice", admin: true}, isExpired: true}
 #   receiveProfile: argsIn[0].value   {name: "alice", admin: true}
-#                   returnValue.value "org.owasp.mastestapp.UserProfile", with hashCode "75da55a" (another one in every run)
+#                   returnValue.value "org.owasp.mastestapp.UserProfile", with objectId "75da55a" (another one in every run)
 #   receiveHeaders: argsIn[0].value   {Accept: {type: java.lang.String, value: "application/json"}}
 #   sendBroadcast:  argsIn[0].value   {action: "org.owasp.mastestapp.SYNC", data: null, component: null, extras: {user: ..., ...}}

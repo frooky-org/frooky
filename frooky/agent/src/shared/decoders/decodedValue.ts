@@ -1,6 +1,11 @@
-import type { DecodedErrno, DecodedReturnValue as OutputDecodedReturnValue, DecodedValue as OutputDecodedValue } from "../output/frookyOutput";
+import type {
+  DecodedErrno,
+  DecodedException,
+  DecodedReturnValue as OutputDecodedReturnValue,
+  DecodedValue as OutputDecodedValue,
+} from "../output/frookyOutput";
 
-export type { DecodedErrno };
+export type { DecodedErrno, DecodedException };
 
 // Before serialization, `value` and `originalValue` can hold `TypedValue` or Frida 64-bit integer wrappers.
 export type DecodedValue = Omit<OutputDecodedValue, "value" | "originalValue"> & {
@@ -15,6 +20,12 @@ export type DecodedReturnValue = Omit<OutputDecodedReturnValue, "value" | "origi
 
 export const VOID_RETURN_VALUE: DecodedReturnValue = Object.freeze({ type: "void", value: null });
 
+// Of a text as `toString()` of Java writes it: the type and what it says.
+export function exceptionOfText(type: string, text: string): DecodedException {
+  if (text === type) return { type };
+  return { type, value: text.startsWith(`${type}: `) ? text.slice(type.length + 2) : text };
+}
+
 export type DecodedArgs = {
   in?: DecodedValue[];
   out?: DecodedValue[];
@@ -23,13 +34,13 @@ export type DecodedArgs = {
 export class ObjectId {
   constructor(
     readonly value: string,
-    readonly hashCode: string,
+    readonly objectId: string,
   ) {}
 }
 
 // A value in a value that names its type. A class, as an object of the app can have the fields `type` and `value` too.
 export class TypedValue implements DecodedValue {
-  declare readonly hashCode?: string;
+  declare readonly objectId?: string;
 
   constructor(
     readonly type: string,
@@ -39,5 +50,5 @@ export class TypedValue implements DecodedValue {
 
 export function withType(type: string, decoded: unknown): TypedValue {
   if (!(decoded instanceof ObjectId)) return new TypedValue(type, decoded);
-  return Object.assign(new TypedValue(type, decoded.value), { hashCode: decoded.hashCode });
+  return Object.assign(new TypedValue(type, decoded.value), { objectId: decoded.objectId });
 }

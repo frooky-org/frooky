@@ -9,7 +9,8 @@ export type SwiftMethodSignature = {
   retTypeName: string;
   isAsync?: boolean;
   throws?: boolean;
-  throwsTypedError?: boolean;
+  // Of `throws(E)`.
+  thrownTypeName?: string;
 };
 
 // Swift 5 ($s/_$s), Swift 4.2 ($S), and Swift 4 (_T0) mangled symbols.
@@ -35,6 +36,12 @@ export function withoutInout(typeName: string): string {
 
 export function returnsVoid(signature: SwiftMethodSignature): boolean {
   return ["()", "void", "Swift.Void", "Swift.()"].includes(signature.retTypeName);
+}
+
+// Whether two functions take and return values of the same types, whatever their names and labels are.
+export function takesSameValues(a: SwiftMethodSignature, b: SwiftMethodSignature): boolean {
+  const [valuesOfA, valuesOfB] = [a, b].map(({ methodName: _, argLabels: _labels, ...values }) => JSON.stringify(values));
+  return valuesOfA === valuesOfB;
 }
 
 export function matchesSwiftMethodDeclaration(signature: Pick<SwiftMethodSignature, "methodName" | "argLabels">, declaration: string): boolean {
@@ -68,10 +75,29 @@ export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodS
     retTypeName: parsed.returnTypeName ?? "()",
     ...(parsed.async && { isAsync: true }),
     ...(parsed.throws && { throws: true }),
-    ...(parsed.thrownType && { throwsTypedError: true }),
+    ...(parsed.thrownType && { thrownTypeName: parsed.thrownType.text }),
   };
 }
 
 export function withoutStatic(demangledSymbol: string): string {
   return demangledSymbol.replace(/^(?:static|class) /, "");
+}
+
+// The names as the bridge and the runtime write them: without the file of a private name and the module of an extension.
+export function withoutOrigin(demangledName: string): string {
+  return demangledName.replace(/\(extension in \w+\):|\(in _[0-9A-F]+\)\./g, "").replace(/\(([^\s()]+) in _[0-9A-F]+\)/g, "$1");
+}
+
+const namesIn = (parsed: unknown): string[] =>
+  parsed === null || typeof parsed !== "object"
+    ? []
+    : Object.entries(parsed).flatMap(([key, value]) => (key === "name" ? [String(value)] : namesIn(value)));
+
+// The types in a symbol that are private or in an extension, by their names without this.
+export function typesWithOrigin(demangledSymbol: string): string[] {
+  if (withoutOrigin(demangledSymbol) === demangledSymbol) return [];
+  const parsed = parsedByBridge(demangledSymbol, parseSwiftSignature);
+  if (parsed?.kind !== "function") return [];
+  const names = [parsed.context, ...namesIn([parsed.params, parsed.result])];
+  return names.filter((name) => withoutOrigin(name) !== name).map(withoutOrigin);
 }

@@ -6,9 +6,10 @@ import { countFilteredCall } from "./shared/hook/hook";
 import type { HookManager, LaterHooks } from "./shared/hook/hookManager";
 import { normalizeInputParams } from "./shared/input/inputDecodableTypes";
 import { hookedAddresses } from "./shared/gum/hookedAddresses";
-import { detectUnsafeContext } from "./shared/gum/unsafeContext";
+import { detectUnsafeContext, stackBounds } from "./shared/gum/unsafeContext";
 import { nativeHookKind } from "./shared/native/nativeHookKind";
 import type { HookProgress } from "./shared/hook/hookDescriptions";
+import { unwoundCalls } from "./shared/hook/unwoundCalls";
 import type { LookupHandlers } from "./shared/hook/watchLookup";
 import { watchLookup } from "./shared/hook/watchLookup";
 import type { Readiness } from "./shared/platform";
@@ -1116,6 +1117,24 @@ describe("FrookyAgent", () => {
         expect(hookRecords().slice(3)).toEqual([named("atoi", "removed")]);
       });
 
+      it("has a record for a skipped hook that is removed, or that moves to a new id of its hook file", async () => {
+        const { agent, hookRecords } = setup();
+
+        await agent.loadFrookyConfig(withBlocked(hookFile({ id: "rule-a" })), "rules/a.yaml");
+        await agent.loadFrookyConfig(withBlocked(hookFile({ id: "rule-renamed" })), "rules/a.yaml");
+        await agent.loadFrookyConfig(hookFile({ id: "rule-renamed" }, missing), "rules/a.yaml");
+        await waitUntil(() => hookRecords().some(({ state }) => state === "notFound"));
+
+        expect(hookRecords().map(({ state, hookFile: file, symbol, reason }) => [state, file, symbol, reason])).toEqual([
+          ["skipped", "rule-a", skipped.symbol, skipped.reason],
+          ["removed", "rule-a", skipped.symbol, undefined],
+          ["skipped", "rule-renamed", skipped.symbol, skipped.reason],
+          ["removed", "rule-renamed", skipped.symbol, undefined],
+          ["notFound", "rule-renamed", missing.symbol, undefined],
+        ]);
+        expect(agent.hookSummary().map(({ state }) => state)).toEqual(["notFound"]);
+      });
+
       it("has a record for a hook that waits for its module, with what it waits for", async () => {
         const { agent, hookRecords } = setup();
         const config = makeConfig({
@@ -1156,6 +1175,39 @@ describe("FrookyAgent", () => {
         callAtoi("4244");
         await waitUntil(() => callsWith("4244").length > 0);
         expect(callsWith("4244").map((call) => call.hookFiles)).toEqual([["rule-renamed"]]);
+      });
+
+      it("says why a hook wasn't found, also in the summary, until a retry finds no reason", async () => {
+        const sent: BaseEvent[] = [];
+        const manager = fakeResolvingHookManager();
+        manager.resolveHooks.mockImplementationOnce(async () => [Promise.reject(new Error("no such overload"))]);
+        manager.resolveHooks.mockImplementationOnce(async () => [null]);
+        const { agent } = createAgent(
+          fakeNormalizeCollection([{ javaClass: "com.example.A", method: "one" }]),
+          manager as unknown as HookManager<any, any, any>,
+          undefined,
+          ImmediateReadiness,
+          (events) => sent.push(...events),
+        );
+        const states = () =>
+          sent.map((event) => JSON.parse(JSON.stringify(event)) as OutputRecord).map(({ state, hookFile: file, reason }) => [state, file, reason]);
+        const summary = () => agent.hookSummary().map(({ state, hookFile: file, reason }) => [state, file, reason]);
+        const load = (id: string, retryNotFound?: boolean) => agent.loadFrookyConfig(makeConfig({ metadata: { id } }), "rules/a.yaml", retryNotFound);
+
+        await load("rule-a");
+        expect(summary()).toEqual([["notFound", "rule-a", "no such overload"]]);
+        await load("rule-renamed");
+        expect(summary()).toEqual([["notFound", "rule-renamed", "no such overload"]]);
+        await load("rule-renamed", true);
+        expect(summary()).toEqual([["notFound", "rule-renamed", undefined]]);
+
+        await waitUntil(() => states().length >= 4);
+        expect(states()).toEqual([
+          ["notFound", "rule-a", "no such overload"],
+          ["removed", "rule-a", undefined],
+          ["notFound", "rule-renamed", "no such overload"],
+          ["notFound", "rule-renamed", undefined],
+        ]);
       });
 
       itRecordingOwnCalls("summarizes every hook with its state and its calls", async () => {
@@ -1231,6 +1283,26 @@ describe("FrookyAgent", () => {
       agent.addEventToLog(new TestEvent("after-detach"));
       await new Promise((r) => setTimeout(r, 150));
       expect(sentBatches).toEqual([[event1, event2]]);
+    });
+
+    it("records the calls that an exception left, also before the summary", async () => {
+      const sent: BaseEvent[] = [];
+      const manager = fakePlatformHookManager() as unknown as HookManager<any, any, any>;
+      const { agent } = createAgent(fakeNormalizeCollection(), manager, undefined, ImmediateReadiness, (events) => sent.push(...events));
+      const ended: string[] = [];
+      const leaveByException = (label: string) => {
+        const call = { sp: stackBounds()!.low.add(0x8000) };
+        unwoundCalls.enter(call, { ended: () => (ended.push(label), agent.addEventToLog(new TestEvent(label))) });
+        unwoundCalls.onUnwind(call.sp, () => ({ type: "Why" }));
+      };
+
+      leaveByException("before the summary");
+      agent.hookSummary();
+      expect(ended).toEqual(["before the summary"]);
+
+      leaveByException("after it");
+      await agent.prepareDetach();
+      expect(sent.map((event) => (event as TestEvent).label)).toEqual(["before the summary", "after it"]);
     });
 
     it("flushes pending app-thread console logs before resolving", async () => {

@@ -1,7 +1,6 @@
 name: Verify frooky host
 
 on:
-  workflow_call:
   push:
   # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
   pull_request:
@@ -31,6 +30,7 @@ jobs:
     name: Static checks
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
@@ -76,6 +76,7 @@ jobs:
   verify-host:
     name: Verify host
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     needs: build-host
     # only the wheel, no checkout: the install sees nothing of the source tree
     steps:
@@ -101,10 +102,3 @@ jobs:
 
       - name: Verify frooky CLI
         run: frooky --help
-
-      - name: Check agent and schema artifacts
-        run: |
-          unzip -l dist/*.whl | grep "frooky/agent/dist/agent-android.js"
-          unzip -l dist/*.whl | grep "frooky/agent/dist/agent-ios.js"
-          unzip -l dist/*.whl | grep "frooky/frooky-config.schema.json"
-          echo "All agent and schema artifacts present in wheel"

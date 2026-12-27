@@ -56,9 +56,10 @@ export type InputObjcHook = ObjcMethodName | [ObjcMethodName, InputIosHookSettin
  */
 export interface InputObjcHookCollection {
   /**
-   * Name of the class to hook, e.g. `NSUserDefaults`. Only the methods the class implements itself are hooked, not the
-   * ones it inherits. A `*` matches any characters, e.g. `NSURL*` hooks every loaded class whose name starts with
-   * `NSURL`, also classes that load later.
+   * Name of the class to hook, e.g. `NSUserDefaults`. A method that it inherits is hooked too, but only the calls on
+   * this class and its subclasses are recorded. A `*` matches any characters, e.g. `NSURL*` hooks every loaded class
+   * whose name starts with `NSURL`, also classes that load later. With a `*` here or in the method, only the methods
+   * that a class implements itself are hooked.
    *
    * @pattern ^[A-Za-z_*][A-Za-z0-9_.*]*$
    */

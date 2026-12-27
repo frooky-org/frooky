@@ -47,6 +47,7 @@ const CLASS_NAME = "FrookyObjcHookManagerTest";
 const SWIZZLE: ObjcHookOptions = { mechanism: "swizzle" };
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
+const nsNumber = (value: number): ObjC.Object => ObjC.classes.NSNumber.numberWithInt_(value);
 
 // A class of this test only, registered once per process: its methods run nowhere else, so every event is the test's
 const TestClass: ObjC.Object =
@@ -102,6 +103,29 @@ function registerFoldedClass(): ObjC.Object {
 }
 
 const FoldedClass: ObjC.Object = ObjC.classes[FOLDED_NAME] ?? registerFoldedClass();
+
+// A class with an observable property, and one whose objects can observe it.
+const OBSERVED_NAME = `${CLASS_NAME}Observed`;
+const ObservedClass: ObjC.Object =
+  ObjC.classes[OBSERVED_NAME] ??
+  ObjC.registerClass({
+    name: OBSERVED_NAME,
+    methods: {
+      "- token": { retType: "object", argTypes: [], implementation: () => nsString("abc") },
+      "- setToken:": { retType: "void", argTypes: ["object"], implementation: () => {} },
+    },
+  });
+const OBSERVER_NAME = `${CLASS_NAME}Observer`;
+const ObserverClass: ObjC.Object =
+  ObjC.classes[OBSERVER_NAME] ??
+  ObjC.registerClass({
+    name: OBSERVER_NAME,
+    methods: { "- observeValueForKeyPath:ofObject:change:context:": { types: "v@:@@@^v", implementation: () => {} } },
+  });
+
+// A Swift class as the compiler names it.
+const MANGLED_NAME = "_TtC13FrookyTestApp7Session";
+const SwiftClass: ObjC.Object = ObjC.classes[MANGLED_NAME] ?? ObjC.registerClass({ name: MANGLED_NAME, super: TestClass });
 
 async function resultsOf<T>(resolutions: Resolution<T>[]): Promise<T[]> {
   return Promise.all(
@@ -303,6 +327,34 @@ describe("ObjcHookManager", () => {
         OverridingClass["- add:to:"].implementation.toString(),
       );
       expect(messages).toEqual([]);
+    });
+
+    it("leaves out the class that the runtime creates for an observed object, whose setters call those of its own class", async () => {
+      const [observed, observer] = [ObservedClass.alloc().init(), ObserverClass.alloc().init()];
+      observed.addObserver_forKeyPath_options_context_(observer, nsString("token"), 0, NULL);
+      try {
+        expect(observed.$className).toBe(`NSKVONotifying_${OBSERVED_NAME}`);
+        const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+        const withSubclasses = { objcClass: OBSERVED_NAME, includeSubclasses: true };
+        for (const declaration of [{ objcClass: OBSERVED_NAME }, withSubclasses, { objcClass: `*${OBSERVED_NAME}` }]) {
+          const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("-setToken:", declaration)]);
+          expect([hooks.map((hook) => hook.objcClass), messages]).toEqual([[OBSERVED_NAME], []]);
+        }
+        const events = await eventsOf(objcHook("-setToken:", withSubclasses), () => observed.setToken_(nsString("new")));
+        expect(events.map((event) => event.objcClass)).toEqual([OBSERVED_NAME]);
+      } finally {
+        observed.removeObserver_forKeyPath_(observer, nsString("token"));
+      }
+    });
+
+    it("finds an inherited method by both names of a Swift class, the mangled one and the one with its module", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+
+      for (const objcClass of [MANGLED_NAME, "FrookyTestApp.Session"]) {
+        const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-echo:", { objcClass })]));
+
+        expect(hooks?.map((hook) => [hook.objcClass, hook.declaringClass])).toEqual([[SwiftClass.$className, CLASS_NAME]]);
+      }
     });
 
     it("tells once which methods of the class share a hooked method's implementation, whose calls the hook records too", async () => {
@@ -539,14 +591,14 @@ describe("ObjcHookManager", () => {
   });
 
   describe("events", () => {
-    it("decodes C arguments and the return value of an instance method, with the receiver's hashCode", async () => {
+    it("decodes C arguments and the return value of an instance method, with the receiver's objectId", async () => {
       const events = await eventsOf(objcHook("-add:to:"), () => instance.add_to_(2, 3));
 
       const event = events[0];
       expect([event.objcClass, event.method, event.methodType]).toEqual([CLASS_NAME, "add:to:", "instance"]);
       expect(event.argsIn!.map((arg) => arg.value)).toEqual([2, 3]);
       expect(event.returnValue!.value).toBe(5);
-      expect(event.hashCode).toBeDefined();
+      expect(event.objectId).toBeDefined();
     });
 
     it("records a call once per hook when three hooks with return values hook the method", async () => {
@@ -578,6 +630,15 @@ describe("ObjcHookManager", () => {
 
       expect(events[0].argsIn![0].value).toEqual({ type: "NSString", value: "Welcome OWASP MASCon" });
       expect(events[0].returnValue!.value).toEqual({ type: "NSString", value: "Welcome OWASP MASCon" });
+    });
+
+    it("decodes an object that is declared by the name of a typedef, e.g. of NSString *", async () => {
+      for (const type of ["NSNotificationName", "NSErrorDomain", "FrookyTestKey"]) {
+        const params = normalizeInputParams([[type, "value"]], DEFAULT_DECODER_SETTINGS);
+        const events = await eventsOf(objcHook("-echo:", { params }), () => instance.echo_(nsString("loggedIn")));
+
+        expect(events[0].argsIn).toEqual([{ type, name: "value", value: { type: "NSString", value: "loggedIn" } }]);
+      }
     });
 
     it("decodes an out parameter when the method returns", async () => {
@@ -648,19 +709,19 @@ describe("ObjcHookManager", () => {
       expect(events[0].returnValue).toEqual({ type: "void", value: null });
     });
 
-    it("gives an object decoded with `decoder: hashCode` the hashCode of the events about it", async () => {
-      const params = normalizeInputParams([["id", "value", { decoder: "hashCode" }]]);
+    it("gives an object decoded with `decoder: objectId` the objectId of the events about it", async () => {
+      const params = normalizeInputParams([["id", "value", { decoder: "objectId" }]]);
       const events = await eventsOf(objcHook("-echo:", { params }), () => instance.echo_(instance));
 
-      expect(events[0].argsIn).toEqual([{ type: "id", name: "value", value: CLASS_NAME, hashCode: events[0].hashCode }]);
-      expect(events[0].hashCode).toBeDefined();
+      expect(events[0].argsIn).toEqual([{ type: "id", name: "value", value: CLASS_NAME, objectId: events[0].objectId }]);
+      expect(events[0].objectId).toBeDefined();
     });
 
-    it("records a class method without hashCode", async () => {
+    it("records a class method without objectId", async () => {
       const events = await eventsOf(objcHook("+version"), () => TestClass.version());
 
       expect(events[0].methodType).toBe("class");
-      expect(events[0].hashCode).toBeUndefined();
+      expect(events[0].objectId).toBeUndefined();
       expect(events[0].returnValue!.value).toBe(2);
     });
   });
@@ -1112,6 +1173,67 @@ describe("ObjcHookManager", () => {
         for (const value of results) expect(value).toEqual(result);
       });
     }
+
+    // The type encoding only has the fixed arguments.
+    it("passes the variable arguments of a method on, also many, and decodes the fixed ones", async () => {
+      const send = (receiver: ObjC.Object, selector: string, first: ObjC.Object, ...rest: [NativeFunctionArgumentType, unknown][]) => {
+        const types = ["pointer", "pointer", "pointer", "...", ...rest.map(([type]) => type)];
+        const call = new NativeFunction(Module.getGlobalExportByName("objc_msgSend"), "pointer", types as any) as (
+          ...args: unknown[]
+        ) => NativePointer;
+        return new ObjC.Object(call(receiver, ObjC.selector(selector), first, ...rest.map(([, value]) => value)));
+      };
+      const events: ObjcHookEvent[] = [];
+      const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
+      const manager = new ObjcHookManager(stackTrace, agent, SWIZZLE);
+      const { NSArray, NSString } = ObjC.classes;
+      const methods = [objcHook("+stringWithFormat:", { objcClass: "NSString" }), objcHook("+arrayWithObjects:", { objcClass: "NSArray" })];
+      const hooks = (await resultsOf(await manager.resolveHooks(methods))).flat() as ObjcHook[];
+      expect(manager.registerHooks(hooks)).toBe(2);
+      try {
+        for (const hook of hooks) expect(implementationOf(hook)).not.toBe(hook.address.strip().toString());
+        const format = nsString("%@ has %lld of %.1f");
+        const text = () =>
+          send(NSString, "stringWithFormat:", format, ["pointer", nsString("Alice")], ["int64", int64(5_000_000_000)], ["double", 7.5]);
+        expect(text().toString()).toBe("Alice has 5000000000 of 7.5");
+        // Other threads can call the method too.
+        const recorded = () => events.find(({ returnValue }) => (returnValue?.value as { value?: unknown })?.value === "Alice has 5000000000 of 7.5");
+        await untilHooked(text, () => recorded() !== undefined);
+        expect(recorded()!.argsIn!.map(({ value }) => value)).toEqual([{ type: "NSString", value: "%@ has %lld of %.1f" }]);
+
+        const [first, ...rest] = Array.from({ length: 50 }, (_, i) => nsNumber(i));
+        const array = send(
+          NSArray,
+          "arrayWithObjects:",
+          first,
+          ...[...rest, NULL].map((object) => ["pointer", object] as [NativeFunctionArgumentType, unknown]),
+        );
+        expect(Array.from({ length: array.count() }, (_, i) => array.objectAtIndex_(i).intValue())).toEqual(Array.from({ length: 50 }, (_, i) => i));
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+    });
+
+    it("passes the variable arguments of a method of the app on", async () => {
+      const events: ObjcHookEvent[] = [];
+      const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
+      const manager = new ObjcHookManager(stackTrace, agent, SWIZZLE);
+      const [hooks] = (await resultsOf(await manager.resolveHooks([objcHook("-join:", { objcClass: "MastgObjcErrors" })]))) as ObjcHook[][];
+      expect(manager.registerHooks(hooks)).toBe(1);
+      try {
+        const errors = ObjC.classes.MastgObjcErrors.new();
+        await untilHooked(
+          () => errors.run(),
+          () => events.length > 0,
+        );
+        expect([events[0].argsIn![0].value, events[0].returnValue!.value]).toEqual([
+          { type: "NSString", value: "frooky" },
+          { type: "NSString", value: "frooky-joins-texts" },
+        ]);
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+    });
 
     it("doesn't claim to hook a method of iOS without a jailbreak if it can't pass its types on", async () => {
       const manager = new ObjcHookManager(stackTrace, {} as AgentContext, { codeSigningPolicy: "required" });

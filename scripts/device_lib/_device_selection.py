@@ -63,6 +63,12 @@ def _override_configured(device: Device, args: argparse.Namespace) -> Device:
     return device
 
 
+def _apply_app_options(args: argparse.Namespace, devices: list[Device]) -> None:
+    for device in devices:
+        device.team_id = getattr(args, "team_id", None) or device.team_id
+        device.bundle_id = getattr(args, "bundle_id", None) or device.bundle_id
+
+
 def merge_configured(discovered: list[Device], configured: list[Device]) -> list[Device]:
     serials = {(d.adb_server, d.serial) for d in configured if d.adb_server}
     gadgets = {d.frida_host for d in configured if d.frida_host}
@@ -111,13 +117,18 @@ def _select_configured(args: argparse.Namespace, named: dict[str, Device], reque
     probe_configured_devices([_override_configured(d, args) for d in named.values()], probe_remote)
 
 
+def _candidates(devices: list[Device]) -> list[Device]:
+    # Like adb, which never chooses a phone without USB permissions. An entry stays, as check_reachable() reports its state.
+    return [d for d in devices if d.configured or not d.state.startswith("no permissions")]
+
+
 def _find_requested(request: str, discovered: list[Device], named: dict[str, Device]) -> Device | None:
     # A serial or shorthand only means a discovered device: an entry can have the serial of a local one.
     by_id = {d.id: d for d in discovered} | named
     match = by_id.get(request) or next((d for d in discovered if request in (d.appium_udid, d.frida_host)), None)
     if match or not (shorthand := SHORTHAND_FILTERS.get(request.lower())):
         return match
-    matches = [d for d in discovered if (d.platform, d.kind) == shorthand]
+    matches = _candidates([d for d in discovered if (d.platform, d.kind) == shorthand])
     if len(matches) > 1:
         sys.exit(f"Ambiguous device shorthand '{request}'; pass -d <id> ({', '.join(d.id for d in matches)})")
     return matches[0] if matches else None
@@ -144,6 +155,7 @@ def select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote:
             return [named[name] for name in requested]
 
     discovered = discover_devices(platform=args.platform, probe_remote=probe_remote, appium=getattr(args, "appium", None))
+    _apply_app_options(args, [*discovered, *configured])
     if requested:
         return _select_requested(requested, discovered, named, configured)
 
@@ -151,15 +163,18 @@ def select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote:
     if getattr(args, "all", False) or default_all:
         return all_devices
 
-    if env_serial := os.environ.get("ANDROID_SERIAL"):
-        match = next((d for d in all_devices if d.id == env_serial), None)
-        if match:
-            return [match]
+    if args.platform != "ios" and (env_serial := os.environ.get("ANDROID_SERIAL")):
+        # An entry of the same adb server replaces the discovered device, and has another id.
+        match = next((d for d in all_devices if d.id == env_serial or (d.adb_server, d.serial) == (_adb_server_of_run(), env_serial)), None)
+        if match is None:
+            sys.exit(f"Unknown device in $ANDROID_SERIAL: {env_serial} (available: {', '.join(d.id for d in all_devices) or 'none'}); pass -d <id> or unset it")
+        return [match]
 
-    if len(all_devices) > 1:
+    candidates = _candidates(all_devices)
+    if len(candidates) > 1:
         listing = "\n".join(f"  {d.id:<20} {d.platform:<8} {d.kind:<10} {d.frida_address_label()}" for d in all_devices)
         sys.exit(f"Several devices available; pass -d <id>, --platform <android|ios>, or -a for all:\n{listing}")
-    return all_devices
+    return candidates
 
 
 def check_reachable(device: Device) -> None:

@@ -1,3 +1,4 @@
+import { setFridaTypesInLogs } from "../logTypeName";
 import { collectSkippedHooks, declaredTargetFields, reportSkippedHook } from "./skippedHooks";
 
 describe("collectSkippedHooks()", () => {
@@ -41,6 +42,19 @@ describe("declaredTargetFields()", () => {
       params: ["java.lang.String"],
     });
     expect(declaredTargetFields("java", { javaClass: "javax.crypto.*", method: "*" })).toEqual({ javaClass: "javax.crypto.*", method: "*" });
+  });
+
+  it("writes the types of a Java method as in Java, or in Frida's syntax with '--frida-types'", () => {
+    const params = ["[B", "[[Ljava.lang.String;", "android.content.ClipData$Item", "int"].map((type) => ({ type }));
+    const typesOf = () => (declaredTargetFields("java", { javaClass: "com.example.Foo", method: "bar", params }) as { params: string[] }).params;
+
+    expect(typesOf()).toEqual(["byte[]", "java.lang.String[][]", "android.content.ClipData.Item", "int"]);
+    setFridaTypesInLogs(true);
+    try {
+      expect(typesOf()).toEqual(params.map(({ type }) => type));
+    } finally {
+      setFridaTypesInLogs(false);
+    }
   });
 
   it("names a native function by its module and its symbol or offset, without its parameters", () => {

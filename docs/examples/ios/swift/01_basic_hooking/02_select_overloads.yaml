@@ -40,3 +40,4 @@ hookCollections:
 #                 name: options, value: []}], returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
 #                 argsIn [{type: Foundation.Data, name: bytes, value: "ZnJv..."}, {..., name: options, value: []}],
 #                 returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
+#                 and one more with a text, the certificate that the app pins ("MIIBsTCC...")

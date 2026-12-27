@@ -15,6 +15,7 @@ type JniFunctions = {
   isSameObject: NativeFunction<number, [NativePointer, NativePointer, NativePointer]>;
   getObjectClass: NativeFunction<NativePointer, [NativePointer, NativePointer]>;
   isInstanceOf: NativeFunction<number, [NativePointer, NativePointer, NativePointer]>;
+  newString: NativeFunction<NativePointer, [NativePointer, NativePointer, number]>;
   getStringLength: NativeFunction<number, [NativePointer, NativePointer]>;
   getArrayLength: NativeFunction<number, [NativePointer, NativePointer]>;
   getObjectArrayElement: NativeFunction<NativePointer, [NativePointer, NativePointer, number]>;
@@ -44,14 +45,14 @@ export type JniEnv = {
   newByteArray(length: number): NativePointer;
   setByteArrayRegion(array: NativePointer, start: number, length: number, bytes: NativePointer): void;
   fromReflectedMethod(method: NativePointer): NativePointer;
-  vaMethod(returnType: string, argTypes: string[], options: NativeFunctionOptions): NativeFunction<any, any[]>;
+  vaMethod(returnType: string, argTypes: string[], options?: NativeFunctionOptions): NativeFunction<any, any[]>;
   getField(type: string): NativeFunction<any, NativePointer[]>;
 };
 
 let functions: JniFunctions | undefined;
 
 // All threads share one function table. Index: https://docs.oracle.com/en/java/javase/21/docs/specs/jni/functions.html
-function jniFunctions(env: JniEnv): JniFunctions {
+export function jniFunctions(env: JniEnv): JniFunctions {
   if (functions) return functions;
   const table = env.handle.readPointer();
   const jniFunction = (index: number, returnType: NativeFunctionReturnType, argTypes: NativeFunctionArgumentType[]) =>
@@ -63,6 +64,7 @@ function jniFunctions(env: JniEnv): JniFunctions {
     isSameObject: jniFunction(24, "uint8", ["pointer", "pointer", "pointer"]),
     getObjectClass: jniFunction(31, "pointer", ["pointer", "pointer"]),
     isInstanceOf: jniFunction(32, "uint8", ["pointer", "pointer", "pointer"]),
+    newString: jniFunction(163, "pointer", ["pointer", "pointer", "int32"]),
     getStringLength: jniFunction(164, "int32", ["pointer", "pointer"]),
     getArrayLength: jniFunction(171, "int32", ["pointer", "pointer"]),
     getObjectArrayElement: jniFunction(173, "pointer", ["pointer", "pointer", "int32"]),
@@ -100,8 +102,7 @@ export function isExceptionPending(): boolean {
 }
 
 // The first `limit` characters of a java.lang.String and one more if it is longer, so that a caller sees that it is.
-export function readJavaString(string: NativePointer, limit: number): string {
-  const env: JniEnv = Java.vm.getEnv();
+export function readJavaString(string: NativePointer, limit: number, env: JniEnv = Java.vm.getEnv()): string {
   const { getStringLength, getStringRegion } = jniFunctions(env);
   const length = getStringLength(env.handle, string);
   if (length === 0) return "";
@@ -110,11 +111,21 @@ export function readJavaString(string: NativePointer, limit: number): string {
   getStringRegion(env.handle, string, 0, count, characters);
   // Frida can't read half a surrogate pair.
   if (count < length && (characters.add((count - 1) * 2).readU16() & 0xfc00) === 0xd800) count--;
-  const text = characters.readUtf16String(count)!;
-  // Frida stops at a NUL character.
-  return text.length === count
-    ? text
-    : Array.from(new Uint16Array(characters.readByteArray(count * 2)!), (unit) => String.fromCharCode(unit)).join("");
+  return readUtf16(characters, count);
+}
+
+const UNITS_PER_CALL = 4096;
+
+// Frida stops at a NUL character, and throws for half a surrogate pair.
+function readUtf16(characters: NativePointer, length: number): string {
+  try {
+    const text = characters.readUtf16String(length)!;
+    if (text.length === length) return text;
+  } catch (_) {}
+  const units = new Uint16Array(characters.readByteArray(length * 2)!);
+  let text = "";
+  for (let i = 0; i < length; i += UNITS_PER_CALL) text += Reflect.apply(String.fromCharCode, null, units.subarray(i, i + UNITS_PER_CALL));
+  return text;
 }
 
 type StackFunctions = { newThrowable: (env: JniEnv) => NativePointer; stackText: (env: JniEnv, throwable: NativePointer) => NativePointer };

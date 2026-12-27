@@ -309,7 +309,7 @@ Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./ex
 
 ### All Settings
 
-frooky rejects a setting in a place where it can't work, and says where it belongs.
+frooky rejects a setting in a place where it can't work, and says where it belongs. `slice` and `set` on a Swift hook aren't rejected: frooky skips a hook with `slice` and ignores `set`, each with a warning at run time.
 
 | Setting                                                                                    |  Default  | What it does                                                                         | File, collection, hook | `types` | Parameter | Return value |
 | ------------------------------------------------------------------------------------------ | :-------: | ------------------------------------------------------------------------------------ | :--------------------: | :-----: | :-------: | :----------: |
@@ -346,7 +346,7 @@ Several hooks, also from different hook files, can hook the same method or funct
 - Each hook applies its own filters. If one drops the call, the others still record it, and the event doesn't list its hook file.
 - Removing a hook, e.g. with [watch mode](./cli.md#watch-mode), stops only its events. The method or function is restored once its last hook is gone, with [exceptions on iPhones without a jailbreak](./ios.md#features-that-work-differently).
 - An identical declaration in the same file is only hooked once.
-- The events of one call have the same [`hashCode`](./output.md#common-event-fields), except for static methods, which have none.
+- The events of one call have the same [`objectId`](./output.md#common-event-fields), except for static methods, which have none.
 - Two native symbols can be the same function, e.g. `memcpy` and `memmove` in some libcs. Hooking both records each call twice, and frooky warns.
 
 ```yaml
@@ -362,14 +362,14 @@ hookCollections:
 
 A call of `init(int, Key)` produces two events, one with the raw `opmode` (`1`) and one with its name (`"ENCRYPT_MODE"`). Calls of other overloads produce one.
 
-Two hook files in the same run can also hook the same method with different `types`, e.g. one to follow a key by its [`hashCode`](./decoders.md#hashcode-follow-an-object) and one to inspect its properties:
+Two hook files in the same run can also hook the same method with different `types`, e.g. one to follow a key by its [`objectId`](./decoders.md#objectid-follow-an-object) and one to inspect its properties:
 
 ```yaml
 # follow-keys.yaml
 metadata:
   id: follow-keys
 types:
-  java.security.PrivateKey: { decoder: hashCode }
+  java.security.PrivateKey: { decoder: objectId }
 hookCollections:
   - javaClass: java.security.Signature
     hooks:
@@ -386,6 +386,6 @@ hookCollections:
       - initSign
 ```
 
-A call of `initSign` runs each file's decoder once on the `PrivateKey` and writes two `call` events: one with `"hookFiles": ["follow-keys"]` and the key's `hashCode`, and one with `"hookFiles": ["inspect-keys"]` and its properties. If the argument is `null`, both hooks record the same content and share one event with `"hookFiles": ["follow-keys", "inspect-keys"]`.
+A call of `initSign` runs each file's decoder once on the `PrivateKey` and writes two `call` events: one with `"hookFiles": ["follow-keys"]` and the key's `objectId`, and one with `"hookFiles": ["inspect-keys"]` and its properties. If the argument is `null`, both hooks record the same content and share one event with `"hookFiles": ["follow-keys", "inspect-keys"]`.
 
 Examples: [Java](./examples/android/java/07_multiple_hooks/), [native](./examples/android/native/07_multiple_hooks/), [Objective-C](./examples/ios/objc/07_multiple_hooks/), [Swift](./examples/ios/swift/07_multiple_hooks/)

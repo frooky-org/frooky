@@ -172,7 +172,6 @@ class TestOutputSchemaOnHostRecords:
                     "module": "libc.so",
                     "symbol": "open",
                     "address": "0x7f001000",
-                    "hashCode": "7f001000",
                     "argsIn": [{"type": "const char *", "name": "path", "value": {"nested": [1, True, None, "9223372036854775807"]}}],
                     "returnValue": {"type": "int", "originalValue": -1, "value": 3, "errno": None},
                     "stackTrace": {"javaStackTrace": [], "nativeStackTrace": [], "skipped": "linker-busy"},
@@ -207,7 +206,7 @@ class TestOutputSchemaConstraints:
             "method": "run",
             "methodType": "instance",
             "returnValue": {"type": "int", "value": 1},
-            "exception": "java.lang.RuntimeException: boom",
+            "exception": {"type": "java.lang.RuntimeException", "value": "boom"},
         }
         with pytest.raises(ValidationError):
             record_validator.validate(call)
@@ -221,7 +220,6 @@ class TestOutputSchemaConstraints:
             "kind": "native",
             "module": "libc.so",
             "address": "0x1000",
-            "hashCode": "1000",
             **extra,
         }
         with pytest.raises(ValidationError):

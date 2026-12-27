@@ -24,7 +24,7 @@ AGENT_DIR = REPOSITORY / "frooky" / "agent"
 VENV_BIN = REPOSITORY / ".venv" / ("Scripts" if os.name == "nt" else "bin")
 NODE_BIN = AGENT_DIR / "node_modules" / ".bin"
 TOOL_PATH = os.pathsep.join([str(VENV_BIN), str(NODE_BIN), os.environ.get("PATH", "")])
-PRETTIER_CACHE = "frooky/agent/node_modules/.cache/prettier"
+PRETTIER_CACHE = "frooky/agent/node_modules/.cache/prettier-repository"
 PRETTIER_GLOB = "**/*.{ts,js,mjs,cjs,json,md}"
 JSDOC = re.compile(r"^\s*/\*\*")
 # The input and output types: generateJsonSchema.ts turns their JSDoc comments into the descriptions of the JSON schemas.
@@ -115,7 +115,7 @@ def prettier_check() -> Outcome:
 CHECKS = (
     Check("ruff", "Python lint", command("ruff", "check", ".")),
     Check("ruff-format", "Python formatting", command("ruff", "format", "--check", ".")),
-    Check("pyright", "Python types of frooky/ and scripts/", command("pyright", "--threads", "4")),
+    Check("pyright", "Python types of frooky/, scripts/, tests/host/ and tests/conftest.py", command("pyright", "--threads", "4")),
     Check("typecheck", "TypeScript types of the agent, its tests and scripts", command("tsc", "--noEmit", cwd=AGENT_DIR)),
     Check("oxlint", "TypeScript lint of the agent, its tests and scripts", command("oxlint", cwd=AGENT_DIR)),
     Check("prettier", "formatting of TypeScript, JavaScript, JSON and Markdown", prettier_check),

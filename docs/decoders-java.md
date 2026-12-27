@@ -9,7 +9,7 @@ How frooky shows the parameters and return values of Java and Kotlin methods. [D
   - [Crypto and App Signing](#crypto-and-app-signing)
   - [Android](#android)
   - [Java](#java)
-  - [Fields, Text or `hashCode`](#fields-text-or-hashcode)
+  - [Fields, Text or `objectId`](#fields-text-or-objectid)
 - [Other Objects](#other-objects)
 - [Fields of an Object](#fields-of-an-object)
 - [Own Classes](#own-classes)
@@ -87,7 +87,7 @@ frooky knows these classes and interfaces. An entry also applies to the classes 
 | `java.util.TimeZone`                           | Its ID, e.g. `"Europe/Zurich"`                |
 | `java.lang.ref.WeakReference`, `SoftReference` | The object that they refer to (`referent`)    |
 
-### Fields, Text or `hashCode`
+### Fields, Text or `objectId`
 
 frooky shows these classes in one of the general ways, because their `toString()` isn't enough, or because nothing else is needed:
 
@@ -96,7 +96,7 @@ frooky shows these classes in one of the general ways, because their `toString()
   - Android: `android.app.Notification`, `android.app.job.JobInfo`, `android.content.pm.PackageInfo`, `android.net.http.SslError`, `android.nfc.NdefRecord`, `android.os.Message`, `android.os.ParcelFileDescriptor`, `android.telephony.SubscriptionInfo`, ...
 - **All fields, as the `toString()` changes the object or asks another process:** `android.bluetooth.BluetoothDevice`, `android.content.res.Configuration`, `android.view.Display`
 - **The `toString()`:** `java.lang.Class`, `java.nio.file.Path`, `android.view.View`, `android.content.pm.ApplicationInfo`, ...
-- **The class and its [`hashCode`](./decoders.md#hashcode-follow-an-object),** as an app works with these objects and they hold no data of the call: `WebView`, `Resources`, `Handler`, `Looper`, `PendingIntent`, `java.lang.ClassLoader`, `java.util.concurrent.Executor`, `kotlin.coroutines.Continuation`
+- **The class and its [`objectId`](./decoders.md#objectid-follow-an-object),** as an app works with these objects and they hold no data of the call: `WebView`, `Resources`, `Handler`, `Looper`, `PendingIntent`, `java.lang.ClassLoader`, `java.util.concurrent.Executor`, `kotlin.coroutines.Continuation`
 - **What identifies the context:** `android.content.Context`, also an `Activity`, a `Service` or an `Application`, is shown by the package that it belongs to, the user, and its flags, e.g. `CONTEXT_IGNORE_SECURITY`. frooky follows a wrapper to the context of Android, so it calls no method of the app.
 
 The complete list is in [`javaRegistry.ts`](../frooky/agent/src/android/java/decoders/javaRegistry.ts), in the form of [`types`](#own-classes). To show one of these classes in another way, add it to `types` of your hook file.
@@ -177,7 +177,7 @@ Two entries that are often useful:
 ```yaml
 types:
   java.util.Map: { decoder: elements }        # the entries of every map, also of a map of the app
-  com.example.Config: { decoder: hashCode }   # an object that says nothing about the call
+  com.example.Config: { decoder: objectId }   # an object that says nothing about the call
 ```
 
 See [`07_types.yaml`](./examples/android/java/03_decoders/07_types.yaml).
@@ -207,4 +207,4 @@ hooks:
     returns: { decoder: { bitmask: { names: "FLAG_*" } } }
 ```
 
-A method that returns the object that it was called on, e.g. `Intent.putExtra()`, is shown by the class and the `hashCode` of the object, see [A Java Method That Returns Its Own Object](./decoder-resolution.md#a-java-method-that-returns-its-own-object).
+A method that returns the object that it was called on, e.g. `Intent.putExtra()`, is shown by the class and the `objectId` of the object, see [A Java Method That Returns Its Own Object](./decoder-resolution.md#a-java-method-that-returns-its-own-object).

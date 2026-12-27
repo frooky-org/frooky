@@ -59,14 +59,16 @@ def _platform_hints(config: Any, collection: dict[str, Any], err) -> list[str]:
     if err.validator not in ("not", "additionalProperties") or not isinstance(err.instance, dict):
         return []
     platform = _platform_of(collection)
-    if err.validator == "not" and len(err.absolute_path) == 2:
+    if platform and err.validator == "not" and len(err.absolute_path) == 2:
         key = next(key for key in _COLLECTION_PLATFORMS if key in collection)
         metadata = config.get("metadata")
         declared = metadata.get("platform", platform) if isinstance(metadata, dict) else platform
         if declared != platform:
             return [f"'{key}' is only for {platform}, but 'metadata' says 'platform: {declared}'"]
-        other = next(key for each in config["hookCollections"] if isinstance(each, dict) for key in _COLLECTION_PLATFORMS if key in each and _COLLECTION_PLATFORMS[key] != platform)
-        return [f"'{key}' is only for {platform}, and '{other}' in the same file only for {_COLLECTION_PLATFORMS[other]}. Write a hook file for each platform"]
+        others = (key for each in config["hookCollections"] if isinstance(each, dict) for key in _COLLECTION_PLATFORMS if key in each and _COLLECTION_PLATFORMS[key] != platform)
+        # Without one, only `metadata` is wrong, which the schema then can't read the platform from.
+        other = next(others, None)
+        return [f"'{key}' is only for {platform}, and '{other}' in the same file only for {_COLLECTION_PLATFORMS[other]}. Write a hook file for each platform"] if other else []
     # The schema only restricts the settings of native hooks in a file for iOS.
     unusable = _UNUSABLE_SETTINGS[platform or "iOS"] if platform or err.validator == "not" else {}
     return [hint for key, hint in unusable.items() if key in err.instance]
@@ -144,6 +146,8 @@ def _missing_constants(config: Any, collection: Any, err) -> list[str]:
 
 def _decoder_hints(err) -> list[str]:
     path, value = list(err.absolute_path), err.instance
+    if path[-1] == "decoder" and value == "hashCode":
+        return ["'hashCode' is called 'objectId'"]
     if path[-1] == "decoder" and value in ("call", "getters"):
         renamed = "" if value == "call" else "'getters' is called 'call'. "
         return [f"{renamed}'call' needs the methods to call, e.g. {{ call: [getName, isAdmin] }}"]
@@ -222,7 +226,7 @@ def _filter_hints(err) -> list[str]:
     key = path[-1]
     value = err.instance
     if key == "fields" and "callerFilter" not in path and err.validator == "type" and not isinstance(value, dict):
-        return ["'fields' in a filter maps each field name to a condition, e.g. fields: { isForMainFrame: { equals: true } }"]
+        return ["'fields' in a filter maps each field name to a condition, e.g. fields: { forMainFrame: { equals: true } }"]
     if key not in ("argFilter", "returnFilter", "callerFilter", "not") and path[-2:-1] != ["fields"]:
         return []
     if err.validator == "type" and not isinstance(value, dict):
@@ -235,7 +239,7 @@ def _filter_hints(err) -> list[str]:
         if "callerFilter" in path and ("fields" in value or "field" in value):
             return ["'fields' is only for 'argFilter' and 'returnFilter': 'callerFilter' compares the caller's name"]
         if "field" in value and "callerFilter" not in path:
-            return ["'field' is called 'fields', e.g. { fields: { isForMainFrame: { equals: true } } }"]
+            return ["'field' is called 'fields', e.g. { fields: { forMainFrame: { equals: true } } }"]
         if len(conditions := [name for name in _CONDITIONS if name in value]) > 1:
             names = " and ".join(f"'{name}'" for name in conditions)
             return [f"'{key}' takes one condition, not {names}. Only 'min' and 'max' of an 'argFilter' or a 'returnFilter' can be combined"]
@@ -252,7 +256,9 @@ def _returns_hints(collection: dict[str, Any], err) -> list[str]:
         settings = _first_setting(value.get("settings", value), "{ decoder: hex }")
         return [f"a native hook needs the type of the return value, e.g. returns: [int, {settings}]"]
     if isinstance(value, str):
-        if value in ("string", "base64", "hex", "sha256", "hashCode", "constant", "bitmask", "fields", "elements"):
+        if value in ("string", "base64", "hex", "sha256", "objectId", "constant", "bitmask", "fields", "elements"):
+            if value in _CONSTANTS_EXAMPLES and "javaClass" not in collection:
+                return [f"a decoder is a setting, and '{value}' needs an enum of Apple's here, e.g. returns: {{ decoder: {_CONSTANTS_EXAMPLES[value][1]} }}"]
             return [f"a decoder is a setting, i.e. returns: {{ decoder: {value} }}"]
         settings = "{ decoder: hex }"
     elif isinstance(value, list):
@@ -264,8 +270,8 @@ def _returns_hints(collection: dict[str, Any], err) -> list[str]:
     return [f"frooky finds the return type of a method itself, so 'returns' only has settings, e.g. returns: {settings}"]
 
 
-def _swift_type_hints(collection: dict[str, Any]) -> list[str]:
-    key = next((key for key in ("swiftClass", "swiftStruct", "swiftEnum") if key in collection), None)
+def _swift_type_hints(collection: dict[str, Any], err) -> list[str]:
+    key = next((key for key in ("swiftClass", "swiftStruct", "swiftEnum") if key in collection), None) if len(err.absolute_path) == 2 else None
     return [f"'{key}' is called 'swiftType', for a class, a struct or an enum, i.e. swiftType: {_yaml(collection[key])}"] if key else []
 
 
@@ -284,7 +290,11 @@ def _hook_name_hints(collection: dict[str, Any], err) -> list[str]:
 
 
 def _metadata_hints(err) -> list[str]:
-    if list(err.absolute_path) != ["metadata"] or err.validator != "additionalProperties":
+    if list(err.absolute_path) != ["metadata"]:
+        return []
+    if err.validator == "type":
+        return ["'metadata' needs fields, e.g. metadata: { name: My hooks }, or remove it"]
+    if err.validator != "additionalProperties":
         return []
     unknown = [key for key in err.instance if key not in err.schema["properties"]]
     names = ", ".join(f"'{key}'" for key in unknown)
@@ -315,7 +325,7 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
         or _filter_hints(err)
         or _types_hints(err)
         or _decoder_hints(err)
-        or (in_collection and (_swift_type_hints(collection) or _platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err)))
+        or (in_collection and (_swift_type_hints(collection, err) or _platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err)))
         or _system_constants_hints(collection, err)
         or _missing_constants(config, collection, err)
         or _misplaced_settings(schema, config, err)

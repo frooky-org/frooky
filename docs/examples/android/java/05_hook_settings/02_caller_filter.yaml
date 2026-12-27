@@ -35,7 +35,7 @@ hookCollections:
     hooks:
       - method: getString
         params:
-          - [android.content.ContentResolver, resolver, { decoder: hashCode }]
+          - [android.content.ContentResolver, resolver, { decoder: objectId }]
           - [java.lang.String, name]
 
 # Expected events:

@@ -58,4 +58,4 @@ The Gadget build of frooky's target app (`scripts/target_apps.py build -p androi
 ## Requirements
 
 - **64-bit apps:** frooky hooks `arm64` and `x86_64` processes. The agent refuses to start in a 32-bit process.
-- **Frida versions:** `frida-server` or Frida Gadget should have the version of the Frida that frooky uses. The header of `frooky` shows both as `Frida host` and `Frida device`.
+- **Frida versions:** `frida-server` or Frida Gadget should have the version of the Frida that frooky uses. frooky needs Frida 17, from 17.32.3 on. The header of `frooky` shows both as `Frida host` and `Frida device`.

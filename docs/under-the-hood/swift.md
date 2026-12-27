@@ -81,7 +81,7 @@ What only `frida-swift-bridge` can really solve has a workaround in [`swiftBridg
 | ----- | -------------------------------------------------------------- | ------------------------------- |
 | 1     | `Optional` values that the bridge doesn't unwrap               | `unwrapInterceptorValue()`      |
 | 2     | Imported C types (`__C.*`) that have no metadata               | `attachWithImportedCFallback()` |
-| 4     | Dispatch thunks of class methods, whose name it can't parse    | `attachToDispatchThunk()`       |
+| 4     | The signature of a function, which it looks up by its address  | `attachToMethod()`              |
 | 8     | Names of private types, extensions and some closures           | `parsedByBridge()`              |
 | 9     | Fields of a class that the Objective-C runtime has moved       | `fieldsOfSwiftClass()`          |
 | 10    | Typed pointers, closures and Core Foundation objects as `null` | `addressReaderOf()`             |
@@ -127,7 +127,7 @@ The names of the types are then compared with the declared one:
 - **By name:** a type is found by its qualified name and each shorter name down to its own (`typeNameSuffixes()`): `CryptoKit.Insecure.MD5`, `Insecure.MD5` and `MD5`. A name finds the classes, structs and enums that have it, e.g. `MD5` the types of that name in every module.
 - **By pattern:** a pattern, e.g. `MyApp.*ViewModel`, is matched against all these names of every type.
 - **The resolver's filter is wider than the declared name** (`resolverFiltersFor()`), as the resolver writes a type that a module adds to a type of another module as `(extension in M):Outer<A>.Inner`.
-- **Private types and types in an extension:** the name of a private type has the types around it, but not that it is private. A type in an extension is named after the extended type. If the bridge can't tell which type that is, the type has no name, and frooky doesn't find it.
+- **Private types and types in an extension:** the name of a private type has the types around it, but not that it is private. A type in an extension is named after the extended type. If the bridge can't tell which type that is, the type has no name, and frooky doesn't find it. Several types can have one name this way: frooky skips a method with such a type (`ambiguousTypeOf()`).
 
 The lookup goes through `lookUpTypes()`, as for [Objective-C classes](./objc.md#resolve-the-class), which looks the type up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios-no-targetready)):
 
@@ -147,7 +147,7 @@ For each type found, `candidateMethods()` lists the methods a declaration can ma
 
 | Declared method                                 | Candidates                                                                                                                                                                               |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A mangled symbol, e.g. `$s5MyApp3ApiC5loginyyF` | that one method (`findMethodBySymbol()`), looked up in the type's module, else in every module, e.g. for a method of an extension in another module                                      |
+| A mangled symbol, e.g. `$s5MyApp3ApiC5loginyyF` | that one method (`findMethodBySymbol()`), from the type's module, else from the exports of all modules and the symbols of the app, e.g. for a method of an extension in another module   |
 | A name or pattern                               | every symbol and export of the type's module that demangles to `<type>.<method>(...) -> ...` (`findTypeMethods()`), covering classes (including `final` and `static`), structs and enums |
 
 #### Symbols of a Module
@@ -179,7 +179,7 @@ If no method matches, frooky warns, and the declaration is `not found`. If the t
 A hook on an initializer of a class attaches to both `init` and `__allocating_init` if both exist:
 
 - **Callers use either one:** in a release build, they call `init` directly after allocating. Unoptimized callers and those that go through the vtable call `__allocating_init`, which may inline `init`.
-- **Each construction is recorded once:** if `__allocating_init` calls `init`, frooky suppresses the inner call. The `hashCode` of the event is that of the returned instance.
+- **Each construction is recorded once:** if `__allocating_init` calls `init`, frooky suppresses the inner call. The `objectId` of the event is that of the returned instance.
 
 #### Inherited Methods
 
@@ -201,7 +201,7 @@ frooky doesn't do this for patterns, mangled symbols and initializers. For an in
 1. It resolves the decoders of the parameters and the return value once (see [Decoders](#decoders)).
 2. It creates the hook's `NativeCallerFilter` if it has a `callerFilter`.
 3. It builds the hook's `enter` and `leave` callbacks (`createCallbacks()`).
-4. It adds the hook to the `FunctionListeners` multiplexer at the method's address, which attaches once per address via `attachSwiftHook()`.
+4. It adds the hook to the `FunctionListeners` multiplexer at the method's address, which attaches once per address via `attachSwiftHook()`. The linker can fold methods of the same machine code into one: a hook is skipped if its method takes or returns other values than those that are already hooked at its address.
 
 `attachSwiftHook()` picks the listener by the method:
 
@@ -277,7 +277,7 @@ These values are shown as:
 | `Int`, `Int64`, `UInt`, `UInt64`, `Int128`             | a number, or a decimal string beyond 2^53 (`exactInteger()`)                                                                                                                                                                  |
 | Narrow integers, `Float`, `Double`, `CGFloat`          | a number (`CGFloat`'s `native` field unwrapped)                                                                                                                                                                               |
 | `Bool`                                                 | `true` or `false`                                                                                                                                                                                                             |
-| `String`, `Character`                                  | the string, up to `maxLength` UTF-8 bytes                                                                                                                                                                                     |
+| `String`, `Character`                                  | the string, up to `maxLength` characters                                                                                                                                                                                      |
 | `Foundation.Date`                                      | ISO 8601 from `_time` + `978307200` seconds                                                                                                                                                                                   |
 | `Foundation.Data`                                      | printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes, read from its storage (`SwiftData`)                                                                                                                      |
 | `Array`, `ContiguousArray`                             | elements read from the array's storage, up to `maxItems` and `maxDepth` (`SwiftArray`); Cocoa-backed storage decoded via the Objective-C decoders                                                                             |
@@ -303,29 +303,29 @@ A recorded call of a Swift hook goes through the [common steps](./events.md#capt
 
 1. **On enter:**
    1. The `callerFilter` (see [Filters](#filters)), then the re-entry guard (`enterHookCode()`).
-   2. `self` of a class's instance method is read from `x20` for the event's `hashCode` (a hash of its address).
+   2. `self` of a class's instance method is read from `x20` for the event's `objectId` (its address).
    3. The `in` and `inout` arguments passed by `Swift.Interceptor` are decoded and checked against their `argFilter`. An `inout` argument arrives as a borrowed `SwiftValueObject` that points at the caller's storage. It is kept on the call state, so `leave` can read the value after the method has changed it.
    4. The stack trace is built if the hook needs one.
 2. **The original runs** and returns. An `async` method continues in its caller instead, which `Swift.Interceptor.attachAsync` or, without a jailbreak, `attachAsyncWithoutNewCode()` observes. The call is found again by the `AsyncContext` pointer in `x22`.
 3. **On leave:**
-   - **If the method threw** (`error !== undefined`), the event has no `returnValue`. The thrown error (in `x21`, or in `x20` for an `async` method) is formatted via Objective-C (`NSError` description) or `SwiftError` into its `exception` field.
+   - **If the method threw** (`thrown !== undefined`), the event has no `returnValue`. The thrown error (in `x21`, or in `x20` for an `async` method) becomes its `exception` field in `describeThrown()`. The `type` is the Swift type of the error, or the domain of an `NSError` of Objective-C, and the `value` its description. For a typed throw (`throws(E)`), the bridge gives the value itself.
    - **Otherwise** the return value is decoded first and checked against the `returnFilter`, then any `out` and `inout` arguments from their live storage.
 4. **Event:** a `SwiftHookEvent` with these fields:
    - `swiftType`: with the type arguments of the call for a generic type
    - `swiftKind`, `method` (with its argument labels) and `methodType` (`static` or `instance`)
    - `symbol`: the mangled symbol in the binary, if known, to declare the hook by
 
-A synchronous method without a return value, without `throws` and without `out` or `inout` arguments records its event on enter and has no leave callback.
+A synchronous method without a return value, without `throws` and without `out` or `inout` arguments records its event on enter. Its leave callback only ends the call for the [same-hook delegation](./events.md#capture-an-event).
 
 **Sources:**
 
-- [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`createCallbacks()`, `leave()`, `formatSwiftException()`)
-- [`swiftHook.ts`](../../frooky/agent/src/ios/swift/hook/swiftHook.ts) (`attachSwiftHook()`)
+- [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`createCallbacks()`, `leave()`)
+- [`swiftHook.ts`](../../frooky/agent/src/ios/swift/hook/swiftHook.ts) (`attachSwiftHook()`, `describeThrown()`)
 - [`swiftHookEvent.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookEvent.ts)
 
 ## Stack Traces
 
-A Swift hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` has no effect.
+A Swift hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is only for Android.
 
 - **The stack is walked from the call's CPU context,** after `detectUnsafeContext()`, like an Objective-C hook with the Interceptor. On `signal-stack` or `low-stack`, the stack trace is skipped with that reason (see [Native Hooks: Unsafe Calls](./native.md#unsafe-calls)).
 - **Swift methods show up by their demangled symbols,** as `DebugSymbol` names Swift functions demangled on Darwin.

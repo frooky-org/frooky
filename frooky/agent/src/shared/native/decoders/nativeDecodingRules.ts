@@ -5,6 +5,7 @@ import type { TypeEntry, ValueSettings } from "../../decoders/decoderTypes";
 import type { TypeShape } from "../nativeTypes";
 import type { NativeDecoderResolver } from "./nativeDecoderResolver";
 import type { FridaFundamentalType } from "./helpers/nativeFridaType";
+import { FUNDAMENTAL_TYPE_SIZES } from "./helpers/nativeFridaType";
 import { bitsInRegister, numberInRegister, readBytes, readNumbers, readUpToZero, utf16Text } from "./helpers/nativeMemory";
 
 type NativeRead<TName extends "text" | "list" | "bytes" | "numbers"> = NonNullable<TypeEntry<NativePointer>[TName]>;
@@ -24,6 +25,7 @@ const numberRule = (type: FridaFundamentalType): TypeEntry<NativePointer> => ({
   number: (value) => numberInRegister(value, type),
   text: (value) => String(numberInRegister(value, type)),
   bits: (value) => bitsInRegister(value, type),
+  ...(FUNDAMENTAL_TYPE_SIZES[type] < 4 && { bitCount: FUNDAMENTAL_TYPE_SIZES[type] * 8 }),
 });
 
 const isUnknown = (shape: TypeShape): boolean => shape.kind === "unknown" || (shape.kind === "value" && shape.type === "void");

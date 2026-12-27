@@ -88,7 +88,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
   ```
 
 - **In an app minified with R8**, the fields have names such as `a`: name them with `[a, token]`.
-- **The same object in several events:** `decoder: hashCode` shows an object as its class with the `hashCode` of the events about it, e.g. to find which `Cipher` uses which key. A method that returns its own object, e.g. of a builder or an `Editor`, needs no `decoder`: its return value is shown like this already.
+- **The same object in several events:** `decoder: objectId` shows an object as its class with the `objectId` of the events about it, e.g. to find which `Cipher` uses which key. A method that returns its own object, e.g. of a builder or an `Editor`, needs no `decoder`: its return value is shown like this already.
 
 ## Timing and Filters
 
@@ -105,7 +105,8 @@ frooky skips these hooks with a warning, as they break the app:
 | `java.lang.String.$init`                                                           | `newStringFrom*` of `java.lang.StringFactory` |
 | `java.lang.Object.$init`, `java.lang.Object.getClass`                              |                                               |
 | `java.lang.Class.forName(java.lang.String)`                                        | The overload with a `ClassLoader`             |
-| `java.lang.System.loadLibrary`                                                     |                                               |
+| `java.lang.System.loadLibrary`, `java.lang.Runtime.loadLibrary(java.lang.String)`  |                                               |
+| `java.lang.System.load`, `java.lang.Runtime.load(java.lang.String)`                |                                               |
 | `newUpdater` of the `Atomic*FieldUpdater` classes in `java.util.concurrent.atomic` |                                               |
 | `dalvik.system.VMStack.getStackClass2`, `sun.reflect.Reflection.getCallerClass`    |                                               |
 

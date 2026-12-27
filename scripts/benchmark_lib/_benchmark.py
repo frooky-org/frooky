@@ -165,6 +165,7 @@ def by_machine(devices: Iterable[Device]) -> list[list[Device]]:
 
 def write_reports(output: Path | None, reports: list[dict[str, Any]]) -> None:
     if output:
+        output.parent.mkdir(parents=True, exist_ok=True)
         # `benchmark.py tables` reads the file while the benchmark goes on.
         unfinished = output.with_suffix(".tmp")
         unfinished.write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
@@ -181,7 +182,13 @@ def measure_devices(devices: list[Device], run: Callable[[Device], dict[str, Any
 
     def run_group(group: list[Device]) -> None:
         for device in group:
-            if report := run(device):
+            try:
+                report = run(device)
+            # A device that fails must not hide the results of the others.
+            except Exception as err:
+                print(f"{device.title()}: {type(err).__name__}: {err}", file=sys.stderr, flush=True)
+                continue
+            if report:
                 with lock:
                     by_device[device.id] = report
                     write_reports(output, [*first_reports, *finished_reports()])
@@ -199,6 +206,8 @@ def measure(command: str, args: argparse.Namespace, bundle_name: str = "{platfor
     if args.runtime == "v8" and any(device.kind == "simulator" for device in devices):
         print("Without the iOS Simulator, where V8 doesn't work", file=sys.stderr)
         devices = [device for device in devices if device.kind != "simulator"]
+    if not devices:
+        sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
     bundles = {platform: compile_benchmark(bundle_name.format(platform=platform)) for platform in sorted({device.platform for device in devices})}
     reports = measure_devices(devices, lambda device: _run_in_worker(command, device, job_of(device, args, bundles[device.platform]) | job_options), args.output, first_reports)
     return reports, len(reports) == len(devices)

@@ -3,12 +3,13 @@ from __future__ import annotations
 import sys
 import threading
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-from benchmark_lib.load import AppHangs, stress_failure, with_timeout
+from benchmark_lib.load import AppHangs, describe, event_line, load_once, stress_failure, with_timeout
 
 PASSED = {"name": "native", "calls": 100, "eventsPerCall": 2, "recorded": 150, "dropped": 50, "longestWaitNs": 1e6, "callsAfterwards": 10, "recordedAfterwards": 20}
 
@@ -38,6 +39,26 @@ def test_stress_passes(changes):
 )
 def test_stress_fails(changes, failure):
     assert failure in stress_failure(PASSED | changes)
+
+
+def test_describe_shows_the_events_per_second():
+    run = {"events": 91_200, "bytes": 24_000_000, "seconds": 2, "dropped": 0}
+    assert describe({"name": "native", "runs": [run]}) == "native: 45,600 events/s, 12 MB/s, 0 events dropped"
+
+
+@pytest.mark.parametrize("batches", [0, 1])
+def test_a_load_without_two_batches_of_events_has_no_rate(batches):
+    app = MagicMock()
+
+    def send_batches(*_):
+        receive = app.script.on.call_args.args[1]
+        for _ in range(batches):
+            receive({"type": "send", "payload": f"{event_line('text')}\n"}, None)
+        return {"calls": batches, "dropped": 0}
+
+    app.exports.load.side_effect = send_batches
+    with pytest.raises(AppHangs, match="too few events arrived"):
+        load_once(app, 0, {})
 
 
 def test_with_timeout_returns_the_result_or_raises_the_error():

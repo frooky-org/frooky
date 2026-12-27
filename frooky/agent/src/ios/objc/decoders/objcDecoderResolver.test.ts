@@ -8,11 +8,13 @@ import type { InputTypes } from "../../../shared/input/inputTypes";
 import { readTypes } from "../../../shared/input/inputTypes";
 import { logger } from "../../../shared/logger";
 import { isMainThread } from "../../../shared/jsThread";
-import { addressHashCode, sleepMilliseconds } from "../../../shared/utils";
+import { sleepMilliseconds } from "../../../shared/utils";
 import type { StructLayout } from "../objcBridgeWorkarounds";
 import { layoutFromEncoding } from "../objcBridgeWorkarounds";
+import { objcClassNamesInModules } from "../objcClasses";
 import type { ObjcDecodable } from "./objcDecoderResolver";
 import { ObjcDecoderResolver } from "./objcDecoderResolver";
+import { objcObjects, typeOfObject } from "./helpers/objcObjects";
 
 type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?: InputTypes; encoding?: string };
 
@@ -44,6 +46,16 @@ const nsArray = (...items: ObjC.Object[]): ObjC.Object => {
 };
 
 const nsNumber = (value: number): ObjC.Object => ObjC.classes.NSNumber.numberWithInt_(value);
+
+// The bridge disposes a class that nothing refers to any more, and a new class can then get its address, for which frooky knows
+// the first one.
+const registeredClasses: ObjC.Object[] = [];
+
+function registerClass(definition: ObjC.ClassSpec<any>): ObjC.Object {
+  const cls = ObjC.registerClass(definition);
+  registeredClasses.push(cls);
+  return cls;
+}
 
 const nsDictionary = (entries: Record<string, ObjC.Object>): ObjC.Object => {
   const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
@@ -104,7 +116,7 @@ describe("ObjcDecoderResolver", () => {
         expect(decode("sqlite3 *", address)).toBe(address.toString());
         expect(decode("id", address)).toEqual({ type: "void *", value: address.toString() });
         expect(decode("NSData *", address, { decoder: "hex" })).toBe(address.toString());
-        expect(decode("id", address, { decoder: "hashCode" })).toEqual({ type: "void *", value: address.toString() });
+        expect(decode("id", address, { decoder: "objectId" })).toEqual({ type: "void *", value: address.toString() });
       }
     });
 
@@ -239,7 +251,7 @@ describe("ObjcDecoderResolver", () => {
       addMethodDescription(proto, ObjC.selector("optionalHint"), Memory.allocUtf8String("@@:"), 0, 1);
       registerProtocol(proto);
 
-      const PartialClass = ObjC.registerClass({
+      const PartialClass = registerClass({
         name: `FrookyPartialConformer${suffix}`,
         super: ObjC.classes.NSObject,
         methods: {
@@ -248,7 +260,7 @@ describe("ObjcDecoderResolver", () => {
       });
       addProtocol(PartialClass.handle, proto);
 
-      const FullClass = ObjC.registerClass({
+      const FullClass = registerClass({
         name: `FrookyFullConformer${suffix}`,
         super: ObjC.classes.NSObject,
         methods: {
@@ -329,7 +341,7 @@ describe("ObjcDecoderResolver", () => {
     it("are shown by their description if the app has replaced a method that would run, but not another one", async () => {
       const called: string[] = [];
       const subclassWith = (name: string, method: string, retType: string, implementation: () => any) =>
-        ObjC.registerClass({
+        registerClass({
           name: `FrookyTextField${name}${Date.now()}`,
           super: ObjC.classes.UITextField,
           methods: { [`- ${method}`]: { retType, argTypes: [], implementation: () => (called.push(method), implementation()) } },
@@ -338,6 +350,17 @@ describe("ObjcDecoderResolver", () => {
         subclassWith("Placeholder", "placeholder", "object", () => nsString("of the app")),
         subclassWith("Secure", "isSecureTextEntry", "bool", () => 0),
       ];
+      const respondsToSelector = function (this: { super: ObjC.Object }, selector: NativePointer) {
+        called.push("respondsToSelector:");
+        return this.super.respondsToSelector_(selector);
+      };
+      Overriding.push(
+        registerClass({
+          name: `FrookyTextFieldResponds${Date.now()}`,
+          super: ObjC.classes.UITextField,
+          methods: { "- respondsToSelector:": { retType: "bool", argTypes: ["pointer"], implementation: respondsToSelector as any } },
+        }),
+      );
       const Other = subclassWith("Other", "description", "object", () => nsString("of the app"));
 
       const callsOf = (work: () => unknown): string[] => {
@@ -453,14 +476,14 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSArray *", nsArray(object))).toMatchObject([{ type: "FrookyTestSession", value: { _userId: 42 } }]);
     });
 
-    it("are shown by their class and hash code after two levels, or without fields", () => {
+    it("are shown by their class and id after two levels, or without fields", () => {
       const [first, second, third] = [1, 2, 3].map(() => User().alloc().init());
       fieldOf(first, "_next").writePointer(second.handle);
       fieldOf(second, "_next").writePointer(third.handle);
-      const hash = addressHashCode(third.handle);
+      const id = String(third.handle);
 
-      expect(decode("FrookyTestUser *", first)).toEqual({ _next: { _next: `FrookyTestUser@${hash}` } });
-      expect(decode("NSObject *", ObjC.classes.NSObject.alloc().init())).toMatch(/^NSObject@[0-9a-f]+$/);
+      expect(decode("FrookyTestUser *", first)).toEqual({ _next: { _next: `FrookyTestUser@${id}` } });
+      expect(decode("NSObject *", ObjC.classes.NSObject.alloc().init())).toMatch(/^NSObject@0x[0-9a-f]+$/);
     });
 
     it("show the address of a field whose object is no longer one", () => {
@@ -475,13 +498,124 @@ describe("ObjcDecoderResolver", () => {
       const name = "FrookyTestDescribedUser";
       const Described =
         ObjC.classes[name] ??
-        ObjC.registerClass({
+        registerClass({
           name,
           super: User(),
           methods: { "- description": { retType: "object", argTypes: [], implementation: () => nsString("a user") as any } },
         });
 
       expect(decode("FrookyTestDescribedUser *", Described.alloc().init())).toBe("a user");
+    });
+  });
+
+  describe("objects of a class of the app", () => {
+    const called: string[] = [];
+    const logged =
+      <T>(method: string, result: (...args: any[]) => T) =>
+      (...args: any[]) => (called.push(method), result(...args));
+    const callsOf = (work: () => unknown): string[] => {
+      called.length = 0;
+      work();
+      return [...called];
+    };
+
+    // Lists and a map with one entry, by the methods that a subclass has to have.
+    const count = { types: "Q16@0:8", implementation: logged("count", () => 1) as any };
+    const at = { types: "@24@0:8Q16", implementation: logged("objectAtIndex:", () => nsString("a")) as any };
+    const enumerator = (method: string) => ({
+      types: "@16@0:8",
+      implementation: logged(method, () => nsArray(nsString("a")).objectEnumerator()) as any,
+    });
+    const COLLECTIONS: Record<string, Record<string, ObjC.MethodSpec<any>>> = {
+      NSArray: { "- count": count, "- objectAtIndex:": at },
+      NSOrderedSet: { "- count": count, "- objectAtIndex:": at },
+      NSSet: { "- count": count, "- objectEnumerator": enumerator("objectEnumerator") },
+      NSDictionary: {
+        ...{ "- count": count, "- keyEnumerator": enumerator("keyEnumerator") },
+        "- objectForKey:": { types: "@24@0:8@16", implementation: logged("objectForKey:", () => nsString("a")) as any },
+      },
+    };
+
+    for (const [superclass, methods] of Object.entries(COLLECTIONS)) {
+      it(`shows an ${superclass} that the app has written by its description, and by its elements with decoder: elements`, () => {
+        const description = { types: "@16@0:8", implementation: logged("description", () => nsString("of the app")) as any };
+        const cls = registerClass({
+          name: `FrookyTest${superclass}`,
+          super: ObjC.classes[superclass],
+          methods: { ...methods, "- description": description },
+        });
+        const collection = cls.alloc().init();
+        let shown: unknown;
+
+        expect(callsOf(() => (shown = decode(`${superclass} *`, collection)))).toEqual(["description"]);
+        expect(shown).toBe("of the app");
+        const element = { type: "NSString", value: "a" };
+        expect(decode(`${superclass} *`, collection, { decoder: "elements" })).toEqual(superclass === "NSDictionary" ? { a: element } : [element]);
+      });
+    }
+
+    it("shows an array of iOS by its elements, also if the app has replaced a method of its class", () => {
+      const array = ObjC.classes.NSArray.arrayWithObject_(nsString("a"));
+      const method = array["- objectAtIndex:"];
+      const { implementation, handle } = method;
+      const replacement = new NativeCallback((self, sel, index) => implementation(self, sel, index), "pointer", ["pointer", "pointer", "size_t"]);
+      ObjC.api.method_setImplementation(handle, replacement);
+      try {
+        expect(decode("NSArray *", array)).toEqual([{ type: "NSString", value: "a" }]);
+      } finally {
+        ObjC.api.method_setImplementation(handle, implementation);
+      }
+    });
+
+    // A class that the runtime only knows by its mangled name, with its shorter names.
+    const MANGLED_NAMES: [kind: string, mangledName: string, name: string, shorter: string[]][] = [
+      ["nested", "_TtCV13FrookyTestApp7WebView11Coordinator", "FrookyTestApp.WebView.Coordinator", ["WebView.Coordinator", "Coordinator"]],
+      ["private", "_TtC13FrookyTestAppP33_0123456789ABCDEF0123456789ABCDEF6Hidden", "FrookyTestApp.Hidden", ["Hidden"]],
+      ["nested in an extension", "_TtCE13FrookyTestAppV10Foundation3URL5Entry", "Foundation.URL.Entry", ["URL.Entry", "Entry"]],
+      ["generic", "_TtGC13FrookyTestApp3BoxSi_", "FrookyTestApp.Box<Swift.Int>", ["FrookyTestApp.Box", "Box"]],
+      [
+        "nested generic",
+        "_TtGCC13FrookyTestApp5Outer5InnerSi_Sb_",
+        "FrookyTestApp.Outer<Swift.Int>.Inner<Swift.Bool>",
+        ["FrookyTestApp.Outer.Inner", "Outer.Inner", "Inner"],
+      ],
+    ];
+    for (const [kind, mangledName, name, shorter] of MANGLED_NAMES) {
+      it(`names a ${kind} class of Swift as in Swift, also in types and in a declared type`, () => {
+        const object = registerClass({ name: mangledName }).alloc().init();
+        const description = object.description().toString();
+        const { type, value } = decode("id", object) as { type: string; value: string };
+
+        expect([type, value.split("@")[0]]).toEqual([name, name]);
+        for (const key of [name, ...shorter, mangledName]) {
+          expect(decode("id", object, { types: { [key]: { decoder: "string" } } })).toEqual({ type: name, value: description });
+        }
+        for (const declared of [...shorter, mangledName]) expect(decode(`${declared} *`, object)).toBe(value);
+      });
+    }
+
+    it("names an object of a class of iOS that only has a mangled name by its public superclass", () => {
+      const inSwiftUI = objcClassNamesInModules([Process.getModuleByName("SwiftUI")]);
+      const mangledName = inSwiftUI.find((name) => name.startsWith("_TtC") && ObjC.classes[name].$superClass?.$className === "UIView")!;
+      const object = Memory.alloc(64).writePointer(ObjC.classes[mangledName].handle);
+
+      expect(objcObjects.shownType!(typeOfObject(object))).toBe("UIView");
+    });
+
+    it("doesn't show an object as one of iOS because its class has the same name in another module", () => {
+      const cls = registerClass({
+        name: "FrookyTestApp.NSString",
+        methods: {
+          "- length": { types: "Q16@0:8", implementation: logged("length", () => 4) as any },
+          "- UTF8String": { types: "*16@0:8", implementation: logged("UTF8String", () => Memory.allocUtf8String("text")) as any },
+        },
+      });
+      const object = cls.alloc().init();
+      let shown: unknown;
+
+      expect(callsOf(() => (shown = decode("id", object)))).toEqual([]);
+      expect(shown).toMatchObject({ type: "FrookyTestApp.NSString" });
+      expect(decode("NSString *", object, { types: { NSString: { decoder: "string" } } })).toEqual(shown);
     });
   });
 
@@ -495,9 +629,28 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("id", nsNumber(42))).toEqual({ type: "NSNumber", value: 42 });
     });
 
+    it("decodes a value whose declared type has the qualifiers of a header", () => {
+      const point = Memory.alloc(16);
+      point.writeDouble(1).add(8).writeDouble(2);
+
+      expect(decode("__kindof NSString *", nsString("abc"))).toBe("abc");
+      expect(decode("inout CGPoint *", point)).toEqual({ x: 1, y: 2 });
+    });
+
     it("cuts an NSString at maxLength", () => {
       expect(decode("NSString *", nsString("frooky"), { maxLength: 3 })).toBe("fro...");
       expect(decode("NSString *", nsString("a🙂b"), { maxLength: 2 })).toBe("a...");
+      expect(decode("NSString *", nsString("a🙂b"), { maxLength: 1 })).toBe("a...");
+    });
+
+    it("decodes a text that has no C string: with half of a surrogate pair, or a NUL character", () => {
+      const half = nsString("a🙂").substringToIndex_(2);
+      expect(decode("NSString *", half)).toBe("a\ud83d");
+      expect(decode("NSString *", half, { decoder: "hex" })).toBe("0x61eda0bd");
+      const characters = Memory.alloc(6).writeByteArray([0x61, 0, 0, 0, 0x62, 0]);
+      const withNul = ObjC.classes.NSString.stringWithCharacters_length_(characters, 3);
+      expect(decode("NSString *", withNul)).toBe("a\0b");
+      expect(decode("NSString *", withNul, { maxLength: 2 })).toBe("a\0...");
     });
 
     it("decodes NSStrings of every class and encoding", () => {
@@ -667,7 +820,7 @@ describe("ObjcDecoderResolver", () => {
       observed.addObserver_forKeyPath_options_context_(observer, key, 0, NULL);
       try {
         expect(observed.$className).toBe("NSKVONotifying_NSObject");
-        expect(String(decode("id", observed, { decoder: "hashCode" }))).not.toContain("NSKVONotifying");
+        expect(String(decode("id", observed, { decoder: "objectId" }))).not.toContain("NSKVONotifying");
       } finally {
         observed.removeObserver_forKeyPath_(observer, key);
       }
@@ -691,8 +844,8 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSDictionary *", nsDictionary({ token: token() }), { types })).toEqual({ token: { type: "NSData", value: "0x66726f6f6b79" } });
       expect(decode("NSData *", token(), { types, decoder: "string" })).toBe("frooky");
       const dictionary = nsDictionary({ token: token() });
-      expect(decoderFor("NSDictionary *", { types: { NSDictionary: { decoder: "hashCode" } } }).decode(dictionary.handle)).toEqual({
-        ...{ type: "NSDictionary *", value: "NSDictionary", hashCode: addressHashCode(dictionary.handle) },
+      expect(decoderFor("NSDictionary *", { types: { NSDictionary: { decoder: "objectId" } } }).decode(dictionary.handle)).toEqual({
+        ...{ type: "NSDictionary *", value: "NSDictionary", objectId: String(dictionary.handle) },
       });
     });
 
@@ -721,11 +874,11 @@ describe("ObjcDecoderResolver", () => {
     });
   });
 
-  it("shows a key of a dictionary that is no text by its class and hash code", () => {
+  it("shows a key of a dictionary that is no text by its class and id", () => {
     const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
     dictionary.setObject_forKey_(nsNumber(1), nsArray(nsString("a")));
     for (const maxDepth of [1, 10]) {
-      expect(Object.keys(decode("NSDictionary *", dictionary, { maxDepth }) as object)[0]).toMatch(/^NSArray@[0-9a-f]+$/);
+      expect(Object.keys(decode("NSDictionary *", dictionary, { maxDepth }) as object)[0]).toMatch(/^NSArray@0x[0-9a-f]+$/);
     }
   });
 
@@ -774,6 +927,7 @@ describe("ObjcDecoderResolver", () => {
 
     it("hex decodes at most maxLength bytes", () => {
       expect(decode("NSString *", nsString("frooky"), { decoder: "hex", maxLength: 3 })).toBe("0x66726f...");
+      expect(decode("NSString *", nsString("a🙂b"), { decoder: "hex", maxLength: 2 })).toBe("0x61...");
       expect(decode("NSData *", nsData([0x01, 0x02, 0x03]), { decoder: "hex", maxLength: 2 })).toBe("0x0102...");
       expect(decode("NSString *", NULL, { decoder: "hex" })).toBeNull();
     });
@@ -827,33 +981,33 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSData *", NULL, { decoder: "string" })).toBeNull();
     });
 
-    it("hashCode decodes an object as its class, with the hash of its address as hashCode", () => {
+    it("objectId decodes an object as its class, with its address as objectId", () => {
       const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
       const request = ObjC.classes.NSMutableURLRequest.alloc().init();
-      const decoded = (type: string, object: ObjC.Object) => decoderFor(type, { decoder: "hashCode" }).decode(object.handle);
+      const decoded = (type: string, object: ObjC.Object) => decoderFor(type, { decoder: "objectId" }).decode(object.handle);
 
       expect(decoded("NSDictionary *", dictionary)).toEqual({
         type: "NSDictionary *",
         value: "NSDictionary",
-        hashCode: addressHashCode(dictionary.handle),
+        objectId: String(dictionary.handle),
       });
-      expect(decoded("id", request)).toEqual({ type: "id", value: "NSMutableURLRequest", hashCode: addressHashCode(request.handle) });
+      expect(decoded("id", request)).toEqual({ type: "id", value: "NSMutableURLRequest", objectId: String(request.handle) });
       expect(decoded("id", ObjC.classes.NSString)).toEqual({
         type: "id",
         value: "NSString",
-        hashCode: addressHashCode(ObjC.classes.NSString.handle),
+        objectId: String(ObjC.classes.NSString.handle),
       });
     });
 
-    it("hashCode decodes a value that is held in the pointer itself as without a decoder, with a warning, and nil as null", () => {
-      const decoded = (type: string, value: NativePointer) => decoderFor(type, { decoder: "hashCode" }).decode(value);
+    it("objectId decodes a value that is held in the pointer itself as without a decoder, with a warning, and nil as null", () => {
+      const decoded = (type: string, value: NativePointer) => decoderFor(type, { decoder: "objectId" }).decode(value);
 
       expect(decoded("NSString *", nsString("tagged").handle)).toEqual({ type: "NSString *", value: "tagged" });
       expect(decoded("id", nsNumber(42).handle)).toEqual({ type: "id", value: { type: "NSNumber", value: 42 } });
       expect(decoded("id", NULL)).toEqual({ type: "id", value: null });
       expect(warnings()).toEqual([
-        "Decoder 'hashCode' failed on NSString *: Error: its value is in the pointer itself, so it has no address",
-        "Decoder 'hashCode' failed on NSNumber in id: Error: its value is in the pointer itself, so it has no address",
+        "Decoder 'objectId' failed on NSString *: Error: its value is in the pointer itself, so it has no address",
+        "Decoder 'objectId' failed on NSNumber in id: Error: its value is in the pointer itself, so it has no address",
       ]);
     });
 

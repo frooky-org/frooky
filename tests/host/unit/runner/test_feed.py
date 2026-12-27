@@ -1,6 +1,8 @@
 import io
 import json
+import os
 import re
+import sys
 import threading
 from unittest.mock import MagicMock
 
@@ -22,6 +24,19 @@ class TestNormalizeLevel:
 
     def test_is_case_insensitive(self):
         assert normalize_level("ERROR") == "error"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a closed pipe raises another error on Windows, which Rich doesn't handle")
+def test_a_closed_output_is_reported_and_does_not_exit(monkeypatch):
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    closed = MagicMock()
+
+    with os.fdopen(write_end, "w") as stdout:
+        monkeypatch.setattr("sys.stdout", stdout)
+        Feed(on_closed=closed).print("x")
+
+    closed.assert_called()
 
 
 class TestLog:
@@ -133,6 +148,19 @@ class TestEvent:
         lines = buffer.getvalue().splitlines()
         assert len(lines) == 2
         assert "Failed to print 3 events, the last: AttributeError: " in lines[1]
+
+    def test_stop_reports_the_failures_since_the_last_report(self):
+        feed, buffer = make_feed(width=200)
+        feed.start()
+        for _ in range(3):
+            feed.event("{not json")
+
+        feed.stop()
+        feed.stop()
+
+        reports = [line for line in buffer.getvalue().splitlines() if "Failed to print" in line]
+        assert len(reports) == 2
+        assert "Failed to print 2 events, the last: JSONDecodeError: " in reports[1]
 
     def test_prints_a_batch_like_single_events_and_keeps_the_events_after_one_that_fails(self):
         events = [event("a"), event("b")]
@@ -498,6 +526,16 @@ class TestStatusBar:
 
         assert "Event Rate     0/s" in bar.build(101.6, 100).plain
 
+    @pytest.mark.parametrize("is_terminal", [True, False])
+    def test_is_only_shown_on_a_terminal(self, is_terminal):
+        feed, buffer = make_feed(color=is_terminal)
+        feed.start()
+        feed.status(3, "strcpy")
+
+        feed.stop()
+
+        assert ("Last Event" in buffer.getvalue()) is is_terminal
+
     def test_does_not_wrap(self):
         feed, _buffer = make_feed()
         feed.status(1, "x" * 500)
@@ -522,6 +560,14 @@ OSC52 = "\x1b]52;c;ZXZpbA==\x07"
 
 
 class TestTerminalEscapes:
+    def test_log_escapes_half_a_surrogate_pair(self):
+        feed, buffer = make_feed()
+
+        feed.log("info", "cut \ud83d")
+        feed.log("info", "cut \ud83d", "script.js")
+
+        assert buffer.getvalue().count("cut \\ud83d") == 2
+
     def test_log_escapes_the_agent_message(self):
         feed, buffer = make_feed(width=200, color=True)
 

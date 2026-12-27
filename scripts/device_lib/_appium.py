@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 APPIUM_DEFAULT = "127.0.0.1"
 APPIUM_DEFAULT_PORT = 4723
-APPIUM_DEFAULT_URL = os.environ.get("APPIUM_URL", f"http://{APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT}").rstrip("/")
+APPIUM_DEFAULT_URL = (os.environ.get("APPIUM_URL") or f"http://{APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT}").rstrip("/")
 # Seconds; the first session on a device builds and installs WebDriverAgent.
 APPIUM_TIMEOUT = 180
 APPIUM_REQUIRED_DRIVERS: dict[str, tuple[str, str]] = {
@@ -42,7 +42,7 @@ def appium_reachable(url: str) -> bool:
     try:
         with urllib.request.urlopen(f"{url}/status", timeout=5) as response:
             return response.status == 200
-    except OSError:
+    except (OSError, ValueError, http.client.HTTPException):
         return False
 
 
@@ -60,11 +60,12 @@ def ios_discovery_server_url(appium: str | None = None) -> str | None:
 
 
 def installed_appium_drivers(appium: str | None = None) -> list[str] | None:
-    local = detect_installed_appium_drivers()
-    if local is not None:
+    # A list of drivers only counts for an Appium on the same computer.
+    appium_host = urllib.parse.urlsplit(appium_server_url(appium)).hostname
+    if appium_host in ("127.0.0.1", "localhost", "::1") and (local := detect_installed_appium_drivers()) is not None:
         return local
     url = ios_discovery_server_url(appium)
-    if not url:
+    if not url or urllib.parse.urlsplit(url).hostname != appium_host:
         return None
     try:
         with urllib.request.urlopen(f"{url.rstrip('/')}/health", timeout=2.0) as resp:

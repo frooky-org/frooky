@@ -28,7 +28,7 @@ Development scripts, run from the repository root with `uv run scripts/<name>.py
 
 ## Generated SDK Tables
 
-Never edit a table by hand: change a list or the script, then run the generators. CI generates none of them, so whoever changes a list, a script, the NDK or Xcode runs them and commits the result.
+Never edit a table by hand: change a list or the script, then run the generators. CI generates none of them, so whoever changes a list, a script, the NDK or Xcode runs them. The result belongs to the same commit.
 
 ```bash
 uv run scripts/generate_android_sdk_tables.py   # any OS with the Android NDK

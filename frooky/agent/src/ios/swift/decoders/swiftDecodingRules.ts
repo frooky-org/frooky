@@ -2,7 +2,6 @@ import { enumerateFields, MetadataKind, metadataOf } from "frida-swift-bridge/ab
 import { ObjectId } from "../../../shared/decoders/decodedValue";
 import type { DecoderFactory, TypeEntry } from "../../../shared/decoders/decoderTypes";
 import { mapDecoder } from "../../../shared/decoders/elementsDecoder";
-import { addressHashCode } from "../../../shared/utils";
 import { hasOwnDescription } from "../../objc/decoders/objcDecodingRules";
 import { description } from "../../objc/decoders/helpers/objcValues";
 import { entryOfObject } from "../../objc/decoders/helpers/objcObjects";
@@ -70,8 +69,8 @@ function instanceRule(type: string): TypeEntry<unknown> {
   return {
     decoder: metadata?.kind === MetadataKind.Class && hasOwnDescription(metadata.handle) ? "string" : "fields",
     text: (value, limit) => description(addressOfInstance(value), limit),
-    reference: (value) => `${classOfInstance(value)}@${addressHashCode(addressOfInstance(value))}`,
-    identity: (value) => new ObjectId(classOfInstance(value), addressHashCode(addressOfInstance(value))),
+    reference: (value) => `${classOfInstance(value)}@${String(addressOfInstance(value))}`,
+    identity: (value) => new ObjectId(classOfInstance(value), String(addressOfInstance(value))),
   };
 }
 
@@ -97,12 +96,12 @@ function structRule(type: string): TypeEntry<unknown> {
     return { decoder: "reference", reference: (value) => (!isEmpty && isSwiftBridgeObject(value) ? addressText(value) : {}) };
   }
   // An OptionSet, e.g. `JSONEncoder.OutputFormatting`.
-  const { number, bits } = (fields.length === 1 && fields[0].name === "rawValue" && numberEntry(fields[0].type)) || {};
+  const { number, bits, bitCount } = (fields.length === 1 && fields[0].name === "rawValue" && numberEntry(fields[0].type)) || {};
   const rawValueOf = (value: unknown) => (isSwiftBridgeObject(value) ? fields[0].readAt(value.$handle) : (value as { rawValue: unknown }).rawValue);
   return {
     decoder: "fields",
     ...(number && { number: (value) => number(rawValueOf(value)) }),
-    ...(bits && { bits: (value) => bits(rawValueOf(value)) }),
+    ...(bits && { bits: (value) => bits(rawValueOf(value)), bitCount }),
   };
 }
 

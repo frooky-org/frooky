@@ -83,6 +83,19 @@ describe("loadJvmti()", () => {
   });
 });
 
+describe("the array that a method with a generic parameter returns", () => {
+  it("has the name of its type, so that the method can be called", () => {
+    const Integer = Java.use("java.lang.Integer");
+    const list = Java.use("java.util.ArrayList").$new();
+    list.add(Integer.$new.overload("int").call(Integer, 7));
+    const ArrayUtils = Java.use("com.android.internal.util.ArrayUtils");
+    const convert: Java.Method = ArrayUtils.convertToIntArray.overload("java.util.List");
+
+    expect(convert.returnType.className).toBe("[I");
+    expect((convert.call(ArrayUtils, list) as unknown as number[])[0]).toBe(7);
+  });
+});
+
 describe("array types of constructors with generic parameters", () => {
   it("have the names of the arrays, so that a hooked constructor with primitive arrays can be called", () => {
     const Spec = Java.use("android.security.keystore.KeyGenParameterSpec");
@@ -698,5 +711,140 @@ describe("inRunnableThread()", () => {
     expect(stateBefore).not.toBe(0);
     expect(stateInside).toBe(0);
     expect(stateAfter).toBe(stateBefore);
+  });
+});
+
+const javaString = (text: string): Java.Wrapper =>
+  Java.use("java.lang.String")
+    .$new.overload("[C")
+    .call(
+      Java.use("java.lang.String"),
+      Java.array(
+        "char",
+        [...Array(text.length).keys()].map((i) => text[i]),
+      ),
+    );
+
+describe("a String that a hooked method takes and returns", () => {
+  it("reaches the method and its caller unchanged, also with a NUL character or half a surrogate pair", () => {
+    const stringClass = Java.use("java.lang.String").class;
+    const Properties = Java.use("java.util.Properties");
+    const getProperty: Java.Method = Properties.getProperty.overload("java.lang.String", "java.lang.String");
+    // It passes and returns an Object, so only the hook converts the String.
+    const reflected = Properties.class.getMethod("getProperty", Java.array("java.lang.Class", [stringClass, stringClass]));
+    const properties = Properties.$new();
+    const texts = ["", "plain", "Grüezi 世界 😀", "a\0b", "\0", "a\ud83db", "\ude00\ud83d", `${"x".repeat(9000)}\0\ud83d`];
+    const seen: string[] = [];
+    installJavaHook(getProperty, function (this: Java.Wrapper, key: string, defaultValue: string) {
+      const returned = getProperty.call(this, key, defaultValue);
+      seen.push(defaultValue, returned);
+      return returned;
+    });
+    try {
+      const unchanged = texts.map((text) => {
+        const value = javaString(text);
+        return Boolean(value.equals(reflected.invoke(properties, Java.array("java.lang.Object", [javaString("missing"), value]))));
+      });
+
+      expect(seen).toEqual(texts.flatMap((text) => [text, text]));
+      expect(unchanged).toEqual(texts.map(() => true));
+    } finally {
+      revertJavaHook(getProperty);
+    }
+  });
+});
+
+describe("the constructor of an inner class with a generic parameter", () => {
+  it("has the outer object as its first parameter, so that it still runs when it is hooked", () => {
+    const EntryIterator = Java.use("java.util.TreeMap$EntryIterator");
+    const map = Java.use("java.util.TreeMap").$new();
+    map.put(javaString("key"), javaString("value"));
+    const reflected = EntryIterator.class.getDeclaredConstructors()[0];
+    reflected.setAccessible(true);
+    const constructor: Java.Method = EntryIterator.$init.overloads[0];
+    let calls = 0;
+    installJavaHook(constructor, function (this: Java.Wrapper, ...args: any[]) {
+      calls++;
+      return constructor.apply(this, args);
+    });
+    try {
+      const iterator = Java.cast(reflected.newInstance(Java.array("java.lang.Object", [map, map.getFirstEntry()])), Java.use("java.util.Iterator"));
+
+      expect(constructor.argumentTypes.map((type) => type.className)).toEqual(["java.util.TreeMap", "java.util.TreeMap$TreeMapEntry"]);
+      expect(String(iterator.next())).toBe("key=value");
+      expect(calls).toBe(1);
+    } finally {
+      revertJavaHook(constructor);
+    }
+  });
+});
+
+describe("a parameter of a class that the app doesn't have", () => {
+  // class MissingTypes {
+  //   MissingTypes(Missing missing) {}
+  //   static void send(List<String> values) {}
+  //   static void send(List<String> values, Missing missing) {}
+  // }
+  const MISSING_TYPES_DEX =
+    "ZGV4CjAzOQBqkW4yCdEklTRgbgWZSnV+sIrOqOfegF/gAwAAcAAAAHhWNBIAAAAAAAAAADQDAAASAAAAcAAAAAYAAAC4AAAABAAAANAAAAAAAAAAAAAAAAQAAAAAAQAAAQAAACABAACgAgAAQAEAAJgBAACbAQAAnwEAAKcBAACrAQAAsQEAANABAADnAQAAAwIAABcCAAArAgAAPQIAAE8CAABSAgAAVgIAAFsCAABhAgAAaAIAAAUAAAAGAAAABwAAAAgAAAAKAAAADAAAAAwAAAAFAAAAAAAAAA0AAAAFAAAAgAEAAA0AAAAFAAAAiAEAAA4AAAAFAAAAkAEAAAIAAQACAAAAAgACAA8AAAACAAMADwAAAAMAAAACAAAAAgAAAAAAAAADAAAAAAAAAP////8UAwAA8gIAAAAAAAACAAIAAQAAAAAAAAAEAAAAcBADAAAADgABAAEAAAAAAAAAAAABAAAADgAAAAIAAgAAAAAAAAAAAAEAAAAOAAAAAQAAAAEAAAABAAAABAAAAAIAAAAEAAEAASgAAilWAAY8aW5pdD4AAj47AAQ+OylWAB1MZGFsdmlrL2Fubm90YXRpb24vU2lnbmF0dXJlOwAVTGZyb29reS90ZXN0L01pc3Npbmc7ABpMZnJvb2t5L3Rlc3QvTWlzc2luZ1R5cGVzOwASTGphdmEvbGFuZy9PYmplY3Q7ABJMamF2YS9sYW5nL1N0cmluZzsAEExqYXZhL3V0aWwvTGlzdDsAEExqYXZhL3V0aWwvTGlzdDwAAVYAAlZMAANWTEwABHNlbmQABXZhbHVlAGh+fkQ4eyJiYWNrZW5kIjoiZGV4IiwiY29tcGlsYXRpb24tbW9kZSI6InJlbGVhc2UiLCJoYXMtY2hlY2tzdW1zIjpmYWxzZSwibWluLWFwaSI6MzEsInZlcnNpb24iOiI5LjMuMTYifQACAAEQHAQXABcLFwkXBAIAARAcBhcAFwsXCRcDFwYXAQAAAwAAgIAEwAIBCNgCAQjsAgEAAADSAgAAAQAAAOACAAAAAAAAAAAAAAIAAAAAAAAAAQAAAAQDAAACAAAADAMAAA4AAAAAAAAAAQAAAAAAAAABAAAAEgAAAHAAAAACAAAABgAAALgAAAADAAAABAAAANAAAAAFAAAABAAAAAABAAAGAAAAAQAAACABAAABIAAAAwAAAEABAAABEAAAAwAAAIABAAACIAAAEgAAAJgBAAAEIAAAAgAAANICAAAAIAAAAQAAAPICAAADEAAAAgAAAAQDAAAGIAAAAQAAABQDAAAAEAAAAQAAADQDAAA=";
+
+  it("leaves out its overload of a method, and makes the constructors throw", () => {
+    const bytes = Java.use("java.nio.ByteBuffer").wrap(Java.use("android.util.Base64").decode(MISSING_TYPES_DEX, 0));
+    const loader = Java.use("dalvik.system.InMemoryDexClassLoader").$new(bytes, Java.use("java.lang.Object").class.getClassLoader());
+    const MissingTypes = Java.ClassFactory.get(loader).use("frooky.test.MissingTypes");
+
+    expect(MissingTypes.send.overloads.map((overload: Java.Method) => overload.argumentTypes.map((type) => type.className))).toEqual([
+      ["java.util.List"],
+    ]);
+    expect(() => MissingTypes.$init).toThrow("java.lang.NoClassDefFoundError");
+  });
+});
+
+describe("an exception without a text", () => {
+  it("leaves a hooked method as it is, and is named by its class", () => {
+    const RuntimeException = Java.use("java.lang.RuntimeException");
+    const suffix = Date.now();
+    const toStrings: Record<string, () => null> = {
+      [`com.frooky.test.NullText${suffix}`]: () => null,
+      [`com.frooky.test.ThrowingText${suffix}`]: () => {
+        throw RuntimeException.$new("no text");
+      },
+    };
+    const env = Java.vm.getEnv();
+
+    for (const [name, implementation] of Object.entries(toStrings)) {
+      const exception = registerTestClass({
+        name,
+        superClass: RuntimeException,
+        methods: { toString: { returnType: "java.lang.String", argumentTypes: [], implementation } },
+      }).$new();
+      const Failing = registerTestClass({
+        name: `${name}Method`,
+        methods: {
+          fail: {
+            returnType: "void",
+            argumentTypes: [],
+            implementation: () => {
+              throw exception;
+            },
+          },
+        },
+      });
+      const fail: Java.Method = Failing.fail.overload();
+      installJavaHook(fail, function (this: Java.Wrapper) {
+        return fail.call(this);
+      });
+      let thrown: (Error & { $h: NativePointer }) | undefined;
+      try {
+        Failing.$new().fail();
+      } catch (e) {
+        thrown = e as Error & { $h: NativePointer };
+      } finally {
+        revertJavaHook(fail);
+      }
+
+      expect(thrown!.message).toBe(name);
+      expect(env.isSameObject(thrown!.$h, exception.$h)).toBe(true);
+    }
   });
 });

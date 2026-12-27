@@ -50,8 +50,10 @@ class SessionEnd:
 
     def record_detachment(self, reason: str, crash: frida.Crash | None) -> bool:
         """Returns whether this is why the session ended."""
-        # "application-requested" is frooky's own detach.
-        if self.detachment is None and reason != "application-requested":
+        # This is frooky's own detach.
+        if reason == "application-requested":
+            return False
+        if self.detachment is None:
             self.detachment = _Detachment(reason, crash, time.monotonic())
         if self.stop_reason is not None:
             return False

@@ -6,6 +6,9 @@ describe("normalizeObjcType", () => {
     expect(normalizeObjcType("NSString * _Nullable")).toBe("NSString *");
     expect(normalizeObjcType("__autoreleasing NSError **")).toBe("NSError **");
     expect(normalizeObjcType("NSError * __autoreleasing _Nullable *")).toBe("NSError **");
+    expect(normalizeObjcType("out NSError ** _Nullable")).toBe("NSError **");
+    expect(normalizeObjcType("__kindof UIView *")).toBe("UIView *");
+    expect(normalizeObjcType("NSString * _Nullable_result")).toBe("NSString *");
   });
 
   it("puts one space before the stars and none in protocol lists", () => {
@@ -22,6 +25,7 @@ describe("objcValueKind", () => {
     expect(objcValueKind("id<NSCopying>")).toEqual({ kind: "object" });
     expect(objcValueKind("NSError **")).toEqual({ kind: "objectPointer" });
     expect(objcValueKind("id *")).toEqual({ kind: "objectPointer" });
+    expect(objcValueKind("MyApp.Session *")).toEqual({ kind: "object" });
   });
 
   it("decodes an object of a class with generics", () => {

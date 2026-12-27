@@ -7,6 +7,7 @@ from itertools import zip_longest
 import frida
 
 from .. import __version__ as frooky_version
+from ..sanitize import escape_controls
 
 _LOGO = [
     "   ___    ____           ",
@@ -28,7 +29,8 @@ def agent_frida_version() -> str:
 
 
 def _format_version(version: str | None) -> str:
-    return "unknown" if version in (None, "unknown") else f"v{version}"
+    # The one of the device comes from the process of the app.
+    return "unknown" if version in (None, "unknown") else f"v{escape_controls(str(version))}"
 
 
 def _format_group(group: dict[str, str]) -> list[str]:

@@ -1,3 +1,4 @@
+import type { DecodedException } from "../../../shared/decoders/decodedValue";
 import ObjC from "frida-objc-bridge";
 import Swift, { SwiftError } from "frida-swift-bridge";
 import type { Param } from "../../../shared/decoders/decodable";
@@ -7,13 +8,16 @@ import type { SameHookCalls } from "../../../shared/hook/sameHookCalls";
 import {
   attachAsyncWithOneContext,
   attachAsyncWithoutNewCode,
-  attachToDispatchThunk,
+  attachToMethod,
   attachToPlainFunction,
   attachWithImportedCFallback,
   attachWithoutDroppedCalls,
+  errorValueAt,
   isUnresolvedImportedCType,
 } from "../swiftBridgeWorkarounds";
 import type { SwiftMethodSignature } from "../swiftMethodDeclaration";
+import { withoutOrigin } from "../swiftMethodDeclaration";
+import { nameOfType } from "../decoders/helpers/swiftMetadata";
 import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
 
 export interface SwiftHook extends Hook {
@@ -25,7 +29,7 @@ export interface SwiftHook extends Hook {
   methodType: MethodType;
   methodSymbol: string;
   // Without the Mach-O '_' prefix.
-  mangledSymbol?: string;
+  mangledSymbol: string;
   address: NativePointer;
   allocatingAddress?: NativePointer;
   argLabels: string[];
@@ -50,35 +54,71 @@ export type SwiftAttachCallbacks = {
   onLeave?: (this: InvocationContext, retval: unknown, error?: unknown) => void;
 };
 
+export type SwiftHookCallbacks = {
+  onEnter?: SwiftAttachCallbacks["onEnter"];
+  onLeave?: (this: InvocationContext, retval: unknown, thrown?: DecodedException) => void;
+};
+
+const UNTYPED_ERROR = "Swift.Error";
+const SWIFT_ERROR_CLASS = "__SwiftNativeNSError";
+
 // The bridge gives an Objective-C error as a bare pointer; on Darwin every untyped Swift error bridges to `NSError`.
-// It is in x21 when a function returns, and in x20 when an async one completes.
-function describeThrownError(context: InvocationContext, error: unknown, register: "x20" | "x21"): unknown {
+// It is in x21 when a function returns, and in x20 when an async one completes. The error of `throws(E)` is a value of its type.
+export function describeThrown(
+  context: InvocationContext,
+  error: unknown,
+  { thrownTypeName }: Pick<SwiftMethodSignature, "thrownTypeName">,
+  register: "x20" | "x21",
+): DecodedException {
+  if (thrownTypeName !== undefined) return { type: withoutOrigin(thrownTypeName), value: textOf(error) };
   const thrown = (context.context as unknown as Record<string, NativePointer | undefined>)[register];
-  if (thrown && !thrown.isNull()) {
-    try {
-      return ObjC.available ? String(new ObjC.Object(thrown)) : thrown.toString();
-    } catch {
-      return thrown.toString();
-    }
+  if (!thrown || thrown.isNull()) return { type: UNTYPED_ERROR, value: textOf(error instanceof SwiftError ? (error.value ?? error.message) : error) };
+  try {
+    return describeError(thrown);
+  } catch {
+    return { type: UNTYPED_ERROR, value: thrown.toString() };
   }
-  return error instanceof SwiftError ? String(error.value ?? error.message) : error;
+}
+
+function describeError(thrown: NativePointer): DecodedException {
+  const error = new ObjC.Object(thrown);
+  const type =
+    error.$className === SWIFT_ERROR_CLASS
+      ? nameOfType(errorValueAt(Memory.alloc(Process.pointerSize).writePointer(thrown)).type)
+      : String(error.domain());
+  const text = String(error);
+  // `Error Domain=<domain> Code=1 "..."`
+  const domain = `Error Domain=${type} `;
+  return { type, value: text.startsWith(domain) ? text.slice(domain.length) : text };
+}
+
+function textOf(error: unknown): string {
+  if (typeof error === "string") return error;
+  try {
+    return JSON.stringify(error) ?? String(error);
+  } catch {
+    return String(error);
+  }
 }
 
 // `dropsCall` is asked before the arguments of a call are decoded; the callbacks don't get the calls it drops.
 export function attachSwiftHook(
   address: NativePointer,
+  mangledSymbol: string,
   signature: SwiftMethodSignature,
-  callbacks: SwiftAttachCallbacks,
+  callbacks: SwiftHookCallbacks,
   { isGeneric, dropsCall }: { isGeneric: boolean; dropsCall: (context: InvocationContext) => boolean },
 ): InvocationListener {
   seedFrozenSdkTypes();
-  return attachWithoutDroppedCalls(dropsCall, () => attachToFunction(address, signature, callbacks, isGeneric));
+  return attachWithoutDroppedCalls(dropsCall, () =>
+    attachToMethod(address, mangledSymbol, () => attachToFunction(address, signature, callbacks, isGeneric)),
+  );
 }
 
 function attachToFunction(
   address: NativePointer,
   signature: SwiftMethodSignature,
-  callbacks: SwiftAttachCallbacks,
+  callbacks: SwiftHookCallbacks,
   isGeneric: boolean,
 ): InvocationListener {
   if (signature.isAsync) {
@@ -86,8 +126,7 @@ function attachToFunction(
       onEnter: callbacks.onEnter,
       onLeave: callbacks.onLeave
         ? function (retval, error) {
-            const isUntypedError = error !== undefined && !signature.throwsTypedError;
-            callbacks.onLeave!.call(this, retval, isUntypedError ? describeThrownError(this, error, "x20") : error);
+            callbacks.onLeave!.call(this, retval, error === undefined ? undefined : describeThrown(this, error, signature, "x20"));
           }
         : undefined,
     };
@@ -100,7 +139,7 @@ function attachToFunction(
     onLeave: callbacks.onLeave
       ? function (retval, error) {
           if (error !== undefined) {
-            callbacks.onLeave!.call(this, null, describeThrownError(this, error, "x21"));
+            callbacks.onLeave!.call(this, null, describeThrown(this, error, signature, "x21"));
             return;
           }
           callbacks.onLeave!.call(this, retval);
@@ -111,7 +150,7 @@ function attachToFunction(
   const plainListener = isGeneric ? undefined : attachToPlainFunction(address, signature, syncCallbacks);
   if (plainListener) return plainListener;
   try {
-    return attachToDispatchThunk(address, () => Swift.Interceptor.attach(address, syncCallbacks));
+    return Swift.Interceptor.attach(address, syncCallbacks);
   } catch (e) {
     if (isUnresolvedImportedCType(e)) return attachWithImportedCFallback(address, signature, syncCallbacks);
     throw e;

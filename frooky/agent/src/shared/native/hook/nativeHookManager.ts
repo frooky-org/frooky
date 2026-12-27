@@ -20,7 +20,7 @@ import {
 import { detectUnsafeContext } from "../../gum/unsafeContext";
 import type { Decoder } from "../../decoders/baseDecoder";
 import type { Decodable } from "../../decoders/decodable";
-import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../../decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedReturnValue, DecodedValue } from "../../decoders/decodedValue";
 import { VOID_RETURN_VALUE } from "../../decoders/decodedValue";
 import type { NativeHookTarget } from "../../output/frookyOutput";
 import type { ArgMatcher } from "../../hook/argFilter";
@@ -36,7 +36,7 @@ import { describeNativeTarget } from "../../input/inputNativeHookCollection";
 import { logger } from "../../logger";
 import type { HookStackTrace, PlatformStackTrace } from "../../platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../platformStackTrace";
-import { addressHashCode, errorMessage, fromSource, plural } from "../../utils";
+import { errorMessage, FilterMismatchError, fromSource, plural } from "../../utils";
 import type { NamePattern } from "../../namePattern";
 import { compileNamePattern } from "../../namePattern";
 import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
@@ -85,7 +85,6 @@ type NativeHookCall = RunningCall & {
 type NativeCallPlan = {
   hook: NativeHook;
   target: string;
-  hashCode: string;
   argDecoders: { in: ParamDecoder<NativePointer>[]; out: ParamDecoder<NativePointer>[] };
   retTypeDecoder?: Decoder<NativePointer>;
   matchesReturnFilter?: ArgMatcher;
@@ -99,6 +98,7 @@ type NativeCallPlan = {
   changesResult: boolean;
   needsArgs: boolean;
   recordsOnLeave: boolean;
+  filtersArgsOut: boolean;
   recordsStackTrace: boolean;
   unwindHandler: UnwindHandler<NativeHookCall>;
 };
@@ -497,7 +497,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const plan: NativeCallPlan = {
       hook,
       target,
-      hashCode: addressHashCode(hook.address),
       argDecoders,
       retTypeDecoder,
       matchesReturnFilter: this.compileReturnFilter(returns?.settings, retTypeDecoder, returnsVoid),
@@ -511,6 +510,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       changesResult: changes.returnSet !== undefined || changes.changedOut.size > 0,
       needsArgs: argDecoders.in.length > 0 || argDecoders.out.length > 0,
       recordsOnLeave: retTypeDecoder !== undefined || argDecoders.out.length > 0,
+      filtersArgsOut: argDecoders.out.some(({ matchesArgFilter }) => matchesArgFilter !== undefined),
       recordsStackTrace: needsStackTrace(hook.hookSettings),
       unwindHandler: {
         thrown: (call) => this.decodeThrown(plan, call),
@@ -547,13 +547,13 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   }
 
   private record(
-    { hook, hashCode }: NativeCallPlan,
+    { hook }: NativeCallPlan,
     call: NativeHookCall,
     args: DecodedArgs,
     returnValue: DecodedReturnValue | undefined,
-    exception?: string,
+    exception?: DecodedException,
   ): void {
-    this.frookyAgent.addEventToLog(new NativeHookEvent(hook, hashCode, args, returnValue, call.stackTrace, exception), hook, call.decodeMs);
+    this.frookyAgent.addEventToLog(new NativeHookEvent(hook, args, returnValue, call.stackTrace, exception), hook, call.decodeMs);
   }
 
   private enter(plan: NativeCallPlan, context: InvocationContext, args: InvocationArguments): NativeHookCall | undefined {
@@ -590,16 +590,20 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   }
 
   private decodeThrown({ target, argDecoders }: NativeCallPlan, call: NativeHookCall): void {
+    call.argsOut = undefined;
     try {
       call.argsOut = this.decodeArgs(call.savedArgs ?? [], argDecoders.out, call.logTarget);
     } catch (e) {
+      if (e instanceof FilterMismatchError) return;
       logger.debug(`Failed to decode the 'out' parameters of ${target}, which threw: ${errorMessage(e)}`);
     }
   }
 
-  private recordEnded(plan: NativeCallPlan, call: NativeHookCall, exception?: string): void {
+  private recordEnded(plan: NativeCallPlan, call: NativeHookCall, exception?: DecodedException): void {
     if (!this.installedHooks.has(plan.hook)) return;
-    if (plan.matchesReturnFilter) countFilteredCall(plan.hook);
+    // A function that caught the exception itself can have changed its `out` parameters since.
+    const lacksFilteredArgs = plan.filtersArgsOut && (exception === undefined || !call.argsOut);
+    if (plan.matchesReturnFilter || lacksFilteredArgs) countFilteredCall(plan.hook);
     else if (exception === undefined) this.record(plan, call, { in: call.argsIn, out: [] }, plan.voidReturnValue);
     else this.record(plan, call, { in: call.argsIn, out: call.argsOut ?? [] }, undefined, exception);
   }

@@ -90,7 +90,7 @@ Measured by the [Swift ABI probe](#the-swift-abi-probe) in the iOS target app's 
 | any `throws` function, e.g. `Data.write(to:options:)`      | `x21` = 0                                                                                                                                                   | The error register is cleared on entry                                                                                                                                                         |
 | `HMAC<SHA256>.authenticationCode(for: data, using: key)`   | `x0`, `x1` = the addresses of the `Data` and the key<br>`x2`, `x3` = metadata of `SHA256` and `Data`<br>`x4` (by its position), `x5` = their witness tables | Generic values by address<br>Then the metadata of the type's and the method's generic parameters<br>Then their witness tables: `x5` is the `Data : DataProtocol` table `passDataProtocol` gets |
 
-`self` of a class method is in x20, which frooky reads for the `hashCode` of an event. Static methods of structs and enums get no `self`.
+`self` of a class method is in x20, which frooky reads for the `objectId` of an event. Static methods of structs and enums get no `self`.
 
 ### Return Values
 

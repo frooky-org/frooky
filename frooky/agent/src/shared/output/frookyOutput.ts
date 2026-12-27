@@ -121,8 +121,8 @@ export interface DecodedValue {
   /** Decoded value passed to or returned by the call. */
   value?: JsonValue;
 
-  /** Hash code of the object (`decoder: hashCode`), matching `hashCode` on events about the same object. */
-  hashCode?: string;
+  /** Identifies the object (`decoder: objectId`), as `objectId` does in the events about it. */
+  objectId?: string;
 }
 
 /**
@@ -322,7 +322,7 @@ export interface NativeCallTarget {
   /** Module (shared library or executable) containing the function. */
   module: string;
 
-  /** Exported or debug symbol name, for hooks declared by `symbol`. */
+  /** Exported symbol name, for hooks declared by `symbol`. */
   symbol?: string;
 
   /** Hex offset from the module base address, for hooks declared by `offset`. */
@@ -520,6 +520,22 @@ export interface SwiftHookRecord extends HookRecordBase, SwiftHookTarget {
 export type HookRecord = JavaHookRecord | NativeHookRecord | ObjcHookRecord | SwiftHookRecord;
 
 /**
+ * What a hooked method or function threw.
+ *
+ * @public
+ */
+export interface DecodedException {
+  /**
+   * The class of a Java exception, the name of an Objective-C exception, the type of a C++ exception or a Swift error, or the
+   * domain of an `NSError`.
+   */
+  type: string;
+
+  /** What the exception says, if it says anything. */
+  value?: string;
+}
+
+/**
  * Common fields of a recorded `call` event.
  */
 interface CallRecordBase extends OutputRecordBase {
@@ -528,9 +544,6 @@ interface CallRecordBase extends OutputRecordBase {
 
   /** Identifiers of the hook files whose hooks recorded this call with identical output. */
   hookFiles?: string[];
-
-  /** Identity hash or address of the receiver object or function in hex. */
-  hashCode?: string;
 
   /** Arguments decoded on entry (`direction: in` or `inout`). */
   argsIn?: DecodedValue[];
@@ -542,7 +555,7 @@ interface CallRecordBase extends OutputRecordBase {
   returnValue?: DecodedReturnValue;
 
   /** Uncaught exception or error that left the call, instead of a `returnValue`. */
-  exception?: string;
+  exception?: DecodedException;
 
   /** Captured stack trace of the call, when stack traces are enabled. */
   stackTrace?: OutputStackTrace;
@@ -556,6 +569,9 @@ interface CallRecordBase extends OutputRecordBase {
 export interface JavaCallRecord extends CallRecordBase, JavaCallTarget {
   /** Hook kind. */
   kind: "java";
+
+  /** The object that the method was called on, by its identity hash code in hex. Not for a static method. */
+  objectId?: string;
 }
 
 /**
@@ -566,9 +582,6 @@ export interface JavaCallRecord extends CallRecordBase, JavaCallTarget {
 export interface NativeCallRecord extends CallRecordBase, NativeCallTarget {
   /** Hook kind. */
   kind: "native";
-
-  /** Hash of the function address in hex. */
-  hashCode: string;
 }
 
 /**
@@ -579,6 +592,9 @@ export interface NativeCallRecord extends CallRecordBase, NativeCallTarget {
 export interface ObjcCallRecord extends CallRecordBase, ObjcCallTarget {
   /** Hook kind. */
   kind: "objc";
+
+  /** The object that the method was called on, by its address. Not for a class method. */
+  objectId?: string;
 }
 
 /**
@@ -589,6 +605,9 @@ export interface ObjcCallRecord extends CallRecordBase, ObjcCallTarget {
 export interface SwiftCallRecord extends CallRecordBase, SwiftCallTarget {
   /** Hook kind. */
   kind: "swift";
+
+  /** The instance of a class that the method was called on, by its address. Not for a static method, a struct or an enum. */
+  objectId?: string;
 }
 
 /**

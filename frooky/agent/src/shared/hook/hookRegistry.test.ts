@@ -90,7 +90,7 @@ describe("HookRegistry", () => {
         javaEntry("installed", { hooks: [first, second] }),
         nativeEntry("waiting"),
         javaEntry("resolving"),
-        javaEntry("notFound", { declaredTarget: { javaClass: "com.example.Foo", method: "gone" } }),
+        javaEntry("notFound", { declaredTarget: { javaClass: "com.example.Foo", method: "gone" }, reason: "no such overload" }),
         javaEntry("removed", { hooks: [fakeHook()] }),
       ),
     );
@@ -138,7 +138,15 @@ describe("HookRegistry", () => {
         filtered: 0,
         waitsFor: "Java class 'com.example.Foo'",
       },
-      { hookFile: "rule-a", kind: "java", target: { javaClass: "com.example.Foo", method: "gone" }, state: "notFound", recorded: 0, filtered: 0 },
+      {
+        hookFile: "rule-a",
+        kind: "java",
+        target: { javaClass: "com.example.Foo", method: "gone" },
+        state: "notFound",
+        recorded: 0,
+        filtered: 0,
+        reason: "no such overload",
+      },
       { hookFile: "rules/b.yaml", kind: "native", target: { module: "libfoo.so", symbol: "open" }, state: "hooked", recorded: 0, filtered: 0 },
     ]);
   });

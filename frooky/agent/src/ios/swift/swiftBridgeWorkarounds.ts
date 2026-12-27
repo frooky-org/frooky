@@ -27,6 +27,7 @@ import {
   ValueInstance,
   writeValue,
 } from "frida-swift-bridge/abi";
+import { utf8EncodeLimited } from "../../shared/bytes";
 import { D_REGISTERS, S_REGISTERS } from "../../shared/gum/nativeFloatArgs";
 import type { FridaFundamentalType } from "../../shared/native/decoders/helpers/nativeFridaType";
 import { readNumbers } from "../../shared/native/decoders/helpers/nativeMemory";
@@ -40,9 +41,8 @@ import type { SwiftAttachCallbacks } from "./hook/swiftHook";
 import type { ImportedCKind } from "../native/decoders/helpers/importedCTypes";
 import { decodeImportedCMemory, importedCKindOf } from "../native/decoders/helpers/importedCTypes";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
-import { isInout, returnsVoid, withoutInout } from "./swiftMethodDeclaration";
+import { isInout, returnsVoid, withoutInout, withoutOrigin } from "./swiftMethodDeclaration";
 import { unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
-import { mangledNameAt } from "./swiftMethodSymbols";
 
 // Numbered workarounds for what only frida-swift-bridge (4.0.0-preview.1) can really solve, as the basis of pull requests.
 // Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause or
@@ -52,7 +52,7 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 // Bugs:
 //   - Issue 1: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
 //   - Issue 2: `resolveObjCType()` fails on metadata-less `__C.*` C enums, option sets, and typed constants
-//   - Issue 4: `parsedSignatureAt()` can't parse the name of a class method's dispatch thunk
+//   - Issue 4: `parsedSignatureAt()` takes the name of a function from its address, and can't parse some names
 //   - Issue 8: `parseTypeExpr()` and `parseSwiftSignature()` reject private types and misread `sending` closures
 //   - Issue 9: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
 //   - Issue 10: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
@@ -385,25 +385,30 @@ export function unwrapSwiftCharacter(raw: unknown): string | undefined {
 export const unwrapCGFloat = (value: unknown): number => (typeof value === "number" ? value : (value as { native: number }).native);
 
 // Issue 4 (frida-swift-bridge `runtime/interceptor.ts`: `parsedSignatureAt()`):
-//   Symptom: `Swift.Interceptor.attach()` throws `Error: could not parse signature: dispatch thunk of <method>` on the
-//     dispatch thunk (`...Tj`) of a class method. Some methods of Apple's frameworks have no other symbol on a device,
-//     e.g. `Foundation.JSONEncoder.encode(_:)`.
-//   Root cause: `symbolicate()` names the thunk with the prefix `dispatch thunk of `, which `parseSwiftSignature()`
-//     rejects, although a thunk takes the arguments of its method in the same registers.
-//   Workaround: name the thunk as its method while the bridge attaches, under a module path of its own, as the bridge
-//     caches the names of a module by its path.
-//   Upstream PR: Strip `dispatch thunk of ` from the demangled name in `parsedSignatureAt()`.
-const DISPATCH_THUNK_SUFFIX = "Tj";
+//   Symptom: `Swift.Interceptor.attach()` throws `Error: could not parse signature: <name>` for the dispatch thunk (`...Tj`)
+//     of a class method, a private method and a method with a type of an extension. Some methods of Apple's frameworks
+//     have no other symbol than the thunk on a device, e.g. `Foundation.JSONEncoder.encode(_:)`. If the linker has folded
+//     several functions into one, it reads the arguments as another function takes them.
+//   Root cause: it looks the name up by the address, and `symbolicate()` returns the last one there. `parseSwiftSignature()`
+//     rejects the prefix `dispatch thunk of ` and the names of issue 8.
+//   Workaround: `attachToMethod()` gives the address the symbol of the method while the bridge attaches, under a module
+//     path of its own, as the bridge caches the names of a module by its path. A name that the bridge can't parse gets a
+//     symbol that is a single identifier, which the demangler returns as it is.
+//   Upstream PR: Add an option `signature` to `attach()` and `attachAsync()`, and strip `dispatch thunk of `.
+const DISPATCH_THUNK_SUFFIX = /Tj$/;
 
-export function attachToDispatchThunk<T>(address: NativePointer, attach: () => T): T {
-  try {
-    return attach();
-  } catch (e) {
-    if (!(e instanceof Error) || !e.message.startsWith("could not parse signature: dispatch thunk of ")) throw e;
-    const thunk = mangledNameAt(address);
-    if (!thunk?.endsWith(DISPATCH_THUNK_SUFFIX)) throw e;
-    return withSymbolAt(address, thunk.slice(0, -DISPATCH_THUNK_SUFFIX.length), attach);
-  }
+export function attachToMethod<T>(address: NativePointer, mangledName: string, attach: () => T): T {
+  const symbol = mangledName.replace(DISPATCH_THUNK_SUFFIX, "");
+  const name = Swift.demangle(symbol) ?? "";
+  const parseableName = withoutOrigin(name);
+  return withSymbolAt(address, parseableName === name ? symbol : symbolOf(parseableName), attach);
+}
+
+function symbolOf(text: string): string {
+  const { length } = utf8EncodeLimited(text, Infinity)[0];
+  const prefix = `$s${length}`;
+  // The bridge gives the demangler the number of characters as the one of bytes.
+  return (prefix + text).padEnd(prefix.length + length);
 }
 
 function withSymbolAt<T>(address: NativePointer, name: string, run: () => T): T {
@@ -411,7 +416,7 @@ function withSymbolAt<T>(address: NativePointer, name: string, run: () => T): T 
   const { findModuleByAddress } = process;
   const target = address.strip();
   const module = {
-    path: `${findModuleByAddress(target)?.path}!${name}`,
+    path: `${findModuleByAddress(target)?.path}!${target}!${name}`,
     enumerateExports: () => [{ type: "function", name, address: target }],
   } as unknown as Module;
   process.findModuleByAddress = (other) => (target.equals(other) ? module : findModuleByAddress(other));
@@ -575,7 +580,7 @@ export function attachToPlainFunction(
   signature: SwiftMethodSignature,
   callbacks: SwiftAttachCallbacks,
 ): InvocationListener | undefined {
-  if (Process.arch !== "arm64" || signature.isAsync || signature.throwsTypedError) return undefined;
+  if (Process.arch !== "arm64" || signature.isAsync || signature.thrownTypeName) return undefined;
   const readArgs = planPlainValues(signature.argTypeNames);
   const readReturnValue = returnsVoid(signature) ? [] : planPlainValues([signature.retTypeName], true);
   if (!readArgs || !readReturnValue) return undefined;

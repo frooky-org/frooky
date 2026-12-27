@@ -29,6 +29,7 @@ function arrayLengths(name: string, suffix: string): string {
 }
 
 const QUALIFIERS_OF_A_POINTER = /\*\s*(?:(?:const|volatile|restrict|__restrict)\b\s*)+/g;
+const BIT_FIELD = /(?<!:):(?!:)/;
 const FUNCTION_POINTER = /^[^()]*\(\s*\*\s*(\w+)\s*\)\s*\(.*\)$/s;
 const FIRST_DECLARATOR = /^(.*?)([A-Za-z_]\w*)\s*((?:\[[^\]]*\]\s*)*)$/s;
 const NEXT_DECLARATOR = /^([\s*]*)([A-Za-z_]\w*)\s*((?:\[[^\]]*\]\s*)*)$/s;
@@ -43,7 +44,7 @@ function fieldsOfDeclaration(declaration: string): InputStructField[] {
     throw Error(`a struct or union is declared inside it ('${text.slice(0, 40)}...'): give it a name and an entry of its own in 'types'`);
   const callback = FUNCTION_POINTER.exec(text);
   if (callback) return [["void *", callback[1]]];
-  if (text.includes(":"))
+  if (BIT_FIELD.test(text))
     throw Error(`'${text}' is a bit-field, which frooky can't decode: leave it out and give the next field an 'offset' in the 'fields' form`);
   const [first, ...others] = splitTopLevel(text, ",");
   const found = FIRST_DECLARATOR.exec(first.trim());

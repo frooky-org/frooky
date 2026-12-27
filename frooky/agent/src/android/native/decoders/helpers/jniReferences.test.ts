@@ -18,23 +18,23 @@ const decoderFor = (type: string, decoder?: DecoderChoice, settings: Partial<Bas
 const identityHash = (value: Java.Wrapper): string => formatHashCode(Java.use("java.lang.System").identityHashCode(value));
 
 describe("JNI references", () => {
-  describe("decoder: hashCode", () => {
-    it("decodes a JNI reference as the class of its object, with its identity hash code as hashCode", () => {
+  describe("decoder: objectId", () => {
+    it("decodes a JNI reference as the class of its object, with its identity hash code as objectId", () => {
       const value = Java.use("java.math.BigInteger").$new("42");
 
-      expect(decoderFor("jobject", "hashCode").decode(value.$h)).toEqual({
+      expect(decoderFor("jobject", "objectId").decode(value.$h)).toEqual({
         type: "jobject",
         name: "thiz",
         value: "java.math.BigInteger",
-        hashCode: identityHash(value),
+        objectId: identityHash(value),
       });
     });
 
-    it("gives two references to the same object the same hashCode", () => {
+    it("gives two references to the same object the same objectId", () => {
       const env: JniEnv = Java.vm.getEnv();
       const value = Java.use("java.lang.Object").$new();
       const second = env.newGlobalRef(value.$h);
-      const decoder = decoderFor("jobject", "hashCode");
+      const decoder = decoderFor("jobject", "objectId");
 
       try {
         expect(second).not.toEqual(value.$h);
@@ -48,12 +48,12 @@ describe("JNI references", () => {
       const entry = Java.use("java.util.AbstractMap$SimpleEntry").$new("key", "value");
       const ints = Java.use("java.lang.reflect.Array").newInstance(Java.use("java.lang.Integer").TYPE.value, 1);
 
-      expect(decoderFor("jobject", "hashCode").decode(entry.$h).value).toBe("java.util.AbstractMap.SimpleEntry");
-      expect(decoderFor("jintArray", "hashCode").decode(ints.$h).value).toBe("int[]");
+      expect(decoderFor("jobject", "objectId").decode(entry.$h).value).toBe("java.util.AbstractMap.SimpleEntry");
+      expect(decoderFor("jintArray", "objectId").decode(ints.$h).value).toBe("int[]");
     });
 
     it("decodes a NULL reference as null", () => {
-      expect(decoderFor("jobject", "hashCode").decode(NULL)).toEqual({ type: "jobject", name: "thiz", value: null });
+      expect(decoderFor("jobject", "objectId").decode(NULL)).toEqual({ type: "jobject", name: "thiz", value: null });
     });
 
     it("decodes a reference as its address while an exception is pending", () => {
@@ -63,7 +63,7 @@ describe("JNI references", () => {
 
       env.throw(exception.$h);
       try {
-        expect(decoderFor("jobject", "hashCode").decode(value.$h)).toEqual({ type: "jobject", name: "thiz", value: value.$h.toString() });
+        expect(decoderFor("jobject", "objectId").decode(value.$h)).toEqual({ type: "jobject", name: "thiz", value: value.$h.toString() });
       } finally {
         env.exceptionClear();
       }
@@ -72,10 +72,10 @@ describe("JNI references", () => {
     it("doesn't fit a pointer that is no reference to an object", () => {
       const warnSpy = spyOn(logger, "warn");
       try {
-        for (const type of ["SSL *", "jmethodID"]) expect(decoderFor(type, "hashCode").decode(ptr(0x1234)).value).toBe("0x1234");
+        for (const type of ["SSL *", "jmethodID"]) expect(decoderFor(type, "objectId").decode(ptr(0x1234)).value).toBe("0x1234");
         expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
-          "Decoder 'hashCode' doesn't fit SSL * 'thiz'",
-          "Decoder 'hashCode' doesn't fit jmethodID 'thiz'",
+          "Decoder 'objectId' doesn't fit SSL * 'thiz'",
+          "Decoder 'objectId' doesn't fit jmethodID 'thiz'",
         ]);
       } finally {
         warnSpy.mockRestore();
@@ -110,7 +110,7 @@ describe("JNI references", () => {
       expect(["hex", "sha256"].map((decoder) => valueOf("jstring", string("Hi"), decoder as DecoderChoice))).toEqual(["0x4869", sha256OfHi]);
       expect(["hex", "sha256"].map((decoder) => valueOf("jbyteArray", bytes(72, 105), decoder as DecoderChoice))).toEqual(["0x4869", sha256OfHi]);
       expect(valueOf("jstring", string("SGk="), "base64")).toBe("Hi");
-      expect(valueOf("jstring", string("Hi"), "hashCode")).toBe("java.lang.String");
+      expect(valueOf("jstring", string("Hi"), "objectId")).toBe("java.lang.String");
     });
 
     it("let a slice select a part of the bytes", () => {
@@ -146,7 +146,7 @@ describe("JNI references", () => {
       for (const value of [ptr(42), cString, integer.$h]) {
         for (const type of ["jstring", "jbyteArray"]) expect(decoderFor(type).decode(value).value).toBe(value.toString());
       }
-      for (const value of [ptr(42), cString]) expect(decoderFor("jobject", "hashCode").decode(value).value).toBe(value.toString());
+      for (const value of [ptr(42), cString]) expect(decoderFor("jobject", "objectId").decode(value).value).toBe(value.toString());
       expect(decoderFor("jstring", "hex").decode(cString).value).toBe(cString.toString());
       const messages = warnSpy.mock.calls.map(([message]) => String(message));
       expect(messages[0]).toContain("0x2a is no reference to a String");
@@ -163,7 +163,7 @@ describe("JNI references", () => {
     expect(decoderFor("jobject *").decode(out).value).toBeNull();
     out.writePointer(value.$h);
     expect(decoderFor("jobject *").decode(out).value).toBe(value.$h.toString());
-    expect(decoderFor("jobject *", "hashCode").decode(out)).toMatchObject({ value: "java.lang.Object", hashCode: identityHash(value) });
+    expect(decoderFor("jobject *", "objectId").decode(out)).toMatchObject({ value: "java.lang.Object", objectId: identityHash(value) });
   });
 
   describe("set", () => {

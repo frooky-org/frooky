@@ -1,8 +1,8 @@
 import ObjC from "frida-objc-bridge";
 import { ObjectId } from "../../../../shared/decoders/decodedValue";
-import { addressHashCode } from "../../../../shared/utils";
 import { CERTIFICATE, isCertificate } from "../../../native/decoders/certificateDecoder";
 import { OBJC_REGISTRY } from "../objcRegistry";
+import { isAppClass } from "./objcAppCode";
 
 // Cached per runtime class because Foundation class clusters expose private subclasses (e.g. __NSCFString).
 // `ancestors` are the class and its superclasses, the nearest first, and `type` is the one of its objects, see OBJECT_OF_CLASS.
@@ -75,8 +75,8 @@ export function infoOfClass(objcClass: NativePointer): ClassInfo {
   let info = infoByAddress.get(key);
   if (info === undefined) {
     const ancestors: string[] = [];
-    for (let cls = objcClass; !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) ancestors.push(nameOfClass(cls));
-    const [className] = ancestors;
+    for (let cls = objcClass; !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) ancestors.push(...namesOfClass(cls));
+    const className = nameOfClass(objcClass);
     const publicName = ancestors.find((name) => !isPrivateClassName(name)) ?? className;
     info = { handle: objcClass, className, type: typeOf(className), publicName, ancestors };
     infoByAddress.set(key, info);
@@ -110,6 +110,23 @@ const classInfoByName = (className: string): ClassInfo | undefined => infoByName
 
 export const nameOfClass = (cls: NativePointer): string => ObjC.api.class_getName(cls).readUtf8String()!;
 
+function swiftNameOf(mangledName: string): string {
+  const address = Module.getGlobalExportByName("swift_demangle");
+  const demangle = new NativeFunction(address, "pointer", ["pointer", "size_t", "pointer", "pointer", "uint32"]);
+  const demangled = demangle(Memory.allocUtf8String(mangledName), mangledName.length, NULL, NULL, 0);
+  const name = demangled.readUtf8String() ?? mangledName;
+  ObjC.api.free(demangled);
+  // A private class is `MyApp.(Hidden in _0123...)`, and one in an extension `(extension in MyApp):Foundation.URL.Entry`.
+  return name.replace(/\(extension in \w+\):/g, "").replace(/\((\S+) in _\w+\)/g, "$1");
+}
+
+// The runtime names a Swift class that is nested, private or generic by its mangled name, e.g. `_TtCV5MyApp7WebView11Coordinator`.
+// Such a class of iOS is private. The name that is shown is the last one, as isNamedBy() compares positions.
+function namesOfClass(cls: NativePointer): string[] {
+  const name = nameOfClass(cls);
+  return name.startsWith("_Tt") && isAppClass(cls) ? [name, swiftNameOf(name)] : [name];
+}
+
 // A tagged pointer holds the value itself, e.g. of a short NSString or a small NSNumber: it is no address of an object.
 function isTaggedPointer(pointer: NativePointer): boolean {
   return pointer.compare(FIRST_TAGGED_POINTER) >= 0;
@@ -129,7 +146,7 @@ export function infoOf(type: string): ClassInfo | undefined {
   return className === undefined ? undefined : classInfoByName(className);
 }
 
-const isKnown = (className: string): boolean => Object.hasOwn(OBJC_REGISTRY.types, className);
+export const isKnown = (className: string): boolean => Object.hasOwn(OBJC_REGISTRY.types, className);
 
 // The name that an event has for a class, e.g. NSString for a private subclass of it.
 export const shownName = ({ ancestors, publicName }: ClassInfo): string =>
@@ -139,5 +156,5 @@ export function identity(object: NativePointer): ObjectId {
   if (isTaggedPointer(object)) throw new Error("its value is in the pointer itself, so it has no address");
   if (!hasClass(object)) throw new Error("it is no object");
   const info = classInfo(object);
-  return new ObjectId(info ? shownName(info) : nameOfClass(object), addressHashCode(object));
+  return new ObjectId(info ? shownName(info) : nameOfClass(object), String(object));
 }

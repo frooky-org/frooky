@@ -54,7 +54,7 @@ A recorded call goes through the same steps for every hook kind. Only the hooks 
    - **Java:** the arguments with an `argFilter`, then the Java stack for the stack trace and the `callerFilter`, then the other arguments.
 3. **The original runs:** a native function, a Swift method or an Objective-C method hooked with the Interceptor returns to the Interceptor. A Java dispatcher or a swizzled Objective-C implementation calls the original method once for all hooks.
 4. **On leave:** the return value is decoded first, as an `out` argument with `slice: { length: $ret }` needs it, and checked against the `returnFilter`. Then the `out` and `inout` arguments are decoded, and the `out` ones checked against their `argFilter`.
-   - A native or synchronous non-throwing Swift hook that has neither a return value nor `out` or `inout` arguments to decode has no leave step: it records its event on enter.
+   - A native or synchronous non-throwing Swift hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter.
 5. **Event:** `addEventToLog()` gets the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values, the stack trace and the time.
    - It pushes the event to the queue of events to send, or to the [call group](./README.md#several-hooks-on-one-method-or-function) of a function with several hooks.
    - It counts the event and its decoding time on the hook, for the [hook statistics](../cli.md#hook-statistics).

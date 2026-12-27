@@ -30,7 +30,7 @@ NOINLINE EXPORT long double receive_ldouble(long double minValue, long double ma
 
 /* ---------- receive by value: mixed argument register classes ---------- */
 /* int and float/double arguments are passed in entirely separate CPU register files (see
- * frooky/agent/src/native/hook/nativeFloatArgs.ts) with independent counters, so interleaving
+ * frooky/agent/src/shared/gum/nativeFloatArgs.ts) with independent counters, so interleaving
  * them exercises that a hooking tool tracks each parameter's *class-relative* index rather than
  * its raw position in the parameter list. */
 NOINLINE EXPORT double receive_interleaved_types(int intArg1, double doubleArg1, int intArg2, float floatArg1, int intArg3, double doubleArg2)

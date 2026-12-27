@@ -47,10 +47,14 @@ The host treats everything it receives as untrusted:
 
 ## The Output File
 
-frooky truncates the output file (`-o`, default `output.ndjson` or `output.json` in the working directory) before each run. It refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. A shared folder or repository can't make it overwrite e.g. `~/.bashrc` by containing an `output.json` that links there. To write through a link on purpose, give the file it links to.
+The events hold what the app passes to the hooked functions: keys, passwords, tokens and personal data. Store, share and delete the output file (`-o`, default `output.ndjson` or `output.json` in the working directory) like the data of the app.
+
+- **Only you can read it.** frooky gives the file the permissions `0600` at the start of each run, also a file that exists already. To share a recording, copy it or run `chmod` after the run. Windows, and file systems without permissions such as FAT or some network shares, keep their own rules. frooky warns if others can still read the file, e.g. because it belongs to another user.
+- **It is only overwritten once frooky is attached to the app.** If the device is unplugged or the app isn't found, the recording of the last run stays. Use another `-o` to keep more than one.
+- **It isn't written through a link.** frooky refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. A shared folder or repository can't make it overwrite e.g. `~/.bashrc` by containing an `output.json` that links there. To write through a link on purpose, give the file it links to.
 
 > [!WARNING]
-> The events hold what the app passes to the hooked functions: keys, passwords, tokens and personal data. frooky creates the file with the default permissions, so with the usual `umask` other users of the computer can read it. Store, share and delete it like the data of the app.
+> The file isn't encrypted, and an administrator of the computer can read it. The terminal shows recorded values too with `-e`, and so does everything that saves its output, e.g. the log of a CI job.
 
 The file also names the device, the app with its version, and each hook file with its path as given and its `metadata`, see [Session Records](./output.md#session-records). Look at it before you pass the file on. `--minimal` leaves these records out.
 

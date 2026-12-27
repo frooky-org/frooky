@@ -57,12 +57,12 @@ describe("rules for objects of Android and Java", () => {
     expect(packet).toEqual({ buf: "hi", bufLength: 2, length: 2, offset: 0, port: -1 });
   });
 
-  it("show the class and hash code of an object without fields, or with too many of them", () => {
+  it("show the class and id of an object without fields, or with too many of them", () => {
     const activityThread = Java.use("android.app.ActivityThread").currentActivityThread();
     const object = Java.use("java.lang.Object").$new();
-    const hashCode = (Java.use("java.lang.System").identityHashCode(object) >>> 0).toString(16);
+    const objectId = (Java.use("java.lang.System").identityHashCode(object) >>> 0).toString(16);
 
-    expect(valueOf("java.lang.Object", object)).toBe(`java.lang.Object@${hashCode}`);
+    expect(valueOf("java.lang.Object", object)).toBe(`java.lang.Object@${objectId}`);
     expect(valueOf("android.app.ActivityThread", activityThread)).toMatch(/^android\.app\.ActivityThread@[0-9a-f]+$/);
   });
 });
@@ -172,6 +172,16 @@ describe("Java arrays", () => {
     expect(valueOf("[C", chars, { maxLength: 2 })).toBe("pw...");
   });
 
+  it("cuts a char[] like a string, not in the middle of a character of two units", () => {
+    const text = "ab\u{1f600}c";
+    const chars = array("char", text.split(""));
+
+    for (const maxLength of [2, 3, 4, 5]) {
+      expect(valueOf("[C", chars, { maxLength })).toBe(valueOf("java.lang.String", javaString(text), { maxLength }));
+    }
+    expect(valueOf("[C", chars, { maxLength: 3 })).toBe("ab...");
+  });
+
   it("decodes the elements of an object array, those of another class with their type", () => {
     expect(valueOf("[Ljava.lang.String;", array("java.lang.String", ["a", "b"]))).toEqual(["a", "b"]);
     expect(valueOf("[[I", array("[I", [array("int", [1, 2]), array("int", [3])]))).toEqual([[1, 2], [3]]);
@@ -214,6 +224,6 @@ describe("Java arrays", () => {
     for (const type of ["[B", "[I", "[Ljava.lang.String;"]) expect([type, rolesOf(type)]).toEqual([type, ["length", "offset"]]);
     for (const type of ["int", "java.lang.String", "java.util.List", "java.nio.ByteBuffer"]) expect([type, rolesOf(type)]).toEqual([type, []]);
     expect(rolesOf("[B", "hex")).toEqual(["length", "offset"]);
-    expect(rolesOf("[B", "hashCode")).toEqual([]);
+    expect(rolesOf("[B", "objectId")).toEqual([]);
   });
 });

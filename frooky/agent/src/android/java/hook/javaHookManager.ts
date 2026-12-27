@@ -1,8 +1,9 @@
+import { exceptionOfText } from "../../../shared/decoders/decodedValue";
 import Java from "frida-java-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import type { Decoder } from "../../../shared/decoders/baseDecoder";
 import type { Decodable } from "../../../shared/decoders/decodable";
-import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import type { JavaHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall } from "../../../shared/hook/hook";
@@ -21,6 +22,7 @@ import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/helpers/javaValues";
 import {
+  arrayReference,
   awaitGcInstrumentation,
   countCalls,
   initializeClass,
@@ -30,7 +32,7 @@ import {
   RetiredReplacements,
 } from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
-import { isSameObject } from "../jni";
+import { isSameObject, RuntimeClassName } from "../jni";
 import { isInterface, isOverridableMethod, subclassesOverridingBatch } from "../javaSubclasses";
 import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
 import { compileNamePattern } from "../../../shared/namePattern";
@@ -91,6 +93,9 @@ const MAX_SUBCLASS_FAN_OUT = 50;
 // The bridge gives a text or an array as a value of JavaScript.
 const isSameReference = (instance: Java.Wrapper, value: any): boolean => value?.$h instanceof NativePointer && isSameObject(instance.$h, value.$h);
 
+// The bridge gives an array of objects as a copy of its elements from before the call, so the array itself is read after it.
+const afterCall = (arg: any): any => arrayReference(arg) ?? arg;
+
 function buildDexMethodMatcher(declarations: readonly JavaHookDeclaration[]): (dexMethodName: string) => boolean {
   const matchers = declarations.map((declaration) => {
     if (declaration.method === "$init") return (name: string) => name === "<init>";
@@ -101,6 +106,14 @@ function buildDexMethodMatcher(declarations: readonly JavaHookDeclaration[]): (d
     return (name: string) => name === declaration.method;
   });
   return (dexMethodName: string) => matchers.some((matches) => matches(dexMethodName));
+}
+
+const classOfThrown = new RuntimeClassName();
+
+// The bridge throws an error with the text of the exception, and the exception as `$h`.
+function exceptionOf(error: unknown): DecodedException {
+  const thrown = (error as { $h?: NativePointer }).$h;
+  return exceptionOfText(thrown ? classOfThrown.of(thrown) : "Error", errorMessage(error));
 }
 
 export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, Java.Wrapper> {
@@ -219,7 +232,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private warnAboutOverridingSubclasses(items: readonly { javaClass: Java.Wrapper; hooks: JavaHook[] }[], source?: string): void {
     const byClass = new Map<string, { baseClass: Java.Wrapper; hooks: JavaHook[] }>();
     for (const { javaClass, hooks } of items) {
-      const overridable = hooks.filter((hook) => !hook.inheritedBy && isOverridableMethod(hook.method));
+      const overridable = hooks.filter((hook) => !hook.inheritedBy && hook.methodName !== "$init" && isOverridableMethod(hook.method));
       if (overridable.length === 0) continue;
       const name = String(javaClass.$className);
       const existing = byClass.get(name);
@@ -443,7 +456,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     if (decoder || returnFilter || set !== undefined) return undefined;
     const appliesTo = new JavaDecoderResolver(returns).showsMembersByDefault();
     if (!appliesTo) return undefined;
-    return { decoder: this.resolveDecoder({ ...returns, author: "registry", settings: { ...returns.settings, decoder: "hashCode" } }), appliesTo };
+    return { decoder: this.resolveDecoder({ ...returns, author: "registry", settings: { ...returns.settings, decoder: "objectId" } }), appliesTo };
   }
 
   private createDispatcher(overload: HookedOverload): Java.MethodImplementation {
@@ -484,7 +497,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         if (throwTid !== undefined) {
           const grouped = calls.length > 1 && openCallGroup(throwTid);
           try {
-            for (const call of calls) this.leaveHook(call, instance, args, undefined, overload, errorMessage(e));
+            for (const call of calls) this.leaveHook(call, instance, args, undefined, overload, exceptionOf(e));
           } finally {
             if (grouped) closeCallGroup(throwTid);
             leaveHookCode(throwTid);
@@ -619,7 +632,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     args: Java.Wrapper[],
     returnValue: any,
     overload?: HookedOverload,
-    exception?: string,
+    exception?: DecodedException,
   ): { value: any } | undefined {
     const { hook, target, outArgDecoders, retTypeDecoder, returnedReceiver, matchesReturnFilter } = call.installedHook;
     const { decodedArgs, logTarget } = call;
@@ -630,13 +643,13 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       }
       const outStart = Date.now();
       try {
-        decodedArgs.out = this.decodeArgs(args, outArgDecoders, logTarget);
+        decodedArgs.out = this.decodeArgs(args.map(afterCall), outArgDecoders, logTarget);
       } catch (e) {
         this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
         return undefined;
       }
-      const hashCode = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
-      const event = new JavaHookEvent(hook, hashCode, decodedArgs, undefined, call.stackTrace, exception);
+      const objectId = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
+      const event = new JavaHookEvent(hook, objectId, decodedArgs, undefined, call.stackTrace, exception);
       this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - outStart);
       return undefined;
     }
@@ -656,7 +669,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
 
     if (outArgDecoders.length > 0) {
       try {
-        decodedArgs.out = this.decodeArgs(args, outArgDecoders, logTarget, returnValue);
+        decodedArgs.out = this.decodeArgs(args.map(afterCall), outArgDecoders, logTarget, returnValue);
       } catch (e) {
         this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
         return undefined;
@@ -675,8 +688,8 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     }
     const decodeMs = call.decodeMs + Date.now() - decodeStart;
 
-    const hashCode = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
-    this.frookyAgent.addEventToLog(new JavaHookEvent(hook, hashCode, decodedArgs, decodedRetValue, call.stackTrace), hook, decodeMs);
+    const objectId = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
+    this.frookyAgent.addEventToLog(new JavaHookEvent(hook, objectId, decodedArgs, decodedRetValue, call.stackTrace), hook, decodeMs);
     return setReturnValue;
   }
 }

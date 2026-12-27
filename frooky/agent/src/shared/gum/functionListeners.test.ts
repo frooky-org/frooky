@@ -1,4 +1,6 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
+import { onCallGroupClosed, openCallGroupOfThread } from "../event/callGroup";
+import type { HookEvent } from "../event/hookEvent";
 import type { Hook as FrookyHook } from "../hook/hook";
 import { countFilteredCall, filteredCallCount } from "../hook/hook";
 import { logger } from "../logger";
@@ -314,6 +316,31 @@ describeWithCModule("FunctionListeners", () => {
       ]);
       expect(attaches()).toBe(2);
     } finally {
+      removeAll(listeners, hooks);
+    }
+  });
+
+  it("keeps the events of a call in one group, also those of the hooks that change its values", () => {
+    const { listeners } = interceptorListeners();
+    const record = (event: string) => void openCallGroupOfThread()?.push(event as unknown as HookEvent);
+    const hooks = ["first", "second"].map((name): Hook => ({
+      enter: () => (record(`${name} enter`), 0),
+      changeArgs: () => record(`${name} changeArgs`),
+      leave: () => record(`${name} leave`),
+      changeResult: () => record(`${name} changeResult`),
+    }));
+    const groups: unknown[] = [];
+    const previous = onCallGroupClosed((events) => groups.push(events));
+    try {
+      for (const hook of hooks) listeners.add(cm.add_one, hook);
+
+      expect(addOne(1)).toBe(2);
+      expect(groups).toEqual([
+        ["first enter", "second enter", "first changeArgs", "second changeArgs"],
+        ["first leave", "second leave", "first changeResult", "second changeResult"],
+      ]);
+    } finally {
+      onCallGroupClosed(previous);
       removeAll(listeners, hooks);
     }
   });

@@ -7,6 +7,8 @@ import { inLocalFrame } from "../jni";
 import { handleOf, useJavaClass } from "./helpers/javaValues";
 
 const CERTIFICATE = "java.security.cert.X509Certificate";
+// Of Android. Without a name, the first provider that has a CertificateFactory is used, which can be one of the app.
+const PROVIDER = "AndroidOpenSSL";
 
 // Of its bytes, as DER or PEM.
 export const certificate: DecoderFactory = ({ entry: { bytes }, resolver, settings }) => {
@@ -16,7 +18,7 @@ export const certificate: DecoderFactory = ({ entry: { bytes }, resolver, settin
   return (value) =>
     inLocalFrame(() => {
       const encoded = javaReference(allBytes(bytes, value, settings.maxBytesRead));
-      const factory = useJavaClass("java.security.cert.CertificateFactory").getInstance("X.509");
+      const factory = useJavaClass("java.security.cert.CertificateFactory").getInstance("X.509", PROVIDER);
       const stream = useJavaClass("java.io.ByteArrayInputStream").$new(wrapPrimitiveArray(encoded, "[B"));
       try {
         const parsed = factory.generateCertificate(stream);
