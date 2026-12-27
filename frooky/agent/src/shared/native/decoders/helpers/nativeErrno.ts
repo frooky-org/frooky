@@ -1,5 +1,5 @@
-import type { SystemConstants } from "../../../decoders/constantNames";
-import type { DecodedErrno } from "../../../decoders/decodedValue";
+import type { SystemConstants } from "../../../decoders/framework/constantNames";
+import type { DecodedErrno } from "../../../decoders/framework/decodedValue";
 import { logger } from "../../../logger";
 import { parseNativeFridaType } from "./nativeFridaType";
 

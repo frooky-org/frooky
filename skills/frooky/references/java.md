@@ -72,7 +72,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 - **An object without a `toString()` is shown by its fields**, also the private ones, two objects deep. Name those that matter: `decoder: { fields: [token, [isAdmin, admin]] }`, where `[isAdmin, admin]` gives a field another name. Reading a field runs no code. If a name is wrong, the warning lists the fields that the class has.
 - **What only a method tells:** `decoder: { call: [isExpired] }`, also together with `fields`. The event has it as `isExpired`. Only methods without arguments. **`call` runs code of the app and can change what it does,** so use it only if no field has the value, name the methods instead of a pattern such as `"get*"`, and say so in a comment of the hook file.
 - **A list or a map of the app**, e.g. Gson's `LinkedTreeMap`, is shown by its `toString()` too, which can come from a superclass. `decoder: elements` shows its elements.
-- **A class that several hooks pass around** gets an entry in `types` at the top of the file. It applies to every value of the class and its subclasses, also inside other values:
+- **A class that several hooks pass around** gets an entry in `types` at the top of the file. It applies to every value of the class and its subclasses, also nested ones:
 
   ```yaml
   types:
@@ -112,4 +112,4 @@ frooky skips these hooks with a warning, as they break the app:
 
 Avoid methods of widely used classes, e.g. of `String` or `HashMap`, or `hashCode` and `toString` of `java.lang.Object`: the app gets slow even if a filter drops most calls.
 
-More: [Java Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/java-hook-declaration.md), [Decoders for Java Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders-java.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/android/java).
+More: [Java Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/java-hook-declaration.md), [Decoders for Java Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/java.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/android/java).

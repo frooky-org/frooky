@@ -1,4 +1,4 @@
-import type { DecoderArgValues } from "../../decoders/decoderArgs";
+import type { DecoderArgValues } from "../../decoders/framework/decoderArgs";
 import { logger } from "../../logger";
 import { CURRENT_PLATFORM } from "../../platform";
 import type { InputParamSettings } from "../../input/inputSettings";
@@ -6,14 +6,14 @@ import { normalizeValueSettings } from "../../input/inputSettings";
 import type { DecoderChoice, Slice } from "../../frookySettings";
 import type { InputTypes } from "../../input/inputTypes";
 import { readTypes } from "../../input/inputTypes";
-import type { NativeRegistry } from "./nativeRegistry";
-import { EMPTY_NATIVE_REGISTRY } from "./nativeRegistry";
-import type { DecodedValue } from "../../decoders/decodedValue";
-import type { Decoder } from "../../decoders/baseDecoder";
+import type { NativeRegistry } from "./framework/nativeRegistry";
+import { EMPTY_NATIVE_REGISTRY } from "./framework/nativeRegistry";
+import type { DecodedValue } from "../../decoders/framework/decodedValue";
+import type { ResolvedDecoder } from "../../decoders/framework/decoderChain";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../defaultValues";
 import { withTypes, usableTypes } from "../hookFileTypes";
-import { NativeDecoderResolver } from "./nativeDecoderResolver";
-import type { SystemConstants } from "../../decoders/constantNames";
+import { NativeDecoderResolver } from "./framework/nativeDecoderResolver";
+import type { SystemConstants } from "../../decoders/framework/constantNames";
 
 const onAndroid = CURRENT_PLATFORM === "android";
 
@@ -38,7 +38,7 @@ function alloc(size: number): NativePointer {
 
 type TestSettings = InputParamSettings<DecoderChoice> & { name?: string; types?: InputTypes; registry?: NativeRegistry };
 
-function decoderOf(type: string, { name, types, registry = EMPTY_NATIVE_REGISTRY, ...settings }: TestSettings = {}): Decoder<NativePointer> {
+function decoderOf(type: string, { name, types, registry = EMPTY_NATIVE_REGISTRY, ...settings }: TestSettings = {}): ResolvedDecoder<NativePointer> {
   const declared = { type, name, settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS) };
   const { returns } = withTypes({ returns: declared }, registry, usableTypes(readTypes(types), registry));
   return new NativeDecoderResolver(returns, registry).resolveDecoder();

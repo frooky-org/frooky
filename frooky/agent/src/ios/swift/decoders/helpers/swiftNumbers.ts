@@ -1,4 +1,4 @@
-import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
+import type { TypeRule } from "../../../../shared/decoders/framework/decoderTypes";
 import type { FridaFundamentalType } from "../../../../shared/native/decoders/helpers/nativeFridaType";
 import { FUNDAMENTAL_TYPE_SIZES } from "../../../../shared/native/decoders/helpers/nativeFridaType";
 import { finiteOrText } from "../../../../shared/native/decoders/helpers/nativeMemory";
@@ -25,7 +25,7 @@ const C_TYPES: Record<string, FridaFundamentalType> = {
   "Foundation.CGFloat": "double",
 };
 
-const asText = (value: unknown): string => String(value);
+const asText = (value: unknown): [text: string, hasMore: boolean] => [String(value), false];
 const exact = (value: unknown): number | string => exactInteger(value as number | bigint | Int64 | UInt64);
 
 function bitsOfInteger(value: unknown, size: number): UInt64 {
@@ -48,15 +48,15 @@ export function cTypeOfNumber(type: string): FridaFundamentalType | undefined {
 }
 
 // Undefined for a type that is no number.
-export function numberEntry(type: string): TypeEntry<unknown> | undefined {
-  if (type === "Swift.Int128" || type === "Swift.UInt128") return { decoder: "number", number: exact, text: asText };
+export function numberRule(type: string): TypeRule<unknown> | undefined {
+  if (type === "Swift.Int128" || type === "Swift.UInt128") return { decoder: "primitive", number: exact, text: asText };
   const cType = cTypeOfNumber(type);
   if (!cType) return undefined;
-  if (cType === "bool") return { decoder: "number", number: (value) => value, text: asText, bits: (value) => uint64(Number(value)) };
+  if (cType === "bool") return { decoder: "primitive", number: (value) => value, text: asText, bits: (value) => uint64(Number(value)) };
   const size = FUNDAMENTAL_TYPE_SIZES[cType];
   if (cType !== "float" && cType !== "double") {
     return {
-      decoder: "number",
+      decoder: "primitive",
       number: size === 8 ? exact : (value) => value,
       text: asText,
       bits: (value) => bitsOfInteger(value, size),
@@ -64,7 +64,7 @@ export function numberEntry(type: string): TypeEntry<unknown> | undefined {
     };
   }
   return {
-    decoder: "number",
+    decoder: "primitive",
     number: (value) => finiteOrText(unwrapCGFloat(value)),
     text: (value) => asText(finiteOrText(unwrapCGFloat(value))),
     bits: (value) => bitsOfFloat(unwrapCGFloat(value), size),

@@ -1,9 +1,9 @@
 import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
 import { bitsFromNumber } from "../../gum/nativeFloatArgs";
-import type { Param, RetType } from "../../decoders/decodable";
+import type { Param, RetType } from "../../decoders/framework/decodable";
 import { describeSetError, warnValueNotSet } from "../../hook/setValue";
 import { logger } from "../../logger";
-import type { NativeObjects } from "../decoders/nativeRegistry";
+import type { NativeObjects } from "../decoders/framework/nativeRegistry";
 import type { BitsSource, NativeSetValue } from "./nativeSetValue";
 import { bytesSource, nativeSetValue } from "./nativeSetValue";
 

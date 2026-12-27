@@ -8,16 +8,16 @@ Writes six tables from the iOS SDK (default: the iOS Simulator SDK of the select
 
 - frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts: `@frozen` structs and enums from `.swiftinterface` files of
   modules built for library evolution (passed in registers; other library structs/enums are passed by address).
-- frooky/agent/src/ios/native/decoders/importedCTypes.generated.ts: C enums, option sets and typed constants (`NS_ENUM`, `NS_OPTIONS`,
+- frooky/agent/src/ios/native/decoders/framework/importedCTypes.generated.ts: C enums, option sets and typed constants (`NS_ENUM`, `NS_OPTIONS`,
   `CF_ENUM`, `CF_OPTIONS`, `NS_TYPED_ENUM`, `NS_STRING_ENUM` and their extensible/CF forms, and plain C enums) from C
   headers, by underlying C type.
 - frooky/ios-enums.json: the names and values of these enums and option sets. It stays on the host, which replaces
   `enum` in a hook file by them. Prints which of them an existing hook file would notice.
-- frooky/agent/src/ios/native/decoders/iosKnownFunctions.generated.ts: the C functions of scripts/native_functions/ with the types of
+- frooky/agent/src/ios/native/decoders/framework/iosKnownFunctions.generated.ts: the C functions of scripts/native_functions/ with the types of
   the SDK's headers, which native hooks without `params` and `returns` are decoded with.
-- frooky/agent/src/ios/native/decoders/iosSystemConstants.generated.ts: the constants of system calls and the errno names
+- frooky/agent/src/ios/native/decoders/framework/iosSystemConstants.generated.ts: the constants of system calls and the errno names
   of scripts/native_functions/system_constants.yaml, with the values of arm64 and, from a Simulator SDK, x86_64.
-- frooky/agent/src/ios/native/decoders/iosKnownStructs.generated.ts: the structs of scripts/native_functions/structs.yaml with their
+- frooky/agent/src/ios/native/decoders/framework/iosKnownStructs.generated.ts: the structs of scripts/native_functions/structs.yaml with their
   fields, which a pointer to one of them is decoded with, with the layout of the same architectures.
 
 The Android counterpart is generate_android_sdk_tables.py. Run with the newest Xcode: the tables of the newest SDK serve every iOS version (see the update-swift-abi skill).
@@ -42,7 +42,7 @@ from sdk_tables_lib._system_constants import generate_system_constants
 SCRIPT = Path(__file__).name
 IOS_DIR = REPOSITORY / "frooky" / "agent" / "src" / "ios"
 SWIFT_DIR = IOS_DIR / "swift"
-NATIVE_DECODERS_DIR = IOS_DIR / "native" / "decoders"
+NATIVE_DECODERS_DIR = IOS_DIR / "native" / "decoders" / "framework"
 KNOWN_FUNCTIONS_OUTPUT = NATIVE_DECODERS_DIR / "iosKnownFunctions.generated.ts"
 KNOWN_STRUCTS_OUTPUT = NATIVE_DECODERS_DIR / "iosKnownStructs.generated.ts"
 SYSTEM_CONSTANTS_OUTPUT = NATIVE_DECODERS_DIR / "iosSystemConstants.generated.ts"

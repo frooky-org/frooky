@@ -207,7 +207,7 @@ Numbers and short texts. The Java texts on this page are passed as an `Object`: 
 
 #### Large Values
 
-How the time grows with the size, for texts and for lists. The largest values here are as large as the default [limits](../decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values): 1,000 characters and 100 elements.
+How the time grows with the size, for texts and for lists. The largest values here are as large as the default [limits](../hook-files.md#all-settings): 1,000 characters and 100 elements.
 
 | Text of 10 / 100 / 1,000 characters | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) |      iPhone (µs) | iOS Simulator (µs) |
 | ----------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ---------------: | -----------------: |

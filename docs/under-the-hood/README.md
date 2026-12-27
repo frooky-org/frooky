@@ -181,13 +181,14 @@ The agent of a platform is built from the folder of the platform and `src/shared
 
 Every hook kind has the same parts, so code is in the same place in each: `android/java/`, `shared/native/`, `ios/objc/` and `ios/swift/`. In `ios/`, Swift code imports Objective-C code, as Swift values bridge to Objective-C objects, but not the other way around. The only exception is `objcDecoderResolver.ts`, as an Objective-C object can have fields of Swift.
 
-| Part                                | File or folder                                                                                |
-| ----------------------------------- | --------------------------------------------------------------------------------------------- |
-| The kind's `HookKindDefinition`     | `<kind>HookKind.ts`                                                                           |
-| Hook manager, hook, event and `set` | `hook/`                                                                                       |
-| Decoder resolver and decoders       | `decoders/`, and the code that only reads values for them in `decoders/helpers/`              |
-| Registry                            | `decoders/`; for C one per platform, in `android/native/decoders/` and `ios/native/decoders/` |
-| Lookups and types of the language   | next to them, e.g. `jni.ts`, `objcTypes.ts`                                                   |
+| Part                                | File or folder                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------- |
+| The kind's `HookKindDefinition`     | `<kind>HookKind.ts`                                                                   |
+| Hook manager, hook, event and `set` | `hook/`                                                                               |
+| Decoders                            | `decoders/`, and the functions that they use in `decoders/helpers/`                   |
+| Decoder resolver, value converter   | `decoders/framework/`                                                                 |
+| Registry                            | `decoders/framework/`; for C one per platform, in `android/native/` and `ios/native/` |
+| Lookups and types of the language   | next to them, e.g. `jni.ts`, `objcTypes.ts`                                           |
 
 ## App Startup per Platform
 

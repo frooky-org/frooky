@@ -1,4 +1,4 @@
-import type { DecodedException } from "../decoders/decodedValue";
+import type { DecodedException } from "../decoders/framework/decodedValue";
 
 // What a C++ exception says. The layouts are the same in every C++ runtime:
 // https://itanium-cxx-abi.github.io/cxx-abi/abi.html#rtti-layout and https://itanium-cxx-abi.github.io/cxx-abi/abi-eh.html#cxx-data

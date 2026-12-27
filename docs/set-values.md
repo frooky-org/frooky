@@ -65,7 +65,7 @@ In Objective-C hooks:
 
 ## Pointers
 
-Text, bytes or numbers set on a pointer become memory. The hook's [`direction`](./decoders.md#direction-declare-the-time-of-decoding) says where frooky puts it:
+Text, bytes or numbers set on a pointer become memory. The hook's [`direction`](./decoders/settings.md#direction-declare-the-time-of-decoding) says where frooky puts it:
 
 | `direction`    | frooky writes                                                                                       | When                                                            | The caller's own buffer                         |
 | -------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------- |

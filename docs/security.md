@@ -20,7 +20,7 @@ A hook file only declares what to hook and how to decode values. frooky never ru
 - Every hook file is checked against the [JSON schema](./schema/frooky-config.schema.json) before frooky connects to the device, and is at most 4 MiB and nested at most 100 levels deep. Names of classes, methods, modules and symbols can't contain control characters.
 - The agent doesn't run anything from a hook file as code either: names and wildcard patterns are matched as text, and its native code for `callerFilter` is the same for every hook file.
 
-A hook file from someone else can still hook and slow down any function of the app, call methods of its objects with [`call`](./decoders.md#call-call-methods-of-an-object) or [`elements`](./decoders.md#elements-show-each-element), and change arguments or return values with [`set`](./set-values.md). Read it before you run it against an app with data you care about.
+A hook file from someone else can still hook and slow down any function of the app, call methods of its objects with [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object) or [`elements`](./decoders/named-decoders.md#elements-decode-each-element), and change arguments or return values with [`set`](./set-values.md). Read it before you run it against an app with data you care about.
 
 ## Scripts Loaded With `-l` Are Code
 
@@ -28,13 +28,13 @@ A [user script](./cli.md#custom-scripts) runs inside the app with all of Frida's
 
 ## The App Is Not Trusted
 
-The analyzed app shares its process with the frooky agent. It can detect frooky, and change what the agent records or sends. It can also run code that frooky doesn't record: what frooky's decoders call runs without its hooks, e.g. a method that a hook file names with [`call`](./decoders.md#call-call-methods-of-an-object), or `toString()` and `-description`. The [`session-end`](./output.md#session-end) record counts such calls of hooked methods (`unrecorded`).
+The analyzed app shares its process with the frooky agent. It can detect frooky, and change what the agent records or sends. It can also run code that frooky doesn't record: what frooky's decoders call runs without its hooks, e.g. a method that a hook file names with [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object), or `toString()` and `-description`. The [`session-end`](./output.md#session-end) record counts such calls of hooked methods (`unrecorded`).
 
 frooky can show you what an app does, not prove what it doesn't do.
 
 The agent limits what values of the app can make it do:
 
-- A decoded value expands at most 20,000 elements in all (see [limits](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)), so a collection that contains itself can't hang or crash the app.
+- A decoded value expands at most 20,000 elements in all (see [limits](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)), so a collection that contains itself can't hang or crash the app.
 - At most 10,000 events wait in the app's memory, with at most 256 MB of text in all of them together, so large values can't fill it. frooky then slows the app down, and drops events with an error.
 - Keys of maps and dictionaries are kept as they are, also `__proto__`. Keys whose text is equal get a number, e.g. `null #2`, instead of replacing each other.
 - Names are matched against wildcard patterns in time proportional to the length of the pattern times the length of the name, so that no name of the app can make this take very long.

@@ -1,4 +1,4 @@
-import type { DecodedValue } from "../decoders/decodedValue";
+import type { DecodedValue } from "../decoders/framework/decodedValue";
 import type { SetBytes } from "../frookySettings";
 import { integerBits, isSetBytes, isSetMap, setBytes, setInteger, setNumber, withSetValue } from "./setValue";
 

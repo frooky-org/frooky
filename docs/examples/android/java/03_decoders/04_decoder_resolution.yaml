@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoders (Android): How frooky Picks a Decoder"
+  name: "Decoders (Android): How frooky Chooses a Decoder"
   description: |
     The first of these decides how a value is shown: the `decoder` of the value, `types` of the hook file, the classes
     that frooky knows, and rules for all others.
@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/04_decoder_resolution.yaml -v
 #         `-v` logs which decoder each class gets, and why.
-# See:    docs/decoder-resolution.md
+# See:    docs/decoders/README.md#how-frooky-chooses-a-decoder
 
 types:
   org.owasp.mastestapp.UserProfile: { decoder: { fields: [name] } }

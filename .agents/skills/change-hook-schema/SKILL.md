@@ -16,7 +16,7 @@ A hook file should be clear by reading it, without the docs: clarity and simplic
 - **Settings are defaults,** and the closest level wins, see `docs/hook-files.md#settings-precedence`. They have the same names everywhere. A setting in a place where it can't work is rejected with a message that says where it belongs.
 - **A value describes itself:** nothing is inherited into its `decoder`.
 - **One form for one thing:** a parameter, a field of a struct, a field in `fields` or a method in `call`, and an entry of `types` are written alike: what it is, its name, and `{ settings }` at the end.
-- **A name with a `/` is not a built-in decoder:** `decoder: acme/jwt` is reserved for decoders that frooky doesn't include (`add-decoder` skill, "A Name for `decoder:`"). Don't give a decoder, a set of constants or a key of `decoder: { ... }` a name with another character than letters and digits.
+- **A name with a `/` is not a named decoder of frooky:** `decoder: acme/jwt` is reserved for decoders that frooky doesn't include (`add-decoder` skill, "A Name for `decoder:`"). Don't give a decoder, a set of constants or a key of `decoder: { ... }` a name with another character than letters and digits.
 - **frooky checks whether a file is well-formed, not whether it makes sense.** A common mistake gets a hint with the right form (`frooky/runner/hook_file_hints.py`), not new syntax.
 - **`set` stays slim, and what a hook file names is looked up on the host:** see "Decisions" in `frooky/agent/AGENTS.md`.
 
@@ -35,7 +35,7 @@ A hook file should be clear by reading it, without the docs: clarity and simplic
 | Objective-C hook declarations                                                   | `frooky/agent/src/shared/input/inputObjcHookCollection.ts`                       |
 | Swift hook declarations                                                         | `frooky/agent/src/shared/input/inputSwiftHookCollection.ts`                      |
 | Params / returns shorthands                                                     | `frooky/agent/src/shared/input/inputDecodableTypes.ts`                           |
-| Normalized params and returns (`Decodable`, `Param`, `RetType`, `Direction`)    | `frooky/agent/src/shared/decoders/decodable.ts`                                  |
+| Normalized params and returns (`Decodable`, `Param`, `RetType`, `Direction`)    | `frooky/agent/src/shared/decoders/framework/decodable.ts`                        |
 
 Input types allow shorthands and partial settings (`InputSettings`, `InputParamSettings`). Never use a normalized type (`HookSettings`, `DecoderSettings`, `Param`, `RetType`) in an input type, or the schema requires fields hook files leave out. Every new shorthand needs a matching branch in the `normalize*` function in the same file, so that internal code only ever sees the normalized form in `frooky/agent/src/shared/hook/hookDeclaration.ts`. Add a case to the neighboring `*.test.ts`. A new field of the hook declaration also goes into `hookDeclaration.ts`.
 
@@ -68,8 +68,9 @@ npm run build:jsonSchema   # -> docs/schema/*.schema.json and frooky/frooky-conf
   | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
   | File structure, parameters, return values, and "All Settings" with defaults and where each setting can be set | `docs/hook-files.md`                                   |
   | What one kind of hook can match                                                                               | `docs/<java\|native\|objc\|swift>-hook-declaration.md` |
-  | Decoder settings and shared decoders                                                                          | `docs/decoders.md`                                     |
-  | Decoders of one kind of hook                                                                                  | `docs/decoders-<java\|native\|objc\|swift>.md`         |
+  | Named decoders                                                                                                | `docs/decoders/named-decoders.md`                      |
+  | Decoder settings                                                                                              | `docs/decoders/settings.md`                            |
+  | Decoders of one kind of hook                                                                                  | `docs/decoders/<java\|native\|objc\|swift>.md`         |
   | Filters and stack traces                                                                                      | `docs/filters-and-stack-traces.md`                     |
   | `set`                                                                                                         | `docs/set-values.md`                                   |
   | Early hooking                                                                                                 | `docs/startup-and-stability.md`                        |

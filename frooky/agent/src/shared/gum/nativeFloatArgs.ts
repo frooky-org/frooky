@@ -1,4 +1,4 @@
-import type { Param } from "../decoders/decodable";
+import type { Param } from "../decoders/framework/decodable";
 import { FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "../native/decoders/helpers/nativeFridaType";
 import { cTypeOf } from "../native/nativeTypes";
 

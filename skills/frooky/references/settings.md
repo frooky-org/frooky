@@ -75,7 +75,7 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 
 ## Settings
 
-`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. Each has its own scope (`settings` and `types` of a file never affect other hook files in the same run; limit settings and `byteFormat` flow into nested values, while `decoder` applies only to its single value), and the closest level wins. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and, for C types, a `slice` with numbers, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work, but not `set` and `slice` on a Swift hook. See [Scope of Settings and Decoders](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#scope-of-settings-and-decoders).
+`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. Each has its own scope (`settings` and `types` of a file never affect other hook files in the same run; limit settings and `byteFormat` flow into nested values, while `decoder` applies only to its single value), and the closest level wins. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and, for C types, a `slice` with numbers, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work, but not `set` and `slice` on a Swift hook. See [Settings Precedence](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#settings-precedence).
 
 | Setting            |  Default  | What it does                                                                   | File, collection, hook | Parameter | Return value |
 | ------------------ | :-------: | ------------------------------------------------------------------------------ | :--------------------: | :-------: | :----------: |
@@ -107,11 +107,11 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 Most values need no decoder. The first of these decides how a value is shown, in every kind of hook:
 
 1. Its own `decoder`, which counts for this value only
-2. An entry in `types`, for every value of the type in the file, also inside other values
+2. An entry in `types`, for every value of the type in the file, also for nested ones
 3. The types that frooky knows, e.g. `Intent` or `struct stat`, and every `Map` and list by its elements
 4. A rule: an object by its own `toString()` or `description`, otherwise by its fields
 
-A decoder that doesn't fit is left out with a warning, and the next one decides. Keys of a map are never changed. See [How frooky Picks a Decoder](https://github.com/frooky-org/frooky/blob/main/docs/decoder-resolution.md).
+A decoder that doesn't fit is left out with a warning, and the next one decides. Keys of a map are never changed. See [How frooky Chooses a Decoder](https://github.com/frooky-org/frooky/blob/main/docs/decoders/README.md#how-frooky-chooses-a-decoder).
 
 | Decoder                              | Java | Native | Objective-C | Swift (preview) | Shows                                                                                                                               |
 | ------------------------------------ | :--: | :----: | :---------: | :-------------: | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -132,7 +132,7 @@ A field or a method can have settings of its own, like a parameter: `{ fields: [
 
 | Source                          | Hooks                             | Example                                                                                |
 | ------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------- |
-| A map in the hook file          | All                               | `{ decoder: { constant: { AF_INET: 2, AF_INET6: 10 } } }`                              |
+| A map in the `decoder`          | All                               | `{ decoder: { constant: { AF_INET: 2, AF_INET6: 10 } } }`                              |
 | The constants of a class        | Java                              | `{ decoder: { constant: { names: "*_MODE" } } }`, see java.md                          |
 | An enum of Apple's, by its type | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`, or `{ decoder: { constant: { enum: LAPolicy } } }` on an integer |
 | Constants of system calls       | Native, Objective-C               | `{ decoder: { bitmask: openFlags } }`                                                  |
@@ -226,4 +226,4 @@ Stack traces are off by default. Set them on the hook that needs them, with `max
 
 If frooky can't walk the stack safely, e.g. in a signal handler, the event has `"stackTrace": { "skipped": "<reason>" }`.
 
-More: [Hook Files](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md), [Decoders](https://github.com/frooky-org/frooky/blob/main/docs/decoders.md), [Filters and Stack Traces](https://github.com/frooky-org/frooky/blob/main/docs/filters-and-stack-traces.md), [Set Values](https://github.com/frooky-org/frooky/blob/main/docs/set-values.md).
+More: [Hook Files](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md), [Decoders](https://github.com/frooky-org/frooky/blob/main/docs/decoders/README.md), [Named Decoders](https://github.com/frooky-org/frooky/blob/main/docs/decoders/named-decoders.md), [Decoder Settings](https://github.com/frooky-org/frooky/blob/main/docs/decoders/settings.md), [Filters and Stack Traces](https://github.com/frooky-org/frooky/blob/main/docs/filters-and-stack-traces.md), [Set Values](https://github.com/frooky-org/frooky/blob/main/docs/set-values.md).

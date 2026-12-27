@@ -308,7 +308,7 @@ DECODERS = {kind: decoders(kind) for kind in HOOK_KINDS}
 
 def decoder_problems(page: Page) -> list[str]:
     tables = page.tables("Decoder", "Java")
-    columns = {"Java": "javaClass", "Native": "module", "ObjC" if page.name == "docs/decoders.md" else "Objective-C": "objcClass", "Swift (preview)": "swiftType"}
+    columns = {"Java": "javaClass", "Native": "module", "ObjC" if page.name == "docs/decoders/named-decoders.md" else "Objective-C": "objcClass", "Swift (preview)": "swiftType"}
     problems = column_problems(page, tables[0], ["Decoder", *columns, "Shows"])
     problems += compare(page, tables, set().union(*DECODERS.values()), "a decoder of the schema")
     for row in tables[0].rows:
@@ -524,9 +524,9 @@ CHECKS: list[tuple[Callable[[Page], list[str]], list[str]]] = [
     (settings_problems, SETTINGS_PAGES),
     (metadata_problems, SETTINGS_PAGES),
     (hook_file_problems, ["docs/hook-files.md"]),
-    (decoder_problems, ["docs/decoders.md", "skills/frooky/references/settings.md"]),
-    (value_list_problems, ["docs/decoders.md"]),
-    (system_constant_problems, ["docs/decoders-native.md"]),
+    (decoder_problems, ["docs/decoders/named-decoders.md", "skills/frooky/references/settings.md"]),
+    (value_list_problems, ["docs/decoders/settings.md"]),
+    (system_constant_problems, ["docs/decoders/named-decoders.md"]),
     (filter_problems, ["docs/filters-and-stack-traces.md", "skills/frooky/references/settings.md"]),
     (option_problems, CLI_PAGES),
     (missing_option_problems, ["docs/cli.md"]),
@@ -559,8 +559,9 @@ def test_finds_a_default_that_changed_in_the_agent(monkeypatch: pytest.MonkeyPat
 
 HOOK_FILES, SKILL_SETTINGS = SETTINGS_PAGES
 CLI, SKILL_RUN = CLI_PAGES
-OUTPUT_PAGE, DECODERS_PAGE = "docs/output.md", "docs/decoders.md"
-FILTERS, NATIVE_DECODERS = "docs/filters-and-stack-traces.md", "docs/decoders-native.md"
+OUTPUT_PAGE, DECODERS_PAGE = "docs/output.md", "docs/decoders/README.md"
+NAMED_DECODERS, DECODER_SETTINGS = "docs/decoders/named-decoders.md", "docs/decoders/settings.md"
+FILTERS = "docs/filters-and-stack-traces.md"
 
 
 # Each changes the first line of a page that matches.
@@ -593,12 +594,12 @@ FILTERS, NATIVE_DECODERS = "docs/filters-and-stack-traces.md", "docs/decoders-na
         (metadata_problems, SKILL_SETTINGS, r"^\| `tags`", "`tags`", "`labels`", "`labels` isn't a field"),
         (hook_file_problems, HOOK_FILES, r"^\| `objcClass`", "`includeSubclasses`", "`classLoader`", "the values of `objcClass` are includeSubclasses, not classLoader"),
         (hook_file_problems, HOOK_FILES, r"^\| `types`", "`types`", "`type`", "`type` isn't a key"),
-        (decoder_problems, DECODERS_PAGE, r"^\| \[`fd`\]", "`fd`", "`fdd`", "`fdd` isn't a decoder"),
-        (decoder_problems, DECODERS_PAGE, r"^\| \[`fd`\]", "❌", "✅", "the schema rejects `fd` in the column 'Java'"),
+        (decoder_problems, NAMED_DECODERS, r"^\| \[`fd`\]", "`fd`", "`fdd`", "`fdd` isn't a decoder"),
+        (decoder_problems, NAMED_DECODERS, r"^\| \[`fd`\]", "❌", "✅", "the schema rejects `fd` in the column 'Java'"),
         (decoder_problems, SKILL_SETTINGS, r"^\| `{ call:", "❌", "✅", "the schema rejects `call` in the column 'Native'"),
-        (decoder_problems, DECODERS_PAGE, r"^\| Decoder .*Java", "ObjC", "Obj-C", "the columns are"),
-        (value_list_problems, DECODERS_PAGE, r"^\| `inout`", "`inout`", "`both`", "`both` isn't a value of `direction`"),
-        (system_constant_problems, NATIVE_DECODERS, r"^\| `{ bitmask: mmapProt", "mmapProt", "mmapProtection", "`bitmask: mmapProtection` isn't in the schema"),
+        (decoder_problems, NAMED_DECODERS, r"^\| Decoder .*Java", "ObjC", "Obj-C", "the columns are"),
+        (value_list_problems, DECODER_SETTINGS, r"^\| `inout`", "`inout`", "`both`", "`both` isn't a value of `direction`"),
+        (system_constant_problems, NAMED_DECODERS, r"^\| `{ bitmask: mmapProt", "mmapProt", "mmapProtection", "`bitmask: mmapProtection` isn't in the schema"),
         (filter_problems, FILTERS, r"^\| `{ min: 10", "❌", "✅", "the schema rejects `min` in the column '`callerFilter`'"),
         (filter_problems, SKILL_SETTINGS, r"^\| `{ contains:", "contains", "includes", "`includes` isn't a condition"),
         (option_problems, CLI, r"^\| `-w`", "--watch", "--wach", "no option `--wach`"),
@@ -652,10 +653,10 @@ def test_finds_a_mistake(check: Callable[[Page], list[str]], name: str, line: st
         (settings_problems, SKILL_SETTINGS, r"^\| `set` ", "the table lacks `set`"),
         (metadata_problems, HOOK_FILES, r"^\| `custom`", "the table lacks `custom`"),
         (hook_file_problems, HOOK_FILES, r"^\| `swiftType`", "the table lacks `swiftType`"),
-        (decoder_problems, DECODERS_PAGE, r"^\| \[`sha256`\]", "the table lacks `sha256`"),
+        (decoder_problems, NAMED_DECODERS, r"^\| \[`sha256`\]", "the table lacks `sha256`"),
         (decoder_problems, SKILL_SETTINGS, r"^\| `fd`, `utf16`", "the table lacks `utf16`"),
-        (value_list_problems, DECODERS_PAGE, r"^\| `hex` ", "the table lacks `hex`"),
-        (system_constant_problems, NATIVE_DECODERS, r"^\| `{ constant: socketDomain", "the table lacks `constant: socketDomain`"),
+        (value_list_problems, DECODER_SETTINGS, r"^\| `hex` ", "the table lacks `hex`"),
+        (system_constant_problems, NAMED_DECODERS, r"^\| `{ constant: socketDomain", "the table lacks `constant: socketDomain`"),
         (filter_problems, FILTERS, r"^\| `{ not:", "the table lacks `not`"),
         (missing_option_problems, CLI, r"^\| `--frida-types`", "the tables lack the option `--frida-types`"),
         (event_problems, OUTPUT_PAGE, r"^\| `exception` ", "the table lacks `exception`"),

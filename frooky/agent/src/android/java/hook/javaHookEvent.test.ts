@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
-import type { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { decodedValueOf, ObjectId, TypedValue, withType } from "../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../shared/decoders/framework/decodedValue";
+import { decodedValueOf, ObjectId, TypedValue, withType } from "../../../shared/decoders/framework/decodedValue";
 import type { JavaHook } from "./javaHook";
 import { JavaHookEvent } from "./javaHookEvent";
 

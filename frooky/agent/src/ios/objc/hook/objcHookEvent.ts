@@ -1,4 +1,4 @@
-import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/framework/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
 import type { ObjcCallTarget, ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { HookStackTrace } from "../../../shared/platformStackTrace";

@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
-import type { DecoderArgValues } from "../../shared/decoders/decoderArgs";
-import { sliceBounds } from "../../shared/decoders/decoderArgs";
+import type { SliceCounts } from "../../shared/decoders/framework/decoderArgs";
+import { sliceBounds } from "../../shared/decoders/framework/decoderArgs";
 import { fieldIdOf } from "./javaBridgeWorkarounds";
 
 export const JAVA_OBJECT = "java.lang.Object";
@@ -506,13 +506,7 @@ export function visitArray(array: NativePointer, start: number, count: number, v
 }
 
 // What the elements of a primitive array hold in memory, up to `limit` of them.
-function readRegion(
-  array: NativePointer,
-  type: string,
-  size: number,
-  limit: number,
-  slice?: DecoderArgValues,
-): [memory: ArrayBuffer, truncated: boolean] {
+function readRegion(array: NativePointer, type: string, size: number, limit: number, slice?: SliceCounts): [memory: ArrayBuffer, truncated: boolean] {
   const env: JniEnv = Java.vm.getEnv();
   const { getArrayLength, arrayRegions } = jniFunctions(env);
   const { start, end } = sliceBounds(slice, getArrayLength(env.handle, array));
@@ -524,7 +518,7 @@ function readRegion(
   return [buffer.readByteArray(count * size)!, length > count];
 }
 
-export function readByteArray(array: NativePointer, limit: number, slice?: DecoderArgValues): [bytes: Uint8Array, truncated: boolean] {
+export function readByteArray(array: NativePointer, limit: number, slice?: SliceCounts): [bytes: Uint8Array, truncated: boolean] {
   const [bytes, truncated] = readRegion(array, "byte", 1, limit, slice);
   return [new Uint8Array(bytes), truncated];
 }
@@ -545,7 +539,7 @@ export function readPrimitiveArray(
   array: NativePointer,
   type: string,
   limit: number,
-  slice?: DecoderArgValues,
+  slice?: SliceCounts,
 ): [elements: unknown[], truncated: boolean] {
   const { size, read } = ELEMENTS[type];
   const [memory, truncated] = readRegion(array, type, size, limit, slice);

@@ -1,10 +1,10 @@
 import { utf8EncodeLimited } from "../../../../shared/bytes";
-import { ObjectId } from "../../../../shared/decoders/decodedValue";
-import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
+import { ObjectId } from "../../../../shared/decoders/framework/decodedValue";
+import type { TypeRule } from "../../../../shared/decoders/framework/decoderTypes";
 import { isSetBytes, setBytes, setNotSupported } from "../../../../shared/hook/setValue";
 import { toJavaTypeName } from "../../../../shared/input/inputJavaNames";
-import type { NativeObjects } from "../../../../shared/native/decoders/nativeRegistry";
-import { formatHashCode, truncateString } from "../../../../shared/utils";
+import type { NativeObjects } from "../../../../shared/native/decoders/framework/nativeRegistry";
+import { cutText, formatHashCode } from "../../../../shared/utils";
 import { isJavaReference } from "../../../java/artReferences";
 import { javaReference } from "../../../java/javaReference";
 import { identityHashCode, isExceptionPending, readByteArray, readJavaString, RuntimeClassName } from "../../../java/jni";
@@ -12,10 +12,10 @@ import { identityHashCode, isExceptionPending, readByteArray, readJavaString, Ru
 const address = (value: NativePointer): string => value.toString();
 
 // The text of a `jstring` and the bytes of a `jbyteArray`, which are objects of Java and have a length.
-const CONTENT: Record<string, TypeEntry<NativePointer>> = {
+const CONTENT: Record<string, TypeRule<NativePointer>> = {
   jstring: {
     decoder: "string",
-    text: (value, limit) => truncateString(readJavaString(value, limit), limit),
+    text: (value, limit) => cutText(readJavaString(value, limit), limit),
     bytes: (value, limit) => utf8EncodeLimited(readJavaString(value, limit), limit),
   },
   jbyteArray: { decoder: "bytes", bytes: readByteArray },

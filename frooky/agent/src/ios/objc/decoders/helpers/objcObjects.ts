@@ -1,13 +1,13 @@
 import ObjC from "frida-objc-bridge";
-import type { DecodedException } from "../../../../shared/decoders/decodedValue";
-import { decoderParts } from "../../../../shared/decoders/decoderChoice";
-import type { DecoderFactory, TypeEntry } from "../../../../shared/decoders/decoderTypes";
-import type { NativeObjects } from "../../../../shared/native/decoders/nativeRegistry";
+import type { DecodedException } from "../../../../shared/decoders/framework/decodedValue";
+import { decoderParts, readersIn, settingsIn } from "../../../../shared/decoders/framework/decoderChoice";
+import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
+import type { NativeObjects } from "../../../../shared/native/decoders/framework/nativeRegistry";
 import { objcMessages } from "../../objcBridgeWorkarounds";
 import { hasAppCode, isAppClass } from "./objcAppCode";
 import { classInfo, hasClass, identity, infoOf, infoOfClass, isKnown, isObject, knownClassOf, OBJECT_OF_CLASS, shownName } from "./objcClassInfo";
-import { ruleFor } from "../objcDecodingRules";
-import { OBJC_REGISTRY } from "../objcRegistry";
+import { ruleFor } from "../framework/objcDecodingRules";
+import { OBJC_REGISTRY } from "../framework/objcRegistry";
 import { stringText } from "./objcValues";
 
 // Of an address that isn't one of an object. Only the address is shown, as its memory can have anything.
@@ -51,6 +51,9 @@ function isNamedBy(declared: string, type: string): boolean {
   return declaredClass >= 0 && info.ancestors.indexOf(shownName(info)) >= declaredClass;
 }
 
+const readersOf = (className: string): ValueReaders<NativePointer> | undefined =>
+  isKnown(className) ? readersIn(OBJC_REGISTRY[className]) : undefined;
+
 // The objects in an Objective-C hook. An event shows their class, unless the declared type names it.
 export const objcObjects: NativeObjects & { identity: typeof identity } = {
   isType: (type) => OBJECT_OF_CLASS.test(type) || type === NO_OBJECT || type === "SEL" || type === "Class",
@@ -62,26 +65,26 @@ export const objcObjects: NativeObjects & { identity: typeof identity } = {
     return info && shownName(info);
   },
   isNamedBy,
-  settingsOf: (className) => (isKnown(className) ? OBJC_REGISTRY.types[className] : undefined),
+  settingsOf: (className) => (isKnown(className) ? settingsIn(OBJC_REGISTRY[className]) : undefined),
+  readersOf,
   runsAppCode: (type, declaredBy) => {
     const objcClass = classOfType(type);
-    const decoder = isKnown(declaredBy) && OBJC_REGISTRY.types[declaredBy].decoder;
+    const decoder = isKnown(declaredBy) && OBJC_REGISTRY[declaredBy].decoder;
     if (!objcClass || !decoder) return false;
-    const { name, options } = decoderParts(decoder);
+    const { name, decoderClass } = decoderParts(decoder);
     // A collection that the app has written has to list its elements itself.
     if (name === "elements") return isAppClass(objcClass);
-    const { calls } = (options ?? {}) as Pick<DecoderFactory, "calls">;
-    return calls !== undefined && hasAppCode(objcClass, calls);
+    return decoderClass?.calls !== undefined && hasAppCode(objcClass, decoderClass.calls);
   },
   ruleFor,
   isObject: (address, type) => type === "SEL" || isObject(address),
   identity,
 };
 
-// What the registry and the rules say about an object together, e.g. about the NSArray behind an array of Swift.
-export function entryOfObject(object: NativePointer): TypeEntry<NativePointer> {
+// How an object is read, e.g. the NSArray behind an array of Swift.
+export function readersOfObject(object: NativePointer): ValueReaders<NativePointer> {
   const type = typeOfObject(object);
-  return Object.assign({}, ruleFor(type), ...(objcObjects.typeNames!(type) ?? []).map((name) => objcObjects.settingsOf!(name)).reverse());
+  return Object.assign({}, ruleFor(type), ...(objcObjects.typeNames!(type) ?? []).map(readersOf).reverse());
 }
 
 // Any object can be thrown. The name of an NSException says what it is, as most have no class of their own.

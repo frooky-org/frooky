@@ -1,5 +1,5 @@
 import type { AgentContext } from "./agentContext";
-import type { Param, RetType } from "../decoders/decodable";
+import type { Param, RetType } from "../decoders/framework/decodable";
 import { DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import type { InputFrookyConfig } from "../input/frookyConfig";
 import type { ArgFilter, DecoderSettings, FrookySettings, HookSettings } from "../frookySettings";

@@ -1,7 +1,7 @@
-import type { Param, RetType } from "../../../shared/decoders/decodable";
+import type { Param, RetType } from "../../../shared/decoders/framework/decodable";
 import type { Hook } from "../../../shared/hook/hook";
 import type { SameHookCalls } from "../../../shared/hook/sameHookCalls";
-import type { ObjcDecodable } from "../decoders/objcDecoderResolver";
+import type { ObjcDecodable } from "../decoders/framework/objcDecoderResolver";
 import type { ObjcMethodSignature } from "../objcBridgeWorkarounds";
 
 export type ObjcMethodType = "instance" | "class";

@@ -29,7 +29,7 @@ Filters decide which calls frooky records, and stack traces show where a call co
 
 With several filters, a call is only recorded if all of them match. A dropped call still runs in the app, but has no event.
 
-Of all settings, only `argFilter`, `returnFilter` and `callerFilter` drop events. Decoder options such as `fields`, `call` and `names` only change how a value is shown, and an `argFilter` or a `returnFilter` compares it [as it is decoded](#argument-filters). If [no constant has the value](./decoders.md#constant-and-bitmask-decode-named-constants), the event is still recorded, with the number (`constant`) or the bits without a name as hex (`bitmask`).
+Of all settings, only `argFilter`, `returnFilter` and `callerFilter` drop events. Decoder options such as `fields`, `call` and `names` only change how a value is shown, and an `argFilter` or a `returnFilter` compares it [as it is decoded](#argument-filters). If [no constant has the value](./decoders/named-decoders.md#constant-and-bitmask-decode-named-constants), the event is still recorded, with the number (`constant`) or the bits without a name as hex (`bitmask`).
 
 On Java hooks, prefer an `argFilter`: a `callerFilter` reads the Java stack in every call. On all other hooks, a `callerFilter` is the cheapest filter. See [Performance](./startup-and-stability.md#performance).
 
@@ -91,9 +91,9 @@ hooks:
 }
 ```
 
-Only `forMainFrame` is checked, so other boolean fields such as `redirect` cannot match by accident. Write a name as the event shows it: for a [class that frooky knows](./decoders-java.md#known-classes), the getter `isForMainFrame()` is `forMainFrame`.
+Only `forMainFrame` is checked, so other boolean fields such as `redirect` cannot match by accident. Write a name as the event shows it: for a [class that frooky knows](./decoders/java.md#known-types), the getter `isForMainFrame()` is `forMainFrame`.
 
-If `fields` lists several entries, all of them must match. A missing field never matches, also one that frooky [leaves out because it is `null`](./decoders.md#fields-choose-the-fields-to-show): with `not` inside `fields`, the call is dropped, and with `not` around `fields`, it is recorded. `fields` can be nested for inner objects and maps.
+If `fields` lists several entries, all of them must match. A missing field never matches, also one that frooky [leaves out because it is `null`](./decoders/named-decoders.md#fields-choose-the-fields-to-decode): with `not` inside `fields`, the call is dropped, and with `not` around `fields`, it is recorded. `fields` can be nested for inner objects and maps.
 
 | Value                       | How it is compared                                                                                                                                                                                                                                                                                                                            |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -106,7 +106,7 @@ If `fields` lists several entries, all of them must match. A missing field never
 | A `float`                   | By the decimal number, e.g. `{ equals: 3.14 }`, although the event shows `3.140000104904175`                                                                                                                                                                                                                                                  |
 | An integer beyond 2^53      | Write it in quotes: `{ equals: "9223372036854775807" }`. `min` and `max` can't be beyond 2^53                                                                                                                                                                                                                                                 |
 | NaN and infinity            | `min` and `max` compare infinity. NaN is in no range, but matches its text: `{ equals: "NaN" }` in Java, `{ equals: "nan" }` otherwise                                                                                                                                                                                                        |
-| A cut text                  | As it is after [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)                                                                                                                                                                                                                                     |
+| A cut text                  | As it is after [`maxLength`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)                                                                                                                                                                                                                            |
 
 A parameter with `direction: inout` is compared by its value on entry, one with `direction: out` on return.
 

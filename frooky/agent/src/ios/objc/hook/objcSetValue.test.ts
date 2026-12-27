@@ -1,8 +1,8 @@
 import ObjC from "frida-objc-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
-import type { Decoder } from "../../../shared/decoders/baseDecoder";
-import type { DecodedValue } from "../../../shared/decoders/decodedValue";
-import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import type { ResolvedDecoder } from "../../../shared/decoders/framework/decoderChain";
+import type { DecodedValue } from "../../../shared/decoders/framework/decodedValue";
+import type { DecoderArgValues } from "../../../shared/decoders/framework/decoderArgs";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings, SetValue } from "../../../shared/frookySettings";
 import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
@@ -100,7 +100,7 @@ const returns = (settings: Partial<DecoderSettings>) => ({ returns: { ...DEFAULT
 
 // Can't decode the value that a test sets.
 class FailingObjcHookManager extends ObjcHookManager {
-  protected override decodeValue(decoder: Decoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
+  protected override decodeValue(decoder: ResolvedDecoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
     if (value.equals(ptr(99))) throw new Error("can't decode 99");
     return super.decodeValue(decoder, value, what, args);
   }

@@ -5,10 +5,10 @@ import { FunctionListeners } from "../../../shared/gum/functionListeners";
 import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../shared/gum/hookedCodeIndex";
 import { NativeCallerFilter } from "../../../shared/gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
-import type { Decoder } from "../../../shared/decoders/baseDecoder";
-import type { Decodable, Param } from "../../../shared/decoders/decodable";
-import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
-import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
+import type { ResolvedDecoder } from "../../../shared/decoders/framework/decoderChain";
+import type { Decodable, Param } from "../../../shared/decoders/framework/decodable";
+import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/framework/decodedValue";
+import { VOID_RETURN_VALUE } from "../../../shared/decoders/framework/decodedValue";
 import type { SwiftHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall, countUnrecordedCall } from "../../../shared/hook/hook";
@@ -25,7 +25,7 @@ import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStac
 import { fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { infoOfClass } from "../../objc/decoders/helpers/objcClassInfo";
-import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
+import { SwiftDecoderResolver } from "../decoders/framework/swiftDecoderResolver";
 import type { SwiftHookValue } from "../decoders/helpers/swiftValues";
 import { isSwiftBridgeObject, UNOBSERVABLE_RESULT, unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
 import type { SwiftGenericShape } from "../swiftGenerics";
@@ -119,7 +119,7 @@ type SpecializedSwiftCall = {
   thrownTypeName?: string;
   inArgDecoders: ParamDecoder<SwiftHookValue>[];
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
-  retTypeDecoder?: Decoder<SwiftHookValue>;
+  retTypeDecoder?: ResolvedDecoder<SwiftHookValue>;
 };
 
 type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCall> & {
@@ -129,7 +129,7 @@ type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCal
   target: string;
   inArgDecoders: ParamDecoder<SwiftHookValue>[];
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
-  retTypeDecoder?: Decoder<SwiftHookValue>;
+  retTypeDecoder?: ResolvedDecoder<SwiftHookValue>;
   matchesReturnFilter?: ArgMatcher;
   changes: SwiftValueChanges;
   callerFilter?: NativeCallerFilter;
@@ -185,7 +185,7 @@ type SwiftHookCall = {
   // What the function itself returned, until `set` has changed it.
   result?: SwiftHookResult;
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
-  retTypeDecoder?: Decoder<SwiftHookValue>;
+  retTypeDecoder?: ResolvedDecoder<SwiftHookValue>;
   stackTrace: HookStackTrace;
   decodeMs: number;
   activeSameHook?: ActiveSameHookCall<SwiftHook, NativePointer>;
@@ -196,7 +196,7 @@ function createGenericSpecializer(
   shape: SwiftGenericShape,
   inArgDecoders: ParamDecoder<SwiftHookValue>[],
   outArgDecoders: ParamDecoder<SwiftHookValue>[],
-  retTypeDecoder?: Decoder<SwiftHookValue>,
+  retTypeDecoder?: ResolvedDecoder<SwiftHookValue>,
 ): (context: InvocationContext) => SpecializedSwiftCall | undefined {
   const cache = new Map<string, SpecializedSwiftCall>();
   const { thrownTypeName } = hook.signature;
@@ -260,7 +260,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     super(platformStackTrace, frookyAgent);
   }
 
-  protected resolveDecoder(decodable: Decodable): Decoder<SwiftHookValue> {
+  protected resolveDecoder(decodable: Decodable): ResolvedDecoder<SwiftHookValue> {
     return new SwiftDecoderResolver(decodable).resolveDecoder();
   }
 

@@ -1,0 +1,51 @@
+import { readersIn, settingsIn, withDecoders } from "../../../../shared/decoders/framework/decoderChoice";
+import type { KnownType, ValueSettings } from "../../../../shared/decoders/framework/decoderTypes";
+import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
+import {
+  addressText,
+  bytesOfArray,
+  characterReaders,
+  dataBytes,
+  elementsOfArray,
+  elementsOfSet,
+  entriesOfDictionary,
+  isoTime,
+  stringReaders,
+} from "../helpers/swiftValues";
+import { SWIFT_DECODERS } from "./decoders.generated";
+
+// The types of Swift and of Apple's frameworks that frooky knows, by their name with the module. The generic arguments are only
+// there if they matter. A type without an entry, e.g. a struct or an enum, is decoded by the rules in swiftDecodingRules.ts. An
+// entry has the settings of `types` in a hook file and the functions that read a value. A type that needs more code has a
+// decoder of its own, which names it in `types`.
+const SWIFT_TYPES: Readonly<Record<string, KnownType<unknown>>> = {
+  "Swift.String": { decoder: "string", ...stringReaders },
+  "Swift.Character": { decoder: "string", ...characterReaders },
+  "Swift.Array<Swift.UInt8>": { decoder: "bytes", bytes: bytesOfArray, list: elementsOfArray },
+  "Swift.ContiguousArray<Swift.UInt8>": { decoder: "bytes", bytes: bytesOfArray, list: elementsOfArray },
+  "Swift.Array": { decoder: "elements", list: elementsOfArray },
+  "Swift.ContiguousArray": { decoder: "elements", list: elementsOfArray },
+  "Swift.Set": { decoder: "elements", list: elementsOfSet },
+  "Swift.Dictionary": { decoder: "elements", map: entriesOfDictionary },
+  "Swift.OpaquePointer": { decoder: "reference", reference: addressText },
+  "Swift.AutoreleasingUnsafeMutablePointer": { decoder: "reference", reference: addressText },
+  "Foundation.Data": { decoder: "bytes", bytes: dataBytes },
+  // Its only field is the number of seconds since 2001.
+  "Foundation.Date": { decoder: "string", text: isoTime },
+};
+
+let registry: Record<string, KnownType<unknown>> | undefined;
+
+// With the generic arguments, or else without them.
+function entryIn(table: Readonly<Record<string, KnownType<unknown>>>, type: string): KnownType<unknown> | undefined {
+  const name = [type, type.replace(/<.*/, "")].find((known) => Object.hasOwn(table, known));
+  return name === undefined ? undefined : table[name];
+}
+
+export const isBuiltInType = (type: string): boolean => entryIn(SWIFT_TYPES, type) !== undefined;
+
+// Built with the first value, as a decoder can need the rules, which need the types above.
+const knownType = (type: string) => entryIn((registry ??= withDecoders(SWIFT_TYPES, SWIFT_DECODERS)), type);
+
+export const settingsOf = (type: string): ValueSettings | undefined => settingsIn(knownType(type));
+export const readersOf = (type: string): ValueReaders<unknown> | undefined => readersIn(knownType(type));

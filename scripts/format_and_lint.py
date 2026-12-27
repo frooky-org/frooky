@@ -31,18 +31,18 @@ JSDOC = re.compile(r"^\s*/\*\*")
 JSDOC_FILES = (
     "frooky/agent/src/shared/frookyMetadata.ts",
     "frooky/agent/src/shared/frookySettings.ts",
-    "frooky/agent/src/shared/decoders/decodable.ts",
+    "frooky/agent/src/shared/decoders/framework/decodable.ts",
     "frooky/agent/src/shared/input/*.ts",
     "frooky/agent/src/shared/output/*.ts",
 )
 # The tables generated from scripts/native_functions/: the platform and the lists each one is made from.
 SDK_TABLES = {
-    "frooky/agent/src/android/native/decoders/androidKnownFunctions.generated.ts": ("android", SPECIFICATIONS),
-    "frooky/agent/src/ios/native/decoders/iosKnownFunctions.generated.ts": ("ios", SPECIFICATIONS),
-    "frooky/agent/src/android/native/decoders/androidSystemConstants.generated.ts": ("android", SYSTEM_CONSTANTS),
-    "frooky/agent/src/ios/native/decoders/iosSystemConstants.generated.ts": ("ios", SYSTEM_CONSTANTS),
-    "frooky/agent/src/android/native/decoders/androidKnownStructs.generated.ts": ("android", STRUCTS),
-    "frooky/agent/src/ios/native/decoders/iosKnownStructs.generated.ts": ("ios", STRUCTS),
+    "frooky/agent/src/android/native/decoders/framework/androidKnownFunctions.generated.ts": ("android", SPECIFICATIONS),
+    "frooky/agent/src/ios/native/decoders/framework/iosKnownFunctions.generated.ts": ("ios", SPECIFICATIONS),
+    "frooky/agent/src/android/native/decoders/framework/androidSystemConstants.generated.ts": ("android", SYSTEM_CONSTANTS),
+    "frooky/agent/src/ios/native/decoders/framework/iosSystemConstants.generated.ts": ("ios", SYSTEM_CONSTANTS),
+    "frooky/agent/src/android/native/decoders/framework/androidKnownStructs.generated.ts": ("android", STRUCTS),
+    "frooky/agent/src/ios/native/decoders/framework/iosKnownStructs.generated.ts": ("ios", STRUCTS),
 }
 OUTPUT_TAIL = 60
 
@@ -122,6 +122,7 @@ CHECKS = (
     Check("markdownlint", "Markdown lint", command("markdownlint-cli2")),
     Check("docs", "links and tables of contents of the Markdown files", command(sys.executable, ".agents/skills/write-docs/check_docs.py")),
     Check("schema", "the generated JSON schemas match the input and output types", command("tsx", "scripts/generateJsonSchema.ts", "--check", cwd=AGENT_DIR)),
+    Check("decoder-lists", "the generated lists of the decoder classes match the decoders/ folders", command("node", "scripts/generateDecoderLists.js", "--check", cwd=AGENT_DIR)),
     Check("sdk-tables", "the tables of known C functions, structs and system constants are generated from the current scripts/native_functions/", stale_sdk_tables),
     Check("jsdoc", "JSDoc comments only in the input and output schema types", rule(misplaced_jsdoc, "frooky/agent/*.ts", fix="Use // comments: JSDoc is for the input and output types, which become the JSON schemas.")),
 )

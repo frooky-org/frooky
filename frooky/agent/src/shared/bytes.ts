@@ -1,4 +1,4 @@
-import { countText } from "./decoders/decodedText";
+import { textWithMark } from "./decoders/framework/decodedText";
 import type { ByteFormat } from "./frookySettings";
 
 export const HEX_TABLE: readonly string[] = Object.freeze(Array.from({ length: 256 }, (_, i) => (i < 16 ? "0" : "") + i.toString(16)));
@@ -145,15 +145,14 @@ export function tryUtf8Text(bytes: Uint8Array): string | null {
 }
 
 export function formatBytes(bytes: Uint8Array, byteFormat: ByteFormat = "auto", truncated: boolean = false): string {
-  const suffix = truncated ? "..." : "";
-  if (byteFormat === "hex") {
-    return countText(toHex(bytes) + suffix);
-  }
-  const textSlice = truncated ? trimIncompleteUtf8Tail(bytes) : bytes;
-  if (byteFormat === "string") {
-    return countText(bytesToString(textSlice) + suffix);
-  }
-  return countText((tryUtf8Text(textSlice) ?? toHex(bytes)) + suffix);
+  if (byteFormat === "string") return textWithMark(textOfBytes(bytes, truncated));
+  const text = byteFormat === "hex" ? null : tryUtf8Text(truncated ? trimIncompleteUtf8Tail(bytes) : bytes);
+  return textWithMark([text ?? toHex(bytes), truncated]);
+}
+
+// Without a character at the end that is only complete with the bytes after it.
+export function textOfBytes(bytes: Uint8Array, hasMore: boolean): [text: string, hasMore: boolean] {
+  return [bytesToString(hasMore ? trimIncompleteUtf8Tail(bytes) : bytes), hasMore];
 }
 
 export function bytesToString(bytes: Uint8Array): string {

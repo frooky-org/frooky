@@ -4,7 +4,7 @@ import type { DecoderChoice } from "../../../../shared/frookySettings";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../../shared/frookySettings";
 import { isExceptionPending } from "../../jni";
-import { JavaDecoderResolver } from "../javaDecoderResolver";
+import { JavaDecoderResolver } from "../framework/javaDecoderResolver";
 import { javaFields, javaMethods } from "./javaMembers";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {

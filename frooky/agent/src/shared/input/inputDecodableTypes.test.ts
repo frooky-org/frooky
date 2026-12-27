@@ -2,7 +2,7 @@ import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
 import type { BaseDecoderSettings, DecoderChoice } from "../frookySettings";
 import { normalizeInputMethodReturn, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import type { InputParamSettings } from "./inputSettings";
-import { decoderArgsOf } from "../decoders/decoderArgs";
+import { decoderArgsOf } from "../decoders/framework/decoderArgs";
 
 const withLimits = (settings: BaseDecoderSettings, ownLimits: Partial<BaseDecoderSettings>) => ({ ...settings, ...ownLimits, ownLimits });
 

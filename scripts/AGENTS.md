@@ -46,7 +46,7 @@ uv run scripts/generate_ios_sdk_tables.py       # a Mac with the newest Xcode (`
 | `frozenSwiftTypes`, `importedCTypes` (iOS)     | The `@frozen` Swift types, and the C enums, option sets and typed constants of the SDK                                               | The iOS SDK                                                                                                                                  |
 | `frooky/ios-enums.json` (only on the host)     | The names and values of these enums. The host replaces `enum` in a hook file by them, so the agent needs no table                    | The iOS SDK                                                                                                                                  |
 
-The files are named `<table>.generated.ts`, in `frooky/agent/src/<platform>/native/decoders/`, and `frozenSwiftTypes` in `src/ios/swift/`.
+The files are named `<table>.generated.ts`, in `frooky/agent/src/<platform>/native/decoders/framework/`, and `frozenSwiftTypes` in `src/ios/swift/`.
 
 - **Only add public, stable C functions and structs,** and never write a value, an offset or a size by hand.
 - **The six tables of the lists have a hash in their header,** of the part of the lists that the platform uses: a function, constant or field of Android only leaves the iOS tables valid, so it needs no Mac.

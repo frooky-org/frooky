@@ -4,7 +4,7 @@ import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook } from "../
 import { hasTypes } from "../../shared/input/inputTypes";
 import { usableTypes } from "../../shared/native/hookFileTypes";
 import { IosStackTrace } from "../iosStackTrace";
-import { IOS_NATIVE_REGISTRY } from "../native/decoders/iosNativeRegistry";
+import { IOS_NATIVE_REGISTRY } from "../native/decoders/framework/iosNativeRegistry";
 import { ObjcHookManager } from "./hook/objcHookManager";
 
 export function objcHookKind(): HookKindDefinition {

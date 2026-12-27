@@ -18,10 +18,10 @@ import {
   writeFloatRegister,
 } from "../../gum/nativeFloatArgs";
 import { detectUnsafeContext } from "../../gum/unsafeContext";
-import type { Decoder } from "../../decoders/baseDecoder";
-import type { Decodable } from "../../decoders/decodable";
-import type { DecodedException, DecodedArgs, DecodedReturnValue, DecodedValue } from "../../decoders/decodedValue";
-import { VOID_RETURN_VALUE } from "../../decoders/decodedValue";
+import type { ResolvedDecoder } from "../../decoders/framework/decoderChain";
+import type { Decodable } from "../../decoders/framework/decodable";
+import type { DecodedException, DecodedArgs, DecodedReturnValue, DecodedValue } from "../../decoders/framework/decodedValue";
+import { VOID_RETURN_VALUE } from "../../decoders/framework/decodedValue";
 import type { NativeHookTarget } from "../../output/frookyOutput";
 import type { ArgMatcher } from "../../hook/argFilter";
 import { countFilteredCall, countUnrecordedCall } from "../../hook/hook";
@@ -39,10 +39,10 @@ import { EMPTY_STACK_TRACE, needsStackTrace } from "../../platformStackTrace";
 import { errorMessage, FilterMismatchError, fromSource, plural } from "../../utils";
 import type { NamePattern } from "../../namePattern";
 import { compileNamePattern } from "../../namePattern";
-import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "../decoders/framework/nativeDecoderResolver";
 import { errnoReader } from "../decoders/helpers/nativeErrno";
-import type { NativeRegistry } from "../decoders/nativeRegistry";
-import { EMPTY_NATIVE_REGISTRY } from "../decoders/nativeRegistry";
+import type { NativeRegistry } from "../decoders/framework/nativeRegistry";
+import { EMPTY_NATIVE_REGISTRY } from "../decoders/framework/nativeRegistry";
 import { withTypes } from "../hookFileTypes";
 import { cTypeOf } from "../nativeTypes";
 import type { KnownDeclaration } from "../knownFunctions";
@@ -86,7 +86,7 @@ type NativeCallPlan = {
   hook: NativeHook;
   target: string;
   argDecoders: { in: ParamDecoder<NativePointer>[]; out: ParamDecoder<NativePointer>[] };
-  retTypeDecoder?: Decoder<NativePointer>;
+  retTypeDecoder?: ResolvedDecoder<NativePointer>;
   matchesReturnFilter?: ArgMatcher;
   voidReturnValue?: DecodedReturnValue;
   readErrno?: ReturnType<typeof errnoReader>;
@@ -150,7 +150,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     super(platformStackTrace, frookyAgent);
   }
 
-  protected resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
+  protected resolveDecoder(decodable: Decodable): ResolvedDecoder<NativePointer> {
     return new NativeDecoderResolver(decodable, this.registry).resolveDecoder();
   }
 

@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import type { Member } from "../../../../shared/decoders/decoderTypes";
+import type { Member } from "../../../../shared/decoders/framework/decoderTypes";
 import { cached } from "../../../../shared/utils";
 import { classObjectOf, declaredMembersOf } from "../../javaBridgeWorkarounds";
 import type { JniReturnType } from "../../jni";

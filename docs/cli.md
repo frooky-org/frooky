@@ -88,7 +88,7 @@ frooky -U -f com.example.app hooks/*.yaml
 ```
 
 - **Each event names its hook files** in [`hookFiles`](./output.md#hookfiles), so the output can be split by hook file, and [`session-end`](./output.md#session-end) counts the events of each hook.
-- **Each hook file has its own scope for `settings` and `types`.** They don't change what the other files record, see [Scope of Settings and Decoders](./hook-files.md#scope-of-settings-and-decoders) and [Multiple Hooks on the Same Method or Function](./hook-files.md#multiple-hooks-on-the-same-method-or-function).
+- **Each hook file has its own scope for `settings` and `types`.** They don't change what the other files record, see [Settings Precedence](./hook-files.md#settings-precedence) and [Multiple Hooks on the Same Method or Function](./hook-files.md#multiple-hooks-on-the-same-method-or-function).
 - **Hook files that [set values](./set-values.md) and [custom scripts](#custom-scripts)** change what the app does, and so what the other hook files record: run them on their own.
 - **Don't start a second run on the same app and device:** `-f` restarts the app, which ends the first run.
 
@@ -131,7 +131,7 @@ Without a terminal, there are no keys. `^C` (SIGINT) and SIGTERM, which `kill` a
 | Hooks, but no events              | The app didn't call the hooked method, or a filter dropped the calls | Start the app with `-f` to record its startup. Hook the other overloads or a [wildcard](./java-hook-declaration.md#method-wildcards). The `Filtered` column of `s` counts dropped calls                                            |
 | Hooks, but no events on an iPhone | iOS doesn't let frooky see some calls without a jailbreak            | See [Missing Events](./ios.md#missing-events)                                                                                                                                                                                      |
 
-`-v` logs how frooky reads the hook files, resolves the hooks and [picks the decoder of a value](./decoder-resolution.md#find-out-why). `-vv` adds the contents of the hook files and every decoded value, so look for [recorded secrets](./security.md#the-output-file) before you share such a log.
+`-v` logs how frooky reads the hook files, resolves the hooks and [picks the decoder of a value](./decoders/README.md#how-frooky-chooses-a-decoder). `-vv` adds the contents of the hook files and every decoded value, so look for [recorded secrets](./security.md#the-output-file) before you share such a log.
 
 ## Watch Mode
 

@@ -1,4 +1,4 @@
-import type { Param, RetType } from "../decoders/decodable";
+import type { Param, RetType } from "../decoders/framework/decodable";
 import { DEFAULT_DECODE_AT, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import type { BaseDecoderSettings, DecoderChoice, DecoderSettings } from "../frookySettings";
 import type { JavaValueType } from "./inputJavaNames";

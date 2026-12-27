@@ -206,6 +206,9 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
     _reject_shared_report(selected, extra_args, ("-o", "--output"))
 
+    # The npm scripts do this themselves. A new decoder isn't in the bundle of the tests otherwise.
+    if any(device.frida_host for device in selected):
+        subprocess.run(["node", "scripts/generateDecoderLists.js"], cwd=AGENT_DIR, check=True)
     dedup_shared = len(selected) > 1 and not getattr(args, "full", False) and not _has_frida_test_paths(extra_args)
     jobs = _effective_jobs(getattr(args, "jobs", 0), len(selected))
 

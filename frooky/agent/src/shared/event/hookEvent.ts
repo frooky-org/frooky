@@ -1,4 +1,4 @@
-import type { DecodedException, DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/framework/decodedValue";
 import type { CallRecord, CallTarget, OutputStackTrace } from "../output/frookyOutput";
 import type { Hook, HookKind } from "../hook/hook";
 import type { HookStackTrace } from "../platformStackTrace";

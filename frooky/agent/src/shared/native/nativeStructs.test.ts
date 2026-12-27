@@ -1,5 +1,5 @@
 import type { InputStructField, InputTypeDefinitions } from "../input/inputStructTypes";
-import { EMPTY_NATIVE_REGISTRY } from "./decoders/nativeRegistry";
+import { EMPTY_NATIVE_REGISTRY } from "./decoders/framework/nativeRegistry";
 import { StructLayouts } from "./nativeStructs";
 import { CTypes } from "./nativeTypes";
 import { cModuleUnavailableReason } from "../gum/cModule";

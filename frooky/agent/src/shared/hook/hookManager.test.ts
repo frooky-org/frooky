@@ -1,12 +1,9 @@
 import type { FrookyAgent } from "../../FrookyAgent";
-import { Decoder } from "../decoders/baseDecoder";
-import type { DecoderArgRole } from "../decoders/decoderArgs";
-import { DECODER_ARG_ROLES } from "../decoders/decoderArgs";
-import type { Decodable, Direction, Param, RetType } from "../decoders/decodable";
-import type { DecodedValue } from "../decoders/decodedValue";
+import type { ResolvedDecoder } from "../decoders/framework/decoderChain";
+import type { Decodable, Direction, Param, RetType } from "../decoders/framework/decodable";
+import type { DecodedValue } from "../decoders/framework/decodedValue";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import type { HookEvent } from "../event/hookEvent";
-import type { Slice } from "../frookySettings";
 import { logger } from "../logger";
 import type { PlatformStackTrace } from "../platformStackTrace";
 import { FilterMismatchError } from "../utils";
@@ -22,9 +19,12 @@ function createFakeFrookyAgent(targetReady: Promise<void> = Promise.resolve()): 
 
 type TestValue = string;
 
-class FakeDecoder extends Decoder<TestValue> {
+class FakeDecoder implements ResolvedDecoder<TestValue> {
   readonly decoderName = "FakeDecoder";
-  override readonly sliceRoles: readonly DecoderArgRole[] = DECODER_ARG_ROLES;
+  readonly isSliceable: boolean = true;
+  readonly isTerminatedText: boolean = false;
+  readonly filterConstants = undefined;
+  readonly declaredType: string;
 
   constructor(
     decodable: Decodable,
@@ -34,7 +34,7 @@ class FakeDecoder extends Decoder<TestValue> {
       value,
     }),
   ) {
-    super(decodable);
+    this.declaredType = decodable.type;
   }
 
   public decode(value: TestValue, arg?: any): DecodedValue {
@@ -45,9 +45,9 @@ class FakeDecoder extends Decoder<TestValue> {
 class FakeDecoderResolver {
   public readonly resolveCalls: Decodable[] = [];
 
-  constructor(private readonly makeDecoder: (decodable: Decodable) => Decoder<TestValue> = (decodable) => new FakeDecoder(decodable)) {}
+  constructor(private readonly makeDecoder: (decodable: Decodable) => ResolvedDecoder<TestValue> = (decodable) => new FakeDecoder(decodable)) {}
 
-  public resolveDecoder(decodable: Decodable): Decoder<TestValue> {
+  public resolveDecoder(decodable: Decodable): ResolvedDecoder<TestValue> {
     this.resolveCalls.push(decodable);
     return this.makeDecoder(decodable);
   }
@@ -67,7 +67,7 @@ class TestHookManager extends HookManager<unknown, Hook, TestValue> {
     super(stackTrace, frookyAgent);
   }
 
-  protected resolveDecoder(decodable: Decodable): Decoder<TestValue> {
+  protected resolveDecoder(decodable: Decodable): ResolvedDecoder<TestValue> {
     return this.resolver.resolveDecoder(decodable);
   }
 
@@ -105,7 +105,7 @@ class TestHookManager extends HookManager<unknown, Hook, TestValue> {
     this.reportHookError(hook, e, message);
   }
 
-  public exposedResolveRetTypeDecoder(returns: RetType): Decoder<TestValue> {
+  public exposedResolveRetTypeDecoder(returns: RetType): ResolvedDecoder<TestValue> {
     return this.resolveRetTypeDecoder(returns);
   }
 
@@ -294,25 +294,19 @@ describe("HookManager", () => {
       expect(resolve("out", returns)).not.toThrow();
     });
 
-    it("rejects a slice the decoder of the param can't select", () => {
-      class SlicedDecoder extends FakeDecoder {
-        constructor(
-          decodable: Decodable,
-          override readonly sliceRoles: readonly DecoderArgRole[],
-        ) {
-          super(decodable);
-        }
+    it("rejects a slice on a value without parts", () => {
+      class WholeDecoder extends FakeDecoder {
+        override readonly isSliceable = false;
       }
-      const resolve = (sliceRoles: readonly DecoderArgRole[], slice: Slice) => () =>
-        createManager(new FakeDecoderResolver((decodable) => new SlicedDecoder(decodable, sliceRoles))).exposedResolveParamDecoders([
-          makeParam({ name: "value", settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "fd", slice } }),
+      const resolve = (create: (decodable: Decodable) => FakeDecoder) => () =>
+        createManager(new FakeDecoderResolver(create)).exposedResolveParamDecoders([
+          makeParam({ name: "value", settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "fd", slice: { length: 1 } } }),
         ]);
 
-      expect(resolve([], { length: 1 })).toThrow("'slice' doesn't work on int 'value' with 'decoder: fd', only on arrays, buffers and pointers");
-      expect(resolve(["length"], { length: 1, offset: 1 })).toThrow(
-        "'slice.offset' doesn't work on int 'value' with 'decoder: fd', only 'slice.length'",
+      expect(resolve((decodable) => new WholeDecoder(decodable))).toThrow(
+        "'slice' doesn't work on int 'value' with 'decoder: fd', only on arrays, buffers and pointers",
       );
-      expect(resolve(["length"], { length: 1 })).not.toThrow();
+      expect(resolve((decodable) => new FakeDecoder(decodable))).not.toThrow();
     });
 
     it("returns an empty array for an empty params list", () => {

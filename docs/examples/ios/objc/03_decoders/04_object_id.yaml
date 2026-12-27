@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/04_object_id.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/04_object_id.yaml      (iOS Simulator)
-# See:    docs/decoders.md#objectid-follow-an-object
+# See:    docs/decoders/settings.md#objectid-follow-an-object
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/notificationcenter/addobserver(_:selector:name:object:)

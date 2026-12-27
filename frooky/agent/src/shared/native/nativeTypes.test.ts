@@ -1,7 +1,7 @@
 import type { TypeShape } from "./nativeTypes";
 import { cTypeOf, CTypes, typeParts } from "./nativeTypes";
-import type { NativeRegistry } from "./decoders/nativeRegistry";
-import { EMPTY_NATIVE_REGISTRY } from "./decoders/nativeRegistry";
+import type { NativeRegistry } from "./decoders/framework/nativeRegistry";
+import { EMPTY_NATIVE_REGISTRY } from "./decoders/framework/nativeRegistry";
 
 const registryWith = (parts: Partial<NativeRegistry>): NativeRegistry => ({ ...EMPTY_NATIVE_REGISTRY, ...parts });
 

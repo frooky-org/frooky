@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/receiveStruct.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/09_known_structs.yaml
-# See:    docs/decoders-native.md#known-structs
+# See:    docs/decoders/native.md#known-structs
 # Docs:   https://www.man7.org/linux/man-pages/man3/stat.3type.html
 #         https://www.man7.org/linux/man-pages/man3/timeval.3type.html
 

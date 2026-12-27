@@ -1,0 +1,52 @@
+metadata:
+  name: "Decoders (iOS, Objective-C): Named Decoders"
+  description: |
+    `decoder` overrides the default: `string`, `hex`, `base64` and `sha256` for objects, native decoders for C values.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/02_named_decoders.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/02_named_decoders.yaml      (iOS Simulator)
+# See:    docs/decoders/named-decoders.md#overview
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - method: "-receiveBase64:"
+        params:
+          - [NSString *, encoded, { decoder: base64 }]
+      - method: "-receiveString:"
+        params:
+          - [NSString *, text, { decoder: hex }]
+      # `string`: an NSData always as text, even with non-printable bytes
+      - method: "-receiveData:"
+        params:
+          - [NSData *, data, { decoder: string }]
+      - method: "-receiveData:"
+        params:
+          - [NSData *, hashed, { decoder: sha256 }]
+      - method: "-receiveNumber:"
+        params:
+          - [NSNumber *, number, { decoder: hex }]
+      # `string` on a collection shows its `-description` instead of its elements
+      - method: "-receiveArray:"
+        params:
+          - [NSArray *, items, { decoder: string }]
+      - method: "-receiveFlags:"
+        params:
+          - [NSInteger, flags, { decoder: { bitmask: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]
+      # The app's own method only says `NSInteger`, so `enum` names the options of Apple's whose names it has.
+      # Docs: https://developer.apple.com/documentation/foundation/nsstring/compareoptions
+      - method: "-receiveFlags:"
+        params:
+          - [NSInteger, options, { decoder: { bitmask: { enum: NSStringCompareOptions } } }]
+
+# Expected events:
+#   -receiveBase64: value "frooky"
+#   -receiveString: value "0x57656c636f6d65204f57415350204d4153436f6e"
+#   -receiveData:   data "frooky", and hashed "e710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"
+#   -receiveNumber: value "0x20000000000001"
+#   -receiveArray:  value "(\n    alpha,\n    beta,\n    gamma\n)"
+#   -receiveFlags:  value ["READ", "SHARE"], and options ["NSCaseInsensitiveSearch", "NSBackwardsSearch"]

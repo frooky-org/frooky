@@ -1,13 +1,15 @@
-import type { Value } from "../../../shared/decoders/codeDecoder";
+import type Java from "frida-java-bridge";
+import { formatBytes } from "../../../shared/bytes";
+import type { DecodeSettings } from "../../../shared/decoders/framework/decoderTypes";
+import { JavaDecoder } from "./javaDecoder";
 
 // The position and the limit say which bytes of the buffer a call uses, and `remaining` has these.
-export function decode(buffer: Value) {
-  return {
-    position: buffer.call("position"),
-    limit: buffer.call("limit"),
-    capacity: buffer.call("capacity"),
-    direct: buffer.call("isDirect"),
-    readOnly: buffer.call("isReadOnly"),
-    remaining: buffer.bytes(),
-  };
+export class ByteBufferDecoder extends JavaDecoder {
+  static override readonly types = ["java.nio.ByteBuffer"];
+
+  decode(buffer: Java.Wrapper, settings: DecodeSettings) {
+    const { position, limit, capacity, isDirect, isReadOnly } = this.callMethods(buffer, "position", "limit", "capacity", "isDirect", "isReadOnly");
+    const [bytes, hasMore] = this.toBytes(buffer, settings);
+    return { position, limit, capacity, direct: isDirect, readOnly: isReadOnly, remaining: formatBytes(bytes, settings.byteFormat, hasMore) };
+  }
 }

@@ -73,7 +73,7 @@ To record a call of a Swift method, frooky does four tasks, one after the other.
 
 - **Bridge:** reads each value into JavaScript: a number or string, an object of a struct's fields, or a `SwiftObject` that refers to the value in memory.
 - **frooky:**
-  - Swift decoders ([`swiftRegistry.ts`](../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts), [`swiftDecodingRules.ts`](../frooky/agent/src/ios/swift/decoders/swiftDecodingRules.ts)) turn that into the event's JSON, e.g. a `Data` into UTF-8 text or hex, or a `URL` into its string.
+  - Swift decoders ([`swiftRegistry.ts`](../frooky/agent/src/ios/swift/decoders/framework/swiftRegistry.ts), [`swiftDecodingRules.ts`](../frooky/agent/src/ios/swift/decoders/framework/swiftDecodingRules.ts)) turn that into the event's JSON, e.g. a `Data` into UTF-8 text or hex, or a `URL` into its string.
   - `Optional`s are unwrapped (Issue 1 of the [bugs](./under-the-hood/swift-bridge.md#bugs-worked-around-in-frooky)), and `Character`s and `CGFloat`s taken out of their struct (Issue 3 of the [added features](./under-the-hood/swift-bridge.md#features-added-in-frooky)).
 
 The rest of this page is about the ABI layer: the rules of the calling convention. [Swift ABI Measurements](./swift-abi/README.md) has the measurements that checked them, and [Workarounds for the Swift Bridge](./under-the-hood/swift-bridge.md) what the bridge does differently. How frooky locates methods and decodes values is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
@@ -189,10 +189,10 @@ The tests of each kind of value:
 
 The layout of a type doesn't tell whether its values are passed in registers or by address: `SymmetricKeySize` (8 bytes, POD) is passed by address, `Data` (16 bytes) in two registers.
 
-| Type                                                                             | Passed                                                                | How frooky knows                                                                                                                                  |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public struct or enum of a framework built for library evolution, as Apple's are | by address, unless it is `@frozen`                                    | [`frozenSwiftTypes.generated.ts`](../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), passed to `Swift.markFrozen()`                    |
-| Imported from C (`__C.`, e.g. `CGPoint` or `NSDataWritingOptions`)               | by the C layout, also if the framework is built for library evolution | [`importedCTypes.generated.ts`](../frooky/agent/src/ios/native/decoders/importedCTypes.generated.ts) for C enums, option sets and typed constants |
+| Type                                                                             | Passed                                                                | How frooky knows                                                                                                                                            |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public struct or enum of a framework built for library evolution, as Apple's are | by address, unless it is `@frozen`                                    | [`frozenSwiftTypes.generated.ts`](../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), passed to `Swift.markFrozen()`                              |
+| Imported from C (`__C.`, e.g. `CGPoint` or `NSDataWritingOptions`)               | by the C layout, also if the framework is built for library evolution | [`importedCTypes.generated.ts`](../frooky/agent/src/ios/native/decoders/framework/importedCTypes.generated.ts) for C enums, option sets and typed constants |
 
 - **The table of `@frozen` types** is generated from the `.swiftinterface` files of the frameworks in the Xcode SDK, with the types they are nested in.
 - **The table of C types** is generated from the SDK's C headers. It is needed because Apple's frameworks emit no Swift metadata for C enums, option sets and typed constants, unless a binary's Swift code happens to need it.

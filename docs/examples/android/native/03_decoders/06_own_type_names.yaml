@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/06_own_type_names.yaml
-# See:    docs/decoders-native.md#own-type-names
+# See:    docs/decoders/README.md#types-decode-all-values-of-a-type
 
 types:
   GLenum: unsigned int

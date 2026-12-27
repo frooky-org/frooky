@@ -3,7 +3,7 @@ import type { AgentContext } from "../shared/hook/agentContext";
 import type { NativeHook } from "../shared/native/hook/nativeHook";
 import type { NativeHookEvent } from "../shared/native/hook/nativeHookEvent";
 import { NativeHookManager } from "../shared/native/hook/nativeHookManager";
-import { NativeDecoderResolver } from "../shared/native/decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "../shared/native/decoders/framework/nativeDecoderResolver";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import type { InputFrookyConfig } from "../shared/input/frookyConfig";
 import type { FrookySettings } from "../shared/frookySettings";
@@ -15,7 +15,7 @@ import type { InputNativeHook } from "../shared/input/inputNativeHookCollection"
 import { mergeSettings } from "../shared/input/inputSettings";
 import type { InputTypes } from "../shared/input/inputTypes";
 import { ObjcHookManager } from "./objc/hook/objcHookManager";
-import { IOS_NATIVE_REGISTRY } from "./native/decoders/iosNativeRegistry";
+import { IOS_NATIVE_REGISTRY } from "./native/decoders/framework/iosNativeRegistry";
 import { SwiftHookManager } from "./swift/hook/swiftHookManager";
 import { findTypeMethods } from "./swift/swiftMethodSymbols";
 import { sleepMilliseconds } from "../shared/utils";

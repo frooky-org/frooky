@@ -1,103 +1,138 @@
-import { countText } from "./decodedText";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import { addEntry } from "../utils";
-import { TypedValue } from "./decodedValue";
-import type { Decode, DecoderContext, InheritedLimits, OwnSettings, TypeEntry } from "./decoderTypes";
-import { Placeholder } from "./decoderTypes";
-import { expansionLimit, MAX_DEPTH_MARKER } from "./expansionLimit";
+import { BaseDecoder } from "./baseDecoder";
+import { countText } from "./framework/decodedText";
+import { TypedValue } from "./framework/decodedValue";
+import type { Decode, DecodeSettings, DecoderContext, OwnSettings } from "./framework/decoderTypes";
+import { Placeholder } from "./framework/decoderTypes";
+import { expansionLimit, MAX_DEPTH_MARKER } from "./framework/expansionLimit";
+import { InnerValues, innerLimits } from "./framework/innerValue";
 
-export function innerLimits({ maxDepth, maxItems, maxLength, maxBytesRead, byteFormat, objectLevelsLeft }: InheritedLimits): InheritedLimits {
-  return { maxDepth: maxDepth - 1, maxItems, maxLength, maxBytesRead, byteFormat, objectId: false, objectLevelsLeft };
-}
+const truncated = (maxItems: number): string => `[truncated at ${maxItems}]`;
 
-export function elementDecoder(
-  { resolver, settings }: DecoderContext<any>,
-  elementSettings: OwnSettings = {},
-): (element: any, type?: string) => unknown {
-  const decoders = new Map<string | undefined, Decode<any>>();
-  return (element, type) => {
-    if (element instanceof Placeholder) return element.text;
-    let decode = decoders.get(type);
-    if (!decode) decoders.set(type, (decode = resolver.decoderOf(type, elementSettings, innerLimits(settings))));
-    return decode(element);
-  };
-}
+export class ListDecoder extends BaseDecoder {
+  override readonly returnsEventValue = true;
+  private readonly elements: InnerValues;
+  private readonly areNumbers: boolean;
 
-export function listDecoder(
-  context: DecoderContext<any>,
-  elementSettings: OwnSettings = {},
-  list: TypeEntry<any>["list"] = context.entry.list,
-): Decode<any> | undefined {
-  if (!list) return undefined;
-  const { settings, resolver, entry } = context;
-  const decodeElement = elementDecoder(context, elementSettings);
-  const oneByOne: NonNullable<TypeEntry<any>["numbers"]> = (value, limit, slice) => {
-    const elements: unknown[] = [];
-    const hasMore = list(value, limit, (element, type) => elements.push(decodeElement(element, type)), slice);
-    return [elements, hasMore];
-  };
-  const { elementType, numbers } = entry;
-  const hasDecoder = numbers && resolver.sourcesOf(elementType!, elementType, elementSettings).some((source) => source.settings.decoder);
-  const read = numbers && !hasDecoder ? numbers : oneByOne;
-  return (value, slice) => {
+  constructor(context: DecoderContext<any>, elementSettings: OwnSettings = {}) {
+    super(context);
+    this.elements = new InnerValues(context, elementSettings);
+    const { converter, resolver } = context;
+    const { elementType } = converter;
+    this.areNumbers =
+      converter.can("numbers") && !resolver.sourcesOf(elementType!, elementType, elementSettings).some((source) => source.settings.decoder);
+  }
+
+  override fits(): boolean {
+    return this.converter.can("list");
+  }
+
+  decode(list: unknown, settings: DecodeSettings): unknown {
     const marker = expansionLimit(settings);
     if (marker !== null) return marker;
-    const [elements, hasMore] = read(value, settings.maxItems, slice);
-    if (hasMore) elements.push(`[truncated at ${settings.maxItems}]`);
+    const [elements, hasMore] = this.areNumbers ? this.converter.toNumbers(list, settings) : this.oneByOne(list, settings);
+    if (hasMore) elements.push(truncated(settings.maxItems));
     return elements;
-  };
+  }
+
+  private oneByOne(list: unknown, settings: DecodeSettings): [elements: unknown[], hasMore: boolean] {
+    const elements: unknown[] = [];
+    const hasMore = this.converter.toList(list, settings, (element, type) => elements.push(this.elements.decode(element, type)));
+    return [elements, hasMore];
+  }
 }
 
-export function mapDecoder(
-  context: DecoderContext<any>,
-  elementSettings?: OwnSettings,
-  map: TypeEntry<any>["map"] = context.entry.map,
-): Decode<any> | undefined {
-  if (!map) return undefined;
-  const { settings, resolver } = context;
-  const decodeElement = elementDecoder(context, elementSettings);
-  const keySettings = { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: settings.maxDepth, objectLevelsLeft: 0 };
-  const decodeKey = elementDecoder({ ...context, settings: keySettings, resolver: resolver.withoutHookFile() });
-  // A key is shown like any other value if this is a text, otherwise by its class and id.
-  const textOf = (key: unknown, declared: string | undefined): string => {
-    if (typeof key === "string") return countText(key);
-    const decoded = decodeKey(key, declared);
-    const { value, objectId } = decoded instanceof TypedValue ? decoded : { value: decoded, objectId: undefined };
-    if (objectId === undefined && value !== MAX_DEPTH_MARKER && (typeof value !== "object" || value === null)) return String(value);
-    const type = resolver.runtimeType(declared)?.(key as any) ?? declared!;
-    const { reference } = resolver.entryOf(type, keySettings);
-    return reference ? String(reference(key)) : JSON.stringify(value);
-  };
-  return (value) => {
+export class MapDecoder extends BaseDecoder {
+  override readonly returnsEventValue = true;
+  private readonly elements: InnerValues;
+  private readonly keys: InnerValues;
+  private readonly keySettings: DecodeSettings;
+
+  constructor(context: DecoderContext<any>, elementSettings?: OwnSettings) {
+    super(context);
+    this.elements = new InnerValues(context, elementSettings);
+    this.keySettings = { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: context.settings.maxDepth, objectLevelsLeft: 0 };
+    this.keys = new InnerValues({ ...context, settings: this.keySettings, resolver: context.resolver.withoutHookFile() });
+  }
+
+  override fits(): boolean {
+    return this.converter.can("map");
+  }
+
+  decode(map: unknown, settings: DecodeSettings): unknown {
     const marker = expansionLimit(settings);
     if (marker !== null) return marker;
     const entries: Record<string, unknown> = {};
-    const hasMore = map(value, settings.maxItems, (key, element, type, keyType) =>
-      addEntry(entries, textOf(key, keyType), decodeElement(element, type)),
+    const hasMore = this.converter.toMap(map, settings, (key, element, type, keyType) =>
+      addEntry(entries, this.textOfKey(key, keyType), this.elements.decode(element, type)),
     );
     if (hasMore === undefined) return undefined;
-    if (hasMore) addEntry(entries, "...", `[truncated at ${settings.maxItems}]`);
+    if (hasMore) addEntry(entries, "...", truncated(settings.maxItems));
     return entries;
-  };
+  }
+
+  // A key is decoded like any other value if this gives a text, otherwise it is its class and id.
+  private textOfKey(key: unknown, declared: string | undefined): string {
+    if (typeof key === "string") return countText(key);
+    const decoded = this.keys.decode(key, declared);
+    const { value, objectId } = decoded instanceof TypedValue ? decoded : { value: decoded, objectId: undefined };
+    if (objectId === undefined && value !== MAX_DEPTH_MARKER && (typeof value !== "object" || value === null)) return String(value);
+    const { resolver } = this.context;
+    const type = resolver.runtimeType(declared)?.(key) ?? declared!;
+    const converter = resolver.converterOf(type, {});
+    return converter.can("reference") ? String(converter.toReference(key)) : JSON.stringify(value);
+  }
 }
 
-function pointeeDecoder(context: DecoderContext<any>, elementSettings: OwnSettings = {}): Decode<any> | undefined {
-  const { pointee, elementType } = context.entry;
-  if (!pointee) return undefined;
-  const { resolver, settings } = context;
-  const canBeNull = elementType === undefined || resolver.canBeNull(elementType);
+// What a pointer points to.
+export class PointeeDecoder extends BaseDecoder {
+  override readonly returnsEventValue = true;
+  private readonly canBeNull: boolean;
   // Created with the first pointer that isn't NULL, as a struct can point to one of its own type.
-  let decode: Decode<any> | undefined;
-  return (pointer, slice) => {
-    const value = pointee(pointer, slice);
+  private decodePointee?: Decode<any>;
+
+  constructor(
+    context: DecoderContext<any>,
+    private readonly elementSettings: OwnSettings = {},
+  ) {
+    super(context);
+    const { elementType } = context.converter;
+    this.canBeNull = elementType === undefined || context.resolver.canBeNull(elementType);
+  }
+
+  override fits(): boolean {
+    return this.converter.can("pointee");
+  }
+
+  decode(pointer: unknown, settings: DecodeSettings): unknown {
+    const { resolver, settings: own } = this.context;
+    const value = this.converter.toPointee(pointer, settings);
     if (value instanceof Placeholder) return value.text;
-    if (canBeNull && resolver.isNull(value)) return null;
-    decode ??= resolver.decoderOf(elementType, elementSettings, { ...innerLimits(settings), maxDepth: settings.maxDepth });
-    return decode(value);
-  };
+    if (this.canBeNull && resolver.isNull(value)) return null;
+    this.decodePointee ??= resolver.decoderOf(this.converter.elementType, this.elementSettings, { ...innerLimits(own), maxDepth: own.maxDepth });
+    return this.decodePointee(value);
+  }
 }
 
-export function elementsDecoder(context: DecoderContext<any>, elementSettings?: OwnSettings): Decode<any> | undefined {
-  // A map can be a list too, e.g. a Map of Java that is also an Iterable.
-  return mapDecoder(context, elementSettings) ?? listDecoder(context, elementSettings) ?? pointeeDecoder(context, elementSettings);
+// A value by what is in it. A map can be a list too, e.g. a Map of Java that is also an Iterable.
+export class ElementsDecoder extends BaseDecoder {
+  static override readonly decoderName = "elements";
+  override readonly returnsEventValue = true;
+  private readonly decoder: BaseDecoder | undefined;
+
+  constructor(context: DecoderContext<any>, elementSettings?: OwnSettings) {
+    super(context);
+    const { converter } = context;
+    const Decoder = converter.can("map") ? MapDecoder : converter.can("list") ? ListDecoder : converter.can("pointee") ? PointeeDecoder : undefined;
+    this.decoder = Decoder && new Decoder(context, elementSettings);
+  }
+
+  override fits(): boolean {
+    return this.decoder !== undefined;
+  }
+
+  decode(value: unknown, settings: DecodeSettings): unknown {
+    return this.decoder!.decode(value, settings);
+  }
 }

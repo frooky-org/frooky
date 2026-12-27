@@ -116,10 +116,10 @@ function joinBytes(chunks: Uint8Array[], length: number): Uint8Array {
 
 const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
 
-export function utf16Text(bytes: Uint8Array, hasMore: boolean): string {
+export function utf16Text(bytes: Uint8Array, hasMore: boolean): [text: string, hasMore: boolean] {
   const units = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
-  if (!hasMore) return stringOfCharCodes(units);
+  if (!hasMore) return [stringOfCharCodes(units), false];
   // An emoji has two units, of which the second one can be cut off.
   const end = units.length > 0 && isHighSurrogate(units[units.length - 1]) ? units.length - 1 : units.length;
-  return stringOfCharCodes(units.subarray(0, end)) + "...";
+  return [stringOfCharCodes(units.subarray(0, end)), true];
 }

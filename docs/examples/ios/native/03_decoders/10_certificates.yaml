@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/10_certificates.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/10_certificates.yaml      (iOS Simulator)
-# See:    docs/decoders-objc.md#certificates
+# See:    docs/decoders/objc.md#known-types
 
 hookCollections:
   - module: Security

@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import type { Param, RetType } from "../../../shared/decoders/decodable";
+import type { Param, RetType } from "../../../shared/decoders/framework/decodable";
 import type { MethodType } from "../../../shared/hook/hook";
 import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { paramNameHint } from "../../../shared/input/inputDecodableTypes";

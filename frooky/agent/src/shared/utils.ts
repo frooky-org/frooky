@@ -1,4 +1,4 @@
-import { countText } from "./decoders/decodedText";
+import { textWithMark } from "./decoders/framework/decodedText";
 
 export class FilterMismatchError extends Error {
   static readonly INSTANCE = new FilterMismatchError();
@@ -51,12 +51,14 @@ export function formatHashCode(hashCode: number): string {
 }
 
 export function truncateString(text: string, limit: number): string {
-  if (text.length <= limit) return countText(text);
-  let end = limit;
-  const lastCode = text.charCodeAt(end - 1);
-  // Drop a dangling high surrogate so the truncated string stays valid UTF-16.
-  if (lastCode >= 0xd800 && lastCode <= 0xdbff) end--;
-  return countText(text.slice(0, end) + "...");
+  return textWithMark(cutText(text, limit));
+}
+
+export function cutText(text: string, limit: number): [text: string, hasMore: boolean] {
+  if (text.length <= limit) return [text, false];
+  const lastCode = text.charCodeAt(limit - 1);
+  // Without half of a surrogate pair at the end, so the text stays valid UTF-16.
+  return [text.slice(0, lastCode >= 0xd800 && lastCode <= 0xdbff ? limit - 1 : limit), true];
 }
 
 export function sleepMilliseconds(milliSeconds: number): Promise<void> {

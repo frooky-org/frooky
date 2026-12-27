@@ -1,4 +1,4 @@
-import { IMPORTED_C_TYPES } from "../importedCTypes.generated";
+import { IMPORTED_C_TYPES } from "../framework/importedCTypes.generated";
 
 // The C type of a C enum, option set or typed constant of the iOS SDK, or an object of Core Foundation, which Swift names
 // `__C.<Name>`.

@@ -23,7 +23,7 @@ Declare in YAML what to hook in an Android or iOS app, and frooky records the ca
 
 - **Hooks without code:** a method name alone, e.g. `- doFinal`, is a complete hook. For exact data, [declare more](./docs/design-goals.md#simple-by-default-detailed-when-needed): overloads, parameters, decoders.
 - **Automatic installation:** frooky finds and hooks what you declare, also with [wildcards](./docs/java-hook-declaration.md#class-wildcards) and in classes and libraries that load later. With [`--watch`](./docs/cli.md#watch-mode), changes to a hook file apply while the app runs.
-- **Decoding:** common types and classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents, and other objects to [their text or their fields](./docs/decoder-resolution.md#the-rules-of-each-language). frooky knows the parameters and flags of [common C functions](./docs/known-functions.md), and can show other flags and enums [by their names](./docs/decoders.md#constant-and-bitmask-decode-named-constants). A hook file can say [how the values of a type are decoded](./docs/decoders.md#types-decode-all-values-of-a-type), e.g. of a class or a C struct.
+- **Decoding:** common types and classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents, and other objects to [their text or their fields](./docs/decoders/README.md#how-frooky-chooses-a-decoder). frooky knows the parameters and flags of [common C functions](./docs/known-functions.md), and can show other flags and enums [by their names](./docs/decoders/named-decoders.md#constant-and-bitmask-decode-named-constants). A hook file can say [how the values of a type are decoded](./docs/decoders/README.md#types-decode-all-values-of-a-type), e.g. of a class or a C struct.
 - **Filters:** record only the calls you are interested in, [by their caller](./docs/filters-and-stack-traces.md#caller-filters), [their arguments](./docs/filters-and-stack-traces.md#argument-filters) or [their return value](./docs/filters-and-stack-traces.md#return-filters), without the noise of the platform's own calls.
 - **Changing app behavior:** a hook file can [set an argument or a return value](./docs/set-values.md) to a fixed value. For more, [your own Frida scripts](./docs/cli.md#custom-scripts) run together with the hook files.
 - **Stable and tested:** frooky [avoids what is known to crash apps](./docs/startup-and-stability.md), and `-v` shows [which call ended the app](./docs/startup-and-stability.md#why-the-session-ended) if it ends itself. The tests run inside apps on [Android and iOS](#supported-platforms).
@@ -103,10 +103,10 @@ Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbr
 
 | Language             | Platforms    | Hook collection | Documentation                                                                      |
 | -------------------- | ------------ | --------------- | ---------------------------------------------------------------------------------- |
-| **Java / Kotlin**    | Android      | `javaClass`     | [Hooks](./docs/java-hook-declaration.md) · [Decoders](./docs/decoders-java.md)     |
-| **Native (C / C++)** | Android, iOS | `module`        | [Hooks](./docs/native-hook-declaration.md) · [Decoders](./docs/decoders-native.md) |
-| **Objective-C**      | iOS          | `objcClass`     | [Hooks](./docs/objc-hook-declaration.md) · [Decoders](./docs/decoders-objc.md)     |
-| **Swift** ¹          | iOS          | `swiftType`     | [Hooks](./docs/swift-hook-declaration.md) · [Decoders](./docs/decoders-swift.md)   |
+| **Java / Kotlin**    | Android      | `javaClass`     | [Hooks](./docs/java-hook-declaration.md) · [Decoders](./docs/decoders/java.md)     |
+| **Native (C / C++)** | Android, iOS | `module`        | [Hooks](./docs/native-hook-declaration.md) · [Decoders](./docs/decoders/native.md) |
+| **Objective-C**      | iOS          | `objcClass`     | [Hooks](./docs/objc-hook-declaration.md) · [Decoders](./docs/decoders/objc.md)     |
+| **Swift** ¹          | iOS          | `swiftType`     | [Hooks](./docs/swift-hook-declaration.md) · [Decoders](./docs/decoders/swift.md)   |
 
 <sub>¹ Swift hooks are a preview, as [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) 4 is one. Some may not install or may record wrong values, they can be slow and their format may change in future updates.</sub>
 

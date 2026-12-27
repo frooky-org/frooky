@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/07_fields.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/07_fields.yaml      (iOS Simulator)
-# See:    docs/decoders-objc.md#fields-of-an-object
+# See:    docs/decoders/objc.md#objects-and-fields
 
 hookCollections:
   - objcClass: NSNotificationCenter

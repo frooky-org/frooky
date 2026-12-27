@@ -1,11 +1,11 @@
-import { stringOfCharCodes, utf8EncodeLimited } from "../../../../shared/bytes";
-import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
-import { exactInteger, truncateString } from "../../../../shared/utils";
+import { stringOfCharCodes, textOfBytes, utf8EncodeLimited } from "../../../../shared/bytes";
+import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
+import { cutText, exactInteger } from "../../../../shared/utils";
 import { objcMessages } from "../../objcBridgeWorkarounds";
 
-// How the objects of a class are read, for its entry in objcRegistry.ts.
+// How the objects of a class are read, for the entries in objcRegistry.ts.
 
-type Read<TName extends "list" | "map" | "text" | "bytes"> = NonNullable<TypeEntry<NativePointer>[TName]>;
+type Read<TName extends "list" | "map" | "text" | "bytes"> = NonNullable<ValueReaders<NativePointer>[TName]>;
 
 const NS_UTF8_STRING_ENCODING = 4;
 const NS_UTF16_LITTLE_ENDIAN_STRING_ENCODING = 0x94000100;
@@ -15,13 +15,15 @@ function utf16Text(string: NativePointer): string {
   return stringOfCharCodes(new Uint16Array(bytes.buffer));
 }
 
-export const stringText = (string: NativePointer, limit: number = Infinity): string => {
+export const stringText = (string: NativePointer): string => readString(string, Infinity)[0];
+
+export const readString = (string: NativePointer, limit: number): [text: string, hasMore: boolean] => {
   const length = Number(objcMessages.length(string));
   const shown = length > limit ? objcMessages.substringToIndex(string, limit + 1) : string;
   const utf8 = objcMessages.utf8String(shown).readUtf8String();
   // Half of a surrogate pair, e.g. where the text was cut, has no UTF-8, and a C string ends at a NUL character.
   const isComplete = utf8 !== null && utf8.length === Math.min(length, limit + 1);
-  return truncateString(isComplete ? utf8 : utf16Text(shown), limit);
+  return cutText(isComplete ? utf8 : utf16Text(shown), limit);
 };
 
 export const dataBytes: Read<"bytes"> = (data, limit) => {
@@ -30,6 +32,9 @@ export const dataBytes: Read<"bytes"> = (data, limit) => {
   const raw = count > 0 ? objcMessages.bytes(data).readByteArray(count) : null;
   return [raw === null ? new Uint8Array(0) : new Uint8Array(raw), length > count];
 };
+
+// Not its `-description`.
+export const dataText: Read<"text"> = (data, limit) => textOfBytes(...dataBytes(data, limit));
 
 export const utf8Bytes: Read<"bytes"> = (string, limit) => {
   // A UTF-16 code unit encodes to at least one UTF-8 byte, so `limit` code units bound the byte count.
@@ -42,12 +47,12 @@ export const utf8Bytes: Read<"bytes"> = (string, limit) => {
 
 export const description: Read<"text"> = (object, limit) => {
   const text = objcMessages.description(object);
-  return text.isNull() ? null : stringText(text, limit);
+  return text.isNull() ? null : readString(text, limit);
 };
 
 export const absoluteString: Read<"text"> = (url, limit) => {
   const text = objcMessages.absoluteString(url);
-  return text.isNull() ? null : stringText(text, limit);
+  return text.isNull() ? null : readString(text, limit);
 };
 
 // Seconds between 1970 and 2001, where the time of a date starts.
@@ -58,7 +63,7 @@ export function isoTimeOf(seconds: number): string {
   return Number.isNaN(date.getTime()) ? String(seconds) : date.toISOString();
 }
 
-export const isoTime: Read<"text"> = (date) => isoTimeOf(objcMessages.timeIntervalSinceReferenceDate(date));
+export const isoTime: Read<"text"> = (date) => [isoTimeOf(objcMessages.timeIntervalSinceReferenceDate(date)), false];
 
 export const booleanOf = (number: NativePointer): boolean => Boolean(objcMessages.boolValue(number));
 const typeOfNumber = (number: NativePointer): string => objcMessages.objCType(number).readUtf8String() ?? "?";

@@ -1,5 +1,5 @@
-import type { Direction, Param, RetType } from "../decoders/decodable";
-import type { SettingsByType } from "../decoders/decoderTypes";
+import type { Direction, Param, RetType } from "../decoders/framework/decodable";
+import type { SettingsByType } from "../decoders/framework/decoderTypes";
 import type { SwiftTypeKind } from "../output/frookyOutput";
 import type { DecoderSettings, HookSettings, BaseDecoderSettings } from "../frookySettings";
 import type { HookFileTypes } from "../input/inputTypes";

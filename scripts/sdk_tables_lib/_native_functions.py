@@ -32,7 +32,7 @@ HEADER = """\
 // SDK: {sdk}
 {hash_line}
 
-import type {{ KnownLibrary }} from "../../../shared/native/knownFunctions";
+import type {{ KnownLibrary }} from "../../../../shared/native/knownFunctions";
 
 """
 

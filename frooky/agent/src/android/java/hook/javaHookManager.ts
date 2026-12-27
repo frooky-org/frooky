@@ -1,9 +1,9 @@
-import { exceptionOfText } from "../../../shared/decoders/decodedValue";
+import { exceptionOfText } from "../../../shared/decoders/framework/decodedValue";
 import Java from "frida-java-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
-import type { Decoder } from "../../../shared/decoders/baseDecoder";
-import type { Decodable } from "../../../shared/decoders/decodable";
-import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { ResolvedDecoder } from "../../../shared/decoders/framework/decoderChain";
+import type { Decodable } from "../../../shared/decoders/framework/decodable";
+import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/framework/decodedValue";
 import type { JavaHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall, countUnrecordedCall } from "../../../shared/hook/hook";
@@ -19,7 +19,7 @@ import type { HookStackTrace, PlatformStackTrace, UnsafeContext } from "../../..
 import { needsStackTrace } from "../../../shared/platformStackTrace";
 import { errorMessage, fromSource, plural } from "../../../shared/utils";
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
-import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
+import { JavaDecoderResolver } from "../decoders/framework/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/helpers/javaValues";
 import {
   arrayReference,
@@ -49,15 +49,15 @@ import type { CallCounts } from "../../../shared/hook/retiredCalls";
 import { DETACH_RELEASE_TIMEOUT_MS } from "../../../shared/hook/retiredCalls";
 import type { SetValue } from "../../../shared/frookySettings";
 
-// How a returned `this` is shown, and of which objects.
-type ReturnedReceiver = { decoder: Decoder<Java.Wrapper>; appliesTo: (object: Java.Wrapper) => boolean };
+// How a returned `this` is decoded, and of which objects.
+type ReturnedReceiver = { decoder: ResolvedDecoder<Java.Wrapper>; appliesTo: (object: Java.Wrapper) => boolean };
 
 type InstalledJavaHook = {
   hook: JavaHook;
   target: string;
   inArgDecoders: ParamDecoder<Java.Wrapper>[];
   outArgDecoders: ParamDecoder<Java.Wrapper>[];
-  retTypeDecoder?: Decoder<Java.Wrapper>;
+  retTypeDecoder?: ResolvedDecoder<Java.Wrapper>;
   returnedReceiver?: ReturnedReceiver;
   matchesReturnFilter?: ArgMatcher;
   needsStackTrace: boolean;
@@ -142,7 +142,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private readonly preparedFactories = new Set<Java.ClassFactory>();
   private detaching = false;
 
-  protected resolveDecoder(decodable: Decodable): Decoder<Java.Wrapper> {
+  protected resolveDecoder(decodable: Decodable): ResolvedDecoder<Java.Wrapper> {
     return new JavaDecoderResolver(decodable).resolveDecoder();
   }
 
@@ -461,7 +461,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     if (methodType !== "instance" || !returns) return undefined;
     const { decoder, returnFilter, set } = returns.settings;
     if (decoder || returnFilter || set !== undefined) return undefined;
-    const appliesTo = new JavaDecoderResolver(returns).showsMembersByDefault();
+    const appliesTo = new JavaDecoderResolver(returns).decodesMembersByDefault();
     if (!appliesTo) return undefined;
     return { decoder: this.resolveDecoder({ ...returns, origin: "registry", settings: { ...returns.settings, decoder: "objectId" } }), appliesTo };
   }

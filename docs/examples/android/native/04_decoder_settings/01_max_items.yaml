@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/04_decoder_settings/01_max_items.yaml
-# See:    docs/decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
+# See:    docs/decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
 
 hookCollections:
   - module: libreceiveString.so

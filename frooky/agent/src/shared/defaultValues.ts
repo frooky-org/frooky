@@ -1,4 +1,4 @@
-import type { Direction } from "./decoders/decodable";
+import type { Direction } from "./decoders/framework/decodable";
 import type { DecoderSettings, FrookySettings, HookSettings, BaseDecoderSettings } from "./frookySettings";
 
 export const DEFAULT_DECODE_AT: Direction = "in";

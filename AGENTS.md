@@ -81,7 +81,7 @@ More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts
 
 **Decisions about decoders and filters.** Don't propose the opposite again; more are in [frooky/agent/AGENTS.md](frooky/agent/AGENTS.md#decisions):
 
-- **Built-in decoders must not change the flow or the state of the app.** The only code of the app that they run is the text of an object (`toString()`, `description`). Only a decoder that a hook file names can do more.
+- **What frooky decodes on its own must not change the flow or the state of the app.** The only code of the app that it runs is the text of an object (`toString()`, `description`). Only a decoder that a hook file names can do more.
 - **A decoder that a hook file can name is a primitive:** it works on Android and iOS, on every value that it fits. A decoder for one class or platform, e.g. `cursor`, has no public name (`add-decoder` skill, "A Name for `decoder:`").
 - **A decoder name with a `/` is reserved** (`acme/jwt`) for decoders that frooky doesn't include. The host rejects it with a message of its own.
 - **No decoder shows bytes as another type,** e.g. a `byte[]` as a certificate: a hook file hooks a method whose type says what the value is. Don't propose `as` or `certificate`.

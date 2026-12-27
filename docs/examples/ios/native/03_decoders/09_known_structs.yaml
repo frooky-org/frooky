@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/09_known_structs.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/native/03_decoders/09_known_structs.yaml      (iOS Simulator)
-# See:    docs/decoders-native.md#known-structs
+# See:    docs/decoders/native.md#known-structs
 
 hookCollections:
   - module: libsystem_*.dylib

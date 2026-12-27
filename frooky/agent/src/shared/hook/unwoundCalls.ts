@@ -1,4 +1,4 @@
-import type { DecodedException } from "../decoders/decodedValue";
+import type { DecodedException } from "../decoders/framework/decodedValue";
 import { closeCallGroup, openCallGroup } from "../event/callGroup";
 import { stackBounds } from "../gum/unsafeContext";
 import { setTimeoutOnJsThread } from "../jsThread";

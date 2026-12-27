@@ -1,6 +1,6 @@
-import type { Constants } from "../decoders/constantNames";
-import { same64Bits } from "../decoders/constantNames";
-import { TypedValue } from "../decoders/decodedValue";
+import type { Constants } from "../decoders/framework/constantNames";
+import { same64Bits } from "../decoders/framework/constantNames";
+import { TypedValue } from "../decoders/framework/decodedValue";
 import type { ArgFilter, ArgFilterCondition, FieldsCondition } from "../frookySettings";
 
 // Whether a call with this decoded argument is recorded.

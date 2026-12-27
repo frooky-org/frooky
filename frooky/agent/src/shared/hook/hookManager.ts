@@ -1,15 +1,15 @@
-import { takeDecodedText } from "../decoders/decodedText";
+import { takeDecodedText } from "../decoders/framework/decodedText";
 import type { AgentContext } from "./agentContext";
-import type { Decoder } from "../decoders/baseDecoder";
-import type { Decodable, Direction, Param, RetType } from "../decoders/decodable";
-import type { DecodedValue } from "../decoders/decodedValue";
-import { decodeWithItemBudget } from "../decoders/expansionLimit";
+import type { ResolvedDecoder } from "../decoders/framework/decoderChain";
+import type { Decodable, Direction, Param, RetType } from "../decoders/framework/decodable";
+import type { DecodedValue } from "../decoders/framework/decodedValue";
+import { decodeWithItemBudget } from "../decoders/framework/expansionLimit";
 import type { HookTarget } from "../output/frookyOutput";
 import type { DecoderSettings } from "../frookySettings";
 import type { CrashHookLookup } from "../crashReporter";
-import type { DecoderArgRole, DecoderArgValues } from "../decoders/decoderArgs";
-import { decoderArgsOf, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
-import { decoderName } from "../decoders/decoderChoice";
+import type { DecoderArgRole, DecoderArgValues } from "../decoders/framework/decoderArgs";
+import { decoderArgsOf, RETURN_VALUE_DECODER_ARG } from "../decoders/framework/decoderArgs";
+import { decoderName } from "../decoders/framework/decoderChoice";
 import { logger } from "../logger";
 import { describeTypedValue, logTypeName } from "../logTypeName";
 import type { PlatformStackTrace } from "../platformStackTrace";
@@ -21,7 +21,7 @@ import { countFilteredCall } from "./hook";
 import { withSetValue } from "./setValue";
 
 export type ParamDecoder<TValue> = {
-  decoder: Decoder<TValue>;
+  decoder: ResolvedDecoder<TValue>;
   argIndex: number;
   direction: Direction;
   name?: string;
@@ -30,7 +30,7 @@ export type ParamDecoder<TValue> = {
 };
 
 // A number, or the parameter that holds it. Without `index`, the call returns it.
-export type DecoderArgSource<TValue> = number | { name: string; index?: number; decoder: Decoder<TValue>; negativeMeansTerminated?: boolean };
+export type DecoderArgSource<TValue> = number | { name: string; index?: number; decoder: ResolvedDecoder<TValue>; negativeMeansTerminated?: boolean };
 
 export type Waiting<T> = { waiting: Promise<T> };
 
@@ -50,15 +50,10 @@ export function isWaiting<T>(value: T | Waiting<T>): value is Waiting<T> {
   return typeof value === "object" && value !== null && !Array.isArray(value) && "waiting" in value;
 }
 
-function assertSliceable({ type, name, settings }: Param, { sliceRoles }: Decoder<unknown>, roles: DecoderArgRole[]): void {
-  const unsupported = roles.find((role) => !sliceRoles.includes(role));
-  if (!unsupported) return;
+function assertSliceable({ type, name, settings }: Param, { isSliceable }: ResolvedDecoder<unknown>): void {
+  if (isSliceable) return;
   const target = `${describeTypedValue(type, name)}${settings.decoder ? ` with 'decoder: ${decoderName(settings.decoder)}'` : ""}`;
-  throw Error(
-    sliceRoles.length === 0
-      ? `'slice' doesn't work on ${target}, only on arrays, buffers and pointers. To shorten the output, use 'maxLength' or 'maxItems'`
-      : `'slice.${unsupported}' doesn't work on ${target}, only 'slice.${sliceRoles[0]}'`,
-  );
+  throw Error(`'slice' doesn't work on ${target}, only on arrays, buffers and pointers. To shorten the output, use 'maxLength' or 'maxItems'`);
 }
 
 export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
@@ -69,7 +64,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     protected readonly frookyAgent: AgentContext,
   ) {}
 
-  protected abstract resolveDecoder(decodable: Decodable): Decoder<TValue>;
+  protected abstract resolveDecoder(decodable: Decodable): ResolvedDecoder<TValue>;
 
   // Returns one Resolution per declaration (index-aligned). Immediate results are uninstalled and registered by the
   // caller; deferred lookups may install synchronously on the loading/app thread before settling, and report matches
@@ -143,13 +138,13 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
 
   private resolveDecoderArgSources(
     param: Param,
-    decoder: Decoder<TValue>,
+    decoder: ResolvedDecoder<TValue>,
     params: Param[],
     returns: RetType | undefined,
   ): ParamDecoder<TValue>["decoderArgs"] {
     const decoderArgs = decoderArgsOf(param.settings);
     if (Object.keys(decoderArgs).length === 0) return undefined;
-    assertSliceable(param, decoder, Object.keys(decoderArgs) as DecoderArgRole[]);
+    assertSliceable(param, decoder);
     const sources: Partial<Record<DecoderArgRole, DecoderArgSource<TValue>>> = {};
     for (const [role, value] of Object.entries(decoderArgs) as [DecoderArgRole, string | number][]) {
       if (typeof value === "number") {
@@ -171,18 +166,18 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   }
 
   // Without the decoders that the value and `types` name, which can show the number as text.
-  private countDecoder({ type, types, settings }: Decodable): Decoder<TValue> {
+  private countDecoder({ type, types, settings }: Decodable): ResolvedDecoder<TValue> {
     return this.resolveDecoder({ type, types, settings: { ...settings, decoder: undefined } });
   }
 
-  protected resolveRetTypeDecoder(returns: RetType): Decoder<TValue> {
+  protected resolveRetTypeDecoder(returns: RetType): ResolvedDecoder<TValue> {
     return this.resolveDecoder(returns);
   }
 
   // Throws for a function without a return value, of which the filter would never record a call.
   protected compileReturnFilter(
     settings: DecoderSettings | undefined,
-    decoder: Decoder<TValue> | undefined,
+    decoder: ResolvedDecoder<TValue> | undefined,
     returnsVoid: boolean,
   ): ArgMatcher | undefined {
     if (!settings?.returnFilter) return undefined;
@@ -199,7 +194,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     return logger.isEnabled("debug") ? `${logTarget} return value` : logTarget;
   }
 
-  protected decodeValue(decoder: Decoder<TValue>, value: TValue, what: string, args?: DecoderArgValues): DecodedValue {
+  protected decodeValue(decoder: ResolvedDecoder<TValue>, value: TValue, what: string, args?: DecoderArgValues): DecodedValue {
     const decodedValue = decodeWithItemBudget(decoder, value, args);
     if (logger.isEnabled("debug")) {
       logger.debug(`Decoded ${what} (${logTypeName(decoder.declaredType)}, ${decoder.decoderName}): ${previewValue(decodedValue.value)}`);
@@ -208,7 +203,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   }
 
   // Throws FilterMismatchError if the value fails the returnFilter.
-  protected decodeReturnValue(decoder: Decoder<TValue>, value: TValue, logTarget: string, matchesReturnFilter?: ArgMatcher): DecodedValue {
+  protected decodeReturnValue(decoder: ResolvedDecoder<TValue>, value: TValue, logTarget: string, matchesReturnFilter?: ArgMatcher): DecodedValue {
     const decodedValue = this.decodeValue(decoder, value, this.returnValueTarget(logTarget));
     if (matchesReturnFilter && !matchesReturnFilter(decodedValue.value)) throw FilterMismatchError.INSTANCE;
     return decodedValue;

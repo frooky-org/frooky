@@ -19,7 +19,7 @@ import type { BenchmarkCase, PrepareCalls, StressCase } from "./harness";
 import { callFromDeepStack, createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";
 import { callThroughLfind, MANY_MODULES, MATCHING, NEGATED, nativeCases, nativeRequestCases, NOT_MATCHING } from "./nativeCases";
 import type { DecoderSettings } from "../../src/shared/frookySettings";
-import { SwiftDecoderResolver } from "../../src/ios/swift/decoders/swiftDecoderResolver";
+import { SwiftDecoderResolver } from "../../src/ios/swift/decoders/framework/swiftDecoderResolver";
 import { DEFAULT_DECODER_SETTINGS } from "../../src/shared/defaultValues";
 
 const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>

@@ -65,15 +65,15 @@ Frida can change a process in ways that crash or hang it, which makes the result
 
 How:
 
-| Problem                                                  | Approach                                                                                                                                                                                     |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The class or library isn't loaded yet                    | Wait for it, and hook it when [it loads](./startup-and-stability.md#early-hooking)                                                                                                           |
-| Walking the stack would crash or hang the app            | [Leave out the unsafe frames](./filters-and-stack-traces.md#skipped-stack-traces), and record the reason                                                                                     |
-| The hook itself would break the app                      | [Skip the hook](./startup-and-stability.md#blocked-functions) if the function or method is known for it                                                                                      |
-| The hook's own code calls the hooked method              | Run the method without the hook                                                                                                                                                              |
-| The value is large, nested or contains itself            | [Limit](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) how much is decoded                                                                                     |
-| Reading a value would change the app or run its code     | [Read it in another way](./decoders.md#decoding-doesnt-change-the-app), e.g. a field instead of a method. Only the user can ask for a [`call`](./decoders.md#call-call-methods-of-an-object) |
-| An iPhone without a jailbreak doesn't allow code changes | Use [other ways to hook](./ios.md#why-an-iphone-without-a-jailbreak-is-different) where they exist                                                                                           |
+| Problem                                                  | Approach                                                                                                                                                                                                              |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The class or library isn't loaded yet                    | Wait for it, and hook it when [it loads](./startup-and-stability.md#early-hooking)                                                                                                                                    |
+| Walking the stack would crash or hang the app            | [Leave out the unsafe frames](./filters-and-stack-traces.md#skipped-stack-traces), and record the reason                                                                                                              |
+| The hook itself would break the app                      | [Skip the hook](./startup-and-stability.md#blocked-functions) if the function or method is known for it                                                                                                               |
+| The hook's own code calls the hooked method              | Run the method without the hook                                                                                                                                                                                       |
+| The value is large, nested or contains itself            | [Limit](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) how much is decoded                                                                                                     |
+| Reading a value would change the app or run its code     | [Read it in another way](./under-the-hood/java.md#decoding-without-side-effects), e.g. a field instead of a method. Only the user can ask for a [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object) |
+| An iPhone without a jailbreak doesn't allow code changes | Use [other ways to hook](./ios.md#why-an-iphone-without-a-jailbreak-is-different) where they exist                                                                                                                    |
 
 What frooky can't solve, it should report: a hook that isn't found, waits or is skipped is logged.
 
@@ -111,7 +111,7 @@ A hook should be quick to write, e.g. during a penetration test or while explori
 How:
 
 - **Simple:** [short forms](./hook-files.md#file-structure), where `- doFinal` is a complete hook, wildcards, defaults for all settings, and [watch mode](./cli.md#watch-mode).
-- **Detailed:** declared parameters and overloads, [filters](./filters-and-stack-traces.md), and [decoder settings](./decoders.md#decoder-settings) for single values.
+- **Detailed:** declared parameters and overloads, [filters](./filters-and-stack-traces.md), and [decoder settings](./decoders/settings.md) for single values.
 
 ### Use the Standards of the Platform
 
@@ -140,7 +140,7 @@ hooks:
 
 frooky knows `struct sockaddr`, so the event shows the address as `"127.0.0.1:443"` and the name as `"localhost"`, without a decoder. Only `direction: out` has to be added, as the types don't say that the function writes `node`.
 
-frooky comes with a set of such [known types](./decoders-native.md#known-structs), and also of [known functions](./known-functions.md), whose parameters it has from the system headers. A hook on one of these needs no declaration at all:
+frooky comes with a set of such [known types](./decoders/native.md#known-structs), and also of [known functions](./known-functions.md), whose parameters it has from the system headers. A hook on one of these needs no declaration at all:
 
 ```yaml
 module: libc.so
@@ -152,9 +152,9 @@ This shows the address in the same way, the file descriptor with its socket, and
 
 How:
 
-- **Declarations as in the specification:** a parameter has the type of the documentation, e.g. `const char *`, `LAPolicy` or `java.security.Key`. A [decoder](./decoders.md#decoder-override-the-default-decoder) is only needed for what a type doesn't say, e.g. that an `int` is a file descriptor.
-- **Types:** [decoders](./decoders.md) for common classes and data types of Java, Android, Foundation, Swift and C, e.g. `struct sockaddr`.
-- **Constants:** [names](./decoders.md#constant-and-bitmask-decode-named-constants) from the Java class, the iOS SDK or the system headers.
+- **Declarations as in the specification:** a parameter has the type of the documentation, e.g. `const char *`, `LAPolicy` or `java.security.Key`. A [decoder](./decoders/README.md#decoder-override-the-default-decoder) is only needed for what a type doesn't say, e.g. that an `int` is a file descriptor.
+- **Types:** [decoders](./decoders/README.md) for common classes and data types of Java, Android, Foundation, Swift and C, e.g. `struct sockaddr`.
+- **Constants:** [names](./decoders/named-decoders.md#constant-and-bitmask-decode-named-constants) from the Java class, the iOS SDK or the system headers.
 - **Functions:** [known parameters](./known-functions.md) of common functions, e.g. of libc, OpenSSL and SQLite.
 
 What has no common definition, e.g. the meaning of an app's own numbers, belongs in the hook file.

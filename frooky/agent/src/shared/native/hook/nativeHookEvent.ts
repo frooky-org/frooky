@@ -1,4 +1,4 @@
-import type { DecodedException, DecodedArgs, DecodedReturnValue } from "../../decoders/decodedValue";
+import type { DecodedException, DecodedArgs, DecodedReturnValue } from "../../decoders/framework/decodedValue";
 import { HookEvent } from "../../event/hookEvent";
 import type { NativeCallTarget, NativeHookTarget } from "../../output/frookyOutput";
 import { describeNativeTarget } from "../../input/inputNativeHookCollection";

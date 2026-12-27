@@ -10,7 +10,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/04_decoder_settings/05_byte_format.yaml
-# See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
+# See:    docs/decoders/settings.md#byteformat-choose-how-byte-buffers-are-decoded
 
 settings:
   byteFormat: hex

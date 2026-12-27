@@ -1,8 +1,8 @@
-import type { SettingsOrigin } from "../decoders/decoderTypes";
+import type { SettingsOrigin } from "../decoders/framework/decoderTypes";
 import type { InputTypeDefinitions } from "../input/inputStructTypes";
 import type { FridaFundamentalType } from "./decoders/helpers/nativeFridaType";
 import { basicType } from "./decoders/helpers/nativeFridaType";
-import type { NativeRegistry } from "./decoders/nativeRegistry";
+import type { NativeRegistry } from "./decoders/framework/nativeRegistry";
 import type { KnownStruct, StructDefinition } from "./nativeStructs";
 
 export type TypeShape =

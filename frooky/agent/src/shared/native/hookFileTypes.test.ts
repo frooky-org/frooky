@@ -5,8 +5,8 @@ import { normalizeKindHooks } from "../hook/hookKind";
 import { collectSkippedHooks } from "../hook/skippedHooks";
 import type { InputNativeHook, InputNativeHookBase } from "../input/inputNativeHookCollection";
 import { logger } from "../logger";
-import type { NativeRegistry } from "./decoders/nativeRegistry";
-import { EMPTY_NATIVE_REGISTRY } from "./decoders/nativeRegistry";
+import type { NativeRegistry } from "./decoders/framework/nativeRegistry";
+import { EMPTY_NATIVE_REGISTRY } from "./decoders/framework/nativeRegistry";
 import { nativeHookKind } from "./nativeHookKind";
 
 const registryWith = (parts: Partial<NativeRegistry>): NativeRegistry => ({ ...EMPTY_NATIVE_REGISTRY, ...parts });

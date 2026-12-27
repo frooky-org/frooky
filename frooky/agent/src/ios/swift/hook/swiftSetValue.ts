@@ -1,4 +1,4 @@
-import type { Param, RetType } from "../../../shared/decoders/decodable";
+import type { Param, RetType } from "../../../shared/decoders/framework/decodable";
 import type { SetValue } from "../../../shared/frookySettings";
 import { bitsFromNumber, writeFloatRegister } from "../../../shared/gum/nativeFloatArgs";
 import {

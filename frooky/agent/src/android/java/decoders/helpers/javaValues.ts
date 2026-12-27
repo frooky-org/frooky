@@ -1,7 +1,8 @@
 import Java from "frida-java-bridge";
 import { utf8EncodeLimited } from "../../../../shared/bytes";
-import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
-import { exactInteger, formatHashCode, truncateString } from "../../../../shared/utils";
+import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
+import { cutText, exactInteger, formatHashCode } from "../../../../shared/utils";
+import { borrowAs, wrapPrimitiveArray } from "../../javaBridgeWorkarounds";
 import { classFactoryOf } from "../../javaClassFactories";
 import type { JniReturnType } from "../../jni";
 import {
@@ -66,6 +67,12 @@ export function objectHandle(value: Java.Wrapper): NativePointer | undefined {
 
 export const handleOf = (value: Java.Wrapper | NativePointer): NativePointer => (value instanceof NativePointer ? value : value.$h);
 
+// A wrapper for a reference, without the global reference of Java.cast(). An array of objects stays a reference.
+export function wrapped(reference: NativePointer, className: string): Java.Wrapper | NativePointer {
+  if (className.startsWith("[")) return className.length === 2 ? wrapPrimitiveArray(reference, className) : reference;
+  return borrowAs(reference, classCache.get(className) ?? useClassOf(borrowAs(reference, useJavaClass(JAVA_OBJECT)), className));
+}
+
 // Use System.identityHashCode() instead of hashCode() to avoid running app code or changing on mutation.
 export function javaIdentityHashCode(instance: Java.Wrapper | NativePointer): string {
   const handle = instance instanceof NativePointer ? instance : objectHandle(instance);
@@ -74,14 +81,14 @@ export function javaIdentityHashCode(instance: Java.Wrapper | NativePointer): st
   return formatHashCode(useJavaClass("java.lang.System").identityHashCode(instance));
 }
 
-// How the values of a class are read, for its entry in javaRegistry.ts.
+// How the values of a class are read, for javaValueConverter.ts.
 
-type Read<TName extends "list" | "map" | "text" | "bytes"> = NonNullable<TypeEntry<any>[TName]>;
+type Read<TName extends "list" | "map" | "text" | "bytes"> = NonNullable<ValueReaders<any>[TName]>;
 
-export const toText: Read<"text"> = (value, limit) => truncateString(javaText(handleOf(value), limit), limit);
+export const toText: Read<"text"> = (value, limit) => cutText(javaText(handleOf(value), limit), limit);
 
 const name = new JavaField("java.lang.Enum", "_name"); // The bridge adds the `_`, as there is also a method name().
-export const enumName: Read<"text"> = (value) => readJavaString(name.read(handleOf(value)), Infinity);
+export const enumName: Read<"text"> = (value) => [readJavaString(name.read(handleOf(value)), Infinity), false];
 
 // The number if it is beyond the dates of JavaScript, e.g. Long.MAX_VALUE for what never expires.
 export function isoTimeOf(milliseconds: number | string): number | string {
@@ -90,7 +97,7 @@ export function isoTimeOf(milliseconds: number | string): number | string {
 }
 
 const getTime = new JavaMethod<Int64>("java.util.Date", "getTime", "()J", "int64");
-export const isoTime: Read<"text"> = (value) => String(isoTimeOf(exactInteger(getTime.call(handleOf(value)))));
+export const isoTime: Read<"text"> = (value) => [String(isoTimeOf(exactInteger(getTime.call(handleOf(value))))), false];
 
 export const elements: Read<"list"> = (value, limit, visit) => visitElements(handleOf(value), limit, (element) => visit(element));
 
@@ -127,9 +134,8 @@ export const unsignedBytes: Read<"bytes"> = (value, limit) =>
 
 const stringText = (value: any, limit: number): string => (typeof value === "string" ? value : readJavaString(handleOf(value), limit));
 
-export const stringEntry: TypeEntry<any> = {
-  decoder: "string",
-  text: (value, limit) => truncateString(stringText(value, limit), limit),
+export const stringReaders: ValueReaders<any> = {
+  text: (value, limit) => cutText(stringText(value, limit), limit),
   bytes: (value, limit) => utf8EncodeLimited(stringText(value, limit), limit),
 };
 
@@ -141,13 +147,12 @@ export const TO_JSON: Record<string, (value: any) => number | string> = { long: 
 
 const BIT_COUNTS: Record<string, number> = { byte: 8, short: 16, char: 16 };
 
-export function numberEntry(type: string, read = (value: any): any => value): TypeEntry<any> {
+export function numberReaders(type: string, read = (value: any): any => value): ValueReaders<any> {
   const bitsOf = type === "float" || type === "double" ? javaFloatBits : javaBits;
   const toJson = TO_JSON[type];
   return {
-    decoder: "number",
     number: toJson ? (value) => toJson(read(value)) : read,
-    text: (value) => String(read(value)),
+    text: (value) => [String(read(value)), false],
     bits: (value) => bitsOf(read(value), type)!,
     ...(Object.hasOwn(BIT_COUNTS, type) && { bitCount: BIT_COUNTS[type] }),
   };

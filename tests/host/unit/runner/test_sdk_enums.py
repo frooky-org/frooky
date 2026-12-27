@@ -82,6 +82,17 @@ def test_resolve_enums_names_the_params_and_the_return_value_of_native_hooks() -
     assert resolved["returns"][1]["decoder"]["constant"]["kCFCompareLessThan"] == -1
 
 
+def test_resolve_enums_names_the_plain_c_enums_of_commoncrypto() -> None:
+    hook = {"symbol": "CCCrypt", "params": [["CCOperation", "op"], ["CCAlgorithm", "alg"], ["CCOptions", "options"]], "returns": "CCCryptorStatus"}
+    [resolved] = resolve_enums(config_of({"module": "libcommonCrypto.dylib"}, copy.deepcopy(hook)))["hookCollections"][0]["hooks"]
+
+    operation, algorithm, options = [param[2]["decoder"] for param in resolved["params"]]
+    assert operation == {"constant": {"kCCEncrypt": 0, "kCCDecrypt": 1}}
+    assert next(iter(algorithm["constant"])) == "kCCAlgorithmAES"
+    assert options == {"bitmask": {"kCCOptionPKCS7Padding": 1, "kCCOptionECBMode": 2}}
+    assert resolved["returns"][1]["decoder"]["constant"]["kCCParamError"] == -4300
+
+
 def test_resolve_enums_leaves_a_type_that_the_hook_file_says_something_about() -> None:
     policy = [["LAPolicy", "policy"]]
     for types in ({"LAPolicy": "int"}, {"LAPolicy": {"decoder": "hex"}}):

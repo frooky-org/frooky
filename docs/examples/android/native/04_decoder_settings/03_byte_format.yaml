@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/04_decoder_settings/03_byte_format.yaml
-# See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
+# See:    docs/decoders/settings.md#byteformat-choose-how-byte-buffers-are-decoded
 
 settings:
   byteFormat: hex

@@ -1,5 +1,5 @@
 # The structs of the C library that native hooks decode without a definition in `types`: a parameter, a return value or
-# a field with a pointer to one of them is decoded as an object of its fields (docs/decoders-native.md#known-structs).
+# a field with a pointer to one of them is decoded as an object of its fields (docs/decoders/native.md#known-structs).
 #
 # The type, the offset of each field and the size of the struct come from the headers of the NDK and the iOS SDK, for
 # every architecture frooky supports, as they differ (`struct stat` on arm64 and x86_64).

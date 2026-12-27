@@ -13,9 +13,9 @@ A hook file is a YAML file that declares which methods and functions frooky hook
   - [Optional Arguments](#optional-arguments)
 - [Return Values](#return-values)
 - [`set`: Change a Value](#set-change-a-value)
-- [Scope of Settings and Decoders](#scope-of-settings-and-decoders)
-- [Settings Precedence](#settings-precedence)
+- [Settings](#settings)
   - [All Settings](#all-settings)
+  - [Settings Precedence](#settings-precedence)
 - [Multiple Hooks on the Same Method or Function](#multiple-hooks-on-the-same-method-or-function)
 
 <!-- /TOC -->
@@ -38,13 +38,13 @@ hookCollections:                  # Required. What to hook
       - doFinal
 ```
 
-| Key               | Description                                                                                                                                                                            |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                                                                |
-| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                                                             |
-| `settings`        | Defaults for all hooks of the file, see [Scope of Settings and Decoders](#scope-of-settings-and-decoders) and [Settings Precedence](#settings-precedence).                             |
-| `types`           | How all values of a type are decoded in the file: a class of Java or Objective-C, a type of Swift or C, or a C struct, see [`types`](./decoders.md#types-decode-all-values-of-a-type). |
-| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks.                                           |
+| Key               | Description                                                                                                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                                                                       |
+| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                                                                    |
+| `settings`        | Defaults for all hooks of the file, see [Settings](#settings).                                                                                                                                |
+| `types`           | How all values of a type are decoded in the file: a class of Java or Objective-C, a type of Swift or C, or a C struct, see [`types`](./decoders/README.md#types-decode-all-values-of-a-type). |
+| `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks.                                                  |
 
 The key of a hook collection tells its kind:
 
@@ -158,7 +158,7 @@ hooks:
 | Settings         | `[int, { decoder: fd }]`     | `{ type: int, settings: { decoder: fd } }`           |
 | A name, settings | `[int, fd, { decoder: fd }]` | `{ type: int, name: fd, settings: { decoder: fd } }` |
 
-- **Names** appear in the events next to the value, and [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) refers to other parameters by them. A name has letters, digits, `_` and `$`, and doesn't start with a digit. `$ret` is reserved for the return value, and a name that a `slice` refers to must be unique within the hook.
+- **Names** appear in the events next to the value, and [`slice`](./decoders/settings.md#slice-decode-only-the-part-with-the-data) refers to other parameters by them. A name has letters, digits, `_` and `$`, and doesn't start with a digit. `$ret` is reserved for the return value, and a name that a `slice` refers to must be unique within the hook.
 - **Settings** apply to this parameter alone, e.g. `decoder`, `direction` or `argFilter`, see [All Settings](#all-settings).
 
 What `params` does depends on the kind of hook:
@@ -188,7 +188,7 @@ hooks:
 
 ### Native Parameters
 
-Types are written as in C, see [What frooky Shows](./decoders-native.md#what-frooky-shows). [`types`](./decoders-native.md#own-type-names) declares type names that frooky doesn't know, e.g. `GLfloat`. This hooks [`sqlite3_exec`](https://sqlite.org/c3ref/exec.html):
+Types are written as in C, see [The Declared Type Decides](./decoders/native.md#the-declared-type-decides). [`types`](./decoders/README.md#types-decode-all-values-of-a-type) declares type names that frooky doesn't know, e.g. `GLfloat`. This hooks [`sqlite3_exec`](https://sqlite.org/c3ref/exec.html):
 
 ```yaml
 module: libsqlite.so
@@ -250,35 +250,57 @@ Without `params`, `returns` applies to every overload.
 
 `set` in the settings of a parameter or of `returns` gives the app a fixed value instead of its own, e.g. `[int, arg, { set: 7 }]`. The call still runs, and the event has both values. [Set Values](./set-values.md) describes which value each type takes, which hooks can change one, and the risks.
 
-## Scope of Settings and Decoders
+## Settings
 
-Every `settings` block, `types` entry and `decoder` has a scope: the hooks and values that it reaches. Nothing in one hook file changes what another hook file records in the [same run](./cli.md#several-hook-files).
+Settings say which calls frooky records, how much of a value it shows, and how it decodes it. All of them are optional.
 
-| Where you write it                                   | What goes there                                                   | Scope                                                                                      |
-| ---------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Top of the hook file                                 | `settings`                                                        | Every hook in this hook file, and the values it decodes                                    |
-| Top of the hook file                                 | [`types`](./decoders.md#types-decode-all-values-of-a-type)        | Every value of that type in this hook file, across all hook kinds and inside other values  |
-| Hook collection                                      | `settings`                                                        | Every hook in that `javaClass`, `module`, `objcClass` or `swiftType` entry, and its values |
-| Hook                                                 | `settings`                                                        | That hook (all matched methods or overloads), and the values it decodes                    |
-| Parameter, `returns`, or a member in `fields`/`call` | `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` | That value and the values nested inside it                                                 |
-| Parameter, `returns`, or a member in `fields`/`call` | [`decoder`](./decoders.md#decoder-override-the-default-decoder)   | That single value only                                                                     |
+### All Settings
 
-`direction`, `slice`, `argFilter`, `returnFilter`, `errno` and `set` also apply only to the parameter or `returns` where they are set, see [All Settings](#all-settings).
+The last four columns say where you can write a setting:
 
-- **One hook file at a time:** `settings` and `types` stop at the file boundary. Two hook files loaded together can decode the same type differently, see [Multiple Hooks on the Same Method or Function](#multiple-hooks-on-the-same-method-or-function).
-- **Inside a value:** limit settings and `byteFormat` flow into nested elements, map values and fields until a closer scope overrides them. `objectId` is only about the value itself. A `decoder` on a parameter, `returns` or member applies only to that value, or to its direct elements if the decoder only fits elements, see [Values Inside a Value](./decoder-resolution.md#values-inside-a-value).
-- **Map keys are names:** neither `settings`, `types` nor `decoder` changes how the keys of a map are decoded.
+| Setting                                                                                             |  Default  | What it does                                                                         | File, collection, hook | `types` | Parameter | Return value |
+| --------------------------------------------------------------------------------------------------- | :-------: | ------------------------------------------------------------------------------------ | :--------------------: | :-----: | :-------: | :----------: |
+| **What to capture**                                                                                 |           |                                                                                      |                        |         |           |              |
+| [`callerFilter`](./filters-and-stack-traces.md#caller-filters)                                      |     -     | Only record the calls of matching callers                                            |           ✅           |   ❌    |    ❌     |      ❌      |
+| [`argFilter`](./filters-and-stack-traces.md#argument-filters)                                       |     -     | Only record the calls whose argument matches                                         |           ❌           |   ❌    |    ✅     |      ❌      |
+| [`returnFilter`](./filters-and-stack-traces.md#return-filters)                                      |     -     | Only record the calls whose return value matches                                     |           ❌           |   ❌    |    ❌     |      ✅      |
+| [`javaStackTrace`](./filters-and-stack-traces.md#stack-traces) ¹                                    |  `false`  | Record the Java stack of the call                                                    |           ✅           |   ❌    |    ❌     |      ❌      |
+| [`nativeStackTrace`](./filters-and-stack-traces.md#stack-traces) ²                                  |  `false`  | Record the native stack of the call                                                  |           ✅           |   ❌    |    ❌     |      ❌      |
+| [`maxStackFrames`](./filters-and-stack-traces.md#stack-traces)                                      |    `5`    | Frames to record per stack, at least `0`                                             |           ✅           |   ❌    |    ❌     |      ❌      |
+| [`installEarly`](./startup-and-stability.md#installearly-true) ³                                    |  `false`  | Android: install the hook without waiting for `targetReady`                          |           ✅           |   ❌    |    ❌     |      ❌      |
+| **How much to show**                                                                                |           |                                                                                      |                        |         |           |              |
+| [`maxLength`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) |  `1000`   | Characters of a text, or bytes of a buffer, at least `1`                             |           ✅           |   ✅    |    ✅     |      ✅      |
+| [`maxItems`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  |   `100`   | Elements of a list or map, at least `1`                                              |           ✅           |   ✅    |    ✅     |      ✅      |
+| [`maxDepth`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  |   `10`    | Levels of nested values, at least `1`                                                |           ✅           |   ✅    |    ✅     |      ✅      |
+| [`maxBytesRead`](./decoders/settings.md#maxbytesread-limit-what-sha256-reads)                       | `1048576` | Bytes to read for a decoder that needs the whole value (e.g. `sha256`), at least `1` |           ✅           |   ✅    |    ✅     |      ✅      |
+| **How to decode**                                                                                   |           |                                                                                      |                        |         |           |              |
+| [`byteFormat`](./decoders/settings.md#byteformat-choose-how-byte-buffers-are-decoded)               | `"auto"`  | Show buffers as text or hex                                                          |           ✅           |   ✅    |    ✅     |      ✅      |
+| [`objectId`](./decoders/settings.md#objectid-follow-an-object)                                      |  `false`  | Add the id of an object, as in the events about it                                   |           ✅           |   ✅    |    ✅     |      ✅      |
+| [`decoder`](./decoders/README.md#decoder-override-the-default-decoder)                              |     -     | Use this decoder instead of the one frooky picks                                     |           ❌           |   ✅    |    ✅     |      ✅      |
+| [`direction`](./decoders/settings.md#direction-declare-the-time-of-decoding)                        |   `in`    | Decode the argument on entry (`in`), on return (`out`) or both (`inout`)             |           ❌           |   ❌    |    ✅     |      ❌      |
+| [`slice`](./decoders/settings.md#slice-decode-only-the-part-with-the-data) ⁶                        |     -     | Decode only the part of the argument that holds the data                             |           ❌           |  ✅ ⁴   |    ✅     |      ❌      |
+| [`errno`](./decoders/settings.md#errno-add-the-error-code-of-a-failed-call) ⁵                       |  `false`  | Add the C error code of a failed call                                                |           ❌           |   ❌    |    ❌     |      ✅      |
+| **What to change**                                                                                  |           |                                                                                      |                        |         |           |              |
+| [`set`](./set-values.md) ⁶                                                                          |     -     | Give the app this value instead                                                      |           ❌           |   ❌    |    ✅     |      ✅      |
 
-## Settings Precedence
+¹ Android only. ² Not for Java hooks. ³ Android native hooks only. ⁴ C types only, with numbers. ⁵ Native hooks only. ⁶ In Swift hooks, `slice` only works on [pointers](./decoders/swift.md#pointers), and `set` only on [some types](./set-values.md#swift).
 
-`settings` are defaults that can be set at several levels. The closest level wins, and a level only needs the fields it changes:
+- **frooky rejects a setting in a place where it can't work,** and says where it belongs. A hook collection or a hook can also not have a setting that its kind of hook doesn't know, e.g. `installEarly` in Java hooks.
+- **The `settings` of the file** can have settings for all kinds of hooks. Each hook uses those that it knows.
+- **What depends on the type of a value** only shows at run time, each with a warning: frooky skips a hook with a `slice` on a value without parts, and ignores a `set` that it can't write.
 
-1. **Defaults** of frooky, see [All Settings](#all-settings)
-2. **File:** the top-level `settings`
-3. **Hook collection:** the `settings` next to `javaClass`, `module`, ...
-4. **Hook:** the `settings` of a `method`, `symbol` or `offset`
-5. **Type of the value:** what frooky knows about it, e.g. that keys are shown as hex, and over that its entry in [`types`](./decoders.md#types-decode-all-values-of-a-type)
-6. **Parameter or return value:** its own settings, e.g. the limits and the `decoder`
+### Settings Precedence
+
+You can write the same setting in several places. From top to bottom, each place wins over the ones above it:
+
+| Where                                                                                                                                                                   | Applies to                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| The default of frooky, see [All Settings](#all-settings)                                                                                                                | Everything                                                                         |
+| `settings` at the top of the hook file                                                                                                                                  | Every hook in the hook file                                                        |
+| `settings` of a hook collection, next to `javaClass`, `module`, `objcClass` or `swiftType`                                                                              | Every hook in the collection                                                       |
+| `settings` of a hook, next to `method`, `symbol` or `offset`                                                                                                            | This hook, with all methods or overloads that it matches                           |
+| The type of the value: what frooky knows about it, e.g. that keys are hex, and over that its entry in [`types`](./decoders/README.md#types-decode-all-values-of-a-type) | Every value of this type in the hook file, in all kinds of hooks, also nested ones |
+| A parameter, `returns`, or a member in `fields` or `call`                                                                                                               | This value                                                                         |
 
 ```yaml
 settings:
@@ -303,46 +325,17 @@ hookCollections:
 
 An event of `decode` has up to 3 Java stack frames: `maxStackFrames` comes from the hook, `javaStackTrace` from the file. The argument has up to 25 characters, the return value up to 30.
 
-The `settings` of the file only affect the hooks that can use them, so a file with several kinds of hooks can set them all. In a hook collection or a hook, frooky rejects a setting that this kind of hook can't use, e.g. `installEarly` for Java hooks or `javaStackTrace` for Objective-C hooks.
+- **Each setting is looked up on its own.** A parameter with only `{ maxLength: 20 }` keeps the decoder from `types`, from frooky or from a rule, see [How frooky Chooses a Decoder](./decoders/README.md#how-frooky-chooses-a-decoder).
+- **Nested values:** `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat` of a value also apply to the values in it. An entry in `types` for the type of such a nested value is closer, so it wins. All other settings of a value are only for the value itself. A `decoder` that only fits the elements is used for them, see [Nested Values](./decoders/README.md#nested-values).
+- **One hook file at a time:** `settings` and `types` don't change what another hook file records in the [same run](./cli.md#several-hook-files). Two hook files can decode the same type differently, see [Multiple Hooks on the Same Method or Function](#multiple-hooks-on-the-same-method-or-function).
 
 Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./examples/android/native/06_settings_precedence/), [Objective-C](./examples/ios/objc/06_settings_precedence/), [Swift](./examples/ios/swift/06_settings_precedence/)
-
-### All Settings
-
-frooky rejects a setting in a place where it can't work, and says where it belongs. What only the type of a value decides shows at run time, each with a warning: frooky skips a hook with a `slice` on a value without parts, and ignores a `set` that it can't write.
-
-| Setting                                                                                    |  Default  | What it does                                                                         | File, collection, hook | `types` | Parameter | Return value |
-| ------------------------------------------------------------------------------------------ | :-------: | ------------------------------------------------------------------------------------ | :--------------------: | :-----: | :-------: | :----------: |
-| **What to capture**                                                                        |           |                                                                                      |                        |         |           |              |
-| [`callerFilter`](./filters-and-stack-traces.md#caller-filters)                             |     -     | Only record the calls of matching callers                                            |           ✅           |   ❌    |    ❌     |      ❌      |
-| [`argFilter`](./filters-and-stack-traces.md#argument-filters)                              |     -     | Only record the calls whose argument matches                                         |           ❌           |   ❌    |    ✅     |      ❌      |
-| [`returnFilter`](./filters-and-stack-traces.md#return-filters)                             |     -     | Only record the calls whose return value matches                                     |           ❌           |   ❌    |    ❌     |      ✅      |
-| [`javaStackTrace`](./filters-and-stack-traces.md#stack-traces) ¹                           |  `false`  | Record the Java stack of the call                                                    |           ✅           |   ❌    |    ❌     |      ❌      |
-| [`nativeStackTrace`](./filters-and-stack-traces.md#stack-traces) ²                         |  `false`  | Record the native stack of the call                                                  |           ✅           |   ❌    |    ❌     |      ❌      |
-| [`maxStackFrames`](./filters-and-stack-traces.md#stack-traces)                             |    `5`    | Frames to record per stack, at least `0`                                             |           ✅           |   ❌    |    ❌     |      ❌      |
-| [`installEarly`](./startup-and-stability.md#installearly-true) ³                           |  `false`  | Android: install the hook without waiting for `targetReady`                          |           ✅           |   ❌    |    ❌     |      ❌      |
-| **How much to show**                                                                       |           |                                                                                      |                        |         |           |              |
-| [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) |  `1000`   | Characters of a text, or bytes of a buffer, at least `1`                             |           ✅           |   ✅    |    ✅     |      ✅      |
-| [`maxItems`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  |   `100`   | Elements of a list or map, at least `1`                                              |           ✅           |   ✅    |    ✅     |      ✅      |
-| [`maxDepth`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  |   `10`    | Levels of nested values, at least `1`                                                |           ✅           |   ✅    |    ✅     |      ✅      |
-| [`maxBytesRead`](./decoders.md#maxbytesread-limit-what-sha256-reads)                       | `1048576` | Bytes to read for a decoder that needs the whole value (e.g. `sha256`), at least `1` |           ✅           |   ✅    |    ✅     |      ✅      |
-| **How to decode**                                                                          |           |                                                                                      |                        |         |           |              |
-| [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)               | `"auto"`  | Show buffers as text or hex                                                          |           ✅           |   ✅    |    ✅     |      ✅      |
-| [`objectId`](./decoders.md#objectid-follow-an-object)                                      |  `false`  | Add the id of an object, as in the events about it                                   |           ✅           |   ✅    |    ✅     |      ✅      |
-| [`decoder`](./decoders.md#decoder-override-the-default-decoder)                            |     -     | Use this decoder instead of the one frooky picks                                     |           ❌           |   ✅    |    ✅     |      ✅      |
-| [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                        |   `in`    | Decode the argument on entry (`in`), on return (`out`) or both (`inout`)             |           ❌           |   ❌    |    ✅     |      ❌      |
-| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) ⁶                        |     -     | Decode only the part of the argument that holds the data                             |           ❌           |  ✅ ⁴   |    ✅     |      ❌      |
-| [`errno`](./decoders-native.md#errno) ⁵                                                    |  `false`  | Add the C error code of a failed call                                                |           ❌           |   ❌    |    ❌     |      ✅      |
-| **What to change**                                                                         |           |                                                                                      |                        |         |           |              |
-| [`set`](./set-values.md) ⁶                                                                 |     -     | Give the app this value instead                                                      |           ❌           |   ❌    |    ✅     |      ✅      |
-
-¹ Android only. ² Not for Java hooks. ³ Android native hooks only. ⁴ C types only, with numbers. ⁵ Native hooks only. ⁶ Not on Swift hooks.
 
 ## Multiple Hooks on the Same Method or Function
 
 Several hooks, also from different hook files, can hook the same method or function:
 
-- The method or function still runs once per call, and every hook decodes and records the call once in its own [scope](#scope-of-settings-and-decoders): with its own `params`, `returns`, `settings` and file `types`.
+- The method or function still runs once per call, and every hook decodes and records the call once with its own `params`, `returns`, `settings` and file `types`.
 - Hooks that record a call in exactly the same way share one event, which lists their hook files in [`hookFiles`](./output.md#hookfiles). A hook that shows the call differently has its own event.
 - Each hook applies its own filters. If one drops the call, the others still record it, and the event doesn't list its hook file.
 - Removing a hook, e.g. with [watch mode](./cli.md#watch-mode), stops only its events. The method or function is restored once its last hook is gone, with [exceptions on iPhones without a jailbreak](./ios.md#features-that-work-differently).
@@ -363,7 +356,7 @@ hookCollections:
 
 A call of `init(int, Key)` produces two events, one with the raw `opmode` (`1`) and one with its name (`"ENCRYPT_MODE"`). Calls of other overloads produce one.
 
-Two hook files in the same run can also hook the same method with different `types`, e.g. one to follow a key by its [`objectId`](./decoders.md#objectid-follow-an-object) and one to inspect its properties:
+Two hook files in the same run can also hook the same method with different `types`, e.g. one to follow a key by its [`objectId`](./decoders/settings.md#objectid-follow-an-object) and one to inspect its properties:
 
 ```yaml
 # follow-keys.yaml

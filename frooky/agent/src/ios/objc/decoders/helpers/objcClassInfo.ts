@@ -1,7 +1,7 @@
 import ObjC from "frida-objc-bridge";
-import { ObjectId } from "../../../../shared/decoders/decodedValue";
-import { CERTIFICATE, isCertificate } from "../../../native/decoders/certificateDecoder";
-import { OBJC_REGISTRY } from "../objcRegistry";
+import { ObjectId } from "../../../../shared/decoders/framework/decodedValue";
+import { OBJC_REGISTRY } from "../framework/objcRegistry";
+import { CERTIFICATE, isCertificate } from "./certificates";
 import { isAppClass } from "./objcAppCode";
 
 // Cached per runtime class because Foundation class clusters expose private subclasses (e.g. __NSCFString).
@@ -146,7 +146,7 @@ export function infoOf(type: string): ClassInfo | undefined {
   return className === undefined ? undefined : classInfoByName(className);
 }
 
-export const isKnown = (className: string): boolean => Object.hasOwn(OBJC_REGISTRY.types, className);
+export const isKnown = (className: string): boolean => Object.hasOwn(OBJC_REGISTRY, className);
 
 // The name that an event has for a class, e.g. NSString for a private subclass of it.
 export const shownName = ({ ancestors, publicName }: ClassInfo): string =>

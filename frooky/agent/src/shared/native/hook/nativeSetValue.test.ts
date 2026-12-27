@@ -1,7 +1,7 @@
 import type { AgentContext } from "../../hook/agentContext";
-import type { Decoder } from "../../decoders/baseDecoder";
-import type { DecodedValue } from "../../decoders/decodedValue";
-import type { DecoderArgValues } from "../../decoders/decoderArgs";
+import type { ResolvedDecoder } from "../../decoders/framework/decoderChain";
+import type { DecodedValue } from "../../decoders/framework/decodedValue";
+import type { DecoderArgValues } from "../../decoders/framework/decoderArgs";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../defaultValues";
 import type { HookSettings, SetValue } from "../../frookySettings";
 import type { InputParam, InputReturn } from "../../input/inputDecodableTypes";
@@ -11,7 +11,7 @@ import type { PlatformStackTrace } from "../../platformStackTrace";
 import type { NativeHook } from "./nativeHook";
 import type { NativeHookEvent } from "./nativeHookEvent";
 import { NativeHookManager } from "./nativeHookManager";
-import type { NativeObjects } from "../decoders/nativeRegistry";
+import type { NativeObjects } from "../decoders/framework/nativeRegistry";
 import type { BitsSource, NativeSetValue } from "./nativeSetValue";
 import { nativeSetValue } from "./nativeSetValue";
 import { cModuleUnavailableReason } from "../../gum/cModule";
@@ -47,7 +47,7 @@ const cm = canCompileCModule
 
 // Can't decode the value that a test sets.
 class FailingNativeHookManager extends NativeHookManager {
-  protected override decodeValue(decoder: Decoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
+  protected override decodeValue(decoder: ResolvedDecoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
     if (value.equals(ptr(99))) throw new Error("can't decode 99");
     return super.decodeValue(decoder, value, what, args);
   }

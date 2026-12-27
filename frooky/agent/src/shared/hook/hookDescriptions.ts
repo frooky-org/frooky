@@ -1,6 +1,6 @@
 import type { InputFrookyConfig } from "../input/frookyConfig";
 import type { HookSummaryState, HookTarget } from "../output/frookyOutput";
-import type { HookKind } from "../hook/hook";
+import type { HookKind } from "./hook";
 import { plural } from "../utils";
 
 export type HookProgress = { hooked: number; resolving: number; waiting: number; notFound: number };

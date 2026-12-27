@@ -1,9 +1,9 @@
-import type { Param, RetType } from "../../decoders/decodable";
+import type { Param, RetType } from "../../decoders/framework/decodable";
 import type { SetValue } from "../../frookySettings";
 import { integerBits, isSetBytes, setBytes, setInteger, setNotSupported, setNumber } from "../../hook/setValue";
 import type { FridaFundamentalType } from "../decoders/helpers/nativeFridaType";
 import { FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "../decoders/helpers/nativeFridaType";
-import type { NativeObjects } from "../decoders/nativeRegistry";
+import type { NativeObjects } from "../decoders/framework/nativeRegistry";
 import { cTypeOf } from "../nativeTypes";
 
 const SIGNED_TYPES = new Set<FridaFundamentalType>(["char", "int8", "int16", "int", "int32", "int64", "long", "ssize_t"]);

@@ -47,3 +47,22 @@ def test_a_standalone_agent_gets_large_constants_exactly(agent):
 
     assert (result.returncode, result.stderr) == (0, "")
     assert '"INVALID":{"$integer":"18446744073709551615"}' in (agent / "src" / "build-android" / "index.frida.ts").read_text()
+
+
+def test_a_new_decoder_is_only_one_file(agent):
+    folder = agent / "src" / "android" / "java" / "decoders"
+    folder.mkdir(parents=True)
+    (folder / "javaDecoder.ts").write_text("export abstract class JavaDecoder {}\n")
+    (folder / "javaSessionDecoder.ts").write_text('export class SessionDecoder extends JavaDecoder {\n  static override readonly types = ["com.example.Session"];\n}\n')
+
+    def lists(*options):
+        return subprocess.run(["node", "scripts/generateDecoderLists.js", *options], cwd=agent, capture_output=True, text=True)
+
+    outdated = lists("--check")
+    assert (outdated.returncode, outdated.stderr.split(".")[0]) == (1, "Outdated: android/java/decoders/framework/decoders")
+    assert lists().returncode == 0
+    generated = (folder / "framework" / "decoders.generated.ts").read_text()
+    assert 'import { SessionDecoder } from "../javaSessionDecoder";' in generated
+    assert "export const JAVA_DECODERS: DecoderClasses = {\n  SessionDecoder,\n};" in generated
+    assert "JavaDecoder" not in generated
+    assert lists("--check").returncode == 0

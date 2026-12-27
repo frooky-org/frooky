@@ -294,7 +294,7 @@ Objective-C hooks share [the way to a decoder](./decoders.md) with all other hoo
 | `SEL` and `Class`                                                      | By name                                                                       |
 | A block (`@?`)                                                         | A pointer, i.e. its address                                                   |
 | A struct passed by value, e.g. `CGRect`                                | A struct with the layout of the type encoding, see [Structs](#structs)        |
-| A union, bit field, vector or C++ class passed by value                | Not at all: `ObjcUnsupportedDecoder` gives `[union Value not decoded]`        |
+| A union, bit field, vector or C++ class passed by value                | Not at all: `ObjcUnsupportedValue` gives `[union Value not decoded]`          |
 
 What frooky knows about C comes from the [registry](./decoders.md#registries) of native hooks on iOS (`iosNativeRegistry.ts`):
 
@@ -309,7 +309,7 @@ The runtime ends the app if it is asked for the class of something that is no ob
 **Sources:**
 
 - [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcClassInfo.ts) (`hasClass()`, `isObject()`)
-- [`objcDecoderResolver.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecoderResolver.ts)
+- [`objcDecoderResolver.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcDecoderResolver.ts)
 - [`objcTypes.ts`](../../frooky/agent/src/ios/objc/objcTypes.ts) (`ObjcTypes`, `objcValueKind()`, `argSlotType()`)
 - [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (type encodings to type names and struct layouts)
 
@@ -325,12 +325,12 @@ With the Interceptor, frooky reads the registers itself, so `planArgPlaces()` fo
 | any other, up to 16 bytes         | one or two general-purpose registers, or on the stack                   | `x0` and `x1`                                     |
 | any other, larger                 | the address of a copy, passed like a pointer                            | at the address in `x8` when the method is entered |
 
-frooky can't work that out for a union, a bit field, a vector or a C++ class. So the arguments after one get the `ObjcUnsupportedDecoder` too, e.g. `[id not decoded]`.
+frooky can't work that out for a union, a bit field, a vector or a C++ class. So the arguments after one get the `ObjcUnsupportedValue` too, e.g. `[id not decoded]`.
 
 **Sources:**
 
 - [`objcStructs.ts`](../../frooky/agent/src/ios/objc/objcStructs.ts) (`planArgPlaces()`, `readStructArg()`, `readReturnedStruct()`)
-- [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/iosNativeRegistry.ts) (the names of the fields)
+- [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts) (the names of the fields)
 
 ### Objects
 
@@ -346,7 +346,7 @@ frooky sends the messages for that, e.g. `length` and `UTF8String`, straight thr
 | `NSData`                           | printable UTF-8 text or hex (`byteFormat`), at most `maxLength` bytes                        |
 | `NSNumber`                         | a boolean, a number, or a decimal string for a 64-bit integer beyond 2^53, by its `objCType` |
 | `NSArray`, `NSOrderedSet`, `NSSet` | the elements, each decoded by its class, up to `maxItems` and `maxDepth`                     |
-| `NSDictionary`                     | an object of the entries, the keys by their `-description`, up to `maxItems` and `maxDepth`  |
+| `NSDictionary`                     | an object of the entries, with the text of each key, up to `maxItems` and `maxDepth`         |
 | `NSURL`                            | its `absoluteString`                                                                         |
 | `NSDate`                           | its time in UTC, in ISO 8601                                                                 |
 | `NSNull`                           | `null`                                                                                       |
@@ -357,7 +357,7 @@ frooky sends the messages for that, e.g. `length` and `UTF8String`, straight thr
 
 **Messages to the app's objects:** decoding sends e.g. `-length`, `-count` or `-description`, on the app's thread and without frooky's hooks (see [Capture an Event](./events.md#capture-an-event)). A `-description` that the app wrote is the app's code. frooky calls it all the same, as by convention it only returns a text, like Java's `toString()`.
 
-**Getters of UIKit:** the entries of `UITextField` and `UITextView` (`objcTextInputDecoder.ts`) name the methods that they call, and those that UIKit then sends to the object itself. `hasAppCode()` (`objcAppCode.ts`) looks up the implementation of each, once per class. If one is in the app, in a block or in code created at runtime, `runsAppCode()` leaves the entry out. A collection that is shown by its elements has no such names: its entry is left out for a class of the app, which has to list its elements itself (`isAppClass()`).
+**Getters of UIKit:** the decoders of `UITextField` and `UITextView` (`objcTextInputDecoder.ts`) name in `calls` the methods that they call, and those that UIKit then sends to the object itself. `hasAppCode()` (`objcAppCode.ts`) looks up the implementation of each, once per class. If one is in the app, in a block or in code created at runtime, `runsAppCode()` leaves the entry out. A collection that is shown by its elements has no such names: its entry is left out for a class of the app, which has to list its elements itself (`isAppClass()`).
 
 **Objects without a `-description` of their own:** the one of `NSObject` only has the class and the address, so `hasOwnDescription()` compares the method with it. Such an object is shown by its fields instead: `fieldsOfClass()` lists the instance variables with their type encodings and offsets, and they are read like those of a struct. A field can point to an object that is freed, so `isObject()` checks it first.
 
@@ -368,12 +368,12 @@ frooky sends the messages for that, e.g. `length` and `UTF8String`, straight thr
 
 **`decoder: call`** sends the messages that a hook file names (`objcMethods.ts`). The type encoding of the method says how to read what it returns. If there is a property of the same name, it gives the class of a returned object. When `class_getInstanceMethod()` returns `NULL` (for example `<UITextInputTraits>` selectors such as `isSecureTextEntry` and `autocorrectionType` that `UITextField` and `UITextView` forward at runtime via `-forwardingTargetForSelector:`), `methodOfClass()` walks the protocols adopted by the class, its superclasses and parent protocols (`class_copyProtocolList()`, `protocol_copyProtocolList()`, `protocol_getMethodDescription()`, `protocol_copyPropertyList2()`), and guards each call at runtime with `-[object respondsToSelector:]` (`Member.isAvailable`) so unimplemented `@optional` protocol selectors are omitted without raising `NSInvalidArgumentException`. A pattern only selects properties, including adopted protocol properties, as the name of any other method, e.g. `invalidate`, doesn't say whether it only returns a value.
 
-See [Decoders for Objective-C Hooks](../decoders-objc.md).
+See [Decoders for Objective-C Hooks](../decoders/objc.md).
 
 **Sources:**
 
-- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcFields.ts), [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts) (`swiftFieldsOf()`), [`objcMethods.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcMethods.ts)
-- [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/objcRegistry.ts) (one entry per class above, which also applies to its subclasses), [`objcValues.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcValues.ts) (their functions), [`objcDecodingRules.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecodingRules.ts) (the last two rows)
+- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcFields.ts), [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/framework/swiftDecoderResolver.ts) (`swiftFieldsOf()`), [`objcMethods.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcMethods.ts)
+- [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcRegistry.ts) (one entry per class above, which also applies to its subclasses), [`objcValues.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcValues.ts) (their functions), [`objcDecodingRules.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcDecodingRules.ts) (the last two rows)
 - [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcClassInfo.ts) (`classInfo()`)
 
 ## Capture

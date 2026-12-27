@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/02_foundation_and_objc_types.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/02_foundation_and_objc_types.yaml      (iOS Simulator)
-# See:    docs/decoders-swift.md
+# See:    docs/decoders/swift.md
 # Needs:  the app's own symbols for the MastgTest hook (a Debug build).
 
 settings:

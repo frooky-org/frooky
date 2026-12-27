@@ -2,8 +2,8 @@ import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import type { InputTypes } from "../input/inputTypes";
 import { readTypes } from "../input/inputTypes";
 import { parseCStruct } from "./cStructText";
-import { NativeDecoderResolver } from "./decoders/nativeDecoderResolver";
-import { EMPTY_NATIVE_REGISTRY } from "./decoders/nativeRegistry";
+import { NativeDecoderResolver } from "./decoders/framework/nativeDecoderResolver";
+import { EMPTY_NATIVE_REGISTRY } from "./decoders/framework/nativeRegistry";
 import { usableTypes, withTypes } from "./hookFileTypes";
 
 const REPORT = `

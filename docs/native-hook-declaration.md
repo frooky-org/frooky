@@ -86,7 +86,7 @@ This records, for example:
 | `open`    | `path: "/data/.../token.txt"`, `flags: ["O_RDONLY", "O_CLOEXEC"]` | `"value": { "fd": 42, "path": "/data/.../token.txt" }`                 |
 | `connect` | `fd: { "fd": 57, ... }`, `addr: "192.0.2.1:443"`, `addrlen: 16`   | `"value": -1, "errno": { "number": 111, "name": "ECONNREFUSED", ... }` |
 
-If a call of the C library fails, [`errno`](./decoders-native.md#errno) tells why.
+If a call of the C library fails, [`errno`](./decoders/settings.md#errno-add-the-error-code-of-a-failed-call) tells why.
 
 - **Your declaration wins, and frooky fills in the rest.** If a hook only declares `params`, frooky still decodes the return value and `errno`, but only the declared arguments. If it only declares `returns`, frooky still decodes the arguments. With both, only your declaration counts, e.g. `params: []` and `returns: void` record just the calls.
 - **Settings apply to the known values too**, e.g. `[SSL_write, { byteFormat: hex }]` shows the plaintext as hex. To change a single argument, e.g. with an `argFilter`, declare the `params` up to it:
@@ -226,10 +226,10 @@ This hooks this function of [OpenSSL](https://docs.openssl.org/master/man3/SSL_C
 int SSL_use_certificate_file(SSL *ssl, const char *file, int type);
 ```
 
-- **How each type is decoded,** e.g. `char *` as a string and `int *` as the `int` it points to: [Decoders for Native Hooks](./decoders-native.md)
-- **Buffers and output parameters** need a [`slice` or a `direction`](./decoders.md#decoder-settings).
-- **A library's own names for basic types,** e.g. `GLfloat`: say what they stand for with [`types`](./decoders-native.md#own-type-names).
-- **A pointer to a struct:** `types` also has the fields of a [struct](./decoders-native.md#structs), so that it is decoded.
+- **How each type is decoded,** e.g. `char *` as a string and `int *` as the `int` it points to: [Decoders for Native Hooks](./decoders/native.md)
+- **Buffers and output parameters** need a [`slice` or a `direction`](./decoders/settings.md).
+- **A library's own names for basic types,** e.g. `GLfloat`: say what they stand for with [`types`](./decoders/README.md#types-decode-all-values-of-a-type).
+- **A pointer to a struct:** `types` also has the fields of a [struct](./decoders/native.md#structs), so that it is decoded.
 
 ## Settings
 

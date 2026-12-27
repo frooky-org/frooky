@@ -499,15 +499,15 @@ Native hooks share [the way to a decoder](./decoders.md) with all other hooks. A
 **Sources:**
 
 - [`nativeTypes.ts`](../../frooky/agent/src/shared/native/nativeTypes.ts) (`CTypes`), [`nativeFridaType.ts`](../../frooky/agent/src/shared/native/decoders/helpers/nativeFridaType.ts) (the basic types)
-- [`nativeDecoderResolver.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoderResolver.ts), [`nativeDecodingRules.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecodingRules.ts), [`nativeMemory.ts`](../../frooky/agent/src/shared/native/decoders/helpers/nativeMemory.ts), [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts)
-- [`nativeRegistry.ts`](../../frooky/agent/src/shared/native/decoders/nativeRegistry.ts) (what a registry has), [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/androidNativeRegistry.ts), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/iosNativeRegistry.ts)
+- [`nativeDecoderResolver.ts`](../../frooky/agent/src/shared/native/decoders/framework/nativeDecoderResolver.ts), [`nativeDecodingRules.ts`](../../frooky/agent/src/shared/native/decoders/framework/nativeDecodingRules.ts), [`nativeMemory.ts`](../../frooky/agent/src/shared/native/decoders/helpers/nativeMemory.ts), [`nativeValueConverter.ts`](../../frooky/agent/src/shared/native/decoders/framework/nativeValueConverter.ts), [`cMemory.ts`](../../frooky/agent/src/shared/native/decoders/helpers/cMemory.ts)
+- [`nativeRegistry.ts`](../../frooky/agent/src/shared/native/decoders/framework/nativeRegistry.ts) (what a registry has), [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/framework/androidNativeRegistry.ts), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts)
 - [`hookFileTypes.ts`](../../frooky/agent/src/shared/native/hookFileTypes.ts) (`types` of a hook file), [`cStructText.ts`](../../frooky/agent/src/shared/native/cStructText.ts)
 
 ### Known Functions
 
 If the module and symbol of a hook are in the table of [known functions](../native-hook-declaration.md#known-functions), the `params` or `returns` that the hook leaves out come from that table, as if they were in the hook file. Any other function has to be declared: a compiled C function has no types that frooky could read, and guessing them from the registers would be wrong too often.
 
-The tables are static parts of the agent, [`androidKnownFunctions.generated.ts`](../../frooky/agent/src/android/native/decoders/androidKnownFunctions.generated.ts) and [`iosKnownFunctions.generated.ts`](../../frooky/agent/src/ios/native/decoders/iosKnownFunctions.generated.ts), so frooky needs no SDK and no network for them. `scripts/generate_android_sdk_tables.py` and `scripts/generate_ios_sdk_tables.py` generate them from two sources:
+The tables are static parts of the agent, [`androidKnownFunctions.generated.ts`](../../frooky/agent/src/android/native/decoders/framework/androidKnownFunctions.generated.ts) and [`iosKnownFunctions.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosKnownFunctions.generated.ts), so frooky needs no SDK and no network for them. `scripts/generate_android_sdk_tables.py` and `scripts/generate_ios_sdk_tables.py` generate them from two sources:
 
 - **C headers**, parsed by the clang of the SDK, have the types and the values of the constants. The table keeps the name of a type as in the header, e.g. `socklen_t`, and has what it stands for next to the functions.
 - **The files in [`scripts/native_functions/`](../../scripts/native_functions)** have what headers don't say: the names of the parameters, which one is an output, which one is the length of which buffer, and which decoder fits.
@@ -523,7 +523,7 @@ Apps ship the third-party libraries under any file name, so their functions are 
 
 ### Structs
 
-A struct is data, a list of fields: those of [`types`](../decoders-native.md#structs) in the hook file, or of the table of [known structs](../decoders-native.md#known-structs). A name of the hook file wins. The shared `fields` decoder shows them, as it does the fields of a Java object.
+A struct is data, a list of fields: those of [`types`](../decoders/native.md#structs) in the hook file, or of the table of [known structs](../decoders/native.md#known-structs). A name of the hook file wins. The shared `fields` decoder shows them, as it does the fields of a Java object.
 
 - **Layout:** for a struct of a hook file, frooky places each field as a C compiler does: aligned to its size, an array to its elements and a struct to its largest field. The size of the struct is rounded up to its alignment. An `offset` or a `size` of the hook file replaces the computed one. The layout is computed once per hook, for the architecture of the process.
 - **Known structs** have the type and offset of each field and the size from the headers, per architecture: [`structs.yaml`](../../scripts/native_functions/structs.yaml) lists the structs and fields, and the clang of the NDK and of the iOS SDK reports `__typeof__`, `offsetof` and `sizeof` of each. `struct stat`, for example, has other offsets on arm64 than on x86_64.
@@ -533,7 +533,7 @@ A struct is data, a list of fields: those of [`types`](../decoders-native.md#str
 **Sources:**
 
 - [`nativeStructs.ts`](../../frooky/agent/src/shared/native/nativeStructs.ts) (`StructLayouts`)
-- [`androidKnownStructs.generated.ts`](../../frooky/agent/src/android/native/decoders/androidKnownStructs.generated.ts), [`iosKnownStructs.generated.ts`](../../frooky/agent/src/ios/native/decoders/iosKnownStructs.generated.ts)
+- [`androidKnownStructs.generated.ts`](../../frooky/agent/src/android/native/decoders/framework/androidKnownStructs.generated.ts), [`iosKnownStructs.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosKnownStructs.generated.ts)
 
 ### Platform-Dependent Decoders
 
@@ -553,9 +553,8 @@ The names of `errno` and the constants of system calls are generated, like the k
 **Sources:**
 
 - [`nativeErrno.ts`](../../frooky/agent/src/shared/native/decoders/helpers/nativeErrno.ts)
-- [`nativeFdDecoder.ts`](../../frooky/agent/src/shared/native/decoders/nativeFdDecoder.ts)
-- [`nativeDecoders.ts`](../../frooky/agent/src/shared/native/decoders/nativeDecoders.ts) (the decoders of C values)
-- [`androidSystemConstants.generated.ts`](../../frooky/agent/src/android/native/decoders/androidSystemConstants.generated.ts), [`iosSystemConstants.generated.ts`](../../frooky/agent/src/ios/native/decoders/iosSystemConstants.generated.ts)
+- [`nativeFdDecoder.ts`](../../frooky/agent/src/shared/native/decoders/nativeFdDecoder.ts), [`fileDescriptors.ts`](../../frooky/agent/src/shared/native/decoders/helpers/fileDescriptors.ts)
+- [`androidSystemConstants.generated.ts`](../../frooky/agent/src/android/native/decoders/framework/androidSystemConstants.generated.ts), [`iosSystemConstants.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosSystemConstants.generated.ts)
 
 ## Capture
 

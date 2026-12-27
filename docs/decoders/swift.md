@@ -1,0 +1,111 @@
+# Decoders for Swift Hooks (iOS, Preview)
+
+> [!WARNING]
+> Swift support is a [**preview**](../swift-hook-declaration.md): expect missing or wrong values.
+
+What is special about the values in [Swift hooks](../swift-hook-declaration.md). What all languages share is in [Decoders](./README.md).
+
+<!-- TOC -->
+
+- [The Method Says the Types](#the-method-says-the-types)
+- [Structs, Enums and Tuples](#structs-enums-and-tuples)
+- [Known Types](#known-types)
+- [Objects and Fields](#objects-and-fields)
+- [Pointers](#pointers)
+- [Option Sets](#option-sets)
+
+<!-- /TOC -->
+
+## The Method Says the Types
+
+The symbol of a Swift method has the types of its parameters and its return value, so you don't have to declare them. A type in `params` only [selects the overload](../swift-hook-declaration.md#parameters-and-return-values).
+
+Where the method only says `Any`, a protocol or a generic parameter, the value says its type. An `[Any]` with the values `5` and `"a"` is:
+
+```json
+[
+  { "type": "Swift.Int", "value": 5 },
+  { "type": "Swift.String", "value": "a" }
+]
+```
+
+## Structs, Enums and Tuples
+
+Swift has more kinds of values than the other languages:
+
+| Value         | In the event                                                          |
+| ------------- | --------------------------------------------------------------------- |
+| A struct      | Its fields: `{ "lowerBound": 1, "upperBound": 32 }`                   |
+| An enum       | The name of its case: `"north"`, or with a payload `{ "ratio": 1.5 }` |
+| A tuple       | A list, or an object if every element has a label                     |
+| An `Optional` | The value in it, or `null`                                            |
+| A closure     | The address of its code                                               |
+
+A struct or an enum of the app is always decoded like this, also if it has a `description`.
+
+See [`01_swift_types.yaml`](../examples/ios/swift/03_decoders/01_swift_types.yaml) and [`04_language_types.yaml`](../examples/ios/swift/03_decoders/04_language_types.yaml).
+
+## Known Types
+
+frooky knows the common types of Swift and Foundation. For example:
+
+| Type                                       | Decoded as                                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `String`, `URL`, `UUID`                    | Its text                                                                                      |
+| `Data`, `[UInt8]`                          | Text or hex, see [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded) |
+| `Array`, `Set`, `Dictionary`               | Its elements or entries                                                                       |
+| `Date`                                     | `"2026-12-06T10:00:00.000Z"`, in UTC                                                          |
+| `__C.NSData` and other Objective-C classes | As in [Objective-C hooks](./objc.md#known-types)                                              |
+
+**Many types of Apple's are a class in Objective-C too,** e.g. `URL` and `UUID`. They are decoded by the text that this class gives.
+
+**`Data` and `NSData` are two types,** so each needs an entry of its own in [`types`](./README.md#types-decode-all-values-of-a-type). For an `Optional`, write the type in it.
+
+**Other structs of Apple's** are decoded by their private fields, e.g. `{ "bitCount": 256 }` for a `CryptoKit.SymmetricKeySize`. These can differ between iOS versions.
+
+See [`02_foundation_and_objc_types.yaml`](../examples/ios/swift/03_decoders/02_foundation_and_objc_types.yaml).
+
+## Objects and Fields
+
+An instance of a class is decoded by its `description` or `debugDescription`. If its class has none, you see its fields:
+
+```json
+{
+  "type": "MyApp.Session",
+  "name": "session",
+  "value": {
+    "token": "eyJhbGciOiJIUzI1NiJ9",
+    "logins": 1
+  }
+}
+```
+
+- **All stored properties with a value** are shown, also private and inherited ones.
+- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, you see the class and the address, e.g. `MyApp.Session@0x283f2a0c0`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
+- **A class that extends `NSObject`** is only decoded by its text if it, or a superclass other than `NSObject`, overrides `description`. A `debugDescription` isn't enough.
+
+See [`08_fields.yaml`](../examples/ios/swift/03_decoders/08_fields.yaml).
+
+## Pointers
+
+A pointer doesn't say how much it points to. Without a [`slice`](./settings.md#slice-decode-only-the-part-with-the-data), you only see its address:
+
+```yaml
+params:
+  - [UnsafeRawPointer, bytes, { slice: { length: count } }]
+  - [Int, count]
+```
+
+- **`slice` works on** `UnsafePointer`, `UnsafeRawPointer` and their mutable forms, but not on an `OpaquePointer`. An `UnsafeBufferPointer` is a struct, so you see its address and size, but not the data.
+- **A decoder needs it too:** `hex` on a pointer without a `length` gives `null`, with a warning.
+
+## Option Sets
+
+An `OptionSet` written in Swift, e.g. `JSONEncoder.OutputFormatting`, only is a number at runtime. Give frooky the names:
+
+| `decoder`                                          | In the event                      |
+| -------------------------------------------------- | --------------------------------- |
+| None                                               | `{ "rawValue": 3 }`               |
+| `{ bitmask: { prettyPrinted: 1, sortedKeys: 2 } }` | `["prettyPrinted", "sortedKeys"]` |
+
+A parameter or a return value that is an enum of Apple's from C, e.g. `URLRequest.CachePolicy`, has its names without a decoder, see [Apple's Enums](./named-decoders.md#ios-hooks-apples-enums). Inside another value, it is a number.

@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/05_types.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/05_types.yaml      (iOS Simulator)
-# See:    docs/decoder-resolution.md
+# See:    docs/decoders/README.md#how-frooky-chooses-a-decoder
 
 types:
   # Docs: https://developer.apple.com/documentation/foundation/nsdata

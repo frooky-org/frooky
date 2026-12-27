@@ -1,4 +1,4 @@
-import type { DecodedValue } from "../decoders/decodedValue";
+import type { DecodedValue } from "../decoders/framework/decodedValue";
 import type { SetBytes, SetValue } from "../frookySettings";
 import { logger } from "../logger";
 import { base64ToBytes } from "../bytes";

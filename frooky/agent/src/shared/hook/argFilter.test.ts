@@ -1,4 +1,4 @@
-import { TypedValue } from "../decoders/decodedValue";
+import { TypedValue } from "../decoders/framework/decodedValue";
 import type { ArgFilter } from "../frookySettings";
 import { compileArgFilter } from "./argFilter";
 

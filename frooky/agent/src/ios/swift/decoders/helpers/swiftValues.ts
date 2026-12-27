@@ -2,11 +2,12 @@ import type { SwiftObject } from "frida-swift-bridge";
 import { dynamicTypeOf, MetadataKind, metadataOf } from "frida-swift-bridge/abi";
 import { importedCKindOf } from "../../../native/decoders/helpers/importedCTypes";
 import { utf8EncodeLimited } from "../../../../shared/bytes";
-import { truncateString } from "../../../../shared/utils";
-import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
+import { cutText } from "../../../../shared/utils";
+import type { TypeRule } from "../../../../shared/decoders/framework/decoderTypes";
+import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
 import type { FridaFundamentalType } from "../../../../shared/native/decoders/helpers/nativeFridaType";
 import { hasClass } from "../../../objc/decoders/helpers/objcClassInfo";
-import { entryOfObject, typeOfObject } from "../../../objc/decoders/helpers/objcObjects";
+import { readersOfObject, typeOfObject } from "../../../objc/decoders/helpers/objcObjects";
 import { isoTimeOf } from "../../../objc/decoders/helpers/objcValues";
 import { isSwiftBridgeObject, SwiftArray, SwiftHashTable, unwrapInterceptorValue, unwrapSwiftCharacter } from "../../swiftBridgeWorkarounds";
 import { unwrapOptionalTypeDeclaration } from "../../swiftTypeNames";
@@ -79,21 +80,20 @@ export function openedValue(value: SwiftHookValue): SwiftHookValue {
   return read ? read(value.$handle) : value;
 }
 
-// How the values of a type are read, for its entry in swiftRegistry.ts.
+// How the values of the types in swiftRegistry.ts are read.
 
-type Read<TName extends "list" | "map" | "text" | "bytes" | "numbers"> = NonNullable<TypeEntry<unknown>[TName]>;
+type Read<TName extends "list" | "map" | "text" | "bytes" | "numbers"> = NonNullable<ValueReaders<unknown>[TName]>;
 
-const textEntry = (textOf: (value: unknown) => string): TypeEntry<unknown> => ({
-  decoder: "string",
-  text: (value, limit) => truncateString(textOf(value), limit),
+const textReaders = (textOf: (value: unknown) => string): ValueReaders<unknown> => ({
+  text: (value, limit) => cutText(textOf(value), limit),
   bytes: (value, limit) => utf8EncodeLimited(textOf(value), limit),
 });
 
-export const string = textEntry((value) => value as string);
-export const character = textEntry((value) => unwrapSwiftCharacter(value)!);
+export const stringReaders = textReaders((value) => value as string);
+export const characterReaders = textReaders((value) => unwrapSwiftCharacter(value)!);
 export const dataBytes: Read<"bytes"> = (value, limit) => (value as SwiftData).bytes(limit);
 
-export const isoTime: Read<"text"> = (value) => isoTimeOf(typeof value === "number" ? value : (value as { _time: number })._time);
+export const isoTime: Read<"text"> = (value) => [isoTimeOf(typeof value === "number" ? value : (value as { _time: number })._time), false];
 
 const itself = (value: unknown) => value;
 
@@ -104,7 +104,7 @@ const elementReader = cachedByType((type) =>
 
 export const elementsOfArray: Read<"list"> = (value, limit, visit) => {
   const array = value as SwiftArray;
-  if (array.objcArray) return entryOfObject(array.objcArray).list!(array.objcArray, limit, visit);
+  if (array.objcArray) return readersOfObject(array.objcArray).list!(array.objcArray, limit, visit);
   const { elementType } = array;
   const read = elementReader(elementType);
   for (const element of array.elements(limit)) visit(read(element), elementType);
@@ -120,7 +120,7 @@ export const numbersOfArray =
 
 export const elementsOfSet: Read<"list"> = (value, limit, visit) => {
   const set = value as SwiftHashTable;
-  if (set.objcCollection) return entryOfObject(set.objcCollection).list!(set.objcCollection, limit, visit);
+  if (set.objcCollection) return readersOfObject(set.objcCollection).list!(set.objcCollection, limit, visit);
   const { keyType } = set;
   const read = elementReader(keyType);
   for (const [element] of set.entries(limit)) visit(read(element), keyType);
@@ -130,7 +130,7 @@ export const elementsOfSet: Read<"list"> = (value, limit, visit) => {
 export const entriesOfDictionary: Read<"map"> = (value, limit, visit) => {
   const dictionary = value as SwiftHashTable;
   const { objcCollection, keyType, valueType } = dictionary;
-  if (objcCollection) return entryOfObject(objcCollection).map!(objcCollection, limit, visit);
+  if (objcCollection) return readersOfObject(objcCollection).map!(objcCollection, limit, visit);
   const [readKey, read] = [keyType, valueType!].map(elementReader);
   for (const [key, element] of dictionary.entries(limit)) visit(readKey(key), read(element), valueType, keyType);
   return dictionary.count > limit;
@@ -146,4 +146,4 @@ export function addressText(value: unknown): string {
   return typeof value === "object" ? "unknown address" : String(value);
 }
 
-export const REFERENCE: TypeEntry<unknown> = { decoder: "reference", reference: addressText };
+export const REFERENCE: TypeRule<unknown> = { decoder: "reference", reference: addressText };

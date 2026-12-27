@@ -1,9 +1,9 @@
 import Java from "frida-java-bridge";
-import { MAX_DEPTH_MARKER } from "../../../shared/decoders/expansionLimit";
+import { MAX_DEPTH_MARKER } from "../../../shared/decoders/framework/expansionLimit";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../shared/frookySettings";
 import { sleepMilliseconds } from "../../../shared/utils";
-import { JavaDecoderResolver } from "./javaDecoderResolver";
+import { JavaDecoderResolver } from "./framework/javaDecoderResolver";
 
 const DEFAULTS = {
   allowContentAccess: true,

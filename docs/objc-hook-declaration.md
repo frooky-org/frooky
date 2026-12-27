@@ -127,10 +127,10 @@ hooks:
       - [NSError **, error, { direction: out }]
 ```
 
-- The declared type is the one the value is decoded as. Use the method's types.
+- A C value is decoded as its declared type, and an object by its class at runtime. Use the method's types.
 - Which register an argument is in always comes from the method's type encoding, and so does how frooky calls a swizzled method. If you declare a type that belongs in the other kind of register, e.g. `int` for a `double`, frooky warns and decodes the bits of the real register as the declared type. The value is then wrong, but the app's call doesn't change.
-- C types (`int`, `BOOL`, `NSInteger`, `CGFloat`, `char *`, ...) are decoded like native values, so `slice` and the native decoders work as in [Native Hook Declaration](./native-hook-declaration.md).
-- Objects are decoded by their runtime class, see [Decoders for Objective-C Hooks](./decoders-objc.md).
+- C types (`int`, `BOOL`, `NSInteger`, `CGFloat`, `char *`, ...) are decoded like native values, so `slice` and the native decoders work as in [native hooks](./decoders/native.md).
+- Objects are decoded by their runtime class, see [Decoders for Objective-C Hooks](./decoders/objc.md).
 - `returns` only takes how the return value is decoded, e.g. `{ decoder: string }`. A method returning `void` has no `returnValue`.
 
 See [Parameters](./hook-files.md#parameters) for how to write them.
@@ -154,7 +154,7 @@ A class that is registered at run time, without a module load, is only found at 
 
 - A hook doesn't cover the subclasses that implement the method again, e.g. those of class clusters, see [Subclasses and Class Clusters](#subclasses-and-class-clusters).
 - frooky hooks the code of a method, its implementation (IMP). The linker of a release build can fold methods with the same machine code into one. The hook then records the calls of all of them, as calls of the hooked method. frooky warns about the methods of the same class that share a hooked implementation.
-- A union, a bit field, a vector or a C++ class passed or returned by value isn't decoded, nor are the arguments after it, e.g. `[id not decoded]`. Structs such as `CGRect` are, see [Structs](./decoders-objc.md#structs).
+- A union, a bit field, a vector or a C++ class passed or returned by value isn't decoded, nor are the arguments after it, e.g. `[id not decoded]`. Structs such as `CGRect` are, see [Structs](./decoders/objc.md#structs).
 - Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded. On an iPhone without a jailbreak, a hooked one gets at most 64 variable arguments, so don't hook a method that the app calls with more.
 - `javaStackTrace` and `installEarly` are only for Android; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.
 - `callerFilter` matches the direct caller's module.

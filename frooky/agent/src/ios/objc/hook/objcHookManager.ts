@@ -9,10 +9,10 @@ import type { NativeArgSlot } from "../../../shared/gum/nativeFloatArgs";
 import { collectArgs, planFloatRetTypeSlot, readFloatArgBits, writeArgSlot, writeFloatRegister } from "../../../shared/gum/nativeFloatArgs";
 import { NativeCallerFilter, onlyMatchingCallers } from "../../../shared/gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
-import type { Decoder } from "../../../shared/decoders/baseDecoder";
-import type { Decodable, Param } from "../../../shared/decoders/decodable";
-import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
-import { VOID_RETURN_VALUE } from "../../../shared/decoders/decodedValue";
+import type { ResolvedDecoder } from "../../../shared/decoders/framework/decoderChain";
+import type { Decodable, Param } from "../../../shared/decoders/framework/decodable";
+import type { DecodedException, DecodedArgs, DecodedValue } from "../../../shared/decoders/framework/decodedValue";
+import { VOID_RETURN_VALUE } from "../../../shared/decoders/framework/decodedValue";
 import type { ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall, countUnrecordedCall } from "../../../shared/hook/hook";
@@ -36,8 +36,8 @@ import { isInApp } from "../../appBundle";
 import { unwatchExceptions, watchExceptions } from "../../iosExceptions";
 import { infoOfClass, nameOfClass } from "../decoders/helpers/objcClassInfo";
 import { lookUpTypes } from "../../typeLookup";
-import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
-import { ObjcUnsupportedDecoder } from "../decoders/objcUnsupportedDecoder";
+import { ObjcDecoderResolver } from "../decoders/framework/objcDecoderResolver";
+import { ObjcUnsupportedValue } from "../decoders/framework/objcUnsupportedValue";
 import { objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { isObservedClass, loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
@@ -92,7 +92,7 @@ type ObjcCallPlan = {
   // The Interceptor has to know the registers, so an argument in unknown ones isn't decoded.
   inRegisterDecoders: ParamDecoder<NativePointer>[];
   outRegisterDecoders: ParamDecoder<NativePointer>[];
-  retTypeDecoder?: Decoder<NativePointer>;
+  retTypeDecoder?: ResolvedDecoder<NativePointer>;
   matchesReturnFilter?: ArgMatcher;
   filtersArgsOut: boolean;
   argPlaces: ArgPlace[];
@@ -212,7 +212,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     this.listeners = new FunctionListeners((address, callbacks) => attach(address, callbacks), options.attach ? undefined : OBJC_NATIVE_FILTERING);
   }
 
-  protected resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
+  protected resolveDecoder(decodable: Decodable): ResolvedDecoder<NativePointer> {
     return new ObjcDecoderResolver(decodable).resolveDecoder();
   }
 
@@ -587,7 +587,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     // Registers follow the type encoding. Those of the arguments after a value of unknown layout, e.g. a union, aren't known.
     const argPlaces = planArgPlaces(hook.encodedArgTypes, hook.structLayouts?.args);
     const inKnownRegisters = (argDecoder: ParamDecoder<NativePointer>) =>
-      argDecoder.argIndex < argPlaces.length ? argDecoder : { ...argDecoder, decoder: new ObjcUnsupportedDecoder(hook.params[argDecoder.argIndex]) };
+      argDecoder.argIndex < argPlaces.length ? argDecoder : { ...argDecoder, decoder: new ObjcUnsupportedValue(hook.params[argDecoder.argIndex]) };
     const changes = planObjcChanges(hook, argPlaces);
     const setsArgs = changes.sets.length > 0;
     const plan: ObjcCallPlan = {

@@ -69,4 +69,4 @@ In a stripped app, e.g. a release build, the app's own Swift methods have no sym
 - **Stack traces:** only `nativeStackTrace`. `javaStackTrace` and `installEarly` are only for Android.
 - **An iPhone without a jailbreak** needs an app that was prepared with `gum-graft`, and some calls are missing, see [frooky on iOS](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#limits-without-a-jailbreak).
 
-More: [Swift Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/swift-hook-declaration.md), [Decoders for Swift Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders-swift.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/swift).
+More: [Swift Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/swift-hook-declaration.md), [Decoders for Swift Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/swift.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/swift).

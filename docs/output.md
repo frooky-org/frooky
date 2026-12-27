@@ -79,17 +79,42 @@ An event is a record of the type `call`. Its fields always have this order. The 
 
 ¹ A native or synchronous non-throwing Swift hook without a return value and `out` or `inout` parameters records the call on entry.
 
-A `DecodedValue` has the declared type, the parameter's name if it has one, and the decoded value. A failed native call can also have an [`errno`](./decoders-native.md#errno):
+A `DecodedValue` has the declared type, the parameter's name if it has one, and the decoded value:
 
 ```json
 { "type": "int", "name": "fd", "value": 42 }
-{ "type": "int", "value": -1, "errno": { "number": 2, "name": "ENOENT", "message": "No such file or directory" } }
 ```
 
-A value whose type at runtime isn't the declared one, and an object in a list, a map or a field, has this type in the `value` too, in Java, Objective-C and Swift:
+A failed native call can also have an [`errno`](./decoders/settings.md#errno-add-the-error-code-of-a-failed-call):
 
 ```json
-{ "type": "java.util.List", "name": "arg", "value": { "type": "java.util.ArrayList", "value": [{ "type": "java.lang.String", "value": "a" }] } }
+{
+  "type": "int",
+  "value": -1,
+  "errno": {
+    "number": 2,
+    "name": "ENOENT",
+    "message": "No such file or directory"
+  }
+}
+```
+
+A value whose type at runtime isn't the declared one has this type in the `value` too, in Java, Objective-C and Swift. So does an object in a list or a map of Java or Objective-C, as nothing declares its type:
+
+```json
+{
+  "type": "java.util.List",
+  "name": "arg",
+  "value": {
+    "type": "java.util.ArrayList",
+    "value": [
+      {
+        "type": "java.lang.String",
+        "value": "a"
+      }
+    ]
+  }
+}
 ```
 
 A value that [`set`](./set-values.md) changed also has an `originalValue`: what the caller passed or the method returned. `value` is what the app got, so a tool that only reads `value` sees what the app used, but not that frooky changed it.
@@ -98,10 +123,18 @@ A value that [`set`](./set-values.md) changed also has an `originalValue`: what 
 { "type": "int", "name": "flags", "originalValue": 42, "value": 7 }
 ```
 
-An object with the setting [`objectId: true`](./decoders.md#objectid-follow-an-object) also has the [`objectId`](#objectid) of the events about it:
+An object with the setting [`objectId: true`](./decoders/settings.md#objectid-follow-an-object) also has the [`objectId`](#objectid) of the events about it:
 
 ```json
-{ "type": "com.example.Session", "name": "session", "value": { "user": "anna", "active": true }, "objectId": "75da55a" }
+{
+  "type": "com.example.Session",
+  "name": "session",
+  "value": {
+    "user": "anna",
+    "active": true
+  },
+  "objectId": "75da55a"
+}
 ```
 
 Empty fields are left out: `argsIn` and `argsOut` without arguments, the `returnValue` of `void`, an empty `stackTrace`, and the `errno` of a call that succeeded. Decoded values are always kept, also `""`, `[]`, `{}` and `null`.
@@ -125,7 +158,7 @@ Events with the same `objectId` are about the same object. It is the number by w
 
 So an object can also be found in what the app logs, in a crash report or in a debugger. In a Frida script, `new ObjC.Object(ptr("0x283f2a0c0"))` is the object of an Objective-C event.
 
-An argument or return value with the setting [`objectId: true`](./decoders.md#objectid-follow-an-object) has an `objectId` too. It is the same text as in the events about that object:
+An argument or return value with the setting [`objectId: true`](./decoders/settings.md#objectid-follow-an-object) has an `objectId` too. It is the same text as in the events about that object:
 
 | Hook        | Value with an `objectId`                      | `objectId`      |
 | ----------- | --------------------------------------------- | --------------- |
@@ -135,7 +168,7 @@ An argument or return value with the setting [`objectId: true`](./decoders.md#ob
 | Native      | Android: a reference of JNI, e.g. a `jobject` | `"88598fa"`     |
 | Native      | iOS: an `id`, or a value of Core Foundation   | `"0x283f2a0c0"` |
 
-The return value of a Java method that [returns its own object](./decoder-resolution.md#a-java-method-that-returns-its-own-object) has one without the setting.
+The return value of a Java method that [returns its own object](./decoders/settings.md#objectid-follow-an-object) has one without the setting.
 
 - **It isn't Java's `hashCode()`,** which many classes calculate from their content: two equal keys have the same one, and that of a list changes with every element. For a class without a `hashCode()` of its own, both are the same number.
 - **One run:** the same object has another `objectId` in the next run.
@@ -147,7 +180,14 @@ The return value of a Java method that [returns its own object](./decoder-resolu
 If a method or function throws, its event has an `exception` instead of a `returnValue`. The app gets the exception as without the hook. A method that catches one itself returns as usual, so its event has no `exception`. `argsOut` has the `out` parameters as they were when the exception was thrown.
 
 ```json
-{ "objcClass": "MastgObjcErrors", "method": "-requireToken:", "exception": { "type": "MastgTokenError", "value": "no token" } }
+{
+  "objcClass": "MastgObjcErrors",
+  "method": "-requireToken:",
+  "exception": {
+    "type": "MastgTokenError",
+    "value": "no token"
+  }
+}
 ```
 
 | Hook        | `type`                                                                                                   | `value`                                                                         | Example                                                                                |

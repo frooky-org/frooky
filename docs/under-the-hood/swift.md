@@ -256,8 +256,8 @@ Swift hooks share [the way to a decoder](./decoders.md) with all other hooks. Th
 
 **Sources:**
 
-- [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoderResolver.ts)
-- [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/swiftRegistry.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValues.ts) (the functions of its entries), [`swiftDecodingRules.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecodingRules.ts) (`ruleFor()`)
+- [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/framework/swiftDecoderResolver.ts)
+- [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/framework/swiftRegistry.ts), [`swiftValues.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValues.ts) (how the values are read), [`swiftDecodingRules.ts`](../../frooky/agent/src/ios/swift/decoders/framework/swiftDecodingRules.ts) (`ruleFor()`)
 - [`swiftValueTypes.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftValueTypes.ts) (`metadataOfType()`, `storedFieldsOf()`), [`swiftMetadata.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftMetadata.ts)
 
 ### Values and Bridging
@@ -286,7 +286,7 @@ These values are shown as:
 | Structs, tuples, enums, `Optional`s                    | structs as field objects, each field read at its own address by its own type, labeled tuples as objects and unlabeled tuples as arrays, enums as case name or `{case: payload}`, `Optional`s as `null` or the unwrapped value |
 | Existentials (`any P`) and generic values (`T`)        | the value by its type at runtime, also inside another value (`AnyValue`)                                                                                                                                                      |
 | Objective-C classes and typed constants (`__C.`)       | Objective-C objects [by their class](./objc.md#objects), C integers/floats by their underlying C type (`importedCTypes.generated.ts`)                                                                                         |
-| Swift class instances                                  | their `description` or their fields, else `Class@hash` (`null` for `nil`)                                                                                                                                                     |
+| Swift class instances                                  | their `description` or their fields, else their class and address (`null` for `nil`)                                                                                                                                          |
 | C pointers                                             | the address as `0x...`; `null` for `nil`                                                                                                                                                                                      |
 | Core Foundation objects, e.g. `__C.SecKeyRef`          | Objective-C objects [by their class](./objc.md#objects), or as a certificate                                                                                                                                                  |
 | Closures                                               | the address of the code as `0x...`                                                                                                                                                                                            |
@@ -295,7 +295,7 @@ These values are shown as:
 
 - [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftMemoryReaders.ts) (`valueAt()`, `AnyValue`, `SwiftData`)
 - [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (`withBridgedObject()`, `SwiftArray`, `SwiftHashTable`), [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/helpers/swiftBridging.ts) (`typeBridgesToObjc()`)
-- [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/native/decoders/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)
+- [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts), [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/importedCTypes.generated.ts) (generated, see the `update-swift-abi` skill)
 
 ## Capture
 

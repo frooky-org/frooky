@@ -8,6 +8,7 @@ import { fileURLToPath } from "url";
 import { parseArgs } from "util";
 import { resolveEnums } from "./build_lib/sdkEnums.js";
 import { loadYaml } from "./build_lib/setIntegers.js";
+import { generateDecoderLists } from "./generateDecoderLists.js";
 
 const VALID_PLATFORMS = ["android", "ios"];
 
@@ -231,6 +232,7 @@ function setupBuildDir(config) {
   fs.mkdirSync(config.distDir, { recursive: true });
   fs.mkdirSync(config.buildDir, { recursive: true });
 
+  generateDecoderLists();
   copyDirSync(config.sourceDir, config.buildDir);
 
   const unusedIndexPath = path.join(config.buildDir, unusedIndexFile(config));
@@ -318,7 +320,22 @@ function runWatch(config) {
       persistent: true,
       ignoreInitial: true,
     });
-    watcherSource.on("all", (event, sourcePath) => rebuild("Source files", () => syncBuildDir(config, event, sourcePath)));
+    watcherSource.on("all", (event, sourcePath) =>
+      rebuild("Source files", () => {
+        generateDecoderLists();
+        syncBuildDir(config, event, sourcePath);
+      }),
+    );
+
+    // frida-compile only watches the files that are imported, not a new decoder.
+    const watcherDecoders = chokidar.watch(
+      [path.join(config.rootDir, "src", "shared", "decoders"), path.join(config.rootDir, "src", "shared", "native", "decoders")],
+      {
+        persistent: true,
+        ignoreInitial: true,
+      },
+    );
+    watcherDecoders.on("all", () => rebuild("Decoders", () => generateDecoderLists()));
 
     let stopped = false;
     const stopWatching = () => {
@@ -327,6 +344,7 @@ function runWatch(config) {
       fridaProcess.kill();
       void watcherHooks.close();
       void watcherSource.close();
+      void watcherDecoders.close();
     };
 
     process.on("SIGINT", () => {

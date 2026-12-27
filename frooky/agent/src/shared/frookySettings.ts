@@ -210,35 +210,35 @@ export type MemberName = string;
 export type MemberLabel = string;
 
 /**
- * The decoders that every kind of hook has, selected with `decoder:`. See docs/decoders.md.
+ * The decoders that every kind of hook has, selected with `decoder:`. See docs/decoders/named-decoders.md.
  *
  * @public
  */
 export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "constant" | "bitmask" | "fields" | "elements";
 
 /**
- * Decoders of Java hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-java.md.
+ * Decoders of Java hooks, selected with `decoder:`. See docs/decoders/named-decoders.md and docs/decoders/java.md.
  *
  * @public
  */
 export type JavaDecoderName = SharedDecoderName;
 
 /**
- * The flags of system calls whose names and values frooky knows, for `bitmask`. See docs/decoders-native.md.
+ * The flags of system calls whose names and values frooky knows, for `bitmask`. See docs/decoders/named-decoders.md.
  *
  * @public
  */
 export type NativeBitmaskPresetName = "openFlags" | "mmapProt" | "mmapFlags" | "dlopenFlags" | "socketType";
 
 /**
- * The constants of system calls whose names and values frooky knows, for `constant`. See docs/decoders-native.md.
+ * The constants of system calls whose names and values frooky knows, for `constant`. See docs/decoders/named-decoders.md.
  *
  * @public
  */
 export type NativeConstantsPresetName = "socketDomain";
 
 /**
- * Decoders of native hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-native.md.
+ * Decoders of native hooks, selected with `decoder:`. See docs/decoders/named-decoders.md and docs/decoders/native.md.
  *
  * @public
  */
@@ -250,14 +250,14 @@ export type TableDecoderName = "sockaddr" | "reference";
 
 /**
  * Decoders of Objective-C hooks, selected with `decoder:`: those of native hooks, as a method also takes values of C, e.g.
- * `int` or `char *`. See docs/decoders.md and docs/decoders-objc.md.
+ * `int` or `char *`. See docs/decoders/named-decoders.md and docs/decoders/objc.md.
  *
  * @public
  */
 export type ObjcDecoderName = NativeDecoderName;
 
 /**
- * Decoders of Swift hooks, selected with `decoder:`. See docs/decoders.md and docs/decoders-swift.md.
+ * Decoders of Swift hooks, selected with `decoder:`. See docs/decoders/named-decoders.md and docs/decoders/swift.md.
  *
  * @public
  */

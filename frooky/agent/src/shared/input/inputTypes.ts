@@ -1,4 +1,4 @@
-import type { SettingsByType, ValueSettings } from "../decoders/decoderTypes";
+import type { SettingsByType, ValueSettings } from "../decoders/framework/decoderTypes";
 import type { Slice } from "../frookySettings";
 import type { NativeValueType } from "./inputDecodableTypes";
 import { toJavaTypeName } from "./inputJavaNames";

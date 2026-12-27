@@ -1,4 +1,4 @@
-import type { NativeObjects } from "../../../../shared/native/decoders/nativeRegistry";
+import type { NativeObjects } from "../../../../shared/native/decoders/framework/nativeRegistry";
 import { objcObjects, typeOfObject } from "../../../objc/decoders/helpers/objcObjects";
 
 export const CORE_FOUNDATION_TYPE = /^(CF|Sec)\w+Ref$/;

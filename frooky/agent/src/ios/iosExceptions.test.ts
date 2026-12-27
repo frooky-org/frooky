@@ -1,4 +1,4 @@
-import type { DecodedException } from "../shared/decoders/decodedValue";
+import type { DecodedException } from "../shared/decoders/framework/decodedValue";
 import ObjC from "frida-objc-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { onCallGroupClosed, openCallGroupOfThread } from "../shared/event/callGroup";

@@ -1,6 +1,6 @@
 import { SEND_INTERVAL_MS } from "../defaultValues";
 import type { JavaCallTarget } from "../output/frookyOutput";
-import type { DecodedException } from "../decoders/decodedValue";
+import type { DecodedException } from "../decoders/framework/decodedValue";
 import { isJsThread } from "../jsThread";
 import { BaseEvent } from "./baseEvent";
 import type { EventSenderOptions } from "./eventSender";
@@ -8,7 +8,7 @@ import { EventSender, serializeEvents } from "./eventSender";
 import { HookEvent } from "./hookEvent";
 import { sleepMilliseconds, truncateString } from "../utils";
 import { formatBytes } from "../bytes";
-import { takeDecodedText } from "../decoders/decodedText";
+import { takeDecodedText } from "../decoders/framework/decodedText";
 
 function runOnNewThread(fn: () => void): void {
   const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);

@@ -1,4 +1,4 @@
-import type { Param, RetType } from "../decoders/decodable";
+import type { Param, RetType } from "../decoders/framework/decodable";
 import type { HookKind, MethodType } from "../output/frookyOutput";
 import type { HookSettings, BaseDecoderSettings } from "../frookySettings";
 

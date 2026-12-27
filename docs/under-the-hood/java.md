@@ -332,7 +332,7 @@ flowchart LR
 
 ### Decoding Without Side Effects
 
-A decoder must not change what the app does. What it reads on its own changes no object, and of the app's code it only runs a `toString()`, see [Decoding Doesn't Change the App](../decoders.md#decoding-doesnt-change-the-app). Three parts of the code ensure that:
+A decoder must not change what the app does. What it reads on its own changes no object, and of the app's code it only runs a `toString()`, see [What Is a Decoder?](../decoders/README.md#what-is-a-decoder). Three parts of the code ensure that:
 
 - **`runsAppCode()`** (`javaAppCode.ts`) says whether a method can run code of the app. A decoder that would run such code is left out, unless the hook file names it.
   - A class is one of the app if its class loader isn't the one of Android or of the WebView. Kotlin's standard library counts as known.
@@ -352,12 +352,15 @@ A decoder must not change what the app does. What it reads on its own changes no
 | `JSONObject`                                  | Its map                                        | `toString()` calls that of the objects that the app has put into it.                                                                                                                                                                                                                  |
 | `BluetoothDevice`, `Display`, `Configuration` | Their fields                                   | `toString()` asks the Bluetooth or the display service, or sets a field (`mLocaleList`).                                                                                                                                                                                              |
 
+| `Context` | `getPackageName()` and `getUserId()` of the context of Android, not of a class of the app | Other getters do more: `getCacheDir()` creates the folder if it is missing. |
+| `Iterator`, `InputStream` | Nothing | Their content can only be read once, and the app needs it. |
+
 These methods run without frooky's hooks (see [Capture an Event](./events.md#capture-an-event)).
 
 **Sources:**
 
-- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/java/decoders/javaDecoderResolver.ts), [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaMembers.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaAppCode.ts)
-- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/javaRegistry.ts), [`javaDecodingRules.ts`](../../frooky/agent/src/android/java/decoders/javaDecodingRules.ts), [`javaValues.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaValues.ts) (the functions of the entries)
+- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/java/decoders/framework/javaDecoderResolver.ts), [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaMembers.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaAppCode.ts)
+- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/framework/javaRegistry.ts), [`javaDecodingRules.ts`](../../frooky/agent/src/android/java/decoders/framework/javaDecodingRules.ts), [`javaValues.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaValues.ts) (the functions of the entries)
 - [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`prepareHook()`)
 
 ## Capture
@@ -372,7 +375,7 @@ A recorded call of a Java hook goes through the [common steps](./events.md#captu
    3. the stack trace if the hook needs one or has a `callerFilter`, after checking for an [unsafe context](./native.md#unsafe-calls) once per call
    4. the other `in` and `inout` arguments
 4. **The original method runs once**, for all hooks (`overload.method.apply()`). If it throws, every hook that passed its filters and has no `returnFilter` records an event with the `exception` and the `out` arguments, without a return value. The exception is thrown on to the app, which handles it itself, e.g. `Class.forName()` for a class that doesn't exist.
-5. **On leave:** the observers, then per hook the return value and the `out` and `inout` arguments in the common order, then the event (`JavaHookEvent`) with the object's identity hash code as `objectId` for an instance method. A return value that is the object itself (`IsSameObject` of JNI) has a decoder of its own, see [A Java Method That Returns Its Own Object](../decoder-resolution.md#a-java-method-that-returns-its-own-object). Whether it applies is looked up once per class.
+5. **On leave:** the observers, then per hook the return value and the `out` and `inout` arguments in the common order, then the event (`JavaHookEvent`) with the object's identity hash code as `objectId` for an instance method. A return value that is the object itself (`IsSameObject` of JNI) has a decoder of its own, see [A Java Method That Returns Its Own Object](../decoders/settings.md#objectid-follow-an-object). Whether it applies is looked up once per class.
 
 **Source:**
 

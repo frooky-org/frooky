@@ -17,7 +17,7 @@ import { filteredCallCount } from "../../../shared/hook/hook";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../../shared/utils";
 import { SwiftHookEvent } from "./swiftHookEvent";
-import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
+import { SwiftDecoderResolver } from "../decoders/framework/swiftDecoderResolver";
 import { attachToPlainFunction } from "../swiftBridgeWorkarounds";
 import { IosStackTrace } from "../../iosStackTrace";
 import { cModuleUnavailableReason } from "../../../shared/gum/cModule";

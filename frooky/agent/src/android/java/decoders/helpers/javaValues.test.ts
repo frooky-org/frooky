@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
-import { JavaDecoderResolver } from "../javaDecoderResolver";
+import { JavaDecoderResolver } from "../framework/javaDecoderResolver";
 import { useClassObject } from "./javaValues";
 
 function javaList(...elements: unknown[]): Java.Wrapper {

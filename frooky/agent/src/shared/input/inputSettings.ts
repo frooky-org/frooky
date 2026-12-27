@@ -1,4 +1,4 @@
-import type { Direction } from "../decoders/decodable";
+import type { Direction } from "../decoders/framework/decodable";
 import type {
   ArgFilter,
   BaseDecoderSettings,
@@ -99,7 +99,7 @@ export type CFlags = EnumConstants | NativeBitmaskPresetName;
 export interface InputDecoding<TDecoder> extends Partial<BaseDecoderSettings> {
   /**
    * The decoder to use instead of the one chosen from the type, e.g. `hex`, `{ constant: { AF_INET: 2 } }` or
-   * `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders.md.
+   * `{ fields: [token] }`. All kinds of hooks share most decoders, and values of C have some of their own, see docs/decoders/named-decoders.md.
    */
   decoder?: TDecoder;
 }

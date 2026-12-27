@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../../shared/frookySettings";
 import { hasOwnText, runsAppCode, typeNames } from "./javaAppCode";
-import { JavaDecoderResolver } from "../javaDecoderResolver";
+import { JavaDecoderResolver } from "../framework/javaDecoderResolver";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {
   const decoder = new JavaDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...settings } }).resolveDecoder();

@@ -1,4 +1,4 @@
-import type { SystemConstants } from "../../../decoders/constantNames";
+import type { SystemConstants } from "../../../decoders/framework/constantNames";
 import { CURRENT_PLATFORM } from "../../../platform";
 import { errnoReader } from "./nativeErrno";
 

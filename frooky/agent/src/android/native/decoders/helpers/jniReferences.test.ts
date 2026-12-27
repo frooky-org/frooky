@@ -1,13 +1,13 @@
 import Java from "frida-java-bridge";
 import type { BaseDecoderSettings, DecoderChoice, SetValue } from "../../../../shared/frookySettings";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
-import { NativeDecoderResolver } from "../../../../shared/native/decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "../../../../shared/native/decoders/framework/nativeDecoderResolver";
 import { logger } from "../../../../shared/logger";
 import { formatHashCode } from "../../../../shared/utils";
 import type { JniEnv } from "../../../java/jni";
 import { readByteArray, readJavaString } from "../../../java/jni";
 import { javaReference } from "../../../java/javaReference";
-import { ANDROID_NATIVE_REGISTRY } from "../androidNativeRegistry";
+import { ANDROID_NATIVE_REGISTRY } from "../framework/androidNativeRegistry";
 
 const decoderFor = (type: string, decoder?: DecoderChoice, settings: Partial<BaseDecoderSettings> = {}) =>
   new NativeDecoderResolver(
@@ -98,7 +98,7 @@ describe("JNI references", () => {
 
     expect(decoderFor("jobject").decode(value.$h).value).toBe(value.$h.toString());
     expect(decoderFor("jobject").decode(NULL).value).toBeNull();
-    expect(decoderFor("jobject").sliceRoles).toEqual([]);
+    expect(decoderFor("jobject").isSliceable).toBe(false);
   });
 
   describe("a jstring and a jbyteArray", () => {
@@ -125,10 +125,10 @@ describe("JNI references", () => {
 
     it("let a slice select a part of the bytes", () => {
       const decoder = decoderFor("jbyteArray");
-      expect(decoder.sliceRoles).toEqual(["length", "offset"]);
+      expect(decoder.isSliceable).toBe(true);
       expect(decoder.decode(bytes(65, 66, 67, 68), { offset: 1, length: 2 }).value).toBe("BC");
       expect(decoder.decode(bytes(65, 66), { offset: 1, length: 9 }).value).toBe("B");
-      expect(decoderFor("jstring").sliceRoles).toEqual([]);
+      expect(decoderFor("jstring").isSliceable).toBe(false);
     });
 
     it("are null for NULL, and the address while an exception is pending", () => {

@@ -21,9 +21,9 @@ import type { LaterHooks, Resolution, Waiting } from "../../hook/hookManager";
 import { isWaiting } from "../../hook/hookManager";
 import { cModuleUnavailableReason } from "../../gum/cModule";
 import { stackBounds } from "../../gum/unsafeContext";
-import type { NativeRegistry } from "../decoders/nativeRegistry";
-import { EMPTY_NATIVE_REGISTRY } from "../decoders/nativeRegistry";
-import type { SystemConstants } from "../../decoders/constantNames";
+import type { NativeRegistry } from "../decoders/framework/nativeRegistry";
+import { EMPTY_NATIVE_REGISTRY } from "../decoders/framework/nativeRegistry";
+import type { SystemConstants } from "../../decoders/framework/constantNames";
 
 // A Simulator that has just booted takes seconds to load a library.
 const IOS_LIBRARY_TIMEOUT_MS = 30_000;

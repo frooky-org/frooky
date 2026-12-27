@@ -10,7 +10,7 @@ import {
 } from "../defaultValues";
 import { isJsThread, runOnJsThread } from "../jsThread";
 import { plural } from "../utils";
-import { takeDecodedText } from "../decoders/decodedText";
+import { takeDecodedText } from "../decoders/framework/decodedText";
 import type { BaseEvent } from "./baseEvent";
 import { HookEvent } from "./hookEvent";
 

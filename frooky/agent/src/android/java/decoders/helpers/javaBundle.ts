@@ -1,11 +1,11 @@
 import type Java from "frida-java-bridge";
-import type { TypeEntry } from "../../../../shared/decoders/decoderTypes";
-import { Placeholder } from "../../../../shared/decoders/decoderTypes";
+import { Placeholder } from "../../../../shared/decoders/framework/decoderTypes";
+import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
 import { borrowAs } from "../../javaBridgeWorkarounds";
 import { inLocalFrame, JavaField, JavaMethod, readJavaString, RuntimeClassName, visitElements, visitEntries } from "../../jni";
 import { handleOf, useJavaClass } from "./javaValues";
 
-type Entries = NonNullable<TypeEntry<any>["map"]>;
+type Entries = NonNullable<ValueReaders<any>["map"]>;
 
 const NOT_UNPACKED = new Placeholder("[not unpacked yet]");
 const LAZY_VALUE = "android.os.Parcel$LazyValue";

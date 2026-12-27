@@ -1,5 +1,5 @@
-import type { Decodable } from "../decoders/decodable";
-import type { ValueSettings } from "../decoders/decoderTypes";
+import type { Decodable } from "../decoders/framework/decodable";
+import type { ValueSettings } from "../decoders/framework/decoderTypes";
 import type { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { declaredTargetFields, reportSkippedHook } from "../hook/skippedHooks";
 import { paramNameHint } from "../input/inputDecodableTypes";
@@ -9,7 +9,8 @@ import type { HookFileTypes } from "../input/inputTypes";
 import { logger } from "../logger";
 import { errorMessage } from "../utils";
 import { isCStructText, parseCStruct } from "./cStructText";
-import type { NativeRegistry } from "./decoders/nativeRegistry";
+import { hasDecoder } from "./decoders/framework/nativeDecoderResolver";
+import type { NativeRegistry } from "./decoders/framework/nativeRegistry";
 import { StructLayouts } from "./nativeStructs";
 import { CTypes, typeParts } from "./nativeTypes";
 
@@ -54,6 +55,8 @@ function typesUsedBy(type: string, { definitions, settings }: HookFileTypes, reg
     if (seen.has(name)) continue;
     seen.add(name);
     if (registry.objects?.runtimeType?.(name)) Object.assign(settingsByType, settings);
+    // Only its code says which types a decoder uses.
+    if (hasDecoder(registry, name)) return { types: definitions, settingsByType: settings };
     if (Object.hasOwn(settings, name)) settingsByType[name] = settings[name];
     if (Object.hasOwn(definitions, name)) types[name] = definitions[name];
     const definition = types[name] ?? registry.types[name];

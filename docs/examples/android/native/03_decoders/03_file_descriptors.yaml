@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/03_file_descriptors.yaml
-# See:    docs/decoders-native.md#file-descriptors
+# See:    docs/decoders/named-decoders.md#fd-decode-a-file-descriptor
 
 hookCollections:
   - module: libreceiveFundamentalValue.so

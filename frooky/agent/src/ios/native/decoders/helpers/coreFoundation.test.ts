@@ -1,10 +1,10 @@
 import ObjC from "frida-objc-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import type { DecoderChoice } from "../../../../shared/frookySettings";
-import { NativeDecoderResolver } from "../../../../shared/native/decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "../../../../shared/native/decoders/framework/nativeDecoderResolver";
 import { logger } from "../../../../shared/logger";
 import { coreFoundation } from "./coreFoundation";
-import { IOS_NATIVE_REGISTRY } from "../iosNativeRegistry";
+import { IOS_NATIVE_REGISTRY } from "../framework/iosNativeRegistry";
 
 const decodeWith = (type: string, value: NativePointer, decoder?: DecoderChoice) =>
   new NativeDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder } }, IOS_NATIVE_REGISTRY).resolveDecoder().decode(value);

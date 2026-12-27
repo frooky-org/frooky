@@ -1,5 +1,5 @@
-import type { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { namesClass, ObjectId, TypedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../shared/decoders/framework/decodedValue";
+import { namesClass, ObjectId, TypedValue } from "../../../shared/decoders/framework/decodedValue";
 import { toJavaTypeName } from "../../../shared/input/inputJavaNames";
 import { addEntry } from "../../../shared/utils";
 

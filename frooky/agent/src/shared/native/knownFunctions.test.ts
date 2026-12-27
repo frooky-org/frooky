@@ -1,8 +1,8 @@
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
-import { NativeDecoderResolver } from "./decoders/nativeDecoderResolver";
+import { NativeDecoderResolver } from "./decoders/framework/nativeDecoderResolver";
 import type { KnownLibrary } from "./knownFunctions";
 import { describeKnownFunction, knownDeclaration } from "./knownFunctions";
-import { EMPTY_NATIVE_REGISTRY } from "./decoders/nativeRegistry";
+import { EMPTY_NATIVE_REGISTRY } from "./decoders/framework/nativeRegistry";
 
 const LIBRARIES: KnownLibrary[] = [
   {

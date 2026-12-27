@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (MastgTest.kt, cpp/receiveJava.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/12_java_strings_and_byte_arrays.yaml
-# See:    docs/decoders-native.md#what-frooky-shows
+# See:    docs/decoders/native.md#the-declared-type-decides
 
 hookCollections:
   # Docs: https://docs.oracle.com/en/java/javase/21/docs/specs/jni/types.html#reference-types

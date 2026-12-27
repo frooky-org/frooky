@@ -60,7 +60,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 | Installed when spawning | Framework classes right away, app classes at `targetReady` | Android: at `targetReady`, or earlier with `installEarly`; iOS: right away | Right away, or shortly after the class loads | Right away, or about 50 ms after the module loads |
 | Reference               | [java.md](./references/java.md)                            | [native.md](./references/native.md)                                        | [objc.md](./references/objc.md)              | [swift.md](./references/swift.md)                 |
 
-`targetReady` is the point in the startup of a spawned Android app just before the app's own code runs. frooky rejects a setting that a hook kind doesn't have, e.g. `javaStackTrace` on an `objcClass`; in the `settings` of the file, it has no effect on these hooks. `set` and `slice` on a Swift hook aren't rejected, although they don't work there.
+`targetReady` is the point in the startup of a spawned Android app just before the app's own code runs. frooky rejects a setting that a hook kind doesn't have, e.g. `javaStackTrace` on an `objcClass`; in the `settings` of the file, it has no effect on these hooks. In a Swift hook, `slice` only works on pointers, and `set` only on numbers, `Bool` and `String`.
 
 ## Rules
 

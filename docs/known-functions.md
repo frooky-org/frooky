@@ -94,12 +94,12 @@ Module: `Security`
 
 ## Not Decoded
 
-Some values are shown as addresses: structs that aren't [known](./decoders-native.md#known-structs), and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./hook-files.md#optional-arguments), such as `mode` of `open`, aren't recorded.
+Some values are shown as addresses: structs that aren't [known](./decoders/native.md#known-structs), and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./hook-files.md#optional-arguments), such as `mode` of `open`, aren't recorded.
 
-The bytes of keys and salts, e.g. `key` of `CCCrypt`, are always shown as hex, as they can look like text.
+The bytes of keys and salts, e.g. `key` of `CCCrypt`, are shown as hex, as they can look like text, also with another `byteFormat` in the `settings`. To change that, declare the `params` of the function yourself.
 
-On iOS, Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders-objc.md).
+On iOS, Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders/objc.md).
 
-Structs of the C library are decoded as their fields, e.g. `buf` of `stat` and `uname` after the call, the `struct pollfd` array of `poll` and the list that `getaddrinfo` returns in `res`, see [Known Structs](./decoders-native.md#known-structs).
+Structs of the C library are decoded as their fields, e.g. `buf` of `stat` and `uname` after the call, the `struct pollfd` array of `poll` and the list that `getaddrinfo` returns in `res`, see [Known Structs](./decoders/native.md#known-structs).
 
 With `-vv`, frooky logs which hooks it decodes as a known function. How the list is made is described in [Under the Hood](./under-the-hood/native.md#known-functions).

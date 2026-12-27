@@ -15,20 +15,21 @@ Start with the [README](../README.md) and the [examples](./examples/README.md).
 
 What applies to every platform and language.
 
-| Page                                                      | Content                                                                               |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents                                         |
-| [Hook Files](./hook-files.md)                             | Structure, parameters, return values, scope and settings                              |
-| [Skill for AI agents](../skills/README.md)                | Rules for good hook files, and a skill for AI agents                                  |
-| [Decoders](./decoders.md)                                 | Decoder settings, and the decoders of all languages                                   |
-| [How frooky Picks a Decoder](./decoder-resolution.md)     | The four levels: your `decoder`, `types`, the registry, and the rules of the language |
-| [Set Values](./set-values.md)                             | `set`: give the app another value                                                     |
-| [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `returnFilter`, `callerFilter`, stack traces                             |
-| [Startup and Stability](./startup-and-stability.md)       | Early hooking, performance, blocked functions, crashes                                |
-| [Performance](./performance.md)                           | How long hooks take, and tips for optimal performance                                 |
-| [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts                                             |
-| [Output Format](./output.md)                              | The fields of the events, and the output formats                                      |
-| [Security](./security.md)                                 | What frooky trusts, and what it doesn't                                               |
+| Page                                                      | Content                                                                                   |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents                                             |
+| [Hook Files](./hook-files.md)                             | Structure, parameters, return values, scope and settings                                  |
+| [Skill for AI agents](../skills/README.md)                | Rules for good hook files, and a skill for AI agents                                      |
+| [Decoders](./decoders/README.md)                          | The guide: what a decoder is, how frooky chooses one, and how you choose and configure it |
+| [Named Decoders](./decoders/named-decoders.md)            | What each decoder does: `string`, `hex`, `sha256`, `fields`, `call`, ...                  |
+| [Decoder Settings](./decoders/settings.md)                | `direction`, `slice`, `maxLength`, `byteFormat`, `objectId`, `errno`, ...                 |
+| [Set Values](./set-values.md)                             | `set`: give the app another value                                                         |
+| [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `returnFilter`, `callerFilter`, stack traces                                 |
+| [Startup and Stability](./startup-and-stability.md)       | Early hooking, performance, blocked functions, crashes                                    |
+| [Performance](./performance.md)                           | How long hooks take, and tips for optimal performance                                     |
+| [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts                                                 |
+| [Output Format](./output.md)                              | The fields of the events, and the output formats                                          |
+| [Security](./security.md)                                 | What frooky trusts, and what it doesn't                                                   |
 
 ## Platforms
 
@@ -41,10 +42,10 @@ What applies to every platform and language.
 
 | Language             | Platforms    | Hooks                                                                                 | Decoders                                   | Internals                                                                                                                                                                     |
 | -------------------- | ------------ | ------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Java / Kotlin**    | Android      | [Java hooks](./java-hook-declaration.md)                                              | [Java decoders](./decoders-java.md)        | [Java hooks](./under-the-hood/java.md)                                                                                                                                        |
-| **Native (C / C++)** | Android, iOS | [Native hooks](./native-hook-declaration.md), [known functions](./known-functions.md) | [Native decoders](./decoders-native.md)    | [Native hooks](./under-the-hood/native.md)                                                                                                                                    |
-| **Objective-C**      | iOS          | [Objective-C hooks](./objc-hook-declaration.md)                                       | [Objective-C decoders](./decoders-objc.md) | [Objective-C hooks](./under-the-hood/objc.md)                                                                                                                                 |
-| **Swift (preview)**  | iOS          | [Swift hooks](./swift-hook-declaration.md)                                            | [Swift decoders](./decoders-swift.md)      | [Swift hooks](./under-the-hood/swift.md), [calling convention](./swift-abi.md), [measurements](./swift-abi/README.md), [bridge workarounds](./under-the-hood/swift-bridge.md) |
+| **Java / Kotlin**    | Android      | [Java hooks](./java-hook-declaration.md)                                              | [Java decoders](./decoders/java.md)        | [Java hooks](./under-the-hood/java.md)                                                                                                                                        |
+| **Native (C / C++)** | Android, iOS | [Native hooks](./native-hook-declaration.md), [known functions](./known-functions.md) | [Native decoders](./decoders/native.md)    | [Native hooks](./under-the-hood/native.md)                                                                                                                                    |
+| **Objective-C**      | iOS          | [Objective-C hooks](./objc-hook-declaration.md)                                       | [Objective-C decoders](./decoders/objc.md) | [Objective-C hooks](./under-the-hood/objc.md)                                                                                                                                 |
+| **Swift (preview)**  | iOS          | [Swift hooks](./swift-hook-declaration.md)                                            | [Swift decoders](./decoders/swift.md)      | [Swift hooks](./under-the-hood/swift.md), [calling convention](./swift-abi.md), [measurements](./swift-abi/README.md), [bridge workarounds](./under-the-hood/swift-bridge.md) |
 
 ## Background
 

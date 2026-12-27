@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/11_types_with_settings.yaml
-# See:    docs/decoders-native.md#own-type-names
+# See:    docs/decoders/README.md#types-decode-all-values-of-a-type
 # Docs:   https://www.man7.org/linux/man-pages/man3/stat.3type.html
 
 types:

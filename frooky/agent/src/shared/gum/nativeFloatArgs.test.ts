@@ -1,4 +1,4 @@
-import type { Param } from "../decoders/decodable";
+import type { Param } from "../decoders/framework/decodable";
 import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
 import {
   areFridaArgs,
