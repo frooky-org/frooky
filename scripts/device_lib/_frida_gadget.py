@@ -98,10 +98,11 @@ def _run_frida_with_timeout[T](timeout: float, fn: Callable[[], T], *, remote_ad
 
 def wait_for_tcp_closed(address: str, timeout: float = 15.0, default_port: int = GADGET_DEFAULT_PORT) -> bool:
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if _probe_frida_websocket(address, default_port=default_port, timeout=1.0) == "closed":
+    while (remaining := deadline - time.monotonic()) > 0:
+        # Through Docker's NAT, a closed port on a tethered iPhone can take just over 1 s to refuse.
+        if _probe_frida_websocket(address, default_port=default_port, timeout=min(2.0, remaining)) == "closed":
             return True
-        time.sleep(0.2)
+        time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
     return False
 
 

@@ -33,7 +33,7 @@ frooky installs its hooks when it starts, or when a library or class loads later
 
 ```mermaid
 flowchart LR
-    find["Find<br/>the function<br/>or method"] --> types["Look up<br/>the types of<br/>its values"] --> install["Install<br/>the hook"]
+    find["Find<br/>the function<br/>or method"] --> types["Look up<br/>the types of<br/>its values"] --> prepare["Prepare<br/>the hook"] --> install["Install<br/>the hook"]
 ```
 
 frooky looks up each library, class and type only once, however many hooks need it. This is what it does in each step, and the function of Frida that it calls:
@@ -42,7 +42,8 @@ frooky looks up each library, class and type only once, however many hooks need 
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Find**              | Look up the library (`Process.findModuleByName()`), and each function in it (`findExportByName()`)                                          | Look up the class (`Java.use()`), and each method with the types of its values (`overloads`) | Look up the class (`ObjC.classes`), and each method with the types of its values (`types`)                               | Look up the type (`ApiResolver`). Read the names of all functions of its library once (`enumerateSymbols()`), and search them for each method |
 | **Look up the types** | Look up what the type of each value is, e.g. a number, a text or a pointer, and how to decode it. A type that was looked up before is known | The same. For an object, its class decides in the first call                                 | As in Java                                                                                                               | As in native hooks                                                                                                                            |
-| **Install**           | Compile frooky's C code once (`CModule`, not on an iPhone), and attach to each function (`Interceptor.attach()`)                            | Replace each method (`implementation = function ...`)                                        | Attach to each method (`Interceptor.attach()`), or replace it on an iPhone without a jailbreak (`class_replaceMethod()`) | Work out where each value is passed, and attach to each method (`Interceptor.attach()`)                                                       |
+| **Prepare**           | Work out where each value is passed, compile filters and `set` values, and build the callbacks                                              | Compile filters and `set` values, and build the callbacks                                    | As in native hooks, and check the types for a replacement                                                                | Work out where each value is passed from Swift's metadata, and build the callbacks                                                            |
+| **Install**           | Compile frooky's C code once (`CModule`, not on an iPhone), and attach to each function (`Interceptor.attach()`)                            | Replace each method (`implementation = function ...`)                                        | Attach to each method (`Interceptor.attach()`), or replace it on an iPhone without a jailbreak (`class_replaceMethod()`) | Attach to each method (`Interceptor.attach()`)                                                                                                |
 
 The charts show how long one run of frooky needs to install 100 hooks: 10 in each of 10 libraries, classes or types. They are always the same 100, all of them public functions and methods of Android and iOS, for example:
 
@@ -61,64 +62,72 @@ The charts show how long one run of frooky needs to install 100 hooks: 10 in eac
 - **The start of frooky** and the time in which a hook [waits](./hook-installation-timing.md) for its library or class aren't included.
 
 ```text
-Native hooks, █ ≈ 6.9 ms
+Native hooks, █ ≈ 7.7 ms
 
                                 API 35 x86_64          added     total   API 36 ARM64           added     total
-compile frooky's C code         ███                            17.3 ms   ████                           27.0 ms
-+ find 10 libraries             ░░░▏                 +2.2 ms   19.5 ms   ░░░░█                +3.5 ms   30.5 ms
-+ find 100 functions            ░░░█                 +8.0 ms   27.5 ms   ░░░░░█               +9.8 ms   40.3 ms
-+ look up types of 300 values   ░░░░█                +4.4 ms   31.9 ms   ░░░░░░█              +5.4 ms   45.7 ms
-+ install 100 hooks             ░░░░░█████████      +59.4 ms   91.3 ms   ░░░░░░░███████████  +78.6 ms  124.3 ms
+compile frooky's C code         ██                             17.3 ms   ███                            20.1 ms
++ find 10 libraries             ░░▏                  +2.2 ms   19.5 ms   ░░░█                 +5.7 ms   25.8 ms
++ find 100 functions            ░░█                  +8.0 ms   27.5 ms   ░░░░█               +11.2 ms   37.0 ms
++ look up types of 300 values   ░░░█                 +4.4 ms   31.9 ms   ░░░░░█               +6.3 ms   43.3 ms
++ prepare 100 hooks (frooky)                               …         …   ░░░░░░█              +8.5 ms   51.8 ms
++ attach 100 hooks (Frida)                                 …         …   ░░░░░░░███████████  +86.1 ms  137.9 ms
 
                                 iPhone                 added     total   iOS Simulator          added     total
-compile frooky's C code                                              -   █                               9.6 ms
-+ find 10 libraries             █                    +5.1 ms    5.1 ms   ░█                   +8.2 ms   17.8 ms
-+ find 100 functions            ░█                   +8.2 ms   13.3 ms   ░░█                  +9.9 ms   27.7 ms
-+ look up types of 300 values   ░░█                  +3.9 ms   17.2 ms   ░░░█                 +4.9 ms   32.6 ms
-+ install 100 hooks             ░░░█                 +4.7 ms   21.9 ms   ░░░░███             +23.9 ms   56.5 ms
+compile frooky's C code                                              -   █                               7.1 ms
++ find 10 libraries             █                    +5.7 ms    5.7 ms   ░█                   +7.4 ms   14.5 ms
++ find 100 functions            ░█                   +8.2 ms   13.9 ms   ░░█                 +10.5 ms   25.0 ms
++ look up types of 300 values   ░░█                  +4.0 ms   17.9 ms   ░░░█                 +4.8 ms   29.8 ms
++ prepare 100 hooks (frooky)    ░░░█                 +4.6 ms   22.5 ms   ░░░░█                +5.7 ms   35.5 ms
++ attach 100 hooks (Frida)      ░░░░▏                +0.3 ms   22.8 ms   ░░░░░███            +21.8 ms   57.3 ms
 ```
 
 <sub>The added times are medians of 5 runs.</sub>
 
 ```text
-Java hooks, █ ≈ 6.3 ms
+Java hooks, █ ≈ 7.0 ms
 
                                 API 35 x86_64          added     total   API 36 ARM64           added     total
-find 10 classes                 ▏                               2.7 ms   █                               3.3 ms
-+ find 100 methods              ██                  +12.0 ms   14.7 ms   ░███                +19.6 ms   22.9 ms
-+ look up types of 185 values   ░░▏                  +2.1 ms   16.8 ms   ░░░░▏                +2.6 ms   25.5 ms
-+ install the first hook        ░░███               +18.7 ms   35.5 ms   ░░░░██████████      +62.7 ms   88.2 ms
-+ install 99 more hooks         ░░░░░█████          +31.3 ms   66.8 ms   ░░░░░░░░░░░░░░████  +24.7 ms  112.9 ms
+find 10 classes                 ▏                               2.7 ms   █                               3.8 ms
++ find 100 methods              ██                  +12.0 ms   14.7 ms   ░███                +20.2 ms   24.0 ms
++ look up types of 185 values   ░░▏                  +2.1 ms   16.8 ms   ░░░░▏                +3.1 ms   27.1 ms
++ prepare first hook (frooky)                              …         …   ░░░░▏                +2.5 ms   29.6 ms
++ install first hook (Frida)                               …         …   ░░░░█████████       +61.2 ms   90.8 ms
++ prepare 99 hooks (frooky)                                …         …   ░░░░░░░░░░░░░█       +6.4 ms   97.2 ms
++ install 99 hooks (Frida)                                 …         …   ░░░░░░░░░░░░░░████  +29.4 ms  126.6 ms
 ```
 
 <sub>The added times are medians of 5 runs.</sub>
 
 ```text
-Objective-C hooks, █ ≈ 3.6 ms
+Objective-C hooks, █ ≈ 3.7 ms
 
                                 iPhone                 added     total   iOS Simulator          added     total
-find 10 classes                 ▏                               0.8 ms   ▏                               1.8 ms
-+ find 100 methods              ███                 +12.1 ms   12.9 ms   █████               +16.8 ms   18.6 ms
-+ look up types of 155 values   ░░░█                 +4.1 ms   17.0 ms   ░░░░░█               +4.9 ms   23.5 ms
-+ install 100 hooks             ░░░░██               +7.9 ms   24.9 ms   ░░░░░░████████████  +41.9 ms   65.4 ms
+find 10 classes                 ▏                               0.7 ms   █                               2.1 ms
++ find 100 methods              ███                 +12.6 ms   13.3 ms   ░████               +16.5 ms   18.6 ms
++ look up types of 155 values   ░░░█                 +4.1 ms   17.4 ms   ░░░░░█               +5.0 ms   23.6 ms
++ prepare 100 hooks (frooky)    ░░░░██               +6.7 ms   24.1 ms   ░░░░░░███            +9.6 ms   33.2 ms
++ install 100 hooks (Frida)     ░░░░░░▏              +1.4 ms   25.5 ms   ░░░░░░░░░█████████  +33.3 ms   66.5 ms
 ```
 
 <sub>The added times are medians of 5 runs.</sub>
 
 ```text
-Swift (preview) hooks, █ ≈ 106.1 ms
+Swift (preview) hooks, █ ≈ 113.4 ms
 
-                                iPhone                 added     total   iOS Simulator          added     total
-find 10 types                   █                             132.6 ms   ██████                        604.5 ms
-+ read all function names       ░█                 +125.8 ms  258.4 ms   ░░░░░░██           +258.6 ms  863.1 ms
-+ find 100 methods              ░░████             +430.4 ms  688.8 ms   ░░░░░░░░███████    +703.9 ms  1,567 ms
-+ look up types of 188 values   ░░░░░░█             +71.0 ms  759.8 ms   ░░░░░░░░░░░░░░░█    +88.0 ms  1,655 ms
-+ install 100 hooks             ░░░░░░░██          +182.1 ms  941.9 ms   ░░░░░░░░░░░░░░░░██ +254.0 ms  1,909 ms
+                                  iPhone                added     total   iOS Simulator         added     total
+find 10 types                     █                            135.6 ms   █████                        617.1 ms
++ read all function names         ░█                +122.8 ms  258.4 ms   ░░░░░██           +260.9 ms  878.0 ms
++ find 100 methods                ░░████            +407.9 ms  666.3 ms   ░░░░░░░██████     +710.0 ms  1,588 ms
++ look up types of 188 values     ░░░░░░█            +69.3 ms  735.6 ms   ░░░░░░░░░░░░░█     +87.0 ms  1,675 ms
++ work out 100 layouts (frooky)   ░░░░░░░██         +177.3 ms  912.9 ms   ░░░░░░░░░░░░░░██  +235.0 ms  1,910 ms
++ attach 100 hooks (Frida)        ░░░░░░░░░▏          +0.4 ms  913.3 ms   ░░░░░░░░░░░░░░░░▏  +18.0 ms  1,928 ms
 ```
 
 <sub>The added times are medians of 5 runs.</sub>
 
 - **frooky looks up each type only once:** the first value of a type takes 3.1-120 times as long as each later one.
+- **Where Frida rewrites code in memory, most of the installation time is in Frida:** on Android and in the iOS Simulator, `Interceptor.attach()` or `implementation = function ...` takes much longer than preparing the hooks in frooky. On an iPhone without a jailbreak, Frida only updates pointers in writable memory (`gum-graft` or `class_replaceMethod()`).
+- **In Swift, working out the call layouts takes most of the installation time:** frooky reads the layout of each value from Swift's metadata at runtime, before `Interceptor.attach()` attaches to the functions.
 - **The first Java hook takes much longer than each later one,** although frooky installs all of them in the same way. With the first `implementation = function ...` in an app, Frida also hooks functions of Android's runtime, e.g. of its interpreter and its garbage collector.
 - **Much of the time is for what happens only once,** however many hooks there are: compiling frooky's C code, the first Java hook and reading all function names. One hook alone takes 2-24 ms (native), 17-70 ms (Java), 1.5-4.7 ms (Objective-C) or 140-330 ms (Swift).
 - **An iPhone without a jailbreak** can't run C code of frooky, so nothing is compiled there.
@@ -129,13 +138,13 @@ A wildcard costs more the more names frooky has to compare. One in the name of a
 
 | Wildcard                                     | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
 | -------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
-| Native: `EVP_Digest*` in `libcrypto.so`      |                 30 |                 31 |                44 |                46 |           - |                  - |
-| Native: `SSL_write` in `lib*.so`             |                 25 |                 26 |                40 |                37 |           - |                  - |
-| Java: `toString` in `java.security.*`        |                196 |                190 |               309 |               322 |           - |                  - |
-| Native: `CC_SHA*` in `libcommonCrypto.dylib` |                  - |                  - |                 - |                 - |           5 |                 22 |
-| Native: `CC_SHA256` in `lib*.dylib`          |                  - |                  - |                 - |                 - |           7 |                 17 |
-| Objective-C: `-description` in `NSURL*`      |                  - |                  - |                 - |                 - |         101 |                135 |
-| Swift: `hash(into:)` in `Foundation.URL*`    |                  - |                  - |                 - |                 - |         427 |                986 |
+| Native: `EVP_Digest*` in `libcrypto.so`      |                 30 |                 31 |                48 |                54 |           - |                  - |
+| Native: `SSL_write` in `lib*.so`             |                 25 |                 26 |                41 |                40 |           - |                  - |
+| Java: `toString` in `java.security.*`        |                196 |                190 |               362 |               327 |           - |                  - |
+| Native: `CC_SHA*` in `libcommonCrypto.dylib` |                  - |                  - |                 - |                 - |           5 |                 21 |
+| Native: `CC_SHA256` in `lib*.dylib`          |                  - |                  - |                 - |                 - |           7 |                 16 |
+| Objective-C: `-description` in `NSURL*`      |                  - |                  - |                 - |                 - |         104 |                137 |
+| Swift: `hash(into:)` in `Foundation.URL*`    |                  - |                  - |                 - |                 - |         422 |                995 |
 
 <sub>The values are medians of 5 runs. `-` means that the case doesn't exist on this platform.</sub>
 

@@ -286,7 +286,7 @@ def _close_gadget_port(
     if seen_holders:
         held_by = f" (held by {', '.join(seen_holders)})"
         return f"Frida Gadget port {frida_host} stayed open{held_by} after terminating {', '.join(bundles_to_stop)}"
-    if frida_port_state(frida_host, timeout=1.0) == "unresponsive":
+    if frida_port_state(frida_host) == "unresponsive":
         return f"Frida Gadget port {frida_host} timed out after terminating {', '.join(bundles_to_stop)} (another suspended app on the device may hold the port)"
     return f"Frida Gadget port {frida_host} stayed open after terminating {', '.join(bundles_to_stop)}"
 

@@ -282,10 +282,20 @@ def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interru
     assert started == ["install"]
 
 
-def installation_result(places: int, hooks: int, types: int = 50, values: int = 185) -> dict[str, Any]:
-    """Of a run in which finding takes 2 ms, 0.5 ms for each class and 0.1 ms for each method, and installing 50 ms and 0.2 ms for each hook."""
-    find, decoders, install = 2 + 0.5 * places + 0.1 * hooks, 1.5, 50 + 0.2 * hooks
-    times = {"totalNs": find + decoders + install, "installNs": decoders + install, "decodersNs": decoders, "newDecodersNs": 1}
+def installation_result(places: int, hooks: int, types: int = 50, values: int = 185, compile_ms: float = 0) -> dict[str, Any]:
+    """Of a run in which finding takes 2 ms, 0.5 ms for each class and 0.1 ms for each method, preparing 0.05 ms per hook, and attaching 50 ms plus 0.15 ms per hook."""
+    find, decoders, prepare, attach = 2 + 0.5 * places + 0.1 * hooks, 1.5, 0.05 * hooks, 50 + 0.15 * hooks
+    install = decoders + prepare + attach
+    times = {
+        "totalNs": compile_ms + find + install,
+        "compileNs": compile_ms,
+        "installNs": install,
+        "attachNs": attach,
+        "firstPrepareNs": 0.05,
+        "firstAttachNs": 50.15,
+        "decodersNs": decoders,
+        "newDecodersNs": 1,
+    }
     return {"name": "java", "hooks": hooks, "types": types, "values": values, **{key: [time * 1e6] * 2 for key, time in times.items()}}
 
 
@@ -298,37 +308,37 @@ def java_cases(**counts: int) -> dict[str, dict[str, Any]]:
 
 
 def test_an_installation_chart_shows_what_each_step_of_100_hooks_takes():
-    rows = installation_rows({"a": java_cases()}, DEVICES)["a"]
-    # 10 classes, 100 methods, their types, the first hook with what is done once, and the 99 others.
-    expected = [round(time, 3) for time in accumulate([2 + 5, 10, 1.5, 50 + 0.2, 99 * 0.2])]
+    rows = installation_rows({"a": java_cases()})["a"]
+    # 10 classes, 100 methods, their types, preparing and installing the first hook, and preparing and installing the 99 others.
+    expected = [round(time, 3) for time in accumulate([2 + 5, 10, 1.5, 0.05, 50.15, 99 * 0.05, 99 * 0.15])]
     assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == expected
     chart = chart_of("Java hooks")
     totals = read_totals(fill_chart(page_with(chart, {}), chart, {"a": rows}, DEVICES).split("```")[1].splitlines()[1:])
-    assert list(totals["API 35 x86_64"].values()) == expected
-    assert installation_rows({"a": {"java: 1 method": installation_result(1, 1)}}, DEVICES) == {}
+    assert list(totals["API 35 x86_64"].values()) == [round(value, 1) for value in expected]
+    assert installation_rows({"a": {"java: 1 method": installation_result(1, 1)}}) == {}
 
 
 def test_an_installation_chart_names_the_measured_number_of_values():
     with pytest.raises(PageError, match=r"no row '\+ look up types of 186 values' for the case 'java'"):
-        installation_rows({"a": java_cases(values=186)}, DEVICES)
+        installation_rows({"a": java_cases(values=186)})
 
 
 def test_the_native_chart_has_no_time_for_c_code_on_an_iphone():
     names = ("native: 1 function", "native: 10 functions of 10 libraries", "native: 100 functions of 10 libraries")
     results = (installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, types=10, values=300))
-    rows = installation_rows({"i": dict(zip(names, results, strict=True))}, DEVICES)["i"]
-    # Nothing, 10 libraries with what is done once, 100 functions, their types, and 100 hooks.
-    expected = list(accumulate([0, 50 + 2 + 5, 10, 1.5, 20]))
+    rows = installation_rows({"i": dict(zip(names, results, strict=True))})["i"]
+    # Nothing, 10 libraries, 100 functions, their types, preparing 100 hooks, and attaching 100 hooks.
+    expected = list(accumulate([0, 2 + 5, 10, 1.5, 5, 50 + 15]))
     assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == expected
     chart = chart_of("Native hooks")
     lines = fill_chart(page_with(chart, {}), chart, {"i": rows}, DEVICES).split("```")[1].splitlines()[1:]
-    assert next(line.split() for line in lines[8:] if line.startswith("compile"))[-3:] == ["-", "…", "…"]
+    assert next(line.split() for line in lines[9:] if line.startswith("compile"))[-3:] == ["-", "…", "…"]
     assert list(read_totals(lines)["iPhone"].values()) == expected
 
 
-def test_other_charts_of_an_iphone_have_what_is_done_once_in_the_row_of_the_hooks():
+def test_other_charts_of_an_iphone_split_preparing_and_installing_the_hooks():
     names = ("objc: 1 method", "objc: 10 methods of 10 classes", "objc: 100 methods of 10 classes")
     results = (installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, types=9, values=155))
-    rows = installation_rows({"i": dict(zip(names, results, strict=True))}, DEVICES)["i"]
-    # 10 classes with what is done once, 100 methods, their types, and 100 hooks with what is done once.
-    assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == list(accumulate([2 + 5, 10, 1.5, 50 + 20]))
+    rows = installation_rows({"i": dict(zip(names, results, strict=True))})["i"]
+    # 10 classes, 100 methods, their types, preparing 100 hooks, and installing 100 hooks.
+    assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == list(accumulate([2 + 5, 10, 1.5, 5, 50 + 15]))

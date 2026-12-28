@@ -67,35 +67,38 @@ INSTALLATION_CASES = {
 }
 INSTALLATION_STEPS: dict[str, dict[str, tuple[str, ...]]] = {
     "Native hooks": {
-        "compile frooky's C code": ("before finding", "before installing"),
-        "+ find 10 libraries": ("places",),
+        "compile frooky's C code": ("compile",),
+        "+ find 10 libraries": ("before finding", "places"),
         "+ find 100 functions": ("members",),
         "+ look up types of 300 values": ("new types", "known types"),
-        "+ install 100 hooks": ("hooks",),
+        "+ prepare 100 hooks (frooky)": ("prepare",),
+        "+ attach 100 hooks (Frida)": ("attach",),
     },
     "Java hooks": {
         "find 10 classes": ("before finding", "places"),
         "+ find 100 methods": ("members",),
         "+ look up types of 185 values": ("new types", "known types"),
-        "+ install the first hook": ("first hook",),
-        "+ install 99 more hooks": ("other hooks",),
+        "+ prepare first hook (frooky)": ("first prepare",),
+        "+ install first hook (Frida)": ("first attach",),
+        "+ prepare 99 hooks (frooky)": ("other prepare",),
+        "+ install 99 hooks (Frida)": ("other attach",),
     },
     "Objective-C hooks": {
         "find 10 classes": ("before finding", "places"),
         "+ find 100 methods": ("members",),
         "+ look up types of 155 values": ("new types", "known types"),
-        "+ install 100 hooks": ("before installing", "hooks"),
+        "+ prepare 100 hooks (frooky)": ("prepare",),
+        "+ install 100 hooks (Frida)": ("attach",),
     },
     "Swift (preview) hooks": {
         "find 10 types": ("places",),
         "+ read all function names": ("before finding",),
         "+ find 100 methods": ("members",),
         "+ look up types of 188 values": ("new types", "known types"),
-        "+ install 100 hooks": ("before installing", "hooks"),
+        "+ work out 100 layouts (frooky)": ("prepare",),
+        "+ attach 100 hooks (Frida)": ("attach",),
     },
 }
-# The C code is for C++ exceptions before finding, which is only needed on Android, and for the filters before installing.
-NATIVE_STEPS_ON_IOS = {"compile frooky's C code": ("before installing",), "+ find 10 libraries": ("before finding", "places")}
 INSTALLATION: dict[str, Rows] = {title: {row: f"{title}: {row}" for row in rows} for title, rows in INSTALLATION_STEPS.items()}
 WILDCARDS: Rows = {
     "Native: `EVP_Digest*` in `libcrypto.so`": "native: EVP_Digest* of libcrypto.so",

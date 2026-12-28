@@ -20,7 +20,7 @@ from typing import Any
 from device_lib._device import AGENT_DIR, ROOT
 
 from benchmark_lib._performance_charts import CHARTS, IOS, Chart, draw_chart, read_totals
-from benchmark_lib._performance_rows import BANDWIDTH, END_TO_END, INSTALLATION, INSTALLATION_CASES, INSTALLATION_STEPS, NATIVE_STEPS_ON_IOS, WILDCARDS, Rows
+from benchmark_lib._performance_rows import BANDWIDTH, END_TO_END, INSTALLATION, INSTALLATION_CASES, INSTALLATION_STEPS, WILDCARDS, Rows
 from benchmark_lib._performance_sentences import Data, Sentence, sentences
 from benchmark_lib.hooks import problem_of
 from benchmark_lib.load import rate
@@ -61,12 +61,12 @@ def number(value: float, decimals: int) -> str:
 
 
 def kind_of(report: dict[str, Any]) -> str:
-    if "environment" in report:
-        return "hooks"
     keys = {key for result in report["results"] for key in result}
     for key, kind in (("installNs", "install"), ("runs", "load"), ("eventsPerSecond", "host")):
         if key in keys:
             return kind
+    if "environment" in report:
+        return "hooks"
     raise PageError(f"unknown results of {report['device']}")
 
 
@@ -233,27 +233,25 @@ def fill_chart(text: str, chart: Chart, data: Data, devices: dict[str, Device]) 
 
 def installation_steps(results: list[dict[str, Any]]) -> dict[str, float]:
     """In ns, how long each step takes for the last case: from one hook, one in each place (a library, class or type), and several in each."""
-    finds, installs = [], []
-    for result in results:
-        total, install, decoders = (statistics.median(result[key]) for key in ("totalNs", "installNs", "decodersNs"))
-        finds.append(total - install)
-        installs.append(install - decoders)
+    finds = [statistics.median(result["totalNs"]) - statistics.median(result["compileNs"]) - statistics.median(result["installNs"]) for result in results]
     _, places, hooks = (result["hooks"] for result in results)
     member = (finds[2] - finds[1]) / (hooks - places)
     place = (finds[1] - finds[0]) / (places - 1) - member
-    hook = (installs[2] - installs[1]) / (hooks - places)
-    new, all_decoders = (statistics.median(results[2][key]) for key in ("newDecodersNs", "decodersNs"))
+    compile_ns, install, attach, first_prepare, first_attach, new, all_decoders = (statistics.median(results[2][key]) for key in ("compileNs", "installNs", "attachNs", "firstPrepareNs", "firstAttachNs", "newDecodersNs", "decodersNs"))
+    prepare = max(0.0, install - all_decoders - attach)
     steps = {
+        "compile": compile_ns,
         "before finding": finds[0] - place - member,
         "places": place * places,
         "members": member * hooks,
         "new types": new,
         "known types": all_decoders - new,
-        "before installing": installs[1] - hook * places,
-        "hooks": hook * hooks,
-        # The two above in another way: the first hook with what is done once.
-        "first hook": installs[1] - hook * (places - 1),
-        "other hooks": hook * (hooks - 1),
+        "prepare": prepare,
+        "attach": attach,
+        "first prepare": first_prepare,
+        "first attach": first_attach,
+        "other prepare": max(0.0, prepare - first_prepare),
+        "other attach": max(0.0, attach - first_attach),
     }
     return {step: max(0.0, time) for step, time in steps.items()}
 
@@ -264,24 +262,17 @@ def check_count(rows: Iterable[str], result: dict[str, Any]) -> None:
         raise PageError(f"no row '{row}' for the case '{result['name']}': change the number in _performance_rows.py and in the page")
 
 
-def installation_rows(install: Data, devices: dict[str, Device]) -> Data:
+def installation_rows(install: Data) -> Data:
     """The time up to each row of an installation chart."""
     totals: Data = defaultdict(dict)
     for device_id, cases in install.items():
         for title, names in INSTALLATION_CASES.items():
             results = [cases.get(name, {}) for name in names]
-            if any("error" in result or "newDecodersNs" not in result for result in results):
+            if any("error" in result or "attachNs" not in result for result in results):
                 continue
-            check_count(INSTALLATION_STEPS[title], results[2])
-            steps = installation_steps(results)
             rows = INSTALLATION_STEPS[title]
-            column = devices[device_id].column
-            if title == "Native hooks" and column in IOS:
-                rows = rows | NATIVE_STEPS_ON_IOS
-                if column == "iPhone":
-                    # Without a jailbreak, it can't run C code of frooky.
-                    steps["before finding"] += steps["before installing"]
-                    steps["before installing"] = 0.0
+            check_count(rows, results[2])
+            steps = installation_steps(results)
             total = 0.0
             for row, parts in rows.items():
                 total += sum(steps[part] for part in parts)
@@ -324,7 +315,7 @@ def fill_page(text: str, data: dict[str, Data], devices: dict[str, Device]) -> s
         if table.data:
             text = fill_table(text, table, devices)
     for chart in CHARTS:
-        results = installation_rows(data["install"], devices) if chart.title in INSTALLATION else data["hooks"]
+        results = installation_rows(data["install"]) if chart.title in INSTALLATION else data["hooks"]
         if results:
             text = fill_chart(text, chart, results, devices)
     for sentence in page_sentences(data, devices, columns):

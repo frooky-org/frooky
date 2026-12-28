@@ -12,11 +12,14 @@ from benchmark_lib.hooks import format_ns, markdown_table
 
 TABLES = {
     "totalNs": "Until all hooks are installed",
-    "installNs": "Of this, installing them",
+    "compileNs": "Compiling C code",
+    "installNs": "Installing the hooks",
+    "attachNs": "Of this, attaching or replacing in Frida",
     "decodersNs": "Of this, choosing the decoders",
     "newDecodersNs": "Of this, for the first value of each type",
     "longestWaitNs": "Longest wait of another thread",
 }
+ALL_TIMES = (*TABLES, "firstPrepareNs", "firstAttachNs")
 ROUND_TIMEOUT = 60
 
 
@@ -51,15 +54,16 @@ def run_case(app: App, index: int) -> dict[str, Any]:
             app.restart()
         rounds.append(install_once(app, index))
     # Last, as it fills the caches of the system.
-    return {**{count: rounds[0][count] for count in ("hooks", "types", "values")}, **{times: [result[times] for result in rounds] for times in TABLES}, "lookup": lookup_size(app, index)}
+    return {**{count: rounds[0][count] for count in ("hooks", "types", "values")}, **{times: [result[times] for result in rounds] for times in ALL_TIMES}, "lookup": lookup_size(app, index)}
 
 
 def run_worker(job: dict[str, Any]) -> dict[str, Any]:
     app = App(job)
+    arch = app.exports.arch()
     cases = [(name, lambda index=index: run_case(app, index)) for index, name in enumerate(app.exports.case_names())]
     results = run_cases(app, cases, describe)
     app.stop()
-    return {"device": job["title"], "results": results}
+    return {"device": job["title"], "environment": {"arch": arch}, "results": results}
 
 
 def describe(result: dict[str, Any]) -> str:
