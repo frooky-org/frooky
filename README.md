@@ -24,9 +24,9 @@ Declare in YAML what to hook in an Android or iOS app, and frooky records the ca
 - **Hooks without code:** a method name alone, e.g. `- doFinal`, is a complete hook. For exact data, [declare more](./docs/design-goals.md#simple-by-default-detailed-when-needed): overloads, parameters, decoders.
 - **Automatic installation:** frooky finds and hooks what you declare, also with [wildcards](./docs/java-hook-declaration.md#class-wildcards) and in classes and libraries that load later. With [`--watch`](./docs/cli.md#watch-mode), changes to a hook file apply while the app runs.
 - **Decoding:** common types and classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents, and other objects to [their text or their fields](./docs/decoders/README.md#how-frooky-chooses-a-decoder). frooky knows the parameters and flags of [common C functions](./docs/known-functions.md), and can show other flags and enums [by their names](./docs/decoders/named-decoders.md#constant-and-bitmask-decode-named-constants). A hook file can say [how the values of a type are decoded](./docs/decoders/README.md#types-decode-all-values-of-a-type), e.g. of a class or a C struct.
-- **Filters:** record only the calls you are interested in, [by their caller](./docs/filters-and-stack-traces.md#caller-filters), [their arguments](./docs/filters-and-stack-traces.md#argument-filters) or [their return value](./docs/filters-and-stack-traces.md#return-filters), without the noise of the platform's own calls.
+- **Filters:** record only the calls you are interested in, [by their caller](./docs/event-filters.md#filter-by-caller), [their arguments](./docs/event-filters.md#argument-filters) or [their return value](./docs/event-filters.md#return-filters), without the noise of the platform's own calls.
 - **Changing app behavior:** a hook file can [set an argument or a return value](./docs/set-values.md) to a fixed value. For more, [your own Frida scripts](./docs/cli.md#custom-scripts) run together with the hook files.
-- **Stable and tested:** frooky [avoids what is known to crash apps](./docs/startup-and-stability.md), and `-v` shows [which call ended the app](./docs/startup-and-stability.md#why-the-session-ended) if it ends itself. The tests run inside apps on [Android and iOS](#supported-platforms).
+- **Stable and tested:** frooky [avoids what is known to crash apps](./docs/stability-and-performance.md), and `-v` shows [which call ended the app](./docs/stability-and-performance.md#if-the-app-ends-itself) if it ends itself. The tests run inside apps on [Android and iOS](#supported-platforms).
 
 For what frooky is meant for, and what not, read the [Design Goals](./docs/design-goals.md).
 
@@ -101,7 +101,7 @@ frooky hooks 64-bit apps on Android and iOS, and is tested on these targets:
 | **Android** | Emulator, rooted: Android 15 and 16, `arm64` and `x86_64`                                                                                 |
 | **iOS**     | Simulator: iOS 26 and 27, `arm64`<br>iPhone without a jailbreak: iOS 27, `arm64`, with [limits](./docs/ios.md#limits-without-a-jailbreak) |
 
-Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbroken iPhone with `frida-server`, should work, but aren't tested. [Tested Environments](./docs/develop.md#tested-environments) has the exact versions.
+Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbroken iPhone with `frida-server`, should work, but aren't tested.
 
 | Language             | Platforms    | Hook collection | Documentation                                                                      |
 | -------------------- | ------------ | --------------- | ---------------------------------------------------------------------------------- |

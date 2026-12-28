@@ -35,7 +35,7 @@ frooky takes the same short options as Frida to choose the device and the app, a
 
 | Option                                   | Description                                                                                                   |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `-f`, `--spawn <identifier>`             | Spawn the app, so that its startup is recorded, see [Early Hooking](./startup-and-stability.md#early-hooking) |
+| `-f`, `--spawn <identifier>`             | Spawn the app, so that its startup is recorded, see [Hook Installation Timing](./hook-installation-timing.md) |
 | `-N`, `--attach-identifier <identifier>` | Attach to the running app with this package name or bundle ID                                                 |
 | `-n`, `--attach-name <name>`             | Attach to the process with this name                                                                          |
 | `-p`, `--attach-pid <pid>`               | Attach to the process with this ID                                                                            |
@@ -65,19 +65,20 @@ frooky takes the same short options as Frida to choose the device and the app, a
 
 **Agent:**
 
-| Option                  | Description                                                                 |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `-l`, `--load <script>` | Load a Frida script before the hooks, see [Custom Scripts](#custom-scripts) |
-| `--runtime <qjs\|v8>`   | JavaScript runtime, see [QuickJS or V8](#javascript-runtime-quickjs-or-v8)  |
+| Option                  | Description                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-l`, `--load <script>` | Load a Frida script before the hooks, see [Custom Scripts](#custom-scripts)                                                                                                     |
+| `--delay <seconds>`     | Let the app run for this time before the hooks are searched and installed, e.g. `0.5`, see [Delayed Hook Installation](./hook-installation-timing.md#delayed-hook-installation) |
+| `--runtime <qjs\|v8>`   | JavaScript runtime, see [QuickJS or V8](#javascript-runtime-quickjs-or-v8)                                                                                                      |
 
 **General:**
 
-| Option            | Description                                                                              |
-| ----------------- | ---------------------------------------------------------------------------------------- |
-| `-v`, `--verbose` | Info logs, and [why the session ended](./startup-and-stability.md#why-the-session-ended) |
-| `-vv`, `-v -v`    | Debug logs as well, e.g. every decoded value                                             |
-| `-h`, `--help`    | Show the options                                                                         |
-| `--version`       | Show the version of frooky                                                               |
+| Option            | Description                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------- |
+| `-v`, `--verbose` | Info logs, and [why the session ended](./stability-and-performance.md#if-the-app-ends-itself) |
+| `-vv`, `-v -v`    | Debug logs as well, e.g. every decoded value                                                  |
+| `-h`, `--help`    | Show the options                                                                              |
+| `--version`       | Show the version of frooky                                                                    |
 
 ## Several Hook Files
 
@@ -187,7 +188,7 @@ frooky -U -f com.example.app -l unpin.js -l setup.ts hooks.yaml
 
 Scripts are JavaScript (`.js`) or TypeScript (`.ts`), and run in the order of the command line. Only load scripts you have read or trust, see [Security](./security.md#scripts-loaded-with--l-are-code).
 
-Typical uses are to keep an app from [ending itself](./startup-and-stability.md#apps-that-end-themselves), to disable certificate pinning or root detection, and to set up the environment for an analysis.
+Typical uses are to keep an app from [ending itself](./stability-and-performance.md#if-the-app-ends-itself), to disable certificate pinning or root detection, and to set up the environment for an analysis.
 
 frooky runs a script in one of two ways:
 
@@ -235,12 +236,12 @@ See [`09_custom_scripts`](./examples/android/native/09_custom_scripts/) for an e
 
 Frida runs the agent in QuickJS (`--runtime qjs`, the default) or V8 (`--runtime v8`).
 
-|                                                                    | QuickJS     | V8                                                         |
-| ------------------------------------------------------------------ | ----------- | ---------------------------------------------------------- |
-| Start and memory                                                   | Fast, small | Slower, more memory                                        |
-| Use of the hooked thread's stack                                   | More        | Less, so low-level hooks overflow it less often            |
-| Hooks on `memset` and `clock_gettime`                              | ✅          | ❌ [Blocked](./startup-and-stability.md#blocked-functions) |
-| iOS Simulator                                                      | ✅          | ❌ frooky stops with an error, as V8 would end the app     |
-| [Crash reporter](./startup-and-stability.md#native-crash-reporter) | ✅          | ❌                                                         |
+|                                                                                        | QuickJS     | V8                                                             |
+| -------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------- |
+| Start and memory                                                                       | Fast, small | Slower, more memory                                            |
+| Use of the hooked thread's stack                                                       | More        | Less, so low-level hooks overflow it less often                |
+| Hooks on `memset` and `clock_gettime`                                                  | ✅          | ❌ [Blocked](./stability-and-performance.md#blocked-functions) |
+| iOS Simulator                                                                          | ✅          | ❌ frooky stops with an error, as V8 would end the app         |
+| [Crash reporter](./stability-and-performance.md#if-the-app-is-slow-freezes-or-crashes) | ✅          | ❌                                                             |
 
 Switch to V8 if hooks on low-level functions or deep native call stacks crash the app with `SIGSEGV` / `SEGV_ACCERR`, or for demanding scripts and large values. See [JavaScript Runtimes](./under-the-hood/runtime.md#javascript-runtimes) in Under the Hood.

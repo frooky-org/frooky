@@ -5,6 +5,7 @@ import re
 import signal
 import sys
 import threading
+import time
 from typing import cast
 from unittest.mock import MagicMock
 
@@ -942,6 +943,52 @@ class TestRunSpawn:
         out = capsys.readouterr().out
         assert "org.example.app (launched, attached)" in out
         assert "Launched org.example.app in the iOS Simulator via simctl and attached" in out
+
+
+class TestRunDelay:
+    def _make_wired_runner(self, monkeypatch, tmp_path, delay):
+        runner, script, device = TestRunSpawn()._make_wired_runner(monkeypatch, tmp_path)
+        runner.options.delay = delay
+        steps = []
+        script.load.side_effect = lambda: steps.append("load agent")
+        monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda *args: steps.append("load -l scripts") or [])
+        device.resume.side_effect = lambda pid: steps.append("resume app")
+        script.exports_sync.init_frooky_agent.side_effect = lambda *args: steps.append("init agent")
+        script.exports_sync.load_frooky_configs.side_effect = lambda *args: steps.append("install hooks")
+        return runner, script, device, steps
+
+    def test_the_app_runs_before_the_agent_starts_its_work(self, monkeypatch, tmp_path):
+        runner, script, _device, steps = self._make_wired_runner(monkeypatch, tmp_path, delay=2)
+        monkeypatch.setattr(runner, "_wait_for_delay", lambda: steps.append("wait") or True)
+
+        TestRunWatch()._run_editing(monkeypatch, runner, [])
+
+        assert steps == ["load agent", "load -l scripts", "resume app", "wait", "init agent", "install hooks"]
+        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", False, False, False, False)
+
+    def test_without_a_delay_the_hooks_are_installed_before_the_app_runs(self, monkeypatch, tmp_path):
+        runner, _script, _device, steps = self._make_wired_runner(monkeypatch, tmp_path, delay=0)
+
+        TestRunWatch()._run_editing(monkeypatch, runner, [])
+
+        assert steps == ["load agent", "load -l scripts", "init agent", "install hooks", "resume app"]
+
+    def test_waits_for_the_whole_delay(self, tmp_path):
+        runner = make_runner(tmp_path, delay=0.05)
+        started = time.monotonic()
+
+        assert runner._wait_for_delay() is True
+        assert time.monotonic() - started >= 0.05
+
+    def test_installs_nothing_if_the_app_ends_during_the_delay(self, monkeypatch, tmp_path, capsys):
+        runner, _script, device, steps = self._make_wired_runner(monkeypatch, tmp_path, delay=60)
+        device.resume.side_effect = lambda pid: runner._on_session_detached("process-terminated", None)
+
+        assert runner.run() == 1
+
+        assert steps == ["load agent", "load -l scripts"]
+        device.kill.assert_not_called()
+        assert "Stopped: Process terminated" in capsys.readouterr().out
 
 
 class TestSessionRecords:

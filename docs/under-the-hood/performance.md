@@ -128,7 +128,7 @@ The times of decoding and of stack traces are of this step alone, repeated many 
 
 ### Filter
 
-What a [filter](../filters-and-stack-traces.md) costs. Each table compares the same hooked function or method three times:
+What a [filter](../event-filters.md) costs. Each table compares the same hooked function or method three times:
 
 - **No filter:** every call is recorded.
 - **Recorded:** the filter matches, so the call is recorded too.
@@ -243,7 +243,7 @@ Lists in lists. With 10 elements per level, 1 / 2 / 3 levels hold 10 / 100 / 1,0
 
 ### Stack Trace
 
-How long it takes to record the [stack trace](../filters-and-stack-traces.md#stack-traces) with 5 / 16 frames. 5 is the default of `maxStackFrames`, and 16 the most that Frida records of a native stack. The call comes from a deep stack, so that there are enough frames:
+How long it takes to record the [stack trace](../stack-traces.md) with 5 / 16 frames. 5 is the default of `maxStackFrames`, and 16 the most that Frida records of a native stack. The call comes from a deep stack, so that there are enough frames:
 
 | Stack trace with 5 / 16 frames                            | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
 | --------------------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
@@ -278,7 +278,7 @@ The time from running `frooky` until all hooks are ready, which includes the sta
 
 ### Start an Android App
 
-frooky spawns the app (`-f`) and installs the hooks [before the app's code runs](../startup-and-stability.md#early-hooking). "First screen" is the time that Android reports from the start request until the app has drawn its first screen, including the time in which Frida holds the app:
+frooky spawns the app (`-f`) and installs the hooks [before the app's code runs](../hook-installation-timing.md). "First screen" is the time that Android reports from the start request until the app has drawn its first screen, including the time in which Frida holds the app:
 
 | App started, first screen            | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) |
 | ------------------------------------ | -----------------: | -----------------: | ----------------: | ----------------: |
@@ -334,7 +334,7 @@ Two tests check that the app survives and no event is lost:
 - **In all cases together**, the app made 86 million calls, and frooky recorded 4.8 million events and dropped none. The longest single wait of a thread was 567 ms on Android and 85 ms on iOS, while hooks were removed and installed again.
 - **The app starts** use patterns for Java classes and native libraries, both kinds of stack traces, and hooks on `open`, `read` and `close` with a `callerFilter`.
 
-These tests don't cover every app: hooks on some functions are risky in any case, see [Low-Level Functions](../startup-and-stability.md#low-level-functions).
+These tests don't cover every app: hooks on some functions are risky in any case, see [Low-Level Functions](../stability-and-performance.md#low-level-functions).
 
 ## Test Environment
 

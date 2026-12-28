@@ -138,7 +138,7 @@ The lookup goes through `lookUpTypes()`, as for [Objective-C classes](./objc.md#
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`resolveHooks()`)
-- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`), [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`onLoadSettled()`)
+- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`), [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (`onLoaded()`)
 - [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`findSwiftTypes()`, `entriesInModule()`, `resolverFiltersFor()`, `typeNameSuffixes()`)
 
 ### Resolve the Method
@@ -230,7 +230,7 @@ A hook is described by its type, method and argument labels in logs and the hook
 Swift hooks are installed as [iOS: No `targetReady`](./README.md#ios-no-targetready) describes. For a type, that means:
 
 - **Its module is loaded when the hook file loads:** it is hooked right away, before `loadFrookyConfigs` returns, i.e. before a spawned app is resumed. That covers the types of the app's main executable and of the frameworks it links.
-- **Its module loads later:** it is hooked on the JS thread, 50ms after the last module load. Its first calls, e.g. from the module's initializers, can happen before that and are missed.
+- **Its module loads later:** it is hooked once its classes are registered, see [iOS](./README.md#ios-no-targetready). What the module does while it loads, e.g. in its initializers, is missed.
 
 ## Filters
 

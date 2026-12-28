@@ -207,6 +207,8 @@ The platform's entry point passes its `Readiness` strategy to `FrookyAgent`, so 
 
 Each hook manager then looks up what waited for it (see [Resolutions](#resolutions-right-away-or-later)).
 
+**With `--delay`,** the host loads the agent's script and the `-l` scripts into the paused app and resumes it. After the delay, it calls `initFrookyAgent()` and `loadFrookyConfigs()`, which start all work in the app: `Java.perform()`, the linker watch and every lookup. From then on, everything is as below, or as after attaching if the app is past `targetReady`. The only difference is that frooky doesn't hold the app's main thread back (`holdBackApp: false`).
+
 ### Android: `targetReady`
 
 **`targetReady`** is the point in the startup of an Android app at which the app's own code is loaded and about to run. Three things wait for it:
@@ -223,8 +225,8 @@ Each hook manager then looks up what waited for it (see [Resolutions](#resolutio
 **frooky holds the app's main thread back** until every hook that waited for `targetReady` is installed or waits for its class or module (`FrookyAgent.whenTargetReadyHandled()`). Otherwise the main thread would load the `Application` class while a binder thread still installs these hooks:
 
 - **Where:** in front of `LoadedApk.makeApplication()` (`makeApplicationInner()` since Android 13), which loads the `Application` class.
-- **How:** the main thread waits on a semaphore (`sem_wait()`), which gives up the agent's JS lock, so other threads run the agent's code meanwhile.
-- **How long:** at most 10s, so an error in the agent can't stop the app's startup for good.
+- **How:** the main thread waits on a semaphore, which gives up the agent's JS lock, so other threads run the agent's code meanwhile.
+- **How long:** at most 10s, as Android ends an app 15s after its process has started, with an ANR (measured on Android 15). The waiting thread watches the time itself (`sem_timedwait()`), as no timer fires while the JS thread installs hooks. It gets the JS lock between two of them, as each call of a native function gives it up.
 - **Afterwards:** the method is unhooked before the threads are let go.
 
 **The app's component factory runs before `targetReady`**, if the manifest declares one (`android:appComponentFactory`). It is the only code of the app that does:
@@ -243,15 +245,19 @@ iOS has no `targetReady` point: the iOS agent uses `ImmediateReadiness`, so `isT
 A class or type that isn't loaded yet is looked up again whenever modules have loaded, as there is no later point to wait for:
 
 - **One observer:** `ModuleRegistry` attaches one module observer (`Process.attachModuleObserver()`) and keeps it for the session, as re-attaching replays `onAdded()` for every loaded module.
-- **The lookups wait until loading settles:** the observer calls back while dyld maps a module, before the Objective-C and Swift runtimes have registered its classes. So `onLoadSettled()` calls its subscribers on Frida's JS thread 50ms after the last module load, with the modules that loaded meanwhile.
-- **First calls can be missed:** the lookups run after the module's code may already have run. Unlike a native hook on Android, an Objective-C or Swift hook on a class or type of a framework that loads later can miss the framework's first calls.
-- **Native hooks don't wait for loading to settle:** they use `ModuleRegistry.onLoadSync()` inside the module observer's callback, see [Native Hooks](./native.md#resolve-the-module).
+- **The lookups wait until the classes are registered:** the observer calls back while dyld maps a module, and the Objective-C runtime registers its classes after that. `LoadedClasses` finds out in two ways:
+  - **`NSBundleDidLoadNotification`:** `NSBundle` posts it on the thread that loads the bundle, before the app gets it. The hooks are installed right there, so no call of the app is missed. There is none for `dlopen()`.
+  - **A check every millisecond,** on Frida's JS thread, for every other load: `objc_copyClassNamesForImageHeader()` gives nothing until the runtime has registered a module. Other functions of the runtime look up the path of every loaded image, which takes up to 54ms per call in the Simulator.
+- **A module that the Objective-C runtime doesn't register** is looked at 50ms after the last module load, as a Swift type can be in it. frooky goes on checking every 10ms for 2s, in case that the runtime only needs longer.
+- **`objc_addLoadImageFunc()` is no way around it:** iOS calls it once the classes are registered and before the first code of the module runs, but with the lock of the Objective-C runtime held. Looking up a class there needs the same lock and ends the app. It also has no counterpart that unregisters it when frooky detaches.
+- **What can be missed:** the code that a module runs while it loads, e.g. `+load` methods and initializers, and after a `dlopen()` also the calls until the next check has installed the hooks.
+- **Native hooks don't wait for the classes:** they use `ModuleRegistry.onLoadSync()` inside the module observer's callback, see [Native Hooks](./native.md#resolve-the-module).
 
 **Sources:**
 
 - [`targetReady.ts`](../../frooky/agent/src/android/targetReady.ts) (`targetReady` on Android, holding the main thread back)
 - [`platform.ts`](../../frooky/agent/src/shared/platform.ts) and [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (`Readiness` and `ImmediateReadiness` on iOS)
-- [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`ModuleRegistry`, `onLoadSettled()`)
+- [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`ModuleRegistry`), [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (`LoadedClasses`)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`targetReady`, `whenTargetReadyHandled()`)
 
 ## Life of a Hook
@@ -402,7 +408,7 @@ Every hook manager implements `resolveHooks()`, which returns one **`Resolution`
 
 - **One lookup for all declarations:** each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it.
 - **No polling:** frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them. On Android, one that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios-no-targetready)).
-- **`lookUpTypes()`** implements this on iOS for a class or type name or pattern, on top of `ModuleRegistry.onLoadSettled()`. The Objective-C and Swift hook managers use it.
+- **`lookUpTypes()`** implements this on iOS for a class or type name or pattern, on top of `LoadedClasses`. The Objective-C and Swift hook managers use it.
 
 **Sources:**
 
@@ -509,7 +515,7 @@ A high-frequency function, e.g. `malloc`, is called mostly by code you aren't in
 - **CModule listener:** native and Objective-C Interceptor hooks can use a `NativeFilteredListener`, which compares the return address in native code, so a call that no filter matches never enters JavaScript.
 - **Who gets this listener:** only a function or method of which all hooks have a `callerFilter` and none needs Frida's own `CpuContext`, e.g. for a native stack trace. See [Native Hooks](./native.md#which-listener-a-function-gets), [Objective-C Hooks](./objc.md#which-listener-a-method-gets) and [Swift Hooks](./swift.md#filters).
 
-See [Caller Filters](../filters-and-stack-traces.md#caller-filters) for how to write them, examples and pitfalls.
+See [Filter by Caller](../event-filters.md#filter-by-caller) for how to write them, examples and pitfalls.
 
 **Sources:**
 

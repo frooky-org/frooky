@@ -351,8 +351,11 @@ class FrookyRunner:
 
         self.user_scripts = load_user_scripts(session, script, self.options.user_scripts, self.feed, platform, self.options.runtime)
 
+    def _init_agent(self) -> None:
         log_level = self.options.agent_log_level
-        self._call_agent("init_frooky_agent", log_level, self.options.keep_empty_fields, log_level != "warn", self.options.frida_types)
+        # With a delay, the app never waits for the hooks, also if it hasn't reached targetReady yet.
+        hold_back_app = [False] if self.options.delay > 0 else []
+        self._call_agent("init_frooky_agent", log_level, self.options.keep_empty_fields, log_level != "warn", self.options.frida_types, *hold_back_app)
 
     def _write_session_start(self, ask: bool = True) -> None:
         self._session_start_written = True
@@ -394,16 +397,34 @@ class FrookyRunner:
                 f"Launched {self.options.spawn} in the iOS Simulator via simctl and attached (not suspended; first startup calls may be missed)",
             )
         self._load_agent(session, platform)
+        if self.options.delay > 0:
+            self._resume(device)
+            if not self._wait_for_delay():
+                return
+        # From here on, the agent works in the app: it hooks functions, and searches modules and classes.
+        self._init_agent()
         self._write_session_start()
 
         # The agent replaces a hook file by its name on reload, and names the hook files of an event by it.
         config_ids = [self._hook_file_name(path) for path in self.options.hook_paths]
         self._call_agent("load_frooky_configs", hook_configs, config_ids)
 
+        self._resume(device)
+
+    def _resume(self, device: frida.Device) -> None:
         # Apps launched in the iOS Simulator are already running (spawned_pid is None).
-        if self.spawned_pid is not None:
+        if self.spawned_pid is not None and not self._spawned_resumed:
             device.resume(self.spawned_pid)
             self._spawned_resumed = True
+
+    def _wait_for_delay(self) -> bool:
+        self.feed.log("info", f"The app runs, installing the hooks in {self.options.delay:g} s")
+        deadline = time.monotonic() + self.options.delay
+        while (remaining := deadline - time.monotonic()) > 0:
+            # In short steps, as Ctrl+C doesn't interrupt a wait on Windows.
+            if self._stop_event.wait(min(remaining, 0.5)):
+                return False
+        return True
 
     def _handle_requests(self, watcher: HookFileWatcher | None) -> None:
         while not self._stop_event.is_set():

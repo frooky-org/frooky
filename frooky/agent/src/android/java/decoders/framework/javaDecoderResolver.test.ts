@@ -424,7 +424,6 @@ describe("a decoder for a class of Java", () => {
     return valueOf(type, value, { decoder: TestDecoder, ...settings });
   };
 
-  // The example of docs/develop.md, "Writing a Decoder".
   describe("of an app", () => {
     const known = JAVA_REGISTRY as Record<string, unknown>;
     class SessionDecoder extends JavaDecoder {

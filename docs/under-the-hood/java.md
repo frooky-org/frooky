@@ -191,6 +191,7 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
 
 - **Overloads of superclasses:** the bridge looks a method up by its name and stops at the first class that declares one. `dispatchersOfSuperclasses()` also finds an overload that only a superclass declares, e.g. `BufferedInputStream.read(byte[])`.
 - **IDs of fields and methods:** `declaredMembersOf()` and `fieldIdOf()` read them from the bridge's own model of a class, which has no public interface.
+- **No global references per method while hooks are installed:** the bridge frees the reference of a wrapper only once the JS thread is idle, also after `$dispose()`. While a pattern installs thousands of hooks it never is, and ART ends an app with more than 51,200 global references. So `declaredMethodNames()` reads the methods of a class through JNI, with local references, and `prepareFactory()` looks up the class loader once per class.
 - **Wrappers without a global reference:** `borrowAs()` and `wrapPrimitiveArray()` create a wrapper that is only valid during the call. `Java.cast()` creates a global reference, whose deletion makes the threads of the app wait: 19.1 µs instead of 48.3 µs on an ARM64 emulator (2.5×).
 - **An array of objects after the call:** a hook gets it as a copy of the elements from before the call. `arrayReference()` reads the array itself, for a parameter with `direction: out` or `inout`.
 - **Reading object memory in runnable state:** `inRunnableThread()` enters ART's `kRunnable` state through the bridge's `withRunnableArtThread()` before reading the heap, so the MarkCompact GC cannot remap `dalvik-main space` underneath a check.
@@ -305,7 +306,7 @@ Most of them look up their caller on the stack. frida-java-bridge calls the orig
 - **When a hook is dropped:** a hook with `params` on a blocked overload while the hook declarations are normalized. A hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`).
 - **Measured** on Android 12 and 15 (x86_64), `load` and the methods of `Runtime` only on Android 15.
 
-See [Blocked Functions](../startup-and-stability.md#blocked-functions) for the list with alternatives.
+See [Blocked Functions](../stability-and-performance.md#blocked-functions) for the list with alternatives.
 
 **Sources:**
 
@@ -411,7 +412,7 @@ Reading them as `StackTraceElement` objects would take several calls from JavaSc
 
 On an Android 15 x86_64 emulator, a hooked method crashed the app with up to 35KB of stack left, also when the hook only called the original method. The same call without a hook didn't crash with 11KB left.
 
-See [Java vs. Native Stack Traces](../filters-and-stack-traces.md#stack-traces) for what each kind of hook records.
+See [Java vs. Native Stack Traces](../stack-traces.md) for what each kind of hook records.
 
 **Sources:**
 

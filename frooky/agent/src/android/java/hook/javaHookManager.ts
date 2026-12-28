@@ -140,6 +140,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private readonly hookedOverloads = new Map<string, HookedOverload>();
   private readonly failedHooks = new WeakSet<JavaHook>();
   private readonly preparedFactories = new Set<Java.ClassFactory>();
+  private readonly preparedClasses = new WeakSet<Java.Wrapper>();
   private detaching = false;
 
   protected resolveDecoder(decodable: Decodable): ResolvedDecoder<Java.Wrapper> {
@@ -305,11 +306,14 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   }
 
   private prepareFactory(javaClass: Java.Wrapper): void {
+    // Once per class, as each call creates global references that the bridge only frees later, see declaredMethodNames().
+    if (this.preparedClasses.has(javaClass)) return;
     const factory = classFactoryOf(javaClass.class.getClassLoader());
     if (!this.preparedFactories.has(factory)) {
       resolveClassMembers(factory);
       this.preparedFactories.add(factory);
     }
+    this.preparedClasses.add(javaClass);
   }
 
   protected installHooks(hooks: JavaHook[], source?: string): number {

@@ -1,0 +1,61 @@
+# Stack Traces
+
+A stack trace shows where in the app or in a library a call comes from. Stack traces are off by default, as they take time and can be unsafe in [low-level functions](./stability-and-performance.md#low-level-functions):
+
+```yaml
+settings:
+  javaStackTrace: true
+  nativeStackTrace: true
+  maxStackFrames: 5         # the default, separately for both stacks
+```
+
+| Setting            | Works in                                                                            | Shows                                                                                    | Format of a frame                                                   |
+| ------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `javaStackTrace`   | **Android:** Java and native hooks                                                  | The Java methods that led to the call. None on a native thread without Java on its stack | `<class>.<method> (<file>:<line>)`                                  |
+| `nativeStackTrace` | **Android:** native hooks<br>**iOS:** native, Objective-C and Swift (preview) hooks | The native functions that led to the call, also Objective-C and Swift methods            | `<symbol>+<offset> (<module>:<address>)`, on iOS without the offset |
+
+A stack trace starts with the caller. The hooked method or function itself isn't in it, unlike in the stack trace of a Java exception, as the event already names it.
+
+A native hook with both settings and `maxStackFrames: 2` (Android x86_64):
+
+```json
+"stackTrace": {
+  "java": [
+    "org.owasp.mastestapp.MastgTest.receiveStringsJNI (MastgTest.kt:-2)",
+    "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:104)"
+  ],
+  "native": [
+    "Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x34 (libreceiveString.so:0x7dd364d55d44)",
+    "art_quick_generic_jni_trampoline+0xdc (libart.so:0x7dd36de2b5ec)"
+  ]
+}
+```
+
+Examples: [Java](./examples/android/java/05_hook_settings/01_java_stack_trace.yaml), [native](./examples/android/native/05_hook_settings/01_native_and_java_stack_traces.yaml), [Objective-C](./examples/ios/objc/05_hook_settings/01_native_stack_trace.yaml), [Swift](./examples/ios/swift/05_hook_settings/01_native_stack_trace.yaml)
+
+To record only the calls from a certain place, use a [`callerFilter`](./event-filters.md#filter-by-caller). It works without a stack trace.
+
+## Native Stack Traces
+
+A native stack trace has 16 frames at most, whatever `maxStackFrames` says, and only more on an iPhone without a jailbreak if a caller is a hooked Objective-C method.
+
+Hooks don't change the stack traces of each other: a caller that is hooked too shows up once, as without its hook. The only exception is a native stack trace on Android below a hooked Java method: after the frames of the native code, it shows how Frida calls the method, and then ends. Use `javaStackTrace` for the Java callers.
+
+On Android arm64, i.e. on phones and on emulators of a Mac with Apple silicon, the native frames after the direct caller are approximate: frooky finds them by scanning the stack for return addresses, and some of them can be addresses that no call returns to. On Android x86_64 and on iOS, frooky follows the real call chain. [How Native Stack Traces Are Captured](./under-the-hood/native.md#how-native-stack-traces-are-captured) explains why.
+
+## Skipped Stack Traces
+
+In some calls, walking the stack could crash or hang the app. frooky then records the event without the unsafe frames, and `stackTrace` says why, e.g. `{ "skipped": "signal-stack" }`:
+
+| `skipped`      | Platform     | Why walking the stack is unsafe                                                                                                                            | Missing                                              |
+| -------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `signal-stack` | Android, iOS | The call runs in a signal handler, which has a small stack of its own                                                                                      | All frames                                           |
+| `low-stack`    | Android, iOS | The thread has less than 64KB left on its stack                                                                                                            | All frames                                           |
+| `linker-busy`  | Android      | Another thread is loading or unloading a library, and the walk could wait for it forever                                                                   | Java frames, only shortly after the start of the app |
+| `before-ready` | Android      | A spawned app is still starting (before [`targetReady`](./hook-installation-timing.md#targetready)), and the thread may still be connecting to the Java VM | Java frames of native hooks                          |
+
+- **A `callerFilter`** of a native, Objective-C or Swift hook works in these calls too, as it needs no stack walk. A Java hook with one drops the calls whose Java stack can't be read.
+- **While another thread loads a library,** native frames are approximate, also without `skipped`: some can be addresses that no call returns to. The code that the library runs while it loads, e.g. its constructors, isn't affected.
+- **Java hooks don't check for `low-stack`:** near the end of the stack, e.g. deep in a recursion, the hook itself can already crash the app, [also without a stack trace](./under-the-hood/java.md#stack-traces).
+
+[Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces) in Under the Hood explains how frooky detects these calls.

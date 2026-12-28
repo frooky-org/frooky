@@ -33,6 +33,8 @@ class RunnerOptions:
     watch: bool = False
     # Frida script runtime ("qjs" or "v8") for the frooky agent and user scripts; None uses Frida's default (QuickJS).
     runtime: str | None = None
+    # Seconds that the app runs before the agent starts its work.
+    delay: float = 0
 
     @property
     def agent_log_level(self) -> str:

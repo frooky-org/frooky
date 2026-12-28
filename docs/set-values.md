@@ -100,8 +100,8 @@ A [Swift hook (preview)](./swift-hook-declaration.md) takes these values, for pa
 
 ## Where `set` Applies
 
-- **Only to the calls the hook records.** An [`argFilter`](./filters-and-stack-traces.md#argument-filters) or [`callerFilter`](./filters-and-stack-traces.md#caller-filters) also decides which calls are changed, and a filter always compares the value the caller passed.
-- **A [`returnFilter`](./filters-and-stack-traces.md#return-filters) only decides about `set` on `returns`**, e.g. `returns: { returnFilter: { equals: false }, set: true }`. `set` on a parameter applies before the call, so it also changes the calls that the `returnFilter` drops, which have no event.
+- **Only to the calls the hook records.** An [`argFilter`](./event-filters.md#argument-filters) or [`callerFilter`](./event-filters.md#filter-by-caller) also decides which calls are changed, and a filter always compares the value the caller passed.
+- **A [`returnFilter`](./event-filters.md#return-filters) only decides about `set` on `returns`**, e.g. `returns: { returnFilter: { equals: false }, set: true }`. `set` on a parameter applies before the call, so it also changes the calls that the `returnFilter` drops, which have no event.
 - **A value passed by value needs `direction: in`.** The caller passes it before the call, so frooky logs a warning for `set` with `direction: out` on anything but a pointer. In Objective-C hooks, it does so for every parameter.
 - **`set` on `returns` replaces only the value the caller gets.** The method or function still runs, so what it writes or sends still happens.
 - **Of several hooks on the same method**, the last one in the file order that sets a value wins, and every event shows its own pair of values.

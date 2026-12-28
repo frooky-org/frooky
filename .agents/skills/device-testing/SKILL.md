@@ -36,11 +36,11 @@ frida-ps -U | head -3                                   # host frida can talk to
 frida --version; adb shell 'for f in /data/local/tmp/frida-server*; do $f --version; done'   # mismatch is the usual cause of connect errors
 ```
 
-Remote devices come from the gitignored `frooky-devices.yaml` (`docs/develop.md#remote-devices`):
+Remote devices come from the gitignored `frooky-devices.yaml` (`docs/develop.md#test-setup`):
 
 - `devices.py list` shows each entry with its state, and `-d <name>` selects it. A serial such as `emulator-5554` always means the local device.
 - An `adb` entry needs Appium on port 4723 of its host, where the user runs `.devcontainer/host-services.sh restart --lan`.
-- A `gadget` entry uses the WebDriverAgent on port 8100 of the device, without Appium. Only the user can start WebDriverAgent again if it stops.
+- A `gadget` entry uses the WebDriverAgent on port 8100 of the device, without Appium. Only the user can start WebDriverAgent again if it stops. In `devices.py list`, `ready (app closed)` is normal, and `offline (no WebDriverAgent)` means that it has to be started.
 
 If no device is listed, stop and tell the user. The emulator and host services have to be started on the host, and you can't do that from inside the container.
 
@@ -69,7 +69,7 @@ npm run test:android -- -U                                          # -D <serial
 
 This spawns `value_passing_java.frooky.target.app` (`FRIDA_TEST_APP=<package>` overrides it) and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. The app is only a clean host process that is the same on all devices and API levels: keep the Android and shared agent tests independent of its `MastgTest` methods.
 
-**iOS:** on a Mac, `npm run test:ios:simulator`. From the devcontainer (`docs/develop.md#testing-on-ios`):
+**iOS:** on a Mac, `npm run test:ios:simulator`. From the devcontainer (`docs/develop.md#test-setup`):
 
 1. Build and install the target app on macOS: `uv run scripts/target_apps.py build -p ios --gadget`, or `--sdk device --gadget --gum-graft` for an iPhone, then `uv run scripts/devices.py install`.
 2. Run `uv run scripts/devices.py test-agent -d <ios-id>` (alias `test-unit`). It restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`.
@@ -185,6 +185,7 @@ jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0) | [.ho
 - **Hooks not firing:** run `frooky -vv` for agent debug logs.
 - `unable to connect to remote frida-server`, a version-mismatch error, or the app crashing with `Agent connection closed unexpectedly` right after spawn: run `uv run scripts/devices.py prepare` to install a current frida-server.
 - Appium session errors in integration tests: the host relay can drop connections, and the tests retry a few times. Check that Appium is running on the host (`curl $APPIUM_URL/status`) and that the required driver (`uiautomator2` or `xcuitest`) is installed on the host (`appium driver list --installed`).
+- **The first Appium session on iOS times out:** it builds WebDriverAgent, which can take longer than Appium waits. `WDA_DERIVED_DATA_PATH=<dir>` uses one that was built beforehand, as CI does.
 - **Agent changes have no effect:** `frooky/agent/dist/agent-<platform>.js` is stale. Rebuild it.
 - **Import errors or the wrong `frooky`:** `which frooky` must point into the venv, not a global install.
 - **Hook file rejected:** the Python host validates hook files against `frooky/frooky-config.schema.json` in `frooky/runner/config.py` (see "Validate" in `skills/frooky/references/run.md`).

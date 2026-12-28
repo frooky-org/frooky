@@ -93,7 +93,7 @@ A lookup that found its class and has no pattern and no `includeSubclasses` stop
 - [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (`loadedObjcClassNames()`)
 - [`objcClasses.ts`](../../frooky/agent/src/ios/objc/objcClasses.ts) (`objcClassNamesInModules()`)
 - [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`)
-- [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`onLoadSettled()`)
+- [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (`onLoaded()`)
 - [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (`loadedSubclasses()`)
 
 ### Resolve the Method
@@ -244,7 +244,7 @@ The agent tests force swizzling with `new ObjcHookManager(..., { mechanism: "swi
 iOS has no `targetReady` point, see [iOS](./README.md#ios-no-targetready) for when hooks are installed there. For Objective-C classes, that means:
 
 - **Registered when the hook file loads:** hooked right away, before a spawned app is resumed. That covers the classes of the app's main executable and of the frameworks it links.
-- **In a module that loads later:** hooked on the JS thread, 50ms after the last module load settled. The first calls of the class, e.g. from the module's `+load` methods or initializers, can happen before that and are missed.
+- **In a module that loads later:** hooked once its classes are registered, see [iOS](./README.md#ios-no-targetready). What the module does while it loads, e.g. in its `+load` methods or initializers, is missed.
 
 ## Filters
 
@@ -255,7 +255,7 @@ An Objective-C hook's `callerFilter` matches the module of the **direct caller**
 - **Interceptor:** the filter compares the call's return address with the ranges, before the re-entry guard and before anything is decoded. Where it can, frooky does this in native code, with the CModule listener of native hooks: a call of a hot method like `-[NSString length]` that no filter matches then never enters JavaScript. See [Which Listener a Method Gets](#which-listener-a-method-gets).
 - **Swizzled:** the callback compares its own return address with the ranges, in JavaScript and before anything is decoded or any stack is walked. That address is known in every call, also in [unsafe calls](#stack-traces).
 
-`objc_msgSend()` jumps to the implementation, so the return address is in the code that sent the message: `MyApp` is the caller of `[defaults setObject:forKey:]` in the app's code. A call through a framework method has that framework as the caller. See [Caller Filters](../filters-and-stack-traces.md#caller-filters) for examples.
+`objc_msgSend()` jumps to the implementation, so the return address is in the code that sent the message: `MyApp` is the caller of `[defaults setObject:forKey:]` in the app's code. A call through a framework method has that framework as the caller. See [Filter by Caller](../event-filters.md#filter-by-caller) for examples.
 
 #### Which Listener a Method Gets
 

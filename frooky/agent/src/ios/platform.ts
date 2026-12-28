@@ -6,6 +6,7 @@ import { unrecordableHooks } from "./appImports";
 import { describeApp } from "./appBundle";
 import { iosHookKinds } from "./iosHookKinds";
 import { IosStackTrace } from "./iosStackTrace";
+import { loadedClasses } from "./loadedClasses";
 
 const IOS_NOT_AVAILABLE =
   "[!] The agent is not run on an iOS device: the Objective-C runtime is not available. Make sure to run this version of the frooky agent on iOS.";
@@ -20,6 +21,7 @@ export const iosPlatform: PlatformSpec = {
   stackTrace: IosStackTrace,
   readiness: () => ImmediateReadiness,
   unrecordableHooks,
+  dispose: () => loadedClasses.stop(),
   // Share the agent's bridges with -l scripts so both see the same classes and replaced methods.
   async userScriptGlobals(source: string) {
     const globals: UserScriptBridge[] = [{ module: "frida-objc-bridge", global: "ObjC", value: ObjC }];

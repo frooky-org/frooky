@@ -246,8 +246,8 @@ Numbers, texts and buffers have nothing inside, so they don't add to the depth.
 | Show more or less of large values                                                                   | [`maxItems`, `maxLength`, `maxDepth`](./settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) | Everywhere                       |
 | Show buffers as text or as hex                                                                      | [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded)                                       | Everywhere                       |
 | See which events are about the same object                                                          | [`objectId`](./settings.md#objectid-follow-an-object)                                                              | Everywhere                       |
-| Only record calls with certain values                                                               | [`argFilter`](../filters-and-stack-traces.md#argument-filters)                                                     | Parameter                        |
-| Only record calls with certain results                                                              | [`returnFilter`](../filters-and-stack-traces.md#return-filters)                                                    | Return value                     |
+| Only record calls with certain values                                                               | [`argFilter`](../event-filters.md#argument-filters)                                                                | Parameter                        |
+| Only record calls with certain results                                                              | [`returnFilter`](../event-filters.md#return-filters)                                                               | Return value                     |
 | Know why a native call failed                                                                       | [`errno`](./settings.md#errno-add-the-error-code-of-a-failed-call)                                                 | Native return value              |
 
 This hook file uses most of them:

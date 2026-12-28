@@ -527,7 +527,7 @@ CHECKS: list[tuple[Callable[[Page], list[str]], list[str]]] = [
     (decoder_problems, ["docs/decoders/named-decoders.md", "skills/frooky/references/settings.md"]),
     (value_list_problems, ["docs/decoders/settings.md"]),
     (system_constant_problems, ["docs/decoders/named-decoders.md"]),
-    (filter_problems, ["docs/filters-and-stack-traces.md", "skills/frooky/references/settings.md"]),
+    (filter_problems, ["docs/event-filters.md", "skills/frooky/references/settings.md"]),
     (option_problems, CLI_PAGES),
     (missing_option_problems, ["docs/cli.md"]),
     (event_problems, ["docs/output.md"]),
@@ -561,7 +561,7 @@ HOOK_FILES, SKILL_SETTINGS = SETTINGS_PAGES
 CLI, SKILL_RUN = CLI_PAGES
 OUTPUT_PAGE, DECODERS_PAGE = "docs/output.md", "docs/decoders/README.md"
 NAMED_DECODERS, DECODER_SETTINGS = "docs/decoders/named-decoders.md", "docs/decoders/settings.md"
-FILTERS = "docs/filters-and-stack-traces.md"
+FILTERS = "docs/event-filters.md"
 
 
 # Each changes the first line of a page that matches.

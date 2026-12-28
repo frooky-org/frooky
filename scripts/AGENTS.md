@@ -1,6 +1,6 @@
 # Scripts notes
 
-Development scripts, run from the repository root with `uv run scripts/<name>.py`. What each one does for a developer is in [docs/develop.md](../docs/develop.md#scripts), and `--help` shows its options. The files of this folder are the commands. The modules they import are in the four `*_lib/` folders, one per area.
+Development scripts, run from the repository root with `uv run scripts/<name>.py`. What each one does for a developer is in [docs/develop.md](../docs/develop.md#helper-scripts), and `--help` shows its options. The files of this folder are the commands. The modules they import are in the four `*_lib/` folders, one per area.
 
 ## Where to change what
 

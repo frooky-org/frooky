@@ -75,7 +75,7 @@ An event is a record of the type `call`. Its fields always have this order. The 
 | `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                                   |
 | `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./hook-files.md#return-values) or for a known function         |
 | `exception`   |     `object`     | Only if the method threw: the `type` and the `value` of what it threw, instead of a `returnValue`, see [below](#exceptions) |
-| `stackTrace`  |     `object`     | `java`, `native` and `skipped`, if [enabled](./filters-and-stack-traces.md#stack-traces)                                    |
+| `stackTrace`  |     `object`     | `java`, `native` and `skipped`, if [enabled](./stack-traces.md)                                                             |
 
 ¹ A native or synchronous non-throwing Swift hook without a return value and `out` or `inout` parameters records the call on entry.
 
@@ -213,7 +213,7 @@ A call that a filter drops has no event. These calls have none either:
 - **frooky can't read the call,** e.g. because of an unexpected error in a decoder. The log has the error, and the app's call goes on.
 - **The call is made while frooky records another call, e.g. decodes a value or captures a stack trace,** by frooky itself or by the code of the app that it runs, e.g. a `toString()` to show an object. An app can hide a call there, so [`session-end`](#session-end) has the number for each hook (`unrecorded`). A Java method that calls itself there isn't counted.
 - **The call never returns,** e.g. `exit()`, unless it is recorded on entry, like a native call without `returns` and without `out` or `inout` parameters.
-- **The app ends** before its last events are sent. `-v` [saves them](./startup-and-stability.md#why-the-session-ended) if the app ends itself.
+- **The app ends** before its last events are sent. `-v` [saves them](./stability-and-performance.md#if-the-app-ends-itself) if the app ends itself.
 - **On an iPhone without a jailbreak,** iOS hides some calls, see [Missing Events](./ios.md#missing-events).
 
 ### Numbers and Null
@@ -455,13 +455,13 @@ One record for each hook, whenever its state changes. A hook is named by the sam
 | `waitsFor` | For `waiting`: the class or module that isn't loaded yet                                 |
 | `reason`   | For `skipped`, and for `notFound` if frooky can say more than that the hook wasn't found |
 
-| `state`    | Meaning                                                                                                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hooked`   | Installed: calls from here on are recorded. One record per overload or matched method                                                                                                             |
-| `waiting`  | Its class or module isn't loaded yet. `hooked` follows when it loads                                                                                                                              |
-| `notFound` | The class has no such method, or the module no such function                                                                                                                                      |
-| `skipped`  | frooky doesn't install it, e.g. a [blocked function](./startup-and-stability.md#blocked-functions) or a filter that can't work. Only known for a hook that is skipped while its hook file is read |
-| `removed`  | The hook file no longer declares it, see [watch mode](./cli.md#watch-mode)                                                                                                                        |
+| `state`    | Meaning                                                                                                                                                                                               |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hooked`   | Installed: calls from here on are recorded. One record per overload or matched method                                                                                                                 |
+| `waiting`  | Its class or module isn't loaded yet. `hooked` follows when it loads                                                                                                                                  |
+| `notFound` | The class has no such method, or the module no such function                                                                                                                                          |
+| `skipped`  | frooky doesn't install it, e.g. a [blocked function](./stability-and-performance.md#blocked-functions) or a filter that can't work. Only known for a hook that is skipped while its hook file is read |
+| `removed`  | The hook file no longer declares it, see [watch mode](./cli.md#watch-mode)                                                                                                                            |
 
 ```json
 {

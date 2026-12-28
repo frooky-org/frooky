@@ -35,6 +35,7 @@ import { compileNamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
 import { unwatchExceptions, watchExceptions } from "../../iosExceptions";
 import { infoOfClass, nameOfClass } from "../decoders/helpers/objcClassInfo";
+import { loadedClasses } from "../../loadedClasses";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/framework/objcDecoderResolver";
 import { ObjcUnsupportedValue } from "../decoders/framework/objcUnsupportedValue";
@@ -494,6 +495,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   // Restores swizzled methods and waits for callbacks to drain before the agent unloads and frees them.
   override async prepareDetach(): Promise<void> {
     unwatchExceptions();
+    loadedClasses.stop();
     if (!(await this.swizzler.restoreAll(DETACH_RELEASE_TIMEOUT_MS))) {
       logger.warn(
         `${plural(this.swizzler.retiredCount, "restored Objective-C method")} still in use after ${DETACH_RELEASE_TIMEOUT_MS} ms, the app may crash when frooky detaches`,

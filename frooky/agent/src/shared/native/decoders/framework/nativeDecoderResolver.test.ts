@@ -638,7 +638,6 @@ struct point *get_points(void) { return points; }
 });
 
 describe("a decoder for a type of C", () => {
-  // The example of docs/develop.md, "Writing a Decoder".
   class SessionDecoder extends NativeDecoder {
     static override readonly types = ["struct session"];
 

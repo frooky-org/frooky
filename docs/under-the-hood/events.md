@@ -29,7 +29,7 @@ Stack traces are off by default: a hook only captures them with `nativeStackTrac
 
 A stack walk runs on the app's thread, inside the hooked call, and can crash or hang the app in some calls. So frooky checks every call that needs one (`detectUnsafeContext()`) and leaves out only the frames whose walk is unsafe in that call, see [Native Hooks: Stack Traces](./native.md#stack-traces) for the reasons.
 
-The event's `stackTrace` then gets a `skipped` field with the reason, see [Skipped Stack Traces](../filters-and-stack-traces.md#skipped-stack-traces).
+The event's `stackTrace` then gets a `skipped` field with the reason, see [Skipped Stack Traces](../stack-traces.md#skipped-stack-traces).
 
 Native frames are symbolized with `DebugSymbol.fromAddress()`, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)` on iOS, where Objective-C and Swift methods are native code and show up by their symbols.
 

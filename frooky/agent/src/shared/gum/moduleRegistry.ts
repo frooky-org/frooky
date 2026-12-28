@@ -1,16 +1,7 @@
-import { setTimeoutOnJsThread } from "../jsThread";
 import { logger } from "../logger";
 
 export type SyncLoadPhase = "ranges" | "hooks";
 export type SyncModuleListener = (module: Module) => void;
-export type SettledModuleListener = (addedModules: readonly Module[]) => void;
-
-type SettledBatch = {
-  readonly listeners: Set<SettledModuleListener>;
-  readonly pending: Map<string, Module>;
-  scheduled: boolean;
-  lastLoad: number;
-};
 
 function runSync(listeners: readonly SyncModuleListener[], module: Module): void {
   for (let i = 0; i < listeners.length; i++) {
@@ -39,7 +30,6 @@ export class ModuleRegistry {
     hooks: [] as readonly SyncModuleListener[],
     unload: [] as readonly SyncModuleListener[],
   };
-  private readonly settled = new Map<number, SettledBatch>();
 
   constructor(
     private readonly attach: (callbacks: ModuleObserverCallbacks) => ModuleObserver = (callbacks) => Process.attachModuleObserver(callbacks),
@@ -58,14 +48,10 @@ export class ModuleRegistry {
         if (initial) return;
         runSync(this.syncListeners.ranges, module);
         runSync(this.syncListeners.hooks, module);
-        if (this.settled.size > 0) this.scheduleSettled(module);
       },
       onRemoved: (module) => {
         this.loaded.delete(module.base.toString());
         this.mapDirty = true;
-        for (const batch of this.settled.values()) {
-          if (batch.pending.get(module.path)?.base.equals(module.base)) batch.pending.delete(module.path);
-        }
         runSync(this.syncListeners.unload, module);
       },
     });
@@ -108,59 +94,6 @@ export class ModuleRegistry {
     return () => {
       this.syncListeners[slot] = this.syncListeners[slot].filter((other) => other !== callback);
     };
-  }
-
-  onLoadSettled(callback: SettledModuleListener, settleMs: number): () => void {
-    this.ensureObserved();
-    let batch = this.settled.get(settleMs);
-    if (!batch) {
-      batch = { listeners: new Set(), pending: new Map(), scheduled: false, lastLoad: 0 };
-      this.settled.set(settleMs, batch);
-    }
-    batch.listeners.add(callback);
-    return () => {
-      const current = this.settled.get(settleMs);
-      if (!current) return;
-      current.listeners.delete(callback);
-      if (current.listeners.size === 0 && !current.scheduled) this.settled.delete(settleMs);
-      else if (current.listeners.size === 0) current.pending.clear();
-    };
-  }
-
-  private scheduleSettled(module: Module): void {
-    const now = Date.now();
-    for (const [settleMs, batch] of this.settled) {
-      if (batch.listeners.size === 0) continue;
-      batch.pending.set(module.path, module);
-      batch.lastLoad = now;
-      if (batch.scheduled) continue;
-      batch.scheduled = true;
-      const run = () => {
-        if (batch.listeners.size === 0) {
-          batch.scheduled = false;
-          batch.pending.clear();
-          this.settled.delete(settleMs);
-          return;
-        }
-        const wait = batch.lastLoad + settleMs - Date.now();
-        if (wait > 0) {
-          setTimeoutOnJsThread(run, wait);
-          return;
-        }
-        batch.scheduled = false;
-        const added = [...batch.pending.values()];
-        batch.pending.clear();
-        if (added.length === 0) return;
-        for (const listener of [...batch.listeners]) {
-          try {
-            listener(added);
-          } catch (e) {
-            logger.error(`Failed to look up classes after a module loaded: ${e}`);
-          }
-        }
-      };
-      setTimeoutOnJsThread(run, settleMs);
-    }
   }
 }
 

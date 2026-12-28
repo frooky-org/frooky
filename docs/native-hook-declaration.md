@@ -115,7 +115,7 @@ frooky only hooks a function that the module defines itself. A function the modu
 Skipping hook for 'malloc'. Module 'libfoo.so' doesn't define it but links it from 'libc.so': hook it there with 'module: libc.so', and with 'callerFilter: { equals: libfoo.so }' for its calls from 'libfoo.so' only.
 ```
 
-To record the module's calls of such a function, hook it in the library that defines it, with a [caller filter](./filters-and-stack-traces.md#caller-filters) on the module:
+To record the module's calls of such a function, hook it in the library that defines it, with a [caller filter](./event-filters.md#filter-by-caller) on the module:
 
 ```yaml
 module: libc.so
@@ -139,7 +139,7 @@ hooks:
 - A pattern only matches exported functions, not exported variables. A symbol that names an exported variable is skipped with a warning.
 - `params` and `returns` apply to every matching function, so only use them for functions with the same signature.
 - If several matching names belong to one function (e.g. `memcpy` and `memmove` in some libcs), frooky hooks it once, under the first name.
-- Functions that frooky never hooks (e.g. `pthread_getspecific`, see [Blocked Functions](./startup-and-stability.md#blocked-functions)) are skipped with a warning, also when a pattern matches them. A broad pattern on `libc.so` can still match functions the app calls very often, which slows it down.
+- Functions that frooky never hooks (e.g. `pthread_getspecific`, see [Blocked Functions](./stability-and-performance.md#blocked-functions)) are skipped with a warning, also when a pattern matches them. A broad pattern on `libc.so` can still match functions the app calls very often, which slows it down.
 
 See [`03_symbol_wildcards.yaml`](./examples/android/native/01_basic_hooking/03_symbol_wildcards.yaml).
 
@@ -246,6 +246,6 @@ hooks:
 ```
 
 > [!WARNING]
-> Don't capture stack traces on high-frequency libc functions such as `open`, `read` or `malloc`, see [Low-Level Functions](./startup-and-stability.md#low-level-functions).
+> Don't capture stack traces on high-frequency libc functions such as `open`, `read` or `malloc`, see [Low-Level Functions](./stability-and-performance.md#low-level-functions).
 >
 > On iOS, frooky doesn't detect calls that run while dyld loads a library, so be careful with `nativeStackTrace` on low-level functions there.

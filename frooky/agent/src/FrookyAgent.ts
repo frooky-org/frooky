@@ -49,6 +49,8 @@ export type FrookyAgentOptions = {
   hookKinds: HookKindDefinition[];
   stackTrace: PlatformStackTrace;
   readiness?: Readiness;
+  // Whether the app waits at targetReady until the hooks that waited for it are installed.
+  holdBackApp?: boolean;
   unrecordableHooks?: (hooks: Hook[]) => Hook[];
   logLevel?: LogLevel;
   reportProgress?: (progress: HookProgress) => void;
@@ -92,6 +94,7 @@ export class FrookyAgent {
       hookKinds,
       stackTrace,
       readiness = ImmediateReadiness,
+      holdBackApp = true,
       unrecordableHooks,
       logLevel = DEFAULT_SETTING_LOG_LEVEL,
       reportProgress,
@@ -143,7 +146,7 @@ export class FrookyAgent {
     watchLinker();
     this.hookKinds = hookKinds.map((hookKind) => ({ ...hookKind, manager: hookKind.createManager(this) }));
     this.kindsByName = new Map(this.hookKinds.map((hookKind) => [hookKind.kind, hookKind]));
-    readiness.holdBack?.(this);
+    if (holdBackApp) readiness.holdBack?.(this);
   }
 
   private prepareStackTrace(stackTrace: PlatformStackTrace): void {

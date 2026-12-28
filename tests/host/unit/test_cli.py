@@ -80,6 +80,18 @@ class TestArgumentParsing:
         assert exc_info.value.code == 2
         assert "--runtime" in capsys.readouterr().err
 
+    @pytest.mark.parametrize(("arguments", "delay"), [([], 0), (["--delay", "0.1"], 0.1), (["--delay", "3"], 3)])
+    def test_delay_is_a_number_of_seconds(self, arguments, delay):
+        assert build_parser().parse_args(["-F", *arguments, "hooks.yaml"]).delay == delay
+
+    @pytest.mark.parametrize("delay", ["-1", "100ms", "nan", "inf", ""])
+    def test_delay_rejects_what_is_no_duration(self, capsys, delay):
+        with pytest.raises(SystemExit) as exc_info:
+            build_parser().parse_args(["-F", "--delay", delay, "hooks.yaml"])
+
+        assert exc_info.value.code == 2
+        assert f"argument --delay: '{delay}' isn't a number of seconds, e.g. 0.5" in capsys.readouterr().err
+
     def test_attach_pid_is_parsed_as_int(self):
         parser = build_parser()
         args = parser.parse_args(["-p", "1234", "hooks.yaml"])
@@ -308,6 +320,15 @@ class TestMain:
 
         options = stub_runner.call_args.args[0]
         assert options.runtime == "v8"
+
+    def test_delay_is_passed_to_the_runner(self, monkeypatch, tmp_path, stub_runner):
+        hooks_file = tmp_path / "hooks.yaml"
+        hooks_file.write_text("hookCollections: []\n")
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", "--delay", "0.1", str(hooks_file)])
+
+        main()
+
+        assert stub_runner.call_args.args[0].delay == 0.1
 
     def test_minimal_is_passed_to_the_runner(self, monkeypatch, tmp_path, stub_runner):
         hooks_file = tmp_path / "hooks.yaml"

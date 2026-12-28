@@ -22,6 +22,8 @@ export type PlatformSpec = {
   readiness: () => Readiness;
   // The installed hooks that can't record a call on this device.
   unrecordableHooks?: (hooks: Hook[]) => Hook[];
+  // Called when Frida unloads the script, also without prepareDetach(), e.g. after the host is gone.
+  dispose?: () => void;
   userScriptGlobals: (source: string) => UserScriptBridge[] | Promise<UserScriptBridge[]>;
 };
 
@@ -41,7 +43,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
       spec.assertAvailable();
       runUserScript(name, source, await spec.userScriptGlobals(source));
     },
-    initFrookyAgent(logLevel?: LogLevel, keepEmptyFields?: boolean, reportSelfTermination?: boolean, fridaTypes?: boolean) {
+    initFrookyAgent(logLevel?: LogLevel, keepEmptyFields?: boolean, reportSelfTermination?: boolean, fridaTypes?: boolean, holdBackApp?: boolean) {
       spec.assertAvailable();
       if (frookyAgent) {
         throw new Error("[!] frookyAgent is already initialized.");
@@ -51,6 +53,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
         hookKinds: spec.hookKinds(),
         stackTrace: spec.stackTrace,
         readiness: spec.readiness(),
+        holdBackApp: holdBackApp ?? true,
         unrecordableHooks: spec.unrecordableHooks,
         logLevel: logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
         reportProgress: (progress) => send({ frooky: "progress", ...progress }),
@@ -96,6 +99,10 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
     },
     checkFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
       return initializedFrookyAgent().checkFrookyConfigs(frookyConfigs, configIds);
+    },
+    // Frida calls it by this name.
+    dispose() {
+      spec.dispose?.();
     },
     prepareDetach() {
       return frookyAgent?.prepareDetach();

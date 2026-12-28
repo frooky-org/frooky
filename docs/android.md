@@ -29,7 +29,7 @@ frooky -U -f com.example.app hooks.yaml        # start the app, and record its s
 frooky -U -N com.example.app hooks.yaml        # attach to the running app
 ```
 
-`-f` starts the app suspended and installs the hooks before its code runs, see [Early Hooking](./startup-and-stability.md#early-hooking). With several devices, choose one with `-D <serial>`, e.g. `-D emulator-5554`.
+`-f` starts the app suspended and installs the hooks before its code runs, see [Hook Installation Timing](./hook-installation-timing.md). With several devices, choose one with `-D <serial>`, e.g. `-D emulator-5554`.
 
 frooky is tested this way, on the emulators of [Supported Platforms](../README.md#supported-platforms).
 

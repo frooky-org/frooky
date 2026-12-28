@@ -5,7 +5,7 @@ description: Use when running a frooky benchmark or stress run (scripts/benchmar
 
 # Benchmarks and the performance pages
 
-What each benchmark measures, and how `benchmark.py tables` fills the pages, is in `docs/develop.md#benchmarks`. Show results in a reply, commit message or release notes in the style of the `write-messages` skill ("Benchmark tables").
+What each benchmark measures is in `docs/develop.md#benchmarks`. Show results in a reply, commit message or release notes in the style of the `write-messages` skill ("Benchmark tables").
 
 ## Before a run
 
@@ -33,6 +33,16 @@ uv run scripts/benchmark.py tables results/*.json      # only write the numbers 
 1. `frooky/agent/scripts/benchmarks/*.ts`: the cases, which run inside the target app.
 2. `scripts/benchmark.py` with `scripts/benchmark_lib/_benchmark.py`: one worker per device, print Markdown tables, `-o <file>` writes JSON.
 3. `scripts/benchmark.py tables`: writes the numbers into the pages, from `_performance_rows.py` (rows of the tables and charts, and their cases), `_performance_sentences.py` (numbers in the text) and `_performance_charts.py` (charts).
+
+## Filling the performance pages
+
+`benchmark.py tables --measure <folder>` runs the cases of the pages on all devices, one device per machine at a time, and writes the numbers whenever a device is done.
+
+- **What it writes:** the numbers in the tables and the text, the charts, the number of runs, the versions, and the systems of the devices. Everything else stays, also the numbers of a device that wasn't measured. A failed case shows `…`.
+- **If a page and the scripts don't fit together,** it says so and leaves the page as it is.
+- **The folder** gets one JSON file per benchmark, and a file that exists isn't measured again. Use a new folder for new measurements, or `--only hooks install` to measure these again.
+- **Only some devices:** run the single benchmark with `-d <id> --documented -o <file>`, and pass the files: `benchmark.py tables results/*.json <file>`. If two files have the same case of a device, the last one counts.
+- **Check by hand** the text that explains or compares numbers, and the devices and machines in the test environment.
 
 ## Rules for the performance pages
 

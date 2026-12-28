@@ -428,6 +428,23 @@ describe("JavaHookManager", () => {
 
   // These hook java.lang.Integer.reverse(int), which only the test calls, and revert their hooks.
   describe("registerHooks() / unregisterHooks()", () => {
+    // The bridge frees those of its wrappers only once the JS thread is idle, and Android ends an app with more than 51,200.
+    it("creates fewer global references than hooks, so that thousands can be installed at once", async () => {
+      const manager = createTestHookManager(stackTrace, frookyAgent);
+      const env = Object.getPrototypeOf(Java.vm.getEnv()) as { newGlobalRef: (object: NativePointer) => NativePointer };
+      const newGlobalRefSpy = spyOn(env, "newGlobalRef");
+      try {
+        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("java.util.Calendar", "*")]));
+        const hooked = manager.registerHooks(hooks!);
+
+        expect(hooked).toBeGreaterThan(50);
+        expect(newGlobalRefSpy.mock.calls.length).toBeLessThan(hooked / 2);
+      } finally {
+        newGlobalRefSpy.mockRestore();
+        await manager.prepareDetach();
+      }
+    });
+
     // the stack trace limit tells apart which hooks ran; a hook with a callerFilter never matches
     function setup() {
       const calledLimits: number[] = [];

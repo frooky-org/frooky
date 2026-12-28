@@ -31,6 +31,7 @@ frooky [device] <app> [options] <hook file>...
 | `--format json`                                  | One readable JSON array (`output.json`) instead of one event per line                                                                    |
 | `-w`                                             | Apply changes of the hook files while the app runs                                                                                       |
 | `-l <script>`                                    | Load a Frida script of your own before the hooks                                                                                         |
+| `--delay <seconds>`                              | Let the app run for this time before the hooks are searched and installed, e.g. `0.5`                                                    |
 | `--validate`                                     | Check the hook files and exit, without a device and an app                                                                               |
 | `-v`, `-vv`                                      | Info and debug logs, e.g. why the session ended and which decoders frooky picked                                                         |
 
@@ -171,4 +172,4 @@ jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0)' outpu
 
 Check the output against the question: every event should help to answer it, and every relevant call should be there. For a published demo, `-m` or `--format json` gives a shorter file.
 
-More: [Command Line](https://github.com/frooky-org/frooky/blob/main/docs/cli.md), [Output Format](https://github.com/frooky-org/frooky/blob/main/docs/output.md), [Startup and Stability](https://github.com/frooky-org/frooky/blob/main/docs/startup-and-stability.md), [Performance](https://github.com/frooky-org/frooky/blob/main/docs/performance.md).
+More: [Command Line](https://github.com/frooky-org/frooky/blob/main/docs/cli.md), [Output Format](https://github.com/frooky-org/frooky/blob/main/docs/output.md), [Stability and Performance](https://github.com/frooky-org/frooky/blob/main/docs/stability-and-performance.md), [Hook Installation Timing](https://github.com/frooky-org/frooky/blob/main/docs/hook-installation-timing.md), [Performance](https://github.com/frooky-org/frooky/blob/main/docs/performance.md).

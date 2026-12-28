@@ -70,7 +70,7 @@ See the [examples](./examples/ios/swift/01_basic_hooking/).
 
 Events always have the full name, see [Swift Events](./output.md#swift-events-ios-preview). `private` and `fileprivate` types are named and found like any other type. A type in an extension has the name of the extended type, e.g. `Foundation.URL.Bar` if your app adds `Bar` to `URL`. If several types have the same full name, as private types in two files can, frooky skips the methods with such a type and warns.
 
-A hook on a type that isn't loaded yet is `waiting`. frooky hooks it about 50 ms after the app has loaded the module, so the first calls are missed, e.g. those of the module's initializers.
+A hook on a type that isn't loaded yet is `waiting`. frooky hooks it once iOS has registered its classes, so what the module does while it loads is missed, see [When frooky Installs Each Hook](./hook-installation-timing.md#when-frooky-installs-each-hook).
 
 See [`08_nested_types.yaml`](./examples/ios/swift/01_basic_hooking/08_nested_types.yaml).
 

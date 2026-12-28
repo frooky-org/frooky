@@ -8,9 +8,9 @@ import { logger } from "../../../shared/logger";
 import { logTypeName, logTypeNames } from "../../../shared/logTypeName";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { errorMessage } from "../../../shared/utils";
-import { dispatchersOfSuperclasses } from "../javaBridgeWorkarounds";
+import { dispatchersOfSuperclasses, withClassHandle } from "../javaBridgeWorkarounds";
 import { isAbstractMethod, isBridgeMethod, isFinalClass, isInterface } from "../javaSubclasses";
-import { deleteGlobalRef, isSameObject, newGlobalRef } from "../jni";
+import { arrayLength, deleteGlobalRef, inLocalFrame, isSameObject, JavaMethod, newGlobalRef, readJavaString, visitArray } from "../jni";
 import { SameHookCalls, sameHookCallsOf } from "../../../shared/hook/sameHookCalls";
 import { findBlockedMethod, warnBlockedMethod } from "./javaBlockedMethods";
 import type { JavaHook } from "./javaHook";
@@ -201,9 +201,20 @@ function hasDeclaredConstructors(javaClass: Java.Wrapper): boolean {
   }
 }
 
+const getDeclaredMethods = new JavaMethod("java.lang.Class", "getDeclaredMethods", "()[Ljava/lang/reflect/Method;");
+const getMethodName = new JavaMethod("java.lang.reflect.Method", "getName", "()Ljava/lang/String;");
+
+// Without a wrapper for each method: the bridge frees their global references only once the JS thread is idle, also after
+// $dispose(), and it isn't while hooks are installed. Android ends an app with more than 51,200 of them.
 function declaredMethodNames(javaClass: Java.Wrapper): string[] {
-  const methods: Java.Wrapper[] = Array.from(javaClass.class.getDeclaredMethods());
-  return [...new Set(methods.map((method) => String(method.getName())))];
+  const names = new Set<string>();
+  withClassHandle(javaClass, (handle) =>
+    inLocalFrame(() => {
+      const methods = getDeclaredMethods.call(handle);
+      visitArray(methods, 0, arrayLength(methods), (method) => void names.add(readJavaString(getMethodName.call(method), Infinity)));
+    }),
+  );
+  return [...names];
 }
 
 function buildParamsFromArgumentTypes(

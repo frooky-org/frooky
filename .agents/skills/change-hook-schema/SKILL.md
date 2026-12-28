@@ -71,9 +71,10 @@ npm run build:jsonSchema   # -> docs/schema/*.schema.json and frooky/frooky-conf
   | Named decoders                                                                                                | `docs/decoders/named-decoders.md`                      |
   | Decoder settings                                                                                              | `docs/decoders/settings.md`                            |
   | Decoders of one kind of hook                                                                                  | `docs/decoders/<java\|native\|objc\|swift>.md`         |
-  | Filters and stack traces                                                                                      | `docs/filters-and-stack-traces.md`                     |
+  | Filters                                                                                                       | `docs/event-filters.md`                                |
+  | Stack traces                                                                                                  | `docs/stack-traces.md`                                 |
   | `set`                                                                                                         | `docs/set-values.md`                                   |
-  | Early hooking                                                                                                 | `docs/startup-and-stability.md`                        |
+  | Early hooking                                                                                                 | `docs/hook-installation-timing.md`                     |
 
 - The README's "Structured Input / Output" section, if the top-level shape changed.
 - `docs/examples/`: add or adjust an example with a `# Docs:` link to the upstream API. For settings, also update `docs/examples/android/{java,native}/06_settings_precedence/` (and `docs/examples/ios/{objc,swift}/06_settings_precedence/` when applicable). Keep the `# Expected` comments true: check all changed examples in one run per app (`device-testing` skill, "Run many hook files at once"). The host unit tests check that every example is a valid hook file; if `tests/host/integration/android/test_examples.py` runs the example, update its expectations too.

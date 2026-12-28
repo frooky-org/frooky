@@ -25,6 +25,23 @@ class TestEarlyHooking:
         [event] = find_matched_events({"javaClass": "org.owasp.mastestapp.MainActivity", "method": "onCreate"})
         assert event["argsIn"] == [{"type": "android.os.Bundle", "name": "savedInstanceState", "value": None}]
 
+    def test_a_delay_installs_the_hooks_once_the_app_runs(self, run_frooky_spawn, find_matched_events):
+        hook_file = textwrap.dedent(f"""\
+            hookCollections:
+              - module: "libstartup*.so"
+                settings:
+                  installEarly: true
+                hooks:
+                  - startup_step
+              - javaClass: {MASTG_CLASS}
+                hooks:
+                  - mastgTest
+            """)
+        run_frooky_spawn(hook_file, NATIVE_APP, press_start=True, frooky_args=["--delay", "3"])
+
+        assert find_matched_events({"symbol": "startup_step"}) == []
+        assert len(find_matched_events({"javaClass": MASTG_CLASS, "method": "mastgTest"})) == 1
+
     def test_native_spawn_hooks_dlopen_ext(self, run_frooky_spawn, find_matched_events):
         hook_file = textwrap.dedent("""\
             hookCollections:

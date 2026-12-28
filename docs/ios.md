@@ -3,7 +3,7 @@
 What frooky can do on iOS depends less on the hook file than on how the app runs. This page explains the possible setups, what works in each, and what to expect on an iPhone without a jailbreak.
 
 > [!NOTE]
-> frooky is tested in the iOS Simulator and on an iPhone without a jailbreak, with Frida Gadget and `gum-graft` ([Tested Environments](./develop.md#tested-environments)). What this page says about the other setups follows from how Frida and iOS work, and isn't tested.
+> frooky is tested in the iOS Simulator and on an iPhone without a jailbreak, with Frida Gadget and `gum-graft` ([Supported Platforms](../README.md#supported-platforms)). What this page says about the other setups follows from how Frida and iOS work, and isn't tested.
 
 <!-- TOC -->
 
@@ -59,14 +59,14 @@ A jailbroken iPhone has the fewest limits. The simulator comes next, as long as 
 | Swift methods and C functions of iOS |     ✅     |    ✅     |   🔧 ⚠️<br>[Only calls from the app](#missing-events)   |                 ❌                  |
 | Result of an `async` Swift method    |     ✅     |    ✅     | 🔧 ⚠️<br>[If the app's code awaits it](#missing-events) |                 ❌                  |
 
-| Features                                                                  | Jailbroken |           Simulator            |        Without a jailbreak, with `gum-graft`         |         Without a jailbreak, no `gum-graft`          |
-| ------------------------------------------------------------------------- | :--------: | :----------------------------: | :--------------------------------------------------: | :--------------------------------------------------: |
-| Start the app with `-f`                                                   |     ✅     | ⚠️<br>[Not suspended](#timing) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) |
-| `callerFilter`                                                            |     ✅     |               ✅               |                   🔧 ⚠️<br>Slower                    |                   🔧 ⚠️<br>Slower                    |
-| `includeSubclasses`                                                       |     ✅     |               ✅               |                        🔧 ✅                         |                        🔧 ✅                         |
-| `nativeStackTrace`                                                        |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
-| [Why the session ended](./startup-and-stability.md#why-the-session-ended) |     ✅     |               ✅               |           🔧 ⚠️<br>Only calls from the app           |                          ❌                          |
-| [Crash reporter](./startup-and-stability.md#native-crash-reporter)        |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
+| Features                                                                               | Jailbroken |           Simulator            |        Without a jailbreak, with `gum-graft`         |         Without a jailbreak, no `gum-graft`          |
+| -------------------------------------------------------------------------------------- | :--------: | :----------------------------: | :--------------------------------------------------: | :--------------------------------------------------: |
+| Start the app with `-f`                                                                |     ✅     | ⚠️<br>[Not suspended](#timing) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) |
+| `callerFilter`                                                                         |     ✅     |               ✅               |                   🔧 ⚠️<br>Slower                    |                   🔧 ⚠️<br>Slower                    |
+| `includeSubclasses`                                                                    |     ✅     |               ✅               |                        🔧 ✅                         |                        🔧 ✅                         |
+| `nativeStackTrace`                                                                     |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
+| [Why the session ended](./stability-and-performance.md#if-the-app-ends-itself)         |     ✅     |               ✅               |           🔧 ⚠️<br>Only calls from the app           |                          ❌                          |
+| [Crash reporter](./stability-and-performance.md#if-the-app-is-slow-freezes-or-crashes) |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
 
 ## Why an iPhone Without a Jailbreak Is Different
 
@@ -109,9 +109,9 @@ Where frooky normally uses compiled C code, it needs a replacement here:
 
 | Feature                                                                         | Without a jailbreak                                                                                                                                                           |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`callerFilter`](./filters-and-stack-traces.md#caller-filters)                  | Runs in JavaScript, which takes [longer per call](./under-the-hood/performance.md#caller-filter). Don't filter functions as frequent as `malloc`                              |
+| [`callerFilter`](./event-filters.md#filter-by-caller)                           | Runs in JavaScript, which takes [longer per call](./under-the-hood/performance.md#caller-filter). Don't filter functions as frequent as `malloc`                              |
 | [`includeSubclasses`](./objc-hook-declaration.md#subclasses-and-class-clusters) | Looks up the subclasses in JavaScript, with the same result                                                                                                                   |
-| [Why the session ended](./startup-and-stability.md#why-the-session-ended)       | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
+| [Why the session ended](./stability-and-performance.md#if-the-app-ends-itself)  | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
 | [Removing a hook](./cli.md#watch-mode)                                          | Its events stop, but a Swift method or native function stays hooked until frooky ends, which slows its calls down. Restoring it could crash the app because of a bug in Frida |
 
 ### What Crashes the App
@@ -197,7 +197,7 @@ The best setup for an iPhone without a jailbreak. You need a Mac with Xcode, an 
 
    Over USB, relay the Gadget's port through `usbmuxd` to the computer first, e.g. with `iproxy 27042 27042` of libimobiledevice.
 
-frooky's target apps are built this way from source by `scripts/target_apps.py build -p ios --sdk device --gum-graft`, and tested on an iPhone, see [Testing on iOS](./develop.md#testing-on-ios). Adding the load command to a finished app (step 2) isn't tested.
+frooky's target apps are built this way from source by `scripts/target_apps.py build -p ios --sdk device --gum-graft`, and tested on an iPhone, see [Test Setup](./develop.md#test-setup). Adding the load command to a finished app (step 2) isn't tested.
 
 ### Frida Gadget Only
 
@@ -239,8 +239,8 @@ A release build contains no names of the app's own Swift methods, in every setup
 - **Frida Gadget** can't start apps, so frooky attaches after the startup and doesn't record it, unless the [app waits for frooky](#apps-that-wait-for-frooky).
 - **The app can freeze, which is rare,** if frooky looks up the names for a stack trace (`-v`, `nativeStackTrace`) while the app loads a library. This is a [deadlock in Frida](./under-the-hood/native.md#known-deadlock-on-ios): restart the app.
 - **Only one Gadget app per port** can run at a time (default `27042`). Close the other one first.
-- **Objective-C and Swift hooks on frameworks that load later** are installed about 50 ms after the framework loaded. Calls before that, e.g. from its initializers, are missed. Native hooks are installed while it loads.
-- **iOS has no `targetReady`** and no `installEarly`, see [Early Hooking on iOS](./startup-and-stability.md#early-hooking-on-ios).
+- **Objective-C and Swift hooks on frameworks that load later** are installed once iOS has registered its classes. What the framework does while it loads is missed, see [When frooky Installs Each Hook](./hook-installation-timing.md#when-frooky-installs-each-hook). Native hooks are installed while it loads.
+- **iOS has no `targetReady`** and no `installEarly`, see [Hook Installation Timing](./hook-installation-timing.md#when-frooky-installs-each-hook).
 
 ### Apps That Wait for frooky
 
@@ -263,4 +263,4 @@ frooky -H <host:port> -f re.frida.Gadget hooks.yaml
 - **Without `"code_signing": "required"`,** frooky can't know that it has to avoid creating code, for which an iPhone without a jailbreak ends the app, see [What Crashes the App](#what-crashes-the-app). Leave it out in the Simulator, which has no such limit.
 - **On an iPhone, connect soon:** iOS ends an app that takes too long to start. The Simulator waits.
 
-See [Apps That End Themselves](./startup-and-stability.md#apps-that-end-themselves) for what this shows of an app that ends itself while it starts.
+See [If the App Ends Itself](./stability-and-performance.md#if-the-app-ends-itself) for what this shows of an app that ends itself while it starts.

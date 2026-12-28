@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 from importlib.resources import files
@@ -66,9 +67,20 @@ def _add_output_args(parser: argparse.ArgumentParser) -> None:
     group.add_argument("--frida-types", action="store_true", default=False, help="Java types as in Frida (`[B`, `Outer$Inner`) instead of as in Java (`byte[]`, `Outer.Inner`)")
 
 
+def _seconds(text: str) -> float:
+    try:
+        seconds = float(text)
+    except ValueError:
+        seconds = math.nan
+    if not math.isfinite(seconds) or seconds < 0:
+        raise argparse.ArgumentTypeError(f"'{text}' isn't a number of seconds, e.g. 0.5")
+    return seconds
+
+
 def _add_agent_args(parser: argparse.ArgumentParser) -> None:
     group = parser.add_argument_group("agent")
     group.add_argument("-l", "--load", metavar="SCRIPT", dest="user_scripts", action="append", default=[], help="Load a Frida script before the hooks (can be repeated)")
+    group.add_argument("--delay", metavar="SECONDS", type=_seconds, default=0, help="Let the app run for this time before the hooks are searched and installed, e.g. 0.5 (default: 0)")
     group.add_argument("--runtime", choices=["qjs", "v8"], help="JavaScript runtime of the agent and the -l scripts (default: qjs)")
 
 
@@ -180,6 +192,7 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         output_format=args.output_format,
         watch=args.watch,
         runtime=args.runtime,
+        delay=args.delay,
     )
 
 

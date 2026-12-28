@@ -17,7 +17,7 @@ Each app's `README.md` lists what its methods or functions are for.
 
 ## Building, Installing, and Deleting
 
-From the repository root, build with [`scripts/target_apps.py`](../../docs/develop.md#scripts) (cached by default; pass `-c` for a clean build) and install or delete with [`scripts/devices.py`](../../docs/develop.md#scripts):
+From the repository root, build with [`scripts/target_apps.py`](../../docs/develop.md#helper-scripts) (cached by default; pass `-c` for a clean build) and install or delete with [`scripts/devices.py`](../../docs/develop.md#helper-scripts):
 
 ```bash
 uv run scripts/target_apps.py build -p android                        # all Android apps without Gadget (cached)
@@ -94,4 +94,4 @@ uv run scripts/devices.py install --platform ios
 uv run scripts/devices.py delete --platform ios
 ```
 
-Simulator apps are written to `ios/dist/<app>.app` and physical device apps to `ios/dist/device/<app>.app`. Downloaded Frida Gadget binaries are verified against GitHub's published SHA-256 digests and cached in `~/.cache/frooky/frida-gadget/`. The iOS agent and integration tests and `docs/examples/ios/` run against these apps; see [Testing on iOS](../../docs/develop.md#testing-on-ios).
+An app's `app.mk` sets its build configuration and `GADGET_ON_LOAD`, i.e. whether the Gadget holds the app at launch. Simulator apps are written to `ios/dist/<app>.app` and physical device apps to `ios/dist/device/<app>.app`. Downloaded Frida Gadget binaries are verified against GitHub's published SHA-256 digests and cached in `~/.cache/frooky/frida-gadget/`. The iOS agent and integration tests and `docs/examples/ios/` run against these apps; see [Test Setup](../../docs/develop.md#test-setup).

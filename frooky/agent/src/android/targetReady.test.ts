@@ -55,13 +55,15 @@ function onMainThread<T>(fn: () => T): Promise<T> {
   });
 }
 
+const inSeconds = (seconds: number) => Date.now() + seconds * 1000;
+
 describe("Gate", () => {
   it("lets a thread wait until it is opened, while the agent's own thread keeps running", async () => {
     const gate = new Gate();
     const entered = signal();
     const waited = onMainThread(() => {
       entered.resolve();
-      gate.wait();
+      gate.wait(inSeconds(10));
     });
     const waiting = settledState(waited);
 
@@ -79,9 +81,25 @@ describe("Gate", () => {
     const gate = new Gate();
     gate.open();
 
-    gate.wait();
-    await onMainThread(() => gate.wait());
-    await onMainThread(() => gate.wait());
+    gate.wait(inSeconds(10));
+    await onMainThread(() => gate.wait(inSeconds(10)));
+    expect(await onMainThread(() => gate.wait(inSeconds(10)))).toBe(true);
+  });
+
+  it("lets a thread go at its deadline, also while the agent's own thread is busy", async () => {
+    const gate = new Gate();
+    const usleep = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("usleep"), "int", ["uint"]);
+    let waited: { isOpen: boolean; ms: number } | undefined;
+    const start = Date.now();
+    const done = onMainThread(() => (waited = { isOpen: gate.wait(start + 200), ms: Date.now() - start }));
+
+    // As while installing hooks, no timer fires, but each call of a native function lets other threads run.
+    while (!waited && Date.now() - start < 5000) usleep(100);
+
+    expect(waited).toMatchObject({ isOpen: false });
+    expect(waited!.ms).toBeGreaterThanOrEqual(200);
+    expect(waited!.ms).toBeLessThan(2000);
+    await done;
   });
 });
 
@@ -95,7 +113,7 @@ describe("JavaHookManager.holdBack() with a Gate", () => {
     try {
       manager.holdBack(reverse, "reverse", () => {
         entered.resolve();
-        gate.wait();
+        gate.wait(inSeconds(10));
       });
       const called = onMainThread(() => Java.use("java.lang.Integer").reverse(1));
       const call = settledState(called);
@@ -182,9 +200,13 @@ describe("holdBackUntil()", () => {
       await entered.promise;
 
       expect(await call).toBe(-2147483648);
-      expect(reverse.implementation).toBeNull();
       // held back until the timeout let it go
-      expect(order).toEqual(["The hooks that waited for targetReady aren't installed after 300 ms, the app starts without them", "returned"]);
+      expect(order).toEqual([
+        "Not all hooks are installed 0.3 s after targetReady. The app goes on, and the other hooks follow: calls while the app starts can be missing",
+        "returned",
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(reverse.implementation).toBeNull();
     } finally {
       warnSpy.mockRestore();
       holdBackSpy.mockRestore();

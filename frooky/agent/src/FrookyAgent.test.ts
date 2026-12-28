@@ -210,22 +210,29 @@ describe("FrookyAgent", () => {
   });
 
   describe("loadFrookyConfig()", () => {
-    it("calls readiness.holdBack() once hook managers are created", () => {
+    it("calls readiness.holdBack() once hook managers are created, unless the app isn't held back", () => {
       const manager = fakePlatformHookManager() as unknown as HookManager<any, any, any>;
       const calls: unknown[][] = [];
-      const agent = new FrookyAgent({
-        platform: "android",
-        hookKinds: [fakeJavaHookKind(fakeNormalizeCollection(), manager)],
-        stackTrace: fakeStackTrace,
-        readiness: {
-          promise: Promise.resolve(),
-          isReady: true,
-          holdBack: (created) => calls.push([created, created.hookManager("java")]),
-        },
-        logLevel: "none",
-      });
-      createdAgents.push(agent);
+      const createAgentWith = (holdBackApp?: boolean) => {
+        const agent = new FrookyAgent({
+          platform: "android",
+          hookKinds: [fakeJavaHookKind(fakeNormalizeCollection(), manager)],
+          stackTrace: fakeStackTrace,
+          readiness: {
+            promise: Promise.resolve(),
+            isReady: true,
+            holdBack: (created) => calls.push([created, created.hookManager("java")]),
+          },
+          holdBackApp,
+          logLevel: "none",
+        });
+        createdAgents.push(agent);
+        return agent;
+      };
 
+      createAgentWith(false);
+      expect(calls).toEqual([]);
+      const agent = createAgentWith();
       expect(calls).toEqual([[agent, manager]]);
     });
 

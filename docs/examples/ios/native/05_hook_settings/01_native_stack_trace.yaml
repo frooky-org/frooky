@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/05_hook_settings/01_native_stack_trace.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/native/05_hook_settings/01_native_stack_trace.yaml      (iOS Simulator)
-# See:    docs/filters-and-stack-traces.md#stack-traces
+# See:    docs/stack-traces.md
 
 hookCollections:
   # unsigned char *CC_SHA256(const void *data, CC_LONG len, unsigned char *md)

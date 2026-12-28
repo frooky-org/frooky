@@ -282,7 +282,7 @@ def _add_stack(out: _Box, stack_trace: list | dict) -> None:
             _add_stack_section(out, _LABEL_STACK, java_stack)
         elif native_stack:
             _add_stack_section(out, "native stack", native_stack)
-        # E.g. `signal-stack`, see "Skipped Stack Traces" in docs/filters-and-stack-traces.md.
+        # E.g. `signal-stack`, see "Skipped Stack Traces" in docs/stack-traces.md.
         skipped = stack_trace.get("skipped")
         if skipped:
             out.add()

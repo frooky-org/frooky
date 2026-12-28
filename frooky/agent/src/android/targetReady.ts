@@ -5,20 +5,21 @@ import { logger } from "../shared/logger";
 import type { Readiness } from "../shared/platform";
 import type { JavaHookManager } from "./java/hook/javaHookManager";
 
-// Bionic sem_t is 16 bytes.
+// Bionic sem_t and struct timespec are 16 bytes each.
 const SEM_SIZE = 16;
+const TIMESPEC_SIZE = 16;
 
 // Blocks app threads on a semaphore, releasing the JS lock so other threads can run agent code.
 export class Gate {
   private opened = false;
   private readonly sem = Memory.alloc(SEM_SIZE);
-  private readonly semWait: NativeFunction<number, [NativePointer]>;
+  private readonly semTimedWait: NativeFunction<number, [NativePointer, NativePointer]>;
   private readonly semPost: NativeFunction<number, [NativePointer]>;
 
   constructor() {
     const libc = Process.getModuleByName("libc.so");
     new NativeFunction(libc.getExportByName("sem_init"), "int", ["pointer", "int", "uint"])(this.sem, 0, 0);
-    this.semWait = new NativeFunction(libc.getExportByName("sem_wait"), "int", ["pointer"]);
+    this.semTimedWait = new NativeFunction(libc.getExportByName("sem_timedwait"), "int", ["pointer", "pointer"]);
     this.semPost = new NativeFunction(libc.getExportByName("sem_post"), "int", ["pointer"]);
   }
 
@@ -31,16 +32,25 @@ export class Gate {
     this.semPost(this.sem);
   }
 
-  wait(): void {
-    if (this.opened) return;
-    // sem_wait() can return early on EINTR.
-    while (!this.opened) this.semWait(this.sem);
+  // Returns whether the gate is open. The thread itself watches the time, as a timer doesn't fire while the JS thread is
+  // busy installing hooks.
+  wait(deadline: number): boolean {
+    if (this.opened) return true;
+    const until = Memory.alloc(TIMESPEC_SIZE);
+    until
+      .writeS64(Math.floor(deadline / 1000))
+      .add(8)
+      .writeS64(Math.floor(deadline % 1000) * 1_000_000);
+    // sem_timedwait() can return early on EINTR.
+    while (!this.opened && Date.now() < deadline) this.semTimedWait(this.sem, until);
     // Wake the next waiting thread.
-    this.semPost(this.sem);
+    if (this.opened) this.semPost(this.sem);
+    return this.opened;
   }
 }
 
-const HOLD_BACK_TIMEOUT_MS = 10000;
+// Android ends an app that takes longer than 15 s to start.
+const HOLD_BACK_TIMEOUT_MS = 10_000;
 
 export function holdBackUntil(
   hookManager: JavaHookManager,
@@ -51,27 +61,28 @@ export function holdBackUntil(
 ): void {
   const gate = new Gate();
   const removals: (() => void)[] = [];
+  const unhook = () => {
+    for (const remove of removals.splice(0)) remove();
+  };
   // Unhook before opening the gate so released threads don't race with unhooking; waiting threads keep the
   // replacement alive via RetiredReplacements.
   const open = () => {
     if (gate.isOpen) return;
     try {
-      for (const remove of removals.splice(0)) remove();
+      unhook();
     } finally {
       gate.open();
     }
   };
-  let timeoutSet = false;
+  let deadline: number | undefined;
   const wait = () => {
-    if (!gate.isOpen && !timeoutSet) {
-      timeoutSet = true;
-      setTimeoutOnJsThread(() => {
-        if (gate.isOpen) return;
-        logger.warn(`The hooks that waited for targetReady aren't installed after ${timeoutMs} ms, the app starts without them`);
-        open();
-      }, timeoutMs);
-    }
-    gate.wait();
+    deadline ??= Date.now() + timeoutMs;
+    if (gate.wait(deadline)) return;
+    gate.open();
+    logger.warn(
+      `Not all hooks are installed ${timeoutMs / 1000} s after targetReady. The app goes on, and the other hooks follow: calls while the app starts can be missing`,
+    );
+    setTimeoutOnJsThread(unhook, 0);
   };
   try {
     for (const overload of overloads) removals.push(hookManager.holdBack(overload, methodName, wait));

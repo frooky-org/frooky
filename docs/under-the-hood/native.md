@@ -124,7 +124,7 @@ As soon as the module is found, frooky resolves the [symbol or offset](#resolve-
 1. Update the map of loaded modules.
 2. Update the ranges of each `NativeCallerFilter`, see [Keeping the Module Ranges Current](#keeping-the-module-ranges-current).
 3. Install the hooks that wait in `NativeModuleWatcher`.
-4. Schedule the lookups of Objective-C and Swift types on iOS, which wait until loading settles.
+4. Schedule the lookups of Objective-C and Swift types on iOS, which wait until their classes are registered.
 
 **Sources:**
 
@@ -303,7 +303,7 @@ sequenceDiagram
     end
 ```
 
-`installEarly: true` skips the wait for `targetReady`, see [Early Hooking](../startup-and-stability.md#early-hooking) for when to use it. When attaching, the app is already past `targetReady`, so `installEarly` changes nothing.
+`installEarly: true` skips the wait for `targetReady`, see [Hook Installation Timing](../hook-installation-timing.md) for when to use it. When attaching, the app is already past `targetReady`, so `installEarly` changes nothing.
 
 Stage 2 relies on Frida's module observer (`Process.attachModuleObserver()`), which calls back on the loading thread for every module the linker loads:
 
@@ -348,7 +348,7 @@ A `callerFilter` of a native hook is matched against the names of the loaded mod
 
 The return address is read when the function is entered. It is what `bl` stores in the link register on arm64, or `call` pushes onto the stack on x86_64. This needs no stack walk, so the filter is also checked in calls in which stack traces are skipped, e.g. on an alternate signal stack (`signal-stack`) or near the end of a thread's stack (`low-stack`).
 
-The return address is that of the direct caller only: a call from `libapp.so` through a wrapper in `libc++.so` has `libc++.so` as its caller. See [Caller Filters](../filters-and-stack-traces.md#caller-filters) for examples and pitfalls.
+The return address is that of the direct caller only: a call from `libapp.so` through a wrapper in `libc++.so` has `libc++.so` as its caller. See [Filter by Caller](../event-filters.md#filter-by-caller) for examples and pitfalls.
 
 **Sources:**
 
@@ -465,7 +465,7 @@ What was measured:
 - **Android:** the entries were measured on Android 15 (x86_64), those of the allocator on Android 15 and 16 (x86_64 and ARM64).
 - **iOS:** not measured. The entries are those whose cause is likely the same on iOS. frooky skips them there as a precaution, and says so in the warning. Whether V8's Darwin build calls `clock_gettime` while it runs a hook is unknown.
 
-See [Blocked Functions](../startup-and-stability.md#blocked-functions) for the list with alternatives.
+See [Blocked Functions](../stability-and-performance.md#blocked-functions) for the list with alternatives.
 
 **Source:**
 
@@ -682,7 +682,7 @@ The checks for unsafe calls cover the known ways a stack walk crashes or hangs t
 - **On iOS**, they come from `pthread_get_stackaddr_np()` and `pthread_get_stacksize_np()`. libSystem's `sigaltstack()` has the fields of its `stack_t` in another order, which the check for `signal-stack` knows.
 - **A stack pointer outside the cached bounds**, e.g. of a new thread with a reused ID, looks the bounds up again.
 
-If requested frames are missing, the event's `stackTrace` has a `skipped` field with the reason, see [Skipped Stack Traces](../filters-and-stack-traces.md#skipped-stack-traces). The example [`03_stack_traces_while_loading.yaml`](../examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) records the stack traces of a library's constructor and `JNI_OnLoad`.
+If requested frames are missing, the event's `stackTrace` has a `skipped` field with the reason, see [Skipped Stack Traces](../stack-traces.md#skipped-stack-traces). The example [`03_stack_traces_while_loading.yaml`](../examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) records the stack traces of a library's constructor and `JNI_OnLoad`.
 
 **Sources:**
 

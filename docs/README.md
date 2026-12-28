@@ -15,21 +15,23 @@ Start with the [README](../README.md) and the [examples](./examples/README.md).
 
 What applies to every platform and language.
 
-| Page                                                      | Content                                                                                   |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents                                             |
-| [Hook Files](./hook-files.md)                             | Structure, parameters, return values, scope and settings                                  |
-| [Skill for AI agents](../skills/README.md)                | Rules for good hook files, and a skill for AI agents                                      |
-| [Decoders](./decoders/README.md)                          | The guide: what a decoder is, how frooky chooses one, and how you choose and configure it |
-| [Named Decoders](./decoders/named-decoders.md)            | What each decoder does: `string`, `hex`, `sha256`, `fields`, `call`, ...                  |
-| [Decoder Settings](./decoders/settings.md)                | `direction`, `slice`, `maxLength`, `byteFormat`, `objectId`, `errno`, ...                 |
-| [Set Values](./set-values.md)                             | `set`: give the app another value                                                         |
-| [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `returnFilter`, `callerFilter`, stack traces                                 |
-| [Startup and Stability](./startup-and-stability.md)       | Early hooking, performance, blocked functions, crashes                                    |
-| [Performance](./performance.md)                           | How long hooks take, and tips for optimal performance                                     |
-| [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts                                                 |
-| [Output Format](./output.md)                              | The fields of the events, and the output formats                                          |
-| [Security](./security.md)                                 | What frooky trusts, and what it doesn't                                                   |
+| Page                                                        | Content                                                                                               |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| [frooky for Frida Users](./frida-users.md)                  | Frida's calls and their hook-file equivalents                                                         |
+| [Hook Files](./hook-files.md)                               | Structure, parameters, return values, scope and settings                                              |
+| [Skill for AI agents](../skills/README.md)                  | Rules for good hook files, and a skill for AI agents                                                  |
+| [Decoders](./decoders/README.md)                            | The guide: what a decoder is, how frooky chooses one, and how you choose and configure it             |
+| [Named Decoders](./decoders/named-decoders.md)              | What each decoder does: `string`, `hex`, `sha256`, `fields`, `call`, ...                              |
+| [Decoder Settings](./decoders/settings.md)                  | `direction`, `slice`, `maxLength`, `byteFormat`, `objectId`, `errno`, ...                             |
+| [Set Values](./set-values.md)                               | `set`: give the app another value                                                                     |
+| [Event Filters](./event-filters.md)                         | `argFilter`, `returnFilter`, `callerFilter`: record only some calls                                   |
+| [Stack Traces](./stack-traces.md)                           | `javaStackTrace`, `nativeStackTrace`: where a call comes from                                         |
+| [Stability and Performance](./stability-and-performance.md) | Rules for a good hook file, blocked functions, and what to do if the app gets slow, crashes or closes |
+| [Hook Installation Timing](./hook-installation-timing.md)   | When frooky installs each hook, `targetReady`, `installEarly`, `--delay`                              |
+| [Performance](./performance.md)                             | How long hooks take, and tips for optimal performance                                                 |
+| [Command Line](./cli.md)                                    | Options, keys, watch mode, custom scripts                                                             |
+| [Output Format](./output.md)                                | The fields of the events, and the output formats                                                      |
+| [Security](./security.md)                                   | What frooky trusts, and what it doesn't                                                               |
 
 ## Platforms
 
@@ -55,4 +57,4 @@ You don't need these pages, nor the column "Internals" above, to use frooky, to 
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Design Goals](./design-goals.md)            | Use cases, goals and non-goals, and how frooky pursues them                                                                                                                                                                       |
 | [Under the Hood](./under-the-hood/README.md) | Optional: how frooky works internally. Also: [decoders](./under-the-hood/decoders.md), [events](./under-the-hood/events.md), [scripts and runtimes](./under-the-hood/runtime.md), [measurements](./under-the-hood/performance.md) |
-| [Development](./develop.md)                  | Building, testing, extending and releasing frooky                                                                                                                                                                                 |
+| [Development](./develop.md)                  | Building, testing and extending frooky, and the checks before a release                                                                                                                                                           |

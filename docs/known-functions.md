@@ -36,7 +36,7 @@ Module: `libc.so`, `libsystem_*.dylib`, `libSystem.B.dylib`
 | Signals            | `kill`, `raise`, `sigaction`                                                                                                                          |
 | Memory             | `mmap` ², `munmap` ², `mprotect`                                                                                                                      |
 
-¹ Not with `--runtime v8`. ² frooky knows them, but never hooks them, see [Blocked Functions](./startup-and-stability.md#blocked-functions).
+¹ Not with `--runtime v8`. ² frooky knows them, but never hooks them, see [Blocked Functions](./stability-and-performance.md#blocked-functions).
 
 ## C library of Android
 

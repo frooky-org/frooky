@@ -39,7 +39,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
 ## What it needs
 
 - A Mac with the newest Xcode, selected with `xcode-select` or `DEVELOPER_DIR`, and an Apple silicon CPU for the simulator; the devcontainer can't run it. Note the versions of Xcode, the simulator runtime and the device's iOS.
-- The target app `value-passing` built and installed (`docs/develop.md#testing-on-ios`):
+- The target app `value-passing` built and installed (`docs/develop.md#test-setup`):
 
   ```bash
   uv run scripts/target_apps.py build -p ios value-passing            # from the repository root

@@ -217,13 +217,13 @@ Stack traces are off by default. Set them on the hook that needs them, with `max
     - [getInstance, { javaStackTrace: true, maxStackFrames: 3 }]
 ```
 
-|              | `javaStackTrace`                                   | `nativeStackTrace`                                                  |
-| ------------ | -------------------------------------------------- | ------------------------------------------------------------------- |
-| Java hooks   | The direct caller first, without the hooked method | No frames                                                           |
-| Native hooks | Android: the Java frames that led to the JNI call  | The direct caller first, without the hooked function                |
-| iOS hooks    | No frames                                          | The same. Objective-C and Swift methods show up by their symbols    |
-| Format       | `<class>.<method> (<file>:<line>)`                 | `<symbol>+<offset> (<module>:<address>)`, on iOS without the offset |
+| Setting            | Works in                                                                            | Shows                                                                                    | Format of a frame                                                   |
+| ------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `javaStackTrace`   | **Android:** Java and native hooks                                                  | The Java methods that led to the call. None on a native thread without Java on its stack | `<class>.<method> (<file>:<line>)`                                  |
+| `nativeStackTrace` | **Android:** native hooks<br>**iOS:** native, Objective-C and Swift (preview) hooks | The native functions that led to the call, also Objective-C and Swift methods            | `<symbol>+<offset> (<module>:<address>)`, on iOS without the offset |
+
+A stack trace starts with the caller, without the hooked method or function.
 
 If frooky can't walk the stack safely, e.g. in a signal handler, the event has `"stackTrace": { "skipped": "<reason>" }`.
 
-More: [Hook Files](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md), [Decoders](https://github.com/frooky-org/frooky/blob/main/docs/decoders/README.md), [Named Decoders](https://github.com/frooky-org/frooky/blob/main/docs/decoders/named-decoders.md), [Decoder Settings](https://github.com/frooky-org/frooky/blob/main/docs/decoders/settings.md), [Filters and Stack Traces](https://github.com/frooky-org/frooky/blob/main/docs/filters-and-stack-traces.md), [Set Values](https://github.com/frooky-org/frooky/blob/main/docs/set-values.md).
+More: [Hook Files](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md), [Decoders](https://github.com/frooky-org/frooky/blob/main/docs/decoders/README.md), [Named Decoders](https://github.com/frooky-org/frooky/blob/main/docs/decoders/named-decoders.md), [Decoder Settings](https://github.com/frooky-org/frooky/blob/main/docs/decoders/settings.md), [Event Filters](https://github.com/frooky-org/frooky/blob/main/docs/event-filters.md), [Stack Traces](https://github.com/frooky-org/frooky/blob/main/docs/stack-traces.md), [Set Values](https://github.com/frooky-org/frooky/blob/main/docs/set-values.md).
