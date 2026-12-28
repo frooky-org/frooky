@@ -1932,12 +1932,20 @@ describe("JavaHookManager", () => {
         expect(baseHooks).toHaveLength(1);
         await resultsOf(await manager.resolveHooks([subclassHook("java.util.Iterator", "next")]));
 
-        const warnings = warnSpy.mock.calls.map(([msg]) => String(msg));
+        const messages = () => warnSpy.mock.calls.map(([msg]) => String(msg));
+        const isAboutOverriding = (message: string) => message.includes("overrides");
+        manager.registerHooks(baseHooks!, "hooks.yaml");
+        expect(messages().filter(isAboutOverriding)).toEqual([]);
+        await waitUntil(() => messages().some(isAboutOverriding));
+        const warnings = messages();
         expect(warnings.some((w) => w.includes("from class 'java.lang.Object'") && w.includes("includeSubclasses: true"))).toBe(true);
         expect(
           warnings.some(
             (w) =>
-              w.includes(`1 loaded subclass of ${Base.$className} overrides`) && w.includes(Sub.$className) && w.includes("includeSubclasses: true"),
+              w.includes(`1 loaded subclass of ${Base.$className} overrides`) &&
+              w.includes(Sub.$className) &&
+              w.includes("includeSubclasses: true") &&
+              w.endsWith("(hooks.yaml)"),
           ),
         ).toBe(true);
         expect(
@@ -1955,11 +1963,26 @@ describe("JavaHookManager", () => {
       try {
         // Conscrypt's subclasses override methods whose numbers in ART are those of the constructors.
         const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("java.net.Socket", "$init")]));
+        expect(manager.registerHooks(hooks!)).toBeGreaterThan(5);
+        await sleepMilliseconds(300);
 
-        expect(hooks!.length).toBeGreaterThan(5);
         expect(warnSpy.mock.calls.map(([message]) => String(message))).toEqual([]);
       } finally {
         warnSpy.mockRestore();
+        await manager.prepareDetach();
+      }
+    });
+
+    it("doesn't take the methods it calls itself to find overriding subclasses for calls of the app", async () => {
+      const { manager } = setupSubclasses();
+      try {
+        const [[getModifiers], size] = (await resultsOf(
+          await manager.resolveHooks([javaHook("java.lang.Class", "getModifiers"), javaHook("java.util.AbstractMap", "size")]),
+        )) as JavaHook[][];
+        manager.registerHooks([getModifiers, ...size]);
+
+        await waitUntil(() => (getModifiers.unrecordedCalls ?? 0) > 0);
+      } finally {
         await manager.prepareDetach();
       }
     });

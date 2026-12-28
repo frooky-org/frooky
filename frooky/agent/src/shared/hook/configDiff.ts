@@ -1,6 +1,5 @@
 import type { HookTarget } from "../output/frookyOutput";
 import { logger } from "../logger";
-import { stableStringify } from "../utils";
 import type { Hook, HookKind } from "./hook";
 import type { HookKindMeta } from "./hookKind";
 import { declaredTargetFields } from "./skippedHooks";
@@ -48,7 +47,7 @@ export function diffConfig(
   const diff = (hookKind: HookKindMeta, declarations: unknown[], kindToResolve: HookToResolve[]) => {
     const { kind } = hookKind;
     for (const declaration of declarations) {
-      const fingerprint = `${kind}:${stableStringify(declaration)}`;
+      const fingerprint = `${kind}:${JSON.stringify(declaration)}`;
       if (entries.has(fingerprint)) {
         logger.debug(`Skipping duplicate hook declaration: ${hookKind.describeTarget(declaration)}`);
         continue;

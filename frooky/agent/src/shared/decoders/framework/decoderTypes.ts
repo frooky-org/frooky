@@ -24,7 +24,8 @@ export interface InheritedLimits extends BaseDecoderSettings {
 // The settings of one call. Its `slice` has the numbers of this call.
 export type DecodeSettings = Readonly<InheritedLimits & { slice?: SliceCounts }>;
 
-export type Decode<T> = (value: T, slice?: DecoderArgValues) => unknown;
+// `owner` is the resolver of the parameter, as several can share a decoder: it warns once about each problem, with the name.
+export type Decode<T> = (value: T, slice?: DecoderArgValues, owner?: BaseDecoderResolver<T>) => unknown;
 
 export interface DecoderContext<T> {
   type: string;
@@ -35,7 +36,7 @@ export interface DecoderContext<T> {
   settings: InheritedLimits & ValueSettings;
   converter: BaseValueConverter<T>;
   // The name of the decoder that the rules of the language choose for the type.
-  defaultDecoder?: string;
+  defaultDecoder: () => string | undefined;
   resolver: BaseDecoderResolver<T>;
 }
 
@@ -44,6 +45,7 @@ export interface DecoderClass {
   readonly decoderName?: string;
   readonly types?: readonly string[];
   readonly calls?: readonly string[];
+  readonly isShared?: boolean;
 }
 
 // The classes of a folder by their names, as the build lists them in `decoders.generated.ts`.

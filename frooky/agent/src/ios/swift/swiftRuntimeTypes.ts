@@ -4,6 +4,7 @@ import {
   ContextDescriptor,
   ContextDescriptorKind,
   enumerateTypeContextDescriptors,
+  findType,
   metadataOf,
   swiftTypes,
 } from "frida-swift-bridge/abi";
@@ -97,20 +98,13 @@ function entriesInModule(module: Module): readonly TypeEntry[] {
 
 // The resolver spells nested types in cross-module extensions as `(extension in M):Outer<A>.Inner`; allowing `*`
 // before each `.` and before the first segment matches qualified names, suffixes, and generic outer contexts in C.
-function resolverFiltersFor(declaredName: string): string[] {
-  if (declaredName.includes("*")) {
-    return [`*${declaredName.replace(/\./g, "*.")}`.replace(/\*+/g, "*")];
-  }
-  const base = declaredName.replace(/\./g, "*.");
-  return [base, `*.${base}`, `*:${base}`];
-}
+const resolverFilterFor = (declaredName: string): string => `*${declaredName.replace(/\./g, "*.")}`.replace(/\*+/g, "*");
 
 // Two files can each have a private type of one name, and two modules an extension with one. A type of C isn't ambiguous,
 // although each module that uses it describes it again.
 export function isAmbiguousTypeName(qualifiedName: string): boolean {
   if (/^__C\.\w+$/.test(qualifiedName)) return false;
-  const [filter] = resolverFiltersFor(`*${qualifiedName}`);
-  const types = [...swiftTypes(filter)].filter(({ fullTypeName }) => fullTypeName === qualifiedName);
+  const types = [...swiftTypes(resolverFilterFor(qualifiedName))].filter(({ fullTypeName }) => fullTypeName === qualifiedName);
   return new Set(types.map(({ handle }) => handle.toString())).size > 1;
 }
 
@@ -131,7 +125,7 @@ export function superclassOf(entry: TypeEntry): TypeEntry | undefined {
 // By which the Objective-C runtime knows the class.
 export const objcNameOf = ({ qualifiedName }: TypeEntry): string => nameOfClass(classMetadataNamed(qualifiedName)!.handle);
 
-// Matches qualified names or dot-separated suffixes (e.g. MD5 matches CryptoKit.Insecure.MD5).
+// The type with this full name, or else all whose name ends with it (e.g. MD5 matches CryptoKit.Insecure.MD5).
 export function findSwiftTypes(declaredName: string, addedModules?: readonly Module[]): Map<string, TypeEntry> {
   const found = new Map<string, TypeEntry>();
   const isPattern = declaredName.includes("*");
@@ -148,26 +142,23 @@ export function findSwiftTypes(declaredName: string, addedModules?: readonly Mod
         if (matches(entry.names)) found.set(entry.qualifiedName, entry);
       }
     }
-    return found;
+    const byFullName = found.get(declaredName);
+    return byFullName ? new Map([[declaredName, byFullName]]) : found;
   }
 
   seedFrozenSdkTypes();
-  const seenHandles = new Set<string>();
-  for (const filter of resolverFiltersFor(declaredName)) {
-    for (const descriptor of swiftTypes(filter)) {
-      const handleKey = descriptor.handle.toString();
-      if (seenHandles.has(handleKey)) continue;
-      seenHandles.add(handleKey);
-      const kind = descriptorKind(descriptor);
-      if (!kind) continue;
-      const qualifiedName = descriptor.fullTypeName;
-      if (!qualifiedName || found.has(qualifiedName)) continue;
-      const names = typeNameSuffixes(qualifiedName);
-      if (!matches(names)) continue;
-      const module = moduleRegistry.findByAddress(descriptor.handle.strip());
-      if (!module) continue;
-      found.set(qualifiedName, { kind, qualifiedName, names, module });
-    }
+  // The bridge remembers a type that it finds by its full name, and needs it again to hook the methods.
+  const byFullName = !isPattern && declaredName.includes(".") ? findType(declaredName) : null;
+  for (const descriptor of byFullName ? [byFullName] : swiftTypes(resolverFilterFor(declaredName))) {
+    const kind = descriptorKind(descriptor);
+    if (!kind) continue;
+    const qualifiedName = descriptor.fullTypeName;
+    if (!qualifiedName || found.has(qualifiedName)) continue;
+    const names = typeNameSuffixes(qualifiedName);
+    if (!matches(names)) continue;
+    const module = moduleRegistry.findByAddress(descriptor.handle.strip());
+    if (!module) continue;
+    found.set(qualifiedName, { kind, qualifiedName, names, module });
   }
   return found;
 }

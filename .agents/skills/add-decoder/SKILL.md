@@ -42,10 +42,11 @@ Every decoder meets all of these, also one that is only an entry in a registry:
 4. **It applies all decoder settings:** `maxItems`, `maxLength`, `maxBytesRead`, `maxDepth` and `byteFormat`, `slice` for a value with parts, and `types` for nested values. Stop reading at the limit, instead of reading everything and cutting the result. `decodeAs()` and `decodeInner()` apply them, and [a decoder with code](#a-decoder-with-code) applies them to what it reads itself.
 5. **The event says what is missing:** `...` after a cut text, `"[truncated at N]"` after the last element, or a text such as `"[not read yet]"`.
 6. **It throws if it can't decode a value.** frooky then logs one warning and uses the next decoder. Don't return a guess or a text such as "error".
-7. **It keeps nothing alive:** free the JNI references that it creates, and keep no object of the app after the call.
-8. **It shows a value like every other language does,** e.g. bytes, large integers, `null` and `objectId`: "How values are shown" in `frooky/agent/AGENTS.md`.
-9. **What is only true for one language is in the code of this language.** The shared code (`src/shared/decoders/`) knows no language: each language extends `BaseDecoderResolver`. If the shared code would need an `if` for a language, add a method that the language overrides.
-10. **It is tested with frida-test against real objects,** see [Tests](#tests).
+7. **It keeps nothing about a value,** as one hook can run on several threads at the same time. A field can only cache what is right for every value of the type. Don't set `isShared` for a value that has others in it.
+8. **It keeps nothing alive:** free the JNI references that it creates, and keep no object of the app after the call.
+9. **It shows a value like every other language does,** e.g. bytes, large integers, `null` and `objectId`: "How values are shown" in `frooky/agent/AGENTS.md`.
+10. **What is only true for one language is in the code of this language.** The shared code (`src/shared/decoders/`) knows no language: each language extends `BaseDecoderResolver`. If the shared code would need an `if` for a language, add a method that the language overrides.
+11. **It is tested with frida-test against real objects,** see [Tests](#tests).
 
 ### No change of the app
 

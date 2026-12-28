@@ -193,6 +193,14 @@ describe("values of C", () => {
   });
 
   describe("a slice", () => {
+    it("is the one of the call, also after a call with another one or without one", () => {
+      const decoder = decoderOf("void *", { decoder: "hex", slice: { length: 2 } });
+      const bytes = bytesAt(1, 2, 3, 4);
+      const threeBytes = { length: 3 };
+      const shown = [threeBytes, threeBytes, { length: 4 }, undefined, { length: 1, offset: 1 }].map((slice) => decoder.decode(bytes, slice).value);
+      expect(shown).toEqual(["0x010203", "0x010203", "0x01020304", "0x0102", "0x02"]);
+    });
+
     it("without a count is null, and only a warning if the count is no number", () => {
       const buffer = text("abc");
       for (const type of ["void *", "char *", "int *", "struct unknown *"]) {

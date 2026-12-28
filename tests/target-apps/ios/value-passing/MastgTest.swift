@@ -425,7 +425,7 @@ struct MastgFlags: Equatable { let on: Bool; let level: Int8; let ratio: Float }
 // a struct in a struct, and a String: four parts, a d and three x registers
 struct MastgLabeled: Equatable { let mixed: MastgMixed; let name: String }
 
-// The type catalog of the Swift ABI probe (frooky/agent/scripts/probes/ios, docs/swift-abi.md): one `pass...` function per
+// The type catalog of the Swift ABI probe (frooky/agent/scripts/probes): one `pass...` function per
 // kind of value and order of parameters, which returns what it got. Each `call...` function calls one with markers,
 // values whose bits the probe looks for in the registers and memory of the call, and returns 1 if the values came back
 // unchanged. mastgTest() doesn't call them.

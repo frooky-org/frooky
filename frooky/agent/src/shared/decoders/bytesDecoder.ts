@@ -5,6 +5,7 @@ import type { DecodeSettings } from "./framework/decoderTypes";
 // As text or as hex, as `byteFormat` says. Only for the registries and the rules: a hook file can't name it.
 export class BytesDecoder extends BaseDecoder {
   static override readonly decoderName = "bytes";
+  static override readonly isShared = true;
   override readonly returnsEventValue = true;
 
   override fits(): boolean {

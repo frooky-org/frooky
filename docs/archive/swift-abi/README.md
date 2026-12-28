@@ -1,9 +1,9 @@
 # Swift ABI Measurements (iOS, Preview)
 
-Where the compiler puts Swift values, measured in the iOS Simulator and on an iPhone, and the probe that measures it. This is the evidence for the rules in [Swift Calling Convention](../swift-abi.md).
-
 > [!NOTE]
-> **Optional reading.** You don't need this page to use frooky, to write hook files or to read the output: the pages of the [documentation index](../README.md) have all you need for that.
+> **Archived in December 2026, and no longer updated.** These measurements checked the rules of the [calling convention](./calling-convention.md), which frooky first applied in its own code. Now `frida-swift-bridge` 4 does, see [Under the Hood: Swift Hooks](../../under-the-hood/swift.md). To hook Swift methods, read [Swift Hook Declaration](../../swift-hook-declaration.md).
+
+Where the compiler puts Swift values, measured in the iOS Simulator and on an iPhone, and the probe that measures it. This is the evidence for the rules in [Swift Calling Convention](./calling-convention.md).
 
 <!-- TOC -->
 
@@ -12,13 +12,12 @@ Where the compiler puts Swift values, measured in the iOS Simulator and on an iP
   - [Return Values](#return-values)
 - [Measured: Type Layouts](#measured-type-layouts)
 - [Demangled Names of Apple's APIs](#demangled-names-of-apples-apis)
-- [The Swift ABI Probe](#the-swift-abi-probe)
 
 <!-- /TOC -->
 
 ## Measured: Type Catalog
 
-This table is the evidence for [the rules](../swift-abi.md#the-rules), not a list of what frooky supports. Each row is the one value the [Swift ABI probe](#the-swift-abi-probe) passes to check one rule, and the rule holds for every type of that kind.
+This table is the evidence for [the rules](./calling-convention.md#the-rules), not a list of what frooky supports. Each row is the one value the Swift ABI probe passes to check one rule, and the rule holds for every type of that kind.
 
 For example, `struct of 4 Ints` checks that any struct of up to 4 parts is passed in registers, and `Int?` checks the tag register of an `Optional` of a type that uses all its bit patterns.
 
@@ -74,7 +73,7 @@ For example, `struct of 4 Ints` checks that any struct of up to 4 parts is passe
 
 The same rules, checked on calls of Apple's frameworks as the app's compiled code makes them, e.g. that a struct of a library that isn't `@frozen` is passed by address even if it is 8 bytes. frooky hooks other APIs of these frameworks the same way: the hooks of `docs/examples/ios/swift/` and their agent tests are on APIs the probe never measured.
 
-Measured by the [Swift ABI probe](#the-swift-abi-probe) in the iOS target app's `MastgSwiftApis`, with the registers on entry of each function. The reports are the two of the [type catalog](#measured-type-catalog), measured with Frida 17.31.1 (Simulator) and 17.31.0 (iPhone).
+Measured by the Swift ABI probe in the iOS target app's `MastgSwiftApis`, with the registers on entry of each function. The reports are the two of the [type catalog](#measured-type-catalog), measured with Frida 17.31.1 (Simulator) and 17.31.0 (iPhone).
 
 | Call                                                       | Registers on entry                                                                                                                                          | Rule                                                                                                                                                                                           |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -137,53 +136,3 @@ From the value witness tables, measured by the probe for the structs it passes. 
 - Objective-C types: `Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()`
 
 A type's name alone can match types of several modules, also of private frameworks: `SymmetricKey` names `CryptoKit.SymmetricKey` and `CryptoKitPrivate.SymmetricKey`.
-
-## The Swift ABI Probe
-
-The probe finds out where a function's values really are, without frooky's rules: it calls functions with markers, values with bit patterns it can recognize, and searches the registers and the stack for them. It is how the rules were checked, and it is for:
-
-- checking a rule, e.g. for typed throws, parameter packs, or `async` functions
-- measuring a new platform or toolchain, e.g. a device's arm64e frameworks or a new iOS version
-- finding the cause when an agent test of a Swift hook fails and it isn't clear whether the bridge reads the wrong register or frooky decodes the right one wrongly
-
-It isn't needed to hook anything: frooky never reads its reports, and a function or type that isn't in them is hooked by the same rules. Neither is it a test: frooky's agent tests check its hooks (`swiftHookManager.test.ts`, `swiftDecodingRules.test.ts`), also on a device (`npm run test:ios -- -U`).
-
-It is a Frida script ([`swiftAbiProbe.ts`](../../frooky/agent/scripts/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../../frooky/agent/scripts/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It has two parts.
-
-**The type catalog** ([`swiftAbiCatalog.ts`](../../frooky/agent/scripts/probes/ios/swiftAbiCatalog.ts)) has the kinds of values in the [table above](#measured-type-catalog), also in other orders and with more parameters than argument registers:
-
-- Each entry is a function of the app's `MastgAbiCatalog` that returns what it gets. The app calls it with markers, values whose bits the probe looks for.
-- The probe looks for each part of each value, e.g. both words of a `String`: in the registers (x0 to x8, x20, x21, d0 to d7 and s0 to s7) and the stack words on entry, and in the registers on leave, directly or at an address one of them holds.
-- A value whose bits it can't predict, e.g. `nil` of a `String?`, it reports as "see the registers".
-- The runner prints one line per entry, e.g. `String: x0, x1 -> x0, x1`.
-
-**The special cases** are `self` of a struct, a nested type, and Apple's APIs, whose structs a library passes by address unless they are `@frozen`. Among them is CryptoKit's `HMAC<SHA256>.authenticationCode(for:using:)`, generic over its hash function and its data. They report the registers on entry and leave and the bytes at x8 of the functions they hook.
-
-It writes one JSON report, with the layouts of the structs it passes, and where it was measured:
-
-- `environment`, read in the app:
-  - Frida's version and runtime
-  - the iOS version, build and hardware model (`kern.osproductversion`, `kern.osversion`, `hw.machine`, `hw.model`)
-  - in the simulator, the simulated device and its runtime (`SIMULATOR_*` variables); `kernel` is then the Mac's
-  - for the app, `libswiftCore`, Foundation and CryptoKit, from the Mach-O header of each: architecture (arm64 or arm64e), platform, minimum OS and SDK, and library version
-- `host`, `device` and `date`, from the runner: the platform, Node and Frida of the machine it ran on, Xcode's version if that is a Mac, and the device's OS
-
-It has no device names, identifiers or paths, so a report can be added to the repository.
-
-```bash
-cd frooky/agent
-npm run probe:ios:simulator                  # the app in the booted simulator on a Mac, launched with simctl
-npm run probe:ios -- -U                      # the app on a USB device, spawned, e.g. to measure arm64e
-npm run probe:ios -- -H 192.0.2.10:27042 -n Gadget  # an app with FridaGadget on a device, attached
-npm run probe:ios -- -U -o device.json       # another report file than swift-abi-probe.json
-```
-
-- **The app** must be installed: the target app by default, another with `FRIDA_TEST_APP`. In the simulator, `DEVICE_UDID` picks another simulator than the booted one.
-- **On a device,** spawning needs a jailbreak with frida-server, as for `npm run test:ios`. Without a jailbreak, `-n` or `-p` (with `-U`, `-D` or `-H`) attaches to a running app, e.g. with `FridaGadget`.
-- **The exit code** is 1 only if the probe can't call one of the app's functions, or a function returns another value, e.g. a catalog function that didn't get its values back unchanged. What it measured is in the report either way.
-
-No CI workflow runs the probe: a developer runs it, on a Mac for the simulator and on a device, when a new iOS, Xcode or Swift version comes out or frooky is to support a new kind of value. The [`update-swift-abi`](../../.agents/skills/update-swift-abi/SKILL.md) skill describes the steps.
-
-The reports this page is based on are in this folder, one per kind of device and architecture, e.g. `ios-simulator-arm64.json` or `ios-device-arm64e.json`. Both were measured by attaching to the app's `FridaGadget` from a Linux host (`-H`), so their `host` names no Xcode. Replace one when a probe of the same kind measures something else, and update this page with it.
-
-Facts that frooky's hooks rely on belong in agent tests that check them through frooky's hooks, so that a change fails a test, not only the probe. Add a catalog entry only for a rule the catalog doesn't check yet, not for another type of a kind it has.

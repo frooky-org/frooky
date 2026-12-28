@@ -17,6 +17,9 @@ export abstract class BaseDecoder<TValue = any> {
   static readonly types?: readonly string[];
   // Objective-C and Swift: the methods that run while it decodes an object. It isn't used if the app has replaced one of them.
   static readonly calls?: readonly string[];
+  // Whether one decoder is enough for the parameters of all hooks with this type. It then keeps nothing at all, and the value has no
+  // others in it.
+  static readonly isShared: boolean = false;
 
   // Whether decode() returns what an event can have as it is, so that frooky doesn't look for bytes, pointers and objects in it.
   readonly returnsEventValue: boolean = false;

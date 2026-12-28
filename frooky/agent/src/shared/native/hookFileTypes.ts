@@ -12,7 +12,7 @@ import { isCStructText, parseCStruct } from "./cStructText";
 import { hasDecoder } from "./decoders/framework/nativeDecoderResolver";
 import type { NativeRegistry } from "./decoders/framework/nativeRegistry";
 import { StructLayouts } from "./nativeStructs";
-import { CTypes, typeParts } from "./nativeTypes";
+import { CTypes, cTypesOf, typeParts } from "./nativeTypes";
 
 const usable = new WeakMap<HookFileTypes, HookFileTypes>();
 
@@ -72,7 +72,7 @@ const NO_TYPES: HookFileTypes = { definitions: {}, settings: {} };
 
 // Adds to each value what `types` of the hook file and the registry say about its type.
 export function withTypes<T extends Values>(values: T, registry: NativeRegistry, types: HookFileTypes = NO_TYPES): T {
-  const cTypes = new CTypes(registry, types.definitions);
+  const cTypes = cTypesOf(registry, types.definitions);
   const define = <TValue extends Decodable>(value: TValue): TValue => {
     const [, ...standsFor] = cTypes.namesOf(value.type);
     return {

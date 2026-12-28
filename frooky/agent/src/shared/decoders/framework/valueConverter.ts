@@ -39,13 +39,18 @@ export interface ValueReaders<T> {
 // Converts the raw values of one type, as Frida gives them, into values of TypeScript. This is the strategy pattern: a decoder
 // gets the converter of its language from the resolver, and doesn't know which one it is.
 export abstract class BaseValueConverter<T> {
+  // The readers that run for most values, as a lookup in every call takes longer than reading a number.
   private readonly text: ValueReaders<T>["text"];
+  private readonly number: ValueReaders<T>["number"];
+  private readonly bytes: ValueReaders<T>["bytes"];
 
   constructor(
     readonly type: string,
     protected readonly readers: ValueReaders<T>,
   ) {
     this.text = readers.text;
+    this.number = readers.number;
+    this.bytes = readers.bytes;
   }
 
   abstract fields(): Member<T>[];
@@ -77,9 +82,11 @@ export abstract class BaseValueConverter<T> {
     return textOfBytes(bytes[0], bytes[1]);
   }
   toBytes(value: T, settings: ReadSettings): Cut<Uint8Array> {
+    if (this.bytes) return this.bytes(value, settings.maxLength, settings.slice);
     return this.reader("bytes", "bytes")(value, settings.maxLength, settings.slice);
   }
   toNumber(value: T): unknown {
+    if (this.number) return this.number(value);
     return this.reader("number", "number")(value);
   }
   toBits(value: T): UInt64 {

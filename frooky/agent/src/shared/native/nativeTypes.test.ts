@@ -1,5 +1,5 @@
 import type { TypeShape } from "./nativeTypes";
-import { cTypeOf, CTypes, typeParts } from "./nativeTypes";
+import { cTypeOf, CTypes, cTypesOf, typeParts } from "./nativeTypes";
 import type { NativeRegistry } from "./decoders/framework/nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "./decoders/framework/nativeRegistry";
 
@@ -73,5 +73,18 @@ describe("CTypes", () => {
       ["A", { kind: "unknown" }],
     ];
     for (const [type, shape] of shapes) expect([type, types.shapeOf(type)]).toEqual([type, shape]);
+  });
+});
+
+describe("cTypesOf()", () => {
+  it("is the same for all values without definitions, which those of a hook file don't change", () => {
+    const registry = registryWith({ types: { CFIndex: "long" } });
+    const shared = cTypesOf(registry);
+    const ofHookFile = cTypesOf(registry, { CFIndex: "float", GLenum: "unsigned int" });
+
+    expect(cTypesOf(registry, {})).toBe(shared);
+    expect(["CFIndex", "GLenum"].map((type) => ofHookFile.resolve(type))).toEqual(["float", "unsigned int"]);
+    expect(["CFIndex", "GLenum"].map((type) => shared.resolve(type))).toEqual(["long", "GLenum"]);
+    expect(cTypesOf(registryWith({})).resolve("CFIndex")).toBe("CFIndex");
   });
 });

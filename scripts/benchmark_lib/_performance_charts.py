@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from benchmark_lib._performance_rows import END_TO_END, Rows
+from benchmark_lib._performance_rows import END_TO_END, INSTALLATION, Rows
 
 # Two devices next to each other. They are named like the columns of the tables.
 ANDROID = ("API 35 x86_64", "API 36 ARM64")
@@ -16,8 +16,12 @@ NOT_ON_IOS = ("+ javaStackTrace",)
 # About as many characters as GitHub shows in a line.
 WIDTH = 112
 GAP = "   "
-HEADER = re.compile(r"(\S+(?: \S+)*) +added \(\S+\) +total \(\S+\)")
+HEADER = re.compile(r"(\S+(?: \S+)*) +added +total")
 NOT_MEASURED = "…"
+# Of a row that a device doesn't need.
+NO_TIME = "-"
+# From here on, a decimal says nothing new and needs too much space.
+WHOLE_FROM = 1000
 # For less than half a block.
 SMALL = "▏"
 # The time of each row by device, None if it couldn't be measured.
@@ -38,7 +42,7 @@ class Chart:
         return [label for label in self.rows if devices is not IOS or label not in NOT_ON_IOS]
 
 
-CHARTS = [Chart(title, rows, "µs") for title, rows in END_TO_END.items()]
+CHARTS = [*(Chart(title, rows, "ms") for title, rows in INSTALLATION.items()), *(Chart(title, rows, "µs") for title, rows in END_TO_END.items())]
 
 
 def bars(added: Iterable[float | None], scale: float) -> list[str]:
@@ -52,8 +56,12 @@ def bars(added: Iterable[float | None], scale: float) -> list[str]:
     return texts
 
 
+def time_text(time: float) -> str:
+    return f"{time:,.0f}" if time >= WHOLE_FROM else f"{time:.1f}"
+
+
 def added_text(time: float) -> str:
-    return f"{time:+.1f}" if round(time, 1) > 0 else "~0"
+    return f"+{time_text(time)}" if round(time, 1) > 0 else "~0"
 
 
 def added_times(totals: dict[str, float | None], labels: list[str]) -> list[float | None]:
@@ -67,7 +75,7 @@ def added_times(totals: dict[str, float | None], labels: list[str]) -> list[floa
     return added
 
 
-def cells_of_device(totals: dict[str, float | None], labels: list[str], scale: float) -> list[tuple[str, str, str]]:
+def cells_of_device(totals: dict[str, float | None], labels: list[str], scale: float, unit: str) -> list[tuple[str, str, str]]:
     """The bar, what the row adds, and its total time."""
     added = added_times(totals, labels)
     first = next((index for index, time in enumerate(added) if time is not None), None)
@@ -76,16 +84,19 @@ def cells_of_device(totals: dict[str, float | None], labels: list[str], scale: f
         total = totals.get(label)
         if time is None or total is None:
             cells.append(("", NOT_MEASURED, NOT_MEASURED))
+        elif total == 0:
+            cells.append(("", "", NO_TIME))
         else:
-            cells.append((text, "" if index == first else added_text(time), f"{total:.1f}"))
+            added_cell = "" if index == first else added_text(time)
+            cells.append((text, added_cell and f"{added_cell} {unit}", f"{time_text(total)} {unit}"))
     return cells
 
 
 def draw_chart(chart: Chart, totals: Totals) -> list[str]:
     """What each row adds to the time of the row above it, and their sum."""
     # As the chart shows them, so that the numbers add up.
-    totals = {device: {label: None if total is None else round(total, 1) for label, total in times.items()} for device, times in totals.items()}
-    added_title, total_title = f"added ({chart.unit})", f"total ({chart.unit})"
+    totals = {device: {label: None if total is None else round(total, 0 if total >= WHOLE_FROM else 1) for label, total in times.items()} for device, times in totals.items()}
+    added_title, total_title = f"{'added':>9}", f"{'total':>9}"
     label_width = max(map(len, chart.rows))
     bar_width = (WIDTH - label_width) // 2 - len(f"{GAP} {added_title} {total_title}")
     scale = max((total for times in totals.values() for total in times.values() if total is not None), default=0) / bar_width or 1
@@ -101,7 +112,7 @@ def draw_chart(chart: Chart, totals: Totals) -> list[str]:
     lines = [f"{chart.title}, █ ≈ {scale:.1f} {chart.unit}"]
     for devices in chart.devices:
         labels = chart.labels_of(devices)
-        columns = [cells_of_device(totals.get(device, {}), labels, scale) for device in devices]
+        columns = [cells_of_device(totals.get(device, {}), labels, scale, chart.unit) for device in devices]
         lines += ["", line("", [(device, added_title, total_title) for device in devices])]
         lines += [line(label, cells) for label, *cells in zip(labels, *columns, strict=True)]
     return lines
@@ -117,6 +128,8 @@ def read_totals(lines: list[str]) -> Totals:
             continue
         ends = [start for _, start in starts[1:]] + [len(line)]
         for (device, start), end in zip(starts, ends, strict=True):
-            if numbers := line[start:end].split():
-                totals.setdefault(device, {})[line[: starts[0][1]].strip()] = None if numbers[-1] == NOT_MEASURED else float(numbers[-1])
+            if cells := line[start:end].split():
+                # The last cell is the unit.
+                label = line[: starts[0][1]].strip()
+                totals.setdefault(device, {})[label] = None if cells[-1] == NOT_MEASURED else 0.0 if cells[-1] == NO_TIME else float(cells[-2].replace(",", ""))
     return totals

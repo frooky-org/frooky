@@ -1,9 +1,9 @@
 ---
 name: benchmarks
-description: Use when running a frooky benchmark or stress run (scripts/benchmark.py), when changing these scripts or their cases in frooky/agent/scripts/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md, docs/under-the-hood/performance.md and docs/best-practices.md.
+description: Use when running a frooky benchmark or stress run (scripts/benchmark.py), when changing these scripts or their cases in frooky/agent/scripts/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md and docs/best-practices.md.
 ---
 
-# Benchmarks and the performance pages
+# Benchmarks and the performance page
 
 What each benchmark measures is in `docs/develop.md#benchmarks`. Show results in a reply, commit message or release notes in the style of the `write-messages` skill ("Benchmark tables").
 
@@ -24,7 +24,7 @@ uv run scripts/benchmark.py compare -a                 # the last release and th
 uv run scripts/benchmark.py load --host-only           # only how fast the host writes events
 uv run scripts/benchmark.py load --stress -a
 uv run scripts/benchmark.py stress -a --platform android
-uv run scripts/benchmark.py tables --measure results   # run all benchmarks on all devices, and write the numbers of both pages whenever a device is done
+uv run scripts/benchmark.py tables --measure results   # run the benchmarks of the page on all devices, and write the numbers whenever a device is done
 uv run scripts/benchmark.py tables results/*.json      # only write the numbers of these files
 ```
 
@@ -34,19 +34,21 @@ uv run scripts/benchmark.py tables results/*.json      # only write the numbers 
 2. `scripts/benchmark.py` with `scripts/benchmark_lib/_benchmark.py`: one worker per device, print Markdown tables, `-o <file>` writes JSON.
 3. `scripts/benchmark.py tables`: writes the numbers into the pages, from `_performance_rows.py` (rows of the tables and charts, and their cases), `_performance_sentences.py` (numbers in the text) and `_performance_charts.py` (charts).
 
-## Filling the performance pages
+## Filling the performance page
 
-`benchmark.py tables --measure <folder>` runs the cases of the pages on all devices, one device per machine at a time, and writes the numbers whenever a device is done.
+`benchmark.py tables --measure <folder>` runs all benchmarks of the pages at the same time, and writes the numbers whenever a device is done. Every benchmark waits until the machine of its device is free (`alone_on()`), so no machine waits for another one.
 
 - **What it writes:** the numbers in the tables and the text, the charts, the number of runs, the versions, and the systems of the devices. Everything else stays, also the numbers of a device that wasn't measured. A failed case shows `…`.
 - **If a page and the scripts don't fit together,** it says so and leaves the page as it is.
 - **The folder** gets one JSON file per benchmark, and a file that exists isn't measured again. Use a new folder for new measurements, or `--only hooks install` to measure these again.
 - **Only some devices:** run the single benchmark with `-d <id> --documented -o <file>`, and pass the files: `benchmark.py tables results/*.json <file>`. If two files have the same case of a device, the last one counts.
-- **Check by hand** the text that explains or compares numbers, and the devices and machines in the test environment.
+- **Check by hand** the text that explains or compares numbers, and the devices and processors at the top of the page.
 
-## Rules for the performance pages
+## Rules for the performance page
 
 - **The page comes first.** `docs/performance.md` decides which cases, row names, sections and cell formats exist, and the scripts follow it. Settle a change to the page with the user before changing a script; a value that isn't measured yet is `…`.
+- **Say what frooky does,** with the function of Frida that it calls, and not what Frida does inside.
+- **The same test for every kind of hook,** e.g. 10 hooks in each of 10 libraries, classes or types, so that the charts can be compared.
 - **No measured number is written by hand,** also not in the table of `docs/best-practices.md`: the generator writes them, so that a new run updates every one.
 - **A table with rows of several platforms keeps all devices,** with `-` where a case doesn't exist. Don't split it into one table per platform: that is harder to compare.
 - **A table about one platform** (e.g. "Java hook", "Swift hook") has only the columns of its devices. Remove a column that is `-` in every row.

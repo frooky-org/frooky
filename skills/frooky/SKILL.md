@@ -124,7 +124,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
    - On native, Objective-C and Swift hooks, a `callerFilter` drops a call before anything is decoded, so it makes a frequent hook cheap.
    - On Java hooks, a `callerFilter` reads the Java stack on every call, so it cuts noise but not time. To make a frequent Java hook faster, add an `argFilter` if the question allows one, or hook a method that is called less often.
 3. **Stack traces are costly: a hook with one is up to 2x slower.** Set them on the hook, not the file, and add a filter if the method is called often.
-4. **Prefer the native function to the Java method for frequent calls** if both show the same: a Java hook is about 5x slower.
+4. **Prefer the native function to the Java method for frequent calls** if both show the same: a Java hook is about 4x slower.
 5. **Declare only the parameters you look at in native hooks.** Use `inout` only for buffers the function changes, as frooky decodes them twice.
 6. **Treat low-level libc functions with care.** Give them a `callerFilter` on the app's modules, or an `argFilter` if the hook file is for any app, and no stack traces, and don't hook blocked functions such as `dlopen` or `String.$init`, see [native.md](./references/native.md) and [java.md](./references/java.md).
 

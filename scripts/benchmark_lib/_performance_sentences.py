@@ -7,15 +7,12 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from benchmark_lib._performance_rows import JAVA_LISTS, SHORT_TEXTS, UNHOOKED
+from benchmark_lib._performance_rows import INSTALLATION_CASES, LONG_JAVA_LIST, SHORT_TEXTS
 
 # By device ID, case and measurement.
 Data = dict[str, dict[str, dict[str, Any]]]
 
-HOOKED = {"native": ("function", "10 libraries"), "java": ("method", "100 classes"), "objc": ("method", "100 classes"), "swift": ("method", "100 types")}
 FAST_KINDS = ("native", "objc", "swift")
-MANY_ANDROID_HOOKS = "`javax.crypto.*`, `EVP_*`"
-MANY_IOS_HOOKS = "`-*` of `NSURL`, `CC*`"
 
 
 @dataclass
@@ -45,21 +42,18 @@ def differences(data: Data, pairs: list[tuple[str, str]], key: str, scale: float
     return [(statistics.median(cases[name][key]) - statistics.median(cases[base][key])) / scale for cases in data.values() for name, base in pairs if key in cases.get(name, {}) and key in cases.get(base, {})]
 
 
-def values(data: Data, key: str) -> list[Any]:
-    return [result[key] for cases in data.values() for result in cases.values() if key in result]
+def sentences(data: dict[str, Data]) -> list[Sentence]:
+    hooks, host, install = data["hooks"], data["host"], data["install"]
 
-
-def ms_per_further_hook(install: Data, *kinds: str, key: str = "totalNs") -> list[float]:
-    """From 1 to 100 hooks with exact names."""
-    pairs = [(f"{kind}: 100 {hooked}s of {places}", f"{kind}: 1 {hooked}") for kind in kinds for hooked, places in [HOOKED[kind]]]
-    return differences(install, pairs, key, 99e6)
-
-
-def sentences(data: dict[str, Data], android: set[str], ios: set[str]) -> list[Sentence]:
-    hooks, startup, stress, host = (data[kind] for kind in ("hooks", "startup", "stress", "host"))
-
-    def on(devices: Iterable[str], cases: Data) -> Data:
-        return {device_id: cases[device_id] for device_id in devices if device_id in cases}
+    def times_as_long_for_new_type() -> str:
+        """The first value of a type, compared with the later ones."""
+        ratios = []
+        for cases in install.values():
+            for *_, name in INSTALLATION_CASES.values():
+                if "newDecodersNs" in (result := cases.get(name, {})):
+                    new, all_decoders = (statistics.median(result[key]) for key in ("newDecodersNs", "decodersNs"))
+                    ratios.append((new / result["types"]) / ((all_decoders - new) / (result["values"] - result["types"])))
+        return span(ratios)
 
     def times_as_long() -> str:
         """A call of the function with a simple native hook, compared with one without a hook."""
@@ -79,6 +73,12 @@ def sentences(data: dict[str, Data], android: set[str], ios: set[str]) -> list[S
         return [rounded(short["default"] / 1e6), *(rounded(short[f"`{option}`"]) for option in ("--minimal", "--format json", "--print-events"))]
 
     return [
+        Sentence(
+            "One hook alone takes {} ms (native), {} ms (Java), {} ms (Objective-C) or {} ms (Swift)",
+            ("install",),
+            lambda: [span(medians(install, [cases[0]], "totalNs", 1e6)) for cases in INSTALLATION_CASES.values()],
+        ),
+        Sentence("the first value of a type takes {} times as long as each later one", ("install",), lambda: [times_as_long_for_new_type()]),
         Sentence("| A function of 1 µs takes {} times as long with a simple native hook", ("hooks",), lambda: [times_as_long()]),
         Sentence(
             "| {} µs for a native hook that decodes two arguments and the return value, {} µs for such a Java hook",
@@ -112,35 +112,11 @@ def sentences(data: dict[str, Data], android: set[str], ios: set[str]) -> list[S
         Sentence(
             "| {} ms for a Java list with 100 texts, {} µs for a short text",
             ("hooks",),
-            lambda: [span(medians(hooks, JAVA_LISTS[-1:], "decodingNs", 1e6)), span(medians(hooks, SHORT_TEXTS, "decodingNs", 1e3))],
-        ),
-        Sentence(
-            "It still takes longer than without a hook, where 100 calls take at most {} µs.",
-            ("hooks",),
-            lambda: [rounded(max(statistics.median(cases[name]["seriesNs"]["100"]) for cases in hooks.values() for name in UNHOOKED if "seriesNs" in cases.get(name, {})) / 1e3)],
+            lambda: [span(medians(hooks, [LONG_JAVA_LIST], "decodingNs", 1e6)), span(medians(hooks, SHORT_TEXTS, "decodingNs", 1e3))],
         ),
         Sentence(
             "On the desktop, frooky writes {} million short events per second to `output.ndjson`, {} with `--minimal`, {} with `--format json`, and {} with `--print-events`",
             ("host",),
             rates_of_host,
-        ),
-        Sentence(
-            "`javax.crypto.*` and `EVP_*` hook more than {} methods and functions, `-*` of `NSURL` and `CC*` more than {}.",
-            ("startup",),
-            lambda: [f"{int(min(medians(startup, [name], 'hooks')) // 100 * 100):,}" for name in (MANY_ANDROID_HOOKS, MANY_IOS_HOOKS)],
-        ),
-        Sentence(
-            "the app made {} million calls, and frooky recorded {} million events and dropped {}.",
-            ("stress",),
-            lambda: [
-                rounded(sum(values(stress, "calls")) / 1e6),
-                rounded((sum(values(stress, "recorded")) + sum(map(sum, values(stress, "unloadedEvents")))) / 1e6),
-                str(sum(values(stress, "dropped")) or "none"),
-            ],
-        ),
-        Sentence(
-            "The longest single wait of a thread was {} ms on Android and {} ms on iOS",
-            ("stress",),
-            lambda: [f"{max(values(on(devices, stress), 'longestWaitNs')) / 1e6:.0f}" for devices in (android, ios)],
         ),
     ]

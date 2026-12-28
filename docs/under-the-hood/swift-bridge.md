@@ -1,6 +1,6 @@
 # Under the Hood: Workarounds for the Swift Bridge (iOS, Preview)
 
-What `frida-swift-bridge` does wrong or doesn't have, and what frooky does instead. [Swift Hooks](./swift.md) describes how frooky uses the bridge, and [Swift Calling Convention](../swift-abi.md) the rules behind it.
+What `frida-swift-bridge` does wrong or doesn't have, and what frooky does instead. [Swift Hooks](./swift.md) describes how frooky uses the bridge.
 
 > [!NOTE]
 > **Optional reading.** You don't need this page to use frooky, to write hook files or to read the output: the pages of the [documentation index](../README.md) have all you need for that.

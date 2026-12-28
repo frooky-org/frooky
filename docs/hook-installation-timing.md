@@ -120,7 +120,7 @@ frooky -U -f com.example.app --delay 0.1 hooks.yaml
 
 - **The app never waits for the hooks,** also if the delay ends before [`targetReady`](#targetready).
 - **It applies to all hooks,** also to those with `installEarly: true`. Calls before that aren't recorded.
-- **The hooks are ready a bit later than the delay,** as frooky needs time to install them, see [Hook Installation](./under-the-hood/performance.md#hook-installation).
+- **The hooks are ready a bit later than the delay,** as frooky needs time to install them, see [Hook Installation](./performance.md#hook-installation).
 - **Frida and frooky's script are in the app from the start,** but the script does nothing until the delay is over. With `-v`, a call that ends the app is also only logged from then on.
 - **[Scripts of your own](./cli.md#custom-scripts) (`-l`) aren't delayed,** e.g. one that keeps the app from ending itself.
 

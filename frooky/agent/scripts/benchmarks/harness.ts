@@ -8,6 +8,9 @@ import type { InputSettings } from "../../src/shared/input/inputSettings";
 import { sleepMilliseconds } from "../../src/shared/utils";
 import { CLOCK_MONOTONIC, clockReader } from "./clock";
 
+// Not a call: the line about a hook that is installed or removed.
+const HOOK_STATE = /^{[^{]*"type":"hook",/;
+
 export type Calls = "recorded" | "dropped" | "notHooked";
 
 export type BenchmarkCase = {
@@ -556,7 +559,7 @@ export function createBenchmarkExports(
       let recordedOwn = 0;
       sendsEvents = true;
       onEventText = (ndjson) => {
-        for (const line of ndjson.split("\n")) if (line && (!ownEvent || ownEvent.test(line))) recordedOwn++;
+        for (const line of ndjson.split("\n")) if (line && !HOOK_STATE.test(line) && (!ownEvent || ownEvent.test(line))) recordedOwn++;
       };
       const callsAtOnce = shortThreads ? 1 : CALLS_AT_ONCE;
       const busyCalls = Array.from({ length: threads }, () => prepareCalls(callsAtOnce));

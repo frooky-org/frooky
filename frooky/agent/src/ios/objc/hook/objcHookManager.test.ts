@@ -155,6 +155,20 @@ function objcHook(method: string, overrides: Partial<ObjcHookDeclaration> = {}):
   return { objcClass: CLASS_NAME, method, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };
 }
 
+// The warnings about the classes of the hooks, which come once `install` has installed them
+async function warningsAfter(install: () => void): Promise<string[]> {
+  const warnSpy = spyOn(logger, "warn");
+  const messages = () => warnSpy.mock.calls.map(([message]) => message as string);
+  try {
+    install();
+    expect(messages()).toEqual([]);
+    await sleepMilliseconds(500);
+    return messages();
+  } finally {
+    warnSpy.mockRestore();
+  }
+}
+
 const canCompileCModule = cModuleUnavailableReason() === undefined;
 const itWithCModule = canCompileCModule ? it : it.skip;
 
@@ -299,22 +313,80 @@ describe("ObjcHookManager", () => {
       const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("-add:to:", { params })]);
 
       expect(hooks.map((hook) => hook.encodedArgTypes)).toEqual([["int", "int"]]);
-      // the subclass warning of OverridingClass is the concern of the next test
       expect(messages.filter((message) => message.startsWith("Param"))).toEqual([]);
     });
 
-    it("tells which subclasses implement a hooked method themselves", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
-      const warnSpy = spyOn(logger, "warn");
+    for (const [name, options] of [["the Interceptor", undefined] as const, ["a swizzle", SWIZZLE] as const]) {
+      it(`tells after the installation with ${name} which subclasses implement a method themselves, not which inherit it`, async () => {
+        expect(InheritingClass.$superClass?.$className).toBe(CLASS_NAME);
+        const manager = new ObjcHookManager(stackTrace, {} as AgentContext, options);
+        const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:"), objcHook("-scale:")]));
+        const [otherHooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:")]));
+        try {
+          const messages = await warningsAfter(() => {
+            manager.registerHooks([...hooks!, ...otherHooks!]);
+            manager.unregisterHooks(otherHooks!);
+          });
+          expect(messages).toEqual([
+            `1 loaded subclass of ${CLASS_NAME} implements -[${CLASS_NAME} add:to:] themselves (${OVERRIDING_NAME}), so their calls aren't recorded: set 'includeSubclasses: true' on the collection to hook them too`,
+          ]);
+        } finally {
+          manager.unregisterHooks(hooks!);
+        }
+      });
+    }
 
-      const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:")]));
-      const messages = warnSpy.mock.calls.map(([message]) => message as string);
-      warnSpy.mockRestore();
+    // Without C code, i.e. on an iPhone without a jailbreak, frooky swizzles these methods.
+    itWithCModule(
+      "tells after the installation which methods share the implementation of a hooked one, whose calls the hook records too",
+      async () => {
+        const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+        const [one, pattern] = (await resultsOf(
+          await manager.resolveHooks([objcHook("-first:", { objcClass: FOLDED_NAME }), objcHook("-*:", { objcClass: FOLDED_NAME })]),
+        )) as ObjcHook[][];
+        expect([one.length, pattern.map((hook) => hook.selector).sort()]).toEqual([1, ["first:", "other:", "second:"]]);
+        expect(FoldedClass["- second:"].implementation.toString()).toBe(FoldedClass["- first:"].implementation.toString());
+        try {
+          const messages = await warningsAfter(() => {
+            manager.registerHooks(one, "one.yaml");
+            manager.registerHooks(pattern, "pattern.yaml");
+          });
 
-      expect(hooks!.map((hook) => hook.objcClass)).toEqual([CLASS_NAME]);
-      expect(messages).toEqual([
-        `1 loaded subclass of ${CLASS_NAME} implements -[${CLASS_NAME} add:to:] themselves (${OVERRIDING_NAME}), so their calls aren't recorded: set 'includeSubclasses: true' on the collection to hook them too`,
-      ]);
+          // in the order of the class's method lists, which the runtime doesn't fix
+          const shared =
+            /^3 methods of \S+ share one implementation \((.+)\), as a release build folds methods of the same machine code into one: (.+)$/;
+          const [first, both] = messages.map((message) => message.match(shared));
+          expect([first?.[1].split(", ").sort(), first?.[2]]).toEqual([
+            ["+third:", "-first:", "-second:"],
+            "the hook of -first: records the calls of all of them as its own (one.yaml)",
+          ]);
+          expect([both?.[1].split(", ").sort(), both?.[2].replace(/-first:, -second:|-second:, -first:/, "<hooked>")]).toEqual([
+            ["+third:", "-first:", "-second:"],
+            "the hooks of <hooked> each record the calls of all of them as their own (pattern.yaml)",
+          ]);
+          expect(messages).toHaveLength(2);
+        } finally {
+          manager.unregisterHooks([...one, ...pattern]);
+        }
+      },
+    );
+
+    it("says nothing about the methods that share the implementation of a swizzled one, whose calls the hook doesn't record", async () => {
+      const events: ObjcHookEvent[] = [];
+      const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
+      const manager = new ObjcHookManager(stackTrace, agent, SWIZZLE);
+      const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-first:", { objcClass: FOLDED_NAME })]));
+      const folded = FoldedClass.alloc().init();
+      try {
+        expect(await warningsAfter(() => manager.registerHooks(hooks!))).toEqual([]);
+        folded.second_(nsString("second"));
+        folded.first_(nsString("first"));
+
+        expect(events.map((event) => event.argsIn![0].value)).toEqual([{ type: "NSString", value: "first" }]);
+      } finally {
+        manager.unregisterHooks(hooks!);
+        folded.release();
+      }
     });
 
     it("with includeSubclasses, also hooks the subclasses that implement the method themselves", async () => {
@@ -358,32 +430,6 @@ describe("ObjcHookManager", () => {
 
         expect(hooks?.map((hook) => [hook.objcClass, hook.declaringClass])).toEqual([[SwiftClass.$className, CLASS_NAME]]);
       }
-    });
-
-    it("tells once which methods of the class share a hooked method's implementation, whose calls the hook records too", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
-      const warnSpy = spyOn(logger, "warn");
-
-      const [one, pattern] = await resultsOf(
-        await manager.resolveHooks([objcHook("-first:", { objcClass: FOLDED_NAME }), objcHook("-*:", { objcClass: FOLDED_NAME })]),
-      );
-      const messages = warnSpy.mock.calls.map(([message]) => message as string);
-      warnSpy.mockRestore();
-
-      expect([one!.length, pattern!.map((hook) => hook.selector).sort()]).toEqual([1, ["first:", "other:", "second:"]]);
-      expect(FoldedClass["- second:"].implementation.toString()).toBe(FoldedClass["- first:"].implementation.toString());
-      // in the order of the class's method lists, which the runtime doesn't fix
-      const shared = /^3 methods of \S+ share one implementation \((.+)\), as a release build folds methods of the same machine code into one: (.+)$/;
-      const [first, both] = messages.map((message) => message.match(shared));
-      expect([first?.[1].split(", ").sort(), first?.[2]]).toEqual([
-        ["+third:", "-first:", "-second:"],
-        "the hook of -first: records the calls of all of them as its own",
-      ]);
-      expect([both?.[1].split(", ").sort(), both?.[2].replace(/-first:, -second:|-second:, -first:/, "<hooked>")]).toEqual([
-        ["+third:", "-first:", "-second:"],
-        "the hooks of <hooked> each record the calls of all of them as their own",
-      ]);
-      expect(messages).toHaveLength(2);
     });
 
     it("waits for a class that isn't loaded", async () => {

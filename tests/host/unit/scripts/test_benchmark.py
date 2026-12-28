@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -67,5 +69,27 @@ def test_a_run_without_a_device_fails(monkeypatch, command, options, devices):
 def test_only_the_documented_cases_run():
     app = App.__new__(App)
     app.job = {"pattern": None, "documented": True, "title": "a"}
-    results = run_cases(app, [("native: hook with an int", dict), ("native: only for developers", dict)], lambda result: result["name"])
-    assert results == [{"name": "native: hook with an int"}]
+    results = run_cases(app, [("native end to end: simple hook", dict), ("native: only for developers", dict)], lambda result: result["name"])
+    assert results == [{"name": "native end to end: simple hook"}]
+
+
+def test_only_one_benchmark_at_a_time_measures_on_a_machine(tmp_path, monkeypatch):
+    monkeypatch.setattr(_benchmark.tempfile, "gettempdir", lambda: str(tmp_path))
+    log: list[str] = []
+
+    def work(machine: str, name: str) -> None:
+        with _benchmark.alone_on(machine):
+            log.append(f"{name} starts")
+            time.sleep(0.05)
+            log.append(f"{name} ends")
+
+    with ThreadPoolExecutor() as pool:
+        for work_on in [("desktop", "a"), ("desktop", "b")]:
+            pool.submit(work, *work_on)
+    first, second = log[0][0], log[2][0]
+    assert log == [f"{first} starts", f"{first} ends", f"{second} starts", f"{second} ends"]
+
+    # Another machine doesn't wait.
+    with _benchmark.alone_on("desktop"):
+        work("phone", "c")
+    assert log[-1] == "c ends"

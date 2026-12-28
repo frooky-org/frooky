@@ -29,6 +29,11 @@ export class ObjcDecoderResolver extends NativeDecoderResolver {
     return new ObjcDecoderResolver(decodable);
   }
 
+  // Only the method says how a struct is laid out that it takes or returns by value.
+  protected override hasOnlyDefaults(): boolean {
+    return (this.decodable as ObjcDecodable).structLayout === undefined && super.hasOnlyDefaults();
+  }
+
   override resolveDecoder(): ResolvedDecoder<NativePointer> {
     const { type, structLayout } = this.decodable as ObjcDecodable;
     const isUnsupported = objcValueKind(type).kind === "unsupported" && !structLayout;

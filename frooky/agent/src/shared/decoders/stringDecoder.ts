@@ -4,6 +4,7 @@ import type { DecodeSettings } from "./framework/decoderTypes";
 
 export class StringDecoder extends BaseDecoder {
   static override readonly decoderName = "string";
+  static override readonly isShared = true;
   override readonly returnsEventValue = true;
 
   override fits(): boolean {

@@ -191,6 +191,10 @@ What every decoder has to meet, e.g. that it doesn't change the app and respects
 What all kinds share, in `HookManager`:
 
 - **Resolved once per hook**, when the hook is installed (`resolveParamDecoders()`), not per call: one decoder for each parameter and one for the return value. Where the class of an object decides, the decoder is looked up with the first object of each class, and kept.
+- **Simple values share a decoder:** numbers, booleans, texts, bytes and addresses of the same type use one decoder in all hooks of the language (`decoderOfValue()`), as creating one takes longer than looking it up.
+  - Only if the hook file says nothing about the value: no `decoder`, `slice` or limit of its own, and nothing in `types` about its type.
+  - Only a decoder whose class has `isShared` is shared. Lists, maps, objects and structs aren't, as their decoders remember what they have looked up for the values in them.
+  - The name of the parameter and its warnings stay with the parameter.
 - **`slice`**: a hook with a `slice` on a value without parts, e.g. an `int`, is skipped (`isSliceable()`). A decoder checks in its constructor whether it can use it.
   - Each of the two is resolved to its source once: a number, the return value (`$ret`), or another parameter. That parameter is decoded by its type alone, e.g. an `int` for a buffer's length.
   - A negative length that the caller passes for a text (`isTerminatedText` of its decoder) is left out, so the text is read up to its terminator.

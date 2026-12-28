@@ -1165,6 +1165,16 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("struct Holder", holder, { encoding: "{Holder=@i}" })).toEqual([{ type: "NSString", value: "text" }, -1]);
     });
 
+    it("aren't decoded like another value whose type has the same name, but is no struct", () => {
+      const settings = normalizeValueSettings({}, DEFAULT_BASE_DECODER_SETTINGS);
+      const decoded = (value: NativePointer, structLayout?: StructLayout) =>
+        new ObjcDecoderResolver({ type: "Mode", settings, structLayout }).resolveDecoder().decode(value).value;
+
+      expect(decoded(ptr(1))).toBe("0x1");
+      expect(decoded(doubles(1, 2.5), layoutFromEncoding("{Mode=dd}") as StructLayout)).toEqual([1, 2.5]);
+      expect(decoded(ptr(2))).toBe("0x2");
+    });
+
     it("takes the decoders and the types of the hook file", () => {
       expect(decode("struct CGRect", rect, { encoding: CG_RECT, decoder: { fields: [["origin", { decoder: "hex" }]] } })).toEqual({
         origin: "0x000000000000f03f0000000000000040",

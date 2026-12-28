@@ -50,6 +50,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 16: Wrap an object or an array without a global reference
 //   - Issue 17: Read the memory of Java objects in ART's runnable thread state
 //   - Issue 22: Read an array of objects after the call that it was passed to
+//   - Issue 23: Install the first hook in less time
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -368,7 +369,7 @@ export function awaitGcInstrumentation(): void {
   gcInstrumentationAwaited = true;
   try {
     const method: Java.Method = Java.use(UNUSED_METHOD.className)[UNUSED_METHOD.name].overload();
-    installJavaHook(method, function () {});
+    withInterpreterFunctions(() => installJavaHook(method, function () {}));
     revertJavaHook(method);
     if (!waitForRunningGc()) {
       logger.debug("Heap::WaitForGcToComplete() of libart.so not found: a hook installed while a GC runs can crash the app");
@@ -905,3 +906,43 @@ Env.prototype.throwIfExceptionPending = function (this: ThrowingEnv): void {
 //   Upstream PR: Add a public property with the wrapper of the array.
 export const arrayReference = (value: unknown): NativePointer | undefined =>
   Array.isArray(value) ? (value as { $w?: Java.Wrapper }).$w?.$h : undefined;
+
+// Issue 23, no bug (frida-java-bridge `lib/android.js`: `instrumentArtMethodInvocationFromInterpreter()`):
+//   Need: install the first hook of an app in less time, as a thread of the app that calls a hooked function waits for it.
+//   Today: to find `DoCall()` of ART's interpreter, the bridge lists all exports and symbols of libart.so, about 15,000, and
+//     compares each name with a regular expression.
+//   Workaround: `withInterpreterFunctions()` looks the functions up by their names, and lets the bridge list only these. If ART
+//     has none of them, the bridge lists all.
+//   Gain, for one hook in a new app: 105 ms -> 63 ms, 1.7x (44 ms -> 17 ms, 2.6x).
+//   Upstream PR: Look them up with `findExportByName()` and `findSymbolByName()`.
+const doCall = (flags: string, parameters: string): string =>
+  `_ZN3art11interpreter6DoCallILb${flags}EEEbPNS_9ArtMethodEPNS_6ThreadERNS_11ShadowFrameEPKNS_11InstructionE${parameters}PNS_6JValueE`;
+const DO_CALL_SYMBOLS = [
+  // Android 14 and later.
+  ...["0", "1"].map((flag) => doCall(flag, "tb")),
+  ...["0ELb0", "0ELb1", "1ELb0", "1ELb1"].map((flags) => doCall(flags, "t")),
+];
+
+export function interpreterFunctions(art: Module): { name: string; address: NativePointer }[] {
+  return DO_CALL_SYMBOLS.flatMap((name) => {
+    const address = art.findExportByName(name) ?? art.findSymbolByName(name);
+    return address ? [{ name, address }] : [];
+  });
+}
+
+export function withInterpreterFunctions(installFirstHook: () => void): void {
+  const art = (getApi() as { module?: Module } | null)?.module;
+  const functions = art ? interpreterFunctions(art) : [];
+  if (!art || functions.length === 0) return installFirstHook();
+  Object.defineProperties(art, {
+    enumerateExports: { value: () => [], configurable: true },
+    enumerateSymbols: { value: () => functions, configurable: true },
+  });
+  try {
+    installFirstHook();
+  } finally {
+    // The module has those of its prototype again.
+    delete (art as Partial<Module>).enumerateExports;
+    delete (art as Partial<Module>).enumerateSymbols;
+  }
+}

@@ -622,7 +622,7 @@ interface HookSummaryBase {
 
   /**
    * Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app
-   * or by frooky itself. Only if there were any.
+   * or by frooky itself, or while frooky checked the installed hooks. Only if there were any.
    */
   unrecorded?: NonNegativeInteger;
 

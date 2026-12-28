@@ -9,7 +9,7 @@ import type { NativeRegistry } from "./decoders/framework/nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "./decoders/framework/nativeRegistry";
 import { NativeHookManager } from "./hook/nativeHookManager";
 import { skipHooksWithUnknownTypes, usableTypes, withTypes } from "./hookFileTypes";
-import { CTypes } from "./nativeTypes";
+import { cTypesOf } from "./nativeTypes";
 
 export function nativeHookKind(
   stackTrace: PlatformStackTrace,
@@ -36,7 +36,7 @@ export function nativeHookKind(
         .map((hook) => normalizeNativeHook(hook, module, settings))
         .filter((hook) => !skipBlockedFunction(hook, platform))
         .map((hook) => ({ ...withTypes(hook, registry, types), ...(!(hook.params && hook.returns) && hasTypes(types) && { types }) }));
-      return skipHooksWithUnknownTypes(declarations, module, new CTypes(registry, types.definitions));
+      return skipHooksWithUnknownTypes(declarations, module, cTypesOf(registry, types.definitions));
     },
     finalizeHook: (hook) => finalizeNativeHook(hook, platform),
     createManager: (frookyAgent) => new NativeHookManager(stackTrace, frookyAgent, registry, watchExceptions),

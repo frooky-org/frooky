@@ -114,10 +114,10 @@ The hook keeps the encoded types as well (`encodedArgTypes`, `encodedReturnType`
 
 If a declared type would be in the other kind of register, e.g. `int` for a `double`, frooky warns. It reads the value from the register that the encoding gives, and decodes its bits as the declared type.
 
-The hook keeps the method's implementation (its IMP, the code) and its handle (the `Method` of the class). Two warnings say which calls a hook misses, or records in addition:
+The hook keeps the method's implementation (its IMP, the code) and its handle (the `Method` of the class). Two warnings say which calls a hook misses, or records in addition. frooky looks for them right after the hooks are installed (`checkLater()`), as this takes much longer than hooking a method:
 
-- **Overriding subclasses:** loaded subclasses that implement the method again (`subclassesOverriding()`), e.g. the private subclasses of a class cluster like `NSData`. Their calls run another implementation and aren't recorded. frooky warns once per hook, for a declaration without a pattern and without `includeSubclasses`. For more than 10 methods, e.g. of a selector pattern, it reads the method lists of the subclasses once instead of looking up each method in each subclass.
-- **Shared implementations:** other methods of the class that have the hooked implementation too (`ownMethodsByImplementation()`), e.g. as the linker of a release build folds methods of the same machine code into one. The Interceptor hooks the code, so the hook records their calls too, as calls of its own method. Methods of other classes may share it too, but frooky doesn't look for them.
+- **Overriding subclasses:** loaded subclasses that implement the method again (`subclassesOverriding()`), e.g. the private subclasses of a class cluster like `NSData`. Their calls run another implementation and aren't recorded. frooky warns once per hook, for a declaration without a pattern and without `includeSubclasses`. On an iPhone without a jailbreak, listing them takes about 100 ms, as JavaScript has to do it. For more than 10 methods, e.g. of a selector pattern, it reads the method lists of the subclasses once instead of looking up each method in each subclass.
+- **Shared implementations:** other methods of the class that have the hooked implementation too (`ownMethodsByImplementation()`), e.g. as the linker of a release build folds methods of the same machine code into one. The Interceptor hooks the code, so the hook records their calls too, as calls of its own method. A [swizzle](#swizzling) only replaces its own method, so frooky doesn't warn about it. Methods of other classes may share it too, but frooky doesn't look for them.
 
 A class without the method logs `No class matching '...' implements ...`, and the declaration is `not found`.
 
@@ -439,7 +439,6 @@ Besides the [shared caches](./README.md#caching):
 | ------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------ |
 | Class lookup                                                 | class name and `includeSubclasses`, for all hooks that name it | `ObjcHookManager.resolveHooks()`                             |
 | Names of the loaded classes, for patterns                    | resolution pass, and number of loaded classes                  | `ObjcHookManager.resolveHooks()`, `objcBridgeWorkarounds.ts` |
-| Own methods of a class by implementation                     | class, per resolution pass                                     | `ownMethodsByImplementation()`                               |
 | Index of direct subclasses                                   | number of loaded classes: rebuilt when it changes              | `objcSubclasses.ts`                                          |
 | Subclasses of a class                                        | class, until the index is rebuilt                              | `objcSubclasses.ts`                                          |
 | Argument places and decoders                                 | hook, when it is installed                                     | `ObjcHookManager.createCallbacks()`                          |

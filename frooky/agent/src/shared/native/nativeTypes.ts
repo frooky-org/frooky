@@ -1,5 +1,6 @@
 import type { SettingsOrigin } from "../decoders/framework/decoderTypes";
 import type { InputTypeDefinitions } from "../input/inputStructTypes";
+import { cached } from "../utils";
 import type { FridaFundamentalType } from "./decoders/helpers/nativeFridaType";
 import { basicType } from "./decoders/helpers/nativeFridaType";
 import type { NativeRegistry } from "./decoders/framework/nativeRegistry";
@@ -20,11 +21,11 @@ const QUALIFIERS = /\b(const|volatile|restrict|__restrict|nullable|nonnull|_Null
 const NAME = /^[^*&[(<]*(?:<.*>)?/;
 
 // Splits `const GLfloat *` into the name `GLfloat` and the declarator `*`. A reference of C++ is a pointer.
-export function typeParts(type: string): { name: string; declarator: string } {
+export const typeParts = cached((type): Readonly<{ name: string; declarator: string }> => {
   const unqualified = type.replace(QUALIFIERS, " ").replace(/\s+/g, " ").trim();
   const [name] = NAME.exec(unqualified)!;
   return { name: name.trim(), declarator: unqualified.slice(name.length).replace(/\s/g, "").replace(/&+/g, "*") };
-}
+});
 
 const joinType = (name: string, declarator: string): string => (declarator.startsWith("*") ? `${name} ${declarator}` : name + declarator);
 
@@ -44,6 +45,7 @@ function shapeOfDeclarator(name: string, declarator: string): TypeShape {
 }
 
 export class CTypes {
+  private readonly names = new Map<string, readonly string[]>();
   private readonly shapes = new Map<string, TypeShape>();
 
   constructor(
@@ -53,7 +55,13 @@ export class CTypes {
   ) {}
 
   // The type, then what it stands for, step by step: `GLenum *` and `unsigned int *`.
-  namesOf(type: string): string[] {
+  namesOf(type: string): readonly string[] {
+    let names = this.names.get(type);
+    if (!names) this.names.set(type, (names = this.findNames(type)));
+    return names;
+  }
+
+  private findNames(type: string): string[] {
     const names: string[] = [];
     const defined = new Set<string>();
     let { name, declarator } = typeParts(type);
@@ -69,7 +77,7 @@ export class CTypes {
   }
 
   resolve(type: string): string {
-    return this.namesOf(type).pop()!;
+    return this.namesOf(type).at(-1)!;
   }
 
   shapeOf(type: string): TypeShape {
@@ -103,4 +111,14 @@ export class CTypes {
   private standsForItself(name: string): boolean {
     return typeof this.definitionOf(typeParts(this.resolve(name)).name) === "string";
   }
+}
+
+const withoutDefinitions = new WeakMap<NativeRegistry, CTypes>();
+
+// All values that need nothing from `types` of the hook file share one, as it remembers what each type is.
+export function cTypesOf(registry: NativeRegistry, definitions: Readonly<InputTypeDefinitions> = {}): CTypes {
+  if (Object.keys(definitions).length > 0) return new CTypes(registry, definitions);
+  let types = withoutDefinitions.get(registry);
+  if (!types) withoutDefinitions.set(registry, (types = new CTypes(registry)));
+  return types;
 }

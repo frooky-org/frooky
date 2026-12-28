@@ -3,7 +3,7 @@ import { planArgSlots } from "../../shared/gum/nativeFloatArgs";
 import type { InputStructField, InputTypeDefinitions } from "../../shared/input/inputStructTypes";
 import type { NativeRegistry } from "../../shared/native/decoders/framework/nativeRegistry";
 import type { TypeShape } from "../../shared/native/nativeTypes";
-import { CTypes } from "../../shared/native/nativeTypes";
+import { CTypes, cTypesOf } from "../../shared/native/nativeTypes";
 import { cached } from "../../shared/utils";
 import { CORE_FOUNDATION_TYPE, coreFoundation } from "../native/decoders/helpers/coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/framework/iosNativeRegistry";
@@ -15,7 +15,7 @@ export type ObjcValueKind =
   | { kind: "object" | "objectPointer" | "class" | "selector" | "block" | "unsupported" }
   | { kind: "c"; cType: string; floatType?: "float" | "double" };
 
-const C_TYPES = new CTypes(IOS_NATIVE_REGISTRY);
+const C_TYPES = cTypesOf(IOS_NATIVE_REGISTRY);
 
 const QUALIFIERS =
   /\b(const|__strong|__weak|__unsafe_unretained|__autoreleasing|__kindof|_Nullable|_Nonnull|_Nullable_result|__nullable|__nonnull|nullable|nonnull|in|out|inout|bycopy|byref|oneway)\b/g;
@@ -103,11 +103,11 @@ export class ObjcTypes extends CTypes {
 
   constructor(definitions?: InputTypeDefinitions, byValue?: { type: string; layout: StructLayout }) {
     super(OBJC_HOOK_REGISTRY, definitions);
-    this.cTypes = new CTypes(IOS_NATIVE_REGISTRY, definitions);
+    this.cTypes = cTypesOf(IOS_NATIVE_REGISTRY, definitions);
     if (byValue) this.addStruct(byValue.type, byValue.layout);
   }
 
-  override namesOf(type: string): string[] {
+  override namesOf(type: string): readonly string[] {
     return super.namesOf(normalizeObjcType(type));
   }
 

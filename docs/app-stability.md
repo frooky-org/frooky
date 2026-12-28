@@ -8,6 +8,7 @@ Which functions need special care or can't be hooked, and what to do if the app 
 - [Blocked Functions](#blocked-functions)
 - [If the App Is Slow, Freezes or Crashes](#if-the-app-is-slow-freezes-or-crashes)
 - [If the App Ends Itself](#if-the-app-ends-itself)
+- [How frooky Is Tested](#how-frooky-is-tested)
 
 <!-- /TOC -->
 
@@ -133,3 +134,12 @@ What you get with each option, if you spawn the app with `-f`:
 - **Event:** the output has the hooked calls right before the end. Without `-v`, they are lost if the app ends, as frooky sends events in batches.
 - **Reason:** frooky logs the call that ends the app, also if your script stops it. If the script stops the check instead, the app never makes this call, so there is nothing to log.
 - **On iOS,** `-f` only holds the app back at its start on a jailbroken iPhone, or if a [Frida Gadget waits for frooky](./ios.md#apps-that-wait-for-frooky).
+
+## How frooky Is Tested
+
+Two [benchmarks](./develop.md#benchmarks) check that apps survive frooky, on emulators, the Simulator and an iPhone:
+
+- **Under load:** four threads call hooked functions without a break, also `open`, `read`, `malloc` and `HashMap.put()`. Meanwhile, hooks are removed and installed again, libraries load, threads end and hooked functions throw. The app has to survive, every recorded call needs its event, and no thread may wait longer than 2 seconds.
+- **While the app starts** (Android): with hundreds of hooks on Java classes and native libraries, with and without `installEarly`.
+
+They use small test apps and don't cover every app, so a hook on a [low-level function](#low-level-functions) is still a risk.

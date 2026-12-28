@@ -4,7 +4,6 @@ How frooky hooks methods of Swift classes, structs and enums (`swiftType:` colle
 
 - What all hook kinds share: [Under the Hood](./README.md), [Decoders](./decoders.md), [Events](./events.md) and [Scripts and Runtimes](./runtime.md)
 - How to write Swift hooks, and why they are a preview: [Swift Hook Declaration](../swift-hook-declaration.md)
-- The calling convention, and how it was measured: [Swift Calling Convention](../swift-abi.md)
 
 > [!NOTE]
 > **Optional reading.** You don't need this page to use frooky, to write hook files or to read the output: the pages of the [documentation index](../README.md) have all you need for that.
@@ -51,7 +50,6 @@ frooky multiplexes every hook on the same method address through one listener (`
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts)
 - [`swiftHookKind.ts`](../../frooky/agent/src/ios/swift/swiftHookKind.ts), [`inputSwiftHookCollection.ts`](../../frooky/agent/src/shared/input/inputSwiftHookCollection.ts)
 - [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)
-- [Swift Calling Convention](../swift-abi.md)
 
 ## Life of a Hook
 
@@ -117,16 +115,17 @@ The rest is frooky's own code, built on the public interfaces of the bridge ([Po
 
 `SwiftHookManager.resolveHooks()` groups the declarations by their type and looks each one up once (`findSwiftTypes()`). How it reads the types depends on when their module loads:
 
-| Modules                               | Read with                                                                                                             | Why                                                                                                                                                    |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Loaded when the hook file is resolved | The bridge's `swiftTypes(filter)`, which asks Frida's `ApiResolver("swift")`                                          | The resolver finds the types of all modules by a name with wildcards                                                                                   |
-| Loaded later                          | Their `__swift5_types` and `__swift5_types2` sections, once per module (`entriesInModule()`), cached until it unloads | The bridge creates a new `ApiResolver` when the number of modules has changed, which would index every module of the process again on each module load |
+| Modules                               | Read with                                                                                                                 | Why                                                                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Loaded when the hook file is resolved | The bridge's `findType(name)` for a full name, or else its `swiftTypes(filter)`, which ask Frida's `ApiResolver("swift")` | The resolver finds the types of all modules by a name with wildcards                                                                                   |
+| Loaded later                          | Their `__swift5_types` and `__swift5_types2` sections, once per module (`entriesInModule()`), cached until it unloads     | The bridge creates a new `ApiResolver` when the number of modules has changed, which would index every module of the process again on each module load |
 
 The names of the types are then compared with the declared one:
 
-- **By name:** a type is found by its qualified name and each shorter name down to its own (`typeNameSuffixes()`): `CryptoKit.Insecure.MD5`, `Insecure.MD5` and `MD5`. A name finds the classes, structs and enums that have it, e.g. `MD5` the types of that name in every module.
+- **By its full name,** e.g. `CryptoKit.Insecure.MD5`, only this type is found. The bridge remembers it, and needs it again to hook its methods.
+- **By a shorter name,** e.g. `Insecure.MD5` or `MD5` (`typeNameSuffixes()`), all classes, structs and enums are found that have it, in every module.
 - **By pattern:** a pattern, e.g. `MyApp.*ViewModel`, is matched against all these names of every type.
-- **The resolver's filter is wider than the declared name** (`resolverFiltersFor()`), as the resolver writes a type that a module adds to a type of another module as `(extension in M):Outer<A>.Inner`.
+- **The resolver's filter is wider than the declared name** (`resolverFilterFor()`), as the resolver writes a type that a module adds to a type of another module as `(extension in M):Outer<A>.Inner`.
 - **Private types and types in an extension:** the name of a private type has the types around it, but not that it is private. A type in an extension is named after the extended type. If the bridge can't tell which type that is, the type has no name, and frooky doesn't find it. Several types can have one name this way: frooky skips a method with such a type (`ambiguousTypeOf()`).
 
 The lookup goes through `lookUpTypes()`, as for [Objective-C classes](./objc.md#resolve-the-class), which looks the type up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios-no-targetready)):
@@ -139,7 +138,7 @@ The lookup goes through `lookUpTypes()`, as for [Objective-C classes](./objc.md#
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`resolveHooks()`)
 - [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`), [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (`onLoaded()`)
-- [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`findSwiftTypes()`, `entriesInModule()`, `resolverFiltersFor()`, `typeNameSuffixes()`)
+- [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`findSwiftTypes()`, `entriesInModule()`, `resolverFilterFor()`, `typeNameSuffixes()`)
 
 ### Resolve the Method
 
@@ -342,6 +341,7 @@ Besides the [shared caches](./README.md#caching):
 
 | What                                                             | Cached per                                                                                        | Where                                                         |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Types found by their full name                                   | type, for the session                                                                             | `frida-swift-bridge` (`findType()`)                           |
 | Types of a module that loads later, by each of their names       | module, until it unloads                                                                          | `swiftRuntimeTypes.ts`                                        |
 | Symbols and exports of a module, type methods, mangled names     | module (symbols of up to 8 modules), until all hook files that load at the same time are resolved | `swiftMethodSymbols.ts`                                       |
 | Demangled symbols                                                | symbol, for the session                                                                           | `frida-swift-bridge` (`Swift.demangle`)                       |

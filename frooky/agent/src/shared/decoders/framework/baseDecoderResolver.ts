@@ -5,8 +5,9 @@ import { BaseDecoder } from "../baseDecoder";
 import type { Constants, ConstantSet } from "./constantNames";
 import type { Decodable } from "./decodable";
 import { ObjectId, withType } from "./decodedValue";
+import type { DecoderArgValues } from "./decoderArgs";
 import { CallSlice, MissingCountError, SliceError } from "./decoderArgs";
-import { decoderParts } from "./decoderChoice";
+import { decoderName, decoderParts } from "./decoderChoice";
 import { SHARED_DECODERS } from "./decoders.generated";
 import type {
   Decode,
@@ -45,9 +46,29 @@ function onlyReadsFields(decoder: NonNullable<ValueSettings["decoder"]>): boolea
 
 // The decoders of all languages need nothing around decode(), which matters for the elements of a list.
 function decodeOf(decoder: BaseDecoder): Candidate<any>["decode"] {
-  if (decoder.returnsEventValue && decoder.run === BaseDecoder.prototype.run) return (value, settings) => decoder.decode(value, settings);
+  if (decoder.returnsEventValue && decoder.run === BaseDecoder.prototype.run) return decoder.decode.bind(decoder);
   return (value, settings) => decoder.run(value, settings);
 }
+
+function nth<V>(values: Iterable<V>, index: number): V | undefined {
+  for (const value of values) if (index-- === 0) return value;
+  return undefined;
+}
+
+const decodersByName = new WeakMap<DecoderClasses, Map<string | undefined, DecoderClass>>();
+
+function decoderNamed(name: string, ofLanguage: DecoderClasses): DecoderClass | undefined {
+  let byName = decodersByName.get(ofLanguage);
+  if (!byName) {
+    // Those of the language replace the ones that all languages have.
+    byName = new Map([SHARED_DECODERS, ofLanguage].flatMap(Object.values<DecoderClass>).map((decoder) => [decoder.decoderName, decoder]));
+    decodersByName.set(ofLanguage, byName);
+  }
+  return byName.get(name);
+}
+
+// Of the parameters and return values with a simple type, see `decoderOfValue()`. Undefined for a type that can't be shared.
+const sharedDecoders = new WeakMap<object, Map<string, Decode<any> | undefined>>();
 
 // Of an object that is decoded by its fields without a decoder, see `objectLimits()`.
 export const OBJECT_LIMITS = { fields: 50, levels: 2 };
@@ -66,19 +87,50 @@ export abstract class BaseDecoderResolver<T> {
     return new DecoderChain(this);
   }
 
+  // Of a parameter or a return value. Numbers, texts, bytes and addresses of one type share a decoder if the hook file says nothing about
+  // them, as creating one takes longer than looking it up.
+  decoderOfValue(own: OwnSettings, limits: InheritedLimits): Decode<T> {
+    const { type } = this.decodable;
+    const create = () => this.decoderOf(type, own, limits);
+    if (!this.hasOnlyDefaults()) return create();
+    let shared = sharedDecoders.get(this.registry);
+    if (!shared) sharedDecoders.set(this.registry, (shared = new Map()));
+    const key = `${type} ${Object.values(limits).join()}`;
+    if (!shared.has(key)) shared.set(key, this.isSimple(type, limits) ? create() : undefined);
+    return shared.get(key) ?? create();
+  }
+
+  // Whether the hook file says nothing about this value.
+  protected hasOnlyDefaults(): boolean {
+    const { types, settingsByType, settings } = this.decodable;
+    return [types, settingsByType, settings.ownLimits, settings.decoder, settings.slice].every((said) => said === undefined);
+  }
+
+  // A value that has other values in it isn't simple: its decoder remembers what it has looked up for them, which is only right or fast
+  // for one parameter.
+  private isSimple(type: string, limits: InheritedLimits): boolean {
+    const decoder = this.runtimeType(type) ? undefined : this.defaultDecoder(type, limits, type);
+    return decoder !== undefined && this.classOf(decoder)?.isShared === true;
+  }
+
+  // What frooky knows about types, as two languages can have different types of one name.
+  protected get registry(): object {
+    return this.decoders;
+  }
+
   decoderOf(declared: string | undefined, own: OwnSettings, around: InheritedLimits): Decode<T> {
     const runtimeTypeOf = this.runtimeType(declared);
     if (!runtimeTypeOf) {
       const decode = this.decoderOfType(declared!, declared, own, around);
-      return this.canBeNull(declared!) ? (value, slice) => (this.isNull(value) ? null : decode(value, slice)) : decode;
+      return this.canBeNull(declared!) ? (value, slice, owner) => (this.isNull(value) ? null : decode(value, slice, owner)) : decode;
     }
     const decoders = new Map<string, Decode<T>>();
-    return (value, slice) => {
+    return (value, slice, owner) => {
       if (this.isNull(value)) return declared === undefined ? withType("null", null) : null;
       const type = runtimeTypeOf(value);
       let decode = decoders.get(type);
       if (!decode) decoders.set(type, (decode = this.decoderOfType(type, declared, own, around)));
-      return decode(this.opened(value), slice);
+      return decode(this.opened(value), slice, owner);
     };
   }
 
@@ -145,24 +197,33 @@ export abstract class BaseDecoderResolver<T> {
     settings.maxItems = Math.min(settings.maxItems, MAX_ITEMS_PER_VALUE);
     const { slice: ownSlice, ...limits } = settings;
     const context = this.contextOf(type, settings, declared);
-    const candidates = this.decodersThatFit(context, declared, sources);
+    // Not one generator for all calls: to create a decoder can let another thread run that needs the same one.
+    const createDecoder = (index: number) => nth(this.decodersThatFit(context, declared, sources), index)!;
     const withId = settings.objectId ? this.idAdder(context, own.hookFile?.objectId === true) : undefined;
-    const decoders = [candidates.next().value!];
+    const decoders = [createDecoder(0)];
     const shownType = this.shownType(type);
-    return (value, slice = ownSlice) => {
+    // A `slice` with numbers is the same object in every call.
+    let lastSlice: DecoderArgValues | undefined;
+    let slicedLimits: DecodeSettings = limits;
+    return (value, slice = ownSlice, owner: BaseDecoderResolver<T> = this) => {
+      if (slice !== lastSlice) {
+        lastSlice = slice;
+        slicedLimits = slice ? { ...limits, slice: new CallSlice(slice) } : limits;
+      }
+      const decodeSettings = slicedLimits;
       for (let i = 0; ; i++) {
-        const { name, decode, showsType } = (decoders[i] ??= candidates.next().value!);
+        const { name, decode, showsType } = (decoders[i] ??= createDecoder(i));
         try {
-          const shown = decode(value, slice ? { ...limits, slice: new CallSlice(slice) } : limits);
+          const shown = decode(value, decodeSettings);
           if (shown === undefined) continue;
           const identified = withId ? withId(value, shown, name) : shown;
           return showsType ? withType(shownType, identified) : identified;
         } catch (e) {
           if (e instanceof SliceError) {
-            this.warnOnce(`The 'slice' of ${this.describe(type)} can't be used`, e);
+            owner.warnOnce(`The 'slice' of ${owner.describe(type)} can't be used`, e);
             return showsType ? withType(shownType, null) : null;
           }
-          this.warnOnce(`Decoder '${name}' failed on ${this.describe(type)}`, e);
+          owner.warnOnce(`Decoder '${name}' failed on ${owner.describe(type)}`, e);
         }
       }
     };
@@ -226,14 +287,13 @@ export abstract class BaseDecoderResolver<T> {
   }
 
   private contextOf(type: string, settings: InheritedLimits & ValueSettings, declared?: string): DecoderContext<T> {
-    const byDefault = this.defaultDecoder(type, settings, declared);
     return {
       type,
       origin: "registry",
       forType: type,
       settings,
       converter: this.converterOf(type, settings, declared),
-      defaultDecoder: byDefault && decoderParts(byDefault).name,
+      defaultDecoder: () => decoderName(this.defaultDecoder(type, settings, declared)),
       resolver: this,
     };
   }
@@ -246,7 +306,7 @@ export abstract class BaseDecoderResolver<T> {
 
   private classOf(choice: DecoderChoice): DecoderClass | undefined {
     const { name, decoderClass } = decoderParts(choice);
-    return decoderClass ?? [this.decoders, SHARED_DECODERS].flatMap(Object.values<DecoderClass>).find((known) => known.decoderName === name);
+    return decoderClass ?? decoderNamed(name, this.decoders);
   }
 
   // The decoder of the value or, if it only fits those, of its elements.
@@ -262,7 +322,7 @@ export abstract class BaseDecoderResolver<T> {
       problem = e;
     }
     // The elements of a class of the app, which is decoded by its fields, need code of the app.
-    if (context.defaultDecoder === "fields") return { problem };
+    if (context.defaultDecoder() === "fields") return { problem };
     const { elementType } = context.converter;
     // What fits an object is only known when its class is.
     if (elementType !== undefined && !this.runtimeType(elementType)) {
@@ -294,7 +354,7 @@ export abstract class BaseDecoderResolver<T> {
   // Undefined if only the declaration says what a value is, as in C.
   abstract runtimeType(declared: string | undefined): ((value: T) => string) | undefined;
   // The closest first: the type itself, then what it extends, implements or stands for.
-  abstract typeNames(type: string, declared?: string): string[];
+  abstract typeNames(type: string, declared?: string): readonly string[];
   // What frooky knows about exactly this type, not about one that it extends or stands for.
   abstract settingsOf(type: string): ValueSettings | undefined;
   // What the rules of the language say about a type, whether frooky knows it by name or not.

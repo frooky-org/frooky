@@ -26,6 +26,8 @@ export type ParamDecoder<TValue> = {
   direction: Direction;
   name?: string;
   decoderArgs?: Partial<Record<DecoderArgRole, DecoderArgSource<TValue>>>;
+  // If all of them are numbers.
+  fixedDecoderArgs?: DecoderArgValues;
   matchesArgFilter?: ArgMatcher;
 };
 
@@ -100,12 +102,14 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     return params.map((param: Param, paramIndex: number) => {
       const { direction, ...paramDecodable } = param;
       const decoder = this.resolveDecoder(paramDecodable);
+      const decoderArgs = this.resolveDecoderArgSources(param, decoder, params, returns);
       const paramDecoder: ParamDecoder<TValue> = {
         decoder,
         argIndex: paramIndex,
         direction: param.direction,
         name: param.name,
-        decoderArgs: this.resolveDecoderArgSources(param, decoder, params, returns),
+        decoderArgs,
+        fixedDecoderArgs: decoderArgs && Object.values(decoderArgs).every((source) => typeof source === "number") ? decoderArgs : undefined,
         matchesArgFilter: param.settings.argFilter && compileArgFilter(param.settings.argFilter, decoder.filterConstants),
       };
       if (logger.isEnabled("debug")) {
@@ -245,9 +249,9 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   }
 
   protected decodeArg(args: TValue[], paramDecoder: ParamDecoder<TValue>, target: string, returnValue?: TValue): DecodedValue {
-    const { decoder, argIndex, name, decoderArgs } = paramDecoder;
+    const { decoder, argIndex, name, decoderArgs, fixedDecoderArgs } = paramDecoder;
     const param = logger.isEnabled("debug") ? `${target} param #${argIndex}${name ? ` '${name}'` : ""}` : target;
-    const decoderArgValues = decoderArgs ? this.decodeDecoderArgs(decoderArgs, args, param, returnValue) : undefined;
+    const decoderArgValues = fixedDecoderArgs ?? (decoderArgs && this.decodeDecoderArgs(decoderArgs, args, param, returnValue));
     return this.decodeValue(decoder, args[argIndex], param, decoderArgValues);
   }
 

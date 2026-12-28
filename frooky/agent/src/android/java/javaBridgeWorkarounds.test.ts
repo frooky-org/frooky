@@ -11,6 +11,7 @@ import {
   enumerateLoadedClassNames,
   inRunnableThread,
   installJavaHook,
+  interpreterFunctions,
   loadJvmti,
   publishInitializedClasses,
   repairAccessFlags,
@@ -18,6 +19,7 @@ import {
   RetiredReplacements,
   revertJavaHook,
   waitForRunningGc,
+  withInterpreterFunctions,
 } from "./javaBridgeWorkarounds";
 
 // Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
@@ -846,5 +848,29 @@ describe("an exception without a text", () => {
       expect(thrown!.message).toBe(name);
       expect(env.isSameObject(thrown!.$h, exception.$h)).toBe(true);
     }
+  });
+});
+
+describe("the functions of the interpreter that the first hook needs", () => {
+  const art = (getApi() as unknown as { module: Module }).module;
+  const listed = () => [...art.enumerateExports(), ...art.enumerateSymbols()].map(({ name, address }) => `${name} ${address}`);
+
+  it("are all that the bridge finds in the list of all symbols", () => {
+    const searched = listed().filter((symbol) => /^_ZN3art11interpreter6DoCallILb[01](ELb[01])?EEEbPNS_9ArtMethodE/.test(symbol));
+    const found = interpreterFunctions(art).map(({ name, address }) => `${name} ${address}`);
+    expect(searched.length).toBeGreaterThan(0);
+    expect(new Set(found)).toEqual(new Set(searched));
+  });
+
+  it("are the only ones that the bridge lists while it installs the hook, also if that fails", () => {
+    const all = listed().length;
+    let whileInstalling: string[] = [];
+    const install = () => {
+      whileInstalling = listed();
+      throw new Error("not installed");
+    };
+    expect(() => withInterpreterFunctions(install)).toThrow("not installed");
+    expect(whileInstalling).toEqual(interpreterFunctions(art).map(({ name, address }) => `${name} ${address}`));
+    expect(listed().length).toBe(all);
   });
 });

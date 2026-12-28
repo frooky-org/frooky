@@ -1,5 +1,5 @@
 // Runs the Swift ABI probe (swiftAbiProbe.ts) in the iOS target app, prints where the type catalog found each value and
-// writes the report as JSON, see docs/swift-abi/README.md. A diagnostic, not a test: it exits with 1 only if it can't call an
+// writes the report as JSON, see scripts/probes/README.md. A diagnostic, not a test: it exits with 1 only if it can't call an
 // app function or one returns another value.
 //
 //   tsx scripts/probes/ios/runSwiftAbiProbe.ts --simulator [-o <report>]            the app in the booted iOS Simulator, launched

@@ -13,13 +13,12 @@ Read them if you want to know why something behaves the way it does, e.g. why a 
 
 **What all hook kinds share:**
 
-| Page                                                    | Content                                                                                                      |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| This page                                               | The agent, the app's startup, the life of a hook from the hook file to its installation, filters and caching |
-| [Decoders](./decoders.md)                               | How the decoder of a value is chosen, the registries, and which file to change                               |
-| [Events](./events.md)                                   | The steps of a recorded call, stack traces, sending events, the crash and self-termination reporters         |
-| [Scripts and Runtimes](./runtime.md)                    | `-l` scripts, QuickJS and V8, compiled C code, detaching                                                     |
-| [Additional Performance Measurements](./performance.md) | Where the time goes, and the measured times of each step                                                     |
+| Page                                 | Content                                                                                                      |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| This page                            | The agent, the app's startup, the life of a hook from the hook file to its installation, filters and caching |
+| [Decoders](./decoders.md)            | How the decoder of a value is chosen, the registries, and which file to change                               |
+| [Events](./events.md)                | The steps of a recorded call, stack traces, sending events, the crash and self-termination reporters         |
+| [Scripts and Runtimes](./runtime.md) | `-l` scripts, QuickJS and V8, compiled C code, detaching                                                     |
 
 **What is special about each kind.** These pages have the same sections: overview, life of a hook, filters, decoders, stack traces and caching.
 
@@ -30,13 +29,7 @@ Read them if you want to know why something behaves the way it does, e.g. why a 
 | [Objective-C Hooks](./objc.md) |      iOS      | Methods of Objective-C classes (`objcClass`)                 |
 | [Swift Hooks](./swift.md)      | iOS (preview) | Methods of Swift classes, structs and enums (`swiftType`)    |
 
-**Developer notes on Swift (iOS, preview):**
-
-| Page                                                  | Content                                               |
-| ----------------------------------------------------- | ----------------------------------------------------- |
-| [Swift Calling Convention](../swift-abi.md)           | In which registers and memory Swift passes its values |
-| [Swift ABI Measurements](../swift-abi/README.md)      | The measurements behind these rules, and the probe    |
-| [Workarounds for the Swift Bridge](./swift-bridge.md) | Bugs of `frida-swift-bridge`, and what frooky adds    |
+[Workarounds for the Swift Bridge](./swift-bridge.md) lists the bugs of `frida-swift-bridge`, and what frooky adds to it.
 
 <!-- TOC -->
 
@@ -448,7 +441,7 @@ Each hook still decodes the values itself, so a call that five hook files record
 
 ### Keeping Hooks Current
 
-Every normalized declaration gets a fingerprint: its kind and its JSON with sorted keys (e.g. `objc:{...}`). A declaration that is in a hook file twice is loaded once.
+Every normalized declaration gets a fingerprint: its kind and its JSON (e.g. `objc:{...}`). A declaration that is in a hook file twice is loaded once.
 
 On a [reload](../cli.md#watch-mode), unchanged declarations keep their installed hooks, removed ones are unhooked, and only new, changed or retried ones are resolved. On the first load, every declaration is new and starts in the state `resolving`.
 
@@ -544,7 +537,7 @@ An `argFilter` drops a call by the decoded value of one of its parameters, a `re
 
 **Together with a `callerFilter`:**
 
-- **On a Java hook,** the `argFilter` runs before the `callerFilter`, which reads the whole Java stack and costs more than most decoders, see [Performance](./performance.md#where-the-time-goes). Don't add a `callerFilter` to save time there, as it makes the recorded calls slower.
+- **On a Java hook,** the `argFilter` runs before the `callerFilter`, which reads the whole Java stack and costs more than most decoders, see [Performance](../performance.md#hook-execution). Don't add a `callerFilter` to save time there, as it makes the recorded calls slower.
 - **On the other hook kinds,** it runs after the `callerFilter`. Add one too if both can drop the call.
 
 **Sources:**
@@ -559,14 +552,15 @@ A hook runs inside the app's call, often thousands of times per second, and ever
 
 These caches are shared by all hook kinds; each page lists its own:
 
-| What                                                                  | Cached per                                        | Where                                         |
-| --------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
-| Class, type or module lookup                                          | class, type or module, for all hooks that name it | each hook manager's `resolveHooks()`          |
-| Decoders, `slice` sources and `argFilter` conditions                  | hook, when it is installed                        | `HookManager.resolveParamDecoders()`          |
-| `callerFilter` conditions                                             | hook                                              | `compileCallerFilter()`, `NativeCallerFilter` |
-| Symbol of a native stack frame (`DebugSymbol.fromAddress()`, ~35 µs)  | return address, up to 10,000                      | `nativeStackTrace.ts`                         |
-| JSON text of the event fields that name the hooked method or function | hook                                              | `HookEvent.toJsonText()`                      |
-| Stack bounds of a thread, for `low-stack`                             | thread ID, up to 4,096                            | `unsafeContext.ts`                            |
+| What                                                                                  | Cached per                                        | Where                                         |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
+| Class, type or module lookup                                                          | class, type or module, for all hooks that name it | each hook manager's `resolveHooks()`          |
+| Decoders, `slice` sources and `argFilter` conditions                                  | hook, when it is installed                        | `HookManager.resolveParamDecoders()`          |
+| Decoders of [simple values](./decoders.md#decoders-of-a-hook), e.g. numbers and texts | type and limits, for all hooks                    | `BaseDecoderResolver.decoderOfValue()`        |
+| `callerFilter` conditions                                                             | hook                                              | `compileCallerFilter()`, `NativeCallerFilter` |
+| Symbol of a native stack frame (`DebugSymbol.fromAddress()`, ~35 µs)                  | return address, up to 10,000                      | `nativeStackTrace.ts`                         |
+| JSON text of the event fields that name the hooked method or function                 | hook                                              | `HookEvent.toJsonText()`                      |
+| Stack bounds of a thread, for `low-stack`                                             | thread ID, up to 4,096                            | `unsafeContext.ts`                            |
 
 Most caches live as long as the agent. The per-hook ones go with the hook when it is unhooked, e.g. on a [reload](#keeping-hooks-current). The caches that grow with the app's addresses and threads are cleared once they reach their limit.
 

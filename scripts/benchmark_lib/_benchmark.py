@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
+import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import defaultdict
@@ -24,6 +27,7 @@ from benchmark_lib._performance_rows import DOCUMENTED
 
 ANDROID_APP = "value_passing_native.frooky.target.app"
 APP_START_SECONDS = 3
+LOCAL_MACHINE = "local"
 APP_GONE = (frida.InvalidOperationError, frida.ProcessNotFoundError, frida.TransportError)
 
 
@@ -34,7 +38,11 @@ class AppHangs(Exception):
 def compile_benchmark(platform: str) -> Path:
     bundle = AGENT_DIR / "dist" / f"benchmark-{platform}.js"
     cli = AGENT_DIR / "node_modules" / "frida-compile" / "dist" / "cli.js"
-    subprocess.run(["node", str(cli), f"scripts/benchmarks/{platform}.ts", "-o", str(bundle), "-c", "-S"], cwd=AGENT_DIR, check=True)
+    with tempfile.TemporaryDirectory(dir=bundle.parent) as folder:
+        # Another benchmark that runs can read the same bundle.
+        unfinished = Path(folder) / bundle.name
+        subprocess.run(["node", str(cli), f"scripts/benchmarks/{platform}.ts", "-o", str(unfinished), "-c", "-S"], cwd=AGENT_DIR, check=True)
+        unfinished.replace(bundle)
     return bundle
 
 
@@ -152,7 +160,16 @@ def run_as_worker(run_worker: Callable[[dict[str, Any]], dict[str, Any]]) -> boo
 
 def machine_of(device: Device) -> str:
     address = device.adb_server or device.frida_host
-    return address.rsplit(":", 1)[0] if address else "local"
+    return address.rsplit(":", 1)[0] if address else LOCAL_MACHINE
+
+
+@contextmanager
+def alone_on(machine: str) -> Iterator[None]:
+    """Waits for the other benchmarks on this machine, also those of another process, as they would slow each other down."""
+    name = hashlib.sha256(machine.encode()).hexdigest()[:12]
+    with (Path(tempfile.gettempdir()) / f"frooky-benchmark-{name}.lock").open("w") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
 
 
 def by_machine(devices: Iterable[Device]) -> list[list[Device]]:
@@ -183,7 +200,8 @@ def measure_devices(devices: list[Device], run: Callable[[Device], dict[str, Any
     def run_group(group: list[Device]) -> None:
         for device in group:
             try:
-                report = run(device)
+                with alone_on(machine_of(device)):
+                    report = run(device)
             # A device that fails must not hide the results of the others.
             except Exception as err:
                 print(f"{device.title()}: {type(err).__name__}: {err}", file=sys.stderr, flush=True)

@@ -3,7 +3,8 @@ import type { ConstantSet, SystemConstants } from "../../../decoders/framework/c
 import type { Decodable } from "../../../decoders/framework/decodable";
 import { withDecoders } from "../../../decoders/framework/decoderChoice";
 import type { DecoderClasses, SettingsByType, TypeRule, ValueSettings } from "../../../decoders/framework/decoderTypes";
-import { CTypes, typeParts } from "../../nativeTypes";
+import type { CTypes } from "../../nativeTypes";
+import { cTypesOf, typeParts } from "../../nativeTypes";
 import { NATIVE_DECODERS } from "./decoders.generated";
 import { CMemory } from "../helpers/cMemory";
 import { decoderOfMemory, ruleFor } from "./nativeDecodingRules";
@@ -34,7 +35,7 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
   constructor(
     decodable: Decodable,
     registry: NativeRegistry,
-    readonly types: CTypes = new CTypes(registry, decodable.types),
+    readonly types: CTypes = cTypesOf(registry, decodable.types),
   ) {
     super(decodable);
     this.decoders = decodersOf(types.registry).all;
@@ -44,6 +45,10 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
 
   protected copyWith(decodable: Decodable): NativeDecoderResolver {
     return new NativeDecoderResolver(decodable, this.types.registry, this.types);
+  }
+
+  protected override get registry(): object {
+    return this.types.registry;
   }
 
   isNull(value: NativePointer): boolean {
@@ -60,7 +65,7 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
     return this.objects?.runtimeType?.(declared && this.types.resolve(declared));
   }
 
-  typeNames(type: string, declared?: string): string[] {
+  typeNames(type: string, declared?: string): readonly string[] {
     const classNames = this.objects?.typeNames?.(type);
     if (!classNames) return this.types.namesOf(type);
     if (declared === undefined) return classNames;

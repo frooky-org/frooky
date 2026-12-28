@@ -1,91 +1,100 @@
-// What install-*.ts hooks by its exact name. Each class implements the method of the case itself, and each name exists on
-// Android 15 and 16, or on iOS 27 devices and in the Simulator.
+// What install-*.ts hooks by its exact name: 10 public functions or methods of each of 10 libraries, classes or types. All methods have
+// one overload, and everything exists on Android 15 and 16, or on iOS 27 devices and in the Simulator. docs/performance.md names some.
 const words = (text: string): string[] => text.trim().split(/\s+/);
 
-// Each class implements toString().
-export const JAVA_CLASSES = words(`
-  java.net.URL java.io.File java.util.UUID java.security.MessageDigest java.security.Provider android.content.Intent
-  android.os.Bundle android.net.NetworkInfo android.database.sqlite.SQLiteDatabase android.nfc.Tag
-  android.content.AttributionSource android.content.ClipData android.content.ComponentName
-  android.content.ContentProviderOperation android.content.ContentValues android.content.Loader android.content.PeriodicSync
-  android.content.SyncAdapterType android.content.SyncStats android.content.UriPermission android.content.pm.ActivityInfo
-  android.content.pm.ApplicationInfo android.content.pm.FeatureInfo android.content.pm.ModuleInfo
-  android.content.pm.PackageInfoLite android.content.pm.PermissionGroupInfo android.content.pm.ProviderInfo
-  android.content.pm.ServiceInfo android.content.pm.ShortcutInfo android.content.pm.SuspendDialogInfo
-  android.content.pm.UserPackage android.content.pm.VerifierDeviceIdentity android.content.pm.verify.domain.DomainVerificationInfo
-  android.content.res.ApkAssets android.content.res.ColorStateList android.content.res.Configuration android.content.res.ObbInfo
-  android.content.res.TypedArray android.graphics.ColorSpace android.graphics.Matrix android.graphics.PointF
-  android.graphics.RectF android.graphics.drawable.Icon android.graphics.fonts.FontStyle android.graphics.text.LineBreakConfig
-  android.location.Geofence android.location.LocationTime android.util.DisplayMetrics android.util.IntArray
-  android.util.LongArrayQueue android.util.LongSparseLongArray android.util.MergedConfiguration android.util.Range
-  android.util.RecurrenceRule android.util.SizeF android.util.SparseBooleanArray android.util.SparseIntArray
-  android.util.TypedValue java.io.ByteArrayOutputStream java.io.ObjectStreamClass java.io.StringWriter java.net.InetAddress
-  java.net.InterfaceAddress java.net.Proxy java.net.Socket java.net.URLConnection java.nio.ByteOrder java.nio.DoubleBuffer
-  java.nio.IntBuffer java.nio.ShortBuffer java.nio.charset.Charset java.nio.charset.CodingErrorAction
-  java.security.AlgorithmParameters java.security.DigestInputStream java.security.SecureRandom java.security.Timestamp
-  java.security.cert.CertPath java.security.cert.CollectionCertStoreParameters java.security.cert.PKIXParameters
-  java.security.CodeSource java.security.spec.MGF1ParameterSpec java.text.FieldPosition java.time.Duration
-  java.time.LocalDate java.time.LocalTime java.time.Period java.time.ZoneId java.time.ZonedDateTime java.time.format.DecimalStyle
-  java.time.temporal.ChronoUnit java.time.zone.ZoneOffsetTransition java.time.zone.ZoneRules java.util.BitSet java.util.Currency
-  java.util.DoubleSummaryStatistics java.util.Formatter java.util.HexFormat java.util.LongSummaryStatistics java.util.Optional
-  java.util.OptionalInt
-`);
+export const JAVA_METHODS: Record<string, string[]> = {
+  "android.content.Intent": words(
+    "getAction getStringExtra getIntExtra getBooleanExtra getByteArrayExtra getDataString hasExtra setAction setPackage setComponent",
+  ),
+  "android.os.Bundle": words(
+    "getBundle getByteArray getStringArrayList putBundle putByteArray putByte putFloat putStringArrayList putParcelable putAll",
+  ),
+  "java.io.File": words("exists delete length canRead mkdirs getName getPath renameTo isDirectory lastModified"),
+  "java.net.URL": words("getHost getPath getQuery getProtocol getPort getFile getRef getAuthority getUserInfo toExternalForm"),
+  "java.util.UUID": words(
+    "randomUUID nameUUIDFromBytes fromString getLeastSignificantBits getMostSignificantBits version variant timestamp node compareTo",
+  ),
+  "java.security.KeyStore": words(
+    "getKey getCertificate getCertificateChain setCertificateEntry deleteEntry aliases containsAlias size isKeyEntry getCreationDate",
+  ),
+  "android.content.ContentValues": words(
+    "getAsString getAsInteger getAsLong getAsBoolean getAsByteArray getAsDouble containsKey keySet valueSet remove",
+  ),
+  "java.net.Socket": words(
+    "getInetAddress getPort getLocalPort getRemoteSocketAddress getInputStream getOutputStream setSoTimeout getSoTimeout isConnected setKeepAlive",
+  ),
+  "android.location.Location": words(
+    "getLatitude getLongitude getAccuracy getAltitude getSpeed getTime getProvider setLatitude setLongitude distanceTo",
+  ),
+  "android.database.sqlite.SQLiteDatabase": words(
+    "insert insertOrThrow replace delete endTransaction inTransaction getPath getVersion setVersion isOpen",
+  ),
+};
 
-// Each class implements -description.
-export const OBJC_CLASSES = words(`
-  NSURL NSData NSDate NSArray NSDictionary NSError NSIndexPath NSURLRequest NSHTTPURLResponse NSTimeZone NSAffineTransform
-  NSAsynchronousFetchRequest NSAttributedString NSBatchDeleteRequest NSBatchUpdateRequest NSCalendarDate
-  NSCollectionLayoutEdgeSpacing NSCollectionLayoutItem NSCollectionLayoutSize NSCompositeAttributeDescription NSConditionLock
-  NSConstraintCacheKey NSCorrectionCheckingResult NSDataAsset NSDateCheckingResult NSDateInterval NSDerivedAttributeDescription
-  NSDiffableDataSourceSectionTransaction NSDiffableDataSourceTransaction NSDocumentDifferenceSizeTriple NSEntityMapping
-  NSException NSExpressionDescription NSExtensionItem NSFetchIndexElementDescription NSFetchRequestExpression NSFileAccessClaim
-  NSFileAccessNode NSFileProviderDomain NSFileProviderExtension NSFileProviderKnownFolderLocations NSFileProviderMovingResponse
-  NSFileProviderSearchQuery NSFileVersion NSGlyphNameGlyphInfo NSHTTPCookie2 NSHashTable NSIdentityGlyphInfo NSIndexSet
-  NSItemProvider NSKeyedUnarchiver NSLayoutAnchorRule NSLayoutConstraintParser NSLayoutPointRule NSLayoutRectRule
-  NSLinkCheckingResult NSLookupMatch NSManagedObjectContext NSManagedObjectModel NSMappingModel NSMergeConflict
-  NSMorphologyCustomPronoun NSNetService NSNotificationCenter NSObservableKeyPath NSObserverKeyPath NSOperationQueue NSOrderedSet
-  NSOrthographyCheckingResult NSPersistentCloudKitContainerActivityVoucher NSPersistentHistoryChange NSPersistentHistoryResult
-  NSPersistentStore NSPersonNameComponents NSPinyinString NSPredicateOperator NSProgress NSProgressSubscriberProxy
-  NSPropertyDescription NSPropertyStoreMapping NSPurgeableData NSRecursiveLock NSRegularExpressionCheckingResult NSRunStorage
-  NSSecureUnarchiveFromDataTransformer NSSet NSSingleCompletionCheckingResult NSSortDescriptor NSStackLayoutRule
-  NSStringDrawingContext NSTextAlternatives NSTextBlockLayoutHelper NSTextCheckingResult NSTextLayoutFragment NSTextList
-  NSTextRange NSTextTab NSURLCredential NSURLKeyValuePair NSURLQueryItem
-`);
+export const OBJC_METHODS: Record<string, string[]> = {
+  NSURL: words("-host -path -query -scheme -port -absoluteString -lastPathComponent -pathExtension -isFileURL -URLByAppendingPathComponent:"),
+  NSURLRequest: words(
+    "-URL -HTTPMethod -HTTPBody -HTTPBodyStream -allHTTPHeaderFields -cachePolicy -timeoutInterval -valueForHTTPHeaderField: -HTTPShouldHandleCookies -allowsCellularAccess",
+  ),
+  NSUserDefaults: words(
+    "-objectForKey: -setObject:forKey: -removeObjectForKey: -stringForKey: -arrayForKey: -dictionaryForKey: -dataForKey: -integerForKey: -floatForKey: -doubleForKey:",
+  ),
+  NSFileManager: words(
+    "-fileExistsAtPath: -contentsAtPath: -createFileAtPath:contents:attributes: -removeItemAtPath:error: -moveItemAtPath:toPath:error: -copyItemAtPath:toPath:error: -isReadableFileAtPath: -isWritableFileAtPath: -attributesOfItemAtPath:error: -contentsOfDirectoryAtPath:error:",
+  ),
+  NSHTTPCookie: words("-name -value -domain -path -isSecure -isHTTPOnly -expiresDate -properties -version -isSessionOnly"),
+  NSBundle: words(
+    "-bundlePath -bundleIdentifier -infoDictionary -executablePath -resourcePath -pathForResource:ofType: -objectForInfoDictionaryKey: -isLoaded -principalClass -bundleURL",
+  ),
+  NSData: words(
+    "-isEqualToData: -getBytes:length: -writeToFile:atomically: -writeToURL:atomically: -writeToFile:options:error: -base64EncodedStringWithOptions: -base64EncodedDataWithOptions: -initWithContentsOfFile: -initWithBase64EncodedString:options: -initWithContentsOfURL:",
+  ),
+  NSDate: words(
+    "-timeIntervalSinceNow -timeIntervalSince1970 -timeIntervalSinceDate: -dateByAddingTimeInterval: -earlierDate: -laterDate: -compare: -isEqualToDate: -descriptionWithLocale: -initWithTimeIntervalSinceNow:",
+  ),
+  NSFileHandle: words(
+    "-availableData -readDataToEndOfFile -readDataOfLength: -writeData: -seekToEndOfFile -seekToFileOffset: -offsetInFile -closeFile -synchronizeFile -truncateFileAtOffset:",
+  ),
+  UIPasteboard: words("-string -setString: -items -setItems: -numberOfItems -changeCount -name -isPersistent -hasStrings -hasURLs"),
+};
 
-// Each type of Foundation implements hash(into:).
-export const SWIFT_TYPES = words(`
-  URL Data Date UUID Locale Calendar TimeZone IndexSet URLRequest URLComponents AnySortComparator AttributeContainer
-  AttributeScopes.FoundationAttributes.LocalizedNumberFormatAttribute.Value AttributedString.AttributeInvalidationCondition
-  AttributedString.MarkdownSourcePosition ByteCountFormatStyle ByteCountFormatStyle.Attributed Calendar.RecurrenceRule
-  Calendar.RecurrenceRule.End Calendar.RecurrenceRule.Month CharacterSet ComparableComparator
-  CurrencyFormatStyleConfiguration.Presentation CurrencyFormatStyleConfiguration.SignDisplayStrategy
-  Date.AnchoredRelativeFormatStyle Date.AttributedStyle Date.ComponentsFormatStyle Date.ComponentsFormatStyle.Field
-  Date.ComponentsFormatStyle.Style Date.FormatString Date.FormatStyle Date.FormatStyle.Attributed Date.FormatStyle.DateStyle
-  Date.FormatStyle.Symbol Date.FormatStyle.Symbol.CyclicYear Date.FormatStyle.Symbol.Day Date.FormatStyle.Symbol.DayOfYear
-  Date.FormatStyle.Symbol.DayPeriod Date.FormatStyle.Symbol.Era Date.FormatStyle.Symbol.Hour
-  Date.FormatStyle.Symbol.Hour.AMPMStyle Date.FormatStyle.Symbol.Minute Date.FormatStyle.Symbol.Month
-  Date.FormatStyle.Symbol.Quarter Date.FormatStyle.Symbol.Second Date.FormatStyle.Symbol.SecondFraction
-  Date.FormatStyle.Symbol.StandaloneMonth Date.FormatStyle.Symbol.StandaloneQuarter Date.FormatStyle.Symbol.StandaloneWeekday
-  Date.FormatStyle.Symbol.TimeZone Date.FormatStyle.Symbol.VerbatimHour Date.FormatStyle.Symbol.VerbatimHour.Clock
-  Date.FormatStyle.Symbol.VerbatimHour.HourCycle Date.FormatStyle.Symbol.Week Date.FormatStyle.Symbol.Weekday
-  Date.FormatStyle.Symbol.Year Date.FormatStyle.Symbol.YearForWeekOfYear Date.FormatStyle.TimeStyle Date.HTTPFormatStyle
-  Date.ISO8601FormatStyle Date.IntervalFormatStyle Date.ParseStrategy Date.RelativeFormatStyle
-  Date.RelativeFormatStyle.Presentation Date.RelativeFormatStyle.UnitsStyle Date.VerbatimFormatStyle
-  Date.VerbatimFormatStyle.Attributed DateComponents DateComponents.HTTPFormatStyle DateComponents.ISO8601FormatStyle DateInterval
-  DescriptiveNumberFormatConfiguration.Presentation DiscontiguousAttributedSubstring FloatingPointFormatStyle
-  FloatingPointFormatStyle.Attributed FloatingPointFormatStyle.Currency FloatingPointFormatStyle.Percent
-  FloatingPointParseStrategy FormatStyleCapitalizationContext IndexPath IntegerFormatStyle IntegerFormatStyle.Attributed
-  IntegerFormatStyle.Currency IntegerFormatStyle.Percent IntegerParseStrategy ListFormatStyle Locale.Collation Locale.Components
-  Locale.Currency Locale.Language Locale.Language.Components Locale.LanguageCode Locale.MeasurementSystem Locale.NumberingSystem
-  Locale.Region Locale.Region.Category Locale.Script Locale.Subdivision Locale.Variant LocalePreferences.ICUSymbolsAndStrings
-`);
+// Of Foundation.
+export const SWIFT_METHODS: Record<string, string[]> = {
+  URL: words(
+    "standardize() bookmarkData(withContentsOf:) homeDirectory(forUser:) init(fileURLWithPath:) init(fileURLWithPath:isDirectory:) init(fileURLWithPath:relativeTo:) appendPathComponent(_:) appendPathExtension(_:) deletePathExtension() deleteLastPathComponent()",
+  ),
+  Data: words(
+    "hash(into:) reserveCapacity(_:) init(count:) index(after:) index(before:) subdata(in:) advanced(by:) init(capacity:) init(repeating:count:) init()",
+  ),
+  Date: words(
+    "init(timeIntervalSinceReferenceDate:) description(with:) init(timeInterval:since:) addTimeInterval(_:) timeIntervalSince(_:) addingTimeInterval(_:) init(timeIntervalSinceNow:) init(timeIntervalSince1970:) advanced(by:) distance(to:)",
+  ),
+  Locale: words(
+    "windowsLocaleCode(fromIdentifier:) init(components:) identifier(fromWindowsLocaleCode:) init(identifier:) identifier(_:) localizedString(forIdentifier:) localizedString(forRegionCode:) localizedString(forScriptCode:) localizedString(forCurrencyCode:) localizedString(forLanguageCode:)",
+  ),
+  Calendar: words(
+    "init(identifier:) ordinality(of:in:for:) startOfDay(for:) dateInterval(of:for:) isDateInToday(_:) isDateInWeekend(_:) isDateInTomorrow(_:) isDateInYesterday(_:) dateComponents(in:from:) dateIntervalOfWeekend(containing:)",
+  ),
+  TimeZone: words(
+    "daylightSavingTimeOffset(for:) isDaylightSavingTime(for:) nextDaylightSavingTimeTransition(after:) init(identifier:) abbreviation(for:) init(abbreviation:) secondsFromGMT(for:) init(secondsFromGMT:) hash(into:) _bridgeToObjectiveC()",
+  ),
+  IndexSet: words(
+    "formIndex(after:) formIndex(before:) intersection(_:) integerLessThan(_:) formIntersection(_:) integerGreaterThan(_:) symmetricDifference(_:) shift(startingAt:by:) union(_:) contains(_:)",
+  ),
+  CharacterSet: words(
+    "isSuperset(of:) subtracting(_:) intersection(_:) init(contentsOfFile:) formIntersection(_:) symmetricDifference(_:) init(bitmapRepresentation:) union(_:) invert() hasMember(inPlane:)",
+  ),
+  DateInterval: words(
+    "intersects(_:) intersection(with:) init(start:end:) init(start:duration:) contains(_:) init() hash(into:) _bridgeToObjectiveC() encode(to:) init(from:)",
+  ),
+  AttributedString: words(
+    "init(contentsOf:options:baseURL:) setAttributes(_:) init(stringLiteral:) mergeAttributes(_:mergePolicy:) replaceAttributes(_:with:) inflected(locale:userTermOfAddress:inflectionConcepts:) inflected() init(localized:options:) init(localized:) init()",
+  ),
+};
 
 export const ANDROID_FUNCTIONS: Record<string, string[]> = {
-  "libcrypto.so": words(
-    "EVP_DigestInit_ex BN_get_rfc3526_prime_3072 EVP_CIPHER_CTX_cipher EVP_HPKE_KEY_private_key EVP_PKEY_print_params EVP_sha1_final_with_secret_suffix X509_CRL_add_ext X509_PUBKEY_get0_public_key X509_STORE_CTX_set_verify_cb X509_get_issuer_name",
-  ),
   "libssl.so": words(
-    "SSL_CTX_new SSL_CREDENTIAL_set1_cert_chain SSL_CTX_sess_accept SSL_CTX_set_max_cert_list SSL_CTX_use_certificate_chain_file SSL_can_release_private_key SSL_get_early_data_reason SSL_get_wfd SSL_set_alpn_protos SSL_set_tmp_dh",
+    "SSL_CTX_new SSL_CREDENTIAL_set1_cert_chain SSL_CTX_set_cipher_list SSL_CTX_set_max_cert_list SSL_CTX_use_certificate_chain_file SSL_can_release_private_key SSL_get_early_data_reason SSL_get_wfd SSL_set_alpn_protos SSL_set_tmp_dh",
   ),
   "libsqlite.so": words(
     "sqlite3_open sqlite3_bind_null sqlite3_column_bytes16 sqlite3_database_file_object sqlite3_free sqlite3_mutex_free sqlite3_result_error_nomem sqlite3_status64 sqlite3_trace sqlite3_vfs_find",
@@ -109,35 +118,38 @@ export const ANDROID_FUNCTIONS: Record<string, string[]> = {
   "libaaudio.so": words(
     "AAudio_createStreamBuilder AAudioStreamBuilder_setAttributionTag AAudioStreamBuilder_setDirection AAudioStreamBuilder_setPerformanceMode AAudioStreamBuilder_setUsage AAudioStream_getContentType AAudioStream_getFramesWritten AAudioStream_getSamplesPerFrame AAudioStream_getXRunCount AAudioStream_requestPause",
   ),
+  "libjpeg.so": words(
+    "jpeg_start_decompress jpeg_destroy_decompress jpeg_read_scanlines jpeg_set_quality jpeg_destroy_compress jpeg_read_coefficients jpeg_save_markers jpeg_set_linear_quality jpeg_mem_available jpeg_copy_critical_parameters",
+  ),
 };
 
 export const IOS_FUNCTIONS: Record<string, string[]> = {
   "libcommonCrypto.dylib": words(
-    "CC_SHA256 CCBigNumCompareI CCBigNumToData CCCKGGetShareSize CCCryptorGCMEncrypt CCDigestBlockSize CCECCryptorGetPublicKeyFromPrivateKey CCHmacOutputSizeFromRef CCRSAGetCRTComponentsSizes CC_SHA1_Final",
+    "CC_SHA256 CC_SHA1 CC_MD5 CCHmac CCCrypt CCCryptorCreate CCCryptorUpdate CCCryptorFinal CCKeyDerivationPBKDF CCRandomGenerateBytes",
   ),
   Security: words(
-    "SecItemAdd SecBase64Encode2 SecCertificateGetDeveloperIDDate SecCmsMessageIsContentEmpty SecCreateCFErrorWithXPCObject SecKeyCreate SecOTRSessionCreateRemote SecPolicyCreateAppleSoftwareSigning SecRKCreateRecoveryKeyString SecTrustGetKeychainsAllowed",
+    "SecItemAdd SecItemCopyMatching SecItemUpdate SecItemDelete SecKeyCreateRandomKey SecKeyCreateSignature SecKeyVerifySignature SecTrustEvaluateWithError SecCertificateCreateWithData SecRandomCopyBytes",
   ),
   "libsqlite3.dylib": words(
-    "sqlite3_open sqlite3_bind_parameter_count sqlite3_column_database_name sqlite3_csv_init sqlite3_free_filename sqlite3_mutex_free sqlite3_result_blob64 sqlite3_snapshot_get sqlite3_strlike sqlite3_value_text16",
+    "sqlite3_open sqlite3_open_v2 sqlite3_prepare_v2 sqlite3_step sqlite3_exec sqlite3_bind_text sqlite3_column_text sqlite3_finalize sqlite3_errmsg sqlite3_close",
   ),
-  "libz.1.dylib": words("crc32 deflateGetDictionary deflateReset gzclearerr gzeof gzgetc_ gzputs gzungetc inflateCodesUsed inflateInit_"),
+  "libz.1.dylib": words("crc32 adler32 deflate inflate compress uncompress gzopen gzread gzwrite gzclose"),
   "libxml2.2.dylib": words(
-    "xmlParseFile xmlCatalogGetDefaults xmlFreeProp xmlModuleSymbol xmlParseEnumerationType xmlSAX2InternalSubset xmlStreamWantsAnyNode xmlThrDefBufferAllocScheme xmlUCSIsSupplementalMathematicalOperators xmlXPathNextPrecedingSibling",
+    "xmlParseFile xmlReadFile xmlReadMemory xmlNewDoc xmlFreeDoc xmlDocGetRootElement xmlNewNode xmlGetProp xmlSetProp xmlXPathEvalExpression",
   ),
   CFNetwork: words(
-    "CFHTTPMessageCreateRequest CFHTTPAuthenticationRequiresUserNameAndPassword CFHTTPMessageApplyCredentials CFNetDiagnosticCopyNetworkStatusPassively CFNetServiceMonitorCreate CFNetworkProxyCredentialCreateWithCredential CFURLConnectionHalt CFURLDownloadCreateWithResumeData CFURLRequestCreateMutable CFURLResponseConnectionIsCellular",
+    "CFHTTPMessageCreateRequest CFHTTPMessageCreateResponse CFHTTPMessageSetBody CFHTTPMessageCopyBody CFHTTPMessageSetHeaderFieldValue CFHTTPMessageCopyAllHeaderFields CFReadStreamCreateForHTTPRequest CFHostCreateWithName CFHostStartInfoResolution CFNetworkCopySystemProxySettings",
   ),
   SystemConfiguration: words(
-    "SCNetworkReachabilityCreateWithName SCDynamicStoreCopyKeyList SCLog SCNetworkConnectionCanTunnelAddress SCNetworkInterfaceAdvisoryCopyInterfaceNames SCNetworkInterfaceGetTypeID SCNetworkReachabilityCreateWithAddress SCNetworkSetCopyCurrent SCPreferencesPathKeyCreate SCUserPreferencesCopyStartOptions",
+    "SCNetworkReachabilityCreateWithName SCNetworkReachabilityCreateWithAddress SCNetworkReachabilityGetFlags SCNetworkReachabilitySetCallback SCNetworkReachabilityScheduleWithRunLoop SCNetworkReachabilityUnscheduleFromRunLoop SCNetworkReachabilitySetDispatchQueue SCNetworkReachabilityGetTypeID SCError SCErrorString",
   ),
   CoreText: words(
-    "CTFontCreateWithName CTFontCopyCharacterSetOfDefaultCascadeListForSystemUIFonts CTFontCreateCopyForKnownUrduSequences CTFontDescriptorGetContentSizeCategoryFromIndex CTFontGetGlyphWithName CTFontHasFeatureWithTypeAndSelector CTFrameDraw CTLineCreateWithAttributedString CTParagraphStyleSetCompositionLanguage CTRunGetTypeID",
+    "CTFontCreateWithName CTFontCreateWithFontDescriptor CTFontGetSize CTFontGetAscent CTFontGetDescent CTLineCreateWithAttributedString CTLineDraw CTFrameDraw CTFramesetterCreateWithAttributedString CTRunGetGlyphCount",
   ),
-  "libcompression.dylib": words(
-    "compression_encode_buffer compression_encode_scratch_buffer_size compression_stream_identify_algorithm compression_stream_reinit cosl_codec_map cosl_model_update cosmix_codec_map cosmix_model_update yzip_image_decode yzip_image_get_plane_descriptor",
+  CoreGraphics: words(
+    "CGImageCreate CGColorCreate CGContextDrawImage CGContextFillRect CGContextSaveGState CGBitmapContextCreate CGColorSpaceCreateDeviceRGB CGDataProviderCreateWithData CGFontCreateWithFontName CGPathCreateMutable",
   ),
   "libsystem_dnssd.dylib": words(
-    "DNSServiceResolve DNSServiceAttrFree DNSServiceAttributeDeallocate DNSServiceBrowse DNSServiceEnumerateDomains DNSServiceGetProperty DNSServiceQueryRecordEx DNSServiceRegister DNSServiceResolveEx DNSServiceSleepKeepalive",
+    "DNSServiceResolve DNSServiceBrowse DNSServiceRegister DNSServiceQueryRecord DNSServiceGetAddrInfo DNSServiceEnumerateDomains DNSServiceGetProperty DNSServiceProcessResult DNSServiceRefSockFD DNSServiceRefDeallocate",
   ),
 };

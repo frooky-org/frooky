@@ -1326,7 +1326,7 @@
         },
         "unrecorded": {
           "$ref": "#/definitions/NonNegativeInteger",
-          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself. Only if there were any."
+          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself, or while frooky checked the installed hooks. Only if there were any."
         },
         "waitsFor": {
           "type": "string",
@@ -1395,7 +1395,7 @@
         },
         "unrecorded": {
           "$ref": "#/definitions/NonNegativeInteger",
-          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself. Only if there were any."
+          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself, or while frooky checked the installed hooks. Only if there were any."
         },
         "waitsFor": {
           "type": "string",
@@ -1466,7 +1466,7 @@
         },
         "unrecorded": {
           "$ref": "#/definitions/NonNegativeInteger",
-          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself. Only if there were any."
+          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself, or while frooky checked the installed hooks. Only if there were any."
         },
         "waitsFor": {
           "type": "string",
@@ -1545,7 +1545,7 @@
         },
         "unrecorded": {
           "$ref": "#/definitions/NonNegativeInteger",
-          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself. Only if there were any."
+          "description": "Number of calls without an event because they were made while frooky recorded another call, by a `toString()` of the app or by frooky itself, or while frooky checked the installed hooks. Only if there were any."
         },
         "waitsFor": {
           "type": "string",

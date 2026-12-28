@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import sys
+from itertools import accumulate
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -19,32 +21,30 @@ from benchmark_lib._performance_rows import END_TO_END
 from benchmark_lib._performance_sentences import Sentence, differences, rounded, sentences, span
 from benchmark_lib.tables import (
     BENCHMARKS,
-    CountTable,
     Device,
     PageError,
     Table,
     fill_chart,
     fill_page,
     fill_table,
-    installs_per_hook,
+    installation_rows,
     measure,
-    median_table,
     number,
+    page_columns,
     page_sentences,
     page_tables,
     read_pages,
     read_results,
-    replace_environment,
     replace_numbers,
     stack_rows,
 )
 
-DEVICES = {"a": Device("API 35 x86_64", True, {}), "i": Device("iPhone", False, {})}
+DEVICES = {"a": Device("API 35 x86_64", {}), "i": Device("iPhone", {})}
 PAGE_TABLE = """\
 | Hook | API 35 x86_64 (µs) | iPhone (µs) |
 | --- | ---: | ---: |
 | Native | 1 | 2 |
-| Java | … | - |
+| Java, 1 / 10 calls | … | - |
 
 <sub>The values are medians of … runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -56,7 +56,7 @@ End"""
 
 
 def hooks_table(data: dict) -> Table:
-    return median_table("Hook", {"Native": "native", "Java": ("java 1", "java 10")}, data, "ns", 1e3, 2)
+    return Table("Hook", {"Native": "native", "Java, 1 / 10 calls": "java"}, data, lambda result: result["ns"], 2, lambda result: result["runs"])
 
 
 def read(tmp_path, *reports):
@@ -65,38 +65,28 @@ def read(tmp_path, *reports):
     return read_results([file])
 
 
+def test_a_later_result_replaces_a_failed_one(tmp_path):
+    report = {"device": "iphone (iOS 27.3)", "environment": {"arch": "arm64"}}
+    failed, measured = ({**report, "results": [{"name": "native", **result}]} for result in ({"error": "the app ended"}, {"wallNs": [1000]}))
+    data, _ = read(tmp_path, failed, measured)
+    assert data["hooks"]["iphone"]["native"] == {"name": "native", "wallNs": [1000]}
+
+
 def test_only_the_cells_of_measured_devices_change():
-    filled = fill_table(PAGE_TABLE, hooks_table({"a": {"native": {"ns": [4000, 5490, 6000]}, "java 1": {"ns": [1000] * 3}, "java 10": {"ns": [9500] * 3}}}), DEVICES)
-    assert filled == PAGE_TABLE.replace("| Native | 1 | 2 |", "| Native | 5.49 | 2 |").replace("| Java | … | - |", "| Java | 1.00 / 9.50 | - |").replace("of … runs", "of 3 runs")
+    filled = fill_table(PAGE_TABLE, hooks_table({"a": {"native": {"ns": [5.49], "runs": 3}, "java": {"ns": [1, 9.5], "runs": 3}}}), DEVICES)
+    assert filled == PAGE_TABLE.replace("| Native | 1 | 2 |", "| Native | 5.49 | 2 |").replace("calls | … | - |", "calls | 1.00 / 9.50 | - |").replace("of … runs", "of 3 runs")
 
 
 def test_a_failed_case_has_no_number(capsys):
-    filled = fill_table(PAGE_TABLE, hooks_table({"a": {"native": {"error": "the app ended"}, "java 1": {"ns": [1000]}}}), DEVICES)
-    assert "| Native | … | 2 |\n| Java | 1.00 / … | - |" in filled
-    assert "'native' on a: the app ended" in (errors := capsys.readouterr().err) and "'java 10' on a: not measured" in errors
+    filled = fill_table(PAGE_TABLE, hooks_table({"a": {"native": {"error": "the app ended"}}}), DEVICES)
+    assert "| Native | … | 2 |\n| Java, 1 / 10 calls | … | - |" in filled
+    assert "'native' on a: the app ended" in (errors := capsys.readouterr().err) and "'java' on a: not measured" in errors
 
 
-def test_the_stability_keeps_the_row_of_a_benchmark_without_results():
-    page = "| Test | iPhone |\n| --- | --- |\n| Load | ✅ 1 of 1 |\n| Starts | ✅ 40 of 40 |\n\nEnd"
-    table = CountTable("Test", {"Load": "load", "Starts": "starts"}, {"i": {"load": {"passed": 1, "all": 2}}}, lambda _: [], 0)
-    assert fill_table(page, table, DEVICES) == page.replace("✅ 1 of 1", "❌ 1 of 2")
-
-
-@pytest.mark.parametrize(("rows", "error"), [({"Native": "x"}, "no benchmark for the row 'Java'"), ({"Native": "x", "Java": "y", "Swift": "z"}, "has no row 'Swift'")])
+@pytest.mark.parametrize(("rows", "error"), [({"Native": "x"}, "no benchmark for the row 'Java, 1 / 10 calls'"), ({"Native": "x", "Java, 1 / 10 calls": "y", "Swift": "z"}, "has no row 'Swift'")])
 def test_the_rows_of_the_page_and_the_scripts_have_to_match(rows, error):
     with pytest.raises(PageError, match=error):
-        fill_table(PAGE_TABLE, median_table("Hook", rows, {}, "ns", 1, 0), DEVICES)
-
-
-def test_a_label_shows_the_size_of_a_search_only_with_all_devices():
-    page = "| Wildcard | API 35 x86_64 (ms) | iPhone (ms) |\n| --- | --- | --- |\n| `*`, 7-9 types | 1 | 1 |\n\nEnd"
-    results = {device_id: {"*": {"ns": [1], "lookup": {"types": types}}} for device_id, types in (("a", 1234), ("i", 5))}
-
-    def filled(data: dict) -> str:
-        return fill_table(page, median_table("Wildcard", {"`*`, {types} types": "*"}, data, "ns", 1, 0), DEVICES).split("\n")[2]
-
-    assert filled(results) == "| `*`, 5-1,234 types | 1 | 1 |"
-    assert filled({"a": results["a"]}) == "| `*`, 7-9 types | 1 | 1 |"
+        fill_table(PAGE_TABLE, Table("Hook", rows, {}, lambda _: [], 0), DEVICES)
 
 
 @pytest.mark.parametrize(("value", "decimals", "text"), [(107.2, 2, "107.20"), (0.0065, 2, "<0.01"), (0.01, 2, "0.01"), (0.04, 1, "<0.1"), (0.4, 0, "0")])
@@ -120,12 +110,6 @@ def test_devices_are_named_like_the_columns(tmp_path):
 def test_an_android_device_needs_its_architecture(tmp_path):
     with pytest.raises(PageError, match="architecture"):
         read(tmp_path, {"device": "a (Android 15, API 35)", "results": [{"name": "x", "installNs": [1]}]})
-
-
-def test_further_hooks_are_the_difference_of_100_hooks_and_1():
-    first = {"totalNs": [9e6], "installNs": [4e6], "longestWaitNs": [2e6]}
-    combined = installs_per_hook({"a": {"java: 1 method": first, "java: 100 methods of 100 classes": {"totalNs": [1e9], "installNs": [103e6], "longestWaitNs": [5e6]}}})
-    assert {name: result["ms"] for name, result in combined["a"].items()} == {"java: first hook": 4, "java: further hook": 1}
 
 
 def test_the_page_has_every_table_and_row():
@@ -185,7 +169,7 @@ def test_a_chart_shows_what_each_row_adds_and_the_sum():
     times: list[float | None] = [10.04, 40.0, 39.96]
     rows = ["Not hooked", "+ javaStackTrace", "+ argFilter"]
     lines = draw_chart(Chart("Native hook", dict.fromkeys(rows, "case"), "µs"), {"API 35 x86_64": dict(zip(rows, times, strict=True))})
-    assert [line.split()[-4:-2] for line in lines[3:6]] == [["██████", "10.0"], ["+30.0", "40.0"], ["~0", "40.0"]]
+    assert [line.split("…")[0].split()[-4:] for line in lines[3:6]] == [["hooked", "██████", "10.0", "µs"], ["+30.0", "µs", "40.0", "µs"], ["~0", "µs", "40.0", "µs"]]
     assert [line.split("  ")[0] for line in lines[8:]] == ["Not hooked", "+ argFilter"]
     assert max(map(len, lines)) <= WIDTH
 
@@ -201,9 +185,9 @@ def test_a_long_bar_leaves_the_numbers_in_their_columns(before):
 def test_the_page_has_every_sentence_with_numbers():
     text = read_pages()
     data, _ = read_results([])
-    versions = page_sentences({"hooks": {"x": {}}} | {kind: {} for kind in ("host", "load", "install", "startup", "stress", "stress-startup")}, {"x": Device("x", False, {})}, {"x"})
+    versions = page_sentences({"hooks": {"x": {}}} | {kind: {} for kind in ("host", "load", "install")}, {"x": Device("x", {})}, {"x"})
     assert versions[:2] and "frooky at commit" in versions[1].text
-    for sentence in versions[:2] + sentences(data, set(), set()):
+    for sentence in versions[:2] + sentences(data):
         sentence.numbers = lambda text=sentence.text: ["1"] * text.count("{}")
         assert replace_numbers(text, sentence)
 
@@ -215,13 +199,12 @@ def test_the_page_without_results_stays_the_same():
 
 def test_a_sentence_needs_all_devices():
     data, _ = read_results([])
-    data["stress-startup"]["a"], data["stress"]["a"] = {}, {}
-    texts = [sentence.text for sentence in page_sentences(data, DEVICES, {"API 35 x86_64", "iPhone"})]
-    assert texts == []
+    data["hooks"]["a"] = {}
+    assert page_sentences(data, DEVICES, {"API 35 x86_64", "iPhone"}) == []
 
-    data["stress"]["i"] = {}
+    data["hooks"]["i"] = {}
     texts = [sentence.text for sentence in page_sentences(data, DEVICES, {"API 35 x86_64", "iPhone"})]
-    assert any("million calls" in text for text in texts)
+    assert any("simple native hook" in text for text in texts)
 
 
 def test_replace_numbers_changes_only_the_numbers():
@@ -248,10 +231,8 @@ def test_differences_use_every_pair_on_every_device():
     assert differences(data, [("a", "b"), ("c", "b")], "ns") == [2, 8, 2, 8]
 
 
-def test_the_environment_of_a_measured_device_is_replaced():
-    environment = {"version": "16", "build": "B1", "kernel": "6.6.1-android"}
-    page = "|  | API 35 x86_64 | API 36 x86_64 |\n| --- | --- | --- |\n| **System** | Android 15 | - |\n| **Build** | `A` | - |\n| **RAM** | 1 GB | 2 GB |\n\nText"
-    assert replace_environment(page, {"b": Device("API 36 x86_64", True, environment)}) == "|  | API 35 x86_64 | API 36 x86_64 |\n| --- | --- | --- |\n| **System** | Android 15 | Android 16 |\n| **Build** | `A` | `B1` |\n| **RAM** | 1 GB | 2 GB |\n\nText"
+def test_the_devices_of_the_page_are_the_columns_of_its_tables():
+    assert page_columns(read_pages()) == {"API 35 x86_64", "API 36 x86_64", "API 35 ARM64", "API 36 ARM64", "iPhone", "iOS Simulator"}
 
 
 def test_the_benchmarks_accept_the_options_of_measure():
@@ -290,10 +271,64 @@ def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interru
     updates = []
 
     measure(tmp_path, None, lambda files: updates.append([file.name for file in files]))
-    assert started == [command for name, (command, *_) in BENCHMARKS.items() if name != "hooks"]
-    assert updates[:3] == [["hooks.json", "install.unfinished.json"]] * 2 + [["hooks.json", "install.json", "load.unfinished.json"]]
+    assert started == ["install", "load"]
+    # Both at the same time, after each device of each of them.
+    unfinished = ["hooks.json", "install.unfinished.json", "load.unfinished.json"]
+    assert updates == [unfinished[:2], unfinished, unfinished, ["hooks.json", "install.json", "load.unfinished.json"]]
     assert sorted(file.stem for file in tmp_path.iterdir()) == sorted(BENCHMARKS)
 
     started.clear()
     measure(tmp_path, ["install"], lambda _: None)
     assert started == ["install"]
+
+
+def installation_result(places: int, hooks: int, types: int = 50, values: int = 185) -> dict[str, Any]:
+    """Of a run in which finding takes 2 ms, 0.5 ms for each class and 0.1 ms for each method, and installing 50 ms and 0.2 ms for each hook."""
+    find, decoders, install = 2 + 0.5 * places + 0.1 * hooks, 1.5, 50 + 0.2 * hooks
+    times = {"totalNs": find + decoders + install, "installNs": decoders + install, "decodersNs": decoders, "newDecodersNs": 1}
+    return {"name": "java", "hooks": hooks, "types": types, "values": values, **{key: [time * 1e6] * 2 for key, time in times.items()}}
+
+
+def java_cases(**counts: int) -> dict[str, dict[str, Any]]:
+    return {
+        "java: 1 method": installation_result(1, 1),
+        "java: 10 methods of 10 classes": installation_result(10, 10),
+        "java: 100 methods of 10 classes": installation_result(10, 100, **counts),
+    }
+
+
+def test_an_installation_chart_shows_what_each_step_of_100_hooks_takes():
+    rows = installation_rows({"a": java_cases()}, DEVICES)["a"]
+    # 10 classes, 100 methods, their types, the first hook with what is done once, and the 99 others.
+    expected = [round(time, 3) for time in accumulate([2 + 5, 10, 1.5, 50 + 0.2, 99 * 0.2])]
+    assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == expected
+    chart = chart_of("Java hooks")
+    totals = read_totals(fill_chart(page_with(chart, {}), chart, {"a": rows}, DEVICES).split("```")[1].splitlines()[1:])
+    assert list(totals["API 35 x86_64"].values()) == expected
+    assert installation_rows({"a": {"java: 1 method": installation_result(1, 1)}}, DEVICES) == {}
+
+
+def test_an_installation_chart_names_the_measured_number_of_values():
+    with pytest.raises(PageError, match=r"no row '\+ look up types of 186 values' for the case 'java'"):
+        installation_rows({"a": java_cases(values=186)}, DEVICES)
+
+
+def test_the_native_chart_has_no_time_for_c_code_on_an_iphone():
+    names = ("native: 1 function", "native: 10 functions of 10 libraries", "native: 100 functions of 10 libraries")
+    results = (installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, types=10, values=300))
+    rows = installation_rows({"i": dict(zip(names, results, strict=True))}, DEVICES)["i"]
+    # Nothing, 10 libraries with what is done once, 100 functions, their types, and 100 hooks.
+    expected = list(accumulate([0, 50 + 2 + 5, 10, 1.5, 20]))
+    assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == expected
+    chart = chart_of("Native hooks")
+    lines = fill_chart(page_with(chart, {}), chart, {"i": rows}, DEVICES).split("```")[1].splitlines()[1:]
+    assert next(line.split() for line in lines[8:] if line.startswith("compile"))[-3:] == ["-", "…", "…"]
+    assert list(read_totals(lines)["iPhone"].values()) == expected
+
+
+def test_other_charts_of_an_iphone_have_what_is_done_once_in_the_row_of_the_hooks():
+    names = ("objc: 1 method", "objc: 10 methods of 10 classes", "objc: 100 methods of 10 classes")
+    results = (installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, types=9, values=155))
+    rows = installation_rows({"i": dict(zip(names, results, strict=True))}, DEVICES)["i"]
+    # 10 classes with what is done once, 100 methods, their types, and 100 hooks with what is done once.
+    assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == list(accumulate([2 + 5, 10, 1.5, 50 + 20]))

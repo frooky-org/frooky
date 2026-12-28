@@ -20,18 +20,6 @@ export function cached<V>(create: (key: string) => V): (key: string) => V {
   };
 }
 
-export function stableStringify(value: unknown): string {
-  return JSON.stringify(value, (_key, val) =>
-    val && typeof val === "object" && !Array.isArray(val)
-      ? Object.fromEntries(
-          Object.keys(val)
-            .sort()
-            .map((k) => [k, val[k]]),
-        )
-      : val,
-  );
-}
-
 // A JSON number is exact up to 2^53, a larger integer is text. In QuickJS, `Number()` would read a UInt64 as signed.
 export function exactInteger(value: Int64 | UInt64 | bigint | number | string): number | string {
   const number = value instanceof Int64 || value instanceof UInt64 ? value.toNumber() : Number(value);

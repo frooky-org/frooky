@@ -1,11 +1,11 @@
 ---
 name: update-swift-abi
-description: Use on a Mac with Xcode after a new Xcode, iOS or Swift version comes out, when frooky is to support a new kind of Swift value or function (e.g. `async`, existentials, typed throws, noncopyable types), when a Swift hook of an Apple API is skipped because frooky doesn't know where a type of the SDK is passed (e.g. a `__C.` enum or option set), or when an agent test of a Swift hook fails and it isn't clear whether frooky reads the wrong register or decodes the right one wrongly. Regenerates the tables of the iOS SDK, runs the Swift ABI probe, and updates frooky's calling-convention rules, tests and docs/swift-abi.md (iOS, preview).
+description: Use on a Mac with Xcode after a new Xcode, iOS or Swift version comes out, when frooky is to support a new kind of Swift value or function (e.g. `async`, existentials, typed throws, noncopyable types), when a Swift hook of an Apple API is skipped because frooky doesn't know where a type of the SDK is passed (e.g. a `__C.` enum or option set), or when an agent test of a Swift hook fails and it isn't clear whether frooky reads the wrong register or decodes the right one wrongly. Regenerates the tables of the iOS SDK, runs the Swift ABI probe, and updates the workarounds for frida-swift-bridge and their tests (iOS, preview).
 ---
 
 # Updating frooky's Swift ABI: the SDK's tables and the probe
 
-Read "The Rules" in `docs/swift-abi.md` and "The Swift ABI Probe" in `docs/swift-abi/README.md` first.
+Step 0 is the usual task. The probe (steps 1 to 5) is only for a wrong value or a new kind of value: read `frooky/agent/scripts/probes/README.md` first. `docs/archive/swift-abi/` has the rules and measurements from before `frida-swift-bridge` 4. It is archived: compare with it, but don't update it.
 
 frooky hooks Swift by rules: `frida-swift-bridge` lays out each type by its metadata at run time and lowers its registers by the calling convention (`Swift.Interceptor.attach` / `attachAsync`, wrapped by `attachSwiftHook()` in `hook/swiftHook.ts`).
 
@@ -29,10 +29,10 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
 
 ## When to run it
 
-- A new Xcode: regenerate the tables (step 0), then probe.
-- A new iOS version (also a point release with a new Swift runtime) or Swift compiler: probe to confirm the rules, and replace the reports.
+- A new Xcode: regenerate the tables (step 0), and run the agent tests.
+- A new version of `frida-swift-bridge`, iOS or Swift: run the agent tests. Only probe if a Swift hook then shows a wrong value.
 - frooky skips a Swift hook of an Apple API with `could not resolve type: __C.…`, or passes an Apple struct by address that the SDK declares `@frozen`: regenerate the tables (step 0); if the type still isn't in them, fix the script (see step 0).
-- A new kind of value or function frooky should support, i.e. an item in "Open Questions" of `docs/swift-abi.md` or a new Swift feature (typed throws `throws(E)`, noncopyable `~Copyable` types, parameter packs): add catalog entries first, measure, then support or work around it.
+- A new kind of value or function frooky should support, i.e. one in "Limitations" of `docs/swift-hook-declaration.md` or a new Swift feature (typed throws `throws(E)`, noncopyable `~Copyable` types, parameter packs): add catalog entries first, measure, then support or work around it.
 - An agent test of a Swift hook fails with a wrong value and the cause isn't clear: the probe shows where the value really is.
 - Not to support another type of a kind the catalog has: one entry per rule, not per type.
 
@@ -69,7 +69,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
    1. Check the type in its module's `.swiftinterface`: `<sdk>/System/Library/Frameworks/<Module>.framework/Modules/<Module>.swiftmodule/arm64-apple-ios-simulator.swiftinterface`. The interface files of a new Swift compiler may write declarations differently, e.g. `extension Combine::Subscribers` with a module selector.
    2. Fix `frozen_types()` in `generate_ios_sdk_tables.py`, and generate again. Never edit a table by hand.
 
-1. **Measure**, from `frooky/agent`, into new files, which git ignores (`swift-abi-probe*.json`); don't overwrite the reports in `docs/swift-abi/` yet:
+1. **Measure**, from `frooky/agent`, into new files, which git ignores (`swift-abi-probe*.json`):
 
    ```bash
    npm run probe:ios:simulator -- -o swift-abi-probe-simulator.json       # the app in the booted simulator
@@ -79,10 +79,10 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
 
    It prints one line per entry, e.g. `String: x0, x1 -> x0, x1`. It exits with 1 if it can't call a function of the app or a function returned another value; then fix the app or the catalog entry first, since that is no measurement.
 
-2. **Compare**, from the repository root, each new report with the committed one of the same kind (`docs/swift-abi/ios-simulator-arm64.json`, `docs/swift-abi/ios-device-arm64e.json`), and the simulator's with the device's:
+2. **Compare**, from the repository root, each new report with the archived one of the same kind (`docs/archive/swift-abi/ios-simulator-arm64.json`, `docs/archive/swift-abi/ios-device-arm64e.json`), and the simulator's with the device's:
 
    ```bash
-   python3 - docs/swift-abi/ios-simulator-arm64.json frooky/agent/swift-abi-probe-simulator.json <<'EOF'
+   python3 - docs/archive/swift-abi/ios-simulator-arm64.json frooky/agent/swift-abi-probe-simulator.json <<'EOF'
    import json, sys
    old, new = (json.load(open(path)) for path in sys.argv[1:3])
    first = lambda entry: [(arg.get("summary") or "").split("|")[0] for arg in entry.get("arguments", [])]
@@ -101,10 +101,10 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
    ```
 
    - **The catalog:** a `summary` lists every place a marker was found, e.g. `x0|x8|sp+0x38`. The first is where the function gets the value. The others are copies the caller left in scratch registers such as x8 and x6 and in its stack frame, which differ between builds and mean nothing. Compare the first places and the returned ones, and read `registersOnEntry` of an entry where they differ.
-   - **The special cases** (Apple's APIs) have no summary: compare their registers with the "Measured: Apple's APIs" table of `docs/swift-abi/README.md`.
+   - **The special cases** (Apple's APIs) have no summary: compare their registers with the "Measured: Apple's APIs" table of `docs/archive/swift-abi/README.md`.
 
 3. **Act on what differs:**
-   - **Nothing:** replace the reports (step 5) and update the versions in `docs/swift-abi/README.md`.
+   - **Nothing:** there is nothing to record.
    - **An existing rule:** first rule out the usual causes.
      1. A struct or enum of Apple's that moved from by address to registers is likely `@frozen` now, and an imported C type whose layout the bridge doesn't know is likely missing from `importedCTypes.generated.ts`: regenerate the tables (step 0).
      2. Otherwise check `frida-swift-bridge` (`runtime/calling-convention.ts`, `runtime/interceptor.ts`, `abi/instance.ts`), `hook/swiftHook.ts` and `swiftBridgeWorkarounds.ts`, and decoding in `decoders/swiftDecodingRules.ts`, `decoders/helpers/swiftValues.ts` and `decoders/swiftDecoderResolver.ts`.
@@ -129,8 +129,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
    | In the devcontainer | `npm run typecheck`, `npm run build:dev:ios`, `uv run scripts/devices.py test-agent -d <ios-id>` if a Simulator or an iPhone is reachable, and `npm run test:android -- -U` if shared or native code changed |
 
 5. **Record:**
-   - Replace `docs/swift-abi/ios-simulator-arm64.json` and `docs/swift-abi/ios-device-arm64e.json` with the new reports, and add a report for a new kind of device or architecture (`ios-<simulator|device>-<arch>.json`). They contain no device names, identifiers or paths.
-   - Update `docs/swift-abi.md`: the rules in "The Rules", the row of the ABI matrix ("open" or "skipped" to "done", with its tests), and "Open Questions". In `docs/swift-abi/README.md`, update the measured tables and the versions they name (iOS, Xcode, device, Frida). The page says that frooky works for every type of a kind: describe a rule, and name a type only as its example.
+   - Describe a new workaround for the bridge in `docs/under-the-hood/swift-bridge.md`, and how frooky uses the bridge in `docs/under-the-hood/swift.md`. Describe a rule, and name a type only as its example.
    - Keep `docs/swift-hook-declaration.md` (Limitations) and `docs/decoders/swift.md` in step.
    - Format with `cd frooky/agent && npm run format`, then run `npm run format:check` and `npm run lint:md`.
    - Never format the generated tables: `generate_ios_sdk_tables.py --check` then reports them as out of date. `npm run format` skips them. `npx prettier` in `frooky/agent` skips `*.generated.ts` too, but not `frooky/ios-enums.json`, as it only reads the `.prettierignore` of the folder it runs in.

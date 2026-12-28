@@ -17,7 +17,7 @@ from typing import Any
 
 from rich.console import Console
 
-from benchmark_lib._benchmark import App, AppHangs, benchmark_parser, device_table, measure, run_as_worker, run_cases, write_reports
+from benchmark_lib._benchmark import LOCAL_MACHINE, App, AppHangs, alone_on, benchmark_parser, device_table, measure, run_as_worker, run_cases, write_reports
 from frooky.runner.event_lines import is_call, split_events
 from frooky.runner.feed import Feed
 from frooky.runner.messages import create_message_handler
@@ -284,7 +284,10 @@ def main() -> int:
     if run_as_worker(run_worker):
         return 0
     args = build_parser().parse_args()
-    host = [] if args.stress else [measure_host()]
+    host = []
+    if not args.stress:
+        with alone_on(LOCAL_MACHINE):
+            host.append(measure_host())
     for report in host:
         print(host_table(report))
     if args.host_only:

@@ -621,7 +621,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         }
         // Class instance methods pass the instance reference in x20 on arm64; class initializers derive objectId from the returned instance.
         const self = hook.swiftKind === "class" && hook.methodType === "instance" && !classInit ? selfOf(context.context) : undefined;
-        if (hook.sameHookCalls?.isSuppressed(context.threadId, hook, self, context.context.sp)) {
+        // Most hooks have one method, and reading the thread and the stack pointer takes longer than this check.
+        const sameHookCalls = hook.sameHookCalls?.canDelegate ? hook.sameHookCalls : undefined;
+        if (sameHookCalls?.isSuppressed(context.threadId, hook, self, context.context.sp)) {
           countFilteredCall(hook);
           return undefined;
         }
@@ -644,7 +646,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
                 isJavaHook: false,
               })
             : EMPTY_STACK_TRACE;
-          const activeSameHook = hook.sameHookCalls?.enter(context.threadId, hook, self, context.context.sp);
+          const activeSameHook = sameHookCalls?.enter(context.threadId, hook, self, context.context.sp);
           const call: SwiftHookCall = {
             logTarget,
             swiftType: specialized?.swiftType ?? hook.swiftType,

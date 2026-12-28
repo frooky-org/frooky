@@ -114,7 +114,7 @@ A **module**, e.g. `libc.so` or `libnative-lib.so`, is looked up:
 
 A **wildcard pattern**, e.g. `libssl*.so`, can match several modules. `resolveModulePatterns()` searches the loaded modules first. For the rest of the session, `NativeModuleWatcher.whenEachLoaded()` then checks each module while it loads, and the hooks of later matches are added to the same declaration. A pattern without a match by `targetReady` is `waiting` until its first match.
 
-- **Loaded modules:** `loadedModuleFunctions()` asks Frida's `ApiResolver("module")`, which searches the exports of all modules in C instead of reading each module's exports in JavaScript. Its patterns also match the path and take `?` as a wildcard, so frooky checks each name again. A pattern with `?`, `!` or `/` reads the exports of each matching module (`ModuleRegistry.modules()`) instead.
+- **Loaded modules:** `loadedModuleFunctions()` asks Frida's `ApiResolver("module")`, which searches the exports of all modules in C instead of reading each module's exports in JavaScript. All patterns of a hook file share one `ApiResolver`, as each new one lists the modules again. Its patterns also match the path and take `?` as a wildcard, so frooky checks each name again. A pattern with `?`, `!` or `/` reads the exports of each matching module (`ModuleRegistry.modules()`) instead.
 - **One hook per function:** `ApiResolver` lists a function that several matching modules export only once. On iOS, where a library can re-export the functions of another, e.g. `libSystem.B.dylib` those of `libcommonCrypto.dylib`, frooky hooks it as a function of the module whose code it is, if that one matches too.
 
 As soon as the module is found, frooky resolves the [symbol or offset](#resolve-the-symbol-or-offset) in it, in the same callback: for a module that loads later, on the app's thread, before the app runs its code. That's also true for a hook that is then only installed at `targetReady`, so a misspelled name fails right away.
@@ -699,6 +699,7 @@ Besides the [shared caches](./README.md#caching):
 | Module lookup                                          | module, for all hooks that name it           | `NativeHookManager`                   |
 | Exports of a module that is loading                    | module                                       | `moduleExports()`                     |
 | Sections and imports of a module                       | module path and base address                 | `nativeAddressResolver.ts`            |
+| What a C type stands for, and its shape                | type, without an entry in `types`            | `cTypesOf()`                          |
 | Argument slots of the params                           | hook, when it is installed                   | `NativeHookManager.createCallbacks()` |
 | Address ranges of the modules a `callerFilter` matches | hook, updated when a module loads or unloads | `NativeCallerFilter`                  |
 | Range table the CModule reads                          | function, replaced when the ranges change    | `NativeFilteredListener`              |

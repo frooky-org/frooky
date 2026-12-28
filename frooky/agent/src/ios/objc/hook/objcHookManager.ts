@@ -29,6 +29,7 @@ import { logger } from "../../../shared/logger";
 import type { CTypes } from "../../../shared/native/nativeTypes";
 import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
+import { runOnJsThread } from "../../../shared/jsThread";
 import { errorMessage, FilterMismatchError, fromSource, plural } from "../../../shared/utils";
 import type { NamePattern } from "../../../shared/namePattern";
 import { compileNamePattern } from "../../../shared/namePattern";
@@ -140,6 +141,8 @@ type ObjcHookCall = RunningCall & {
   activeSameHook?: ActiveSameHookCall<ObjcHook, NativePointer>;
 };
 
+type UncheckedHook = { hook: ObjcHook; source?: string };
+
 function inFloatRegister(type: string, types?: CTypes): boolean {
   return argSlotType(type, types) !== "void *";
 }
@@ -196,6 +199,10 @@ const UNSWIZZLABLE =
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
   private readonly failedHooks = new WeakSet<ObjcHook>();
+  private readonly classes = new WeakMap<ObjcHook, ObjC.Object>();
+  // Those that name one class, without a pattern or `includeSubclasses`.
+  private readonly hooksOfOneClass = new WeakSet<ObjcHook>();
+  private readonly uncheckedHooks: UncheckedHook[] = [];
   private readonly hookIndex = new HookedCodeIndex<ObjcHook>("objc");
   private readonly listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledObjcHook>;
   private readonly swizzler = new ObjcSwizzler<ObjcHookCall>();
@@ -237,7 +244,6 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       list.push(i);
     });
 
-    const ownMethodsCache = new Map<string, Map<string, string[]>>();
     let loadedClassNames: readonly string[] | undefined;
 
     const results: Resolution<ObjcHook[] | null>[] = new Array(declarations.length);
@@ -267,8 +273,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         },
         hooksFor: (index, classes) => {
           const hooks = classes.flatMap((objcClass) => this.resolveMethods(objcClass, declarations[index]));
-          if (!pattern && !includeSubclasses) this.warnAboutOverridingSubclasses(classes, hooks, source);
-          this.warnAboutSharedImplementations(classes, hooks, ownMethodsCache, source);
+          if (!pattern && !includeSubclasses) for (const hook of hooks) this.hooksOfOneClass.add(hook);
           return hooks;
         },
         warnNoHooks: (index) => logger.warn(`No class matching '${className}' implements ${declarations[index].method}${fromSource(source)}`),
@@ -282,64 +287,73 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     return results;
   }
 
-  private warnAboutOverridingSubclasses(classes: ObjC.Object[], hooks: ObjcHook[], source?: string): void {
-    for (const objcClass of classes) {
-      const className = objcClass.$className;
-      const classHooks = hooks.filter((h) => h.objcClass === className);
-      const overridingByHook = subclassesOverriding(
-        objcClass,
-        classHooks.map(({ methodType, selector, address }) => ({ kind: methodType === "class" ? "+" : "-", selector, implementation: address })),
-      );
-      for (const [i, hook] of classHooks.entries()) {
-        const overriding = overridingByHook[i];
-        if (overriding.length === 0) continue;
-        const examples = overriding.slice(0, 3).join(", ") + (overriding.length > 3 ? ", ..." : "");
-        logger.warn(
-          `${plural(overriding.length, "loaded subclass", "loaded subclasses")} of ${hook.objcClass} ${overriding.length === 1 ? "implements" : "implement"} ${describeObjcHook(hook)} themselves (${examples}), so their calls aren't recorded: set 'includeSubclasses: true' on the collection to hook them too${fromSource(source)}`,
-        );
-      }
+  // Once the hooks are installed, as the checks only warn and take much longer than installing a hook. Listing the subclasses
+  // takes ~100 ms on an iPhone without a jailbreak, where no C code can do it.
+  private checkLater(hook: ObjcHook, source?: string): void {
+    this.uncheckedHooks.push({ hook, source });
+    if (this.uncheckedHooks.length > 1) return;
+    const onError = (e: unknown) => logger.debug(`Couldn't check the classes of the hooked methods: ${e}`);
+    // Guarded, as a hook file may hook what the checks call.
+    runOnJsThread(guardHookCode(() => this.checkClasses(this.uncheckedHooks.splice(0)), onError));
+  }
+
+  private checkClasses(unchecked: readonly UncheckedHook[]): void {
+    const byClass = new Map<string, UncheckedHook[]>();
+    for (const entry of unchecked) {
+      if (!this.installedHooks.has(entry.hook)) continue;
+      const key = `${this.classes.get(entry.hook)!.handle} ${entry.source}`;
+      const hooks = byClass.get(key);
+      if (hooks) hooks.push(entry);
+      else byClass.set(key, [entry]);
+    }
+    for (const hooks of byClass.values()) {
+      this.warnAboutOverridingSubclasses(hooks.filter(({ hook }) => this.hooksOfOneClass.has(hook)));
+      // A swizzle only replaces its own method.
+      this.warnAboutSharedImplementations(hooks.filter(({ hook }) => !this.installedHooks.get(hook)!.swizzled));
     }
   }
 
-  private warnAboutSharedImplementations(
-    classes: ObjC.Object[],
-    hooks: ObjcHook[],
-    ownMethodsCache: Map<string, Map<string, string[]>>,
-    source?: string,
-  ): void {
-    for (const objcClass of classes) {
-      const className = objcClass.$className;
-      const classHooks = hooks.filter((h) => h.objcClass === className);
-      if (classHooks.length === 0) continue;
-      const hookedByImplementation = new Map<string, string[]>();
-      for (const hook of classHooks) {
-        const address = hook.address.strip().toString();
-        const method = objcMethodName(hook);
-        let list = hookedByImplementation.get(address);
-        if (!list) {
-          list = [];
-          hookedByImplementation.set(address, list);
-        }
-        list.push(method);
-      }
-      const classKey = objcClass.handle.toString();
-      let methodsByImplementation = ownMethodsCache.get(classKey);
-      if (!methodsByImplementation) {
-        methodsByImplementation = ownMethodsByImplementation(objcClass);
-        ownMethodsCache.set(classKey, methodsByImplementation);
-      }
-      for (const [address, hooked] of hookedByImplementation) {
-        const sharing = methodsByImplementation.get(address) ?? [];
-        if (sharing.length < 2) continue;
-        const examples = sharing.slice(0, 5).join(", ") + (sharing.length > 5 ? ", ..." : "");
-        const recording =
-          hooked.length === 1
-            ? `the hook of ${hooked[0]} records the calls of all of them as its own`
-            : `the hooks of ${hooked.join(", ")} each record the calls of all of them as their own`;
-        logger.warn(
-          `${sharing.length} methods of ${objcClass.$className} share one implementation (${examples}), as a release build folds methods of the same machine code into one: ${recording}${fromSource(source)}`,
-        );
-      }
+  private warnAboutOverridingSubclasses(hooks: readonly UncheckedHook[]): void {
+    if (hooks.length === 0) return;
+    const overridingByHook = subclassesOverriding(
+      this.classes.get(hooks[0].hook)!,
+      // A swizzled method has another implementation now, which the subclasses inherit.
+      hooks.map(({ hook: { methodType, selector, address, methodHandle } }) => ({
+        kind: methodType === "class" ? "+" : "-",
+        selector,
+        implementation: methodHandle ? ObjC.api.method_getImplementation(methodHandle) : address,
+      })),
+    );
+    for (const [i, { hook, source }] of hooks.entries()) {
+      const overriding = overridingByHook[i];
+      if (overriding.length === 0) continue;
+      const examples = overriding.slice(0, 3).join(", ") + (overriding.length > 3 ? ", ..." : "");
+      logger.warn(
+        `${plural(overriding.length, "loaded subclass", "loaded subclasses")} of ${hook.objcClass} ${overriding.length === 1 ? "implements" : "implement"} ${describeObjcHook(hook)} themselves (${examples}), so their calls aren't recorded: set 'includeSubclasses: true' on the collection to hook them too${fromSource(source)}`,
+      );
+    }
+  }
+
+  private warnAboutSharedImplementations(hooks: readonly UncheckedHook[]): void {
+    if (hooks.length === 0) return;
+    const { hook: firstHook, source } = hooks[0];
+    const hookedByImplementation = new Map<string, Set<string>>();
+    for (const { hook } of hooks) {
+      const address = hook.address.strip().toString();
+      hookedByImplementation.set(address, (hookedByImplementation.get(address) ?? new Set()).add(objcMethodName(hook)));
+    }
+    const methodsByImplementation = ownMethodsByImplementation(this.classes.get(firstHook)!);
+    for (const [address, hooked] of hookedByImplementation) {
+      const sharing = methodsByImplementation.get(address) ?? [];
+      if (sharing.length < 2) continue;
+      const examples = sharing.slice(0, 5).join(", ") + (sharing.length > 5 ? ", ..." : "");
+      const recording =
+        hooked.size === 1
+          ? `the hook of ${[...hooked][0]} records the calls of all of them as its own`
+          : `the hooks of ${[...hooked].join(", ")} each record the calls of all of them as their own`;
+      logger.warn(
+        `${sharing.length} methods of ${firstHook.objcClass} share one implementation (${examples}), as a release build folds methods of the same machine code into one: ${recording}${fromSource(source)}`,
+      );
     }
   }
 
@@ -363,7 +377,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const hooks: ObjcHook[] = [];
     for (const methodName of methodNames) {
       try {
-        hooks.push(this.resolveMethod(objcClass, methodName, declaration));
+        const hook = this.resolveMethod(objcClass, methodName, declaration);
+        this.classes.set(hook, objcClass);
+        hooks.push(hook);
       } catch (e) {
         logger.warn(`Skipping hook for '${methodName}' of class '${objcClass.$className}': ${errorMessage(e)}`);
       }
@@ -466,6 +482,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         continue;
       }
       logger.info(`Hooked ${target}${fromSource(source)}`);
+      this.checkLater(hook, source);
       countSuccessfulHooks++;
     }
     return countSuccessfulHooks;
@@ -494,6 +511,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   // Restores swizzled methods and waits for callbacks to drain before the agent unloads and frees them.
   override async prepareDetach(): Promise<void> {
+    this.uncheckedHooks.length = 0;
     unwatchExceptions();
     loadedClasses.stop();
     if (!(await this.swizzler.restoreAll(DETACH_RELEASE_TIMEOUT_MS))) {
@@ -672,8 +690,11 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const { hook, argSlots, inRegisterDecoders } = plan;
     const self = args[0];
     if (!isReceiverOf(hook, self)) return undefined;
-    const isInstance = hook.methodType === "instance";
-    if (hook.sameHookCalls?.isSuppressed(context.threadId, hook, isInstance ? self : undefined, context.context.sp)) {
+    const { sp } = context.context;
+    // Most hooks have one method, and reading the thread takes longer than this check.
+    const sameHookCalls = hook.sameHookCalls?.canDelegate ? hook.sameHookCalls : undefined;
+    const receiver = hook.methodType === "instance" ? self : undefined;
+    if (sameHookCalls?.isSuppressed(context.threadId, hook, receiver, sp)) {
       countFilteredCall(hook);
       return undefined;
     }
@@ -696,9 +717,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           isJavaHook: false,
         })
       : EMPTY_STACK_TRACE;
-    const activeSameHook = hook.sameHookCalls?.enter(context.threadId, hook, isInstance ? self : undefined, context.context.sp);
+    const activeSameHook = sameHookCalls?.enter(context.threadId, hook, receiver, sp);
     const call: ObjcHookCall = {
-      sp: context.context.sp,
+      sp,
       logTarget,
       self,
       args: methodArgs,

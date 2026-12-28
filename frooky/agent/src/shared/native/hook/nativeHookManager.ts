@@ -245,9 +245,12 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       if (hooks.length > 0) loadedHooks.set(patternHook, [...(loadedHooks.get(patternHook) ?? []), ...hooks]);
     };
     const searchedPerModule: ModulePatternHook[] = [];
+    // One for all hooks, as each new one lists the loaded modules again.
+    let resolver: ApiResolver | undefined;
+    const sharedResolver = () => (resolver ??= new ApiResolver("module"));
     for (const patternHook of patternHooks) {
       const { module, symbol } = patternHook.declaration;
-      const found = loadedModuleFunctions(module, symbol);
+      const found = loadedModuleFunctions(module, symbol, sharedResolver);
       if (!found) searchedPerModule.push(patternHook);
       for (const [loadedModule, functions] of found ?? []) {
         const exports = { ...moduleExports(loadedModule, true), functions: () => functions };

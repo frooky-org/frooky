@@ -465,6 +465,121 @@ describe("the decoder of a value", () => {
     });
   });
 
+  describe("of a value with a simple type", () => {
+    let registry: object;
+    let created: string[];
+
+    beforeEach(() => {
+      registry = {};
+      created = [];
+    });
+
+    class SharingDecoderResolver extends TestDecoderResolver {
+      protected override get registry(): object {
+        return registry;
+      }
+      override converterOf(type: string): TestValueConverter {
+        created.push(type);
+        return super.converterOf(type);
+      }
+    }
+
+    function sharedDecoderOf(type: string, { name, types, ...settings }: Settings = {}, limits = DEFAULT_BASE_DECODER_SETTINGS) {
+      return new SharingDecoderResolver({ type, name, settingsByType: types, settings: normalizeValueSettings(settings, limits) }).resolveDecoder();
+    }
+
+    it("is the same for all values of the type, each of which keeps its name", () => {
+      const decoders = ["fd", "flags"].map((name) => sharedDecoderOf("int", { name }));
+      expect(decoders.map((decoder, i) => decoder.decode(i))).toEqual([
+        { type: "int", name: "fd", value: 0 },
+        { type: "int", name: "flags", value: 1 },
+      ]);
+      expect(created).toEqual(["int"]);
+    });
+
+    it("isn't the one of a value that has its own settings, other limits or something in `types`", () => {
+      const others = [{ maxLength: 3 }, { decoder: "hex" as const }, { types: { int: { decoder: "hex" as const } } }];
+      const values = [undefined, ...others].map((settings) => sharedDecoderOf("int", settings).decode(10).value);
+      expect(values).toEqual([10, 10, "0xa", "0xa"]);
+      sharedDecoderOf("int", {}, { ...DEFAULT_BASE_DECODER_SETTINGS, maxLength: 3 });
+      expect(created).toEqual(["int", "int", "int", "int", "int"]);
+    });
+
+    it("isn't shared by values that have others in them, as it remembers what it has looked up for those", () => {
+      const values: [type: string, value: unknown][] = [
+        ["int[]", [1]],
+        ["list", ["a"]],
+        ["map", new Map([["a", 1]])],
+        ["Dog", rex],
+      ];
+      for (const [type, value] of values) {
+        created = [];
+        sharedDecoderOf(type).decode(value);
+        const byFirst = created;
+        created = [];
+        sharedDecoderOf(type).decode(value);
+        expect(created).toEqual(byFirst);
+      }
+    });
+
+    it("warns once for each value that it fails on, with its name", () => {
+      const names = ["path", "mode", "path"];
+      const decoders = names.map((name) => sharedDecoderOf("text", { name }));
+      for (const decoder of [...decoders, ...decoders]) expect(decoder.decode({}).value).toBe("a text");
+      expect(created).toEqual(["text"]);
+      expect(warnings().map((warning) => warning.replace(/: .*/, ""))).toEqual(names.map((name) => `Decoder 'string' failed on text '${name}'`));
+    });
+  });
+
+  // As a hook that two threads of the app call at the same time: while a decoder waits for the app, the other thread can use it.
+  describe("that is used again before it is done", () => {
+    it("keeps nothing about a value, also of those in it", () => {
+      const lists = () => [1, [rex, ["a", [bit, "b"]]], [["c"], []]];
+      const others = () => [[bit, ["d"]], new Map<unknown, unknown>([["e", [rex]]]), "f"];
+      const decoder = decoderOf("list");
+      const seen: unknown[] = [];
+      const interrupting = (dog: Thing) =>
+        new Thing(dog.className, {
+          ...dog.fields,
+          get name() {
+            seen.push(decoder.decode(others()).value);
+            return dog.fields.name;
+          },
+        });
+      const withDogs = (first: Thing, last: Thing) => lists().map((element) => (Array.isArray(element) ? [first, ...element, last] : element));
+
+      expect(decoder.decode(withDogs(interrupting(rex), interrupting(bit))).value).toEqual(valueOf("list", withDogs(rex, bit)));
+      expect(seen).toEqual(Array(4).fill(valueOf("list", others())));
+    });
+
+    it("decodes an object in an object of the same class", () => {
+      const decoder = decoderOf("Dog");
+      const nested = new Thing("Dog", { name: "A", age: 1, owner: new Thing("Dog", { name: "B", age: 2, owner: rex }) });
+
+      expect([nested, rex, nested].map((dog) => decoder.decode(dog).value)).toEqual([valueOf("Dog", nested), REX, valueOf("Dog", nested)]);
+    });
+
+    it("is replaced by the next one for both values", () => {
+      let interrupt: (() => void) | undefined;
+      class InterruptedDecoderResolver extends TestDecoderResolver {
+        // While the next decoder is created.
+        protected override ruleFor(type: string): TypeRule<any> {
+          const run = interrupt;
+          interrupt = undefined;
+          run?.();
+          return super.ruleFor(type);
+        }
+      }
+      const decodable = { type: "text", settings: DEFAULT_BASE_DECODER_SETTINGS };
+      const decoder = new InterruptedDecoderResolver(decodable, { text: { decoder: "failing" } }).resolveDecoder();
+      let other: unknown;
+      interrupt = () => (other = decoder.decode("b").value);
+
+      expect(decoder.decode("a").value).toBe("a");
+      expect(other).toBe("b");
+    });
+  });
+
   describe("of a type with its own decoder", () => {
     it("shows each value in the way that it needs", () => {
       expect(valueOf("option", new Option("none"))).toBe("none");

@@ -674,6 +674,19 @@ describe("NativeHookManager", () => {
       for (const hook of hooks!) expect(hook.module.findExportByName(hook.symbolName!)?.toString()).toBe(hook.address.toString());
     });
 
+    it("resolves several patterns at once, each to the same functions as alone", async () => {
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const declarations = [nativeHook(LIBRARIES, "atoi"), nativeHook(LIBRARIES, "strto*"), nativeHook(`${LIBC.slice(0, -1)}*`, "atof")];
+
+      const together = await resultsOf(await manager.resolveHooks(declarations));
+
+      for (const [i, declaration] of declarations.entries()) {
+        const [alone] = await resultsOf(await manager.resolveHooks([declaration]));
+        expect(targetsOf(together[i]!)).toEqual(targetsOf(alone!));
+      }
+      expect(targetsOf(together[1]!)).toContain(`${LIBC}!strtol`);
+    });
+
     it("matches the name of a module, not its path, and takes '?' as a character", async () => {
       const names = Process.enumerateModules().map((module) => module.name);
       const directory = Process.getModuleByName(LIBC)

@@ -125,7 +125,7 @@ Code of the app for the hooks that work in a stripped build ([`docs/examples/ios
 
 ## Type catalog of the Swift ABI probe (`MastgAbiCatalog`)
 
-These functions are for frooky's Swift agent tests and the type catalog of the Swift ABI probe ([`docs/swift-abi/`](../../../../docs/swift-abi/README.md#the-swift-abi-probe)). They cover each rule of the calling convention, and aren't a list of the types frooky supports. `mastgTest` doesn't call them.
+These functions are for frooky's Swift agent tests and the type catalog of the Swift ABI probe ([`probes/`](../../../../frooky/agent/scripts/probes/README.md#the-swift-abi-probe)). They cover each rule of the calling convention, and aren't a list of the types frooky supports. `mastgTest` doesn't call them.
 
 - **One `pass...` function per kind of value** returns what it gets.
 - **Each `call...` function** calls one of them with markers, and returns `1` if the values came back unchanged.

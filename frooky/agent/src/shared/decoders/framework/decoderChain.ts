@@ -23,38 +23,58 @@ export interface ResolvedDecoder<T> {
 }
 
 export class DecoderChain<T> implements ResolvedDecoder<T> {
-  readonly decoderName: string;
   readonly declaredType: string;
-  readonly isSliceable: boolean;
-  readonly isTerminatedText: boolean;
-  private readonly filteredChoice: DecoderChoice | undefined;
+  private readonly own: OwnSettings;
   private readonly decodeValue: Decode<T>;
+  private name?: string;
 
   constructor(private readonly resolver: BaseDecoderResolver<T>) {
     const { type, origin = "hookFile", settings } = resolver.decodable;
     const { ownLimits, decoder, slice, maxDepth, maxItems, maxLength, maxBytesRead, byteFormat, objectId } = settings;
-    const own: OwnSettings = { [origin]: { ...ownLimits, ...(decoder && { decoder }), ...(slice && { slice }) } };
-    const hasRuntimeType = resolver.runtimeType(type) !== undefined;
-    const chosen = hasRuntimeType ? decoder : resolver.sourcesOf(type, type, own).find((source) => source.settings.decoder)?.settings.decoder;
-    const name = decoderName(chosen);
-
     this.declaredType = type;
-    this.decoderName = name ?? (hasRuntimeType ? "by runtime type" : "by type");
-    this.isSliceable = resolver.isSliceable(type);
-    this.isTerminatedText = resolver.endsAtTerminator(type, name);
-    // The elements of a list are compared one by one.
-    const elementType = hasRuntimeType ? undefined : resolver.converterOf(type, settings).elementType;
-    this.filteredChoice = chosen ?? [type, elementType].flatMap((name) => (name && resolver.typeInHookFile(name)?.decoder) || [])[0];
-    this.decodeValue = resolver.decoderOf(type, own, { maxDepth, maxItems, maxLength, maxBytesRead, byteFormat, objectId });
+    this.own = { [origin]: { ...ownLimits, ...(decoder && { decoder }), ...(slice && { slice }) } };
+    this.decodeValue = resolver.decoderOfValue(this.own, { maxDepth, maxItems, maxLength, maxBytesRead, byteFormat, objectId });
   }
 
-  // Only looked up for a value with a filter, as the constants of a class take a while to read.
+  // The rest is only looked up for the values that need it: those with a `slice` or a filter, and all in a debug log.
+
+  get decoderName(): string {
+    return (this.name ??= decoderName(this.chosen) ?? (this.hasRuntimeType ? "by runtime type" : "by type"));
+  }
+
+  get isSliceable(): boolean {
+    return this.resolver.isSliceable(this.declaredType);
+  }
+
+  get isTerminatedText(): boolean {
+    return this.resolver.endsAtTerminator(this.declaredType, decoderName(this.chosen));
+  }
+
   get filterConstants(): Constants | undefined {
-    return this.filteredChoice === undefined ? undefined : constantsForFilter(this.filteredChoice, this.resolver);
+    const { resolver, declaredType, chosen } = this;
+    // The elements of a list are compared one by one.
+    const elementType = this.hasRuntimeType ? undefined : resolver.converterOf(declaredType, resolver.decodable.settings).elementType;
+    const choice = chosen ?? [declaredType, elementType].flatMap((name) => (name && resolver.typeInHookFile(name)?.decoder) || [])[0];
+    return choice === undefined ? undefined : constantsForFilter(choice, resolver);
+  }
+
+  // In a debug log, e.g. of a `slice` that needs the decoder of another parameter.
+  toJSON(): string {
+    return this.decoderName;
+  }
+
+  private get hasRuntimeType(): boolean {
+    return this.resolver.runtimeType(this.declaredType) !== undefined;
+  }
+
+  private get chosen(): DecoderChoice | undefined {
+    const { resolver, declaredType, own } = this;
+    if (this.hasRuntimeType) return resolver.decodable.settings.decoder;
+    return resolver.sourcesOf(declaredType, declaredType, own).find((source) => source.settings.decoder)?.settings.decoder;
   }
 
   decode(value: T, slice?: DecoderArgValues): DecodedValue {
     const { type, name } = this.resolver.decodable;
-    return decodedValueOf(type, name, this.decodeValue(value, slice));
+    return decodedValueOf(type, name, this.decodeValue(value, slice, this.resolver));
   }
 }

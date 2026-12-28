@@ -7,11 +7,8 @@ import { findTypeMethods } from "../../src/ios/swift/swiftMethodSymbols";
 import { findSwiftTypes } from "../../src/ios/swift/swiftRuntimeTypes";
 import { compileNamePattern } from "../../src/shared/namePattern";
 import type { FindTypes, InstallCase } from "./installHarness";
-import { createInstallExports, functionCases } from "./installHarness";
-import { IOS_FUNCTIONS, OBJC_CLASSES, SWIFT_TYPES } from "./installTargets";
-
-const descriptionOf = (count: number) => OBJC_CLASSES.slice(0, count).map((objcClass) => ({ objcClass, hooks: ["-description"] }));
-const hashOf = (count: number) => SWIFT_TYPES.slice(0, count).map((type) => ({ swiftType: `Foundation.${type}`, hooks: ["hash(into:)"] }));
+import { casesOf, createInstallExports, functionCases } from "./installHarness";
+import { IOS_FUNCTIONS, OBJC_METHODS, SWIFT_METHODS } from "./installTargets";
 
 function findTypes({ objcClass, includeSubclasses, swiftType }: Record<string, unknown>, matchesNothing: boolean): ReturnType<FindTypes> {
   if (swiftType) {
@@ -27,14 +24,11 @@ function findTypes({ objcClass, includeSubclasses, swiftType }: Record<string, u
 
 const cases: InstallCase[] = [
   ...functionCases(IOS_FUNCTIONS),
-  { name: "objc: 1 method", hookCollections: descriptionOf(1) },
-  { name: "objc: 10 methods of 10 classes", hookCollections: descriptionOf(10) },
-  { name: "objc: 100 methods of 100 classes", hookCollections: descriptionOf(100) },
-  { name: "swift: 1 method", hookCollections: hashOf(1) },
-  { name: "swift: 10 methods of 10 types", hookCollections: hashOf(10) },
-  { name: "swift: 100 methods of 100 types", hookCollections: hashOf(100) },
+  ...casesOf("objc", ["method", "classes"], OBJC_METHODS, (objcClass, hooks) => ({ objcClass, hooks })),
+  ...casesOf("swift", ["method", "types"], SWIFT_METHODS, (type, hooks) => ({ swiftType: `Foundation.${type}`, hooks })),
 
   { name: "native: CC* of libcommonCrypto.dylib", hookCollections: [{ module: "libcommonCrypto.dylib", hooks: ["CC*"] }] },
+  { name: "native: CC_SHA* of libcommonCrypto.dylib", hookCollections: [{ module: "libcommonCrypto.dylib", hooks: ["CC_SHA*"] }] },
   { name: "objc: -* of NSURL", hookCollections: [{ objcClass: "NSURL", hooks: ["-*"] }] },
   { name: "swift: * of Foundation.URL", hookCollections: [{ swiftType: "Foundation.URL", hooks: ["*"] }] },
 
