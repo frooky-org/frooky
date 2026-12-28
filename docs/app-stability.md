@@ -1,40 +1,15 @@
-# Stability and Performance
+# frooky and App Stability
 
-How to write hook files that keep the app stable and fast, and what to do if it gets slow, crashes or closes.
+Which functions need special care or can't be hooked, and what to do if the app gets slow, crashes or closes. The rules for a fast and stable hook file are in [Best Practices](./best-practices.md#keep-the-app-fast-and-stable).
 
 <!-- TOC -->
 
-- [Rules for a Good Hook File](#rules-for-a-good-hook-file)
 - [Low-Level Functions](#low-level-functions)
 - [Blocked Functions](#blocked-functions)
 - [If the App Is Slow, Freezes or Crashes](#if-the-app-is-slow-freezes-or-crashes)
 - [If the App Ends Itself](#if-the-app-ends-itself)
 
 <!-- /TOC -->
-
-## Rules for a Good Hook File
-
-This hook file records which of its own files an app opens. `open` is called all the time, so everything that isn't needed is left out:
-
-```yaml
-hookCollections:
-  - module: libc.so
-    settings:
-      callerFilter: { equals: libapp.so } # only calls from the app's own library
-    hooks:
-      - symbol: open # one function, not a pattern such as "open*"
-        params:
-          - [const char *, path, { argFilter: { startsWith: /data/ } }]
-```
-
-1. **Hook as few functions and methods as possible,** and rather one that the app calls rarely. A pattern such as `"*"` can hit one that is called thousands of times per second. Thousands of hooks also make an Android app start later, as it [waits for them](./hook-installation-timing.md#targetready).
-2. **Filter by what is cheapest:** a [`callerFilter`](./event-filters.md#filter-by-caller) in native, Objective-C and Swift hooks, an [`argFilter`](./event-filters.md#argument-filters) in Java hooks.
-3. **Record [stack traces](./stack-traces.md) only where you need them,** and together with a filter.
-4. **Declare only the parameters you look at** in native hooks, as decoding a value takes time.
-5. **Limit large values** with [`maxLength` and `maxItems`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).
-6. **Check the result:** press `s` while frooky runs to see [which hook has the most calls](./cli.md#hook-statistics).
-
-[Tips for Optimal Performance](./performance.md#tips-for-optimal-performance) has the measured time that each of these saves.
 
 ## Low-Level Functions
 

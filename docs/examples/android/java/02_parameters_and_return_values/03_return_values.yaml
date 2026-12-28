@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/02_parameters_and_return_values/03_return_values.yaml
-# See:    docs/hook-files.md#return-values
+# See:    docs/java-hook-declaration.md#parameters-and-return-values
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest

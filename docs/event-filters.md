@@ -2,6 +2,9 @@
 
 Filters decide which calls frooky records: by their arguments, their return value or their caller.
 
+> [!TIP]
+> [Best Practices](./best-practices.md#record-only-what-you-need) says which filter to choose, and how to check that it drops no call that you need.
+
 <!-- TOC -->
 
 - [How Can frooky Filter Events?](#how-can-frooky-filter-events)
@@ -31,7 +34,7 @@ With three settings, one for each part of a call:
 - **A dropped call still runs in the app,** but has no event.
 - **Only these three settings drop events.** Decoder options such as `fields`, `call` and `names` change how a value is shown. If [no constant has the value](./decoders/named-decoders.md#constant-and-bitmask-decode-named-constants), the event is still recorded, with the number (`constant`) or the bits without a name as hex (`bitmask`).
 - **Also without a filter,** a hooked method that calls another overload of itself or `super` on the same object has one event, for the outer call. See [Capture an Event](./under-the-hood/events.md#capture-an-event).
-- **The fastest filter** is an `argFilter` on Java hooks, as a `callerFilter` reads the Java stack in every call. On all other hooks, it is a `callerFilter`. See [Performance](./performance.md#tips-for-optimal-performance).
+- **The fastest filter** is an `argFilter` on Java hooks, as a `callerFilter` reads the Java stack in every call. On all other hooks, it is a `callerFilter`. See [Best Practices](./best-practices.md#keep-the-app-fast-and-stable) for the times.
 
 To see where a call comes from without filtering, record a [stack trace](./stack-traces.md).
 

@@ -2,6 +2,9 @@
 
 When frooky installs each hook, and how to install hooks earlier or later.
 
+> [!TIP]
+> [Best Practices](./best-practices.md#spawn-the-app-to-record-its-startup) says when to use `-f`, `installEarly` and `--delay`.
+
 <!-- TOC -->
 
 - [When frooky Installs Each Hook](#when-frooky-installs-each-hook)
@@ -82,7 +85,7 @@ hookCollections:
         returns: int
 ```
 
-What you get with and without `installEarly`, if you also use `-v` or stop the `kill()` with a [script of your own](./stability-and-performance.md#if-the-app-ends-itself) (`-l`):
+What you get with and without `installEarly`, if you also use `-v` or stop the `kill()` with a [script of your own](./app-stability.md#if-the-app-ends-itself) (`-l`):
 
 | `installEarly` | No option                            | `-v`                                 | `-l`                                    | `-l` and `-v`                           |
 | -------------- | ------------------------------------ | ------------------------------------ | --------------------------------------- | --------------------------------------- |

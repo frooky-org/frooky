@@ -2,6 +2,9 @@
 
 `set` replaces an argument or a return value by a fixed one, e.g. to see how an app reacts to it. You are responsible for what this does to the app, see [Danger Zone](#danger-zone).
 
+> [!TIP]
+> [Best Practices](./best-practices.md#change-values-only-on-purpose) says what to do before you change a value.
+
 <!-- TOC -->
 
 - [`set`: Change a Value](#set-change-a-value)

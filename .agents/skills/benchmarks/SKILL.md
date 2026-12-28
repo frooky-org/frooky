@@ -1,6 +1,6 @@
 ---
 name: benchmarks
-description: Use when running a frooky benchmark or stress run (scripts/benchmark.py), when changing these scripts or their cases in frooky/agent/scripts/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md and docs/under-the-hood/performance.md.
+description: Use when running a frooky benchmark or stress run (scripts/benchmark.py), when changing these scripts or their cases in frooky/agent/scripts/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md, docs/under-the-hood/performance.md and docs/best-practices.md.
 ---
 
 # Benchmarks and the performance pages
@@ -47,7 +47,7 @@ uv run scripts/benchmark.py tables results/*.json      # only write the numbers 
 ## Rules for the performance pages
 
 - **The page comes first.** `docs/performance.md` decides which cases, row names, sections and cell formats exist, and the scripts follow it. Settle a change to the page with the user before changing a script; a value that isn't measured yet is `…`.
-- **No measured number is written by hand:** the generator writes them, so that a new run updates every one.
+- **No measured number is written by hand,** also not in the table of `docs/best-practices.md`: the generator writes them, so that a new run updates every one.
 - **A table with rows of several platforms keeps all devices,** with `-` where a case doesn't exist. Don't split it into one table per platform: that is harder to compare.
 - **A table about one platform** (e.g. "Java hook", "Swift hook") has only the columns of its devices. Remove a column that is `-` in every row.
 - **The unit** is in the header row, one unit per column.

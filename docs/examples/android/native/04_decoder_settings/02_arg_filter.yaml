@@ -19,6 +19,7 @@ hookCollections:
       - symbol: track_event
         params:
           - [const char *, name, { argFilter: { startsWith: button_ } }]
+
   - module: libreceiveFundamentalValue.so
     hooks:
       # int receive_int(int minValue, int maxValue)

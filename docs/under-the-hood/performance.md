@@ -334,7 +334,7 @@ Two tests check that the app survives and no event is lost:
 - **In all cases together**, the app made 86 million calls, and frooky recorded 4.8 million events and dropped none. The longest single wait of a thread was 567 ms on Android and 85 ms on iOS, while hooks were removed and installed again.
 - **The app starts** use patterns for Java classes and native libraries, both kinds of stack traces, and hooks on `open`, `read` and `close` with a `callerFilter`.
 
-These tests don't cover every app: hooks on some functions are risky in any case, see [Low-Level Functions](../stability-and-performance.md#low-level-functions).
+These tests don't cover every app: hooks on some functions are risky in any case, see [Low-Level Functions](../app-stability.md#low-level-functions).
 
 ## Test Environment
 

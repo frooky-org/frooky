@@ -67,22 +67,24 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 ### 1. Hook the Right Thing
 
 1. **Start from the question, not the API.** Hook the fewest calls that answer it.
-2. **Look up the exact signature upstream.** Never guess a class, overload, selector, symbol or type: a wrong one matches nothing.
-3. **Hook where the value is readable.** Take the call that has the plaintext, the key or the path as an argument, not a lower one that only sees bytes.
-4. **Pick the hook kind by the code that makes the call.**
+2. **Hook public APIs,** so that the file works with every app. A class of the app, an `offset` or a filter for the app's package ties it to one app: say so in a comment.
+3. **Look up the exact signature upstream.** Never guess a class, overload, selector, symbol or type: a wrong one matches nothing.
+4. **Hook where the value is readable.** Take the call that has the plaintext, the key or the path as an argument, not a lower one that only sees bytes.
+5. **Pick the hook kind by the code that makes the call.**
    - A native hook doesn't see Java callers.
-   - A Swift class that is `@objc` can also be hooked as Objective-C, which isn't a preview.
-5. **Hook the function the app calls.** libc's `fopen` calls `open` itself, and fortified builds call `__open_2`, so a hook on `open` with a `callerFilter` misses both.
-6. **Know what `params` and `includeSubclasses` do for your hook kind.** In Java and Swift, `params` narrows the hook to one overload, so check that you don't lose overloads you need. In Java and Objective-C, set `includeSubclasses: true` on the collection when hooking an interface (e.g. `X509TrustManager`), an `abstract` class (e.g. `WebSettings`), an overridden base class (e.g. `WebViewClient`) or an Objective-C class cluster (e.g. `NSData`).
-7. **Spawn with `-f` to record the startup. Only Android has a setting for it.**
+   - A Swift class that is `@objc` can also be hooked as Objective-C, which isn't a preview. That only records the calls through the Objective-C runtime, not those that Swift code makes directly.
+6. **Hook the function the app calls.** libc's `fopen` calls `open` itself, and fortified builds call `__open_2`, so a hook on `open` with a `callerFilter` misses both.
+7. **Know what `params` and `includeSubclasses` do for your hook kind.** In Java and Swift, `params` narrows the hook to one overload, so check that you don't lose overloads you need. In Java and Objective-C, set `includeSubclasses: true` on the collection when hooking an interface (e.g. `X509TrustManager`), an `abstract` class (e.g. `WebSettings`), an overridden base class (e.g. `WebViewClient`) or an Objective-C class cluster (e.g. `NSData`).
+8. **Spawn with `-f` to record the startup. Only Android has a setting for it.**
    - **Android:** hooks wait for `targetReady`. That is early enough for most apps. `installEarly: true` installs native hooks before it, for a component factory or the startup of the runtime; give frequent libc functions a `callerFilter` then. Java hooks have no such setting.
    - **iOS:** there is no `targetReady`, and no `installEarly`. What is already loaded is hooked right away; Objective-C and Swift hooks on code that loads later can miss the first calls. Only a jailbroken iPhone starts the app suspended.
+9. **Use `set` only if the question needs a changed value.** Record the calls without it first, and add an `argFilter` or `callerFilter` if only some calls should change. A wrong value can crash the app.
 
 ### 2. Format for Readability
 
 1. **One file per question.** Give it `metadata` with an `id`, `name`, `platform` and a `description` that says what the events show. The `id` names the file in every event (`hookFiles`), so several files can run together. A file is for one platform: frooky rejects one with hooks for Android and iOS. For a file that looks for one risk, add `tags`, `severity` and `references`.
 2. **Order collections by the flow of the app.** For example key generation, then `init`, then `doFinal`.
-3. **Link the documentation of each hooked API.** Put a `# Docs: <url>` comment above a collection that hooks a public API (Android, iOS, libc, OpenSSL), so a reader can check the signature. Declare the types exactly as there, also `const`, e.g. `const struct sockaddr *` and not `void *`: frooky decodes a value by its type. The app's own classes need none.
+3. **Link the documentation of each hooked API.** Put a `# Docs: <url>` comment above a collection that hooks a public API (Android, iOS, libc, OpenSSL), so a reader can check the signature. Link the method if the collection hooks only one, and the class otherwise. Declare the types exactly as there, also `const`, e.g. `const struct sockaddr *` and not `void *`: frooky decodes a value by its type. The app's own classes need none.
 4. **Add the optional information that makes the output readable, above all parameter names.**
    - A name appears next to the value in the event, and `slice` refers to it.
    - In Swift, arguments are named by their labels. Only an unlabeled one (`_`) needs a name in `params`.
@@ -98,6 +100,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 6. **Set a setting once, at the highest level it applies to.** Override it lower only for the exception.
 7. **Comment the why.** Say why a filter or a hook is there, not what the YAML already says.
+8. **Format every file the same way.** Settings have one line per key, and only a single one that isn't nested is inline. Each parameter has its own line, with its settings inline. An empty line separates the top-level keys and the collections.
 
 ### 3. All Relevant Events, No Noise
 
@@ -127,7 +130,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 ### 5. Check the Result
 
-1. **Validate the file with `frooky --validate`, then run it.** `waiting` means the class or module isn't loaded, and `not found` means the method or symbol is wrong.
+1. **Validate the file with `frooky --validate`, then run it.** `waiting` means the class or module isn't loaded, and `not found` means the method or symbol is wrong. Missing events only show that the app doesn't call a method if its hook was installed and no filter dropped the calls.
 2. **Test several hook files for the same app in one run**, not one by one: `frooky -U -f <package> hooks/*.yaml`. `hookFiles` in each event says which file recorded it, see [run.md](./references/run.md#several-hook-files-in-one-run).
 3. **Read `output.ndjson`.** Every event should answer the question you started with, and no relevant call should be missing.
 4. **Look at the hook statistics if the app is slow** (key `s`). They show which hook records or filters the most calls.

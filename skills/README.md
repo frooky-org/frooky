@@ -1,6 +1,6 @@
 # Skills for Users of frooky
 
-[`frooky/`](./frooky/SKILL.md) is a skill in the [Agent Skills](https://agentskills.io) format. With it, an AI coding agent writes and checks frooky hook files, e.g. for the demos of the [OWASP MASTG](https://mas.owasp.org/MASTG/). Its [rules](./frooky/SKILL.md#rules) also serve as a guide for people: what to hook, how to keep a hook file readable, how to cut the noise, and what keeps the app fast.
+[`frooky/`](./frooky/SKILL.md) is a skill in the [Agent Skills](https://agentskills.io) format. With it, an AI coding agent writes and checks frooky hook files, e.g. for the demos of the [OWASP MASTG](https://mas.owasp.org/MASTG/). [Best Practices](../docs/best-practices.md) has its rules for people.
 
 | File                                  | Content                                                                       |
 | ------------------------------------- | ----------------------------------------------------------------------------- |

@@ -4,6 +4,9 @@ A native hook collection hooks functions of one native module, e.g. of a shared 
 
 Native hooks work on Android and iOS. The examples use Android's libraries. On iOS, a module is e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary.
 
+> [!TIP]
+> [Best Practices](./best-practices.md#copy-the-official-declaration) says how to declare a native hook well.
+
 <!-- TOC -->
 
 - [Structure](#structure)
@@ -15,7 +18,8 @@ Native hooks work on Android and iOS. The examples use Android's libraries. On i
 - [Module Wildcards](#module-wildcards)
 - [Hooking Functions Without a Symbol](#hooking-functions-without-a-symbol)
   - [Finding the Offset](#finding-the-offset)
-- [Decoding Arguments and Return Values](#decoding-arguments-and-return-values)
+- [Parameters and Return Values](#parameters-and-return-values)
+  - [Optional Arguments](#optional-arguments)
 - [Settings](#settings)
 
 <!-- /TOC -->
@@ -31,8 +35,12 @@ hooks:
   - [<symbol>, { <settings> }]          # short form with settings
   - symbol: <symbol>                    # long form, or `offset: <offset>`
     params:                             # Optional
-      - <parameter declaration>
-    returns: <return type declaration>  # Optional
+      - <type>
+      - [<type>, <name>]                                          # The events show the name next to the value
+      - [<type>, { <settings> }]
+      - [<type>, <name>, { <settings> }]
+      - { type: <type>, name: <name>, settings: { <settings> } }  # The same in the long form
+    returns: <type>                     # Optional. In the same forms as a parameter, e.g. [<type>, { <settings> }]
     settings:                           # Optional. Override the collection's settings for this hook
       <settings>
 ```
@@ -43,7 +51,7 @@ hooks:
 | Short with settings | The same, with its own `settings`                                                                                                          |
 | Long                | Decode arguments (`params`) and the return value (`returns`), hook by [`offset`](#hooking-functions-without-a-symbol), or set own settings |
 
-A native function has no type information at runtime, so frooky decodes the common C functions it [knows](#known-functions), and otherwise only what `params` and `returns` declare. See [Parameters](./hook-files.md#parameters) and [Return Values](./hook-files.md#return-values).
+A native function has no type information at runtime, so frooky decodes the common C functions it [knows](#known-functions), and otherwise only what `params` and `returns` declare. See [Parameters and Return Values](#parameters-and-return-values).
 
 ## Basic Usage
 
@@ -139,7 +147,7 @@ hooks:
 - A pattern only matches exported functions, not exported variables. A symbol that names an exported variable is skipped with a warning.
 - `params` and `returns` apply to every matching function, so only use them for functions with the same signature.
 - If several matching names belong to one function (e.g. `memcpy` and `memmove` in some libcs), frooky hooks it once, under the first name.
-- Functions that frooky never hooks (e.g. `pthread_getspecific`, see [Blocked Functions](./stability-and-performance.md#blocked-functions)) are skipped with a warning, also when a pattern matches them. A broad pattern on `libc.so` can still match functions the app calls very often, which slows it down.
+- Functions that frooky never hooks (e.g. `pthread_getspecific`, see [Blocked Functions](./app-stability.md#blocked-functions)) are skipped with a warning, also when a pattern matches them. A broad pattern on `libc.so` can still match functions the app calls very often, which slows it down.
 
 See [`03_symbol_wildcards.yaml`](./examples/android/native/01_basic_hooking/03_symbol_wildcards.yaml).
 
@@ -205,31 +213,51 @@ On iOS, disassemblers usually load an app's main binary at `0x100000000`, as its
 - **An offset only fits one build and one ABI of the module.** After an app update, or for the `arm64-v8a` and `x86_64` copies of a library, the offsets differ.
 - **frooky can't detect a wrong function.** It only skips a hook whose offset is outside the module, in its file header (ELF on Android, Mach-O on iOS) or not in code.
 
-## Decoding Arguments and Return Values
+## Parameters and Return Values
 
-For a function that frooky doesn't [know](#known-functions), or to decode a value differently, write `params` and `returns` as C types:
+For a function that frooky doesn't [know](#known-functions), or to decode a value differently, write `params` and `returns` as C types, optionally with a name and settings:
 
 ```yaml
-module: libssl.so
+module: libcrypto.so
 hooks:
-  - symbol: SSL_use_certificate_file
+  - symbol: PKCS5_PBKDF2_HMAC
     params:
-      - [SSL *, ssl]
-      - [const char *, file]
-      - [int, type]
+      - [const char *, pass, { slice: { length: passlen } }]
+      - [int, passlen]
+      - [const unsigned char *, salt, { slice: { length: saltlen } }]
+      - [int, saltlen]
+      - [int, iter]
+      - [const EVP_MD *, digest]
+      - [int, keylen]
+      - [unsigned char *, out, { direction: out, slice: { length: keylen }, decoder: hex }]
     returns: int
 ```
 
-This hooks this function of [OpenSSL](https://docs.openssl.org/master/man3/SSL_CTX_use_certificate/):
+This hooks this function of [OpenSSL](https://docs.openssl.org/master/man3/PKCS5_PBKDF2_HMAC/):
 
 ```c
-int SSL_use_certificate_file(SSL *ssl, const char *file, int type);
+int PKCS5_PBKDF2_HMAC(const char *pass, int passlen,
+                      const unsigned char *salt, int saltlen, int iter,
+                      const EVP_MD *digest,
+                      int keylen, unsigned char *out);
 ```
 
+- **The last parameters can be left out.** Without `returns`, the event has no `returnValue`.
 - **How each type is decoded,** e.g. `char *` as a string and `int *` as the `int` it points to: [Decoders for Native Hooks](./decoders/native.md)
 - **Buffers and output parameters** need a [`slice` or a `direction`](./decoders/settings.md).
 - **A library's own names for basic types,** e.g. `GLfloat`: say what they stand for with [`types`](./decoders/README.md#types-decode-all-values-of-a-type).
 - **A pointer to a struct:** `types` also has the fields of a [struct](./decoders/native.md#structs), so that it is decoded.
+
+[All Settings](./hook-files.md#all-settings) says which settings a parameter and a return value can have.
+
+Examples: [`01_values_and_pointers.yaml`](./examples/android/native/02_parameters_and_return_values/01_values_and_pointers.yaml), [`03_return_values.yaml`](./examples/android/native/02_parameters_and_return_values/03_return_values.yaml)
+
+### Optional Arguments
+
+The optional arguments of a C function (`...`), e.g. the `mode` of [`open`](https://www.man7.org/linux/man-pages/man2/open.2.html), can be declared like other parameters. frooky can't know whether the caller passed them: if not, the value has no meaning. The other arguments tell, e.g. `mode` only counts if `flags` contains `O_CREAT` or `O_TMPFILE`.
+
+> [!IMPORTANT]
+> On iOS, leave optional arguments out. They are passed in another place than the other arguments, so frooky shows a wrong value even if the caller passed them.
 
 ## Settings
 
@@ -246,6 +274,6 @@ hooks:
 ```
 
 > [!WARNING]
-> Don't capture stack traces on high-frequency libc functions such as `open`, `read` or `malloc`, see [Low-Level Functions](./stability-and-performance.md#low-level-functions).
+> Don't capture stack traces on high-frequency libc functions such as `open`, `read` or `malloc`, see [Low-Level Functions](./app-stability.md#low-level-functions).
 >
 > On iOS, frooky doesn't detect calls that run while dyld loads a library, so be careful with `nativeStackTrace` on low-level functions there.

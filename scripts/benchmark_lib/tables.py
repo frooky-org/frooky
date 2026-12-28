@@ -25,7 +25,7 @@ from benchmark_lib._performance_sentences import HOOKED, Data, Sentence, ms_per_
 from benchmark_lib.hooks import problem_of
 from benchmark_lib.load import rate, stress_failure
 
-PAGES = (ROOT / "docs" / "performance.md", ROOT / "docs" / "under-the-hood" / "performance.md")
+PAGES = (ROOT / "docs" / "performance.md", ROOT / "docs" / "under-the-hood" / "performance.md", ROOT / "docs" / "best-practices.md")
 # The pages are filled as one text, as each table, chart and sentence is on only one of them.
 PAGE_BREAK = "\n\f\n"
 ARCHITECTURES = {"x64": "x86_64", "arm64": "ARM64"}

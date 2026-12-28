@@ -88,8 +88,8 @@ Often only a part of a buffer or an array holds data, and another value of the c
 
 Both count elements, e.g. the bytes of a `byte[]` or a `void *`, and the numbers of an `int[]` or an `int *`. Each of them is one of:
 
-- **The name of another parameter.** If it is a pointer, frooky takes the number that it points to.
-- **`$ret`, the return value.** Only for a parameter with `direction: out`. A native hook also needs a `returns`, unless frooky [knows the function](../native-hook-declaration.md#known-functions).
+- **The name of another parameter,** which only one parameter of the hook can have. If it is a pointer, frooky takes the number that it points to.
+- **`$ret`, the return value.** Only for a parameter with `direction: out`. No parameter can have this name. A native hook also needs a `returns`, unless frooky [knows the function](../native-hook-declaration.md#known-functions).
 - **A number** without quotes, e.g. `32`.
 
 For example, [`EVP_EncryptUpdate`](https://docs.openssl.org/3.0/man3/EVP_EncryptInit/) of OpenSSL encrypts `inl` bytes of `in`, and writes to `*outl` how many bytes the result in `out` has:
@@ -187,6 +187,7 @@ hookCollections:
   - javaClass: javax.crypto.spec.SecretKeySpec
     hooks:
       - $init
+
   - javaClass: javax.crypto.Cipher
     hooks:
       - method: init

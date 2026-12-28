@@ -8,7 +8,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/07_multiple_hooks/01_multiple_hooks.yaml
-# See:    docs/hook-files.md#multiple-hooks-on-the-same-method-or-function
+# See:    docs/multiple-hooks.md
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
@@ -36,6 +36,7 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - receiveBoolean
+
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - receiveBoolean

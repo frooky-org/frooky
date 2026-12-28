@@ -10,10 +10,13 @@ metadata: # optional, changes nothing about the hooks
   name: Keystore and Cipher
   platform: Android # Android or iOS
   description: Records which keys the app creates and which ciphers use them.
+
 settings: # optional, defaults for every hook of the file
   maxStackFrames: 3
+
 types: # optional: how all values of a class or a type are decoded, in every kind of hook
   com.example.Session: { decoder: { fields: [token, user] } }
+
 hookCollections: # required
   - javaClass: javax.crypto.Cipher
     hooks:
@@ -71,7 +74,7 @@ Several hooks, also from different hook files, can hook the same method or funct
 - **Don't write a general and a specific hook for the same call** unless you want both events, e.g. `- init` next to an `init` with `params`: a call of that overload is recorded twice.
 - **Two native symbols can be the same function,** e.g. `memcpy` and `memmove` in some C libraries. Hooking both records each call twice, and frooky warns.
 
-More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#multiple-hooks-on-the-same-method-or-function).
+More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-org/frooky/blob/main/docs/multiple-hooks.md).
 
 ## Settings
 

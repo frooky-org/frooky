@@ -15,23 +15,25 @@ Start with the [README](../README.md) and the [examples](./examples/README.md).
 
 What applies to every platform and language.
 
-| Page                                                        | Content                                                                                               |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| [frooky for Frida Users](./frida-users.md)                  | Frida's calls and their hook-file equivalents                                                         |
-| [Hook Files](./hook-files.md)                               | Structure, parameters, return values, scope and settings                                              |
-| [Skill for AI agents](../skills/README.md)                  | Rules for good hook files, and a skill for AI agents                                                  |
-| [Decoders](./decoders/README.md)                            | The guide: what a decoder is, how frooky chooses one, and how you choose and configure it             |
-| [Named Decoders](./decoders/named-decoders.md)              | What each decoder does: `string`, `hex`, `sha256`, `fields`, `call`, ...                              |
-| [Decoder Settings](./decoders/settings.md)                  | `direction`, `slice`, `maxLength`, `byteFormat`, `objectId`, `errno`, ...                             |
-| [Set Values](./set-values.md)                               | `set`: give the app another value                                                                     |
-| [Event Filters](./event-filters.md)                         | `argFilter`, `returnFilter`, `callerFilter`: record only some calls                                   |
-| [Stack Traces](./stack-traces.md)                           | `javaStackTrace`, `nativeStackTrace`: where a call comes from                                         |
-| [Stability and Performance](./stability-and-performance.md) | Rules for a good hook file, blocked functions, and what to do if the app gets slow, crashes or closes |
-| [Hook Installation Timing](./hook-installation-timing.md)   | When frooky installs each hook, `targetReady`, `installEarly`, `--delay`                              |
-| [Performance](./performance.md)                             | How long hooks take, and tips for optimal performance                                                 |
-| [Command Line](./cli.md)                                    | Options, keys, watch mode, custom scripts                                                             |
-| [Output Format](./output.md)                                | The fields of the events, and the output formats                                                      |
-| [Security](./security.md)                                   | What frooky trusts, and what it doesn't                                                               |
+| Page                                                      | Content                                                                                                    |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents                                                              |
+| [Hook Files](./hook-files.md)                             | Structure, `metadata`, `types`, the kinds of hooks, all settings and which one wins                        |
+| [Best Practices](./best-practices.md)                     | The rules for a good hook file: what to hook, readable files and events, less noise, fast and stable hooks |
+| [Multiple Hooks](./multiple-hooks.md)                     | Several hooks on the same method or function                                                               |
+| [Skill for AI agents](../skills/README.md)                | A skill with which AI agents write hook files                                                              |
+| [Decoders](./decoders/README.md)                          | The guide: what a decoder is, how frooky chooses one, and how you choose and configure it                  |
+| [Named Decoders](./decoders/named-decoders.md)            | What each decoder does: `string`, `hex`, `sha256`, `fields`, `call`, ...                                   |
+| [Decoder Settings](./decoders/settings.md)                | `direction`, `slice`, `maxLength`, `byteFormat`, `objectId`, `errno`, ...                                  |
+| [Set Values](./set-values.md)                             | `set`: give the app another value                                                                          |
+| [Event Filters](./event-filters.md)                       | `argFilter`, `returnFilter`, `callerFilter`: record only some calls                                        |
+| [Stack Traces](./stack-traces.md)                         | `javaStackTrace`, `nativeStackTrace`: where a call comes from                                              |
+| [frooky and App Stability](./app-stability.md)            | Low-level and blocked functions, and what to do if the app gets slow, crashes or closes                    |
+| [Hook Installation Timing](./hook-installation-timing.md) | When frooky installs each hook, `targetReady`, `installEarly`, `--delay`                                   |
+| [Performance](./performance.md)                           | How long hooks take, and how many events per second frooky can record                                      |
+| [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts                                                                  |
+| [Output Format](./output.md)                              | The fields of the events, and the output formats                                                           |
+| [Security](./security.md)                                 | What frooky trusts, and what it doesn't                                                                    |
 
 ## Platforms
 

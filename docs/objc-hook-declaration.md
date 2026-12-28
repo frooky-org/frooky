@@ -4,6 +4,9 @@ An Objective-C hook collection hooks methods of one Objective-C class, or of eve
 
 [frooky on iOS](./ios.md) describes how to reach an app, and [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md) how these hooks work.
 
+> [!TIP]
+> [Best Practices](./best-practices.md#copy-the-official-declaration) says how to declare an Objective-C hook well.
+
 <!-- TOC -->
 
 - [Structure](#structure)
@@ -31,8 +34,12 @@ hooks:
   - [<method>, { <settings> }]      # short form with settings
   - method: <method>                # long form
     params:                         # Optional. One per argument, without self and _cmd
-      - <parameter declaration>
-    returns: { <settings> }         # Optional
+      - <type>
+      - [<type>, <name>]                                          # The events show the name next to the value
+      - [<type>, { <settings> }]
+      - [<type>, <name>, { <settings> }]
+      - { type: <type>, name: <name>, settings: { <settings> } }  # The same in the long form
+    returns: { <settings> }         # Optional. Long form: { settings: { <settings> } }
     settings:                       # Optional. Override the collection's settings for this hook
       <settings>
 ```
@@ -50,7 +57,7 @@ hooks:
   - "-objectForKey:"
 ```
 
-- Quote selectors, see [YAML Rules](./hook-files.md#yaml-rules).
+- Quote selectors, as YAML reads a `:` at the end as the key of a map.
 - Whitespace in the method is ignored, so `- setObject:forKey:` is the same method.
 - Log messages name a method as `-[NSUserDefaults setObject:forKey:]`. An event has the parts of this name, see [Objective-C Events](./output.md#objective-c-events-ios).
 
@@ -133,7 +140,7 @@ hooks:
 - Objects are decoded by their runtime class, see [Decoders for Objective-C Hooks](./decoders/objc.md).
 - `returns` only takes how the return value is decoded, e.g. `{ decoder: string }`. A method returning `void` has no `returnValue`.
 
-See [Parameters](./hook-files.md#parameters) for how to write them.
+[All Settings](./hook-files.md#all-settings) says which settings a parameter and a return value can have.
 
 ## Swift Classes
 

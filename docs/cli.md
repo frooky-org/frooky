@@ -25,11 +25,11 @@ frooky takes the same short options as Frida to choose the device and the app, a
 
 **Hook files:**
 
-| Option           | Description                                                                                                      |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `<hook file>...` | One or more [hook files](./hook-files.md)                                                                        |
-| `-w`, `--watch`  | Apply changes of the hook files while the app runs, see [Watch Mode](#watch-mode)                                |
-| `--validate`     | Check the hook files and exit, without a device and an app, see [File Structure](./hook-files.md#file-structure) |
+| Option           | Description                                                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `<hook file>...` | One or more [hook files](./hook-files.md)                                                                                   |
+| `-w`, `--watch`  | Apply changes of the hook files while the app runs, see [Watch Mode](#watch-mode)                                           |
+| `--validate`     | Check the hook files and exit, without a device and an app, see [Validation](./hook-files.md#validation-and-autocompletion) |
 
 **App**, exactly one of:
 
@@ -73,12 +73,12 @@ frooky takes the same short options as Frida to choose the device and the app, a
 
 **General:**
 
-| Option            | Description                                                                                   |
-| ----------------- | --------------------------------------------------------------------------------------------- |
-| `-v`, `--verbose` | Info logs, and [why the session ended](./stability-and-performance.md#if-the-app-ends-itself) |
-| `-vv`, `-v -v`    | Debug logs as well, e.g. every decoded value                                                  |
-| `-h`, `--help`    | Show the options                                                                              |
-| `--version`       | Show the version of frooky                                                                    |
+| Option            | Description                                                                       |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `-v`, `--verbose` | Info logs, and [why the session ended](./app-stability.md#if-the-app-ends-itself) |
+| `-vv`, `-v -v`    | Debug logs as well, e.g. every decoded value                                      |
+| `-h`, `--help`    | Show the options                                                                  |
+| `--version`       | Show the version of frooky                                                        |
 
 ## Several Hook Files
 
@@ -89,7 +89,7 @@ frooky -U -f com.example.app hooks/*.yaml
 ```
 
 - **Each event names its hook files** in [`hookFiles`](./output.md#hookfiles), so the output can be split by hook file, and [`session-end`](./output.md#session-end) counts the events of each hook.
-- **Each hook file has its own scope for `settings` and `types`.** They don't change what the other files record, see [Settings Precedence](./hook-files.md#settings-precedence) and [Multiple Hooks on the Same Method or Function](./hook-files.md#multiple-hooks-on-the-same-method-or-function).
+- **Each hook file has its own scope for `settings` and `types`.** They don't change what the other files record, see [Settings Precedence](./hook-files.md#settings-precedence) and [Multiple Hooks on the Same Method or Function](./multiple-hooks.md).
 - **Hook files that [set values](./set-values.md) and [custom scripts](#custom-scripts)** change what the app does, and so what the other hook files record: run them on their own.
 - **Don't start a second run on the same app and device:** `-f` restarts the app, which ends the first run.
 
@@ -188,7 +188,7 @@ frooky -U -f com.example.app -l unpin.js -l setup.ts hooks.yaml
 
 Scripts are JavaScript (`.js`) or TypeScript (`.ts`), and run in the order of the command line. Only load scripts you have read or trust, see [Security](./security.md#scripts-loaded-with--l-are-code).
 
-Typical uses are to keep an app from [ending itself](./stability-and-performance.md#if-the-app-ends-itself), to disable certificate pinning or root detection, and to set up the environment for an analysis.
+Typical uses are to keep an app from [ending itself](./app-stability.md#if-the-app-ends-itself), to disable certificate pinning or root detection, and to set up the environment for an analysis.
 
 frooky runs a script in one of two ways:
 
@@ -236,12 +236,12 @@ See [`09_custom_scripts`](./examples/android/native/09_custom_scripts/) for an e
 
 Frida runs the agent in QuickJS (`--runtime qjs`, the default) or V8 (`--runtime v8`).
 
-|                                                                                        | QuickJS     | V8                                                             |
-| -------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------- |
-| Start and memory                                                                       | Fast, small | Slower, more memory                                            |
-| Use of the hooked thread's stack                                                       | More        | Less, so low-level hooks overflow it less often                |
-| Hooks on `memset` and `clock_gettime`                                                  | ✅          | ❌ [Blocked](./stability-and-performance.md#blocked-functions) |
-| iOS Simulator                                                                          | ✅          | ❌ frooky stops with an error, as V8 would end the app         |
-| [Crash reporter](./stability-and-performance.md#if-the-app-is-slow-freezes-or-crashes) | ✅          | ❌                                                             |
+|                                                                            | QuickJS     | V8                                                     |
+| -------------------------------------------------------------------------- | ----------- | ------------------------------------------------------ |
+| Start and memory                                                           | Fast, small | Slower, more memory                                    |
+| Use of the hooked thread's stack                                           | More        | Less, so low-level hooks overflow it less often        |
+| Hooks on `memset` and `clock_gettime`                                      | ✅          | ❌ [Blocked](./app-stability.md#blocked-functions)     |
+| iOS Simulator                                                              | ✅          | ❌ frooky stops with an error, as V8 would end the app |
+| [Crash reporter](./app-stability.md#if-the-app-is-slow-freezes-or-crashes) | ✅          | ❌                                                     |
 
 Switch to V8 if hooks on low-level functions or deep native call stacks crash the app with `SIGSEGV` / `SEGV_ACCERR`, or for demanding scripts and large values. See [JavaScript Runtimes](./under-the-hood/runtime.md#javascript-runtimes) in Under the Hood.

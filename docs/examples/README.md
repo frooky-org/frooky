@@ -10,7 +10,7 @@ Each folder shows one topic, and each file one feature, with the events it produ
 | Swift (preview)  | [`ios/swift/`](./ios/swift/)           | `value-passing`, and [`value-passing-release`](../../tests/target-apps/ios/value-passing-release/) for `08_stripped_apps` |
 | Native (iOS)     | [`ios/native/`](./ios/native/)         | `value-passing`                                                                                                           |
 
-**To start your own hook file, take the example of the feature you need.** Most hook real APIs, such as `java.io.File`, libc's `read` or `CryptoKit`, and work with any app that uses them. Leave out what fits only the target app, e.g. a `callerFilter` with its package or library.
+**To start your own hook file, take the example of the feature you need.** Most hook real APIs, such as `java.io.File`, libc's `read` or `CryptoKit`, and work with any app that uses them. Leave out what fits only the target app, e.g. a `callerFilter` with its package or library. [Best Practices](../best-practices.md) has the rules for a good hook file.
 
 ## Topics
 

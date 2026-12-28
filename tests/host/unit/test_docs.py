@@ -562,19 +562,20 @@ CLI, SKILL_RUN = CLI_PAGES
 OUTPUT_PAGE, DECODERS_PAGE = "docs/output.md", "docs/decoders/README.md"
 NAMED_DECODERS, DECODER_SETTINGS = "docs/decoders/named-decoders.md", "docs/decoders/settings.md"
 FILTERS = "docs/event-filters.md"
+JAVA_HOOKS, NATIVE_HOOKS = "docs/java-hook-declaration.md", "docs/native-hook-declaration.md"
 
 
 # Each changes the first line of a page that matches.
 @pytest.mark.parametrize(
     ("check", "name", "line", "old", "new", "problem"),
     [
-        (yaml_problems, HOOK_FILES, "decoder: fd }\\]   # type", "decoder: fd", "decoder: fdd", "'fdd' is not one of"),
+        (yaml_problems, NATIVE_HOOKS, "unsigned char \\*, out, ", "decoder: hex", "decoder: hexx", "'hexx' is not one of"),
         (yaml_problems, HOOK_FILES, "^  id: crypto-ecb-mode", "  id:", "  idd:", "'idd' is no field of 'metadata'"),
-        (yaml_problems, HOOK_FILES, "^    returns: { decoder: hex }", "returns", "return", "'return' was unexpected"),
-        (yaml_problems, HOOK_FILES, "^  - symbol: write", "write", "*write", "invalid YAML"),
+        (yaml_problems, JAVA_HOOKS, "^    returns: { decoder: base64 }", "returns", "return", "'return' was unexpected"),
+        (yaml_problems, NATIVE_HOOKS, "^  - symbol: PKCS5", "PKCS5", "*PKCS5", "invalid YAML"),
         (yaml_problems, DECODERS_PAGE, "session, { decoder: { fields: \\[token, user", "decoder", "decode", "'decode' was unexpected"),
         (yaml_problems, FILTERS, "^  - \\[int, port", "max:", "maximum:", "'maximum' was unexpected"),
-        (yaml_problems, "docs/java-hook-declaration.md", "^    returns: { <settings> }", "returns", "return", "'return' was unexpected"),
+        (yaml_problems, JAVA_HOOKS, "^    returns: { <settings> }", "returns", "return", "'return' was unexpected"),
         (yaml_problems, "docs/develop.md", "^ios-simulator:", "ios-simulator", "simulator", "isn't a part of a hook file"),
         (yaml_problems, "skills/frooky/references/native.md", r"direction: out, slice: { length: \$ret", "out", "output", "'output' is not one of"),
         (command_problems, "README.md", "^frooky .*-U", "-U", "--usbb", "no option `--usbb`"),

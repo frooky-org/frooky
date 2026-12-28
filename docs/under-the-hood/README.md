@@ -417,7 +417,7 @@ Every hook manager implements `resolveHooks()`, which returns one **`Resolution`
 
 ### Several Hooks on One Method or Function
 
-Two hook files, or two declarations of one, can hook the same method or function. Each hook records the call with its own settings and filters (see [Multiple Hooks on the Same Method or Function](../hook-files.md#multiple-hooks-on-the-same-method-or-function)). frooky installs the method or function once and runs all its hooks from there:
+Two hook files, or two declarations of one, can hook the same method or function. Each hook records the call with its own settings and filters (see [Multiple Hooks on the Same Method or Function](../multiple-hooks.md)). frooky installs the method or function once and runs all its hooks from there:
 
 | Hook kind   | One per method or function                                                         | Source                                                                                                                                                    |
 | ----------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

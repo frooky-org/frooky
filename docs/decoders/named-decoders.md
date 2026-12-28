@@ -61,7 +61,7 @@ frooky uses most of them itself too, e.g. `call` for a `KeySpec`. These are all 
 
 **On a list, a map or an array,** a decoder applies to each element. Only `string` and `base64` take the text of a whole list or map. To decode each text in it, use `types`, e.g. `java.lang.String: { decoder: base64 }`.
 
-**On a return value,** every named decoder works too, e.g. `returns: { decoder: base64 }`, see [Return Values](../hook-files.md#return-values).
+**On a return value,** every named decoder works too, e.g. `returns: { decoder: base64 }`. A [native hook](../native-hook-declaration.md#parameters-and-return-values) also needs the type.
 
 The name of a decoder has only letters and digits, e.g. `hex` or `utf16`. A name with a `/`, e.g. `acme/jwt`, is reserved for decoders that frooky doesn't include: frooky has none of them yet and rejects such a name. The names that start with `frooky/` are reserved for the frooky project.
 
@@ -384,6 +384,7 @@ hookCollections:
         params:
           - [int, opmode, { decoder: { constant: { names: "*_MODE" } } }]       # "ENCRYPT_MODE"
           - [java.security.Key, key]
+
   - javaClass: android.security.keystore.KeyGenParameterSpec.Builder
     hooks:
       - method: $init

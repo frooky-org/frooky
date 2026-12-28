@@ -1,6 +1,6 @@
 # Stack Traces
 
-A stack trace shows where in the app or in a library a call comes from. Stack traces are off by default, as they take time and can be unsafe in [low-level functions](./stability-and-performance.md#low-level-functions):
+A stack trace shows where in the app or in a library a call comes from. Stack traces are off by default, as they take time and can be unsafe in [low-level functions](./app-stability.md#low-level-functions):
 
 ```yaml
 settings:
@@ -34,6 +34,9 @@ A native hook with both settings and `maxStackFrames: 2` (Android x86_64):
 Examples: [Java](./examples/android/java/05_hook_settings/01_java_stack_trace.yaml), [native](./examples/android/native/05_hook_settings/01_native_and_java_stack_traces.yaml), [Objective-C](./examples/ios/objc/05_hook_settings/01_native_stack_trace.yaml), [Swift](./examples/ios/swift/05_hook_settings/01_native_stack_trace.yaml)
 
 To record only the calls from a certain place, use a [`callerFilter`](./event-filters.md#filter-by-caller). It works without a stack trace.
+
+> [!TIP]
+> [Best Practices](./best-practices.md#keep-the-app-fast-and-stable) says where to turn stack traces on without slowing the app down.
 
 ## Native Stack Traces
 

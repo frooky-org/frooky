@@ -306,7 +306,7 @@ Most of them look up their caller on the stack. frida-java-bridge calls the orig
 - **When a hook is dropped:** a hook with `params` on a blocked overload while the hook declarations are normalized. A hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`).
 - **Measured** on Android 12 and 15 (x86_64), `load` and the methods of `Runtime` only on Android 15.
 
-See [Blocked Functions](../stability-and-performance.md#blocked-functions) for the list with alternatives.
+See [Blocked Functions](../app-stability.md#blocked-functions) for the list with alternatives.
 
 **Sources:**
 

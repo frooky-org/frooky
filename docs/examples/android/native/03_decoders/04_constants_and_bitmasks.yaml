@@ -82,6 +82,7 @@ hookCollections:
   - module: libsqlite.so
     hooks:
       - sqlite3_open_v2
+
   # Docs: https://developer.android.com/ndk/reference/group/logging#__android_log_buf_write
   - module: liblog.so
     settings:

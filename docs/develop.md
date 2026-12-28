@@ -357,7 +357,7 @@ Run a benchmark before and after a change to the code it measures, with nothing 
 
 `-k <text>` runs only some cases of `hooks`, `install` and `load`, and `-n <starts>` sets the number of starts of `startup` and `stress`. Each prints Markdown tables, and `-o <file>` writes every measurement as JSON. After a change to native hooks, also run `load --stress` with `--runtime v8`.
 
-This command measures all devices, and writes the numbers into [Performance](./performance.md) and [Additional Performance Measurements](./under-the-hood/performance.md). Run it again to go on after an interruption:
+This command measures all devices, and writes the numbers into [Performance](./performance.md), [Additional Performance Measurements](./under-the-hood/performance.md) and the table of [Best Practices](./best-practices.md#keep-the-app-fast-and-stable). Run it again to go on after an interruption:
 
 ```bash
 uv run scripts/benchmark.py tables --measure results

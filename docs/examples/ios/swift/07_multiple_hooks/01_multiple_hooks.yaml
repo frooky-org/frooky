@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/07_multiple_hooks/01_multiple_hooks.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/07_multiple_hooks/01_multiple_hooks.yaml      (iOS Simulator)
-# See:    docs/hook-files.md#multiple-hooks-on-the-same-method-or-function
+# See:    docs/multiple-hooks.md
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
 settings:
@@ -47,6 +47,7 @@ hookCollections:
   - swiftType: Foundation.TimeZone
     hooks:
       - init(identifier:)
+
   - swiftType: Foundation.TimeZone
     hooks:
       - init(identifier:)

@@ -2,6 +2,9 @@
 
 How frooky decodes the values in a call, and how you can change that. This page is the guide. To look something up, see the [named decoders](./named-decoders.md), the [decoder settings](./settings.md) and the pages of the [languages](#differences-between-languages).
 
+> [!TIP]
+> [Best Practices](../best-practices.md#make-the-events-readable) says when to use a decoder, and how to keep the events readable.
+
 <!-- TOC -->
 
 - [What Is a Decoder?](#what-is-a-decoder)
@@ -136,7 +139,7 @@ For example:
 
 **Options** are inside `decoder` and belong to this one decoder, e.g. the names of the constants. **[Settings](#decoder-settings)** such as `maxLength` are next to `decoder`.
 
-**On a return value,** it looks the same: `returns: { decoder: base64 }`. A native hook also needs the type: `returns: [char *, { decoder: base64 }]`, see [Return Values](../hook-files.md#return-values).
+**On a return value,** it looks the same: `returns: { decoder: base64 }`. A native hook also needs the type: `returns: [char *, { decoder: base64 }]`, see [Parameters and Return Values](../native-hook-declaration.md#parameters-and-return-values).
 
 `decoder` wins over the decoder frooky would pick and over [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded). If it doesn't fit the value or fails, frooky logs a warning and [picks the next one](#how-frooky-chooses-a-decoder), e.g. `decoder: base64` on a `String` that isn't base64 gives the string.
 

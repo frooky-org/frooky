@@ -61,7 +61,7 @@ What you otherwise write yourself in a Frida script:
 
 - **Classes and libraries that load later:** a hook waits for its class, class loader or module, and is installed when it loads. No `Java.perform`, `setTimeout` or `dlopen` hook is needed.
 - **Hooks before the app's code runs:** with `-f`, see [Hook Installation Timing](./hook-installation-timing.md).
-- **Functions that are dangerous to hook:** frooky skips functions that break the app when hooked, and stack traces where a stack walk can crash it, see [Stability and Performance](./stability-and-performance.md).
+- **Functions that are dangerous to hook:** frooky skips functions that break the app when hooked, and stack traces where a stack walk can crash it, see [frooky and App Stability](./app-stability.md).
 - **Changes while the app runs:** `-w` applies changes of the hook files, see [Watch Mode](./cli.md#watch-mode).
 - **A report of each hook:** press `s` to see which hooks were installed, are waiting or weren't found, see [Hook Statistics](./cli.md#hook-statistics).
 

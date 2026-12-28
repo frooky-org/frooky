@@ -69,7 +69,7 @@ How:
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The class or library isn't loaded yet                    | Wait for it, and hook it when [it loads](./hook-installation-timing.md)                                                                                                                                               |
 | Walking the stack would crash or hang the app            | [Leave out the unsafe frames](./stack-traces.md#skipped-stack-traces), and record the reason                                                                                                                          |
-| The hook itself would break the app                      | [Skip the hook](./stability-and-performance.md#blocked-functions) if the function or method is known for it                                                                                                           |
+| The hook itself would break the app                      | [Skip the hook](./app-stability.md#blocked-functions) if the function or method is known for it                                                                                                                       |
 | The hook's own code calls the hooked method              | Run the method without the hook                                                                                                                                                                                       |
 | The value is large, nested or contains itself            | [Limit](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) how much is decoded                                                                                                     |
 | Reading a value would change the app or run its code     | [Read it in another way](./under-the-hood/java.md#decoding-without-side-effects), e.g. a field instead of a method. Only the user can ask for a [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object) |
@@ -110,7 +110,7 @@ A hook should be quick to write, e.g. during a penetration test or while explori
 
 How:
 
-- **Simple:** [short forms](./hook-files.md#file-structure), where `- doFinal` is a complete hook, wildcards, defaults for all settings, and [watch mode](./cli.md#watch-mode).
+- **Simple:** [short forms](./java-hook-declaration.md#structure), where `- doFinal` is a complete hook, wildcards, defaults for all settings, and [watch mode](./cli.md#watch-mode).
 - **Detailed:** declared parameters and overloads, [filters](./event-filters.md), and [decoder settings](./decoders/settings.md) for single values.
 
 ### Use the Standards of the Platform
@@ -173,7 +173,7 @@ See [Supported Platforms](../README.md#supported-platforms) for the Android and 
 
 ## Non-Goals
 
-- **Bypassing protections.** frooky can record that an app checks for root or Frida, and [which call ended the app](./stability-and-performance.md#if-the-app-ends-itself). Hiding Frida, disabling certificate pinning or removing anti-tampering is left to [your own script](./cli.md#custom-scripts).
+- **Bypassing protections.** frooky can record that an app checks for root or Frida, and [which call ended the app](./app-stability.md#if-the-app-ends-itself). Hiding Frida, disabling certificate pinning or removing anti-tampering is left to [your own script](./cli.md#custom-scripts).
 - **Deobfuscation.** frooky hooks the names and offsets in the hook file. In an obfuscated app, they have to be found with other tools first.
 - **Judging the events.** frooky records that an app encrypts with `AES/ECB/PKCS5Padding`. Whether this is a finding is decided by whoever reads the events: a person, or a [tool with rules](#tools-that-read-the-events), which is a project of its own.
 - **Complex instrumentation.** A hook file can [set](./set-values.md) an argument or a return value to a fixed value, but frooky is meant to record. Anything beyond that, e.g. a value computed from the others, a call that isn't made at all, or a patched class, belongs in [your own script](./cli.md#custom-scripts).

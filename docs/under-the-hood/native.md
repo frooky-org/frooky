@@ -465,7 +465,7 @@ What was measured:
 - **Android:** the entries were measured on Android 15 (x86_64), those of the allocator on Android 15 and 16 (x86_64 and ARM64).
 - **iOS:** not measured. The entries are those whose cause is likely the same on iOS. frooky skips them there as a precaution, and says so in the warning. Whether V8's Darwin build calls `clock_gettime` while it runs a hook is unknown.
 
-See [Blocked Functions](../stability-and-performance.md#blocked-functions) for the list with alternatives.
+See [Blocked Functions](../app-stability.md#blocked-functions) for the list with alternatives.
 
 **Source:**
 
@@ -571,7 +571,7 @@ A recorded call of a native hook goes through the [common steps](./events.md#cap
 | `float` and `double` | The first 8 FP registers                                            | The call's CPU context |
 | The rest             | On the stack, in 8 bytes each. iOS packs them by their size instead | Frida's `args`         |
 
-- **[Optional arguments](../hook-files.md#optional-arguments)** of a C function (`...`): iOS passes them on the stack, each in 8 bytes, even if registers are free. The plan doesn't cover them, as a declaration doesn't tell them from the others.
+- **[Optional arguments](../native-hook-declaration.md#optional-arguments)** of a C function (`...`): iOS passes them on the stack, each in 8 bytes, even if registers are free. The plan doesn't cover them, as a declaration doesn't tell them from the others.
 - **`out` and `inout` arguments:** the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
 
 **Sources:**

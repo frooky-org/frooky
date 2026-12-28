@@ -63,19 +63,19 @@ jq -c 'select(.type == "call" and (.hookFiles | index("crypto-ecb-mode")))' outp
 
 An event is a record of the type `call`. Its fields always have this order. The fields that name the hooked method or function come after `hookFiles`, and depend on the kind of hook.
 
-| Field         |       Type       | Description                                                                                                                 |
-| ------------- | :--------------: | --------------------------------------------------------------------------------------------------------------------------- |
-| `id`          |     `string`     | Unique identifier (UUID)                                                                                                    |
-| `timestamp`   |     `string`     | When the call returned, threw or completed, in ISO 8601 UTC. ¹                                                              |
-| `type`        |     `string`     | `call`                                                                                                                      |
-| `kind`        |     `string`     | The kind of hook: `java`, `native`, `objc` or `swift`                                                                       |
-| `hookFiles`   |    `string[]`    | The hook files whose hooks recorded the call, see [below](#hookfiles)                                                       |
-| `objectId`    |     `string`     | The object that the method was called on, see [below](#objectid). Not for native hooks                                      |
-| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in` or `inout`)                                                                     |
-| `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                                   |
-| `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./hook-files.md#return-values) or for a known function         |
-| `exception`   |     `object`     | Only if the method threw: the `type` and the `value` of what it threw, instead of a `returnValue`, see [below](#exceptions) |
-| `stackTrace`  |     `object`     | `java`, `native` and `skipped`, if [enabled](./stack-traces.md)                                                             |
+| Field         |       Type       | Description                                                                                                                                     |
+| ------------- | :--------------: | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          |     `string`     | Unique identifier (UUID)                                                                                                                        |
+| `timestamp`   |     `string`     | When the call returned, threw or completed, in ISO 8601 UTC. ¹                                                                                  |
+| `type`        |     `string`     | `call`                                                                                                                                          |
+| `kind`        |     `string`     | The kind of hook: `java`, `native`, `objc` or `swift`                                                                                           |
+| `hookFiles`   |    `string[]`    | The hook files whose hooks recorded the call, see [below](#hookfiles)                                                                           |
+| `objectId`    |     `string`     | The object that the method was called on, see [below](#objectid). Not for native hooks                                                          |
+| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in` or `inout`)                                                                                         |
+| `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                                                       |
+| `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./native-hook-declaration.md#parameters-and-return-values) or for a known function |
+| `exception`   |     `object`     | Only if the method threw: the `type` and the `value` of what it threw, instead of a `returnValue`, see [below](#exceptions)                     |
+| `stackTrace`  |     `object`     | `java`, `native` and `skipped`, if [enabled](./stack-traces.md)                                                                                 |
 
 ¹ A native or synchronous non-throwing Swift hook without a return value and `out` or `inout` parameters records the call on entry.
 
@@ -143,7 +143,7 @@ Empty fields are left out: `argsIn` and `argsOut` without arguments, the `return
 
 `hookFiles` names each hook file by the `id` of its [`metadata`](./hook-files.md#metadata), or by its path as given on the command line if it has none. [`hook-file`](#hook-file) records have the `metadata` of each of them.
 
-An event has several hook files if their hooks record the call in exactly the same way. A hook that shows the call differently, e.g. with another parameter name or decoder, has its own event, and a hook file whose filter drops the call isn't listed. See [Multiple Hooks on the Same Method or Function](./hook-files.md#multiple-hooks-on-the-same-method-or-function).
+An event has several hook files if their hooks record the call in exactly the same way. A hook that shows the call differently, e.g. with another parameter name or decoder, has its own event, and a hook file whose filter drops the call isn't listed. See [Multiple Hooks on the Same Method or Function](./multiple-hooks.md).
 
 ### `objectId`
 
@@ -209,11 +209,11 @@ If a method or function throws, its event has an `exception` instead of a `retur
 
 A call that a filter drops has no event. These calls have none either:
 
-- **The app calls hooks faster than frooky can send the events.** Up to 10,000 events wait in the app's memory, with at most 256 MB of text in all of them together. frooky first slows down the threads that record, and then drops new events, with an error in the log: `Dropped 25 events because the event queue reached its limit of 10000 events or 256 MB of text`. [Tips for Optimal Performance](./performance.md#tips-for-optimal-performance) says how to record fewer calls.
+- **The app calls hooks faster than frooky can send the events.** Up to 10,000 events wait in the app's memory, with at most 256 MB of text in all of them together. frooky first slows down the threads that record, and then drops new events, with an error in the log: `Dropped 25 events because the event queue reached its limit of 10000 events or 256 MB of text`. [Best Practices](./best-practices.md#keep-the-app-fast-and-stable) says how to record fewer calls.
 - **frooky can't read the call,** e.g. because of an unexpected error in a decoder. The log has the error, and the app's call goes on.
 - **The call is made while frooky records another call, e.g. decodes a value or captures a stack trace,** by frooky itself or by the code of the app that it runs, e.g. a `toString()` to show an object. An app can hide a call there, so [`session-end`](#session-end) has the number for each hook (`unrecorded`). A Java method that calls itself there isn't counted.
 - **The call never returns,** e.g. `exit()`, unless it is recorded on entry, like a native call without `returns` and without `out` or `inout` parameters.
-- **The app ends** before its last events are sent. `-v` [saves them](./stability-and-performance.md#if-the-app-ends-itself) if the app ends itself.
+- **The app ends** before its last events are sent. `-v` [saves them](./app-stability.md#if-the-app-ends-itself) if the app ends itself.
 - **On an iPhone without a jailbreak,** iOS hides some calls, see [Missing Events](./ios.md#missing-events).
 
 ### Numbers and Null
@@ -455,13 +455,13 @@ One record for each hook, whenever its state changes. A hook is named by the sam
 | `waitsFor` | For `waiting`: the class or module that isn't loaded yet                                 |
 | `reason`   | For `skipped`, and for `notFound` if frooky can say more than that the hook wasn't found |
 
-| `state`    | Meaning                                                                                                                                                                                               |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hooked`   | Installed: calls from here on are recorded. One record per overload or matched method                                                                                                                 |
-| `waiting`  | Its class or module isn't loaded yet. `hooked` follows when it loads                                                                                                                                  |
-| `notFound` | The class has no such method, or the module no such function                                                                                                                                          |
-| `skipped`  | frooky doesn't install it, e.g. a [blocked function](./stability-and-performance.md#blocked-functions) or a filter that can't work. Only known for a hook that is skipped while its hook file is read |
-| `removed`  | The hook file no longer declares it, see [watch mode](./cli.md#watch-mode)                                                                                                                            |
+| `state`    | Meaning                                                                                                                                                                                   |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hooked`   | Installed: calls from here on are recorded. One record per overload or matched method                                                                                                     |
+| `waiting`  | Its class or module isn't loaded yet. `hooked` follows when it loads                                                                                                                      |
+| `notFound` | The class has no such method, or the module no such function                                                                                                                              |
+| `skipped`  | frooky doesn't install it, e.g. a [blocked function](./app-stability.md#blocked-functions) or a filter that can't work. Only known for a hook that is skipped while its hook file is read |
+| `removed`  | The hook file no longer declares it, see [watch mode](./cli.md#watch-mode)                                                                                                                |
 
 ```json
 {

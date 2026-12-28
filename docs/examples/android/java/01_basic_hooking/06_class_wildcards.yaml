@@ -14,13 +14,16 @@ hookCollections:
   - javaClass: org.owasp.*.MastgTest
     hooks:
       - receiveString
+
   - javaClass: org.**.MastgTest
     hooks:
       - receiveByte
+
   # CloudBackup and LocalBackup
   - javaClass: org.owasp.mastestapp.*Backup
     hooks:
       - upload
+
   # Nested classes: KeyGenParameterSpec.Builder
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder
   - javaClass: android.security.keystore.KeyGenParameterSpec.*

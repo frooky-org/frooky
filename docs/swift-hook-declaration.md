@@ -7,6 +7,9 @@ A Swift hook collection hooks methods of one Swift class, struct or enum, or of 
 
 [frooky on iOS](./ios.md) describes how to reach an app, and [Under the Hood: Swift Hooks](./under-the-hood/swift.md) how these hooks work.
 
+> [!TIP]
+> [Best Practices](./best-practices.md#copy-the-official-declaration) says how to declare a Swift hook well.
+
 <!-- TOC -->
 
 - [Structure](#structure)
@@ -31,9 +34,13 @@ hooks:
   - <method>                          # short form
   - [<method>, { <settings> }]        # short form with settings
   - method: <method>                  # long form
-    params:                           # Optional. Selects an overload. Default: all overloads
-      - <parameter declaration>       # One per argument, without self, with its type as in the method's declaration
-    returns: { <settings> }           # Optional
+    params:                           # Optional. Selects an overload, with every argument except self. Default: all overloads
+      - <type>
+      - [<type>, <name>]                                          # The events show the name next to the value
+      - [<type>, { <settings> }]
+      - [<type>, <name>, { <settings> }]
+      - { type: <type>, name: <name>, settings: { <settings> } }  # The same in the long form
+    returns: { <settings> }           # Optional. Long form: { settings: { <settings> } }
     settings:                         # Optional. Override the collection's settings for this hook
       <settings>
 ```

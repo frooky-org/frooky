@@ -59,14 +59,14 @@ A jailbroken iPhone has the fewest limits. The simulator comes next, as long as 
 | Swift methods and C functions of iOS |     ✅     |    ✅     |   🔧 ⚠️<br>[Only calls from the app](#missing-events)   |                 ❌                  |
 | Result of an `async` Swift method    |     ✅     |    ✅     | 🔧 ⚠️<br>[If the app's code awaits it](#missing-events) |                 ❌                  |
 
-| Features                                                                               | Jailbroken |           Simulator            |        Without a jailbreak, with `gum-graft`         |         Without a jailbreak, no `gum-graft`          |
-| -------------------------------------------------------------------------------------- | :--------: | :----------------------------: | :--------------------------------------------------: | :--------------------------------------------------: |
-| Start the app with `-f`                                                                |     ✅     | ⚠️<br>[Not suspended](#timing) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) |
-| `callerFilter`                                                                         |     ✅     |               ✅               |                   🔧 ⚠️<br>Slower                    |                   🔧 ⚠️<br>Slower                    |
-| `includeSubclasses`                                                                    |     ✅     |               ✅               |                        🔧 ✅                         |                        🔧 ✅                         |
-| `nativeStackTrace`                                                                     |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
-| [Why the session ended](./stability-and-performance.md#if-the-app-ends-itself)         |     ✅     |               ✅               |           🔧 ⚠️<br>Only calls from the app           |                          ❌                          |
-| [Crash reporter](./stability-and-performance.md#if-the-app-is-slow-freezes-or-crashes) |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
+| Features                                                                   | Jailbroken |           Simulator            |        Without a jailbreak, with `gum-graft`         |         Without a jailbreak, no `gum-graft`          |
+| -------------------------------------------------------------------------- | :--------: | :----------------------------: | :--------------------------------------------------: | :--------------------------------------------------: |
+| Start the app with `-f`                                                    |     ✅     | ⚠️<br>[Not suspended](#timing) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) |
+| `callerFilter`                                                             |     ✅     |               ✅               |                   🔧 ⚠️<br>Slower                    |                   🔧 ⚠️<br>Slower                    |
+| `includeSubclasses`                                                        |     ✅     |               ✅               |                        🔧 ✅                         |                        🔧 ✅                         |
+| `nativeStackTrace`                                                         |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
+| [Why the session ended](./app-stability.md#if-the-app-ends-itself)         |     ✅     |               ✅               |           🔧 ⚠️<br>Only calls from the app           |                          ❌                          |
+| [Crash reporter](./app-stability.md#if-the-app-is-slow-freezes-or-crashes) |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
 
 ## Why an iPhone Without a Jailbreak Is Different
 
@@ -111,7 +111,7 @@ Where frooky normally uses compiled C code, it needs a replacement here:
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`callerFilter`](./event-filters.md#filter-by-caller)                           | Runs in JavaScript, which takes [longer per call](./under-the-hood/performance.md#caller-filter). Don't filter functions as frequent as `malloc`                              |
 | [`includeSubclasses`](./objc-hook-declaration.md#subclasses-and-class-clusters) | Looks up the subclasses in JavaScript, with the same result                                                                                                                   |
-| [Why the session ended](./stability-and-performance.md#if-the-app-ends-itself)  | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
+| [Why the session ended](./app-stability.md#if-the-app-ends-itself)              | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
 | [Removing a hook](./cli.md#watch-mode)                                          | Its events stop, but a Swift method or native function stays hooked until frooky ends, which slows its calls down. Restoring it could crash the app because of a bug in Frida |
 
 ### What Crashes the App
@@ -263,4 +263,4 @@ frooky -H <host:port> -f re.frida.Gadget hooks.yaml
 - **Without `"code_signing": "required"`,** frooky can't know that it has to avoid creating code, for which an iPhone without a jailbreak ends the app, see [What Crashes the App](#what-crashes-the-app). Leave it out in the Simulator, which has no such limit.
 - **On an iPhone, connect soon:** iOS ends an app that takes too long to start. The Simulator waits.
 
-See [If the App Ends Itself](./stability-and-performance.md#if-the-app-ends-itself) for what this shows of an app that ends itself while it starts.
+See [If the App Ends Itself](./app-stability.md#if-the-app-ends-itself) for what this shows of an app that ends itself while it starts.

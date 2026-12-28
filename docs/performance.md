@@ -1,8 +1,11 @@
 # Performance
 
-How long a call of a hooked function or method takes, and how many events frooky can record, measured on Android and iOS in December 2026. How to keep an app fast is in [Tips for Optimal Performance](#tips-for-optimal-performance).
+How long a call of a hooked function or method takes, and how many events frooky can record, measured on Android and iOS in December 2026.
 
 Hooks are installed once, when frooky starts or when a library loads. That takes a few milliseconds per hook with exact names, and longer with wildcards and for Swift hooks, see [Hook Installation](./under-the-hood/performance.md#hook-installation). [Additional Performance Measurements](./under-the-hood/performance.md) also shows the times of each step in detail, and covers startup, memory and stability.
+
+> [!TIP]
+> [Best Practices](./best-practices.md#keep-the-app-fast-and-stable) says how to keep the app fast, and how much time each rule saves.
 
 These devices were measured. The charts show four of them, as the other two have similar times:
 
@@ -161,18 +164,3 @@ The bandwidth is how much arrives in this file while the app calls a hook as oft
 - **No events were dropped** in any of these cases, on any device. If an app produces more events than frooky can send, it is slowed down, and then [events are dropped](./output.md#calls-without-an-event).
 - **More threads don't record more events**, as only one thread at a time runs a hook's JavaScript.
 - **The host isn't the limit.** On the desktop, frooky writes 2.8 million short events per second to `output.ndjson`, 210,000 with `--minimal`, 110,000 with `--format json`, and 32,000 with `--print-events` (the fastest of 3 runs).
-
-## Tips for Optimal Performance
-
-What counts is the time per call times the number of calls. Press `s` while frooky runs to see [which hook has the most calls](./cli.md#hook-statistics).
-
-| Do                                                                   | Avoid                                                                                                                               | Time per call                                                                                                               |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| **Hook what the app calls rarely:** one method instead of a pattern  | Functions that the app calls all the time, e.g. `malloc` or `HashMap.put()`, without a filter                                       | A function of 1 µs takes 4.5-6.8 times as long with a simple native hook                                                    |
-| **Hook the native function** if it shows the same as the Java method | Java hooks for frequent calls                                                                                                       | 13-21 µs for a native hook that decodes two arguments and the return value, 70-110 µs for such a Java hook                  |
-| **Use a `callerFilter`** in native, Objective-C and Swift hooks      | An `argFilter` that does the same, and stack traces: with them, the `callerFilter` runs in JavaScript                               | 0.18-2.5 µs for a call that a `callerFilter` drops, 3.9-8.6 µs for an `argFilter`                                           |
-| **Use an `argFilter`** in Java hooks                                 | A `callerFilter` to save time, as it reads the Java stack in every call                                                             | 24-44 µs for a Java call that an `argFilter` drops, 39-68 µs for a `callerFilter`                                           |
-| **Declare only the parameters you need** in native hooks             | Parameters and return values that you don't look at                                                                                 | 1.6-7 µs more for each parameter or return value                                                                            |
-| **Use `inout` only for a buffer that the function changes**          | `inout` for a buffer that it only reads                                                                                             | 7.8-15 µs for a buffer of 16 bytes, as frooky decodes it twice                                                              |
-| **Record stack traces only where you need them**, with a filter      | Stack traces for all hooks of a file, above all native ones on [Android's main thread](./under-the-hood/performance.md#stack-trace) | 6.2-23 µs more with `nativeStackTrace`, 20-24 µs more with `javaStackTrace` in Java hooks, and again when the event is sent |
-| **Lower `maxLength` and `maxItems`** for large values                | Large objects if you only need one value of them                                                                                    | 0.79-1.3 ms for a Java list with 100 texts, 2.9-6.8 µs for a short text                                                     |

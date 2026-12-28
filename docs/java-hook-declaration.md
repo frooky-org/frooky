@@ -2,13 +2,17 @@
 
 A Java hook collection hooks methods of one Java class.
 
+> [!TIP]
+> [Best Practices](./best-practices.md#copy-the-official-declaration) says how to declare a Java hook well.
+
 <!-- TOC -->
 
 - [Structure](#structure)
 - [Basic Usage](#basic-usage)
 - [Class Wildcards](#class-wildcards)
 - [Method Wildcards](#method-wildcards)
-- [Method Overloads](#method-overloads)
+- [Parameters and Return Values](#parameters-and-return-values)
+  - [Method Overloads](#method-overloads)
 - [Inherited Methods](#inherited-methods)
 - [Subclasses, Abstract Classes and Interfaces](#subclasses-abstract-classes-and-interfaces)
 - [Class Loaders](#class-loaders)
@@ -34,8 +38,12 @@ hooks:
   - [<method name>, { <settings> }]   # short form with settings
   - method: <method name>             # long form
     params:                           # Optional. Selects an overload. Default: all overloads
-      - <parameter declaration>
-    returns: { <settings> }           # Optional
+      - <type>
+      - [<type>, <name>]                                          # The events show the name next to the value
+      - [<type>, { <settings> }]
+      - [<type>, <name>, { <settings> }]
+      - { type: <type>, name: <name>, settings: { <settings> } }  # The same in the long form
+    returns: { <settings> }           # Optional. Long form: { settings: { <settings> } }
     settings:                         # Optional. Override the collection's settings for this hook
       <settings>
 ```
@@ -46,7 +54,7 @@ hooks:
 | Short with settings | All overloads of the method, with its own `settings`                                                        |
 | Long                | The overload with the types of `params`, or all overloads without it, with its own `returns` and `settings` |
 
-Java hooks declare no return type: frooky gets it by reflection. `returns` only takes how it is decoded, see [Return Values](./hook-files.md#return-values). Parameters are described in [Parameters](./hook-files.md#parameters).
+`params` and `returns` are described in [Parameters and Return Values](#parameters-and-return-values).
 
 ## Basic Usage
 
@@ -102,12 +110,34 @@ hooks:
 
 - A pattern only matches the methods the class declares itself, not inherited ones (e.g. `hashCode` of `java.lang.Object`) and not constructors. Hook those by name, see [Inherited Methods](#inherited-methods).
 - With `params`, frooky hooks the overload with these types of each matching method that has it.
-- Methods that frooky never hooks (e.g. `System.loadLibrary`, see [Blocked Functions](./stability-and-performance.md#blocked-functions)) are skipped with a warning, also when a pattern matches them.
+- Methods that frooky never hooks (e.g. `System.loadLibrary`, see [Blocked Functions](./app-stability.md#blocked-functions)) are skipped with a warning, also when a pattern matches them.
 - Method and class wildcards can be combined, e.g. `javaClass: org.owasp.*.HttpClient` with `send*`.
 
 See [`05_method_wildcards.yaml`](./examples/android/java/01_basic_hooking/05_method_wildcards.yaml).
 
-## Method Overloads
+## Parameters and Return Values
+
+frooky gets all types by reflection, so a hook works without `params` and `returns`. `params` selects one overload and gives its parameters names and settings, `returns` sets how the return value is decoded:
+
+```yaml
+javaClass: android.util.Base64
+hooks:
+  # encodeToString(input: ByteArray!, flags: Int): String!
+  - method: encodeToString
+    params:
+      - ["byte[]", input, { maxLength: 64 }]
+      - [int, flags]
+    returns: { decoder: base64 }
+```
+
+- **`params`** has every parameter of the overload, with its [Java type](#java-types).
+- **`returns`** only has settings, as the return type is known. Without `params`, it applies to every overload.
+
+[All Settings](./hook-files.md#all-settings) says which settings a parameter and a return value can have.
+
+Examples: [`01_named_parameters.yaml`](./examples/android/java/02_parameters_and_return_values/01_named_parameters.yaml), [`03_return_values.yaml`](./examples/android/java/02_parameters_and_return_values/03_return_values.yaml)
+
+### Method Overloads
 
 Without `params`, frooky hooks every overload of a method. With `params`, it hooks only the overload that takes these types. For two overloads, declare two hooks:
 
@@ -159,7 +189,7 @@ An inherited method exists once, in the class that declares it, so frooky hooks 
 
 **Limits:**
 
-- **The hook runs for every call of the method in the process.** A hook on a method of a widely used class, e.g. `hashCode` or `toString` of `java.lang.Object`, slows the app down even if few calls are recorded. `getClass` of `java.lang.Object` is [blocked](./stability-and-performance.md#blocked-functions).
+- **The hook runs for every call of the method in the process.** A hook on a method of a widely used class, e.g. `hashCode` or `toString` of `java.lang.Object`, slows the app down even if few calls are recorded. `getClass` of `java.lang.Object` is [blocked](./app-stability.md#blocked-functions).
 - **An inherited static method** has no instance to tell its calls apart by, so frooky skips the hook with a warning that names the declaring class. Hook the method there.
 
 See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
@@ -294,5 +324,5 @@ Quote a type that starts with `[` in YAML, e.g. `"[B"`. See [`08_frida_syntax.ya
 - **Deep recursion:** a hooked method that is called near the end of a thread's stack can crash the app, where the call without a hook would still fit. frooky can't detect this. Don't hook a method that the app calls recursively and very deeply.
 - **Very large arrays of objects:** a call that passes more than about 50,000 objects in an array, e.g. an `Object[]`, to a hooked method ends the app. Frida's Java bridge makes a reference to each of them, and Android allows 51,200.
 - **Static initializers:** a hook runs the static initializer of its class when it is installed, which can be earlier than the app would. A class pattern runs those of all classes that it matches.
-- **Some methods can't be hooked,** e.g. `System.loadLibrary`, see [Blocked Functions](./stability-and-performance.md#blocked-functions).
+- **Some methods can't be hooked,** e.g. `System.loadLibrary`, see [Blocked Functions](./app-stability.md#blocked-functions).
 - **`nativeStackTrace` isn't for Java hooks:** frooky rejects it in the `settings` of a Java hook collection or hook, and in those of the file it has no effect on them. See [Stack Traces](./stack-traces.md).

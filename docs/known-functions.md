@@ -36,7 +36,7 @@ Module: `libc.so`, `libsystem_*.dylib`, `libSystem.B.dylib`
 | Signals            | `kill`, `raise`, `sigaction`                                                                                                                          |
 | Memory             | `mmap` ², `munmap` ², `mprotect`                                                                                                                      |
 
-¹ Not with `--runtime v8`. ² frooky knows them, but never hooks them, see [Blocked Functions](./stability-and-performance.md#blocked-functions).
+¹ Not with `--runtime v8`. ² frooky knows them, but never hooks them, see [Blocked Functions](./app-stability.md#blocked-functions).
 
 ## C library of Android
 
@@ -94,7 +94,7 @@ Module: `Security`
 
 ## Not Decoded
 
-Some values are shown as addresses: structs that aren't [known](./decoders/native.md#known-structs), and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./hook-files.md#optional-arguments), such as `mode` of `open`, aren't recorded.
+Some values are shown as addresses: structs that aren't [known](./decoders/native.md#known-structs), and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./native-hook-declaration.md#optional-arguments), such as `mode` of `open`, aren't recorded.
 
 The bytes of keys and salts, e.g. `key` of `CCCrypt`, are shown as hex, as they can look like text, also with another `byteFormat` in the `settings`. To change that, declare the `params` of the function yourself.
 
