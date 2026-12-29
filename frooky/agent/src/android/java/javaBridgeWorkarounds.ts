@@ -466,6 +466,23 @@ export function installJavaHook(method: Java.Method, implementation: Java.Method
   }
 }
 
+// What ART calls for a hooked method: the `NativeCallback` of the bridge, unless setNativeEntry() has replaced it.
+export function nativeEntryOf(method: Java.Method): NativePointer | undefined {
+  const slot = nativeEntrySlot(method);
+  return slot && withFaultedInMethod(method, getArtMethodSpec(Java.vm).size, () => slot.readPointer());
+}
+
+export function setNativeEntry(method: Java.Method, entry: NativePointer): void {
+  const slot = nativeEntrySlot(method);
+  if (slot) withFaultedInMethod(method, getArtMethodSpec(Java.vm).size, () => slot.writePointer(entry));
+}
+
+function nativeEntrySlot(method: Java.Method): NativePointer | undefined {
+  const { jniCode } = getArtMethodSpec(Java.vm).offset;
+  const replacement = manglerOf(method)?.replacementMethodId;
+  return jniCode === undefined || !replacement ? undefined : replacement.add(jniCode);
+}
+
 export function revertJavaHook(method: Java.Method): void {
   const mangler = manglerOf(method);
   recordMethodPointers(method, mangler);

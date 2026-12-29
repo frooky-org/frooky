@@ -20,7 +20,7 @@ from typing import Any
 from device_lib._device import AGENT_DIR, ROOT
 
 from benchmark_lib._performance_charts import CHARTS, IOS, Chart, draw_chart, read_totals
-from benchmark_lib._performance_rows import BANDWIDTH, END_TO_END, INSTALLATION, INSTALLATION_CASES, INSTALLATION_STEPS, WILDCARDS, Rows
+from benchmark_lib._performance_rows import BANDWIDTH, DROPPED_CALLS, END_TO_END, INSTALLATION, INSTALLATION_CASES, INSTALLATION_STEPS, WILDCARDS, Rows
 from benchmark_lib._performance_sentences import Data, Sentence, sentences
 from benchmark_lib.hooks import problem_of
 from benchmark_lib.load import rate
@@ -144,6 +144,7 @@ def bandwidth(result: dict[str, Any]) -> list[float]:
 def page_tables(data: dict[str, Data]) -> list[Table]:
     return [
         Table("Wildcard", WILDCARDS, data["install"], lambda result: [statistics.median(result["totalNs"]) / 1e6], 0, lambda result: len(result["totalNs"])),
+        Table("One call", DROPPED_CALLS, data["hooks"], lambda result: [statistics.median(result["wallNs"]) / 1e3], 1, lambda result: len(result["wallNs"])),
         Table("Bandwidth", BANDWIDTH, data["load"], bandwidth, 1, lambda result: len(result["runs"])),
     ]
 
@@ -226,21 +227,25 @@ def fill_chart(text: str, chart: Chart, data: Data, devices: dict[str, Device]) 
                 totals[column][label] = result["stackedNs"][0] / NS_PER[chart.unit]
                 runs.add(len(result["wallNs"]))
     if runs:
-        lines[end + 2] = with_runs(lines[end + 2], runs)
+        # One line above the charts of a chapter says it for all of them.
+        line = next((index for index in range(start, -1, -1) if "The added times are medians of" in lines[index]), None)
+        if line is None:
+            raise PageError(f"no line with 'The added times are medians of' above the chart '{chart.title}'")
+        lines[line] = with_runs(lines[line], runs)
     lines[start:end] = draw_chart(chart, totals)
     return "\n".join(lines)
 
 
 def installation_steps(results: list[dict[str, Any]]) -> dict[str, float]:
     """In ns, how long each step takes for the last case: from one hook, one in each place (a library, class or type), and several in each."""
-    finds = [statistics.median(result["totalNs"]) - statistics.median(result["compileNs"]) - statistics.median(result["installNs"]) for result in results]
+    finds = [statistics.median(result["totalNs"]) - statistics.median(result["exceptionsNs"]) - statistics.median(result["installNs"]) for result in results]
     _, places, hooks = (result["hooks"] for result in results)
     member = (finds[2] - finds[1]) / (hooks - places)
     place = (finds[1] - finds[0]) / (places - 1) - member
-    compile_ns, install, attach, first_prepare, first_attach, new, all_decoders = (statistics.median(results[2][key]) for key in ("compileNs", "installNs", "attachNs", "firstPrepareNs", "firstAttachNs", "newDecodersNs", "decodersNs"))
+    exceptions, install, attach, first_prepare, first_attach, new, all_decoders = (statistics.median(results[2][key]) for key in ("exceptionsNs", "installNs", "attachNs", "firstPrepareNs", "firstAttachNs", "newDecodersNs", "decodersNs"))
     prepare = max(0.0, install - all_decoders - attach)
     steps = {
-        "compile": compile_ns,
+        "exceptions": exceptions,
         "before finding": finds[0] - place - member,
         "places": place * places,
         "members": member * hooks,
@@ -258,7 +263,7 @@ def installation_steps(results: list[dict[str, Any]]) -> dict[str, float]:
 
 def check_count(rows: Iterable[str], result: dict[str, Any]) -> None:
     row = f"+ look up types of {result['values']} values"
-    if row not in rows:
+    if not any(label.startswith(row) for label in rows):
         raise PageError(f"no row '{row}' for the case '{result['name']}': change the number in _performance_rows.py and in the page")
 
 

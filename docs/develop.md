@@ -346,16 +346,15 @@ Run them with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` sel
 
 Run a benchmark before and after a change to the code it measures, with nothing else running on the machine or the device. Compare only the times of one device.
 
-| Command                      | Measures                                                                                                                                 | Run it after a change to                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `benchmark.py hooks`         | Median time per hooked call, and of the first call on a new thread, per hook kind and setting                                            | Code that runs on every hooked call                |
-| `benchmark.py install`       | Time until all hooks are installed, on Android in a new app each time, and the longest time another thread waits for the JavaScript lock | How hooks are searched or installed                |
-| `benchmark.py startup`       | Time until the hooks are ready and until an Android app shows its first screen, and the app's memory                                     | How the agent loads and starts                     |
-| `benchmark.py load`          | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop                                       | The event queue, the events' text, the output file |
-| `benchmark.py load --stress` | Whether the app survives, no call is lost and no thread waits longer than 2 seconds, while hooks are removed, installed and called       | How hooks are installed, removed or called         |
-| `benchmark.py stress`        | Whether an Android app starts 20 times with many hooks, with and without `installEarly`                                                  | Spawning or early hooking                          |
+| Command                      | Measures                                                                                                                           | Run it after a change to                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `benchmark.py hooks`         | Median time per hooked call, and of the first call on a new thread, per hook kind and setting                                      | Code that runs on every hooked call                |
+| `benchmark.py install`       | Time until all hooks are installed, in a new app each time, and the longest time another thread waits for the JavaScript lock      | How hooks are searched or installed                |
+| `benchmark.py load`          | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop                                 | The event queue, the events' text, the output file |
+| `benchmark.py load --stress` | Whether the app survives, no call is lost and no thread waits longer than 2 seconds, while hooks are removed, installed and called | How hooks are installed, removed or called         |
+| `benchmark.py stress`        | Whether an Android app starts 20 times with many hooks, with and without `installEarly`                                            | Spawning or early hooking                          |
 
-`-k <text>` runs only some cases of `hooks`, `install` and `load`, and `-n <starts>` sets the number of starts of `startup` and `stress`. Each prints Markdown tables, and `-o <file>` writes every measurement as JSON. After a change to native hooks, also run `load --stress` with `--runtime v8`.
+`-k <text>` runs only some cases of `hooks`, `install` and `load`, and `-n <starts>` sets the number of starts of `stress`. Each prints Markdown tables, and `-o <file>` writes every measurement as JSON. After a change to native hooks, also run `load --stress` with `--runtime v8`.
 
 This command measures all devices, and writes the numbers into [Performance](./performance.md) and the table of [Best Practices](./best-practices.md#keep-the-app-fast-and-stable). Run it again to go on after an interruption:
 

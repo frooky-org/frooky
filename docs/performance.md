@@ -10,6 +10,7 @@ How long it takes to install a hook and to call a hooked function or method, and
 - [Hook Installation](#hook-installation)
   - [Wildcards](#wildcards)
 - [Hook Execution](#hook-execution)
+  - [Dropped Calls](#dropped-calls)
 - [Event Throughput](#event-throughput)
 
 <!-- /TOC -->
@@ -25,7 +26,7 @@ These devices were measured. The charts show four of them, as the other two have
 
 - **Compare the rows of a chart, not the devices:** they are different hardware. No real Android phone was measured, whose times can differ from those of an emulator.
 - **The hooked apps are small test apps**, and no other programs were in use.
-- **Versions:** frooky at commit `9379a4d`, Frida 17.32.3 and QuickJS, the default runtime.
+- **Versions:** frooky at commit `9a37510`, Frida 17.32.3 and QuickJS, the default runtime.
 
 ## Hook Installation
 
@@ -38,12 +39,12 @@ flowchart LR
 
 frooky looks up each library, class and type only once, however many hooks need it. This is what it does in each step, and the function of Frida that it calls:
 
-| Step                  | Native                                                                                                                                      | Java                                                                                         | Objective-C                                                                                                              | Swift (preview)                                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Find**              | Look up the library (`Process.findModuleByName()`), and each function in it (`findExportByName()`)                                          | Look up the class (`Java.use()`), and each method with the types of its values (`overloads`) | Look up the class (`ObjC.classes`), and each method with the types of its values (`types`)                               | Look up the type (`ApiResolver`). Read the names of all functions of its library once (`enumerateSymbols()`), and search them for each method |
-| **Look up the types** | Look up what the type of each value is, e.g. a number, a text or a pointer, and how to decode it. A type that was looked up before is known | The same. For an object, its class decides in the first call                                 | As in Java                                                                                                               | As in native hooks                                                                                                                            |
-| **Prepare**           | Work out where each value is passed, compile filters and `set` values, and build the callbacks                                              | Compile filters and `set` values, and build the callbacks                                    | As in native hooks, and check the types for a replacement                                                                | Work out where each value is passed from Swift's metadata, and build the callbacks                                                            |
-| **Install**           | Compile frooky's C code once (`CModule`, not on an iPhone), and attach to each function (`Interceptor.attach()`)                            | Replace each method (`implementation = function ...`)                                        | Attach to each method (`Interceptor.attach()`), or replace it on an iPhone without a jailbreak (`class_replaceMethod()`) | Attach to each method (`Interceptor.attach()`)                                                                                                |
+| Step                  | Native                                                                                                                                      | Java                                                                                         | Objective-C                                                                                                              | Swift (preview)                                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Find**              | Look up the library (`Process.findModuleByName()`), and each function in it (`findExportByName()`)                                          | Look up the class (`Java.use()`), and each method with the types of its values (`overloads`) | Look up the class (`ObjC.classes`), and each method with the types of its values (`types`)                               | Look up the type (`ApiResolver`). Read the names of all functions of its library once (`enumerateSymbols()`), search them for those of each type, and these for each method |
+| **Look up the types** | Look up what the type of each value is, e.g. a number, a text or a pointer, and how to decode it. A type that was looked up before is known | The same. For an object, its class decides in the first call                                 | As in Java                                                                                                               | As in native hooks                                                                                                                                                          |
+| **Prepare**           | Work out where each value is passed, compile filters and `set` values, and build the callbacks                                              | Compile filters and `set` values, and build the callbacks                                    | As in native hooks, and check the types for a replacement                                                                | Work out where each value is passed from Swift's metadata, and build the callbacks                                                                                          |
+| **Install**           | Attach to each function (`Interceptor.attach()`)                                                                                            | Replace each method (`implementation = function ...`)                                        | Attach to each method (`Interceptor.attach()`), or replace it on an iPhone without a jailbreak (`class_replaceMethod()`) | Attach to each method (`Interceptor.attach()`)                                                                                                                              |
 
 The charts show how long one run of frooky needs to install 100 hooks: 10 in each of 10 libraries, classes or types. They are always the same 100, all of them public functions and methods of Android and iOS, for example:
 
@@ -55,82 +56,80 @@ The charts show how long one run of frooky needs to install 100 hooks: 10 in eac
 | Objective-C     | `-setObject:forKey:` in `NSUserDefaults`, `-HTTPBody` in `NSURLRequest`, `-contentsAtPath:` in `NSFileManager`                           |
 | Swift (preview) | `init(fileURLWithPath:)` in `Foundation.URL`, `subdata(in:)` in `Foundation.Data`, `init(identifier:)` in `Foundation.Locale`            |
 
-`░` is the time of the rows above, and `█` is what a row adds. Each chart has its own scale.
+Each hook has an exact name, and its library or class is already loaded. A native hook declares two parameters and a return value, and the others have the types of their methods. Each run is in a new app, as the first hooks in an app take longer than later ones. The start of frooky and the time in which a hook [waits](./hook-installation-timing.md) for its library or class aren't included.
 
-- **Each hook has an exact name,** and its library or class is already loaded. A native hook declares two parameters and a return value, and the others have the types of their methods.
-- **On Android, each run is in a new app,** as the first native hooks in an app take about twice as long as later ones.
-- **The start of frooky** and the time in which a hook [waits](./hook-installation-timing.md) for its library or class aren't included.
+`░` is the time of the rows above, and `█` is what a row adds. Each chart has its own scale. The added times are medians of 5 runs, and `~0` means that a step takes less than 0.1 ms.
 
 ```text
-Native hooks, █ ≈ 7.7 ms
+Native hooks, █ ≈ 7.0 ms
 
-                                API 35 x86_64          added     total   API 36 ARM64           added     total
-compile frooky's C code         ██                             17.3 ms   ███                            20.1 ms
-+ find 10 libraries             ░░▏                  +2.2 ms   19.5 ms   ░░░█                 +5.7 ms   25.8 ms
-+ find 100 functions            ░░█                  +8.0 ms   27.5 ms   ░░░░█               +11.2 ms   37.0 ms
-+ look up types of 300 values   ░░░█                 +4.4 ms   31.9 ms   ░░░░░█               +6.3 ms   43.3 ms
-+ prepare 100 hooks (frooky)                               …         …   ░░░░░░█              +8.5 ms   51.8 ms
-+ attach 100 hooks (Frida)                                 …         …   ░░░░░░░███████████  +86.1 ms  137.9 ms
+                                API 35 x86_64                            API 36 ARM64
+                                                       added     total                          added     total
+prepare for exceptions ¹        █                               8.6 ms   ██                             12.8 ms
++ find 10 libraries             ░█                   +3.8 ms   12.4 ms   ░░█                  +4.7 ms   17.5 ms
++ find 100 functions            ░░█                  +7.5 ms   19.9 ms   ░░░██               +12.8 ms   30.3 ms
++ look up types of 300 values   ░░░█                 +4.2 ms   24.1 ms   ░░░░░█               +5.6 ms   35.9 ms
++ prepare 100 hooks (frooky)    ░░░░█                +5.0 ms   29.1 ms   ░░░░░░█              +7.2 ms   43.1 ms
++ install 100 hooks (Frida) ²   ░░░░░████████       +53.8 ms   82.9 ms   ░░░░░░░███████████  +80.3 ms  123.4 ms
 
-                                iPhone                 added     total   iOS Simulator          added     total
-compile frooky's C code                                              -   █                               7.1 ms
-+ find 10 libraries             █                    +5.7 ms    5.7 ms   ░█                   +7.4 ms   14.5 ms
-+ find 100 functions            ░█                   +8.2 ms   13.9 ms   ░░█                 +10.5 ms   25.0 ms
-+ look up types of 300 values   ░░█                  +4.0 ms   17.9 ms   ░░░█                 +4.8 ms   29.8 ms
-+ prepare 100 hooks (frooky)    ░░░█                 +4.6 ms   22.5 ms   ░░░░█                +5.7 ms   35.5 ms
-+ attach 100 hooks (Frida)      ░░░░▏                +0.3 ms   22.8 ms   ░░░░░███            +21.8 ms   57.3 ms
+                                jailed iPhone (gum-graft)                iOS Simulator
+                                                       added     total                          added     total
+prepare for exceptions ¹                                        0.0 ms   ▏                               0.8 ms
++ find 10 libraries             █                    +5.8 ms    5.8 ms   █                    +7.3 ms    8.1 ms
++ find 100 functions            ░█                   +8.1 ms   13.9 ms   ░██                 +10.5 ms   18.6 ms
++ look up types of 300 values   ░░█                  +4.0 ms   17.9 ms   ░░░█                 +5.0 ms   23.6 ms
++ prepare 100 hooks (frooky)    ░░░█                 +4.5 ms   22.4 ms   ░░░░█                +6.0 ms   29.6 ms
++ install 100 hooks (Frida) ²   ░░░░▏                +0.7 ms   23.1 ms   ░░░░░███            +22.1 ms   51.7 ms
 ```
 
-<sub>The added times are medians of 5 runs.</sub>
+<sub>¹ Done once, so that exceptions of the app can leave a hooked function. On Android, frooky compiles C code for this: without it, the app would end at such a C++ exception.</sub>
+
+<sub>² On Android and in the iOS Simulator, Frida changes the machine code of each function. It can't do that on an iPhone without a jailbreak. There it redirects the calls that the app makes, which [`gum-graft`](./ios.md#frida-gadget-with-gum-graft) has prepared, and this is much faster. The same holds for Swift hooks.</sub>
 
 ```text
-Java hooks, █ ≈ 7.0 ms
+Java hooks, █ ≈ 6.5 ms
 
-                                API 35 x86_64          added     total   API 36 ARM64           added     total
-find 10 classes                 ▏                               2.7 ms   █                               3.8 ms
-+ find 100 methods              ██                  +12.0 ms   14.7 ms   ░███                +20.2 ms   24.0 ms
-+ look up types of 185 values   ░░▏                  +2.1 ms   16.8 ms   ░░░░▏                +3.1 ms   27.1 ms
-+ prepare first hook (frooky)                              …         …   ░░░░▏                +2.5 ms   29.6 ms
-+ install first hook (Frida)                               …         …   ░░░░█████████       +61.2 ms   90.8 ms
-+ prepare 99 hooks (frooky)                                …         …   ░░░░░░░░░░░░░█       +6.4 ms   97.2 ms
-+ install 99 hooks (Frida)                                 …         …   ░░░░░░░░░░░░░░████  +29.4 ms  126.6 ms
+                                 API 35 x86_64                            API 36 ARM64
+                                                        added     total                          added     total
+find 10 classes                  ▏                               2.7 ms   █                               3.9 ms
++ find 100 methods               ██                  +11.2 ms   13.9 ms   ░███                +19.8 ms   23.7 ms
++ look up types of 185 values    ░░▏                  +1.9 ms   15.8 ms   ░░░░▏                +2.7 ms   26.4 ms
++ prepare first hook (frooky)    ░░▏                  +1.1 ms   16.9 ms   ░░░░▏                +2.6 ms   29.0 ms
++ install first hook (Frida) ¹   ░░██                +14.0 ms   30.9 ms   ░░░░█████████       +58.1 ms   87.1 ms
++ prepare 99 hooks (frooky)      ░░░░▏                +3.1 ms   34.0 ms   ░░░░░░░░░░░░░█       +5.5 ms   92.6 ms
++ install 99 hooks (Frida)       ░░░░█████           +29.9 ms   63.9 ms   ░░░░░░░░░░░░░░████  +25.2 ms  117.8 ms
 ```
 
-<sub>The added times are medians of 5 runs.</sub>
+<sub>¹ Only the first Java hook in an app takes this long. Frida then also hooks functions of Android's runtime, e.g. of its interpreter and its garbage collector. On ARM64, it also searches the whole code of the runtime (`libart.so`), which takes about half of this time. x86_64 doesn't need this search.</sub>
 
 ```text
-Objective-C hooks, █ ≈ 3.7 ms
+Objective-C hooks, █ ≈ 3.9 ms
 
-                                iPhone                 added     total   iOS Simulator          added     total
-find 10 classes                 ▏                               0.7 ms   █                               2.1 ms
-+ find 100 methods              ███                 +12.6 ms   13.3 ms   ░████               +16.5 ms   18.6 ms
-+ look up types of 155 values   ░░░█                 +4.1 ms   17.4 ms   ░░░░░█               +5.0 ms   23.6 ms
-+ prepare 100 hooks (frooky)    ░░░░██               +6.7 ms   24.1 ms   ░░░░░░███            +9.6 ms   33.2 ms
-+ install 100 hooks (Frida)     ░░░░░░▏              +1.4 ms   25.5 ms   ░░░░░░░░░█████████  +33.3 ms   66.5 ms
+                                jailed iPhone (swizzle)                  iOS Simulator
+                                                       added     total                          added     total
+find 10 classes                 ▏                               1.7 ms   █                               2.0 ms
++ find 100 methods              ███                 +12.3 ms   14.0 ms   ░████               +17.4 ms   19.4 ms
++ look up types of 155 values   ░░░█                 +4.1 ms   18.1 ms   ░░░░░█               +5.0 ms   24.4 ms
++ prepare 100 hooks (frooky)    ░░░░██               +6.6 ms   24.7 ms   ░░░░░░███            +9.8 ms   34.2 ms
++ install 100 hooks (Frida) ¹   ░░░░░░▏              +1.4 ms   26.1 ms   ░░░░░░░░░████████   +33.0 ms   67.2 ms
 ```
 
-<sub>The added times are medians of 5 runs.</sub>
+<sub>¹ Two ways to hook a method. On an iPhone without a jailbreak, frooky [swizzles](./under-the-hood/objc.md#swizzling) it: the method then points to frooky's function, and no code changes. In the Simulator, Frida changes the machine code of each method, which takes much longer. Swizzling is as fast in the Simulator, so the device isn't the reason.</sub>
 
 ```text
-Swift (preview) hooks, █ ≈ 113.4 ms
+Swift (preview) hooks, █ ≈ 76.8 ms
 
-                                  iPhone                added     total   iOS Simulator         added     total
-find 10 types                     █                            135.6 ms   █████                        617.1 ms
-+ read all function names         ░█                +122.8 ms  258.4 ms   ░░░░░██           +260.9 ms  878.0 ms
-+ find 100 methods                ░░████            +407.9 ms  666.3 ms   ░░░░░░░██████     +710.0 ms  1,588 ms
-+ look up types of 188 values     ░░░░░░█            +69.3 ms  735.6 ms   ░░░░░░░░░░░░░█     +87.0 ms  1,675 ms
-+ work out 100 layouts (frooky)   ░░░░░░░██         +177.3 ms  912.9 ms   ░░░░░░░░░░░░░░██  +235.0 ms  1,910 ms
-+ attach 100 hooks (Frida)        ░░░░░░░░░▏          +0.4 ms  913.3 ms   ░░░░░░░░░░░░░░░░▏  +18.0 ms  1,928 ms
+                                   jailed iPhone (gum-graft)               iOS Simulator
+                                                         added     total                         added     total
+read all function names            ██                           129.8 ms   ███                          262.6 ms
++ search functions of 10 types ¹   ░░██              +177.9 ms  307.7 ms   ░░░█████████      +683.4 ms  946.0 ms
++ find 100 methods                 ░░░░                  ~0 ms  307.7 ms   ░░░░░░░░░░░░▏       +0.7 ms  946.7 ms
++ look up types of 188 values      ░░░░█              +66.9 ms  374.6 ms   ░░░░░░░░░░░░█      +95.3 ms  1,042 ms
++ prepare 100 hooks (frooky)       ░░░░░██           +171.6 ms  546.2 ms   ░░░░░░░░░░░░░███  +246.0 ms  1,288 ms
++ install 100 hooks (Frida)        ░░░░░░░▏            +3.7 ms  549.9 ms   ░░░░░░░░░░░░░░░░▏  +18.0 ms  1,306 ms
 ```
 
-<sub>The added times are medians of 5 runs.</sub>
-
-- **frooky looks up each type only once:** the first value of a type takes 3.1-120 times as long as each later one.
-- **Where Frida rewrites code in memory, most of the installation time is in Frida:** on Android and in the iOS Simulator, `Interceptor.attach()` or `implementation = function ...` takes much longer than preparing the hooks in frooky. On an iPhone without a jailbreak, Frida only updates pointers in writable memory (`gum-graft` or `class_replaceMethod()`).
-- **In Swift, working out the call layouts takes most of the installation time:** frooky reads the layout of each value from Swift's metadata at runtime, before `Interceptor.attach()` attaches to the functions.
-- **The first Java hook takes much longer than each later one,** although frooky installs all of them in the same way. With the first `implementation = function ...` in an app, Frida also hooks functions of Android's runtime, e.g. of its interpreter and its garbage collector.
-- **Much of the time is for what happens only once,** however many hooks there are: compiling frooky's C code, the first Java hook and reading all function names. One hook alone takes 2-24 ms (native), 17-70 ms (Java), 1.5-4.7 ms (Objective-C) or 140-330 ms (Swift).
-- **An iPhone without a jailbreak** can't run C code of frooky, so nothing is compiled there.
+<sub>¹ Finding a type itself is quick. The time is for searching all function names for those of the type, and decoding each one that is found. The Simulator has more functions of `Foundation` to search and decode.</sub>
 
 ### Wildcards
 
@@ -138,13 +137,13 @@ A wildcard costs more the more names frooky has to compare. One in the name of a
 
 | Wildcard                                     | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
 | -------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
-| Native: `EVP_Digest*` in `libcrypto.so`      |                 30 |                 31 |                48 |                54 |           - |                  - |
-| Native: `SSL_write` in `lib*.so`             |                 25 |                 26 |                41 |                40 |           - |                  - |
-| Java: `toString` in `java.security.*`        |                196 |                190 |               362 |               327 |           - |                  - |
-| Native: `CC_SHA*` in `libcommonCrypto.dylib` |                  - |                  - |                 - |                 - |           5 |                 21 |
-| Native: `CC_SHA256` in `lib*.dylib`          |                  - |                  - |                 - |                 - |           7 |                 16 |
-| Objective-C: `-description` in `NSURL*`      |                  - |                  - |                 - |                 - |         104 |                137 |
-| Swift: `hash(into:)` in `Foundation.URL*`    |                  - |                  - |                 - |                 - |         422 |                995 |
+| Native: `EVP_Digest*` in `libcrypto.so`      |                 26 |                 27 |                35 |                39 |           - |                  - |
+| Native: `SSL_write` in `lib*.so`             |                 21 |                 24 |                28 |                31 |           - |                  - |
+| Java: `toString` in `java.security.*`        |                185 |                195 |               315 |               314 |           - |                  - |
+| Native: `CC_SHA*` in `libcommonCrypto.dylib` |                  - |                  - |                 - |                 - |           6 |                 13 |
+| Native: `CC_SHA256` in `lib*.dylib`          |                  - |                  - |                 - |                 - |           8 |                 11 |
+| Objective-C: `-description` in `NSURL*`      |                  - |                  - |                 - |                 - |         134 |                205 |
+| Swift: `hash(into:)` in `Foundation.URL*`    |                  - |                  - |                 - |                 - |         429 |                996 |
 
 <sub>The values are medians of 5 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -169,120 +168,185 @@ flowchart TB
     after -.->|frooky's own thread| send["send the event"]
 ```
 
-- **Only what the hook declares** takes time: without a filter, a stack trace, `out` arguments or `set`, these steps don't exist.
-- **An `argFilter`** compares the decoded value. frooky decodes only the argument with the filter before it, and the others only if the filter matches.
-- **A `returnFilter`** is checked after the call, so it only saves decoding the `out` arguments and the event.
-- **Java hooks** check the `argFilter` first. Then they record the stack trace, check the `callerFilter` and decode the other arguments.
+A hook only takes the steps that it needs: without a filter, a stack trace, `out` arguments or `set`, these steps don't exist. A filter only saves the steps after it: for an `argFilter`, frooky decodes the argument with the filter first, and the others only if it matches. A `returnFilter` can only save the `out` arguments and the event. Java hooks have another order: they check the `argFilter` first, then record the stack trace, check the `callerFilter` and decode the other arguments.
 
-The charts show how long a hooked call takes, and how much each feature adds. All rows of a chart hook the same function or method and call it with the same values. Only the hook changes: each row has everything of the rows above it, and one more feature. Each run measures all rows one after the other, and "added" compares a row with the one above it in the same run.
+The code of a hook runs in a JavaScript interpreter on the thread of the app. Only one thread at a time can run it, so other threads that call a hooked function wait.
 
-- **`░` is the time of the rows above, and `█` is what a row adds.** The total is the sum of all added times. `~0` means that a step takes less time than the runs differ.
-- **The time** is measured in the app, on a worker thread that calls the function, from just before the call until it returns. Sending the event to the host isn't included, see [Event Throughput](#event-throughput).
-- **Not hooked:** the function or method itself. It keeps the CPU busy for about 1 µs, so that you can compare the hooks with a function that does some work. All other rows include this time.
-- **Simple hook:** frooky only records the call: it creates the event and puts it into its queue, without any values. The time includes what Frida needs to intercept the call, which is most of it in a Java hook. [Its installation](#hook-installation) isn't included.
-- **Decoders:** a native hook only decodes what it declares. **The hooks of the other languages always decode all arguments and the return value**, so a real one takes at least the time of the row with the return value. The benchmark switches their decoders off to show what each one takes. In Swift, the simple hook still includes 4-6 µs to fetch the arguments and the return value from the registers.
-- **Values:** each row names the value that it adds. Other values take other times, from less than 1 µs for a number to several ms for a large list or map.
-- **Filters:** they match, so that every call is recorded. A call that they drop costs less, see [Best Practices](./best-practices.md#keep-the-app-fast-and-stable).
-- **Full speed:** many calls in a row are measured, with a processor that has reached its full speed. The first calls after a pause take longer, on the iPhone up to twice as long, and so does the first call on a new thread.
+A native hook only decodes what it declares. Java, Objective-C and Swift hooks always decode all arguments and the return value, so a real hook takes at least the time of the row with the return value. The benchmark switches their decoders off to show what each one takes.
 
-The native function takes an `int`, a `struct sockaddr *` and a buffer of 16 bytes, and returns an `int`. With `inout`, frooky decodes the buffer before and after the call:
+The charts show how long a hooked call takes, measured in the app from just before the call until it returns. All rows of a chart call the test function above it with the same values. A test function only keeps the CPU busy for about 1 µs and returns, so that the hooks can be compared with a function that does some work. Only the hook changes: each row has everything of the rows above it, and one more feature. Many calls in a row are measured. The first calls after a pause take longer, on the iPhone up to twice as long, and so does the first call on a new thread. Sending the event to the host isn't included, see [Event Throughput](#event-throughput).
 
-```text
-Native hook, █ ≈ 5.1 µs
+`░` is the time of the rows above, and `█` is what a row adds. Each chart has its own scale. The added times are medians of 5 runs, and `~0` means that a step takes less time than the runs differ.
 
-                               API 35 x86_64           added     total   API 36 ARM64            added     total
-Not hooked                     ▏                                1.1 µs   ▏                                1.0 µs
-frooky: simple hook            █                     +4.5 µs    5.6 µs   █                     +6.6 µs    7.6 µs
-+ int argument                 ░▏                    +2.3 µs    7.9 µs   ░█                    +4.0 µs   11.6 µs
-+ struct sockaddr * argument   ░█                    +5.0 µs   12.9 µs   ░░██                  +8.8 µs   20.4 µs
-+ int return value             ░░█                   +5.0 µs   17.9 µs   ░░░░█                 +7.6 µs   28.0 µs
-+ inout buffer of 16 bytes     ░░░██                 +8.6 µs   26.5 µs   ░░░░░███             +13.6 µs   41.6 µs
-+ nativeStackTrace             ░░░░░████            +22.4 µs   48.9 µs   ░░░░░░░░█████        +23.1 µs   64.7 µs
-+ javaStackTrace               ░░░░░░░░░███         +13.3 µs   62.2 µs   ░░░░░░░░░░░░░███     +14.0 µs   78.7 µs
-+ argFilter on the int         ░░░░░░░░░░░░█         +2.9 µs   65.1 µs   ░░░░░░░░░░░░░░░░█     +4.3 µs   83.0 µs
-+ callerFilter                 ░░░░░░░░░░░░░▏        +2.4 µs   67.5 µs   ░░░░░░░░░░░░░░░░░█    +3.1 µs   86.1 µs
-+ set on the int               ░░░░░░░░░░░░░█        +7.4 µs   74.9 µs   ░░░░░░░░░░░░░░░░░░█   +5.8 µs   91.9 µs
+The test function of the **native** chart:
 
-                               iPhone                  added     total   iOS Simulator           added     total
-Not hooked                     ▏                                1.0 µs   ▏                                1.0 µs
-frooky: simple hook            █                     +4.3 µs    5.3 µs   █                     +5.7 µs    6.7 µs
-+ int argument                 ░▏                    +2.5 µs    7.8 µs   ░█                    +2.8 µs    9.5 µs
-+ struct sockaddr * argument   ░█                    +6.3 µs   14.1 µs   ░░██                  +8.1 µs   17.6 µs
-+ int return value             ░░█                   +5.2 µs   19.3 µs   ░░░░█                 +4.2 µs   21.8 µs
-+ inout buffer of 16 bytes     ░░░██                +10.1 µs   29.4 µs   ░░░░░███             +14.0 µs   35.8 µs
-+ nativeStackTrace             ░░░░░██               +8.4 µs   37.8 µs   ░░░░░░░░██            +9.7 µs   45.5 µs
-+ argFilter on the int         ░░░░░░░▏              +2.2 µs   40.0 µs   ░░░░░░░░░░█           +3.0 µs   48.5 µs
-+ callerFilter                 ░░░░░░░▏              +0.8 µs   40.8 µs   ░░░░░░░░░░░▏          +1.7 µs   50.2 µs
-+ set on the int               ░░░░░░░██             +8.2 µs   49.0 µs   ░░░░░░░░░░░██        +10.7 µs   60.9 µs
+```c
+int receive_request(int number, const struct sockaddr *address, void *buffer);
 ```
 
-<sub>The added times are medians of 5 runs.</sub>
+The hook decodes `number` (an `int`), `address` (`10.0.2.16:443`), the returned `int`, and the 16 bytes of `buffer` before and after the call:
 
-The Java method takes an `int`, an `Intent` without extras and a `byte[]` of 16 bytes, and returns an `int`:
+```text
+Native hook, █ ≈ 4.8 µs
+
+                               API 35 x86_64                             API 36 ARM64
+                                                       added     total                           added     total
+original function              ▏                                1.0 µs   ▏                                1.0 µs
++ call to hook (Frida) ¹       ▏                     +0.5 µs    1.5 µs   ▏                     +1.3 µs    2.3 µs
++ record the call (frooky) ²   █                     +3.6 µs    5.1 µs   █                     +5.5 µs    7.8 µs
++ int argument                 ░▏                    +2.1 µs    7.2 µs   ░█                    +3.3 µs   11.1 µs
++ struct sockaddr * argument   ░█                    +4.9 µs   12.1 µs   ░░██                  +9.7 µs   20.8 µs
++ int return value             ░░█                   +3.6 µs   15.7 µs   ░░░░█                 +4.8 µs   25.6 µs
++ inout buffer of 16 bytes     ░░░██                 +9.2 µs   24.9 µs   ░░░░░███             +14.2 µs   39.8 µs
++ nativeStackTrace ³           ░░░░░████            +21.4 µs   46.3 µs   ░░░░░░░░█████        +24.1 µs   63.9 µs
++ javaStackTrace               ░░░░░░░░░███         +12.2 µs   58.5 µs   ░░░░░░░░░░░░░██      +11.4 µs   75.3 µs
++ argFilter on the int         ░░░░░░░░░░░░▏         +2.1 µs   60.6 µs   ░░░░░░░░░░░░░░░█      +3.7 µs   79.0 µs
++ callerFilter ⁴               ░░░░░░░░░░░░█         +2.5 µs   63.1 µs   ░░░░░░░░░░░░░░░░▏     +2.0 µs   81.0 µs
++ set on the int               ░░░░░░░░░░░░░█        +5.2 µs   68.3 µs   ░░░░░░░░░░░░░░░░██   +10.0 µs   91.0 µs
+
+                               jailed iPhone (gum-graft)                 iOS Simulator
+                                                       added     total                           added     total
+original function              ▏                                1.0 µs   ▏                                1.0 µs
++ call to hook (Frida) ¹       ▏                     +0.3 µs    1.3 µs   ▏                     +0.5 µs    1.5 µs
++ record the call (frooky) ²   █                     +4.2 µs    5.5 µs   █                     +5.5 µs    7.0 µs
++ int argument                 ░█                    +2.5 µs    8.0 µs   ░█                    +2.6 µs    9.6 µs
++ struct sockaddr * argument   ░░█                   +5.7 µs   13.7 µs   ░░██                  +8.4 µs   18.0 µs
++ int return value             ░░░█                  +5.2 µs   18.9 µs   ░░░░█                 +4.8 µs   22.8 µs
++ inout buffer of 16 bytes     ░░░░██               +10.1 µs   29.0 µs   ░░░░░███             +14.7 µs   37.5 µs
++ nativeStackTrace ³           ░░░░░░██              +8.2 µs   37.2 µs   ░░░░░░░░██            +8.2 µs   45.7 µs
++ argFilter on the int         ░░░░░░░░█             +2.5 µs   39.7 µs   ░░░░░░░░░░█           +3.9 µs   49.6 µs
++ callerFilter ⁴               ░░░░░░░░░▏            +1.4 µs   41.1 µs   ░░░░░░░░░░░▏          +1.1 µs   50.7 µs
++ set on the int               ░░░░░░░░░██           +8.2 µs   49.3 µs   ░░░░░░░░░░░██         +9.8 µs   60.5 µs
+```
+
+<sub>¹ From the call of the function into a hook that does nothing, and back. This is what Frida needs for each hooked call.</sub>
+
+<sub>² frooky creates the event and puts it into its queue, without any values.</sub>
+
+<sub>³ Takes much longer on the main thread of an Android app on ARM64, as frooky first has to find the end of its stack.</sub>
+
+<sub>⁴ The filters in the charts match, so that every call is recorded. A call that they drop takes much less time, see [Dropped Calls](#dropped-calls).</sub>
+
+The test function of the **Java** chart:
+
+```kotlin
+fun receive(number: Int, intent: Intent, buffer: ByteArray): Int
+```
+
+The hook decodes `number` (`42`), `intent` (its action `android.intent.action.VIEW`, without extras), the returned `int`, and the 16 bytes of `buffer` before and after the call:
 
 ```text
 Java hook, █ ≈ 8.3 µs
 
-                             API 35 x86_64            added     total   API 36 ARM64             added     total
-Not hooked                   ▏                                 1.2 µs   ▏                                 1.1 µs
-frooky: simple hook          ███                   +28.6 µs   29.8 µs   █████                 +44.0 µs   45.1 µs
-+ int argument               ░░░▏                   +2.9 µs   32.7 µs   ░░░░░█                 +5.7 µs   50.8 µs
-+ Intent argument            ░░░████               +36.5 µs   69.2 µs   ░░░░░░█████           +42.2 µs   93.0 µs
-+ int return value           ░░░░░░░▏               +0.9 µs   70.1 µs   ░░░░░░░░░░░▏           +4.1 µs   97.1 µs
-+ inout byte[] of 16 bytes   ░░░░░░░██             +18.8 µs   88.9 µs   ░░░░░░░░░░░██         +19.2 µs  116.3 µs
-+ javaStackTrace             ░░░░░░░░░███          +21.7 µs  110.6 µs   ░░░░░░░░░░░░░███      +22.9 µs  139.2 µs
-+ argFilter on the int       ░░░░░░░░░░░░             ~0 µs  110.6 µs   ░░░░░░░░░░░░░░░░▏      +1.0 µs  140.2 µs
-+ callerFilter               ░░░░░░░░░░░░██        +13.8 µs  124.4 µs   ░░░░░░░░░░░░░░░░██    +15.0 µs  155.2 µs
-+ set on the int             ░░░░░░░░░░░░░░▏        +2.0 µs  126.4 µs   ░░░░░░░░░░░░░░░░░░█   +10.9 µs  166.1 µs
+                             API 35 x86_64                              API 36 ARM64
+                                                      added     total                            added     total
+original function            ▏                                 1.1 µs   ▏                                 1.1 µs
++ call to hook (Frida) ¹     ███                   +24.2 µs   25.3 µs   █████                 +40.4 µs   41.5 µs
++ record the call (frooky)   ░░░▏                   +1.0 µs   26.3 µs   ░░░░░█                 +5.5 µs   47.0 µs
++ int argument               ░░░▏                   +2.5 µs   28.8 µs   ░░░░░░█                +5.2 µs   52.2 µs
++ Intent argument            ░░░████               +33.5 µs   62.3 µs   ░░░░░░░█████          +43.7 µs   95.9 µs
++ int return value           ░░░░░░░▏               +1.7 µs   64.0 µs   ░░░░░░░░░░░░▏          +2.1 µs   98.0 µs
++ inout byte[] of 16 bytes   ░░░░░░░██             +12.8 µs   76.8 µs   ░░░░░░░░░░░░███       +25.3 µs  123.3 µs
++ javaStackTrace             ░░░░░░░░░██           +17.7 µs   94.5 µs   ░░░░░░░░░░░░░░░██     +18.7 µs  142.0 µs
++ argFilter on the int       ░░░░░░░░░░░▏           +3.9 µs   98.4 µs   ░░░░░░░░░░░░░░░░░█     +5.0 µs  147.0 µs
++ callerFilter               ░░░░░░░░░░░█          +10.9 µs  109.3 µs   ░░░░░░░░░░░░░░░░░░█   +11.6 µs  158.6 µs
++ set on the int             ░░░░░░░░░░░░█          +6.5 µs  115.8 µs   ░░░░░░░░░░░░░░░░░░░█   +8.0 µs  166.6 µs
 ```
 
-<sub>The added times are medians of 5 runs.</sub>
+<sub>¹ Frida replaces the method and wraps its arguments, which takes much longer than for a native function.</sub>
 
-The Objective-C method takes an `int`, an `NSURLRequest` and a buffer of 16 bytes, and returns an `int`. frooky reads the `NSURLRequest` through its `-description`:
+The test function of the **Objective-C** chart:
+
+```objc
+- (int)receive:(int)number request:(NSURLRequest *)request buffer:(void *)buffer;
+```
+
+The hook decodes `number` (`42`), `request` (`<NSURLRequest: 0x1074c4fe0> { URL: https://mas.owasp.org }`), the returned `int`, and the 16 bytes of `buffer` before and after the call:
 
 ```text
 Objective-C hook, █ ≈ 3.2 µs
 
-                             iPhone                   added     total   iOS Simulator            added     total
-Not hooked                   ▏                                 1.1 µs   ▏                                 1.1 µs
-frooky: simple hook          ███                   +10.7 µs   11.8 µs   ███                   +10.4 µs   11.5 µs
-+ int argument               ░░░█                   +2.4 µs   14.2 µs   ░░░█                   +4.7 µs   16.2 µs
-+ NSURLRequest argument      ░░░░██                 +7.1 µs   21.3 µs   ░░░░███                +8.9 µs   25.1 µs
-+ int return value           ░░░░░░█                +1.8 µs   23.1 µs   ░░░░░░░█               +1.8 µs   26.9 µs
-+ inout buffer of 16 bytes   ░░░░░░░██              +7.4 µs   30.5 µs   ░░░░░░░░████          +11.8 µs   38.7 µs
-+ nativeStackTrace           ░░░░░░░░░███          +10.0 µs   40.5 µs   ░░░░░░░░░░░░███       +11.0 µs   49.7 µs
-+ argFilter on the int       ░░░░░░░░░░░░██         +5.1 µs   45.6 µs   ░░░░░░░░░░░░░░░█       +3.5 µs   53.2 µs
-+ callerFilter               ░░░░░░░░░░░░░░           ~0 µs   45.6 µs   ░░░░░░░░░░░░░░░░▏      +1.4 µs   54.6 µs
-+ set on the int             ░░░░░░░░░░░░░░███      +8.7 µs   54.3 µs   ░░░░░░░░░░░░░░░░███    +9.7 µs   64.3 µs
+                             jailed iPhone (swizzle)                    iOS Simulator
+                                                      added     total                            added     total
+original function            ▏                                 1.1 µs   ▏                                 1.1 µs
++ call to hook (Frida)       ▏                      +1.0 µs    2.1 µs   ▏                      +0.5 µs    1.6 µs
++ record the call (frooky)   ███                    +9.5 µs   11.6 µs   ███                    +9.6 µs   11.2 µs
++ int argument               ░░░█                   +2.7 µs   14.3 µs   ░░░██                  +5.2 µs   16.4 µs
++ NSURLRequest argument      ░░░░██                 +7.0 µs   21.3 µs   ░░░░░███               +8.9 µs   25.3 µs
++ int return value           ░░░░░░▏                +0.1 µs   21.4 µs   ░░░░░░░░▏              +1.4 µs   26.7 µs
++ inout buffer of 16 bytes   ░░░░░░███              +9.7 µs   31.1 µs   ░░░░░░░░████          +12.4 µs   39.1 µs
++ nativeStackTrace           ░░░░░░░░░███           +9.3 µs   40.4 µs   ░░░░░░░░░░░░████      +12.6 µs   51.7 µs
++ argFilter on the int       ░░░░░░░░░░░░█          +3.5 µs   43.9 µs   ░░░░░░░░░░░░░░░░█      +2.1 µs   53.8 µs
++ callerFilter               ░░░░░░░░░░░░░█         +2.5 µs   46.4 µs   ░░░░░░░░░░░░░░░░░▏     +1.3 µs   55.1 µs
++ set on the int             ░░░░░░░░░░░░░░███      +8.4 µs   54.8 µs   ░░░░░░░░░░░░░░░░░███   +8.9 µs   64.0 µs
 ```
 
-<sub>The added times are medians of 5 runs.</sub>
+The test function of the **Swift** chart:
 
-The Swift method takes a `Bool`, a `String` and a `Double`, and returns a `Double`:
+```swift
+static func receive(_ flag: Bool, _ text: String, _ ratio: Double) -> Double
+```
+
+The hook decodes `flag` (`true`), `text` (`"frooky"`), `ratio` (`1.5`) and the returned `Double` (`1.5`):
 
 ```text
-Swift hook (preview), █ ≈ 2.1 µs
+Swift hook (preview), █ ≈ 2.2 µs
 
-                              iPhone                  added     total   iOS Simulator           added     total
-Not hooked                    ▏                                1.0 µs   ▏                                1.0 µs
-frooky: simple hook           █████                +11.5 µs   12.5 µs   ███████              +14.2 µs   15.2 µs
-+ Bool and Double arguments   ░░░░░███              +6.5 µs   19.0 µs   ░░░░░░░███            +6.8 µs   22.0 µs
-+ String argument             ░░░░░░░░█             +1.4 µs   20.4 µs   ░░░░░░░░░░█           +2.7 µs   24.7 µs
-+ Double return value         ░░░░░░░░░█            +2.1 µs   22.5 µs   ░░░░░░░░░░░██         +3.4 µs   28.1 µs
-+ nativeStackTrace            ░░░░░░░░░░████        +8.8 µs   31.3 µs   ░░░░░░░░░░░░░████     +9.0 µs   37.1 µs
-+ argFilter on the Bool       ░░░░░░░░░░░░░░█       +1.2 µs   32.5 µs   ░░░░░░░░░░░░░░░░░█    +2.2 µs   39.3 µs
-+ callerFilter                ░░░░░░░░░░░░░░░█      +1.1 µs   33.6 µs   ░░░░░░░░░░░░░░░░░░▏   +0.5 µs   39.8 µs
+                               jailed iPhone (gum-graft)                 iOS Simulator
+                                                       added     total                           added     total
+original function              ▏                                1.0 µs   ▏                                1.0 µs
++ call to hook (Frida)         ▏                     +0.3 µs    1.3 µs   ▏                     +0.5 µs    1.5 µs
++ record the call (frooky) ¹   █████                +11.5 µs   12.8 µs   ██████               +14.0 µs   15.5 µs
++ Bool and Double arguments    ░░░░░███              +6.6 µs   19.4 µs   ░░░░░░███             +5.6 µs   21.1 µs
++ String argument              ░░░░░░░░█             +2.1 µs   21.5 µs   ░░░░░░░░░██           +3.6 µs   24.7 µs
++ Double return value          ░░░░░░░░░█            +1.9 µs   23.4 µs   ░░░░░░░░░░░██         +3.8 µs   28.5 µs
++ nativeStackTrace             ░░░░░░░░░░████        +8.0 µs   31.4 µs   ░░░░░░░░░░░░░████     +9.5 µs   38.0 µs
++ argFilter on the Bool        ░░░░░░░░░░░░░░█       +1.5 µs   32.9 µs   ░░░░░░░░░░░░░░░░░█    +2.3 µs   40.3 µs
++ callerFilter                 ░░░░░░░░░░░░░░░▏      +0.8 µs   33.7 µs   ░░░░░░░░░░░░░░░░░░▏   +1.0 µs   41.3 µs
 ```
 
-<sub>The added times are medians of 5 runs.</sub>
+<sub>¹ This includes 4-6 µs to fetch the arguments and the return value from the registers. Methods that only take and return numbers, `Bool`, `String`, `Data`, arrays or optionals of these are the fastest.</sub>
 
-What takes the time:
+### Dropped Calls
 
-- **JavaScript:** the code of a hook runs in an interpreter on the thread of the app. Only one thread at a time can run it, so other threads that call a hooked function wait.
-- **A `callerFilter`** of native and Objective-C hooks runs as native code before that, so it is the cheapest way to drop a call. It only runs in JavaScript in Swift hooks, together with `nativeStackTrace`, and on an iPhone without a jailbreak.
-- **Java hooks:** most of the time of a simple hook is Frida's, which replaces the method and wraps its arguments. A `callerFilter` reads the Java stack in every call.
-- **Swift hooks:** methods that only take and return numbers, `Bool`, `String`, `Data`, arrays or optionals of these are the fastest.
-- **`nativeStackTrace`** takes much longer on the main thread of an Android app on ARM64, as frooky first has to find the end of its stack.
+A filter that doesn't match drops the call, and frooky skips the remaining steps. The table compares this with a recorded call that decodes a short text. The hooks have no stack trace.
+
+For example, the Java rows hook `equals()` of `android.graphics.Point`. The benchmark calls `ArrayList.indexOf()`, which calls `equals()` with a text of 16 characters each time. Each of these two hooks drops every call, and is measured on its own:
+
+```yaml
+hookCollections:
+  - javaClass: android.graphics.Point
+    hooks:
+      # argFilter: the argument is another text.
+      - method: equals
+        params:
+          - [java.lang.Object, { argFilter: { equals: y } }]
+      # callerFilter: the caller is java.util.ArrayList.
+      - method: equals
+        settings:
+          callerFilter: { startsWith: com.example. }
+```
+
+| One call                                     | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
+| -------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native: recorded                             |               10.2 |                9.7 |              14.8 |              15.1 |        10.4 |               13.1 |
+| Native: dropped by an `argFilter`            |                4.7 |                4.5 |               7.1 |               7.2 |         4.4 |                5.7 |
+| Native: dropped by a `callerFilter`          |                0.2 |                0.2 |               0.3 |               0.3 |         0.8 |                0.2 |
+| Java: recorded                               |               43.8 |               42.4 |              68.1 |              71.0 |           - |                  - |
+| Java: dropped by an `argFilter` ¹            |               26.2 |               25.6 |              46.0 |              45.1 |           - |                  - |
+| Java: dropped by a `callerFilter`            |                3.1 |                3.2 |               2.8 |               3.0 |           - |                  - |
+| Objective-C: recorded                        |                  - |                  - |                 - |                 - |        17.9 |               23.5 |
+| Objective-C: dropped by an `argFilter`       |                  - |                  - |                 - |                 - |         7.5 |                8.2 |
+| Objective-C: dropped by a `callerFilter`     |                  - |                  - |                 - |                 - |         2.7 |                0.2 |
+| Swift (preview): recorded                    |                  - |                  - |                 - |                 - |        21.1 |               24.6 |
+| Swift (preview): dropped by an `argFilter`   |                  - |                  - |                 - |                 - |         9.1 |               10.2 |
+| Swift (preview): dropped by a `callerFilter` |                  - |                  - |                 - |                 - |         1.1 |                1.8 |
+
+<sub>The values are medians of 5 runs. `-` means that the case doesn't exist on this platform.</sub>
+
+<sub>¹ More than half of this time is Frida's. It replaces a Java method with a JavaScript function: for every call, also a dropped one, it creates JavaScript objects for the object and its arguments, and calls the original method from JavaScript. The rest is frooky's, about half of it for decoding the argument that the filter compares. In the other languages, Frida only passes numbers and addresses to the hook, which takes about 1 µs.</sub>
+
+A `callerFilter` drops a call the fastest, as C code of frooky checks it before the call gets into JavaScript. In a Java hook, this takes a bit longer, as Android's runtime has to capture the whole Java stack, while the other hooks only compare the address of the direct caller. Three cases run in JavaScript and take longer: Swift hooks, hooks with `nativeStackTrace`, and an iPhone without a jailbreak. The C code is compiled once, only if a hook has such a filter, so installing the hooks then takes a bit longer.
 
 ## Event Throughput
 
@@ -292,15 +356,15 @@ The bandwidth is how much arrives in this file while the app calls a hook as oft
 
 | Bandwidth                                  | API 35 x86_64 (1,000/s, MB/s) | API 36 x86_64 (1,000/s, MB/s) | API 35 ARM64 (1,000/s, MB/s) | API 36 ARM64 (1,000/s, MB/s) | iPhone (1,000/s, MB/s) | iOS Simulator (1,000/s, MB/s) |
 | ------------------------------------------ | ----------------------------: | ----------------------------: | ---------------------------: | ---------------------------: | ---------------------: | ----------------------------: |
-| Small events: an `int`                     |                   75.3 / 20.8 |                   77.2 / 21.4 |                  50.8 / 13.9 |                  52.2 / 14.3 |            81.6 / 21.6 |                   68.7 / 18.9 |
-| Large events: a text of 1,000 characters   |                   18.5 / 23.6 |                   18.6 / 23.8 |                  13.1 / 16.7 |                  12.4 / 15.9 |            21.1 / 26.7 |                   16.9 / 21.6 |
-| Small events from a busy target: 4 threads |                   68.9 / 19.0 |                   69.0 / 19.1 |                  37.6 / 10.3 |                  36.8 / 10.1 |            72.0 / 19.1 |                   59.6 / 16.5 |
+| Small events: an `int`                     |                   76.3 / 21.0 |                   79.1 / 21.8 |                  50.8 / 13.9 |                  50.2 / 13.8 |            84.1 / 22.3 |                   68.4 / 18.9 |
+| Large events: a text of 1,000 characters   |                   19.0 / 24.3 |                   18.4 / 23.5 |                  12.8 / 16.3 |                  12.9 / 16.5 |            22.4 / 28.3 |                   16.7 / 21.3 |
+| Small events from a busy target: 4 threads |                   67.5 / 18.6 |                   71.8 / 19.8 |                  37.0 / 10.1 |                  37.8 / 10.4 |            76.4 / 20.2 |                   60.2 / 16.6 |
 
 <sub>The values are medians of 3 runs of 5 seconds each.</sub>
 
 - **These are native hooks**, as they are the fastest and so produce the most events. Events are sent the same way in all languages, but a Java hook takes longer per call and so produces fewer events, see the charts above.
 - **No events were dropped** in any of these cases, on any device. If an app produces more events than frooky can send, it is slowed down, and then [events are dropped](./output.md#calls-without-an-event).
 - **More threads don't record more events**, as only one thread at a time runs a hook's JavaScript.
-- **The host isn't the limit.** On the desktop, frooky writes 2.5 million short events per second to `output.ndjson`, 200,000 with `--minimal`, 88,000 with `--format json`, and 38,000 with `--print-events` (the fastest of 3 runs).
+- **The host isn't the limit.** On the desktop, frooky writes 2.5 million short events per second to `output.ndjson`, 200,000 with `--minimal`, 89,000 with `--format json`, and 29,000 with `--print-events` (the fastest of 3 runs).
 
 To run the benchmarks yourself, see [Benchmarks](./develop.md#benchmarks).

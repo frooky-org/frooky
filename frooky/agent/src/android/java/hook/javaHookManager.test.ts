@@ -620,7 +620,8 @@ describe("JavaHookManager", () => {
       const manager = createTestHookManager(recordingStackTrace, { addEventToLog: fn() } as unknown as FrookyAgent);
       const declaration: JavaHookDeclaration = {
         ...javaHook("java.lang.Integer", "reverse"),
-        hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter: { startsWith: "com.example." } },
+        // C code would drop the calls of a filter that no caller matches.
+        hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter: { not: { startsWith: "com.example." } } },
         params: normalizeInputParams([["int", "value", { argFilter: { equals: 7 } }]]),
       };
       const [hooks] = (await resultsOf(await manager.resolveHooks([declaration]))) as JavaHook[][];

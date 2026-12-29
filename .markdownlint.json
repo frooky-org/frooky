@@ -15,7 +15,22 @@
   },
   "MD041": true,
   "MD040": {
-    "allowed_languages": ["bash", "c", "java", "javascript", "json", "kotlin", "markdown", "mermaid", "python", "text", "typescript", "yaml"],
+    "allowed_languages": [
+      "bash",
+      "c",
+      "java",
+      "javascript",
+      "json",
+      "kotlin",
+      "markdown",
+      "mermaid",
+      "objc",
+      "python",
+      "swift",
+      "text",
+      "typescript",
+      "yaml"
+    ],
     "language_only": true
   }
 }

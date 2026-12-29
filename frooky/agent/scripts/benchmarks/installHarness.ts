@@ -1,6 +1,5 @@
 import { FrookyAgent } from "../../src/FrookyAgent";
 import { moduleRegistry } from "../../src/shared/gum/moduleRegistry";
-import { compileFilteredListener } from "../../src/shared/gum/nativeFilteredListener";
 import { moduleExports } from "../../src/shared/native/hook/nativeAddressResolver";
 import type { Decodable } from "../../src/shared/decoders/framework/decodable";
 import type { PlatformSpec } from "../../src/shared/entryPoint";
@@ -21,14 +20,14 @@ export type InstallCase = {
 };
 
 // `installNs` has `decodersNs` and `attachNs` in it, and `decodersNs` has `newDecodersNs` in it: the decoders of the first value
-// of each type. `compileNs` is outside `installNs`. `values` are all parameters and return values.
+// of each type. `exceptionsNs` is outside `installNs`. `values` are all parameters and return values.
 export type InstallResult = {
   name: string;
   hooks: number;
   types: number;
   values: number;
   totalNs: number;
-  compileNs: number;
+  exceptionsNs: number;
   installNs: number;
   attachNs: number;
   firstPrepareNs: number;
@@ -162,7 +161,7 @@ export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], f
       const agent = createAgent();
       // Releasing the JavaScript lock, also for a moment, writes the pending hooks into memory, and frooky writes many at once.
       const now = clockReader();
-      let compileNs = 0;
+      let exceptionsNs = 0;
       let installNs = 0;
       let attachNs = 0;
       let firstPrepareNs = 0;
@@ -171,20 +170,19 @@ export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], f
       let failed = 0;
       let installedSoFar = 0;
       let measuringInstall = false;
-      let inCompile = false;
+      let inExceptions = false;
       let inAttach = false;
       let inFirstHook = false;
       const decoders: { decodable: Decodable; time: number }[] = [];
       let flushes = false;
-      const timedCompile = <T>(run: () => T): T => {
-        const prev = inCompile;
-        inCompile = true;
+      const timedExceptions = <T>(run: () => T): T => {
+        inExceptions = true;
         const start = now();
         try {
           return run();
         } finally {
-          inCompile = prev;
-          if (!prev) compileNs += now() - start;
+          inExceptions = false;
+          exceptionsNs += now() - start;
         }
       };
       const timedInstall = <T>(run: () => T): T => {
@@ -199,7 +197,7 @@ export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], f
         }
       };
       const timedAttach = <T>(run: () => T): T => {
-        if (inCompile || inAttach) return run();
+        if (inExceptions || inAttach) return run();
         inAttach = true;
         const start = now();
         try {
@@ -233,17 +231,13 @@ export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], f
           timedInstall(() => globals.Interceptor.flush());
         });
       };
-      let compiledNativeFilter = false;
       for (const kind of ["java", "native", "objc", "swift"] as const) {
         const manager = agent.hookManager(kind);
         if (!manager) continue;
         if (kind === "native") {
           const nativeManager = manager as unknown as { watchExceptions: () => void };
           const watchExceptions = nativeManager.watchExceptions.bind(manager);
-          nativeManager.watchExceptions = () => {
-            if (Process.codeSigningPolicy === "required") watchExceptions();
-            else timedCompile(watchExceptions);
-          };
+          nativeManager.watchExceptions = () => timedExceptions(watchExceptions);
         } else if (kind === "objc") {
           const { swizzler } = manager as unknown as { swizzler: { add: (...args: unknown[]) => void } };
           const addSwizzle = swizzler.add.bind(swizzler);
@@ -300,10 +294,6 @@ export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], f
         };
         manager.registerHooks = (hooks: Hook[], source?: string) => {
           flushAfterBatch();
-          if (kind === "native" && !compiledNativeFilter && hooks.length > 0) {
-            compiledNativeFilter = true;
-            if (Process.codeSigningPolicy !== "required") timedCompile(() => compileFilteredListener());
-          }
           if (installedSoFar === 0 && hooks.length > 1) {
             return registerBatch([hooks[0]], source) + registerBatch(hooks.slice(1), source);
           }
@@ -353,7 +343,7 @@ export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], f
           types: firstOfType.size,
           values: decoders.length,
           totalNs: end - start,
-          compileNs,
+          exceptionsNs,
           installNs,
           attachNs,
           firstPrepareNs,

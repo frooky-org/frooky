@@ -47,7 +47,7 @@ How frooky hooks functions of native libraries (`module:` collections), on Andro
 frooky hooks a function with Frida's Interceptor: one listener per hooked function, no matter how many hooks and hook files declare it. The listener is one of two kinds (see [The Path of a Native Call](#the-path-of-a-native-call)):
 
 - The **JS listener**: Frida enters the JavaScript engine for every call.
-- A **`NativeFilteredListener`**: a small CModule (C code that Frida compiles in the app's process) checks the `callerFilter` and only calls into JavaScript for the calls that pass it.
+- A **`NativeFilteredListener`**: a small CModule (C code that Frida compiles in the app's process) checks the `callerFilter` and only calls into JavaScript for the calls that pass it. It is compiled once, before the first hook of a hook file is installed, and only if one of its native hooks has a `callerFilter`.
 
 A native value is just a number or an address, so its decoder is fixed by the type the hook file declares (see [Decoders](#decoders)): unlike a Java or Objective-C object, it has no runtime type to look at.
 

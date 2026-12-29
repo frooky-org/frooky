@@ -2,27 +2,29 @@
 
 from __future__ import annotations
 
-# By the label in the page.
+# By the label in the page. `¹` is a note below the chart.
 Rows = dict[str, str]
 
 # The charts of Hook Execution. Each row names the value that it adds, as other values take other times.
 END_TO_END: dict[str, Rows] = {
     "Native hook": {
-        "Not hooked": "native end to end: not hooked",
-        "frooky: simple hook": "native end to end: simple hook",
+        "original function": "native end to end: not hooked",
+        "+ call to hook (Frida) ¹": "native end to end: Frida alone",
+        "+ record the call (frooky) ²": "native end to end: simple hook",
         "+ int argument": "native end to end: simple decoder",
         "+ struct sockaddr * argument": "native end to end: complex decoder",
         "+ int return value": "native end to end: return value",
         "+ inout buffer of 16 bytes": "native end to end: inout",
-        "+ nativeStackTrace": "native end to end: nativeStackTrace",
+        "+ nativeStackTrace ³": "native end to end: nativeStackTrace",
         "+ javaStackTrace": "native end to end: javaStackTrace",
         "+ argFilter on the int": "native end to end: argFilter",
-        "+ callerFilter": "native end to end: callerFilter",
+        "+ callerFilter ⁴": "native end to end: callerFilter",
         "+ set on the int": "native end to end: set",
     },
     "Java hook": {
-        "Not hooked": "java end to end: not hooked",
-        "frooky: simple hook": "java end to end: simple hook",
+        "original function": "java end to end: not hooked",
+        "+ call to hook (Frida) ¹": "java end to end: Frida alone",
+        "+ record the call (frooky)": "java end to end: simple hook",
         "+ int argument": "java end to end: simple decoder",
         "+ Intent argument": "java end to end: complex decoder",
         "+ int return value": "java end to end: return value",
@@ -33,8 +35,9 @@ END_TO_END: dict[str, Rows] = {
         "+ set on the int": "java end to end: set",
     },
     "Objective-C hook": {
-        "Not hooked": "objc end to end: not hooked",
-        "frooky: simple hook": "objc end to end: simple hook",
+        "original function": "objc end to end: not hooked",
+        "+ call to hook (Frida)": "objc end to end: Frida alone",
+        "+ record the call (frooky)": "objc end to end: simple hook",
         "+ int argument": "objc end to end: simple decoder",
         "+ NSURLRequest argument": "objc end to end: complex decoder",
         "+ int return value": "objc end to end: return value",
@@ -45,8 +48,9 @@ END_TO_END: dict[str, Rows] = {
         "+ set on the int": "objc end to end: set",
     },
     "Swift hook (preview)": {
-        "Not hooked": "swift end to end: not hooked",
-        "frooky: simple hook": "swift end to end: simple hook",
+        "original function": "swift end to end: not hooked",
+        "+ call to hook (Frida)": "swift end to end: Frida alone",
+        "+ record the call (frooky) ¹": "swift end to end: simple hook",
         "+ Bool and Double arguments": "swift end to end: simple decoder",
         "+ String argument": "swift end to end: text decoder",
         "+ Double return value": "swift end to end: return value",
@@ -67,19 +71,19 @@ INSTALLATION_CASES = {
 }
 INSTALLATION_STEPS: dict[str, dict[str, tuple[str, ...]]] = {
     "Native hooks": {
-        "compile frooky's C code": ("compile",),
+        "prepare for exceptions ¹": ("exceptions",),
         "+ find 10 libraries": ("before finding", "places"),
         "+ find 100 functions": ("members",),
         "+ look up types of 300 values": ("new types", "known types"),
         "+ prepare 100 hooks (frooky)": ("prepare",),
-        "+ attach 100 hooks (Frida)": ("attach",),
+        "+ install 100 hooks (Frida) ²": ("attach",),
     },
     "Java hooks": {
         "find 10 classes": ("before finding", "places"),
         "+ find 100 methods": ("members",),
         "+ look up types of 185 values": ("new types", "known types"),
         "+ prepare first hook (frooky)": ("first prepare",),
-        "+ install first hook (Frida)": ("first attach",),
+        "+ install first hook (Frida) ¹": ("first attach",),
         "+ prepare 99 hooks (frooky)": ("other prepare",),
         "+ install 99 hooks (Frida)": ("other attach",),
     },
@@ -88,15 +92,15 @@ INSTALLATION_STEPS: dict[str, dict[str, tuple[str, ...]]] = {
         "+ find 100 methods": ("members",),
         "+ look up types of 155 values": ("new types", "known types"),
         "+ prepare 100 hooks (frooky)": ("prepare",),
-        "+ install 100 hooks (Frida)": ("attach",),
+        "+ install 100 hooks (Frida) ¹": ("attach",),
     },
     "Swift (preview) hooks": {
-        "find 10 types": ("places",),
-        "+ read all function names": ("before finding",),
+        "read all function names": ("before finding",),
+        "+ search functions of 10 types ¹": ("places",),
         "+ find 100 methods": ("members",),
         "+ look up types of 188 values": ("new types", "known types"),
-        "+ work out 100 layouts (frooky)": ("prepare",),
-        "+ attach 100 hooks (Frida)": ("attach",),
+        "+ prepare 100 hooks (frooky)": ("prepare",),
+        "+ install 100 hooks (Frida)": ("attach",),
     },
 }
 INSTALLATION: dict[str, Rows] = {title: {row: f"{title}: {row}" for row in rows} for title, rows in INSTALLATION_STEPS.items()}
@@ -113,7 +117,17 @@ WILDCARDS: Rows = {
 # Only in the table of docs/best-practices.md.
 SHORT_TEXTS = ("native: hook with a string of 16 bytes", "java: hook with a string of 16 characters", "objc: hook with an NSString", "swift: hook with a String")
 LONG_JAVA_LIST = "java: hook with an ArrayList of 100 strings"
-DROPPED_CALLS = tuple(f"{kind}: {name} drops" for kind in ("native", "java", "objc", "swift") for name in ("callerFilter", "argFilter"))
+LANGUAGES = {"native": "Native", "java": "Java", "objc": "Objective-C", "swift": "Swift (preview)"}
+DROPPED_CALLS: Rows = {
+    label: case
+    for (kind, language), recorded in zip(LANGUAGES.items(), SHORT_TEXTS, strict=True)
+    for note in (" ¹" if kind == "java" else "",)
+    for label, case in (
+        (f"{language}: recorded", recorded),
+        (f"{language}: dropped by an `argFilter`{note}", f"{kind}: argFilter drops"),
+        (f"{language}: dropped by a `callerFilter`", f"{kind}: callerFilter drops"),
+    )
+}
 
 BANDWIDTH: Rows = {
     "Small events: an `int`": "native: hook with an int, 1 thread",
@@ -123,4 +137,4 @@ BANDWIDTH: Rows = {
 
 
 # The cases of `benchmark.py hooks` and `benchmark.py install` that the pages show.
-DOCUMENTED = {*(case for cases in INSTALLATION_CASES.values() for case in cases), *SHORT_TEXTS, LONG_JAVA_LIST, *DROPPED_CALLS, *(case for rows in (*END_TO_END.values(), WILDCARDS) for case in rows.values())}
+DOCUMENTED = {*(case for cases in INSTALLATION_CASES.values() for case in cases), LONG_JAVA_LIST, *DROPPED_CALLS.values(), *(case for rows in (*END_TO_END.values(), WILDCARDS) for case in rows.values())}

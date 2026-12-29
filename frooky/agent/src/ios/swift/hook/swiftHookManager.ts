@@ -42,7 +42,6 @@ import {
   isMangledSwiftSymbol,
   matchesSwiftMethodDeclaration,
   matchesSwiftMethodName,
-  parseSwiftMethodSignature,
   returnsVoid,
   takesSameValues,
   withoutInout,
@@ -56,6 +55,7 @@ import {
   hasSwiftSymbols,
   releaseSymbolCaches,
   retainSymbolCaches,
+  signatureOf,
 } from "../swiftMethodSymbols";
 import type { TypeEntry } from "../swiftRuntimeTypes";
 import { findSwiftTypes, objcNameOf, superclassOf } from "../swiftRuntimeTypes";
@@ -380,7 +380,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const bySymbol = isMangledSwiftSymbol(declaration.method);
     const mismatches: string[] = [];
     for (const method of this.candidateMethods(entry, declaration)) {
-      const signature = parseSwiftMethodSignature(method.name);
+      const signature = signatureOf(method);
       if (!signature) {
         if (bySymbol || matchesSwiftMethodName(method.name, declaration.method)) {
           logger.warn(`Skipping '${method.name}': frooky can't parse its demangled symbol`);

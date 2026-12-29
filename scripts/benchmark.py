@@ -12,7 +12,6 @@ COMMANDS = {
     "hooks": "what a hooked call costs, per hook kind and setting",
     "install": "how long frooky takes to install hooks",
     "load": "how many events per second frooky records, sends and writes (--stress: until it fails)",
-    "startup": "how long an app takes to start with frooky, and the memory it needs",
     "stress": "start an Android app with many hooks again and again",
     "tables": "fill the performance pages in docs/ from the -o files, or run all benchmarks first",
 }

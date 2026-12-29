@@ -2,7 +2,8 @@ import Swift, { isSwiftSymbol } from "frida-swift-bridge";
 import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { isInApp } from "../appBundle";
-import { typesWithOrigin, withoutOrigin, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
+import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
+import { parseSwiftMethodSignature, typesWithOrigin, withoutOrigin, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
 import { isAmbiguousTypeName } from "./swiftRuntimeTypes";
 
 export type SwiftMethodDetails = {
@@ -22,6 +23,7 @@ const MAX_CACHED_MODULES = 8;
 const moduleSymbolsCache = new Map<string, ModuleSymbols>();
 const typeMethodsCache = new Map<string, SwiftMethodDetails[]>();
 const ambiguousTypesCache = new Map<string, boolean>();
+const signatures = new WeakMap<SwiftMethodDetails, { signature: SwiftMethodSignature | undefined }>();
 let activeSymbolLookups = 0;
 let cacheReleaseScheduled = false;
 
@@ -261,6 +263,13 @@ export function findTypeMethods(module: Module, typeName: string): SwiftMethodDe
   const result = methods.map((method) => ({ ...method, name: withoutOrigin(method.name) }));
   typeMethodsCache.set(cacheKey, result);
   return result;
+}
+
+// Parsed once, as each hook of a type is compared with all methods of the type.
+export function signatureOf(method: SwiftMethodDetails): SwiftMethodSignature | undefined {
+  let parsed = signatures.get(method);
+  if (!parsed) signatures.set(method, (parsed = { signature: parseSwiftMethodSignature(method.name) }));
+  return parsed.signature;
 }
 
 // A type in the symbol of a method that isn't the only one with its name.

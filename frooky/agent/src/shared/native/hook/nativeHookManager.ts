@@ -164,6 +164,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       `Resolving ${plural(declarations.length, "native hook")} in ${plural(new Set(declarations.map((h) => h.module)).size, "module")}${fromSource(source)}`,
     );
     this.watchExceptions();
+    if (declarations.some(({ hookSettings }) => hookSettings.callerFilter)) compileFilteredListener();
     const earlyCount = declarations.filter((declaration) => declaration.hookSettings.installEarly).length;
     if (earlyCount > 0 && !this.frookyAgent.isTargetReady) {
       logger.info(`Early hooking: installing ${plural(earlyCount, "native hook")} with 'installEarly: true' before targetReady${fromSource(source)}`);
@@ -408,8 +409,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
   protected installHooks(hooks: NativeHook[], source?: string): number {
     let countSuccessfulHooks = 0;
-    // Compiling calls functions such as `mprotect`, so do it before one of them is hooked.
-    if (hooks.length > 0) compileFilteredListener();
 
     for (const hook of hooks) {
       if (this.installedHooks.has(hook)) {

@@ -120,9 +120,9 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 ### 4. Performance
 
 1. **Cost is the time per call times the number of calls.** Even the simplest native hook makes a function of 1 µs about 5x slower, and a Java hook more than 20x, so hook one method instead of a pattern, and never hook `malloc` or `HashMap.put` without a filter.
-2. **A filter also saves time, except a `returnFilter`, and a `callerFilter` on a Java hook.**
-   - On native, Objective-C and Swift hooks, a `callerFilter` drops a call before anything is decoded, so it makes a frequent hook cheap.
-   - On Java hooks, a `callerFilter` reads the Java stack on every call, so it cuts noise but not time. To make a frequent Java hook faster, add an `argFilter` if the question allows one, or hook a method that is called less often.
+2. **A filter also saves time, except a `returnFilter`.**
+   - A `callerFilter` drops a call before anything is decoded, so it makes a frequent hook cheap, also in Java if all hooks of the method have one.
+   - An `argFilter` saves less, most of all on Java hooks, where getting into the hook takes longer than all the rest.
 3. **Stack traces are costly: a hook with one is up to 2x slower.** Set them on the hook, not the file, and add a filter if the method is called often.
 4. **Prefer the native function to the Java method for frequent calls** if both show the same: a Java hook is about 4x slower.
 5. **Declare only the parameters you look at in native hooks.** Use `inout` only for buffers the function changes, as frooky decodes them twice.

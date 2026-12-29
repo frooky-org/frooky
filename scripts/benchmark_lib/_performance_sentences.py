@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from benchmark_lib._performance_rows import INSTALLATION_CASES, LONG_JAVA_LIST, SHORT_TEXTS
+from benchmark_lib._performance_rows import LONG_JAVA_LIST, SHORT_TEXTS
 
 # By device ID, case and measurement.
 Data = dict[str, dict[str, dict[str, Any]]]
@@ -43,17 +43,7 @@ def differences(data: Data, pairs: list[tuple[str, str]], key: str, scale: float
 
 
 def sentences(data: dict[str, Data]) -> list[Sentence]:
-    hooks, host, install = data["hooks"], data["host"], data["install"]
-
-    def times_as_long_for_new_type() -> str:
-        """The first value of a type, compared with the later ones."""
-        ratios = []
-        for cases in install.values():
-            for *_, name in INSTALLATION_CASES.values():
-                if "newDecodersNs" in (result := cases.get(name, {})):
-                    new, all_decoders = (statistics.median(result[key]) for key in ("newDecodersNs", "decodersNs"))
-                    ratios.append((new / result["types"]) / ((all_decoders - new) / (result["values"] - result["types"])))
-        return span(ratios)
+    hooks, host = data["hooks"], data["host"]
 
     def times_as_long() -> str:
         """A call of the function with a simple native hook, compared with one without a hook."""
@@ -73,12 +63,6 @@ def sentences(data: dict[str, Data]) -> list[Sentence]:
         return [rounded(short["default"] / 1e6), *(rounded(short[f"`{option}`"]) for option in ("--minimal", "--format json", "--print-events"))]
 
     return [
-        Sentence(
-            "One hook alone takes {} ms (native), {} ms (Java), {} ms (Objective-C) or {} ms (Swift)",
-            ("install",),
-            lambda: [span(medians(install, [cases[0]], "totalNs", 1e6)) for cases in INSTALLATION_CASES.values()],
-        ),
-        Sentence("the first value of a type takes {} times as long as each later one", ("install",), lambda: [times_as_long_for_new_type()]),
         Sentence("| A function of 1 µs takes {} times as long with a simple native hook", ("hooks",), lambda: [times_as_long()]),
         Sentence(
             "| {} µs for a native hook that decodes two arguments and the return value, {} µs for such a Java hook",
@@ -91,9 +75,9 @@ def sentences(data: dict[str, Data]) -> list[Sentence]:
             lambda: [dropped(name, *FAST_KINDS) for name in ("callerFilter", "argFilter")],
         ),
         Sentence(
-            "| {} µs for a Java call that an `argFilter` drops, {} µs for a `callerFilter`",
+            "| {} µs for a Java call that a `callerFilter` drops, {} µs for an `argFilter`",
             ("hooks",),
-            lambda: [dropped(name, "java") for name in ("argFilter", "callerFilter")],
+            lambda: [dropped(name, "java") for name in ("callerFilter", "argFilter")],
         ),
         Sentence(
             "| {} µs more for each parameter or return value",

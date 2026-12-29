@@ -114,7 +114,8 @@ class Row:
 
 
 LANGUAGES = {"native": "Native", "java": "Java", "objc": "Objective-C", "swift": "Swift (preview)"}
-CHART_LABELS = {str(case): label.removeprefix("frooky: ").removeprefix("+ ") for rows in END_TO_END.values() for label, case in rows.items()}
+# Without the number of a note.
+CHART_LABELS = {str(case): label.rstrip(" ¹²³⁴⁵⁶").removeprefix("+ ") for rows in END_TO_END.values() for label, case in rows.items()}
 # Names of classes, settings and patterns, e.g. `NSURL`, `argFilter`, `lib*.so` or `java.security.*`.
 CODE = re.compile(r"\[+String\]+|struct \w+ \*|byte\[\]|-?[\w.]*\*[\w.*]*|\b\w+(?:\.\w+)+|\b[a-z]+[A-Z]\w*|\b[A-Z]\w*[A-Z]\w*|\b(?:int|Int|Bool|Double|String|Intent)\b")
 

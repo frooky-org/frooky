@@ -1,5 +1,5 @@
 import type { SwiftMethodDetails } from "./swiftMethodSymbols";
-import { ambiguousTypeOf, clearSymbolCaches, findMethodBySymbol, findTypeMethods, typeSymbolFilter } from "./swiftMethodSymbols";
+import { ambiguousTypeOf, clearSymbolCaches, findMethodBySymbol, findTypeMethods, signatureOf, typeSymbolFilter } from "./swiftMethodSymbols";
 import { enumerateTypes } from "frida-swift-bridge/abi";
 
 describe("typeSymbolFilter()", () => {
@@ -158,6 +158,22 @@ describe("findTypeMethods()", () => {
       [`SwiftUI._ConditionalContent.init(__storage: ${parametersAndResult}`, 0x10],
       [`SwiftUI._ConditionalContent.init(_storage: ${parametersAndResult}`, 0x10],
     ]);
+  });
+});
+
+describe("signatureOf()", () => {
+  it("parses the name of a method once, also of one that can't be parsed", () => {
+    const methodOf = (name: string): SwiftMethodDetails => ({ name, address: NULL, mangledName: "" });
+    const load = methodOf("MyApp.Api.load(_: Swift.Int, by: Swift.String) -> Swift.Bool");
+
+    expect(signatureOf(load)).toEqual({
+      methodName: "load",
+      argLabels: ["", "by"],
+      argTypeNames: ["Swift.Int", "Swift.String"],
+      retTypeName: "Swift.Bool",
+    });
+    expect(signatureOf(load)).toBe(signatureOf(load));
+    expect(signatureOf(methodOf("MyApp.Api.name.getter : Swift.String"))).toBeUndefined();
   });
 });
 

@@ -398,6 +398,21 @@ export function stackMethods(throwable: NativePointer): number[] | undefined {
   }
 }
 
+// What C code needs for stackMethods(), or undefined if this version of Android keeps the methods in another way.
+export function throwableIds(): { classRef: NativePointer; init: NativePointer; backtrace: NativePointer } | undefined {
+  const env: JniEnv = Java.vm.getEnv();
+  const throwable = captureThrowable();
+  try {
+    if (!stackMethods(throwable)) return undefined;
+  } finally {
+    env.deleteGlobalRef(throwable);
+  }
+  const localRef = env.findClass("java/lang/Throwable");
+  const classRef = env.newGlobalRef(localRef);
+  jniFunctions(env).deleteLocalRef(env.handle, localRef);
+  return { classRef, init: env.getMethodId(classRef, "<init>", "()V"), backtrace: fieldIdOf("java.lang.Throwable", "backtrace") };
+}
+
 // A global reference that keeps the classes on the stack of a Throwable loaded, also after the stack is read.
 export function retainStackClasses(throwable: NativePointer): NativePointer {
   const env: JniEnv = Java.vm.getEnv();

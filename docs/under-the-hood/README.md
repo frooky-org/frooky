@@ -491,7 +491,7 @@ Filters drop calls you aren't interested in. A dropped call still runs: frooky o
 
 ### Caller Filters
 
-A high-frequency function, e.g. `malloc`, is called mostly by code you aren't interested in: the runtime, the framework, system libraries and SDKs. A `callerFilter` drops these calls before frooky decodes any value, builds a stack trace or creates an event. A Java hook is the exception: it decodes and checks the parameters with an `argFilter` first.
+A high-frequency function, e.g. `malloc`, is called mostly by code you aren't interested in: the runtime, the framework, system libraries and SDKs. A `callerFilter` drops these calls before frooky decodes any value, builds a stack trace or creates an event.
 
 `callerFilter` is one condition, or `not` with one, as in an `argFilter`, compiled once per hook (`compileCallerFilter()`). What the condition is compared with depends on the hook:
 
@@ -537,8 +537,8 @@ An `argFilter` drops a call by the decoded value of one of its parameters, a `re
 
 **Together with a `callerFilter`:**
 
-- **On a Java hook,** the `argFilter` runs before the `callerFilter`, which reads the whole Java stack and costs more than most decoders, see [Performance](../performance.md#hook-execution). Don't add a `callerFilter` to save time there, as it makes the recorded calls slower.
-- **On the other hook kinds,** it runs after the `callerFilter`. Add one too if both can drop the call.
+- **The `callerFilter` runs first,** and takes less time than any `argFilter`, see [Performance](../performance.md#dropped-calls). Add one too if both can drop the call.
+- **On a Java hook,** [C code](./java.md#checking-callers-in-c) checks the callers. If it passes the call on, JavaScript checks the `argFilter` before it looks at the callers again.
 
 **Sources:**
 

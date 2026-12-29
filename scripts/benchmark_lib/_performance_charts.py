@@ -13,13 +13,13 @@ ANDROID = ("API 35 x86_64", "API 36 ARM64")
 IOS = ("iPhone", "iOS Simulator")
 DEVICES = {"native": (ANDROID, IOS), "java": (ANDROID,), "objective-c": (IOS,), "swift": (IOS,)}
 NOT_ON_IOS = ("+ javaStackTrace",)
+# How the hooks of a chart get into an app on an iPhone without a jailbreak.
+JAILED_HOOKS = {"native": "gum-graft", "objective-c": "swizzle", "swift": "gum-graft"}
 # About as many characters as GitHub shows in a line.
 WIDTH = 112
 GAP = "   "
-HEADER = re.compile(r"(\S+(?: \S+)*) +added +total")
+HEADING = re.compile(r"\S+(?: \S+)*")
 NOT_MEASURED = "…"
-# Of a row that a device doesn't need.
-NO_TIME = "-"
 # From here on, a decimal says nothing new and needs too much space.
 WHOLE_FROM = 1000
 # For less than half a block.
@@ -37,6 +37,11 @@ class Chart:
     @property
     def devices(self) -> tuple[tuple[str, ...], ...]:
         return next(devices for kind, devices in DEVICES.items() if kind in self.title.lower())
+
+    def heading_of(self, device: str) -> str:
+        if device != "iPhone":
+            return device
+        return f"jailed iPhone ({next(way for kind, way in JAILED_HOOKS.items() if kind in self.title.lower())})"
 
     def labels_of(self, devices: tuple[str, ...]) -> list[str]:
         return [label for label in self.rows if devices is not IOS or label not in NOT_ON_IOS]
@@ -84,8 +89,6 @@ def cells_of_device(totals: dict[str, float | None], labels: list[str], scale: f
         total = totals.get(label)
         if time is None or total is None:
             cells.append(("", NOT_MEASURED, NOT_MEASURED))
-        elif total == 0:
-            cells.append(("", "", NO_TIME))
         else:
             added_cell = "" if index == first else added_text(time)
             cells.append((text, added_cell and f"{added_cell} {unit}", f"{time_text(total)} {unit}"))
@@ -99,6 +102,7 @@ def draw_chart(chart: Chart, totals: Totals) -> list[str]:
     added_title, total_title = f"{'added':>9}", f"{'total':>9}"
     label_width = max(map(len, chart.rows))
     bar_width = (WIDTH - label_width) // 2 - len(f"{GAP} {added_title} {total_title}")
+    column_width = bar_width + len(f" {added_title} {total_title}")
     scale = max((total for times in totals.values() for total in times.values() if total is not None), default=0) / bar_width or 1
 
     def line(label: str, cells: Iterable[tuple[str, str, str]]) -> str:
@@ -113,7 +117,7 @@ def draw_chart(chart: Chart, totals: Totals) -> list[str]:
     for devices in chart.devices:
         labels = chart.labels_of(devices)
         columns = [cells_of_device(totals.get(device, {}), labels, scale, chart.unit) for device in devices]
-        lines += ["", line("", [(device, added_title, total_title) for device in devices])]
+        lines += ["", GAP.join([" " * label_width, *(f"{chart.heading_of(device):{column_width}}" for device in devices)]).rstrip(), line("", [("", added_title, total_title) for _ in devices])]
         lines += [line(label, cells) for label, *cells in zip(labels, *columns, strict=True)]
     return lines
 
@@ -123,13 +127,14 @@ def read_totals(lines: list[str]) -> Totals:
     totals: Totals = {}
     starts: list[tuple[str, int]] = []
     for line in filter(None, lines[1:]):
-        if devices := list(HEADER.finditer(line)):
-            starts = [(match[1], match.start()) for match in devices]
+        if line.startswith(" "):
+            if "added" not in line.split():
+                starts = [(re.sub(r"^jailed | \(.*\)$", "", match[0]), match.start()) for match in HEADING.finditer(line)]
             continue
         ends = [start for _, start in starts[1:]] + [len(line)]
         for (device, start), end in zip(starts, ends, strict=True):
             if cells := line[start:end].split():
                 # The last cell is the unit.
                 label = line[: starts[0][1]].strip()
-                totals.setdefault(device, {})[label] = None if cells[-1] == NOT_MEASURED else 0.0 if cells[-1] == NO_TIME else float(cells[-2].replace(",", ""))
+                totals.setdefault(device, {})[label] = None if cells[-1] == NOT_MEASURED else float(cells[-2].replace(",", ""))
     return totals

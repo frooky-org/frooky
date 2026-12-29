@@ -19,7 +19,7 @@ What each benchmark measures is in `docs/develop.md#benchmarks`. Show results in
 `docs/develop.md#benchmarks` lists what each command measures, its options, and after which change to run it.
 
 ```bash
-uv run scripts/benchmark.py hooks -a                   # also: install, load, startup
+uv run scripts/benchmark.py hooks -a                   # also: install, load
 uv run scripts/benchmark.py compare -a                 # the last release and the working tree, once per release
 uv run scripts/benchmark.py load --host-only           # only how fast the host writes events
 uv run scripts/benchmark.py load --stress -a
@@ -54,4 +54,5 @@ uv run scripts/benchmark.py tables results/*.json      # only write the numbers 
 - **A table about one platform** (e.g. "Java hook", "Swift hook") has only the columns of its devices. Remove a column that is `-` in every row.
 - **The unit** is in the header row, one unit per column.
 - **Below each table, one short `<sub>` footnote:** the statistic and the number of runs, which the generator fills in, and what `-` means if the table has one. Devices, hardware and the method belong at the top of the page or above the table.
+- **Notes instead of lists around a chart:** what explains one row is a numbered note (`¹`) below its chart, with the number at the end of the row's name in `_performance_rows.py`. What holds for all charts is a short paragraph above the first one, also the number of runs, once per chapter. No bullet points before or after the charts.
 - **No comparison of hook installation with a plain Frida script.** The result depends on which Frida functions that script uses, and the two don't do the same work. The charts show frooky's own steps.

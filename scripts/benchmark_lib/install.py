@@ -12,7 +12,7 @@ from benchmark_lib.hooks import format_ns, markdown_table
 
 TABLES = {
     "totalNs": "Until all hooks are installed",
-    "compileNs": "Compiling C code",
+    "exceptionsNs": "Preparing for exceptions",
     "installNs": "Installing the hooks",
     "attachNs": "Of this, attaching or replacing in Frida",
     "decodersNs": "Of this, choosing the decoders",
@@ -49,9 +49,8 @@ def lookup_size(app: App, index: int) -> dict[str, int]:
 def run_case(app: App, index: int) -> dict[str, Any]:
     rounds = []
     for _ in range(app.job["rounds"]):
-        # Android copies the memory of a library for the first hook in it, so native hooks take twice as long in a new app.
-        if app.job["device"]["platform"] == "android":
-            app.restart()
+        # The first hook in a library takes longer, e.g. as the system copies the memory that it changes.
+        app.restart()
         rounds.append(install_once(app, index))
     # Last, as it fills the caches of the system.
     return {**{count: rounds[0][count] for count in ("hooks", "types", "values")}, **{times: [result[times] for result in rounds] for times in ALL_TIMES}, "lookup": lookup_size(app, index)}

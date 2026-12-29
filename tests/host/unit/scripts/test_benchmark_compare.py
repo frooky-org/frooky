@@ -75,7 +75,7 @@ def test_gain(before, now, gain):
         ("java: hook, javaStackTrace, deep stack, 5 frames", "Java: `javaStackTrace`, deep stack, 5 frames"),
         ("objc: -init* in NSURL*", "Objective-C: `-init*` in `NSURL*`"),
         ("native: 1 function in lib*.so", "Native: 1 function in `lib*.so`"),
-        ("native end to end: simple hook", "Native end to end: simple hook"),
+        ("native end to end: simple hook", "Native end to end: record the call (frooky)"),
         ("native end to end: complex decoder", "Native end to end: `struct sockaddr *` argument"),
         ("swift: hook with a [String] of 10", "Swift (preview): `[String]` of 10"),
     ],

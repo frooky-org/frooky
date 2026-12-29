@@ -17,6 +17,7 @@ How frooky hooks methods of Java and Kotlin classes (`javaClass:` collections) o
   - [Unhooking](#unhooking)
 - [Filters](#filters)
   - [Caller Filters](#caller-filters)
+    - [Checking Callers in C](#checking-callers-in-c)
   - [Inherited Methods](#inherited-methods)
   - [Danger Zone: Blocked Java Methods](#danger-zone-blocked-java-methods)
 - [Decoders](#decoders)
@@ -245,13 +246,12 @@ Hot methods such as `StringBuilder.append()` are called by many threads at once,
 
 ### Caller Filters
 
-A Java hook has no native listener: frooky replaces the method's implementation with a JavaScript function, so every call enters JavaScript, also the calls a `callerFilter` drops.
-
 The filter is matched against each frame of the Java stack as `<class>.<method>`:
 
-1. The dispatcher passes the call to `PlatformStackTrace.build()` with `filterCallers`, which reads the Java stack (see [Stack Traces](#stack-traces)).
-2. It matches each frame except the hooked method itself on top.
-3. If no frame matches, or with `not` if one does, the call is dropped: it still runs the original method, without decoding the arguments that have no `argFilter`, and without an event.
+1. C code checks the call before it enters JavaScript, see [Checking Callers in C](#checking-callers-in-c). It drops a call that no hook of the method records, and passes on every other one.
+2. The dispatcher passes the call to `PlatformStackTrace.build()` with `filterCallers`, which reads the Java stack (see [Stack Traces](#stack-traces)).
+3. It matches each frame except the hooked method itself on top.
+4. If no frame matches, or with `not` if one does, the call is dropped: it still runs the original method, without decoding the arguments that have no `argFilter`, and without an event.
 
 Normalization turns the text of a Java hook's `equals`, `startsWith` and `contains` into a regular expression (`toJavaCallerFilter()`), in which `.` also finds the `$` of a nested class and `$init` finds `<init>`.
 
@@ -265,11 +265,29 @@ So a Java `callerFilter` matches any caller up the stack, not only the direct on
 
 An address can belong to another method later. So frooky keeps the classes of the known methods loaded, and forgets all methods before it frees the copy of a method that frida-java-bridge made for a hook. If ART keeps the stack in another way, every stack is read as text.
 
+#### Checking Callers in C
+
+frida-java-bridge replaces a hooked method with a native one, whose entry (`jniCode` of the `ArtMethod`) is a `NativeCallback`. Before JavaScript gets the call, the bridge wraps the object and its arguments, and JavaScript then has to call the original method. For a call that is dropped, this takes several times as long as the check itself.
+
+So `JavaNativeCallerFilter` points `jniCode` to an entry of frooky's own if all hooks of the method have a `callerFilter`:
+
+1. **The entry** is a few instructions of machine code per method. It saves the registers with the arguments and calls `enter()`, C code that is compiled once for all methods.
+2. **`enter()` creates a `Throwable`** and reads the addresses of the methods from its `backtrace`, as `stackMethods()` does.
+3. **It looks up each address in a table** (`MethodTable`), which has a bit for each filter that matches the method. JavaScript fills the table whenever it learns a name. Methods with the same filters share one.
+4. **If no hook records the call,** it calls the original method with JNI (`CallNonvirtual<Type>MethodA()`), as the bridge does. The JavaScript lock isn't needed, so other threads don't wait.
+5. **Otherwise the entry restores the registers** and jumps to the `NativeCallback`, as if it hadn't been there. This is also the case for a method that isn't in the table yet, so JavaScript only sees the first dropped call from each place.
+
+- **Not used** for a method with another hook without a `callerFilter`, for [inherited methods](#inherited-methods), and where ART keeps the stack in another way. JavaScript then checks every call.
+- **With an `argFilter` too,** the callers are checked first, as this takes less time than getting into JavaScript.
+- **A hook on the constructor of `Throwable`** doesn't call itself: a thread that creates a `Throwable` for the check goes right on to the original method.
+- **Removing a hook** writes the old `jniCode` back. The entry is never used for another method, as a thread can be about to jump into it.
+
 The walk needs the Java VM and a safe context. So the filter can't be checked on a thread that isn't attached to the VM, or in some [unsafe contexts](#stack-traces), and these calls are dropped.
 
 **Sources:**
 
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts) (Java `callerFilter`)
+- [`javaNativeCallerFilter.ts`](../../frooky/agent/src/android/java/hook/javaNativeCallerFilter.ts)
 - [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts) (`hasMatchingCaller()`, `forgetMethods()`)
 - [`jni.ts`](../../frooky/agent/src/android/java/jni.ts) (`stackMethods()`)
 - [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
@@ -367,13 +385,13 @@ These methods run without frooky's hooks (see [Capture an Event](./events.md#cap
 
 ## Capture
 
-A recorded call of a Java hook goes through the [common steps](./events.md#capture-an-event), in `dispatch()`, which runs every call of a hooked overload:
+A recorded call of a Java hook goes through the [common steps](./events.md#capture-an-event), in `dispatch()`, which runs every call of a hooked overload that C code hasn't [dropped](#checking-callers-in-c):
 
 1. **Barriers** run first, e.g. the wait at `targetReady`.
 2. **Re-entry guard:** a call made by frooky's own code, e.g. while decoding, runs only the original method and the observers.
 3. **On enter, per hook** (`enterHook()`):
    1. the [inherited-method check](#inherited-methods)
-   2. the `in` and `inout` arguments with an `argFilter`, decoded and checked against it. This comes before the `callerFilter`, as that one reads the whole Java stack.
+   2. the `in` and `inout` arguments with an `argFilter`, decoded and checked against it. This comes before the `callerFilter`, as a call that C code has passed on mostly has a matching caller.
    3. the stack trace if the hook needs one or has a `callerFilter`, after checking for an [unsafe context](./native.md#unsafe-calls) once per call
    4. the other `in` and `inout` arguments
 4. **The original method runs once**, for all hooks (`overload.method.apply()`). If it throws, every hook that passed its filters and has no `returnFilter` records an event with the `exception` and the `out` arguments, without a return value. The exception is thrown on to the app, which handles it itself, e.g. `Class.forName()` for a class that doesn't exist.

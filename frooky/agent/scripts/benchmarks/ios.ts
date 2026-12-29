@@ -102,7 +102,7 @@ function callOnCopies(receiver: ObjC.Object, selector: string, argument = NULL):
 
 const urlRequest = () => {
   const { NSString, NSURL, NSURLRequest } = ObjC.classes;
-  return NSURLRequest.requestWithURL_(NSURL.URLWithString_(NSString.stringWithString_("https://example.com/login"))).retain();
+  return NSURLRequest.requestWithURL_(NSURL.URLWithString_(NSString.stringWithString_("https://mas.owasp.org"))).retain();
 };
 
 function objcCases(): BenchmarkCase[] {
@@ -139,7 +139,7 @@ function objcCases(): BenchmarkCase[] {
     ]),
     ["NSData", "receiveData:", string.dataUsingEncoding_(4)],
     ["NSNumber", "receiveNumber:", NSNumber.numberWithInteger_(42)],
-    ["NSURL", "receiveURL:", NSURL.URLWithString_(NSString.stringWithString_("https://example.com/login"))],
+    ["NSURL", "receiveURL:", NSURL.URLWithString_(NSString.stringWithString_("https://mas.owasp.org"))],
     ["NSArray", "receiveArray:", NSArray.arrayWithObject_(string).arrayByAddingObject_(string)],
     ["NSURLRequest", "receiveNumber:", urlRequest()],
     ...[1, 10, 100].map((size): [string, string, ObjC.Object] => [`NSArray of ${size} strings`, "receiveArray:", arrayOf(size)]),

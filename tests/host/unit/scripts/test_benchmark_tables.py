@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from itertools import accumulate
 from pathlib import Path
@@ -13,10 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 from benchmark_lib import hooks as benchmark_hooks
 from benchmark_lib import install as benchmark_install
 from benchmark_lib import load as benchmark_load
-from benchmark_lib import startup as benchmark_startup
 from benchmark_lib import stress as stress_startup
 from benchmark_lib import tables as generate_benchmark_tables
-from benchmark_lib._performance_charts import CHARTS, WIDTH, Chart, bars, draw_chart, read_totals
+from benchmark_lib._performance_charts import CHARTS, IOS, WIDTH, Chart, bars, draw_chart, read_totals
 from benchmark_lib._performance_rows import END_TO_END
 from benchmark_lib._performance_sentences import Sentence, differences, rounded, sentences, span
 from benchmark_lib.tables import (
@@ -130,18 +130,33 @@ def chart_of(title: str) -> Chart:
 
 
 def page_with(chart: Chart, totals: dict) -> str:
-    return "```text\n" + "\n".join(draw_chart(chart, totals)) + "\n```\n\n<sub>The added times are medians of 3 runs.</sub>\n\nEnd"
+    return "The added times are medians of 3 runs.\n\n```text\n" + "\n".join(draw_chart(chart, totals)) + "\n```\n\nEnd"
 
 
 def test_a_measured_device_replaces_its_times_in_a_chart():
     chart = chart_of("Objective-C hook")
-    page = page_with(chart, {"iOS Simulator": {"Not hooked": 9, "frooky: simple hook": 10}})
+    page = page_with(chart, {"iOS Simulator": {"original function": 9, "+ record the call (frooky)": 10}})
     results = {"i": {"objc end to end: not hooked": {"wallNs": [1040, 1040]}, "objc end to end: simple hook": {"wallNs": [2100, 2100]}}}
     stack_rows(results["i"])
     filled = fill_chart(page, chart, results, DEVICES)
     totals = read_totals(filled.split("```")[1].splitlines()[1:])
-    assert totals["iPhone"] == dict.fromkeys(END_TO_END["Objective-C hook"]) | {"Not hooked": 1.0, "frooky: simple hook": 2.1}
-    assert totals["iOS Simulator"]["Not hooked"] == 9 and "medians of 2 runs" in filled
+    assert totals["iPhone"] == dict.fromkeys(END_TO_END["Objective-C hook"]) | {"original function": 1.0, "+ record the call (frooky)": 2.1}
+    assert totals["iOS Simulator"]["original function"] == 9 and "medians of 2 runs" in filled
+
+
+@pytest.mark.parametrize(("title", "way"), [("Native hooks", "gum-graft"), ("Objective-C hooks", "swizzle"), ("Swift hook (preview)", "gum-graft")])
+def test_a_chart_says_how_the_hooks_get_into_an_app_on_a_jailed_iphone(title, way):
+    chart = chart_of(title)
+    lines = draw_chart(chart, {"iPhone": dict.fromkeys(chart.rows, 1.0)})
+    assert f"jailed iPhone ({way})  " in "\n".join(lines)
+    assert read_totals(lines)["iPhone"] == dict.fromkeys(chart.labels_of(IOS), 1.0)
+
+
+@pytest.mark.parametrize("chart", CHARTS, ids=lambda chart: chart.title)
+def test_each_number_in_a_chart_has_a_note_below_it(chart):
+    text = read_pages()
+    below = text[text.index(f"```text\n{chart.title}, ") :].split("```", 3)[2].split("\n#")[0]
+    assert re.findall(r"<sub>([¹²³⁴⁵⁶])", below) == [label[-1] for label in chart.rows if label[-1] in "¹²³⁴⁵⁶"]
 
 
 def test_a_row_is_compared_with_the_one_above_it_in_the_same_round():
@@ -167,19 +182,19 @@ def test_a_bar_starts_where_the_one_above_ends():
 
 def test_a_chart_shows_what_each_row_adds_and_the_sum():
     times: list[float | None] = [10.04, 40.0, 39.96]
-    rows = ["Not hooked", "+ javaStackTrace", "+ argFilter"]
+    rows = ["original function", "+ javaStackTrace", "+ argFilter"]
     lines = draw_chart(Chart("Native hook", dict.fromkeys(rows, "case"), "µs"), {"API 35 x86_64": dict(zip(rows, times, strict=True))})
-    assert [line.split("…")[0].split()[-4:] for line in lines[3:6]] == [["hooked", "██████", "10.0", "µs"], ["+30.0", "µs", "40.0", "µs"], ["~0", "µs", "40.0", "µs"]]
-    assert [line.split("  ")[0] for line in lines[8:]] == ["Not hooked", "+ argFilter"]
+    assert [line.split("…")[0].split()[-4:] for line in lines[4:7]] == [["function", "██████", "10.0", "µs"], ["+30.0", "µs", "40.0", "µs"], ["~0", "µs", "40.0", "µs"]]
+    assert [line.split("  ")[0] for line in lines[10:]] == ["original function", "+ argFilter"]
     assert max(map(len, lines)) <= WIDTH
 
 
 @pytest.mark.parametrize("before", range(990, 1000))
 def test_a_long_bar_leaves_the_numbers_in_their_columns(before):
-    rows = ["Not hooked", "frooky: simple hook"]
+    rows = ["original function", "+ record the call (frooky)"]
     totals = {device: dict(zip(rows, [before / 10, 100.0], strict=True)) for device in ("API 35 x86_64", "API 36 ARM64")}
     lines = draw_chart(Chart("Java hook", dict.fromkeys(rows, "case"), "µs"), totals)
-    assert {len(line) for line in lines[2:]} == {len(lines[2])}
+    assert {len(line) for line in lines[3:]} == {len(lines[3])}
 
 
 def test_the_page_has_every_sentence_with_numbers():
@@ -240,7 +255,6 @@ def test_the_benchmarks_accept_the_options_of_measure():
         "hooks": benchmark_hooks,
         "install": benchmark_install,
         "load": benchmark_load,
-        "startup": benchmark_startup,
         "stress": stress_startup,
     }
     for command, *options in BENCHMARKS.values():
@@ -282,13 +296,13 @@ def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interru
     assert started == ["install"]
 
 
-def installation_result(places: int, hooks: int, types: int = 50, values: int = 185, compile_ms: float = 0) -> dict[str, Any]:
+def installation_result(places: int, hooks: int, types: int = 50, values: int = 185, exceptions: float = 0) -> dict[str, Any]:
     """Of a run in which finding takes 2 ms, 0.5 ms for each class and 0.1 ms for each method, preparing 0.05 ms per hook, and attaching 50 ms plus 0.15 ms per hook."""
     find, decoders, prepare, attach = 2 + 0.5 * places + 0.1 * hooks, 1.5, 0.05 * hooks, 50 + 0.15 * hooks
     install = decoders + prepare + attach
     times = {
-        "totalNs": compile_ms + find + install,
-        "compileNs": compile_ms,
+        "totalNs": exceptions + find + install,
+        "exceptionsNs": exceptions,
         "installNs": install,
         "attachNs": attach,
         "firstPrepareNs": 0.05,
@@ -323,17 +337,18 @@ def test_an_installation_chart_names_the_measured_number_of_values():
         installation_rows({"a": java_cases(values=186)})
 
 
-def test_the_native_chart_has_no_time_for_c_code_on_an_iphone():
+def test_the_native_chart_starts_with_the_preparation_for_exceptions():
     names = ("native: 1 function", "native: 10 functions of 10 libraries", "native: 100 functions of 10 libraries")
-    results = (installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, types=10, values=300))
+    results = [installation_result(*counts, exceptions=9) for counts in ((1, 1), (10, 10), (10, 100, 10, 300))]
     rows = installation_rows({"i": dict(zip(names, results, strict=True))})["i"]
-    # Nothing, 10 libraries, 100 functions, their types, preparing 100 hooks, and attaching 100 hooks.
-    expected = list(accumulate([0, 2 + 5, 10, 1.5, 5, 50 + 15]))
-    assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == expected
-    chart = chart_of("Native hooks")
-    lines = fill_chart(page_with(chart, {}), chart, {"i": rows}, DEVICES).split("```")[1].splitlines()[1:]
-    assert next(line.split() for line in lines[9:] if line.startswith("compile"))[-3:] == ["-", "…", "…"]
-    assert list(read_totals(lines)["iPhone"].values()) == expected
+    # The exceptions, 10 libraries, 100 functions, their types, preparing 100 hooks, and installing 100 hooks.
+    assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == list(accumulate([9, 2 + 5, 10, 1.5, 5, 50 + 15]))
+
+
+def test_a_chart_needs_the_number_of_runs_above_it():
+    chart = chart_of("Java hooks")
+    with pytest.raises(PageError, match="above the chart 'Java hooks'"):
+        fill_chart(page_with(chart, {}).split("\n\n", 1)[1], chart, installation_rows({"a": java_cases()}), DEVICES)
 
 
 def test_other_charts_of_an_iphone_split_preparing_and_installing_the_hooks():

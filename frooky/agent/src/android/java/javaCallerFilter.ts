@@ -15,10 +15,21 @@ const retainedClasses: NativePointer[] = [];
 // Changes when an address may belong to another method, so that a thread doesn't remember one that it read before.
 let generation = 0;
 
+// Called with a method whose name is new, or without one after the names have changed as a whole.
+type NamesListener = (names: ReadonlyMap<number, string>, method?: number) => void;
+const listeners = new Set<NamesListener>();
+
+export function onMethodNamesChanged(listener: NamesListener): () => void {
+  listeners.add(listener);
+  listener(methodNames);
+  return () => listeners.delete(listener);
+}
+
 // Must run before a replaced method's copy is freed.
 export function forgetMethods(): void {
   generation++;
   methodNames.clear();
+  for (const listener of listeners) listener(methodNames);
   matchesByFilter = new WeakMap();
   if (retainedClasses.length === 0) return;
   const references = retainedClasses.splice(0);
@@ -67,7 +78,11 @@ export function hasMatchingCaller(
     if (methodNames.size > MAX_KNOWN_METHODS) forgetMethods();
     if (methods.length === names.length && generation === generationBefore) {
       retainedClasses.push(classes);
-      methods.forEach((method, i) => methodNames.set(method, names[i]));
+      methods.forEach((method, i) => {
+        if (methodNames.has(method)) return;
+        methodNames.set(method, names[i]);
+        for (const listener of listeners) listener(methodNames, method);
+      });
     } else {
       Java.vm.getEnv().deleteGlobalRef(classes);
     }

@@ -30,7 +30,7 @@ OTHER_YAML = {"docs/develop.md": "ios-simulator", "docs/under-the-hood/README.md
 
 # Text after the language, e.g. a title, is allowed.
 FENCE = re.compile(r"^ *``` *([^\s`]*)[^\n`]*\n(.*?)^ *```$", re.MULTILINE | re.DOTALL)
-LANGUAGES = {"bash", "c", "javascript", "json", "kotlin", "mermaid", "text", "typescript", "yaml"}
+LANGUAGES = {"bash", "c", "javascript", "json", "kotlin", "mermaid", "objc", "swift", "text", "typescript", "yaml"}
 CODE = re.compile(r"`([^`\n]+)`")
 
 

@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-from benchmark_lib import _benchmark, hooks, load, startup, stress
+from benchmark_lib import _benchmark, hooks, load, stress
 from benchmark_lib._benchmark import App, measure_devices, run_cases, write_reports
 from device_lib._device import Device
 
@@ -49,19 +49,17 @@ def test_a_device_that_fails_does_not_end_the_others(capsys):
     assert "b: CalledProcessError: Command 'adb'" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", [startup, stress])
-def test_a_device_without_a_report_fails_the_run(monkeypatch, command):
+def test_a_device_without_a_report_fails_the_run(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["benchmark.py", "-a"])
-    monkeypatch.setattr(command, "select_devices", lambda *_, **__: DEVICES)
-    monkeypatch.setattr(command, "measure_devices", lambda *_: [{"device": "a", "results": []}])
-    assert command.main() == 1
+    monkeypatch.setattr(stress, "select_devices", lambda *_, **__: DEVICES)
+    monkeypatch.setattr(stress, "measure_devices", lambda *_: [{"device": "a", "results": []}])
+    assert stress.main() == 1
 
 
-@pytest.mark.parametrize(("command", "options", "devices"), [(hooks, [], []), (hooks, ["--runtime", "v8"], [SIMULATOR]), (load, ["--stress"], []), (startup, [], [])])
+@pytest.mark.parametrize(("command", "options", "devices"), [(hooks, [], []), (hooks, ["--runtime", "v8"], [SIMULATOR]), (load, ["--stress"], [])])
 def test_a_run_without_a_device_fails(monkeypatch, command, options, devices):
     monkeypatch.setattr(sys, "argv", ["benchmark.py", *options])
-    for module in (_benchmark, startup):
-        monkeypatch.setattr(module, "select_devices", lambda *_, **__: devices)
+    monkeypatch.setattr(_benchmark, "select_devices", lambda *_, **__: devices)
     with pytest.raises(SystemExit, match="No matching device found"):
         command.main()
 

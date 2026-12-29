@@ -286,7 +286,7 @@ export function cpuContextAt(cpu: NativePointer): CpuContext | undefined {
   return context as unknown as CpuContext;
 }
 
-// Must run before the first hook, as compiling calls functions such as `mprotect`, which can be hooked.
+// Takes more than 10 ms, so it runs before the first hook is installed and not while a library loads on a thread of the app.
 export function compileFilteredListener(): void {
   try {
     compile();
