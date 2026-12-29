@@ -12,6 +12,7 @@
 - [Pointers](#pointers)
 - [Swift](#swift)
 - [Where `set` Applies](#where-set-applies)
+- [When frooky Stops](#when-frooky-stops)
 - [Danger Zone](#danger-zone)
 
 <!-- /TOC -->
@@ -99,7 +100,6 @@ A [Swift hook (preview)](./swift-hook-declaration.md) takes these values, for pa
 - **An `inout` parameter** changes before the call, and with `direction: out` after it.
 - **An `async` method** takes other arguments, but its result can't be set.
 - **Any other type,** e.g. `Data`, an array, a struct or a class, logs a warning, and so does an argument that Swift passes on the stack: usually the ninth number or later.
-- **The text of a `String`** stays in the memory of the app until it ends, as the app can keep the value.
 
 ## Where `set` Applies
 
@@ -115,13 +115,23 @@ Anything beyond a fixed value is a [non-goal](./design-goals.md#non-goals) and b
 
 Examples: [`android/java/10_set_values/`](./examples/android/java/10_set_values/), [`android/native/10_set_values/`](./examples/android/native/10_set_values/), [`ios/objc/10_set_values/`](./examples/ios/objc/10_set_values/), [`ios/swift/10_set_values/`](./examples/ios/swift/10_set_values/).
 
+## When frooky Stops
+
+When frooky stops, or [watch mode](./cli.md#watch-mode) removes the hook, new calls get their original values again. What `set` changed before that stays:
+
+- **Values that the app keeps,** e.g. the result of a check in a field, or a text that it wrote to a file.
+- **Buffers of the app** that frooky wrote into with `direction: inout` or `out`.
+- **Memory of frooky's own** that a pointer or a Swift `String` was set to. frooky never frees it, so a pointer that the app keeps stays valid.
+
+Restart the app to clear what it keeps in memory. What it saved, e.g. in a file or in its preferences, is still there after that.
+
 ## Danger Zone
 
 frooky writes the value that the hook file asks for. It checks whether the value fits the declared type, but not whether the app can handle it, so a `set` can crash the app, corrupt its memory or change its data. Take special care with:
 
 - **Length:** if another parameter has the length of the value, set it too, in bytes and not in characters: `ü` has two in UTF-8. The function reads as many bytes as this parameter says, also past the end of a shorter value.
 - **Buffer size:** with `direction: inout` or `out`, a value longer than the caller's buffer overwrites what follows it, see [Pointers](#pointers).
-- **Freed pointers:** don't set a pointer that the function or its caller frees, e.g. the result of `strdup`. The memory belongs to frooky, and `free()` on it can crash the app.
+- **Freed pointers:** don't set a pointer that the function or its caller frees, e.g. the result of `strdup`. Every call gets the same memory, so `free()` on it can crash the app.
 - **Null:** `~` can crash code that doesn't expect it.
 - **Declared types:** frooky trusts the types in the hook file. It doesn't detect a wrong C type, or an `id` where the app expects another class.
 - **Widely used functions:** without an `argFilter` or `callerFilter`, `set` changes every call the hook records, also those of libraries.

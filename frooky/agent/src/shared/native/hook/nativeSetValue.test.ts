@@ -13,7 +13,7 @@ import type { NativeHookEvent } from "./nativeHookEvent";
 import { NativeHookManager } from "./nativeHookManager";
 import type { NativeObjects } from "../decoders/framework/nativeRegistry";
 import type { BitsSource, NativeSetValue } from "./nativeSetValue";
-import { nativeSetValue } from "./nativeSetValue";
+import { bytesSource, nativeSetValue } from "./nativeSetValue";
 import { cModuleUnavailableReason } from "../../gum/cModule";
 
 const canCompileCModule = cModuleUnavailableReason() === undefined;
@@ -418,6 +418,19 @@ describeWithCModule("NativeHookManager with 'set'", () => {
     } finally {
       cleanup();
     }
+  });
+});
+
+describe("bytesSource()", () => {
+  it("gives every call the same memory, which the app can keep after the script unloads", () => {
+    const bits = bytesSource(new Uint8Array([1, 2, 3]));
+    const pointer = bits();
+    expect(bits()).toEqual(pointer);
+    expect(pointer.readByteArray(4)).toEqual(new Uint8Array([1, 2, 3, 0]).buffer);
+    // Only memory of malloc() has a size there, not that of Memory.alloc().
+    const sizeSymbol = Process.platform === "darwin" ? "malloc_size" : "malloc_usable_size";
+    const sizeOf = new NativeFunction(Module.getGlobalExportByName(sizeSymbol), "size_t", ["pointer"]);
+    expect(Number(sizeOf(pointer))).toBeGreaterThanOrEqual(4);
   });
 });
 

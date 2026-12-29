@@ -72,16 +72,20 @@ function pointedBytes(cType: string, fridaType: { pointee: FridaFundamentalType;
   throw setNotSupported(cType, set, "a pointer takes text, bytes, a list of numbers or '~' (NULL)");
 }
 
-// Kept for the lifetime of the script, as the app may use the pointer after the call and after the hook is removed.
-const ownBuffers: NativePointer[] = [];
+let malloc: NativeFunction<NativePointer, [number]> | undefined;
+
+// Never freed: the app can keep the pointer for longer than frooky runs, and Frida frees its own memory with the script.
+function allocForApp(size: number): NativePointer {
+  malloc ??= new NativeFunction(Module.getGlobalExportByName("malloc"), "pointer", ["size_t"]);
+  return malloc(size);
+}
 
 // All calls get the same memory, which the app may have changed, so each call writes the bytes again. A 0 byte at the end
 // stops a reader that looks for a terminator, e.g. a C string or a decoder without a `slice`.
 export function bytesSource(bytes: Uint8Array): BitsSource {
   const contents = new Uint8Array(bytes.length + 1);
   contents.set(bytes);
-  const buffer = Memory.alloc(contents.length);
-  ownBuffers.push(buffer);
+  const buffer = allocForApp(contents.length);
   return () => buffer.writeByteArray(contents.buffer);
 }
 

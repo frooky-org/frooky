@@ -93,8 +93,11 @@ Then `FrookyAgent` records the calls that an [exception](./objc.md#exceptions) l
 
 When the script unloads, Frida waits for every call of a function hooked with the Interceptor, which takes as long as e.g. a `recv()` waits for data. One that an exception left can keep it waiting forever, as Frida only notices the end of such a call when the thread later calls another hooked function further up the stack. All events are written by then, so the host waits up to 3s. Frida goes on in the app without it.
 
+Values that [`set`](../set-values.md#when-frooky-stops) gave the app aren't taken back. The app can keep a pointer to them, and Frida frees the memory of `Memory.alloc()` when the script unloads, so frooky allocates the bytes behind a pointer and the text of a Swift `String` with `malloc()` and never frees them.
+
 **Sources:**
 
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`prepareDetach()`)
 - [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`prepareDetach()`)
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`prepareDetach()`), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`restoreAll()`)
+- [`nativeSetValue.ts`](../../frooky/agent/src/shared/native/hook/nativeSetValue.ts) (`bytesSource()`)
