@@ -57,11 +57,11 @@ class HookStatus:
     """
 
     def __init__(self):
-        # (hooked, resolving, not_found, waiting); None until the first progress report.
-        self._counts: tuple[int, int, int, int] | None = None
+        # (hooked, resolving, not_found, waiting, skipped); None until the first progress report.
+        self._counts: tuple[int, int, int, int, int] | None = None
 
-    def update(self, hooked: int, resolving: int, not_found: int = 0, waiting: int = 0) -> None:
-        self._counts = (hooked, resolving, not_found, waiting)
+    def update(self, hooked: int, resolving: int, not_found: int = 0, waiting: int = 0, skipped: int = 0) -> None:
+        self._counts = (hooked, resolving, not_found, waiting, skipped)
 
     def snapshot(self) -> HookStatus:
         copy = HookStatus()
@@ -81,33 +81,35 @@ class HookStatus:
         counts = self._counts
         if counts is None:
             return "Loading hooks..."
-        hooked, resolving, not_found, waiting = counts
+        hooked, resolving = counts[:2]
         if resolving == 0:
-            return ", ".join([f"Hooks ready: {hooked:,} hooked", *_describe_unhooked(not_found, waiting)])
+            return ", ".join([f"Hooks ready: {hooked:,} hooked", *_describe_unhooked(*counts[2:])])
         return f"Resolving hooks: {hooked:,} hooked, {resolving:,} resolving"
 
     def describe_unhooked(self) -> list[str]:
         counts = self._counts
-        return _describe_unhooked(counts[2], counts[3]) if counts else []
+        return _describe_unhooked(*counts[2:]) if counts else []
 
     def summary(self) -> str | None:
         counts = self._counts
         if counts is None or counts[1] > 0:
             return None
-        return ", ".join([f"{counts[0]:,} hooked", *_describe_unhooked(counts[2], counts[3])])
+        return ", ".join([f"{counts[0]:,} hooked", *_describe_unhooked(*counts[2:])])
 
 
-def _describe_unhooked(not_found: int, waiting: int) -> list[str]:
+def _describe_unhooked(not_found: int, waiting: int, skipped: int) -> list[str]:
     parts = []
     if waiting:
         parts.append(f"{waiting:,} waiting")
     if not_found:
         parts.append(f"{not_found:,} not found")
+    if skipped:
+        parts.append(f"{skipped:,} skipped")
     return parts
 
 
 # Agent HookStatistic states in display order (see hookDescriptions.ts).
-_STATISTIC_STATES = {"installed": "hooked", "waiting": "waiting", "resolving": "resolving", "notFound": "not found"}
+_STATISTIC_STATES = {"installed": "hooked", "waiting": "waiting", "resolving": "resolving", "notFound": "not found", "skipped": "skipped"}
 
 
 class HangingText:

@@ -107,7 +107,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 1. **Choose the filter by what you want.** Use `argFilter` for certain values (with `{ fields: { <name>: <condition> } }` to match specific fields of an object, map or struct), `returnFilter` for certain results, e.g. failed calls, `callerFilter` for the app's own code or one SDK, and a stack trace only to see where a call comes from.
 2. **A `callerFilter` says where a call comes from:** in a Java hook a class or method anywhere on the Java stack, in the others the module of the direct caller. Set it per hook collection in a file with both. The others only see the direct caller, so a call that goes through a framework has that framework as its caller.
 3. **End a package in a filter with a dot.** `startsWith: com.myapp` also matches `com.myapp2`.
-4. **Filter as narrowly as the question, not narrower.** A dropped call leaves no trace, so run once without the filter and compare the counts.
+4. **Filter as narrowly as the question, not narrower.** A dropped call has no event and is only counted (`Filtered` in the statistics), so run once without the filter and compare.
 5. **Make values readable.**
    - `decoder: { constant: ... }` or `bitmask` for numbers with names.
    - `string` or `hex` for bytes.
@@ -126,11 +126,11 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 3. **Stack traces are costly: a hook with one is up to 2x slower.** Set them on the hook, not the file, and add a filter if the method is called often.
 4. **Prefer the native function to the Java method for frequent calls** if both show the same: a Java hook is about 4x slower.
 5. **Declare only the parameters you look at in native hooks.** Use `inout` only for buffers the function changes, as frooky decodes them twice.
-6. **Treat low-level libc functions with care.** Give them a `callerFilter` on the app's modules, or an `argFilter` if the hook file is for any app, and no stack traces, and don't hook blocked functions such as `dlopen` or `String.$init`, see [native.md](./references/native.md) and [java.md](./references/java.md).
+6. **Treat low-level libc functions with care.** Give them a `callerFilter` on the app's modules, or an `argFilter` if the hook file is for any app, and no stack traces. On Android, `write` always needs the `callerFilter`, as Frida calls it too. Don't hook blocked functions such as `dlopen` or `String.$init`, see [native.md](./references/native.md) and [java.md](./references/java.md).
 
 ### 5. Check the Result
 
-1. **Validate the file with `frooky --validate`, then run it.** `waiting` means the class or module isn't loaded, and `not found` means the method or symbol is wrong. Missing events only show that the app doesn't call a method if its hook was installed and no filter dropped the calls.
+1. **Validate the file with `frooky --validate`, then run it.** `waiting` means the class or module isn't loaded, and `not found` means the method or symbol is wrong. Missing events only show that the app doesn't call a method if its hook was installed and no filter dropped the calls. Some calls have no event even then, e.g. `System.exit()`, which never returns.
 2. **Test several hook files for the same app in one run**, not one by one: `frooky -U -f <package> hooks/*.yaml`. `hookFiles` in each event says which file recorded it, see [run.md](./references/run.md#several-hook-files-in-one-run).
 3. **Read `output.ndjson`.** Every event should answer the question you started with, and no relevant call should be missing.
 4. **Look at the hook statistics if the app is slow** (key `s`). They show which hook records or filters the most calls.
@@ -148,4 +148,4 @@ Read the file of your hook kind before you write its hooks, and the others when 
 | [settings.md](./references/settings.md) | Forms of parameters and hooks, several hooks on one method, settings, decoders, filters, stack traces |
 | [run.md](./references/run.md)           | Setups, the command line, validation, hooks that aren't found, the fields of an event                 |
 
-The [documentation](https://github.com/frooky-org/frooky/blob/main/docs/README.md) has every detail, and the [examples](https://github.com/frooky-org/frooky/blob/main/docs/examples/README.md) one hook file per feature with the events it produces. Most examples hook real APIs, so they work with any app that uses them.
+The [documentation](https://github.com/frooky-org/frooky/blob/main/docs/README.md) has every detail, and the [examples](https://github.com/frooky-org/frooky/blob/main/docs/examples/README.md) one hook file per feature with the events it produces. Those that hook public APIs work with any app that uses them, the others only with frooky's target apps.

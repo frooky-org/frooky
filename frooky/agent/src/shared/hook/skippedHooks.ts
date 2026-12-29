@@ -20,6 +20,12 @@ export function collectSkippedHooks<T>(run: () => T): { result: T; skipped: Skip
   }
 }
 
+export function describeHookTarget(target: HookTarget): string {
+  const { javaClass, objcClass, swiftType, module, method, symbol, offset } = target as Partial<Record<(typeof TARGET_KEYS)[number], string>>;
+  const owner = javaClass ?? objcClass ?? swiftType;
+  return owner === undefined ? `${module}!${symbol ?? offset}` : `${owner}.${method}`;
+}
+
 const TARGET_KEYS = ["javaClass", "objcClass", "swiftType", "module", "method", "symbol", "offset"] as const;
 
 // The fields of a hook declaration that name what it hooks, which can be a pattern.

@@ -1,6 +1,6 @@
 # Hook Files
 
-A hook file is a YAML file that declares which methods and functions frooky hooks and how it decodes their values. This page covers the file as a whole. How to declare the hooks is on the page of each [kind of hook](#hookcollections).
+A hook file is a YAML file that declares which methods and functions frooky hooks and how it decodes their values. This page covers the file as a whole. [Hook Declaration](./hook-declaration.md) describes how to declare the hooks in it.
 
 > [!TIP]
 > [Best Practices](./best-practices.md) has the rules for a readable, fast and stable hook file.
@@ -40,6 +40,8 @@ hookCollections:                  # Required. What to hook
       - doFinal
 ```
 
+Most examples in these docs are a single hook collection. To run one, make it an entry of `hookCollections`: indent it, and write `-` and a space before its first key.
+
 | Key               | Description                                                                                                              |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                  |
@@ -54,18 +56,18 @@ hookCollections:                  # Required. What to hook
 
 `metadata` describes a hook file for its readers and for tools. frooky passes it on to the [output](./output.md#hook-file) and doesn't act on it, except for `id` and `platform`. Every field is optional:
 
-| Field         | Value                                         | Description                                                                                                   |
-| ------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `id`          | Text of letters, digits, `.`, `_` and `-`     | Names the hook file in the output, see below                                                                  |
-| `name`        | Text                                          | A title                                                                                                       |
-| `description` | Text                                          | What the hooks record                                                                                         |
-| `platform`    | `Android` or `iOS`                            | The hooks have to fit it, and frooky warns if the device has another one                                      |
-| `tags`        | List of texts                                 | Free labels, e.g. `MASVS-CRYPTO-1` or `CWE-327`                                                               |
-| `version`     | Whole number                                  | The version of the hook file                                                                                  |
-| `author`      | Text                                          | Who wrote it                                                                                                  |
-| `severity`    | `info`, `low`, `medium`, `high` or `critical` | The author's rating of what the hooks record, for a tool that reads the events                                |
-| `references`  | List of texts                                 | Links or other sources about what the file records, e.g. a test case. `# Docs:` links the API of a collection |
-| `custom`      | A map with any content                        | Your own fields, e.g. `cwe: 327`. Any other key in `metadata` is rejected                                     |
+| Field         | Value                                         | Description                                                                                                                                                                            |
+| ------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | Text of letters, digits, `.`, `_` and `-`     | Names the hook file in the output, see below                                                                                                                                           |
+| `name`        | Text                                          | A title                                                                                                                                                                                |
+| `description` | Text                                          | What the hooks record                                                                                                                                                                  |
+| `platform`    | `Android` or `iOS`                            | The hooks have to fit it, and frooky warns if the device has another one                                                                                                               |
+| `tags`        | List of texts                                 | Free labels, e.g. `MASVS-CRYPTO-1` or `CWE-327`                                                                                                                                        |
+| `version`     | Whole number                                  | The version of the hook file                                                                                                                                                           |
+| `author`      | Text                                          | Who wrote it                                                                                                                                                                           |
+| `severity`    | `info`, `low`, `medium`, `high` or `critical` | The author's rating of what the hooks record, for a tool that reads the events                                                                                                         |
+| `references`  | List of texts                                 | Links or other sources about what the file records, e.g. a test case. The documentation of a hooked API goes into a [`# Docs:` comment](./best-practices.md#write-readable-hook-files) |
+| `custom`      | A map with any content                        | Your own fields, e.g. `cwe: 327`. Any other key in `metadata` is rejected                                                                                                              |
 
 ```yaml
 metadata:
@@ -94,7 +96,7 @@ types:
   GLfloat: float                                                # what a type name in C stands for
 ```
 
-A type is a class of Java or Objective-C, a type of Swift or C, or a C struct. [`types`: Decode All Values of a Type](./decoders/README.md#types-decode-all-values-of-a-type) describes how each one is written.
+A type is a class, an interface, an array or a basic type of Java, a class of Objective-C, a type of Swift or C, or a C struct. [`types`: Decode All Values of a Type](./decoders/README.md#types-decode-all-values-of-a-type) describes how each one is written.
 
 ## `hookCollections`
 
@@ -114,14 +116,14 @@ hookCollections:
       - SSL_write
 ```
 
-The first key tells the kind of the hooks. Its page describes how to declare them, with their parameters and return values:
+The first key tells the kind of the hooks. [Hook Declaration](./hook-declaration.md) describes how to declare them, with their parameters and return values:
 
-| Key         | Hooks                        | Platform      | Collection options                 | Reference                                                  |
-| ----------- | ---------------------------- | ------------- | ---------------------------------- | ---------------------------------------------------------- |
-| `javaClass` | Java and Kotlin methods      | Android       | `includeSubclasses`, `classLoader` | [Java Hook Declaration](./java-hook-declaration.md)        |
-| `module`    | Native functions (C and C++) | Android, iOS  | -                                  | [Native Hook Declaration](./native-hook-declaration.md)    |
-| `objcClass` | Objective-C methods          | iOS           | `includeSubclasses`                | [Objective-C Hook Declaration](./objc-hook-declaration.md) |
-| `swiftType` | Swift methods                | iOS (preview) | -                                  | [Swift Hook Declaration](./swift-hook-declaration.md)      |
+| Key         | Hooks                        | Platform     | Collection options                                                                                                           | Reference                                                    |
+| ----------- | ---------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `javaClass` | Java and Kotlin methods      | Android      | [`includeSubclasses`](./hook-declaration.md#subclasses-and-interfaces), [`classLoader`](./hook-declaration.md#class-loaders) | [Java Hooks](./hook-declaration.md#java-hooks)               |
+| `module`    | Native functions (C and C++) | Android, iOS | -                                                                                                                            | [Native Hooks](./hook-declaration.md#native-hooks)           |
+| `objcClass` | Objective-C methods          | iOS          | [`includeSubclasses`](./hook-declaration.md#subclasses-and-interfaces)                                                       | [Objective-C Hooks](./hook-declaration.md#objective-c-hooks) |
+| `swiftType` | Swift methods (preview)      | iOS          | -                                                                                                                            | [Swift Hooks](./hook-declaration.md#swift-hooks-preview)     |
 
 Several hooks can hook the same method or function, see [Multiple Hooks on the Same Method or Function](./multiple-hooks.md).
 
@@ -135,7 +137,7 @@ The last four columns say where you can write a setting:
 
 | Setting                                                                                             |  Default  | What it does                                                                         | File, collection, hook | `types` | Parameter | Return value |
 | --------------------------------------------------------------------------------------------------- | :-------: | ------------------------------------------------------------------------------------ | :--------------------: | :-----: | :-------: | :----------: |
-| **What to capture**                                                                                 |           |                                                                                      |                        |         |           |              |
+| **What to record**                                                                                  |           |                                                                                      |                        |         |           |              |
 | [`callerFilter`](./event-filters.md#filter-by-caller)                                               |     -     | Only record the calls of matching callers                                            |           ✅           |   ❌    |    ❌     |      ❌      |
 | [`argFilter`](./event-filters.md#argument-filters)                                                  |     -     | Only record the calls whose argument matches                                         |           ❌           |   ❌    |    ✅     |      ❌      |
 | [`returnFilter`](./event-filters.md#return-filters)                                                 |     -     | Only record the calls whose return value matches                                     |           ❌           |   ❌    |    ❌     |      ✅      |
@@ -158,24 +160,24 @@ The last four columns say where you can write a setting:
 | **What to change**                                                                                  |           |                                                                                      |                        |         |           |              |
 | [`set`](./set-values.md) ⁶                                                                          |     -     | Give the app this value instead                                                      |           ❌           |   ❌    |    ✅     |      ✅      |
 
-¹ Android only. ² Not for Java hooks. ³ Android native hooks only. ⁴ C types only, with numbers. ⁵ Native hooks only. ⁶ In Swift hooks, `slice` only works on [pointers](./decoders/swift.md#pointers), and `set` only on [some types](./set-values.md#swift).
+¹ Android only. ² Not for Java hooks. ³ Android native hooks only. ⁴ Only for C types, and only with numbers, not with the name of a parameter. ⁵ Native hooks only. ⁶ In Swift hooks, `slice` only works on [pointers](./decoders/swift.md#pointers), and `set` only on [some types](./set-values.md#swift).
 
-- **frooky rejects a setting in a place where it can't work,** and says where it belongs. A hook collection or a hook can also not have a setting that its kind of hook doesn't know, e.g. `installEarly` in Java hooks.
+- **frooky rejects a setting in a place where it can't work,** and says where it belongs. A hook collection or a hook also can't have a setting that its kind of hook doesn't know, e.g. `installEarly` in Java hooks.
 - **The `settings` of the file** can have settings for all kinds of hooks. Each hook uses those that it knows.
-- **What depends on the type of a value** only shows at run time, each with a warning: frooky skips a hook with a `slice` on a value without parts, and ignores a `set` that it can't write.
+- **Some mistakes only show at runtime,** as they depend on the type of the value. frooky then logs a warning: it skips a hook with a `slice` on a value without parts, and ignores a `set` that it can't write.
 
 ### Settings Precedence
 
 You can write the same setting in several places. From top to bottom, each place wins over the ones above it:
 
-| Where                                                                                                                                                                   | Applies to                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| The default of frooky, see [All Settings](#all-settings)                                                                                                                | Everything                                                                         |
-| `settings` at the top of the hook file                                                                                                                                  | Every hook in the hook file                                                        |
-| `settings` of a hook collection, next to `javaClass`, `module`, `objcClass` or `swiftType`                                                                              | Every hook in the collection                                                       |
-| `settings` of a hook, next to `method`, `symbol` or `offset`                                                                                                            | This hook, with all methods or overloads that it matches                           |
-| The type of the value: what frooky knows about it, e.g. that keys are hex, and over that its entry in [`types`](./decoders/README.md#types-decode-all-values-of-a-type) | Every value of this type in the hook file, in all kinds of hooks, also nested ones |
-| A parameter, `returns`, or a member in `fields` or `call`                                                                                                               | This value                                                                         |
+| Where                                                                                                                                                                                                                   | Applies to                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| The default of frooky, see [All Settings](#all-settings)                                                                                                                                                                | Everything                                                                         |
+| `settings` at the top of the hook file                                                                                                                                                                                  | Every hook in the hook file                                                        |
+| `settings` of a hook collection, next to `javaClass`, `module`, `objcClass` or `swiftType`                                                                                                                              | Every hook in the collection                                                       |
+| `settings` of a hook, next to `method`, `symbol` or `offset`                                                                                                                                                            | This hook, with all methods or overloads that it matches                           |
+| The type of the value: first what frooky knows about it, e.g. that the bytes of a `java.security.Key` are shown as hex, then its entry in [`types`](./decoders/README.md#types-decode-all-values-of-a-type), which wins | Every value of this type in the hook file, in all kinds of hooks, also nested ones |
+| A parameter, `returns`, or a member in `fields` or `call`                                                                                                                                                               | This value                                                                         |
 
 ```yaml
 settings:
@@ -200,15 +202,15 @@ hookCollections:
 
 An event of `decode` has up to 3 Java stack frames: `maxStackFrames` comes from the hook, `javaStackTrace` from the file. The argument has up to 25 characters, the return value up to 30.
 
-- **Each setting is looked up on its own.** A parameter with only `{ maxLength: 20 }` keeps the decoder from `types`, from frooky or from a rule, see [How frooky Chooses a Decoder](./decoders/README.md#how-frooky-chooses-a-decoder).
-- **Nested values:** `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat` of a value also apply to the values in it. An entry in `types` for the type of such a nested value is closer, so it wins. All other settings of a value are only for the value itself. A `decoder` that only fits the elements is used for them, see [Nested Values](./decoders/README.md#nested-values).
+- **Each setting is looked up on its own.** A parameter with only `{ maxLength: 20 }` keeps the decoder that `types`, a known type or a rule gives it, see [How frooky Chooses a Decoder](./decoders/README.md#how-frooky-chooses-a-decoder).
+- **Nested values:** `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat` of a value also apply to the values in it. An entry in `types` for the type of such a nested value is closer, so it wins. All other settings of a value are only for the value itself, except a `decoder` that only fits the elements: it is used for them, see [Nested Values](./decoders/README.md#nested-values).
 - **One hook file at a time:** `settings` and `types` don't change what another hook file records in the [same run](./cli.md#several-hook-files). Two hook files can decode the same type differently, see [Multiple Hooks on the Same Method or Function](./multiple-hooks.md).
 
 Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./examples/android/native/06_settings_precedence/), [Objective-C](./examples/ios/objc/06_settings_precedence/), [Swift](./examples/ios/swift/06_settings_precedence/)
 
 ## Validation and Autocompletion
 
-frooky checks a hook file against its [JSON schema](./schema/frooky-config.schema.json) before it connects to the device. An unknown key, e.g. a misspelled `callerFilters`, or an invalid value rejects the file with a message that names the field. Fields of your own only go into [`metadata.custom`](#metadata).
+frooky checks a hook file against its [JSON schema](./schema/frooky-config.schema.json) before it connects to the device. It rejects a file with an unknown key, e.g. a misspelled `callerFilters`, or an invalid value, and the message names the field. Fields of your own only go into [`metadata.custom`](#metadata).
 
 `--validate` only does this check, without a device and an app:
 
@@ -221,7 +223,7 @@ Valid hook file hooks.yaml
 Invalid hook file crypto.yaml: hookCollections[0].settings: Additional properties are not allowed ('callerFilters' was unexpected)
 ```
 
-It exits with `1` if a file is invalid. A valid file can still name a class, method or symbol that the app doesn't have: frooky reports those as [`not found` or `waiting`](./cli.md#if-nothing-is-recorded) when it runs.
+It exits with `1` if a file is invalid. A valid file can still name a class, method or symbol that the app doesn't have: frooky reports those as [`not found` or `waiting`](./cli.md#if-nothing-is-recorded) when it runs. A C type that frooky doesn't know, an invalid regular expression, and a `slice` with a name that no parameter has are valid too: frooky then skips the hook with a warning.
 
 Editors can use the schema for autocompletion, e.g. VS Code with the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) and this first line in the hook file:
 

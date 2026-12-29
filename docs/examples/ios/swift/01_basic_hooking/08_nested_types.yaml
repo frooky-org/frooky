@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/08_nested_types.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/08_nested_types.yaml      (iOS Simulator)
-# See:    docs/swift-hook-declaration.md#type-names
+# See:    docs/hook-declaration.md#swift-hooks-preview
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/cryptokit/insecure/md5

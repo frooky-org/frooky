@@ -236,7 +236,6 @@ function createGenericSpecializer(
 
 export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, SwiftHookValue> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
-  private readonly failedHooks = new WeakSet<SwiftHook>();
   private readonly hookIndex = new HookedCodeIndex<SwiftHook>("swift");
   private readonly sameHookGroups = new WeakMap<SwiftHookDeclaration, Map<string, SameHookCalls<SwiftHook, NativePointer>>>();
   private readonly listeners = new FunctionListeners<unknown[], SwiftLeaveResult, InstalledSwiftHook>((address, callbacks, installedHook, hooks) =>
@@ -465,13 +464,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         countSuccessfulHooks++;
         continue;
       }
-      if (this.failedHooks.has(hook)) continue;
+      if (this.hasFailed(hook)) continue;
       const target = describeSwiftHook(hook);
       try {
         this.install(hook, target);
       } catch (e) {
-        this.failedHooks.add(hook);
-        logger.warn(`Failed to hook ${target} (${hook.methodSymbol}): ${e}`);
+        this.reportFailure(hook, `${target} (${hook.methodSymbol})`, e);
         continue;
       }
       const folded = this.otherHooksOnSameFunction(hook).find(({ mangledSymbol }) => mangledSymbol !== hook.mangledSymbol);
@@ -486,7 +484,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
   unregisterHooks(hooks: SwiftHook[]): void {
     for (const hook of hooks) {
-      this.failedHooks.delete(hook);
+      this.forgetFailure(hook);
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
       if (installedHook.attachedPrimary) this.listeners.remove(hook.address, installedHook);

@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/05_method_wildcards.yaml
-# See:    docs/java-hook-declaration.md#method-wildcards
+# See:    docs/hook-declaration.md#wildcards
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
@@ -28,3 +28,4 @@ hookCollections:
 #   receiveBooleanArray: argsIn [{type: "boolean[]", value: [true, false]}]
 #   putString:           argsIn "token" and "abc123", returnValue is the Editor, by its class and objectId
 #   putInt:              argsIn "logins" and 3
+#   putStringSet:        argsIn "roles" and a java.util.LinkedHashSet with "admin", "dev" and "user"

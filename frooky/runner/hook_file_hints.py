@@ -198,6 +198,25 @@ def _types_hints(err) -> list[str]:
     return []
 
 
+def _split_type_hints(config: Any, err) -> list[str]:
+    """For a type with a comma and without quotes, whose parts YAML reads as several entries of a list."""
+    values = config
+    for key in err.absolute_path:
+        values = values[key]
+    if not isinstance(values, list):
+        return []
+    for start, first in enumerate(values):
+        for end in range(start + 2, len(values) + 1):
+            parts = values[start:end]
+            if all(isinstance(part, str) for part in parts) and not _is_balanced(first) and _is_balanced(", ".join(parts)):
+                return [f"YAML splits a type at its comma, so quote it: {json.dumps(', '.join(parts), ensure_ascii=False)}"]
+    return []
+
+
+def _is_balanced(name: str) -> bool:
+    return name.count("(") == name.count(")") and name.count("<") == name.count(">")
+
+
 def _yaml(value: Any) -> str:
     if isinstance(value, str):
         plain = re.fullmatch(r"[A-Za-z_/$][\w./$-]*", value) and value not in ("true", "false", "null")
@@ -322,6 +341,7 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
     in_collection = isinstance(collection, dict) and bool(collection)
     return (
         _metadata_hints(err)
+        or _split_type_hints(config, err)
         or _filter_hints(err)
         or _types_hints(err)
         or _decoder_hints(err)

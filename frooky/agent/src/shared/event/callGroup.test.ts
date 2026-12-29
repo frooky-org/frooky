@@ -99,11 +99,13 @@ describe("mergeSameRecords()", () => {
 });
 
 describe("a call group", () => {
-  const tid = Process.getCurrentThreadId();
+  let tid: number;
   let closed: HookEvent[][];
   let previous: (events: HookEvent[]) => void;
 
   beforeEach(() => {
+    // An earlier test can go on in a thread of the app.
+    tid = Process.getCurrentThreadId();
     closed = [];
     previous = onCallGroupClosed((events) => closed.push(events));
   });

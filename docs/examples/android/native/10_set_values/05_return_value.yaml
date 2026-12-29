@@ -12,15 +12,18 @@ metadata:
 # See:    docs/set-values.md
 
 hookCollections:
-  - module: libreceiveFundamentalReference.so
+  # The app looks for files of root apps, which don't exist. With 0, it finds the first one, so you see how it reacts to a
+  # rooted device: it stops looking.
+  # Docs: https://www.man7.org/linux/man-pages/man2/access.2.html
+  - module: libc.so
+    settings:
+      callerFilter: { equals: libplatformApis.so }
     hooks:
-      # int get_secret(char *out, int out_len) returns how many bytes it copied into `out`.
-      - symbol: get_secret
+      # int access(const char *path, int mode)
+      - symbol: access
         params:
-          - [char *, out, { direction: out }]
-          - [int, out_len]
-        returns: [int, { set: -1 }]
+          - [const char *, path, { argFilter: { startsWith: /system/app/ } }]
+        returns: [int, { set: 0 }]
 
 # Expected events:
-#   get_secret: argsIn [{name: out_len, value: 16}], argsOut [{name: out, value: "s3cr3t"}],
-#               returnValue {type: int, originalValue: 6, value: -1}
+#   access: argsIn [{name: path, value: "/system/app/Superuser.apk"}], returnValue {type: int, originalValue: -1, value: 0}

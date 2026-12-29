@@ -562,20 +562,20 @@ CLI, SKILL_RUN = CLI_PAGES
 OUTPUT_PAGE, DECODERS_PAGE = "docs/output.md", "docs/decoders/README.md"
 NAMED_DECODERS, DECODER_SETTINGS = "docs/decoders/named-decoders.md", "docs/decoders/settings.md"
 FILTERS = "docs/event-filters.md"
-JAVA_HOOKS, NATIVE_HOOKS = "docs/java-hook-declaration.md", "docs/native-hook-declaration.md"
+HOOK_DECLARATION = "docs/hook-declaration.md"
 
 
 # Each changes the first line of a page that matches.
 @pytest.mark.parametrize(
     ("check", "name", "line", "old", "new", "problem"),
     [
-        (yaml_problems, NATIVE_HOOKS, "unsigned char \\*, out, ", "decoder: hex", "decoder: hexx", "'hexx' is not one of"),
+        (yaml_problems, HOOK_DECLARATION, "unsigned char \\*, out, ", "decoder: hex", "decoder: hexx", "'hexx' is not one of"),
         (yaml_problems, HOOK_FILES, "^  id: crypto-ecb-mode", "  id:", "  idd:", "'idd' is no field of 'metadata'"),
-        (yaml_problems, JAVA_HOOKS, "^    returns: { decoder: base64 }", "returns", "return", "'return' was unexpected"),
-        (yaml_problems, NATIVE_HOOKS, "^  - symbol: PKCS5", "PKCS5", "*PKCS5", "invalid YAML"),
+        (yaml_problems, HOOK_DECLARATION, "^    returns: { decoder: base64 }", "returns", "return", "'return' was unexpected"),
+        (yaml_problems, HOOK_DECLARATION, "^  - symbol: PKCS5", "PKCS5", "*PKCS5", "invalid YAML"),
         (yaml_problems, DECODERS_PAGE, "session, { decoder: { fields: \\[token, user", "decoder", "decode", "'decode' was unexpected"),
         (yaml_problems, FILTERS, "^  - \\[int, port", "max:", "maximum:", "'maximum' was unexpected"),
-        (yaml_problems, JAVA_HOOKS, "^    returns: { <settings> }", "returns", "return", "'return' was unexpected"),
+        (yaml_problems, HOOK_DECLARATION, "^    returns: { <settings> }", "returns", "return", "'return' was unexpected"),
         (yaml_problems, "docs/develop.md", "^ios-simulator:", "ios-simulator", "simulator", "isn't a part of a hook file"),
         (yaml_problems, "skills/frooky/references/native.md", r"direction: out, slice: { length: \$ret", "out", "output", "'output' is not one of"),
         (command_problems, "README.md", "^frooky .*-U", "-U", "--usbb", "no option `--usbb`"),
@@ -684,3 +684,11 @@ def test_reads_a_block_with_text_after_its_language():
     page = Page("page.md", '```yaml title="hooks.yaml"\nhookz: []\n```\n')
 
     assert yaml_problems(page) == ["page.md:2: this YAML block isn't a part of a hook file. Correct it, or add it to OTHER_YAML in test_docs.py"]
+
+
+def test_the_known_structs_are_complete():
+    page = (REPOSITORY / "docs/decoders/native.md").read_text(encoding="utf-8")
+    listed = set(re.findall(r"`([^`]+)`", page.split("### Known Structs\n")[1].split("[`structs.yaml`]")[0]))
+    registry = (REPOSITORY / "frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts").read_text(encoding="utf-8")
+    known = set(yaml.safe_load((REPOSITORY / "scripts/native_functions/structs.yaml").read_text(encoding="utf-8"))["structs"]) | set(re.findall(r'^    (\w+): "struct \w+",$', registry, re.MULTILINE))
+    assert listed - {"types"} == known

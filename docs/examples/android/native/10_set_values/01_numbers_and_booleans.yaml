@@ -7,24 +7,28 @@ metadata:
   author: frooky dev
   platform: Android
 
-# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Target: tests/target-apps/android/value-passing-native (MastgTest.kt, cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/10_set_values/01_numbers_and_booleans.yaml
 # See:    docs/set-values.md
 
 hookCollections:
+  # The TLS connections of the app use at most TLS 1.2 (0x0303) and not TLS 1.3 (0x0304)
+  # Docs: https://docs.openssl.org/master/man3/SSL_CTX_set_min_proto_version/
+  - module: libssl.so
+    hooks:
+      # int SSL_set_max_proto_version(SSL *ssl, int version)
+      - symbol: SSL_set_max_proto_version
+        params:
+          - [SSL *, ssl]
+          - [int, version, { set: 0x0303 }]
+
   - module: libreceiveFundamentalValue.so
     hooks:
       # Every receive_* function returns its first argument, so the return value shows what it received.
-      - symbol: receive_int
-        params:
-          - [int, minValue, { set: 7 }]
-          - [int, maxValue]
-        returns: int
-
       - symbol: receive_uchar
         params:
-          - ["unsigned char", minValue, { set: 255 }]
-          - ["unsigned char", maxValue]
+          - [unsigned char, minValue, { set: 255 }]
+          - [unsigned char, maxValue]
 
       - symbol: receive_double
         params:
@@ -38,7 +42,8 @@ hookCollections:
           - [bool, maxValue]
 
 # Expected events:
-#   receive_int:    argsIn [{name: minValue, originalValue: -2147483648, value: 7}, {name: maxValue, value: 2147483647}], returnValue 7
-#   receive_uchar:  argsIn [{name: minValue, originalValue: 0, value: 255}, ...]
-#   receive_double: argsIn [{name: minValue, originalValue: -1.7976931348623157e+308, value: 0.5}, ...], returnValue 0.5
-#   receive_bool:   argsIn [{name: minValue, originalValue: false, value: true}, ...]
+#   SSL_set_max_proto_version: argsIn [{name: ssl, value: <address>}, {name: version, originalValue: 772, value: 771}], one event
+#                              for the client and one for the server, as this app has both
+#   receive_uchar:             argsIn [{name: minValue, originalValue: 0, value: 255}, ...]
+#   receive_double:            argsIn [{name: minValue, originalValue: -1.7976931348623157e+308, value: 0.5}, ...], returnValue 0.5
+#   receive_bool:              argsIn [{name: minValue, originalValue: false, value: true}, ...]

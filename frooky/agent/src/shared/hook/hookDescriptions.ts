@@ -3,7 +3,7 @@ import type { HookSummaryState, HookTarget } from "../output/frookyOutput";
 import type { HookKind } from "./hook";
 import { plural } from "../utils";
 
-export type HookProgress = { hooked: number; resolving: number; waiting: number; notFound: number };
+export type HookProgress = { hooked: number; resolving: number; waiting: number; notFound: number; skipped: number };
 
 export type CheckedHook = {
   config: string;
@@ -15,7 +15,7 @@ export type HookStatistic = {
   config: string;
   target: string;
   declaration: string;
-  state: "resolving" | "waiting" | "installed" | "notFound";
+  state: "resolving" | "waiting" | "installed" | "notFound" | "skipped";
   waitsFor: string;
   overloads: number | null;
   events: number;

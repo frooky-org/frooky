@@ -122,7 +122,7 @@ let ownReturnAddress: NativePointer | undefined;
 const descriptions = new Map<string, Description>();
 const kept: unknown[] = [];
 
-// Call it before the app runs the hooked functions: new hooks are only active once no thread runs a JavaScript callback.
+// Call it before the app runs the hooked functions: a new hook is only active once this thread has left JavaScript.
 export function letExceptionsPassHooks(): void {
   if (isInstalled || CURRENT_PLATFORM !== "android") return;
   isInstalled = true;

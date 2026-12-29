@@ -1,7 +1,7 @@
 metadata:
   name: "Decoders (Native): Follow a Java Object with objectId"
   description: |
-    A JNI function gets Java objects as references, whose addresses differ from call to call. `objectId: true`
+    Native code gets Java objects as JNI references, whose addresses differ from call to call. `objectId: true`
     shows such an object by its class and its `objectId`, which is the `objectId` of the events of Java hooks about it.
   version: 1
   author: frooky dev
@@ -12,21 +12,23 @@ metadata:
 # See:    docs/decoders/settings.md#objectid-follow-an-object
 
 hookCollections:
-  # the object the JNI functions below are called on
-  - javaClass: org.owasp.mastestapp.MastgTest
+  # Docs: https://developer.android.com/reference/android/content/res/AssetManager#list(java.lang.String)
+  - javaClass: android.content.res.AssetManager
     hooks:
-      - mastgTest
+      - list
 
-  # Docs: https://docs.oracle.com/en/java/javase/21/docs/specs/jni/design.html#native-method-arguments
-  - module: libreceiveFundamentalValue.so
+  # Native code opens the assets of the app with the same object
+  # Docs: https://developer.android.com/ndk/reference/group/asset#aassetmanager_fromjava
+  - module: libandroid.so
     hooks:
-      # jstring Java_org_owasp_mastestapp_MastgTest_receiveFundamentalValueJNI(JNIEnv *env, jobject thiz)
-      - symbol: Java_org_owasp_mastestapp_MastgTest_receiveFundamentalValueJNI
+      # AAssetManager *AAssetManager_fromJava(JNIEnv *env, jobject assetManager)
+      - symbol: AAssetManager_fromJava
         params:
           - [JNIEnv *, env]
-          - [jobject, thiz, { objectId: true }]
+          - [jobject, assetManager, { objectId: true }]
 
 # Expected events (the ids and addresses differ in every run):
-#   Java_..._receiveFundamentalValueJNI: argsIn [{type: JNIEnv *, name: env, value: "0x7dd4cff74d50"},
-#                                        {type: jobject, name: thiz, value: "org.owasp.mastestapp.MastgTest", objectId: "5a81ce4"}]
-#   MastgTest.mastgTest:                 objectId "5a81ce4", the object `thiz` refers to
+#   AssetManager.list:      objectId "18f0e94", argsIn [{type: java.lang.String, value: ""}]
+#   AAssetManager_fromJava: argsIn [{type: JNIEnv *, name: env, value: "0x7a1dff063110"},
+#                           {type: jobject, name: assetManager, value: "android.content.res.AssetManager", objectId: "18f0e94"}],
+#                           the object of the Java event

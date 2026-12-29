@@ -1,6 +1,6 @@
 # Under the Hood: Workarounds for the Swift Bridge (iOS, Preview)
 
-What `frida-swift-bridge` does wrong or doesn't have, and what frooky does instead. [Swift Hooks](./swift.md) describes how frooky uses the bridge.
+What `frida-swift-bridge` lacks for the hooks of frooky, and what frooky does instead. [Swift Hooks](./swift.md) describes how frooky uses the bridge.
 
 > [!NOTE]
 > **Optional reading.** You don't need this page to use frooky, to write hook files or to read the output: the pages of the [documentation index](../README.md) have all you need for that.
@@ -8,64 +8,169 @@ What `frida-swift-bridge` does wrong or doesn't have, and what frooky does inste
 <!-- TOC -->
 
 - [Bugs Worked Around in frooky](#bugs-worked-around-in-frooky)
+  - [Issue 1: `Optional` Isn't Unwrapped](#issue-1-optional-isnt-unwrapped)
+  - [Issue 2: Types of C Without Metadata](#issue-2-types-of-c-without-metadata)
+  - [Issue 4: The Signature of a Function](#issue-4-the-signature-of-a-function)
+  - [Issue 8: Names That the Parser Can't Read](#issue-8-names-that-the-parser-cant-read)
+  - [Issue 9: Fields That Have Moved](#issue-9-fields-that-have-moved)
+  - [Issue 10: Values That Become `null`](#issue-10-values-that-become-null)
+  - [Issue 11: The Address of an `NSError`](#issue-11-the-address-of-an-nserror)
 - [Features Added in frooky](#features-added-in-frooky)
+  - [Issue 3: `Character` and `CGFloat` as Plain Values](#issue-3-character-and-cgfloat-as-plain-values)
+  - [Issue 5: Skipping a Call](#issue-5-skipping-a-call)
+  - [Issue 6: Less Time per Call](#issue-6-less-time-per-call)
+  - [Issue 7: `async` Results Without a Jailbreak](#issue-7-async-results-without-a-jailbreak)
+  - [Issue 12: Calling Swift Without a Jailbreak](#issue-12-calling-swift-without-a-jailbreak)
+  - [Issue 13: An Object for Every Struct](#issue-13-an-object-for-every-struct)
+  - [Issue 14: A Limit for Collections](#issue-14-a-limit-for-collections)
+  - [Issue 15: One `this` for an `async` Call](#issue-15-one-this-for-an-async-call)
+  - [Issue 16: `isSwiftObject()` for Any Value](#issue-16-isswiftobject-for-any-value)
+  - [Issue 17: A Weak Reference in One Field](#issue-17-a-weak-reference-in-one-field)
   - [Time Saved (iPhone, iOS 27.3)](#time-saved-iphone-ios-273)
 - [Open Bugs](#open-bugs)
 - [Possible Upstream Enhancements](#possible-upstream-enhancements)
 
 <!-- /TOC -->
 
-frooky uses `frida-swift-bridge` `4.0.0-preview.1`, and this page describes that version. What only the bridge can really solve has a workaround in [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts), in the `Issue N` section of its number, with the cause and a proposal for a pull request. Once an upstream release has it, the section can be removed.
-
-Some are bugs. In the others the bridge works as designed, but frooky needs more.
+frooky uses `frida-swift-bridge` `4.0.0-preview.1`, and this page describes that version. Each issue has a number, under which [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) has its code and a proposal for a pull request. Once a release of the bridge has the change, this code can be removed. Paths such as `runtime/interceptor.ts` are files of the bridge.
 
 ## Bugs Worked Around in frooky
 
-| Issue                                    | In the bridge                                                       | What goes wrong                                                                                                                                                                                                                                                                                 | What frooky does                                                                                                                                                       |
-| ---------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1:** `Optional` isn't unwrapped        | `runtime/interceptor.ts`, `decodeBorrowedValue()`                   | Unlike `decodeReturn()` in `runtime/method.ts`, it leaves out `MetadataKind.Optional`. A POD optional arrives from `readEnum()` as `"none"` or `{ some: value }`, a non-POD one, e.g. `Optional<Foundation.URL>` or `Optional<Foundation.Data>`, as a `SwiftValueObject` of `Swift.Optional<T>` | `unwrapInterceptorValue()` unwraps both                                                                                                                                |
-| **2:** Imported C types without metadata | `runtime/symbolication.ts`, `resolveObjCType()` / `resolveType()`   | `Swift.Interceptor.attach()` throws `could not resolve type: __C.<Name>` for C enums, option sets and typed constants of Apple's SDK                                                                                                                                                            | `attachWithImportedCFallback()` reads the registers itself, with the C types of `importedCTypes.generated.ts`: on arm64, for arguments passed in registers             |
-| **4:** The signature of a function       | `runtime/interceptor.ts`, `parsedSignatureAt()`                     | It looks for the symbol at the address. `parseSwiftSignature()` rejects the one of the dispatch thunk of a class method (`...Tj`) and the names of issue 8: `attach()` throws `could not parse signature: <name>`. If the linker has folded functions into one, it takes the last signature     | `attachToMethod()` gives the address the symbol of the method while the bridge attaches. A thunk takes the arguments of its method in the same registers               |
-| **8:** Names the parser can't read       | `runtime/type-expr.ts`, `parseTypeExpr()` / `parseSwiftSignature()` | Both return `null` for a name with a private type or with an extension inside a type. For some closures, `parseSwiftSignature()` returns more params than the method has                                                                                                                        | `parsedByBridge()` gives the parser a private name and an extension as one identifier each, puts them back in its result, and leaves out the modifiers of the closures |
-| **9:** Fields that moved                 | `abi/class-metadata.ts`, `enumerateClassFields()`                   | It reads the field offsets in the Swift metadata, which are wrong if a superclass of Objective-C is larger than in the SDK that the class was built with                                                                                                                                        | `fieldsOfSwiftClass()` takes the offsets of the instance variables from the Objective-C runtime                                                                        |
-| **10:** Values that become `null`        | `abi/instance.ts`, `readValue()`                                    | It returns `null` for every kind of metadata that it doesn't know, as if there were no value: a typed pointer arrives as `{ _rawValue: null }`, also as an argument, and a closure or a Core Foundation object in a field as `null`                                                             | `addressReaderOf()` reads the address                                                                                                                                  |
-| **11:** The address of an `NSError`      | `abi/existential.ts`, `projectErrorExistential()`                   | An `NSError` in an `any Error` isn't boxed like an error of Swift. The bridge returns the address of memory that it allocated and keeps no reference to, so a garbage collection frees it                                                                                                       | `errorValueAt()` takes the address of the error itself                                                                                                                 |
+### Issue 1: `Optional` Isn't Unwrapped
 
-More about some of them:
+A hook gets an `Int?` as `{ some: 5 }` or `"none"`, and a `URL?` as an object of the type `Swift.Optional<Foundation.URL>`. A script that calls a method through the bridge gets the value or `null` instead.
 
-- **Issue 2, the cause:** the bridge only checks Objective-C classes (`So<len><name>C`), Objective-C protocols (`So<len><name>_p`) and `__swift5_types`, assuming that a C struct or enum under `__C` has a descriptor. Apple's SDK frameworks emit none for `NS_ENUM`, `NS_OPTIONS` and `NS_TYPED_ENUM`, e.g. `__C.NSDataWritingOptions`, `__C.NSDataBase64EncodingOptions`, `__C.NSURLRequestCachePolicy` and `__C.NSURLResourceKey`.
-- **Issue 2, upstream** could try `So<len><name>V` / `O` manglings and expose a C-type registration hook.
-- **Issue 4 matters on a device,** where some methods of Apple's frameworks have no symbol but that of the thunk, e.g. `Foundation.JSONEncoder.encode(_:)`.
-- **Issue 8, examples:** a private type is `MyApp.(Token in _52A3...)`, an extension `(extension in Foundation):Swift.String.Comparator`. The closures are those that are `nonisolated(nonsending)`, return `sending T` or have a global actor (`@Swift.MainActor`). frooky parses every type and signature with this parser.
-- **Issue 8, still not parsed** are parameter packs (`Pack{repeat A}`), a constrained extension inside an argument type and an opaque return type: frooky skips a method with one of them.
-- **Issue 9, the cause:** if a superclass, e.g. `UIResponder`, has grown, the Objective-C runtime moves the fields of the class. It updates the offsets of its instance variables, but not those in the Swift metadata. On iOS 27.3, the fields of `SwiftUI.AppSceneDelegate` are 8 bytes further on a device than the metadata says, but not in the Simulator.
-- **Issue 10, the cause:** `PRIMITIVE_READERS` has `UnsafeRawPointer`, `UnsafeMutableRawPointer` and `OpaquePointer`, but not `UnsafePointer<T>`, `UnsafeMutablePointer<T>` and `AutoreleasingUnsafeMutablePointer<T>`. These are structs with a `Builtin.RawPointer`. The kinds of a closure and a Core Foundation object are `Function` and `ForeignClass`.
-- **Issue 10, what remains:** the bridge still reads the arguments of `async` and generic functions. frooky shows a typed pointer there as `"unknown address"`.
-- **Issue 10, upstream** could read the first word of these three kinds, and throw for any other.
+- **frooky** takes the value out of both forms.
+- **Upstream:** `decodeBorrowedValue()` (`runtime/interceptor.ts`) could unwrap an `Optional`, as `decodeReturn()` (`runtime/method.ts`) does.
+
+### Issue 2: Types of C Without Metadata
+
+A hook on `Data.write(to:options:)` fails with `could not resolve type: __C.NSDataWritingOptions`. The bridge only knows a type of C that is a class or protocol of Objective-C or has Swift metadata. Apple's frameworks have none for their C enums, option sets (`NS_OPTIONS`) and typed constants (`NS_TYPED_ENUM`), e.g. `NSURLRequestCachePolicy` and `NSURLResourceKey`.
+
+- **frooky** reads the registers of such a method itself, with [a table](./swift.md#where-each-value-is) of the C type behind each name. This only works on ARM64 and for arguments in registers, but not with generic values or in an `async` method.
+- **Upstream:** a function to register the C type of a name, or a table of Apple's types, for `resolveObjCType()` (`runtime/symbolication.ts`) and `planType()` (`runtime/interceptor.ts`). The mangled names of a struct and an enum of C could work too (`So<length><name>V` and `O`).
+
+### Issue 4: The Signature of a Function
+
+To hook an address, the bridge takes the signature from the symbol at this address. That can be the wrong one:
+
+1. **A dispatch thunk,** a small function through which other modules call a method of a class: `attach()` throws `could not parse signature: dispatch thunk of ...`. On a device, some methods of Apple's frameworks have no other symbol, e.g. `Foundation.JSONEncoder.encode(_:)`.
+2. **A name that the parser can't read,** see [Issue 8](#issue-8-names-that-the-parser-cant-read).
+3. **One of several functions,** as the linker of a release build keeps only one copy of the same machine code. The bridge then reads the arguments as the last of these functions takes them.
+
+- **frooky** knows the symbol of the method. When the bridge asks for the module at the address, frooky gives it one that only has this symbol. A thunk gets the symbol of its method, which takes the arguments in the same registers.
+- **Upstream:** `attach()` and `attachAsync()` could have an option `signature`, and `parsedSignatureAt()` (`runtime/interceptor.ts`) could leave out the words `dispatch thunk of`.
+
+### Issue 8: Names That the Parser Can't Read
+
+`parseTypeExpr()` and `parseSwiftSignature()` (`runtime/type-expr.ts`) return `null` for a name with one of these:
+
+- a private type: `MyApp.(Token in _52A3...)`
+- a type in an extension: `(extension in Foundation):Swift.String.Comparator`
+- a closure with a global actor: `@Swift.MainActor () -> ()`
+
+If a closure is `nonisolated(nonsending)` or returns a `sending` value, `parseSwiftSignature()` finds more parameters than the method has.
+
+- **frooky** gives the parser a plain identifier in place of a private name or an extension, and puts the name back into the result. It leaves out the modifiers of closures.
+- **Still not possible** are parameter packs (`Pack{repeat A}`), an extension with a `where` clause inside the type of an argument, and an opaque return type (`some P`). frooky skips a method with one of them.
+- **Upstream:** the parser could read a private name as one part of a type, and skip extensions and these modifiers.
+
+### Issue 9: Fields That Have Moved
+
+If a superclass of Objective-C, e.g. `UIResponder`, is larger than in the SDK that a Swift class was built with, the Objective-C runtime moves the fields of the class. It corrects the offsets of the instance variables, but not those in the Swift metadata, which the bridge reads. A field then has a wrong value, or reading it ends the app.
+
+For example, the fields of `SwiftUI.AppSceneDelegate` on iOS 27.3 are 8 bytes further than the metadata says, but only on a device and not in the Simulator.
+
+- **frooky** asks the Objective-C runtime for the offsets.
+- **Upstream:** `enumerateClassFields()` (`abi/class-metadata.ts`) could do the same, with `ivar_getOffset()`.
+
+### Issue 10: Values That Become `null`
+
+`readValue()` (`abi/instance.ts`) returns `null` for a kind of value that it doesn't know, as if there were none. A typed pointer such as `UnsafePointer<Int>` arrives as `{ _rawValue: null }`, also as an argument. A closure or an object of Core Foundation in a field arrives as `null`.
+
+- **frooky** reads the address itself. But in some methods, e.g. `async` and generic ones, [the bridge still reads the arguments](./swift.md#install-the-hook). There, frooky shows a typed pointer as `"unknown address"`.
+- **Upstream:** `readValue()` could read the first word of these three kinds (`Builtin.RawPointer`, `Function` and `ForeignClass`), and throw an error for any other.
+
+### Issue 11: The Address of an `NSError`
+
+An `any Error` is a pointer to a box with the error in it, but an `NSError` has no box. Swift then writes the pointer to the object into memory that the caller provides, and returns the address of this memory. The bridge keeps no reference to it. After the next garbage collection, reading the error gives a wrong value or an access violation.
+
+- **frooky** uses the address of the `any Error` itself, which has the same pointer.
+- **Upstream:** `projectErrorExistential()` (`abi/existential.ts`) could return this address, or keep the memory together with the result.
 
 ## Features Added in frooky
 
 These are no bugs: the bridge works as designed, but frooky needs more.
 
-| Issue                                            | In the bridge                                                                                    | What it does                                                                                                                                                                                          | What frooky does                                                                                                                                                                                                |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **3:** `Character` and `CGFloat` as plain values | `abi/instance.ts`, `PRIMITIVE_READERS`                                                           | It gives the fields of every struct that it has no reader for. These two have one field, so they arrive as `{ _str: string }` and `{ native: number }`                                                | `unwrapSwiftCharacter()` and `unwrapCGFloat()` take the value out of the field                                                                                                                                  |
-| **5:** Skipping a call                           | `runtime/interceptor.ts`, `attach()` / `attachAsync()`                                           | It reads all arguments before it calls `onEnter`. A call that a `callerFilter` drops doesn't need them                                                                                                | `attachWithoutDroppedCalls()` wraps the bridge's listener, which doesn't get dropped calls                                                                                                                      |
-| **6:** Less time per call                        | `runtime/interceptor.ts`, `materializeArgs()` / `materializeReturn()`                            | It reads any value in the same way, by the metadata of its type, in every call                                                                                                                        | `attachToPlainFunction()` gives functions that only take and return simple values, e.g. integers, `Double`, `String`, `Data` and arrays, a listener of frooky's own, which plans the registers and readers once |
-| **7:** `async` results without a jailbreak       | `runtime/interceptor.ts`, `getCompletionTrampoline()`                                            | To see a call complete, it replaces the address where the caller continues by a trampoline that it writes at run time, which iOS only allows with a jailbreak                                         | `attachAsyncWithoutNewCode()` hooks the function where the caller continues, if `gum-graft` prepared it, and passes the registers to the bridge's own callback                                                  |
-| **12:** Calling Swift without a jailbreak        | `runtime/calling-convention.ts`, `makeSwiftNativeFunction()`; `abi/instance.ts`, `planWrite()`   | `$call()`, `init()` and, for a `String` or an array, `writeValue()` write a trampoline at run time for every function they call. `writeValue()` doesn't support tuples, e.g. in a `Foundation.UUID`   | `withObjectOf()`, which converts a value to its Objective-C object, and `writeSwiftValue()` call functions of `libswiftCore` with a `NativeFunction`, which needs no trampoline                                 |
-| **13:** An object for every struct               | `abi/instance.ts`, `embedsManagedReference()`; `runtime/interceptor.ts`, `decodeBorrowedValue()` | It copies a struct into JavaScript if it can copy all of it, e.g. one whose fields are only `String`s and primitives (`Foundation.URLQueryItem` of Swift 6)                                           | `withReconstructedSwiftStruct()` builds the struct again from its fields, as frooky needs its methods to convert it to its Objective-C object                                                                   |
-| **14:** A limit for `$container()`               | `abi/container.ts`                                                                               | It reads every element of an array, `Set` or `Dictionary`, though a hook records only `maxItems`. The thread that calls a function with a buffer of a million bytes (`[UInt8]`) waits for all of them | `SwiftArray` and `SwiftHashTable` read the elements on demand                                                                                                                                                   |
-| **15:** One `this` for an `async` call           | `runtime/interceptor.ts`, `attachAsync()`                                                        | `onComplete` gets a new `this`, unlike `onLeave` of `attach()`                                                                                                                                        | `attachAsyncWithOneContext()` keeps a call's state under its async context, which `onEnter` gets as its second argument and `onComplete` finds in `this.context.x22`                                            |
-| **16:** `isSwiftObject()` for any value          | `runtime/method.ts`                                                                              | Its parameter has the type `CallResult`, as it is meant for the result of a call                                                                                                                      | `isSwiftBridgeObject()` takes `unknown`, the type of the values that a hook gets                                                                                                                                |
-| **17:** A weak reference in one field            | `abi/instance.ts`, `readField()`                                                                 | It reads one, but `frida-swift-bridge/abi` only exports `readObject()`, which reads all fields of an object                                                                                           | `weakValueAt()` does the same for one field                                                                                                                                                                     |
+### Issue 3: `Character` and `CGFloat` as Plain Values
 
-More about some of them:
+The bridge returns the fields of every struct that it has no reader for. These two have one field, so they arrive as `{ _str: "A" }` and `{ native: 1.5 }`.
 
-- **Issue 5, upstream** could add an option that is asked before the arguments are read.
-- **Issue 6, what stays with the bridge:** functions with a generic type or parameter, `async`, typed throws or stack arguments.
-- **Issue 7, a caller that isn't prepared:** if `gum-graft` didn't prepare the function where the caller continues, the call is recorded without its result. Its address is in the call's `AsyncContext` (`ResumeParent`).
-- **Issues 12 and 13** are both behind `withBridgedObject()`, with which the decoders get the Objective-C object of a value, e.g. of a `URL`.
+- **frooky** takes the value out of the field.
+- **Upstream:** `PRIMITIVE_READERS` (`abi/instance.ts`) and the tables for writing could have both. Some versions of iOS name the second one `CoreFoundation.CGFloat`.
+
+### Issue 5: Skipping a Call
+
+The bridge reads all arguments of a call before it calls the hook, which only then sees where the call comes from. If a `callerFilter` drops the call, nobody needs them.
+
+- **frooky** exchanges the global `Interceptor` while the bridge attaches. The one of frooky puts a check in front of the bridge's listener, which then doesn't get dropped calls.
+- **Upstream:** `attach()` and `attachAsync()` (`runtime/interceptor.ts`) could have an option for a function that decides about a call before the arguments are read.
+
+### Issue 6: Less Time per Call
+
+In every call, the bridge goes through the metadata of each type to find and to read its value. For an `Int`, this takes [many times longer](#time-saved-iphone-ios-273) than reading it.
+
+- **frooky** does this once, when it installs the hook, if it can [read the values of the method itself](./swift.md#install-the-hook).
+- **Upstream:** `attach()` (`runtime/interceptor.ts`) could plan the registers and the readers once, and define `self` and `typeArguments` on a prototype instead of on each call.
+
+### Issue 7: `async` Results Without a Jailbreak
+
+To see when an `async` call is done, the bridge replaces the address where the caller goes on. The new one leads to machine code that the bridge writes at runtime. On an iPhone without a jailbreak, iOS ends an app that runs new code.
+
+- **frooky** [hooks the function where the caller goes on](./swift.md#async-methods), and passes the registers to the function of the bridge that reads the result. If this function wasn't prepared with `gum-graft`, the call is recorded without its result.
+- **Upstream:** `attachAsync()` (`runtime/interceptor.ts`) could attach to this address (`ResumeParent` in the async context) if code signing is required.
+
+### Issue 12: Calling Swift Without a Jailbreak
+
+The bridge also writes machine code to call a function of Swift: for `$call()`, for `init()`, and for `writeValue()` with a `String` or an array. `writeValue()` also doesn't know tuples, e.g. the one in a `Foundation.UUID`.
+
+- **frooky** only calls functions of `libswiftCore` whose arguments and results are in the same registers as in C, so Frida's `NativeFunction` is enough. One of them converts a value to its object of Objective-C, e.g. a `URL`. The elements of a tuple are written one by one.
+- **Upstream:** `makeSwiftNativeFunction()` (`runtime/calling-convention.ts`) could use a `NativeFunction` if all arguments are in `x0` to `x7` and the result is in `x0` and `x1`. `planWrite()` (`abi/instance.ts`) could write tuples.
+
+### Issue 13: An Object for Every Struct
+
+The bridge copies a struct into a JavaScript object if it can copy all of its fields, e.g. a `Foundation.URLQueryItem` of Swift 6, which only has `String`s. But frooky needs the struct itself to convert it to its object of Objective-C.
+
+- **frooky** creates a new struct from the copied fields.
+- **Upstream:** `attach()` could have an option to pass on every struct as an object that refers to its memory. Now `decodeBorrowedValue()` (`runtime/interceptor.ts`) decides that, by `embedsManagedReference()` (`abi/instance.ts`).
+
+### Issue 14: A Limit for Collections
+
+`$container()` (`abi/container.ts`) reads all elements of an array, a `Set` or a `Dictionary`, but an event only has `maxItems` of them. If an app passes a buffer of a million bytes (`[UInt8]`), its thread waits until all are read.
+
+- **frooky** reads the elements from the same memory, but only as many as it needs.
+- **Upstream:** `$container()` could have an option for the number of elements, and say how many there are.
+
+### Issue 15: One `this` for an `async` Call
+
+In a hook on a normal method, `onEnter` and `onLeave` have the same `this`, so a script can keep something for the call in it. For an `async` method, `onComplete` gets a new one, as it can run on another thread.
+
+- **frooky** keeps this data itself, by the address of the call's async context, which both functions know.
+- **Upstream:** `attachAsync()` (`runtime/interceptor.ts`) could pass the `this` of `onEnter` on.
+
+### Issue 16: `isSwiftObject()` for Any Value
+
+`isSwiftObject()` (`runtime/method.ts`) is meant for the result of a call, so its parameter has the type `CallResult`. A hook gets values of the type `unknown`.
+
+- **frooky** casts the value.
+- **Upstream:** the parameter could be `unknown`.
+
+### Issue 17: A Weak Reference in One Field
+
+A weak reference isn't the address of its object: only the Swift runtime can load it. The bridge does this in `readField()` (`abi/instance.ts`), but `frida-swift-bridge/abi` only exports `readObject()`, which reads all fields of an object.
+
+- **frooky** does the same for one field, with functions of the Swift runtime.
+- **Upstream:** the bridge could export `readField()`.
 
 ### Time Saved (iPhone, iOS 27.3)
 
@@ -82,40 +187,36 @@ Medians of 7 rounds in a loop, with QuickJS. `swiftBridgeWorkarounds.ts` has mor
 
 frooky's hooks don't run into these yet:
 
-- **`PRIMITIVE_READERS["Swift.Bool"]` reads the full byte (`abi/instance.ts`):** it uses `p.readU8() !== 0` instead of `(p.readU8() & 1) !== 0`, but in `swiftcc`, an `i1` only defines bit 0. The events of `passBool` are right.
-- **`Swift.markFrozen()` is ignored for enums (`runtime/calling-convention.ts`, `isResilientNominal()`):** for `ContextDescriptorKind.Enum`, it returns `exportsOwnEnumCase(...)` before it checks `frozenTypes.has(fullName)`. frooky marks the `@frozen` enums of `frozenSwiftTypes.generated.ts` too (`seedFrozenSdkTypes()` in `swiftRuntimeTypes.ts`), but the bridge decides by whether an enum exports its case tags.
-- **Unbound (`0x0`) indirect type descriptors (`image/sections.ts`, `resolveTypeMetadataRecord()`):**
-  - For an `INDIRECT_TYPE_DESCRIPTOR` of a weak-linked symbol that isn't bound, `direct.readPointer().strip()` returns Frida's `NULL` (`ptr("0x0")`) instead of JS `null`. So `enumerateTypeRecords()` yields it, and a reader of the descriptor faults.
-  - frooky only reads the types of modules that load later this way. If that faults, it catches the error and keeps the types that it read before (`entriesInModule()` in `swiftRuntimeTypes.ts`).
+- **A `Bool` is read as a whole byte** (`PRIMITIVE_READERS` in `abi/instance.ts`), but Swift only defines its lowest bit. frooky only reads this bit, where it reads the `Bool` itself. The bridge still reads those of [some methods](./swift.md#install-the-hook), e.g. `async` ones.
+- **`Swift.markFrozen()` has no effect on enums.** `isResilientNominal()` (`runtime/calling-convention.ts`) decides by whether an enum exports the numbers of its cases, before it looks at what was marked. frooky marks the `@frozen` enums of its table all the same.
+- **A type of a missing library:** a module can list a type of another module that is only linked weakly. If this module is missing, `resolveTypeMetadataRecord()` (`image/sections.ts`) returns the address 0 like any other, and reading it is an access violation. frooky only reads such a list for a module that loads later. If this fails, it uses the types that it has read until then.
 
 ## Possible Upstream Enhancements
 
-No bugs either. frooky builds these on the public interfaces of the bridge and of Frida, so they are part of its own code, and an upstream change could make this code simpler.
+No bugs either. frooky's code for these only uses the public interfaces of the bridge and of Frida. An upstream change could make it simpler.
 
 **`@frozen` types of Apple's SDKs** (`runtime/calling-convention.ts`, `isResilientNominal()`):
 
-- A binary doesn't record which public structs of a library are `@frozen`. So the bridge assumes that these structs of a library-evolution module are passed by address:
-  - a generic public struct
-  - a struct whose members are all `@inlinable`, e.g. `Combine.AnyPublisher`, as it has no exported symbols for `probeValueConvention()` to disassemble
-- `Swift.markFrozen()` is the API to tell it. frooky calls it for every type of `frozenSwiftTypes.generated.ts` (`seedFrozenSdkTypes()` in `swiftRuntimeTypes.ts`).
-- Upstream could ship such a list of the SDK, as it does for the standard library (`RESILIENT_STDLIB_STRUCTS`), or probe generic instantiations.
+- A binary doesn't record which public structs of a library are `@frozen`, so the bridge looks at the code of an exported method to see how a struct is passed. For a generic struct, e.g. `Combine.AnyPublisher`, or if no method is exported, as all of them are `@inlinable`, it assumes that a struct of Apple's is passed by its address.
+- `Swift.markFrozen()` is the API to tell it. frooky calls it for every type of [its table](./swift.md#where-each-value-is).
+- **Upstream** could ship such a list of the SDK, as it does for the standard library (`RESILIENT_STDLIB_STRUCTS`), or look at specialized versions of a generic struct.
 
 **Methods without exports** (`runtime/method.ts` and `runtime/symbol-index.ts`, `enumerateMethods()`):
 
-- The member index reads a module's exports and, of its symbol table, only the initializers (`fC`/`fc`), because the whole table of a framework costs megabytes. So it misses the `internal` and `private` methods of an app, which only its symbol table (`LC_SYMTAB`) lists.
-- Reading the symbol table of the main executable, which is small, would replace `findTypeMethods()` in `swiftMethodSymbols.ts`.
+- To save memory, the bridge takes the methods of a type from the exports of a module, and from its symbol table only the initializers. So it misses the `internal` and `private` methods of an app. frooky [searches the symbol table](./swift.md#symbols-of-a-module) itself.
+- **Upstream** could read the whole symbol table of the app's main binary, which is small.
 
 **More of `/abi`** (`abi.ts`):
 
-- `frida-swift-bridge/abi` doesn't export `loweredScalars`, `ArgumentAllocator`, `placeResultScalars` or `floatClass`. The workarounds of Issues 2 and 6 have them again (`loweredScalarsOf()`, `floatClassOf()`).
-- `readString()` has no byte limit.
+- `frida-swift-bridge/abi` doesn't export the functions that split a value into its registers (`loweredScalars()`, `ArgumentAllocator`, `placeResultScalars()` and `floatClass()`). The workarounds of Issues 2 and 6 have to do this again.
+- `readString()` has no limit, so frooky always reads a whole `String`.
 
 **Names of types in an extension** (`abi/context-descriptor.ts`, `computeFullTypeName()`):
 
-- It returns `null` when `extendedTypeName(ctx)` can't resolve the extended type. A type's facade then falls back to the name in its metadata (`$type.name`).
-- frooky has only the descriptor at that point, so it doesn't find such a type (see [Under the Hood: Swift Hooks](./swift.md#resolve-the-type)).
+- If the bridge can't tell which type is extended, a type in the extension has no name. Its metadata has one, which the bridge uses for `$type.name`.
+- When frooky searches for a type, it has no metadata yet, so it [doesn't find](./swift.md#resolve-the-type) such a type.
 
-**Thrown errors** (`describeThrownError()` in `hook/swiftHook.ts`):
+**Thrown errors** (`runtime/thrown-error.ts`, `decodeThrownError()`):
 
-- The bridge gives every Objective-C object as a bare pointer, to be wrapped in `ObjC.Object`, also a thrown error.
-- frooky describes the error as the `NSError` it bridges to.
+- The bridge passes on the value of an error, but not its type, and an `NSError` as `null`.
+- frooky takes the error from its register and [reads it as an `NSError`](./swift.md#capture), which has the type and a text.

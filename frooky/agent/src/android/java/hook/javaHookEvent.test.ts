@@ -57,6 +57,17 @@ describe("JavaHookEvent.toJsonText()", () => {
     expect(outputOf(true).returnValue.value).toEqual({ type: "[I", value: "[I" });
   });
 
+  it("writes an object in a value with its objectId and no other field", () => {
+    const fields = { handler: new ObjectId("a.Outer$Inner", "c437358", true), text: new ObjectId("a$B", "1f2e3d4") };
+    const decoded = decodedValueOf("com.example.App", undefined, fields);
+    const valueOf = (fridaTypes: boolean) =>
+      JSON.parse(new JavaHookEvent(hook, undefined, undefined, decoded).toJsonText(false, fridaTypes)).returnValue.value;
+
+    const text = { value: "a$B", objectId: "1f2e3d4" };
+    expect(valueOf(false)).toEqual({ handler: { value: "a.Outer.Inner", objectId: "c437358" }, text });
+    expect(valueOf(true)).toEqual({ handler: { value: "a.Outer$Inner", objectId: "c437358" }, text });
+  });
+
   it("writes the types inside a value as in Java, but doesn't change data of the app", () => {
     const decoded = {
       type: "android.os.Bundle",

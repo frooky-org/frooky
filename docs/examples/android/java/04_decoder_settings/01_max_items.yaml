@@ -11,20 +11,28 @@ metadata:
 # See:    docs/decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
 
 hookCollections:
-  - javaClass: org.owasp.mastestapp.MastgTest
+  # An array: the cipher suites that the app allows for TLS
+  # Docs: https://developer.android.com/reference/javax/net/ssl/SSLParameters#setCipherSuites(java.lang.String[])
+  - javaClass: javax.net.ssl.SSLParameters
     hooks:
-      # called with [1, 2, 3] and with 1..100
-      - method: receiveIntArray
+      - method: setCipherSuites
         params:
-          - ["int[]", numbers, { maxItems: 5 }]
-      - method: receiveString
-        params:
-          - [java.lang.String, greeting, { maxLength: 7 }]
-      - method: receiveList
-        params:
-          - [java.util.List, letters, { maxItems: 2 }]
+          - ["java.lang.String[]", cipherSuites, { maxItems: 2 }]
 
-# Expected values (argsIn[0].value):
-#   receiveIntArray: [1, 2, 3] and [1, 2, 3, 4, 5, "[truncated at 5]"]
-#   receiveString:   "Welcome..."
-#   receiveList:     {type: java.util.Arrays.ArrayList, value: [{type: java.lang.String, value: "a"}, {type: java.lang.String, value: "b"}, "[truncated at 2]"]}
+  # A text and a collection in the preferences, whose editor is this class
+  # Docs: https://developer.android.com/reference/android/content/SharedPreferences.Editor
+  - javaClass: android.app.SharedPreferencesImpl$EditorImpl
+    hooks:
+      - method: putString
+        params:
+          - [java.lang.String, key]
+          - [java.lang.String, value, { maxLength: 3 }]
+      - method: putStringSet
+        params:
+          - [java.lang.String, key]
+          - [java.util.Set, values, { maxItems: 2 }]
+
+# Expected values (argsIn):
+#   setCipherSuites: cipherSuites ["TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "[truncated at 2]"]
+#   putString:       key "token", value "abc..."
+#   putStringSet:    key "roles", values {type: java.util.LinkedHashSet, value: [{type: java.lang.String, value: "admin"}, {type: java.lang.String, value: "dev"}, "[truncated at 2]"]}

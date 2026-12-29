@@ -4,6 +4,7 @@ import argparse
 import math
 import os
 import sys
+from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
 
@@ -88,7 +89,7 @@ def _add_general_args(parser: argparse.ArgumentParser) -> None:
     group = parser.add_argument_group("general")
     group.add_argument("-v", "--verbose", action="count", default=0, help="Info logs: the phases, hook resolving and why the session ended. -vv: debug logs as well")
     group.add_argument("-h", "--help", action="help", help="Show this help and exit")
-    group.add_argument("--version", action="version", version=f"frooky {__version__}", help="Show the version and exit")
+    group.add_argument("--version", action="version", version=f"frooky {__version__} (Frida {version('frida')})", help="Show the versions of frooky and Frida and exit")
 
 
 def build_parser(require_target: bool = True) -> argparse.ArgumentParser:

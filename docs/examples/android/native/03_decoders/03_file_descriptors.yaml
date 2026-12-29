@@ -40,11 +40,14 @@ hookCollections:
           - [int, fd, { decoder: fd, argFilter: { matches: "^/data/(user|data)/.*notes" } }]
           - [void *, buf, { direction: out, slice: { length: $ret }, decoder: string }]
           - [size_t, count]
+      # Frida calls write() itself, and a hook on these calls can freeze the app. Its code is in no module, so `.` leaves it out
       - symbol: write
         params:
           - [int, fd, { decoder: fd, argFilter: { matches: "^/data/(user|data)/.*notes" } }]
           - [const void *, buf, { slice: { length: count }, decoder: string }]
           - [size_t, count]
+        settings:
+          callerFilter: { matches: . }
 
 # Expected values:
 #   write_log (file):   argsIn[0].value {fd: <n>, path: "/dev/null"}, argsIn[1].value "started"

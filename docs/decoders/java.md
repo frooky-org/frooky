@@ -74,7 +74,7 @@ types:
   java.security.PrivateKey: { decoder: { call: getAlgorithm } } # every private key
 ```
 
-Your entries come before everything that frooky knows, so one for `java.lang.Object` also changes an `Intent`.
+Your entries come before everything that frooky knows, so one for `java.lang.Object` also changes an `Intent`. The exceptions are a `String`, an array and a boxed value such as an `Integer`: only an entry for exactly their type changes them.
 
 ### Classes of the App
 
@@ -114,11 +114,11 @@ hooks:
 
 This is the same for every known type that frooky reads by calling methods, e.g. a `Key` of the app: ask for its values with [`decoder: call`](./named-decoders.md#call-call-methods-of-an-object). Libraries in the app, e.g. OkHttp, count as code of the app too, except the standard library of Kotlin.
 
-See [`02_android_types.yaml`](../examples/android/java/03_decoders/02_android_types.yaml), [`05_crypto_types.yaml`](../examples/android/java/03_decoders/05_crypto_types.yaml) and [`08_fields_and_call.yaml`](../examples/android/java/03_decoders/08_fields_and_call.yaml).
+See [`01_java_types.yaml`](../examples/android/java/03_decoders/01_java_types.yaml), [`02_android_types.yaml`](../examples/android/java/03_decoders/02_android_types.yaml), [`05_crypto_types.yaml`](../examples/android/java/03_decoders/05_crypto_types.yaml) and [`08_fields_and_call.yaml`](../examples/android/java/03_decoders/08_fields_and_call.yaml).
 
 ## Objects and Fields
 
-An object without a known type is decoded by its `toString()`. If its class has none, you see its fields:
+An object without a known type is decoded by its `toString()`. If its class only has the one of `java.lang.Object`, you see its fields:
 
 | Object                                                                | In the event                                                |
 | --------------------------------------------------------------------- | ----------------------------------------------------------- |
@@ -127,8 +127,8 @@ An object without a known type is decoded by its `toString()`. If its class has 
 | Any other class of the app                                            | `{ "token": "eyJhbGciOi...", "user": { "name": "alice" } }` |
 
 - **All fields with a value** are shown, also private and inherited ones, but no static ones.
-- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, you see the class and the [`objectId`](../output.md#objectid), e.g. `com.example.Session@75da55a`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
+- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, or if no field has a value, you see the class and the [`objectId`](../output.md#objectid), e.g. `com.example.Session@75da55a`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
 - **If the `toString()` hides something,** e.g. a password as `***`, use `decoder: fields`.
 - **In an app minified with R8,** fields have names such as `a`. Give them a name with `fields: [[a, token]]`.
 - **Objects without data of their own,** e.g. a `WebView` or a `Handler`, are only shown by their class and `objectId`.
-- **`"[not unpacked yet]"` and `"[not read yet]"`** stand for a value of a received `Bundle` and the rows of a cursor that the app hasn't read yet. frooky [doesn't do that for the app](../under-the-hood/java.md#decoding-without-side-effects).
+- **`"[not unpacked yet]"`** stands for a value of a received `Bundle` that the app hasn't read yet, and **`"[not read yet]"`** for the rows of a cursor before the app reads the first one. frooky [doesn't read them itself](../under-the-hood/java.md#decoding-without-side-effects), as this could change what the app does.

@@ -4,13 +4,13 @@
 
 frooky needs an app that Frida can reach. The hook files are the same in every setup.
 
-| You have                                     | Use                                       | Connect with                                 |
-| -------------------------------------------- | ----------------------------------------- | -------------------------------------------- |
-| A rooted Android device, or an emulator      | `frida-server` on the device              | `frooky -U -f <package> hooks.yaml`          |
-| An Android device without root               | Frida Gadget in the app                   | `frooky -U -n Gadget hooks.yaml`             |
-| A Mac, and the app's source or simulator app | The iOS Simulator                         | `frooky -f <bundle-id> hooks.yaml`           |
-| A jailbroken iPhone                          | `frida-server` on the iPhone              | `frooky -U -f <bundle-id> hooks.yaml`        |
-| An iPhone without a jailbreak                | Frida Gadget in the app, with `gum-graft` | `frooky -H <host:port> -n Gadget hooks.yaml` |
+| You have                                                 | Use                                       | Connect with                                 |
+| -------------------------------------------------------- | ----------------------------------------- | -------------------------------------------- |
+| A rooted Android device, or an emulator                  | `frida-server` on the device              | `frooky -U -f <package> hooks.yaml`          |
+| An Android device without root                           | Frida Gadget in the app                   | `frooky -U -n Gadget hooks.yaml`             |
+| A Mac, and the app's source or a build for the Simulator | The iOS Simulator                         | `frooky -f <bundle-id> hooks.yaml`           |
+| A jailbroken iPhone                                      | `frida-server` on the iPhone              | `frooky -U -f <bundle-id> hooks.yaml`        |
+| An iPhone without a jailbreak                            | Frida Gadget in the app, with `gum-graft` | `frooky -H <host:port> -n Gadget hooks.yaml` |
 
 An iPhone without a jailbreak can't record some calls. Setups and limits: [frooky on Android](https://github.com/frooky-org/frooky/blob/main/docs/android.md), [frooky on iOS](https://github.com/frooky-org/frooky/blob/main/docs/ios.md).
 
@@ -28,7 +28,7 @@ frooky [device] <app> [options] <hook file>...
 | `-o <path>`                                      | Output file. Default: `output.ndjson`, overwritten once the app is attached. A run that can't attach keeps the old file and exits with 1 |
 | `-e`                                             | Also print the events to the terminal                                                                                                    |
 | `-m`                                             | Only the essential fields of each event                                                                                                  |
-| `--format json`                                  | One readable JSON array (`output.json`) instead of one event per line                                                                    |
+| `--format json`                                  | One readable JSON array (`output.json`) instead of one record per line                                                                   |
 | `-w`                                             | Apply changes of the hook files while the app runs                                                                                       |
 | `-l <script>`                                    | Load a Frida script of your own before the hooks                                                                                         |
 | `--delay <seconds>`                              | Let the app run for this time before the hooks are searched and installed, e.g. `0.5`                                                    |
@@ -97,7 +97,7 @@ Without a terminal, e.g. in a script or an agent's shell, there is no status bar
 | ---------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `not found`                              | The class has no such method, or the module no such symbol                           | The warning names it. Check the name and the overload against the documentation                                                                |
 | `waiting`                                | The class or module isn't loaded yet                                                 | Use the part of the app that loads it. If it stays, the name of the class or module is wrong                                                   |
-| A warning that a hook is skipped         | An unknown type, a blocked function, or a setting that can't work                    | The warning says what to change                                                                                                                |
+| `skipped`                                | An unknown type, a blocked function, or a setting that can't work                    | The warning says what to change                                                                                                                |
 | Hooks, but no events                     | The app didn't call the method, or a filter dropped the calls                        | Spawn with `-f`. Hook the other overloads. The `Filtered` column of `s` counts dropped calls                                                   |
 | Hooks, but no events on an iPhone        | Without a jailbreak, some calls can't be seen                                        | See [Missing Events](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#missing-events)                                                |
 | The app ends on an iPhone when it throws | Without a jailbreak, an exception can't leave a function with a native or Swift hook | Hook the function that catches it, see [What Crashes the App](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#what-crashes-the-app) |

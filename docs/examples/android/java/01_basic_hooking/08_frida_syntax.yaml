@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/08_frida_syntax.yaml
-# See:    docs/java-hook-declaration.md#frida-syntax
+# See:    docs/hook-declaration.md#java-types
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
@@ -93,6 +93,6 @@ hookCollections:
 #   receiveNestedObjectArray:     argsIn [{type: "java.lang.String[][][]", value: [[["a", "b", "c"], ["d", "e", "f"]], ...]}]
 #   receiveEnum:                  argsIn [{type: org.owasp.mastestapp.MastgTest.Direction, value: "NORTH"}]
 #   receiveMapEntry:              argsIn [{type: java.util.Map.Entry, value: <key "token", value "abc123">}]
-#   KeyGenParameterSpec.Builder:  $init with purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"], setDigests ["SHA-256", "SHA-512"], setKeySize 2048
+#   KeyGenParameterSpec.Builder:  $init with purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"] and ["PURPOSE_SIGN"], setDigests ["SHA-256", "SHA-512"], setKeySize 2048
 #   receiveMode:                  argsIn [{type: int, name: mode, value: "BASE_1_1"}] (the API level with the value 2)
 #   trackEvent:                   "button_click" and "sdk_flush"

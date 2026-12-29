@@ -321,6 +321,13 @@ class TestHookStatus:
         assert not status.busy
         assert status.describe() == "Hooks ready: 14 hooked, 2 waiting, 1 not found"
 
+    def test_skipped_hooks(self):
+        status = HookStatus()
+        status.update(hooked=14, resolving=0, skipped=3)
+
+        assert status.describe() == "Hooks ready: 14 hooked, 3 skipped"
+        assert status.summary() == "14 hooked, 3 skipped"
+
     def test_snapshot_keeps_the_counts_of_one_report(self):
         status = HookStatus()
         status.update(14, 0, 1, 2)

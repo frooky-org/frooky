@@ -19,14 +19,15 @@ import { diffConfig } from "./shared/hook/configDiff";
 import type { Hook, HookKind } from "./shared/hook/hook";
 import { countRecordedCall } from "./shared/hook/hook";
 import type { CheckedHook, HookProgress, HookStatistic, HookSummary, LoadSummary } from "./shared/hook/hookDescriptions";
-import { describeConfig, describeLoad } from "./shared/hook/hookDescriptions";
+import { configLabel, describeConfig, describeLoad } from "./shared/hook/hookDescriptions";
 import type { HookKindDefinition } from "./shared/hook/hookKind";
 import { COLLECTION_KINDS, normalizeKindHooks } from "./shared/hook/hookKind";
 import type { HookManager, LaterHooks, Resolution } from "./shared/hook/hookManager";
 import { isWaiting } from "./shared/hook/hookManager";
+import type { DescribedHook } from "./shared/hook/hookRegistry";
 import { HookRegistry } from "./shared/hook/hookRegistry";
 import type { SkippedHook } from "./shared/hook/skippedHooks";
-import { collectSkippedHooks } from "./shared/hook/skippedHooks";
+import { collectSkippedHooks, describeHookTarget } from "./shared/hook/skippedHooks";
 import { unwoundCalls } from "./shared/hook/unwoundCalls";
 import { setTimeoutOnJsThread } from "./shared/jsThread";
 import type { LogLevel } from "./shared/logger";
@@ -326,9 +327,11 @@ export class FrookyAgent {
     for (const hook of hooks) {
       if (this.announcedHooks.has(hook)) continue;
       const target = manager.hookTarget(hook, this.fridaTypes);
-      if (!target) continue;
+      const failed = target ? undefined : manager.failedHook(hook, this.fridaTypes);
+      if (!target && !failed) continue;
       this.announcedHooks.add(hook);
-      this.recordHookState("hooked", hook.hookFile, kind, target);
+      if (target) this.recordHookState("hooked", hook.hookFile, kind, target);
+      else if (failed) this.recordHookState("skipped", hook.hookFile, kind, failed.target, { reason: failed.reason });
     }
   }
 
@@ -337,11 +340,16 @@ export class FrookyAgent {
       this.recordHookState("removed", hookFile, entry.kind, entry.declaredTarget);
       return;
     }
-    const { manager } = this.kindOf(entry.kind);
     for (const hook of entry.hooks ?? []) {
-      const target = this.announcedHooks.delete(hook) ? manager.hookTarget(hook, this.fridaTypes) : undefined;
+      const target = this.announcedHooks.delete(hook) ? this.describeHook(entry.kind, hook)?.target : undefined;
       if (target) this.recordHookState("removed", hook.hookFile ?? hookFile, entry.kind, target);
     }
+  }
+
+  private describeHook(kind: HookKind, hook: Hook): DescribedHook | undefined {
+    const { manager } = this.kindOf(kind);
+    const target = manager.hookTarget(hook, this.fridaTypes);
+    return target ? { target } : manager.failedHook(hook, this.fridaTypes);
   }
 
   // The hooks that stay move to the new id of their hook file.
@@ -546,7 +554,9 @@ export class FrookyAgent {
   }
 
   public hookProgress(): HookProgress {
-    return this.registry.progress();
+    const progress = this.registry.progress();
+    for (const skipped of this.skippedHooks.values()) progress.skipped += skipped.size;
+    return progress;
   }
 
   private scheduleProgressReport(): void {
@@ -568,9 +578,14 @@ export class FrookyAgent {
     if (hook) countRecordedCall(hook, decodeMs);
   }
 
+  // The app must not run a replaced method after Frida has freed its code. Also called if the host is gone, e.g. killed.
+  public async restoreMethods(): Promise<void> {
+    await Promise.all(this.hookKinds.map(({ manager }) => manager.prepareDetach()));
+  }
+
   public async prepareDetach(): Promise<void> {
     this.selfTerminationWatch?.detach();
-    await Promise.all(this.hookKinds.map(({ manager }) => manager.prepareDetach()));
+    await this.restoreMethods();
     unwoundCalls.endThrown();
     setReadiness(ImmediateReadiness);
     logger.flush();
@@ -584,18 +599,36 @@ export class FrookyAgent {
   }
 
   public hookStatistics(): HookStatistic[] {
-    return this.registry.statistics((kind) => {
+    const rows = this.registry.statistics((kind) => {
       const manager = this.kindOf(kind).manager;
       return {
         describeInstalledHook: (hook) => manager.describeInstalledHook(hook),
         otherHooksOnSameFunction: (hook) => [...manager.otherHooksOnSameFunction(hook), ...(hookedAddresses.hooksOfOtherKindsAt(hook) as Hook[])],
       };
     });
+    for (const [configId, skipped] of this.skippedHooks) {
+      for (const { target } of skipped.values()) {
+        const name = describeHookTarget(target);
+        rows.push({
+          config: configLabel(configId),
+          target: name,
+          declaration: name,
+          state: "skipped",
+          waitsFor: "",
+          overloads: null,
+          events: 0,
+          filtered: 0,
+          decodeMs: 0,
+          alsoHookedBy: [],
+        });
+      }
+    }
+    return rows;
   }
 
   public hookSummary(): HookSummary[] {
     unwoundCalls.endThrown();
-    const rows = this.registry.summary((kind, hook) => this.kindOf(kind).manager.hookTarget(hook, this.fridaTypes));
+    const rows = this.registry.summary((kind, hook) => this.describeHook(kind, hook));
     for (const [configId, skipped] of this.skippedHooks) {
       const hookFile = this.registry.hookFileOf(configId);
       for (const { kind, target, reason } of skipped.values())

@@ -102,7 +102,6 @@ function interceptorListeners(keepLastListener = false): {
       return listener;
     },
     undefined,
-    undefined,
     keepLastListener,
   );
   const detachAll = () => {
@@ -242,32 +241,6 @@ describeWithCModule("FunctionListeners", () => {
       }
     } finally {
       for (const { detachAll } of all) detachAll();
-    }
-  });
-
-  it("calls beforePatch only before the first listener on an address", () => {
-    const patched: string[] = [];
-    const listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, Hook>(
-      (address, callbacks) => {
-        const listener = Interceptor.attach(address, callbacks);
-        Interceptor.flush();
-        return listener;
-      },
-      undefined,
-      (address) => patched.push(address.toString()),
-    );
-    const first = recordingHook(newSeen(), false);
-    const second = recordingHook(newSeen(), true);
-    try {
-      listeners.add(cm.add_one, first);
-      listeners.add(cm.add_one, second);
-      expect(patched).toEqual([cm.add_one.toString()]);
-
-      removeAll(listeners, [first, second]);
-      listeners.add(cm.add_one, first);
-      expect(patched).toEqual([cm.add_one.toString(), cm.add_one.toString()]);
-    } finally {
-      removeAll(listeners, [first]);
     }
   });
 

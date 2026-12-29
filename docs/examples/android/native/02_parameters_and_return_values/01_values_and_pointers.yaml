@@ -9,16 +9,26 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/02_parameters_and_return_values/01_values_and_pointers.yaml
-# See:    docs/native-hook-declaration.md#parameters-and-return-values
+# See:    docs/decoders/native.md#the-declared-type-decides
 
 hookCollections:
-  # int receive_int(int minValue, int maxValue), double receive_double(double minValue, double maxValue)
+  # What an app writes into the log, here a secret. The values that `fmt` needs are declared like the other parameters.
+  # Docs: https://developer.android.com/ndk/reference/group/logging#__android_log_print
+  - module: liblog.so
+    settings:
+      callerFilter: { equals: libplatformApis.so }
+    hooks:
+      # int __android_log_print(int prio, const char *tag, const char *fmt, ...)
+      - symbol: __android_log_print
+        params:
+          - [int, prio]
+          - [const char *, tag]
+          - [const char *, fmt]
+          - [const char *, token]
+
+  # double receive_double(double minValue, double maxValue)
   - module: libreceiveFundamentalValue.so
     hooks:
-      - symbol: receive_int
-        params:
-          - [int, minValue]
-          - [int, maxValue]
       - symbol: receive_double
         params:
           - [double, minValue]
@@ -32,15 +42,7 @@ hookCollections:
           - [int *, minValue]
           - [int *, maxValue]
 
-  # const char *receive_cstring(const char *s)
-  - module: libreceiveString.so
-    hooks:
-      - symbol: receive_cstring
-        params:
-          - [const char *, s]
-
 # Expected values (argsIn):
-#   receive_int:     minValue -2147483648, maxValue 2147483647
-#   receive_double:  minValue -1.7976931348623157e308, maxValue 1.7976931348623157e308
-#   receive_int_ref: the values the pointers point to, -2147483648 and 2147483647
-#   receive_cstring: s "Welcome to the first OWASP MASCon, CString!"
+#   __android_log_print: prio 3 (ANDROID_LOG_DEBUG), tag "platformApis", fmt "session token: %s", token "abc123"
+#   receive_double:      minValue -1.7976931348623157e308, maxValue 1.7976931348623157e308
+#   receive_int_ref:     the values the pointers point to, -2147483648 and 2147483647

@@ -22,14 +22,14 @@ Hook files are the same in both setups.
 
 ## Rooted Device or Emulator
 
-`frida-server` runs on the device as root, see [Frida's Android documentation](https://frida.re/docs/android/). frooky then works with any installed app:
+`frida-server` runs on the device as root, see [Frida's Android documentation](https://frida.re/docs/android/). For an emulator, choose a system image without the Play Store, as the others don't allow root. With `frida-server`, frooky works with any installed app:
 
 ```bash
 frooky -U -f com.example.app hooks.yaml        # start the app, and record its startup
 frooky -U -N com.example.app hooks.yaml        # attach to the running app
 ```
 
-`-f` starts the app suspended and installs the hooks before its code runs, see [Hook Installation Timing](./hook-installation-timing.md). With several devices, choose one with `-D <serial>`, e.g. `-D emulator-5554`.
+`-f` starts the app suspended and installs the hooks before its code runs, see [Hook Installation Timing](./hook-installation-timing.md). With several devices, choose one with `-D <serial>`, e.g. `-D emulator-5554`. If frooky reports `need Gadget to attach on jailed Android`, `frida-server` isn't running, e.g. after a restart of the device.
 
 frooky is tested this way, on the emulators of [Supported Platforms](../README.md#supported-platforms).
 
@@ -37,9 +37,9 @@ frooky is tested this way, on the emulators of [Supported Platforms](../README.m
 
 Without root, `frida-server` can't run, and frooky reports `need Gadget to attach on jailed Android`. The app must load Frida Gadget itself:
 
-1. Add `libfrida-gadget.so` of each ABI (`arm64-v8a`, `x86_64`) to the APK, see [Frida's Gadget documentation](https://frida.re/docs/gadget/).
+1. Add `libfrida-gadget.so` of each ABI (`arm64-v8a`, `x86_64`) to the APK, see [Frida's Gadget documentation](https://frida.re/docs/gadget/). An optional config file goes next to it, as `libfrida-gadget.config.so`. Gadget only finds this file if Android extracts the app's libraries, i.e. with `android:extractNativeLibs="true"` in the manifest.
 2. Load it before the code you want to record, e.g. with `System.loadLibrary("frida-gadget")`.
-3. Sign and install the APK.
+3. Sign and install the APK. Without a config file, the app waits with a blank screen until frooky connects, see below.
 
 Start the app on the device, then attach:
 
@@ -50,12 +50,12 @@ frooky -U -n Gadget hooks.yaml
 Frida reaches the Gadget through adb, so `-U` and `-D <serial>` work as with `frida-server`. The differences:
 
 - **The startup isn't recorded:** with `"on_load": "resume"` in Gadget's config file (`libfrida-gadget.config.so`), the app starts without waiting, and frooky attaches afterwards. Hooks of classes and libraries that load later are still installed when they load.
-- **An app that waits:** with `"on_load": "wait"`, or without the config file, Gadget holds the app until frooky connects with `-f re.frida.Gadget`, as in [Apps That Wait for frooky](./ios.md#apps-that-wait-for-frooky). frooky then records the startup too.
+- **An app that waits:** with `"on_load": "wait"`, or without the config file, Gadget holds the app until frooky connects with `-f re.frida.Gadget`, as in [Apps That Wait for frooky](./ios.md#apps-that-wait-for-frooky). frooky then records the startup too. Connect within 15 seconds, as Android ends an app that takes longer to start.
 - **Repackaging changes the signature:** an app that checks its signature, or features that depend on it, can fail.
 
 The Gadget build of frooky's target app (`scripts/target_apps.py build -p android --gadget`) loads Gadget from a `ContentProvider`, before the app's own code. With it, both ways were checked on an Android 16 emulator without `frida-server`: attaching with `-n Gadget`, and recording `MainActivity.onCreate` with `-f re.frida.Gadget` and `"on_load": "wait"`. The integration tests don't cover this setup.
 
 ## Requirements
 
-- **64-bit apps:** frooky hooks `arm64` and `x86_64` processes. The agent refuses to start in a 32-bit process.
-- **Frida versions:** `frida-server` or Frida Gadget should have the version of the Frida that frooky uses. frooky needs Frida 17, from 17.32.3 on. The header of `frooky` shows both as `Frida host` and `Frida device`.
+- **64-bit apps:** frooky hooks ARM64 and x86_64 processes, and stops with an error in a 32-bit one. An app that only has 32-bit native libraries runs in such a process.
+- **Frida versions:** `frida-server` or Frida Gadget should have the version of the Frida that frooky uses. frooky needs Frida 17, from 17.32.3 on. `frooky --version` shows it. Once frooky is connected, its header shows this version as `Frida host`, and the one on the device as `Frida device`.

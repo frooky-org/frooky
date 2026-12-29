@@ -1,6 +1,6 @@
 import type { Constants } from "../decoders/framework/constantNames";
 import { same64Bits } from "../decoders/framework/constantNames";
-import { TypedValue } from "../decoders/framework/decodedValue";
+import { ObjectId, TypedValue } from "../decoders/framework/decodedValue";
 import type { ArgFilter, ArgFilterCondition, FieldsCondition } from "../frookySettings";
 
 // Whether a call with this decoded argument is recorded.
@@ -106,8 +106,8 @@ function isScalar(value: unknown): value is Scalar {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 }
 
-// Runtime-typed values, e.g. a java.lang.Object holding a String, name their type.
+// Runtime-typed values, e.g. a java.lang.Object holding a String, name their type, and an object in a value can have its id.
 function unwrapTyped(value: unknown): unknown {
-  while (value instanceof TypedValue) value = value.value;
+  while (value instanceof TypedValue || value instanceof ObjectId) value = value.value;
   return value;
 }

@@ -1,5 +1,6 @@
 import type { PlatformSpec } from "./entryPoint";
 import { createRpcExports, createStandalone } from "./entryPoint";
+import type { HookKindDefinition } from "./hook/hookKind";
 import { ImmediateReadiness } from "./platform";
 import type { PlatformStackTrace } from "./platformStackTrace";
 
@@ -43,6 +44,24 @@ describe("createRpcExports()", () => {
       expect(() => exports.initFrookyAgent("none")).toThrow("frookyAgent is already initialized");
       await exports.loadFrookyConfigs([]);
       expect(exports.hookStatistics()).toEqual([]);
+    } finally {
+      await exports.prepareDetach();
+    }
+  });
+
+  it("restores the hooked methods if Frida unloads the agent, but not if the app ends", async () => {
+    const prepareDetach = fn(async (): Promise<void> => {});
+    const manager = { prepareDetach, crashHookLookup: () => undefined };
+    const hookKind = { kind: "objc", createManager: () => manager } as unknown as HookKindDefinition;
+    const exports = createRpcExports(makeSpec({ hookKinds: () => [hookKind] }));
+    await exports.dispose("unload");
+
+    exports.initFrookyAgent("none");
+    try {
+      await exports.dispose("exit");
+      expect(prepareDetach).not.toHaveBeenCalled();
+      await exports.dispose("unload");
+      expect(prepareDetach).toHaveBeenCalledTimes(1);
     } finally {
       await exports.prepareDetach();
     }

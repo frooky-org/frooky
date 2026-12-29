@@ -16,6 +16,7 @@ find_library(log-lib log)
 target_link_libraries(receiveFundamentalValue ${log-lib})
 target_link_libraries(receiveFundamentalReference ${log-lib})
 target_link_libraries(receiveString ${log-lib})
+target_link_libraries(platformApis ${log-lib} android)
 target_link_libraries(loadTime loadStage)
 
 # one library per startup stage, e.g. libstartupFactory.so with STAGE "factory"

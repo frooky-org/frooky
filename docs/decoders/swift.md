@@ -1,13 +1,13 @@
 # Decoders for Swift Hooks (iOS, Preview)
 
 > [!WARNING]
-> Swift support is a [**preview**](../swift-hook-declaration.md): expect missing or wrong values.
+> Swift support is a [**preview**](../hook-declaration.md#swift-hooks-preview): expect missing or wrong values.
 
-What is special about the values in [Swift hooks](../swift-hook-declaration.md). What all languages share is in [Decoders](./README.md).
+What is special about the values in [Swift hooks](../hook-declaration.md#swift-hooks-preview). What all languages share is in [Decoders](./README.md).
 
 <!-- TOC -->
 
-- [The Method Says the Types](#the-method-says-the-types)
+- [The Symbol of the Method Decides](#the-symbol-of-the-method-decides)
 - [Structs, Enums and Tuples](#structs-enums-and-tuples)
 - [Known Types](#known-types)
 - [Objects and Fields](#objects-and-fields)
@@ -16,9 +16,9 @@ What is special about the values in [Swift hooks](../swift-hook-declaration.md).
 
 <!-- /TOC -->
 
-## The Method Says the Types
+## The Symbol of the Method Decides
 
-The symbol of a Swift method has the types of its parameters and its return value, so you don't have to declare them. A type in `params` only [selects the overload](../swift-hook-declaration.md#parameters-and-return-values).
+The symbol of a Swift method has the types of its parameters and its return value, so you don't have to declare them. A type in `params` only [selects the overload](../hook-declaration.md#swift-types).
 
 Where the method only says `Any`, a protocol or a generic parameter, the value says its type. An `[Any]` with the values `5` and `"a"` is:
 
@@ -49,19 +49,19 @@ See [`01_swift_types.yaml`](../examples/ios/swift/03_decoders/01_swift_types.yam
 
 frooky knows the common types of Swift and Foundation. For example:
 
-| Type                                       | Decoded as                                                                                    |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `String`, `URL`, `UUID`                    | Its text                                                                                      |
-| `Data`, `[UInt8]`                          | Text or hex, see [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded) |
-| `Array`, `Set`, `Dictionary`               | Its elements or entries                                                                       |
-| `Date`                                     | `"2026-12-06T10:00:00.000Z"`, in UTC                                                          |
-| `__C.NSData` and other Objective-C classes | As in [Objective-C hooks](./objc.md#known-types)                                              |
+| Type                                                                                    | Decoded as                                                                                    |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `String`, `URL`, `UUID`                                                                 | Its text                                                                                      |
+| `Data`, `[UInt8]`                                                                       | Text or hex, see [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded) |
+| `Array`, `Set`, `Dictionary`                                                            | Its elements or entries                                                                       |
+| `Date`                                                                                  | `"2026-12-06T10:00:00.000Z"`, in UTC                                                          |
+| `__C.NSData` and other Objective-C classes, `SecKey` and other types of Core Foundation | As in [Objective-C hooks](./objc.md#known-types)                                              |
 
 **Many types of Apple's are a class in Objective-C too,** e.g. `URL` and `UUID`. They are decoded by the text that this class gives.
 
-**`Data` and `NSData` are two types,** so each needs an entry of its own in [`types`](./README.md#types-decode-all-values-of-a-type). For an `Optional`, write the type in it.
+**`Data` and `NSData` are two types,** so each needs an entry of its own in [`types`](./README.md#types-decode-all-values-of-a-type). For an `Optional` such as `Data?`, write the type that it wraps: `Data`.
 
-**Other structs of Apple's** are decoded by their private fields, e.g. `{ "bitCount": 256 }` for a `CryptoKit.SymmetricKeySize`. These can differ between iOS versions.
+**Other structs of Apple's** are decoded by their fields, also private ones, e.g. `{ "bitCount": 256 }` for a `CryptoKit.SymmetricKeySize`. The fields can differ between iOS versions.
 
 See [`02_foundation_and_objc_types.yaml`](../examples/ios/swift/03_decoders/02_foundation_and_objc_types.yaml).
 
@@ -81,7 +81,7 @@ An instance of a class is decoded by its `description` or `debugDescription`. If
 ```
 
 - **All stored properties with a value** are shown, also private and inherited ones.
-- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, you see the class and the address, e.g. `MyApp.Session@0x283f2a0c0`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
+- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, or if no field has a value, you see the class and the address, e.g. `MyApp.Session@0x283f2a0c0`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
 - **A class that extends `NSObject`** is only decoded by its text if it, or a superclass other than `NSObject`, overrides `description`. A `debugDescription` isn't enough.
 
 See [`08_fields.yaml`](../examples/ios/swift/03_decoders/08_fields.yaml).
@@ -98,10 +98,11 @@ params:
 
 - **`slice` works on** `UnsafePointer`, `UnsafeRawPointer` and their mutable forms, but not on an `OpaquePointer`. An `UnsafeBufferPointer` is a struct, so you see its address and size, but not the data.
 - **A decoder needs it too:** `hex` on a pointer without a `length` gives `null`, with a warning.
+- **In some methods, e.g. an `async` or a generic one,** the address of a typed pointer, e.g. an `UnsafePointer<Int>`, can be missing. You then see `"unknown address"`.
 
 ## Option Sets
 
-An `OptionSet` written in Swift, e.g. `JSONEncoder.OutputFormatting`, only is a number at runtime. Give frooky the names:
+An `OptionSet` written in Swift, e.g. `JSONEncoder.OutputFormatting`, is only a number at runtime. Give frooky the names:
 
 | `decoder`                                          | In the event                      |
 | -------------------------------------------------- | --------------------------------- |

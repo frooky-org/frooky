@@ -351,8 +351,8 @@
     },
     "NativeValueType": {
       "type": "string",
-      "description": "A C type, e.g. `int`, `const char *` or `char *const []`.",
-      "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]]*[A-Za-z0-9_*&>\\]])?$"
+      "description": "A C type, e.g. `int`, `const char *`, `char *const []` or `int (*)(void *, int)`.",
+      "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]()^]*[A-Za-z0-9_*&>\\])])?$"
     },
     "InputCStruct": {
       "type": "string",
@@ -2602,8 +2602,8 @@
     },
     "ObjcValueType": {
       "type": "string",
-      "description": "An Objective-C type as written in Apple's documentation, e.g. `id`, `NSString *`, `BOOL`, `NSInteger` or `const char *`.",
-      "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]]*[A-Za-z0-9_*&>\\]])?$"
+      "description": "An Objective-C type as written in Apple's documentation, e.g. `id`, `NSString *`, `BOOL`, `NSInteger` or `const char *`. A block can also be written as `block`.",
+      "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]()^]*[A-Za-z0-9_*&>\\])])?$"
     },
     "InputParamSettings_InputObjcDecoder": {
       "type": "object",

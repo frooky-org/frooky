@@ -22,6 +22,7 @@ For the examples in `docs/examples/android/java/`, the app also has:
 - `receiveProfile` and `receiveSession`, which get objects of the app, one of which holds the other, for `types` in a hook file
 - `appendSignature`, which changes the `StringBuilder` it gets, for `set` on an object that the method changes
 - `openVault`, which returns `refused` because `isRooted` returns true, for `set` on a return value that the app depends on
+- `openWallet`, which returns `refused` because `hasSu` finds a file that stands in for the `su` of a rooted device, for `set` on the return value of `File.exists`
 - `trackEvent`, called both directly and through `ThirdPartySdk`, for stack traces and stack trace filters
 - `CloudBackup.upload` and `LocalBackup.upload`, two classes with the same method, for class wildcards
 - `Headers`, which inherits `put` from `java.util.HashMap`. The app calls `put` on a `Headers` and on a plain `LinkedHashMap`, for hooks on inherited methods
@@ -29,5 +30,6 @@ For the examples in `docs/examples/android/java/`, the app also has:
 - `session.txt`, a file that the app deletes and then writes twice, and `Uri.parse` with a link that has a query, for `fields` and `call` on objects of Android
 - `parsePort`, called with a number and with text that makes it throw a `NumberFormatException`, for hooks on methods that throw
 - `callPlatformApis`, which calls APIs of Android as other apps do: a dialog, logcat, preferences, a database in memory, intents (one for an activity that doesn't exist), files, cryptography, Base64, socket addresses and the Android ID. The example hooks on platform APIs record these calls
+- `callSecurityApis`, which calls more of them that matter in a security test: an HMAC, TLS settings, a response header for a `WebView`, a key that needs the user, extras of an `Intent`, permissions, and checks of the device
 
 The integration tests wait for the lines that `mastgTest()` logs, see [The Log of an App](../../README.md#the-log-of-an-app).

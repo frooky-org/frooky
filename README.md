@@ -1,7 +1,7 @@
 # frooky
 
 ```text
-   ___    ____                                Frooky v0.13.0b10
+   ___    ____                                Frooky v0.13.0rc1
   / __\  / _  |    _     _    _  _   _   _
  / _\   | (_) |  / _ \ / _ \ | / /  | | | |   Frida host:   v17.32.3
 / /     / / | | | (_) | (_) ||  <   | |_| |   Frida device: v17.32.3
@@ -22,7 +22,7 @@ Declare in YAML what to hook in an Android or iOS app, and frooky records the ca
 ## Features
 
 - **Hooks without code:** a method name alone, e.g. `- doFinal`, is a complete hook. For exact data, [declare more](./docs/design-goals.md#simple-by-default-detailed-when-needed): overloads, parameters, decoders.
-- **Automatic installation:** frooky finds and hooks what you declare, also with [wildcards](./docs/java-hook-declaration.md#class-wildcards) and in classes and libraries that load later. With [`--watch`](./docs/cli.md#watch-mode), changes to a hook file apply while the app runs.
+- **Automatic installation:** frooky finds and hooks what you declare, also with [wildcards](./docs/hook-declaration.md#wildcards) and in classes and libraries that load later. With [`--watch`](./docs/cli.md#watch-mode), changes to a hook file apply while the app runs.
 - **Decoding:** common types and classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents, and other objects to [their text or their fields](./docs/decoders/README.md#how-frooky-chooses-a-decoder). frooky knows the parameters and flags of [common C functions](./docs/known-functions.md), and can show other flags and enums [by their names](./docs/decoders/named-decoders.md#constant-and-bitmask-decode-named-constants). A hook file can say [how the values of a type are decoded](./docs/decoders/README.md#types-decode-all-values-of-a-type), e.g. of a class or a C struct.
 - **Filters:** record only the calls you are interested in, [by their caller](./docs/event-filters.md#filter-by-caller), [their arguments](./docs/event-filters.md#argument-filters) or [their return value](./docs/event-filters.md#return-filters), without the noise of the platform's own calls.
 - **Changing app behavior:** a hook file can [set an argument or a return value](./docs/set-values.md) to a fixed value. For more, [your own Frida scripts](./docs/cli.md#custom-scripts) run together with the hook files.
@@ -74,6 +74,9 @@ frooky needs Python 3.12 or later, and a device that [Frida](https://frida.re/do
 uv tool install frooky
 # or
 pip install frooky
+
+# A release candidate, which isn't installed by default
+uv tool install "frooky>=0.13.0rc1"
 ```
 
 To build frooky from its source, see [Development](./docs/develop.md#setup).
@@ -92,6 +95,8 @@ frooky -H 192.0.2.10:27042 -n Gadget keychain.yaml
 
 [Command Line](./docs/cli.md) describes all options, [frooky for Frida Users](./docs/frida-users.md) how Frida's calls map to hook files, and [frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md) the setups, e.g. how Frida Gadget gets into an app.
 
+**If you see no events,** start with [If Nothing Is Recorded](./docs/cli.md#if-nothing-is-recorded). If the app is slow, freezes or crashes, see [frooky and App Stability](./docs/app-stability.md#if-the-app-is-slow-freezes-or-crashes). Report a bug as an [issue](https://github.com/frooky-org/frooky/issues), with the output of `-v` and without secrets.
+
 ## Supported Platforms
 
 frooky hooks 64-bit apps on Android and iOS, and is tested on these targets:
@@ -103,12 +108,12 @@ frooky hooks 64-bit apps on Android and iOS, and is tested on these targets:
 
 Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbroken iPhone with `frida-server`, should work, but aren't tested.
 
-| Language             | Platforms    | Hook collection | Documentation                                                                      |
-| -------------------- | ------------ | --------------- | ---------------------------------------------------------------------------------- |
-| **Java / Kotlin**    | Android      | `javaClass`     | [Hooks](./docs/java-hook-declaration.md) · [Decoders](./docs/decoders/java.md)     |
-| **Native (C / C++)** | Android, iOS | `module`        | [Hooks](./docs/native-hook-declaration.md) · [Decoders](./docs/decoders/native.md) |
-| **Objective-C**      | iOS          | `objcClass`     | [Hooks](./docs/objc-hook-declaration.md) · [Decoders](./docs/decoders/objc.md)     |
-| **Swift** ¹          | iOS          | `swiftType`     | [Hooks](./docs/swift-hook-declaration.md) · [Decoders](./docs/decoders/swift.md)   |
+| Language             | Platforms    | Hook collection | Documentation                                                                                  |
+| -------------------- | ------------ | --------------- | ---------------------------------------------------------------------------------------------- |
+| **Java / Kotlin**    | Android      | `javaClass`     | [Hooks](./docs/hook-declaration.md#java-hooks) · [Decoders](./docs/decoders/java.md)           |
+| **Native (C / C++)** | Android, iOS | `module`        | [Hooks](./docs/hook-declaration.md#native-hooks) · [Decoders](./docs/decoders/native.md)       |
+| **Objective-C**      | iOS          | `objcClass`     | [Hooks](./docs/hook-declaration.md#objective-c-hooks) · [Decoders](./docs/decoders/objc.md)    |
+| **Swift** ¹          | iOS          | `swiftType`     | [Hooks](./docs/hook-declaration.md#swift-hooks-preview) · [Decoders](./docs/decoders/swift.md) |
 
 <sub>¹ Swift hooks are a preview, as [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) 4 is one. Some may not install or may record wrong values, they can be slow and their format may change in future updates.</sub>
 

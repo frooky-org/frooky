@@ -54,11 +54,11 @@ hookCollections:
 ## Copy the Official Declaration
 
 - **Take names and types from the documentation or the header,** e.g. `const struct sockaddr *` and not `void *`, and don't guess. With a wrong name, frooky doesn't find the method or function, and a wrong C type gives a wrong value.
-- **Hook the public class, also if private classes implement it.** With `includeSubclasses: true`, a hook on an [interface or an `abstract` class](./java-hook-declaration.md#subclasses-abstract-classes-and-interfaces) in Java, e.g. `HostnameVerifier`, or on a [class cluster](./objc-hook-declaration.md#subclasses-and-class-clusters) in Objective-C, e.g. `NSData`, includes them.
+- **Hook the public class, also if private classes implement it.** [`includeSubclasses: true`](./hook-declaration.md#subclasses-and-interfaces) includes them: for an interface or an `abstract` class in Java, e.g. `HostnameVerifier`, and for a class cluster in Objective-C, e.g. `NSData`.
 - **Check the overloads of a Java or Swift method.** `params` selects one of them, and the name alone hooks all.
-- **Use only the name of a [known C function](./known-functions.md).** frooky has its parameters and the lengths of its buffers.
+- **For a [known C function](./known-functions.md), use only the name.** frooky knows its parameters and the lengths of its buffers.
 - **Declare `params` and `returns` of every other C function,** as frooky otherwise only records that it was called. Type names and structs of a library go into [`types`](./decoders/README.md#types-decode-all-values-of-a-type).
-- **Prefer an Objective-C API to a Swift one** if both answer the question, as Swift hooks are a preview. An Objective-C hook on a Swift class isn't a replacement: it [misses the calls](./objc-hook-declaration.md#swift-classes) that Swift code makes directly.
+- **Prefer an Objective-C API to a Swift one** if both answer the question, as Swift hooks are a preview. An Objective-C hook on a Swift class isn't a replacement: it [misses the calls](./hook-declaration.md#swift-classes) that Swift code makes directly.
 
 ## Write Readable Hook Files
 
@@ -102,7 +102,7 @@ hookCollections:
 
 - **One file per question,** as several files can [run together](./cli.md#several-hook-files).
 - **Describe the file in its [`metadata`](./hook-files.md#metadata):** an `id`, which names the file in each event, and a `description` of what the events show. A file that looks for a risk also has `tags`, `severity` and `references`, e.g. to the CWE.
-- **Link the documentation** of a public API in a `# Docs:` comment above its collection, so that a reader can check the declaration: the method if the collection hooks only one, and the class otherwise.
+- **Link the documentation** of a public API in a `# Docs:` comment above its collection, so that a reader can check the declaration. Link the method if the collection hooks only one, and the class otherwise.
 - **Write each setting once,** at the [highest level](./hook-files.md#settings-precedence) where it applies, and override it only for an exception.
 - **Order the collections as the app uses them,** e.g. first the key generation, then `init`, then `doFinal`.
 - **Comment the reason,** e.g. for a filter or a chosen overload, and not what the hook says itself.
@@ -113,12 +113,12 @@ hookCollections:
 - **Parameters** have one line each, also if there is only one, with their settings inline. `params: [int, fd]` declares two parameters, of the types `int` and `fd`, and not an `int` with a name.
 - **An empty line** separates the top-level keys and the hook collections.
 - **No spaces inside square brackets:** `[int, opmode]`.
-- **Quotes only where YAML needs them:** `const char *` needs none, `"byte[]"`, `"*_MODE"` and `"-setObject:forKey:"` do.
+- **Quotes only where YAML needs them:** `const char *` needs none, `"byte[]"`, `"*_MODE"`, `"-setObject:forKey:"` and a type with a comma, e.g. `"NSDictionary<NSString *, id> *"`, do.
 
 ## Make the Events Readable
 
 - **Name the parameters.** The events show the names. A Swift hook takes them from the labels, and a known function has them already.
-- **Show numbers by their meaning:** [`constant`](./decoders/named-decoders.md#constant-and-bitmask-decode-named-constants) for one constant, `bitmask` for combined flags. If another class declares the constants, name it with `class`.
+- **Show numbers by their meaning:** [`constant`](./decoders/named-decoders.md#constant-and-bitmask-decode-named-constants) for one constant, `bitmask` for combined flags. In a Java hook, name the class of the constants with `class` if it isn't the hooked one. On iOS, declare the type of an enum of Apple's, e.g. `[LAPolicy, policy]`, and frooky [shows the names itself](./decoders/named-decoders.md#ios-hooks-apples-enums).
 - **Add a decoder only if you need it.** Run the hook without one first, as frooky [chooses one](./decoders/README.md#how-frooky-chooses-a-decoder) by the type.
 - **Choose what an object shows** with [`fields`](./decoders/named-decoders.md#fields-choose-the-fields-to-decode), or with [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object) for what its getters return.
 - **Declare a type once in [`types`](./hook-files.md#types)** if several hooks get it, or if frooky doesn't know it, e.g. a [struct](./decoders/native.md#structs) of a native library.
@@ -130,10 +130,10 @@ Fewer events are easier to read, and each hooked call takes time.
 
 ### Filter Out Other Calls
 
-- **Take the [filter](./event-filters.md) that fits the question:** `argFilter` for certain values, `returnFilter` for certain results, `callerFilter` for the calls of certain code. A `returnFilter` saves no time, as it is only checked after the call. For the others, see the [table below](#keep-the-app-fast-and-stable).
+- **Take the [filter](./event-filters.md) that fits the question:** `argFilter` for certain values, `returnFilter` for certain results, `callerFilter` for the calls of certain code. A `returnFilter` hardly saves time, as it is only checked after the call. For the others, see the [table below](#keep-the-app-fast-and-stable).
 - **A `callerFilter` depends on the kind of hook.** A Java hook compares the classes and methods on the stack, all others the [module of the direct caller](./event-filters.md#native-objective-c-and-swift-hooks). In a file with both, set it per hook collection.
-- **End a package with a dot:** `startsWith: com.example.app` also matches `com.example.app2`.
-- **Run once without the filter** and compare the events, as a dropped call leaves no trace.
+- **End a package with a dot:** `startsWith: com.example.app.` only matches this package and its subpackages, but `startsWith: com.example.app` also matches `com.example.app2`.
+- **Run once without the filter** and compare the events, as the output only has the [number of dropped calls](./output.md#session-end).
 - **Avoid two hooks for the same call,** e.g. `- init` next to an `init` with `params`: they [record it twice](./multiple-hooks.md) if they show it differently.
 
 ### Keep the App Fast and Stable
@@ -151,27 +151,28 @@ hookCollections:
           - [const char *, path, { argFilter: { startsWith: /data/ } }]
 ```
 
-| Rule                                                                                                                                                                                                                              | Time per call                                                                                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Hook what the app calls rarely,** and one method instead of a pattern such as `"*"`                                                                                                                                             | A function of 1 µs takes 4.9-7.4 times as long with a simple native hook                                                  |
-| **Hook the native function** and not the Java method for frequent calls, if both show the same                                                                                                                                    | 16-26 µs for a native hook that decodes two arguments and the return value, 64-98 µs for such a Java hook                 |
-| **Filter native, Objective-C and Swift hooks by `callerFilter`,** without a stack trace, which makes this filter slower                                                                                                           | 0.19-2.7 µs for a call that a `callerFilter` drops, 4.4-10 µs for an `argFilter`                                          |
-| **Filter Java hooks by `callerFilter` too.** It drops a call before Frida passes it to JavaScript, an `argFilter` only after that                                                                                                 | 2.8-3.2 µs for a Java call that a `callerFilter` drops, 26-46 µs for an `argFilter`                                       |
-| **Declare only the parameters that you look at** in native hooks                                                                                                                                                                  | 2.1-9.7 µs more for each parameter or return value                                                                        |
-| **Use `direction: inout` only for a buffer that the function changes**                                                                                                                                                            | 9.1-16 µs for a buffer of 16 bytes, as frooky decodes it twice                                                            |
-| **Record [stack traces](./stack-traces.md) only to see where a call comes from:** on single hooks, with a filter and a low `maxStackFrames`. Native ones take longest on [Android's main thread](./performance.md#hook-execution) | 8-24 µs more with `nativeStackTrace`, 18-22 µs more with `javaStackTrace` in Java hooks, and again when the event is sent |
-| **Lower [`maxLength` and `maxItems`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)** if the start of a large value is enough, or show only some of its `fields`                           | 0.61-0.91 ms for a Java list with 100 texts, 1.6-8.5 µs for a short text                                                  |
+| Rule                                                                                                                                                                                                                              | Time per call                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hook what the app calls rarely,** and one method instead of a pattern such as `"*"`                                                                                                                                             | A function of 1 µs takes 4.9-7.4 times as long with a simple native hook                                                                                              |
+| **Hook the native function** and not the Java method for frequent calls, if both show the same                                                                                                                                    | 16-26 µs for a native hook that decodes two arguments and the return value, 64-98 µs for such a Java hook                                                             |
+| **Filter native, Objective-C and Swift hooks by `callerFilter`,** without `nativeStackTrace`, which makes this filter slower                                                                                                      | 0.19-2.7 µs for a call that a `callerFilter` drops, 4.4-10 µs for an `argFilter`                                                                                      |
+| **Filter Java hooks by `callerFilter` too.** It drops a call before Frida passes it to JavaScript, an `argFilter` only after that                                                                                                 | 2.8-3.2 µs for a Java call that a `callerFilter` drops, 26-46 µs for an `argFilter`                                                                                   |
+| **Declare only the parameters that you look at** in native hooks                                                                                                                                                                  | 2.1-9.7 µs more for each parameter or return value                                                                                                                    |
+| **Use `direction: inout` only for a buffer that the function changes**                                                                                                                                                            | 9.1-16 µs for a buffer of 16 bytes in native and Objective-C hooks, as frooky decodes it twice                                                                        |
+| **Record [stack traces](./stack-traces.md) only to see where a call comes from:** on single hooks, with a filter and a low `maxStackFrames`. Native ones take longest on [Android's main thread](./performance.md#hook-execution) | 8-24 µs more with `nativeStackTrace`, 18-22 µs more with `javaStackTrace` in Java hooks, and more time later, as frooky reads the Java frames when it sends the event |
+| **Lower [`maxLength` and `maxItems`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)** if the start of a large value is enough, or show only some of its `fields`                           | 0.61-0.91 ms for a Java list with 100 texts, 1.6-8.5 µs for a short text                                                                                              |
 
+- **A `callerFilter` only saves this much** if every hook on the method or function has one, also those in other hook files.
 - **Thousands of hooks,** e.g. of a pattern, make an Android app start later, as it [waits for them](./hook-installation-timing.md#targetready).
 - **Some functions are risky to hook,** e.g. `open`, `read` or `malloc`. frooky doesn't block them, but a hook on them can crash or freeze the app, see [Low-Level Functions](./app-stability.md#low-level-functions).
 
-[Performance](./performance.md) has all measured times.
+Each range in the table covers all devices that were measured, and the kinds of hooks that the rule is about. [Performance](./performance.md) describes the devices and has more times.
 
 ## Spawn the App to Record Its Startup
 
 - **Use `-f`** if the question is about the start of the app. If you attach to a running app, everything before that is lost.
-- **Leave [`installEarly`](./hook-installation-timing.md#installearly-hook-before-targetready) off** (Android), unless a native hook misses calls that run before the app's own code.
-- **Use [`--delay`](./hook-installation-timing.md#delayed-hook-installation)** if you don't need the start, and the hooks make it slow or the app checks for hooks only then.
+- **Leave [`installEarly`](./hook-installation-timing.md#installearly-hook-before-targetready) off** (Android), unless a native hook misses calls that are made very early, before [`targetReady`](./hook-installation-timing.md#targetready).
+- **Use [`--delay`](./hook-installation-timing.md#delayed-hook-installation)** if you don't need the start of the app, and the hooks make it slow or the app checks for hooks only while it starts.
 
 [Hook Installation Timing](./hook-installation-timing.md) describes when frooky installs each hook, and what it can miss.
 
@@ -187,8 +188,8 @@ hookCollections:
 
 1. **Validate the file** with [`frooky --validate`](./hook-files.md#validation-and-autocompletion), without a device.
 2. **Run it with [`-w`](./cli.md#watch-mode) while you write it.** frooky then applies each change that you save, and the app keeps running.
-3. **Look for hooks that are [`not found` or `waiting`](./cli.md#if-nothing-is-recorded).** Missing events only show that the app doesn't call a method if its hook was installed and no filter dropped the calls. An iPhone without a jailbreak has [more limits](./ios.md#missing-events).
+3. **Look for hooks that are [`not found` or `waiting`](./cli.md#if-nothing-is-recorded).** Missing events mean that the app doesn't call the method, but only if its hook was installed and no filter dropped the calls. [Some calls](./output.md#calls-without-an-event) have no event even then, e.g. `System.exit()`, which never returns. An iPhone without a jailbreak has [more limits](./ios.md#missing-events).
 4. **Read the events.** Each one should help to answer the question, and no relevant call should be missing.
 5. **If the app is slow,** press `s` to see [which hook has the most calls](./cli.md#hook-statistics). If it freezes or crashes, see [what to do](./app-stability.md#if-the-app-is-slow-freezes-or-crashes).
-6. **Run all hook files for the app together** once each of them works.
+6. **Run all hook files for the app together** once each of them works, except those that [set values](./cli.md#several-hook-files): they change what the others record.
 7. **Look at the [output file](./security.md#the-output-file) before you share it.** It can have keys, passwords and personal data of the app.

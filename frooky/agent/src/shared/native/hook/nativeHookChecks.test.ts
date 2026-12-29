@@ -275,6 +275,21 @@ describe("native hook normalization and checks", () => {
       ]);
     });
 
+    it("warns about a hook on write() that also gets the calls of Frida", () => {
+      const hooksWith = (settings: InputNativeHookCollection["settings"], platform?: TargetPlatform, module = "libc.so") =>
+        normalizeNative({ hookCollections: [{ module, settings, hooks: ["write"] }] }, defaultSettings, platform);
+      hooksWith({ callerFilter: { equals: "libapp.so" } });
+      hooksWith({}, "ios", "libsystem_kernel.dylib");
+      hooksWith({}, "android", "libapp.so");
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      hooksWith({});
+      hooksWith({ callerFilter: { not: { equals: "libart.so" } } });
+      const warning =
+        "The hook on 'write' in 'libc.so' can freeze the app: Frida calls it itself while it holds a lock that the hook waits for. Specify a callerFilter for the callers to record, e.g. { equals: libapp.so }.";
+      expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([warning, warning]);
+    });
+
     it("does not warn when installEarly is true on a high-frequency libc function with a callerFilter", () => {
       normalizeNative({
         hookCollections: [{ module: "libc.so", settings: { installEarly: true, callerFilter: { equals: "libapp.so" } }, hooks: ["open"] }],

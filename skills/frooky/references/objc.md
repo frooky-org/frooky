@@ -34,11 +34,11 @@ hookCollections:
 ## Parameters and Return Values
 
 - **`params` only names the arguments and sets their settings.** It selects nothing, so names cost no overloads. There must be one per argument, without `self` and `_cmd`; otherwise frooky skips the method with a warning.
-- **Write the method's own types**: `[NSString *, path]`, `[BOOL, atomically]`, `[NSError **, error, { direction: out }]`.
+- **Write the method's own types**: `[NSString *, path]`, `[BOOL, atomically]`, `[NSError **, error, { direction: out }]`. A block is declared as in the header, in quotes, or as `block`, e.g. `[block, reply]`: what is passed to it when it is called isn't recorded.
 - **`returns` only takes settings**, e.g. `returns: { decoder: string }`.
 - **Objects are decoded by their runtime class:** `NSString` as text, `NSData` as text or hex, `NSNumber` as a number, `NSArray` and `NSDictionary` with their elements, `NSURL` as its absolute string, `NSDate` in ISO 8601, any other object as its `-description` or, if its class has none of its own, by its fields, e.g. `_token`. This includes the fields of a class written in Swift, decoded as in a Swift hook.
 - **C values** (`int`, `BOOL`, `NSInteger`, `const char *`, ...) are decoded like native values, so `slice` and the native decoders work, see [native.md](./native.md).
-- **An enum of Apple's is shown by name if the parameter declares its type**, e.g. `[LAPolicy, policy]` as `"LAPolicyDeviceOwnerAuthenticationWithBiometrics"`. To get the number, declare `NSInteger`.
+- **An enum of Apple's is shown by name if the parameter declares its type**, e.g. `[LAPolicy, policy]` as `"LAPolicyDeviceOwnerAuthenticationWithBiometrics"`. To get the number, declare the integer type that the enum has in the SDK, e.g. `NSInteger` for `LAPolicy`.
 - **`decoder` for an object:** `string` (its `-description`), `fields` or `{ fields: [_token, _user] }`, `hex`, `base64`, or `sha256`. `constant` and `bitmask` only decode integers and an `NSNumber`. On a collection, `hex`, `sha256`, `constant` and `bitmask` apply to its elements. `{ call: [HTTPMethod, URL] }` shows what methods without arguments return, including protocol getters forwarded at runtime (such as `UITextInputTraits` on `UITextField` and `UITextView`, skipping unimplemented `@optional` methods). It runs code of the app, so prefer `fields`.
 - **All objects of a class alike:** an entry in `types` at the top of the file, e.g. `NSData: { decoder: hex }`, without the `*`.
 - **A union, a bit field, a vector or a C++ class passed by value** isn't decoded, nor are the arguments after it. Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments.
@@ -50,4 +50,4 @@ hookCollections:
 - **Stack traces:** only `nativeStackTrace`. It names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`. `javaStackTrace` and `installEarly` are only for Android.
 - **An iPhone without a jailbreak** has limits: `callerFilter` is slower, and some of Apple's methods can't be hooked, see [frooky on iOS](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#limits-without-a-jailbreak).
 
-More: [Objective-C Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/objc-hook-declaration.md), [Decoders for Objective-C Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/objc.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/objc).
+More: [Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/hook-declaration.md#objective-c-hooks), [Decoders for Objective-C Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/objc.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/objc).

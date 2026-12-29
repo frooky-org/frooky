@@ -10,30 +10,35 @@ metadata:
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/01_numbers_and_booleans.yaml
 # See:    docs/set-values.md
-# Docs:   https://developer.android.com/reference/java/lang/Integer
+
+settings:
+  callerFilter: { startsWith: org.owasp.mastestapp. }
 
 hookCollections:
-  - javaClass: org.owasp.mastestapp.MastgTest
+  # Another place and time than those of the device
+  # Docs: https://developer.android.com/reference/android/location/Location#setLatitude(double)
+  - javaClass: android.location.Location
     hooks:
-      # Every receive* method returns its argument, so the return value shows what the method received.
-      - method: receiveInt
+      - method: setLatitude
         params:
-          - [int, arg, { set: 7 }]
+          - [double, latitudeDegrees, { set: 40.6892 }]
+      - method: setTime
+        params:
+          - [long, timeMs, { set: 1767225600000 }]
 
-      - method: receiveLong
+  # A weaker key, which the app can use without the user
+  # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder
+  - javaClass: android.security.keystore.KeyGenParameterSpec.Builder
+    hooks:
+      - method: setKeySize
         params:
-          - [long, arg, { set: 1234567890123 }]
-
-      - method: receiveDouble
+          - [int, keySize, { set: 1024 }]
+      - method: setUserAuthenticationRequired
         params:
-          - [double, arg, { set: 0.5 }]
-
-      - method: receiveBoolean
-        params:
-          - [boolean, arg, { set: false }]
+          - [boolean, required, { set: false }]
 
 # Expected events:
-#   receiveInt:     argsIn [{type: int, name: arg, originalValue: 2147483647, value: 7}], returnValue {type: int, value: 7}
-#   receiveLong:    argsIn [{type: long, name: arg, originalValue: "9223372036854775807", value: 1234567890123}]
-#   receiveDouble:  argsIn [{type: double, name: arg, originalValue: 3.141592653589793, value: 0.5}]
-#   receiveBoolean: argsIn [{type: boolean, name: arg, originalValue: true, value: false}]
+#   setLatitude:                   argsIn [{type: double, name: latitudeDegrees, originalValue: 47.3769, value: 40.6892}]
+#   setTime:                       argsIn [{type: long, name: timeMs, originalValue: 0, value: 1767225600000}]
+#   setKeySize:                    argsIn [{type: int, name: keySize, originalValue: 2048, value: 1024}]
+#   setUserAuthenticationRequired: argsIn [{type: boolean, name: required, originalValue: true, value: false}]

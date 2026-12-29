@@ -20,7 +20,7 @@ What frooky is used for, what it is intended to be, and how it should get there.
 
 ## Use Cases
 
-frooky records what an app does at runtime. It is made for the public APIs of the platform. Internals of an app or a library can be hooked too: by any symbol that a module exports, or by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol).
+frooky records what an app does at runtime. It is made for the public APIs of the platform. Internals of an app or a library can be hooked too: classes and methods by their name, and native functions by any symbol that a module exports or by [`offset`](./hook-declaration.md#functions-that-arent-exported). frooky has no hooks for Dart (Flutter) or JavaScript (React Native), but it records the calls that such code makes to the methods and functions of the platform.
 
 In a way, frooky is syntactic sugar for [Frida](https://frida.re/): a hook file declares in a few lines what would otherwise be a Frida script, see [frooky for Frida Users](./frida-users.md). It adds more than a shorter syntax, though: it decodes the values, writes structured events and handles [known pitfalls](#handle-known-quirks-and-pitfalls) of hooking.
 
@@ -61,19 +61,19 @@ How:
 
 ### Handle Known Quirks and Pitfalls
 
-Frida can change a process in ways that crash or hang it, which makes the result of a test uncertain. frooky should avoid such crashes. A user shouldn't need to know when classes load, how ART or iOS run an app, or which calls are unsafe to hook, to write a hook. frooky should handle as much of this as possible, in one place.
+Hooking changes the process of an app and can crash or hang it, which makes the result of a test uncertain. frooky should avoid such crashes. To write a hook, a user shouldn't need to know when classes load, how ART or iOS run an app, or which calls are unsafe to hook. frooky should handle as much of this as possible, in one place.
 
 How:
 
-| Problem                                                  | Approach                                                                                                                                                                                                              |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The class or library isn't loaded yet                    | Wait for it, and hook it when [it loads](./hook-installation-timing.md)                                                                                                                                               |
-| Walking the stack would crash or hang the app            | [Leave out the unsafe frames](./stack-traces.md#skipped-stack-traces), and record the reason                                                                                                                          |
-| The hook itself would break the app                      | [Skip the hook](./app-stability.md#blocked-functions) if the function or method is known for it                                                                                                                       |
-| The hook's own code calls the hooked method              | Run the method without the hook                                                                                                                                                                                       |
-| The value is large, nested or contains itself            | [Limit](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) how much is decoded                                                                                                     |
-| Reading a value would change the app or run its code     | [Read it in another way](./under-the-hood/java.md#decoding-without-side-effects), e.g. a field instead of a method. Only the user can ask for a [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object) |
-| An iPhone without a jailbreak doesn't allow code changes | Use [other ways to hook](./ios.md#why-an-iphone-without-a-jailbreak-is-different) where they exist                                                                                                                    |
+| Problem                                                  | Approach                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The class or library isn't loaded yet                    | Wait for it, and hook it when [it loads](./hook-installation-timing.md)                                                                                                                                                                                                                                                     |
+| Walking the stack would crash or hang the app            | [Leave out the unsafe frames](./stack-traces.md#skipped-stack-traces), and record the reason                                                                                                                                                                                                                                |
+| The hook itself would break the app                      | [Skip the hook](./app-stability.md#blocked-functions) if the function or method is known for it                                                                                                                                                                                                                             |
+| The hook's own code calls the hooked method              | Run the method without the hook                                                                                                                                                                                                                                                                                             |
+| The value is large, nested or contains itself            | [Limit](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) how much is decoded                                                                                                                                                                                                           |
+| Reading a value would change the app or run its code     | [Read it in another way](./under-the-hood/java.md#decoding-without-side-effects), e.g. a field instead of a method. On its own, frooky only runs the code of the app that gives the text of an object, e.g. `toString()`. Only the user can ask for a [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object) |
+| An iPhone without a jailbreak doesn't allow code changes | Use [other ways to hook](./ios.md#why-an-iphone-without-a-jailbreak-is-different) where they exist                                                                                                                                                                                                                          |
 
 What frooky can't solve, it should report: a hook that isn't found, waits or is skipped is logged.
 
@@ -110,7 +110,7 @@ A hook should be quick to write, e.g. during a penetration test or while explori
 
 How:
 
-- **Simple:** [short forms](./java-hook-declaration.md#structure), where `- doFinal` is a complete hook, wildcards, defaults for all settings, and [watch mode](./cli.md#watch-mode).
+- **Simple:** [short forms](./hook-declaration.md#structure), where `- doFinal` is a complete hook, wildcards, defaults for all settings, and [watch mode](./cli.md#watch-mode).
 - **Detailed:** declared parameters and overloads, [filters](./event-filters.md), and [decoder settings](./decoders/settings.md) for single values.
 
 ### Use the Standards of the Platform
@@ -165,7 +165,7 @@ The behavior of a hook depends on the operating system, its version and the arch
 
 How:
 
-- **Agent tests** run inside an app process on a device, an emulator or a simulator.
+- **Agent tests** run inside an app process on a device, an Android emulator or the iOS Simulator.
 - **Host tests** cover the command line, the hook files and the output, without a device.
 - **Integration tests** run frooky against [target apps](../tests/target-apps/README.md) made for this purpose.
 

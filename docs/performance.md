@@ -19,13 +19,13 @@ These devices were measured. The charts show four of them, as the other two have
 
 | Column                       | Device                                  | Processor                     |
 | ---------------------------- | --------------------------------------- | ----------------------------- |
-| API 35 x86_64, API 36 x86_64 | Android Emulator with Android 15 and 16 | AMD Ryzen 9 7950X3D (desktop) |
-| API 35 ARM64, API 36 ARM64   | Android Emulator with Android 15 and 16 | Apple M1 Pro (MacBook)        |
+| API 35 x86_64, API 36 x86_64 | Android emulator with Android 15 and 16 | AMD Ryzen 9 7950X3D (desktop) |
+| API 35 ARM64, API 36 ARM64   | Android emulator with Android 15 and 16 | Apple M1 Pro (MacBook)        |
 | iPhone                       | iPhone 16 without a jailbreak           | Apple A18                     |
 | iOS Simulator                | iOS Simulator                           | Apple M1 Pro (MacBook)        |
 
-- **Compare the rows of a chart, not the devices:** they are different hardware. No real Android phone was measured, whose times can differ from those of an emulator.
-- **The hooked apps are small test apps**, and no other programs were in use.
+- **Compare the rows of a chart, not the devices:** they are different hardware. No real Android phone was measured: its times can differ from those of an emulator.
+- **The hooked apps are small test apps,** and no other programs were in use.
 - **Versions:** frooky at commit `9a37510`, Frida 17.32.3 and QuickJS, the default runtime.
 
 ## Hook Installation
@@ -56,9 +56,9 @@ The charts show how long one run of frooky needs to install 100 hooks: 10 in eac
 | Objective-C     | `-setObject:forKey:` in `NSUserDefaults`, `-HTTPBody` in `NSURLRequest`, `-contentsAtPath:` in `NSFileManager`                           |
 | Swift (preview) | `init(fileURLWithPath:)` in `Foundation.URL`, `subdata(in:)` in `Foundation.Data`, `init(identifier:)` in `Foundation.Locale`            |
 
-Each hook has an exact name, and its library or class is already loaded. A native hook declares two parameters and a return value, and the others have the types of their methods. Each run is in a new app, as the first hooks in an app take longer than later ones. The start of frooky and the time in which a hook [waits](./hook-installation-timing.md) for its library or class aren't included.
+Each hook has an exact name, and its library or class is already loaded. A native hook declares two parameters and a return value, and the others have the types of their methods. Each run starts the app again, as the first hooks in an app take longer than later ones. The start of frooky and the time in which a hook [waits](./hook-installation-timing.md) for its library or class aren't included.
 
-`░` is the time of the rows above, and `█` is what a row adds. Each chart has its own scale. The added times are medians of 5 runs, and `~0` means that a step takes less than 0.1 ms.
+`░` is the time of the rows above, `█` is what a row adds, and `▏` is less than half a block. Each chart has its own scale. The added times are medians of 5 runs, and `~0` means that a step takes less than 0.1 ms.
 
 ```text
 Native hooks, █ ≈ 7.0 ms
@@ -82,7 +82,7 @@ prepare for exceptions ¹                                        0.0 ms   ▏   
 + install 100 hooks (Frida) ²   ░░░░▏                +0.7 ms   23.1 ms   ░░░░░███            +22.1 ms   51.7 ms
 ```
 
-<sub>¹ Done once, so that exceptions of the app can leave a hooked function. On Android, frooky compiles C code for this: without it, the app would end at such a C++ exception.</sub>
+<sub>¹ Done once, so that frooky records the exceptions that leave a hooked function. On Android, it compiles C code for this: without it, the app would end at such a C++ exception.</sub>
 
 <sub>² On Android and in the iOS Simulator, Frida changes the machine code of each function. It can't do that on an iPhone without a jailbreak. There it redirects the calls that the app makes, which [`gum-graft`](./ios.md#frida-gadget-with-gum-graft) has prepared, and this is much faster. The same holds for Swift hooks.</sub>
 
@@ -133,7 +133,7 @@ read all function names            ██                           129.8 ms   �
 
 ### Wildcards
 
-A wildcard costs more the more names frooky has to compare. One in the name of a function is compared with every function of the library, and one in the library, class or type with everything that is loaded. The times include the installation of all hooks that frooky finds, e.g. of more than 60 methods for `java.security.*`:
+The more names frooky has to compare, the longer a wildcard takes. A pattern for a function is compared with every function of the library, and a pattern for a library, class or type with everything that is loaded, in Java also with the app's own classes that aren't loaded yet. The times include the installation of all hooks that frooky finds, e.g. of more than 60 methods for `java.security.*`:
 
 | Wildcard                                     | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
 | -------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
@@ -147,7 +147,7 @@ A wildcard costs more the more names frooky has to compare. One in the name of a
 
 <sub>The values are medians of 5 runs. `-` means that the case doesn't exist on this platform.</sub>
 
-- **Java hooks** are found quickly by their exact name. A wildcard in the class takes much longer, as frooky then reads the names of all classes.
+- **A Java class** is found quickly by its exact name. A wildcard in its name takes much longer, as frooky then reads the names of all classes, in a large app for up to about a second. It also reads those of a class loader that the app creates later, which delays the app by up to about 0.1 seconds.
 - **With few hooks, starting frooky takes longer than installing them:** most of the time and the memory that it adds to an app are for the agent and the bridges to Java, Objective-C and Swift.
 
 ## Hook Execution
@@ -168,15 +168,19 @@ flowchart TB
     after -.->|frooky's own thread| send["send the event"]
 ```
 
-A hook only takes the steps that it needs: without a filter, a stack trace, `out` arguments or `set`, these steps don't exist. A filter only saves the steps after it: for an `argFilter`, frooky decodes the argument with the filter first, and the others only if it matches. A `returnFilter` can only save the `out` arguments and the event. Java hooks have another order: they check the `argFilter` first, then record the stack trace, check the `callerFilter` and decode the other arguments.
+A hook only takes the steps that it needs: without a filter, a stack trace, `out` arguments or `set`, these steps don't exist. A filter only saves the steps after it: for an `argFilter`, frooky decodes the argument with the filter first, and the others only if it matches. A `returnFilter` can only save the `out` arguments and the event.
+
+Java hooks have another order: after the `callerFilter` and the `argFilter`, they record the stack trace, and decode the other arguments last. If C code can't check the `callerFilter` (see [Dropped Calls](#dropped-calls)), it comes after the `argFilter`.
 
 The code of a hook runs in a JavaScript interpreter on the thread of the app. Only one thread at a time can run it, so other threads that call a hooked function wait.
 
-A native hook only decodes what it declares. Java, Objective-C and Swift hooks always decode all arguments and the return value, so a real hook takes at least the time of the row with the return value. The benchmark switches their decoders off to show what each one takes.
+A native hook only decodes what it declares, and what frooky [knows](./hook-declaration.md#known-functions) of the function if it leaves out `params` or `returns`. Java, Objective-C and Swift hooks always decode all arguments and the return value, so a real hook takes at least the time of the row with the return value. The benchmark switches their decoders off to show what each one takes.
 
-The charts show how long a hooked call takes, measured in the app from just before the call until it returns. All rows of a chart call the test function above it with the same values. A test function only keeps the CPU busy for about 1 µs and returns, so that the hooks can be compared with a function that does some work. Only the hook changes: each row has everything of the rows above it, and one more feature. Many calls in a row are measured. The first calls after a pause take longer, on the iPhone up to twice as long, and so does the first call on a new thread. Sending the event to the host isn't included, see [Event Throughput](#event-throughput).
+The charts show how long a hooked call takes, measured in the app from just before the call until it returns. All rows of a chart call the test function above it with the same values. A test function only keeps the CPU busy for about 1 µs and returns, so that the hooks can be compared with a function that does some work. Only the hook changes: each row has everything of the rows above it, and one more feature.
 
-`░` is the time of the rows above, and `█` is what a row adds. Each chart has its own scale. The added times are medians of 5 runs, and `~0` means that a step takes less time than the runs differ.
+Many calls in a row are measured. The first calls after a pause take longer, on the iPhone up to twice as long, and so does the first call on a new thread. Sending the event to the host isn't included, see [Event Throughput](#event-throughput).
+
+`░` is the time of the rows above, `█` is what a row adds, and `▏` is less than half a block. Each chart has its own scale. The added times are medians of 5 runs, and `~0` means that a step takes less time than the runs differ.
 
 The test function of the **native** chart:
 
@@ -346,11 +350,13 @@ hookCollections:
 
 <sub>¹ More than half of this time is Frida's. It replaces a Java method with a JavaScript function: for every call, also a dropped one, it creates JavaScript objects for the object and its arguments, and calls the original method from JavaScript. The rest is frooky's, about half of it for decoding the argument that the filter compares. In the other languages, Frida only passes numbers and addresses to the hook, which takes about 1 µs.</sub>
 
-A `callerFilter` drops a call the fastest, as C code of frooky checks it before the call gets into JavaScript. In a Java hook, this takes a bit longer, as Android's runtime has to capture the whole Java stack, while the other hooks only compare the address of the direct caller. Three cases run in JavaScript and take longer: Swift hooks, hooks with `nativeStackTrace`, and an iPhone without a jailbreak. The C code is compiled once, only if a hook has such a filter, so installing the hooks then takes a bit longer.
+A `callerFilter` drops a call the fastest, as C code of frooky checks it before the call gets into JavaScript. In a Java hook, this takes a bit longer, as Android's runtime has to capture the whole Java stack, while the other hooks only compare the address of the direct caller.
+
+JavaScript checks the filter instead, which takes longer, in Swift hooks and on an iPhone without a jailbreak. The same holds for native and Objective-C hooks with `nativeStackTrace` or `set`, for Java hooks on an inherited method, and if another hook on the same method or function has no `callerFilter`. In a Java hook, the filter then hardly saves time. The C code is compiled once, only if a hook has such a filter, so installing the hooks then takes a bit longer.
 
 ## Event Throughput
 
-The thread of the app only puts the event into a queue. frooky's own thread takes it from there, writes it as text and sends it to the host, which writes it to `output.ndjson`.
+The thread of the app only puts the event into a queue. frooky's own thread takes it from there, writes it as text and sends it to the host, i.e. frooky on your computer, which writes it to `output.ndjson`.
 
 The bandwidth is how much arrives in this file while the app calls a hook as often as it can. Each value shows 1,000 events per second / MB per second:
 
@@ -362,9 +368,9 @@ The bandwidth is how much arrives in this file while the app calls a hook as oft
 
 <sub>The values are medians of 3 runs of 5 seconds each.</sub>
 
-- **These are native hooks**, as they are the fastest and so produce the most events. Events are sent the same way in all languages, but a Java hook takes longer per call and so produces fewer events, see the charts above.
+- **These are native hooks,** as they are the fastest and so produce the most events. Events are sent the same way in all languages, but a Java hook takes longer per call and so produces fewer events, see the charts above.
 - **No events were dropped** in any of these cases, on any device. If an app produces more events than frooky can send, it is slowed down, and then [events are dropped](./output.md#calls-without-an-event).
-- **More threads don't record more events**, as only one thread at a time runs a hook's JavaScript.
-- **The host isn't the limit.** On the desktop, frooky writes 2.5 million short events per second to `output.ndjson`, 200,000 with `--minimal`, 89,000 with `--format json`, and 29,000 with `--print-events` (the fastest of 3 runs).
+- **More threads don't record more events,** as only one thread at a time runs a hook's JavaScript.
+- **The host is only the limit with `--print-events`.** On the desktop, frooky writes 2.5 million short events per second to `output.ndjson`, 200,000 with `--minimal`, 89,000 with `--format json`, and 29,000 with `--print-events` (the fastest of 3 runs).
 
 To run the benchmarks yourself, see [Benchmarks](./develop.md#benchmarks).

@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -213,7 +214,7 @@ class TestArgumentParsing:
             parser.parse_args(["--version"])
 
         assert exc_info.value.code == 0
-        assert "frooky" in capsys.readouterr().out.lower()
+        assert re.fullmatch(r"frooky \S+ \(Frida \d+\.\d+\.\d+\)\n", capsys.readouterr().out)
 
     def test_help_lists_every_option_in_a_named_group(self, capsys):
         with pytest.raises(SystemExit) as exc_info:

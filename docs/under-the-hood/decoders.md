@@ -19,7 +19,7 @@ How frooky chooses the decoder of a value, where its knowledge about types and f
 
 <!-- /TOC -->
 
-Decoders turn a parameter or return value into JSON. `BaseDecoderResolver` picks the decoder of a value in every kind of hook, in the order that [How frooky Chooses a Decoder](../decoders/README.md#how-frooky-chooses-a-decoder) describes. It knows no language: each language extends it and says what is special about its values, e.g. which class an object has and which fields.
+A decoder turns an argument or a return value into JSON. The code that picks it is the same in every kind of hook, and knows no language: each language extends it and says what is special about its values, e.g. which class an object has and which fields.
 
 ## At a Glance
 
@@ -38,16 +38,15 @@ the decoder         decode(value, settings)            <name>Decoder.ts
 the value converter toText(), toBytes(), toList()      <language>ValueConverter.ts
 ```
 
-To see how frooky decodes a type, look for it or a type that it extends in the registry of its language. If it isn't there, the rules decide. Both say it in the same form, the decoder and how to read the value:
+To see how frooky decodes a type, look for it or a type that it extends in the registry of its language. If it isn't there, the rules decide. Both say it in the same form: the decoder and, if it needs one, a function that reads the value. For example in Java:
 
-```typescript
-// javaRegistry.ts, by the name of the type
-"java.util.Map": { decoder: "elements", map: mapEntries },
-"java.security.spec.KeySpec": { decoder: GETTERS, byteFormat: "hex" },
+| Value                   | Found in                                                    | Decoder and settings                              | Read by                             |
+| ----------------------- | ----------------------------------------------------------- | ------------------------------------------------- | ----------------------------------- |
+| A `TreeMap`             | The registry, as it implements `java.util.Map`              | `elements`                                        | A function for the entries of a map |
+| An `X509EncodedKeySpec` | The registry, as it implements `java.security.spec.KeySpec` | `call` with all of its getters, `byteFormat: hex` | The getters                         |
+| An `int`                | The rules, as it is a primitive                             | `primitive`                                       | A function for numbers              |
 
-// javaDecodingRules.ts, by what the type is
-if (isPrimitive(type)) return { decoder: "primitive", ...numberReaders(type) };
-```
+The terms on this page:
 
 | Term                 | Meaning                                                                                               | Examples                                                                                                                                                                     |
 | -------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -85,7 +84,7 @@ flowchart LR
 - **A decoder gets the raw value and decides what it needs.** `HexDecoder` calls `toBytes()`, `StringDecoder` calls `toText()`. So there is one `HexDecoder`, and only the reading differs between a `byte[]` and a `void *`.
 - **The value converter is a strategy:** the resolver gives each decoder the one of its language, and the decoder doesn't know which one it is. It only reads: up to a limit, and says whether there is more. The decoder writes the `...`.
 - **A decoder of one language** can work with the raw value directly, and use the converter where it helps ([Writing a Decoder](../develop.md#writing-a-decoder)).
-- **A new decoder is found by the build.** `scripts/generateDecoderLists.js` writes the classes of each `decoders/` folder into `framework/decoders.generated.ts`, as the bundler only takes files that are imported. The list has no information of its own: the types and the name are in the class.
+- **A new decoder is found by the build.** [`generateDecoderLists.js`](../../frooky/agent/scripts/generateDecoderLists.js) writes the classes of each `decoders/` folder into `framework/decoders.generated.ts`, as the bundler only takes files that are imported. The list has no information of its own: the types and the name are in the class.
 
 ### How a Decoder Is Chosen
 
@@ -99,15 +98,15 @@ flowchart TB
     created -- "nested values start again" --> type
 ```
 
-- **The first of the [four levels](../decoders/README.md#how-frooky-chooses-a-decoder) with a fitting decoder wins.** A decoder fits if the converter can read what it needs (`fits()`). If it throws or returns `undefined` for a value, the next one decodes it (`decodersThatFit()`).
-- **A decoder that only fits the elements** of a value, e.g. `hex` on a list of `byte[]`, is applied to each of them (`create()`).
+- **The first of the [four levels](../decoders/README.md#how-frooky-chooses-a-decoder) with a fitting decoder wins.** A decoder fits if the value converter can read what it needs, e.g. the bytes for `hex`. If the decoder [can't decode a value](../develop.md#if-a-value-cant-be-decoded), the next one does.
+- **A decoder that only fits the elements** of a value, e.g. `hex` on a list of `byte[]`, is applied to each of them.
 - **[Nested values](../decoders/README.md#nested-values)** go through the same levels, with one level of `maxDepth` less. Each one keeps its declared type, as a value of C has no other.
-- **The numbers of a `ByteBuffer` and of the rows of a `Cursor` stay numbers.** frooky reads these two with [code](../develop.md#writing-a-decoder), so `int: { decoder: hex }` in `types` doesn't change e.g. the position of the buffer. Texts and bytes in them go through the levels.
-- **An entry of the registry is only used if it runs no code of the app** (`withoutAppCode()`).
+- **A decoder with [code](../develop.md#writing-a-decoder) decides which of its values go through the levels.** With `long: { decoder: hex }` in `types`, the integers in the rows of a `Cursor` are shown as hex. With `int: { decoder: hex }`, the position of a `ByteBuffer` stays a number.
+- **The decoder of a registry entry isn't used if it would run code of the app,** e.g. the methods of a `Map` that the app has written. The rules decide then.
 
 ### How Each Language Decodes Its Values
 
-| Value                 | Decoder            | Java                             | C                                       | Objective-C                      | Swift                                |
+| Value                 | Decoder            | Java                             | C                                       | Objective-C                      | Swift (preview)                      |
 | --------------------- | ------------------ | -------------------------------- | --------------------------------------- | -------------------------------- | ------------------------------------ |
 | A text                | `StringDecoder`    | `String`, or `toString()`        | `char *` up to the `\0`, or its length  | `NSString`, or `-description`    | `String`, or `-description`          |
 | Bytes                 | `BytesDecoder`     | `byte[]` through JNI             | Memory with a length                    | `NSData`                         | `Data`, `[UInt8]`                    |
@@ -119,15 +118,15 @@ flowchart TB
 | Else                  | `ReferenceDecoder` | Class and id                     | The address                             | Class and address                | Class and address                    |
 
 - **C and Objective-C:** an Objective-C hook has the C values of a native hook and objects, so its resolver and converter extend those of C.
-- **Objects in other hooks:** an object of Core Foundation in a native hook, and an Objective-C object in a Swift hook, are decoded as in an Objective-C hook. A `jstring` in a native hook is read as in Java, after a check of the reference.
-- **The numbers of an array** are read all at once (`numbers`), unless something names a decoder for them.
+- **Objects in other hooks:** an object of Core Foundation in a native hook, and an Objective-C object in a Swift hook, are decoded as in an Objective-C hook. A `jstring` in a native hook is read as in Java. frooky checks the reference first, as ART ends the app if it is a wrong one.
+- **The numbers of an array** are read all at once, unless something names a decoder for them.
 - **Wrappers cost time,** so only a decoder of one language gets a `Java.Wrapper` or an `ObjC.Object`. The shared ones get the bare reference.
 
 See [Java](./java.md#decoders), [C](./native.md#decoders), [Objective-C](./objc.md#decoders) and [Swift](./swift.md#decoders).
 
 ### Files
 
-All in `frooky/agent/src/`. Each language has a `decoders/` folder of its own, e.g. `android/java/decoders/`, and what all languages share is in `shared/decoders/`:
+All in `frooky/agent/src/`. Each language has a `decoders/` folder of its own, e.g. `android/java/decoders/`. The one of C is `shared/native/decoders/`, with `android/native/decoders/` and `ios/native/decoders/` for what only one platform has. What all languages share is in `shared/decoders/`:
 
 ```text
 decoders/
@@ -161,10 +160,10 @@ A registry is the list of what frooky knows about the types of one language on o
 | `ios/objc/decoders/framework/objcRegistry.ts`                | Objective-C classes                                                                                                 |
 | `ios/swift/decoders/framework/swiftRegistry.ts`              | Types of Swift and of Apple's frameworks                                                                            |
 
-- **An entry has the form of `types` in a hook file,** e.g. `{ decoder: { fields: [...] } }`. If the decoder needs them, it also has the functions that read a value (`ValueReaders`), e.g. `{ decoder: "elements", map: mapEntries }`. The closest type wins for the decoder, each setting and each function on its own, so an entry can also have only a function.
-- **The settings and the functions are used apart** (`settingsIn()`, `readersIn()`): with another decoder for `java.util.Map` in `types` of a hook file, a map is still read by `mapEntries`.
-- **A type with a decoder of its own is named there,** in `types` of the class, and frooky adds it to the registry (`withDecoders()`). Two decoders for one type are an error. For C, a decoder wins over the table of structs.
-- **It applies to every class that extends or implements the type,** and the closest one wins. If this would run code of the app, e.g. for a `Map` that the app has written, the rules decide instead (`withoutAppCode()`).
+- **An entry has the form of `types` in a hook file,** e.g. `{ decoder: { fields: [...] } }`. If the decoder needs them, it also has the functions that read a value, e.g. `{ decoder: "elements", map: mapEntries }`.
+- **It applies to every class that extends or implements the type.** The closest one wins for the decoder, each setting and each function on its own, so an entry can also have only a function.
+- **The settings and the functions are used apart:** with another decoder for `java.util.Map` in `types` of a hook file, a map is still read by the function of the registry.
+- **A type with a decoder of its own is named in `types` of this decoder,** and frooky adds it to the registry. Two decoders for one type are an error. For C, a decoder wins over the table of structs.
 - **An object that the rules show well has no entry,** e.g. one with a good `toString()`.
 - **The tables of C are generated** from the headers of the NDK and the iOS SDK (`*.generated.ts` next to the registry).
 - **Each registry is complete for its platform.** The few names of types that Android and iOS share are in both, so `src/shared/` has no data of a platform.
@@ -179,7 +178,7 @@ What every decoder has to meet, e.g. that it doesn't change the app and respects
 | Show a class of Android or Java in another way           | Its entry in `javaRegistry.ts`                                                                                                                       |
 | Decode a type with code                                  | A new `<language><Name>Decoder.ts` with its `types`                                                                                                  |
 | Read a new kind of map, list or text                     | An entry in the registry with a function, e.g. `map: mapEntries`. The functions are in `helpers/<language>Values.ts`                                 |
-| Add a C function, struct or constant                     | The lists in `scripts/native_functions/`, then run the two [SDK scripts](../../scripts/AGENTS.md)                                                    |
+| Add a C function, struct or constant                     | The [lists](../../scripts/native_functions/README.md) in `scripts/native_functions/`, then run the two [SDK scripts](../../scripts/AGENTS.md)        |
 | Add the name of a C type                                 | `types` in `androidNativeRegistry.ts`, `iosNativeRegistry.ts` or both                                                                                |
 | Show an Objective-C class or a Swift type in another way | Its entry in `objcRegistry.ts` or `swiftRegistry.ts`                                                                                                 |
 | Add a decoder with a name for hook files                 | A new `<name>Decoder.ts` with its `decoderName`, the name in `frookySettings.ts`, its options in `inputSettings.ts`, then `npm run build:jsonSchema` |
@@ -188,31 +187,30 @@ What every decoder has to meet, e.g. that it doesn't change the app and respects
 
 ## Decoders of a Hook
 
-What all kinds share, in `HookManager`:
+**A decoder is created once, not in each call.** In every kind of hook, there is one for each parameter and one for the return value, from the time the hook is installed. If the class of an object decides, frooky creates one with the first object of each class, and keeps it.
 
-- **Resolved once per hook**, when the hook is installed (`resolveParamDecoders()`), not per call: one decoder for each parameter and one for the return value. Where the class of an object decides, the decoder is looked up with the first object of each class, and kept.
-- **Simple values share a decoder:** numbers, booleans, texts, bytes and addresses of the same type use one decoder in all hooks of the language (`decoderOfValue()`), as creating one takes longer than looking it up.
-  - Only if the hook file says nothing about the value: no `decoder`, `slice` or limit of its own, and nothing in `types` about its type.
-  - Only a decoder whose class has `isShared` is shared. Lists, maps, objects and structs aren't, as their decoders remember what they have looked up for the values in them.
-  - The name of the parameter and its warnings stay with the parameter.
-- **`slice`**: a hook with a `slice` on a value without parts, e.g. an `int`, is skipped (`isSliceable()`). A decoder checks in its constructor whether it can use it.
-  - Each of the two is resolved to its source once: a number, the return value (`$ret`), or another parameter. That parameter is decoded by its type alone, e.g. an `int` for a buffer's length.
-  - A negative length that the caller passes for a text (`isTerminatedText` of its decoder) is left out, so the text is read up to its terminator.
-- **`direction`** splits the decoders into those that run on enter (`in`, `inout`) and on leave (`out`, `inout`), see [`direction`](../decoders/settings.md#direction-declare-the-time-of-decoding).
-- **Debug logs**: with `-vv`, every decoded value is logged as `Decoded [call 42] <target> param #0 'key' (<type>, <decoder>): <value>`; the host colors the logs of one call by its number.
+**Simple values share a decoder,** as creating one takes longer than looking it up. For example, 100 hooks with three `int` parameters each need one decoder for `int`, not 300.
+
+- **Which values:** numbers, booleans, texts, bytes and addresses, if the hook file says nothing about them: no `decoder`, `slice` or limit of their own, and nothing in `types`. Other limits of the hook or the file need another decoder.
+- **Which not:** lists, maps, objects and structs, as their decoder remembers what it has looked up for the values in it. A decoder class says with `isShared` whether it can be shared.
+- **The name of the parameter** isn't in the decoder, so each event and each warning has the right one.
+
+**The length of a buffer is often another argument,** which [`slice`](../decoders/settings.md#slice-decode-only-the-part-with-the-data) names, e.g. `nByte` for the SQL text of `sqlite3_prepare_v2`. frooky looks for this parameter once, when it installs the hook. In a call, it decodes the number by its type alone, as a decoder such as `hex` would give a text.
+
+**With `-vv`,** each decoded value is in the log as `Decoded [call 42] <target> param #0 'key' (<type>, <decoder>): <value>`. The host gives the lines of one call the same color, by its number.
 
 **Sources:**
 
 - [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/framework/baseDecoderResolver.ts), [`decoderTypes.ts`](../../frooky/agent/src/shared/decoders/framework/decoderTypes.ts), [`baseDecoder.ts`](../../frooky/agent/src/shared/decoders/baseDecoder.ts), [`valueConverter.ts`](../../frooky/agent/src/shared/decoders/framework/valueConverter.ts), [`innerValue.ts`](../../frooky/agent/src/shared/decoders/framework/innerValue.ts), [`decoderChain.ts`](../../frooky/agent/src/shared/decoders/framework/decoderChain.ts)
 - [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/framework/javaRegistry.ts), [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/framework/androidNativeRegistry.ts), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts), [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcRegistry.ts), [`swiftRegistry.ts`](../../frooky/agent/src/ios/swift/decoders/framework/swiftRegistry.ts)
 - [`javaDecodingRules.ts`](../../frooky/agent/src/android/java/decoders/framework/javaDecodingRules.ts), [`nativeDecodingRules.ts`](../../frooky/agent/src/shared/native/decoders/framework/nativeDecodingRules.ts), [`objcDecodingRules.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcDecodingRules.ts), [`swiftDecodingRules.ts`](../../frooky/agent/src/ios/swift/decoders/framework/swiftDecodingRules.ts)
-- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`resolveParamDecoders()`, `resolveDecoderArgSources()`)
+- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (the decoders of a hook)
 
 ## Names of Apple's Enums
 
-A compiled iOS app has the numbers of a C enum, but not the names of its constants. The host therefore has a table of the enums and options in the iOS SDK, `ios-enums.json`, for [Apple's enums](../decoders/named-decoders.md#ios-hooks-apples-enums) in iOS hooks. It is generated from the SDK's C headers, and its `sdk` field names the SDK version.
+A compiled iOS app has the numbers of a C enum, but not the names of its constants. So the host has a table of the enums and options in the iOS SDK, `ios-enums.json`, for [Apple's enums](../decoders/named-decoders.md#ios-hooks-apples-enums) in iOS hooks. It is generated from the C headers of the SDK, and its `sdk` field names the version.
 
-The host uses the table at two points:
+The host uses it at two points:
 
 | When                                          | Values                                                                                           | What the host does                                                                    |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
@@ -225,11 +223,12 @@ For example, the agent gets `[LAPolicy, policy]` with all constants of `LAPolicy
 - [LAPolicy, policy, { decoder: { constant: { LAPolicyDeviceOwnerAuthentication: 2, ... } } }]
 ```
 
-- **The agent has no table**, only the constants of the enums that the hook file uses. Without the host, the names in events are missing. An agent built with its hook files gets the first step at build time, from `sdkEnums.js`.
+- **The agent has no table,** only the constants of the enums that the hook file uses. An agent that runs without the host gets these when it is built, but nothing does the second step for it. Those events keep the numbers.
 - **`constant` or `bitmask`:** the table marks the enums declared as options, whose values can be combined. They get `bitmask`, the others `constant`. A `decoder` in the hook file overrides this.
-- **An enum or constant that isn't in the table**, e.g. of a newer iOS version, has no name: the event keeps the number, and options show the unknown bits in hex. An unknown name in `enum` rejects the hook file. A native hook that declares an unknown enum as a type is skipped, see [Native Hooks: Decoders](./native.md#decoders).
+- **A value inside another one** keeps its number if only the event names its enum, e.g. an element of a list. The host only looks at the arguments and the return value themselves.
+- **An enum or constant that isn't in the table,** e.g. of a newer iOS version, has no name: the event keeps the number, and options show the unknown bits in hex. A native hook that declares an unknown enum as a type is skipped, see [Native Hooks: Decoders](./native.md#decoders).
 
 **Sources:**
 
-- [`sdk_enums.py`](../../frooky/runner/sdk_enums.py) (`resolve_enums()`, `name_enums_in_events()`), [`ios-enums.json`](../../frooky/ios-enums.json)
-- [`sdkEnums.js`](../../frooky/agent/scripts/build_lib/sdkEnums.js) (agents built with their hook files)
+- [`sdk_enums.py`](../../frooky/runner/sdk_enums.py) (both steps), [`ios-enums.json`](../../frooky/ios-enums.json) (the table)
+- [`sdkEnums.js`](../../frooky/agent/scripts/build_lib/sdkEnums.js) (the first step for an agent that runs without the host)

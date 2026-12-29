@@ -12,20 +12,19 @@ metadata:
 # See:    docs/decoders/settings.md#errno-add-the-error-code-of-a-failed-call
 
 hookCollections:
-  - module: libreceiveString.so
+  - module: libc.so
+    settings:
+      callerFilter: { equals: libplatformApis.so }
     hooks:
-      # int delete_cache(const char *path) calls unlink(2) on a file that doesn't exist, so it returns -1 and
-      # sets errno to ENOENT
-      # Docs: https://www.man7.org/linux/man-pages/man2/unlink.2.html
-      - symbol: delete_cache
+      # int scandir(const char *dirp, ...): an app can't read the folder of the installed apps, so the call returns -1 and
+      # sets errno to EACCES. It can read the one of its own threads, so that call has no errno.
+      # frooky doesn't know this function. For those that it knows, e.g. `open`, it adds the errno itself.
+      # Docs: https://www.man7.org/linux/man-pages/man3/scandir.3.html
+      - symbol: scandir
         params:
-          - [const char *, path]
+          - [const char *, dirp]
         returns: [int, { errno: true }]
 
-      # read_status() returns the first character of /proc/self/status, so it succeeds and has no errno
-      - symbol: read_status
-        returns: [int, { errno: true }]
-
-# Expected returnValue:
-#   delete_cache: {type: int, value: -1, errno: {number: 2, name: "ENOENT", message: "No such file or directory"}}
-#   read_status:  {type: int, value: 78} ("N" of "Name:"), without an errno
+# Expected events:
+#   scandir: argsIn dirp "/data/app", returnValue {type: int, value: -1, errno: {number: 13, name: "EACCES", message: "Permission denied"}}
+#   scandir: argsIn dirp "/proc/self/task", returnValue {type: int, value: <n>}, without an errno

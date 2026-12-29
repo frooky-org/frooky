@@ -5,6 +5,13 @@ import { filteredCallCount } from "./hook";
 import type { AlsoHookedBy, HookProgress, HookStatistic, HookSummary } from "./hookDescriptions";
 import { configLabel } from "./hookDescriptions";
 
+// `reason` is why the hook couldn't be installed.
+export type DescribedHook = { target: HookTarget; reason?: string };
+
+function failedCount({ hooks, hookedCount }: LoadedHookEntry): number {
+  return hookedCount === undefined ? 0 : Math.max(0, (hooks?.length ?? 0) - hookedCount);
+}
+
 export class HookRegistry {
   private readonly configs = new Map<string, Map<string, LoadedHookEntry>>();
   private readonly hookFiles = new Map<string, string>();
@@ -37,21 +44,24 @@ export class HookRegistry {
   progress(): HookProgress {
     let hooked = 0;
     let notFound = 0;
+    let skipped = 0;
     const resolvingLookups = new Set<unknown>();
     const waitingLookups = new Set<unknown>();
     for (const entries of this.configs.values()) {
       for (const entry of entries.values()) {
-        if (entry.state === "installed") hooked += entry.hookedCount ?? 0;
-        else if (entry.state === "resolving") resolvingLookups.add(entry.lookup);
+        if (entry.state === "installed") {
+          hooked += entry.hookedCount ?? 0;
+          skipped += failedCount(entry);
+        } else if (entry.state === "resolving") resolvingLookups.add(entry.lookup);
         else if (entry.state === "waiting") waitingLookups.add(entry.lookup);
         else if (entry.state === "notFound") notFound++;
       }
     }
-    return { hooked, resolving: resolvingLookups.size, waiting: waitingLookups.size, notFound };
+    return { hooked, resolving: resolvingLookups.size, waiting: waitingLookups.size, notFound, skipped };
   }
 
   // One row per installed hook, i.e. per overload, and one per declaration without a hook.
-  summary(targetOf: (kind: HookKind, hook: Hook) => HookTarget | undefined): HookSummary[] {
+  summary(describe: (kind: HookKind, hook: Hook) => DescribedHook | undefined): HookSummary[] {
     const rows: HookSummary[] = [];
     for (const [configId, entries] of this.configs) {
       const hookFile = this.hookFiles.get(configId);
@@ -72,16 +82,18 @@ export class HookRegistry {
           continue;
         }
         for (const hook of entry.hooks ?? []) {
-          const target = targetOf(kind, hook);
-          if (!target) continue;
+          const described = describe(kind, hook);
+          if (!described) continue;
+          const { target, reason } = described;
           rows.push({
             hookFile: hook.hookFile ?? hookFile,
             kind,
             target,
-            state: "hooked",
+            state: reason === undefined ? "hooked" : "skipped",
             recorded: hook.recordedCalls ?? 0,
             filtered: filteredCallCount(hook),
             unrecorded: hook.unrecordedCalls,
+            ...(reason !== undefined && { reason }),
           });
         }
       }
@@ -132,7 +144,7 @@ export class HookRegistry {
           config: configLabel(configId),
           target,
           declaration,
-          state,
+          state: state === "installed" && failedCount(entry) > 0 && !entry.hookedCount ? "skipped" : state,
           waitsFor: entry.waitsFor,
           overloads: isMethod ? overloads : null,
           events: hooks.reduce((count, hook) => count + (hook.recordedCalls ?? 0), 0),

@@ -733,6 +733,24 @@ class TestForms:
                     validate_hook_config(config)
 
     @pytest.mark.parametrize(
+        ("collection", "hook", "name"),
+        [
+            ({"module": "libssl.so"}, {"symbol": "f"}, "int (*)(int, X509_STORE_CTX *)"),
+            ({"objcClass": "Foo"}, {"method": "-f:"}, "void (^)(BOOL, NSError *)"),
+            ({"objcClass": "Foo"}, {"method": "-f:"}, "NSDictionary<NSString *, id> *"),
+        ],
+    )
+    def test_takes_a_type_with_a_comma_only_with_quotes(self, collection, hook, name):
+        def config(param):
+            return {"hookCollections": [{**collection, "hooks": [{**hook, "params": [param]}]}]}
+
+        validate_hook_config(config([name, "value"]))
+        # As YAML reads it without quotes.
+        with pytest.raises(ValueError) as error:
+            validate_hook_config(config([*name.split(", "), "value"]))
+        assert str(error.value) == f'hookCollections[0].hooks[0].params[0]: YAML splits a type at its comma, so quote it: "{name}"'
+
+    @pytest.mark.parametrize(
         ("params", "hint"),
         [
             (["int", "fd", {"decoder": "fd"}], "i.e. params: [[int, fd, { decoder: ... }]]"),

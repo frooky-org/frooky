@@ -22,21 +22,32 @@ hookCollections:
       - method: receiveProfile
         returns: { decoder: { call: ["get*", "is*"] } }
 
+  - javaClass: android.content.Intent
+    hooks:
       # 3. a class that frooky knows: a LabeledIntent, here declared as Parcelable, extends Intent
-      # Docs: https://developer.android.com/reference/android/content/pm/LabeledIntent
-      - receiveParcelable
+      # Docs: https://developer.android.com/reference/android/content/Intent#putExtra(java.lang.String,%20android.os.Parcelable)
+      - method: putExtra
+        params:
+          - [java.lang.String, name]
+          - [android.os.Parcelable, value]
 
-      # 3. also by an interface: a TreeMap, here declared as Object, is a Map
-      - receiveAny
+      # 3. also by an interface: a TreeMap, here declared as Serializable, is a Map
+      # Docs: https://developer.android.com/reference/android/content/Intent#putExtra(java.lang.String,%20java.io.Serializable)
+      - method: putExtra
+        params:
+          - [java.lang.String, name]
+          - [java.io.Serializable, value]
 
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
       # 4. a rule: a Session of the app has no toString(), so it is shown by its fields
       - receiveSession
 
 # Expected values:
-#   receiveProfile:    returnValue.value {getAge: 42, getName: "alice", isAdmin: true}, argsIn[0].value {name: "alice"}
-#   receiveParcelable: argsIn[0].value   {type: android.content.pm.LabeledIntent, value: {action: "android.intent.action.SEND", flags: []}}
-#   receiveAny:        argsIn[0].value   {type: java.util.TreeMap, value: {a: {type: java.lang.String, value: "1"}, b: {type: java.lang.String, value: "2"}}}
-#   receiveSession:    argsIn[0].value   {createdAt: 0, token: "eyJhbGciOiJIUzI1NiJ9", user: {name: "alice"}}
+#   receiveProfile: returnValue.value {getAge: 42, getName: "alice", isAdmin: true}, argsIn[0].value {name: "alice"}
+#   putExtra:       argsIn[1].value   {type: android.content.pm.LabeledIntent, value: {action: "android.intent.action.SEND", flags: []}}
+#   putExtra:       argsIn[1].value   {type: java.util.TreeMap, value: {a: {type: java.lang.String, value: "1"}, b: {type: java.lang.String, value: "2"}}}
+#   receiveSession: argsIn[0].value   {createdAt: 0, token: "eyJhbGciOiJIUzI1NiJ9", user: {name: "alice"}}
 # Expected log:
 #   Decoder for org.owasp.mastestapp.UserProfile: fields ('types' of the hook file: org.owasp.mastestapp.UserProfile)
 #   Decoder for android.content.pm.LabeledIntent: fields (known by frooky: android.content.Intent)

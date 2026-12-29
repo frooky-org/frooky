@@ -1,5 +1,5 @@
 # Common C functions of the public API of Android (NDK) and iOS (SDK), which a native hook decodes without `params` and
-# `returns` (docs/native-hook-declaration.md#known-functions).
+# `returns` (docs/hook-declaration.md#known-functions).
 #
 # The types and the values of the constants come from the headers of the NDK and the iOS SDK, which
 # scripts/generate_android_sdk_tables.py and scripts/generate_ios_sdk_tables.py read. This file only has what headers

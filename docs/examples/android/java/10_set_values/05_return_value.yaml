@@ -10,17 +10,29 @@ metadata:
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/05_return_value.yaml
 # See:    docs/set-values.md
-# Docs:   https://developer.android.com/reference/java/lang/Boolean
+
+settings:
+  callerFilter: { startsWith: org.owasp.mastestapp. }
 
 hookCollections:
-  - javaClass: org.owasp.mastestapp.MastgTest
+  # Another Android ID, by which many apps recognize a device
+  # Docs: https://developer.android.com/reference/android/provider/Settings.Secure#getString(android.content.ContentResolver,%20java.lang.String)
+  - javaClass: android.provider.Settings.Secure
     hooks:
-      - method: receiveBoolean
-        returns: { set: false }
+      - method: getString
+        params:
+          - [android.content.ContentResolver, resolver]
+          - [java.lang.String, name, { argFilter: { equals: android_id } }]
+        returns: { set: 0123456789abcdef }
 
-      - method: receiveString
-        returns: { set: "patched" }
+  # A screen lock, also on a device without one
+  # Docs: https://developer.android.com/reference/android/app/KeyguardManager#isDeviceSecure()
+  - javaClass: android.app.KeyguardManager
+    hooks:
+      - method: isDeviceSecure
+        params: []
+        returns: { set: true }
 
 # Expected events:
-#   receiveBoolean: argsIn [{type: boolean, value: true}], returnValue {type: boolean, originalValue: true, value: false}
-#   receiveString:  returnValue {type: java.lang.String, originalValue: "Welcome to the first OWASP MASCon 📱❤️", value: "patched"}
+#   getString:      name "android_id", returnValue {type: java.lang.String, originalValue: <the Android ID>, value: "0123456789abcdef"}
+#   isDeviceSecure: returnValue {type: boolean, originalValue: false, value: true} (originalValue true on a device with a screen lock)

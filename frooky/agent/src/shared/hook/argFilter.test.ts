@@ -1,4 +1,4 @@
-import { TypedValue } from "../decoders/framework/decodedValue";
+import { ObjectId, TypedValue } from "../decoders/framework/decodedValue";
 import type { ArgFilter } from "../frookySettings";
 import { compileArgFilter } from "./argFilter";
 
@@ -144,6 +144,16 @@ describe("compileArgFilter()", () => {
     expect(matches({ contains: "String" }, object)).toBe(false);
     expect(matches({ equals: "token" }, [object])).toBe(true);
     expect(matches({ equals: "token" }, { key: object })).toBe(true);
+  });
+
+  it("matches an object that has an objectId by its value, and not by the id", () => {
+    const app = { session: new ObjectId({ user: "alice" }, "75da55a"), token: new ObjectId("tok_secret", "1f2e3d4", true) };
+
+    expect(matches({ fields: { session: { fields: { user: { equals: "alice" } } } } }, app)).toBe(true);
+    expect(matches({ fields: { token: { startsWith: "tok_" } } }, app)).toBe(true);
+    expect(matches({ equals: "tok_secret" }, app)).toBe(true);
+    expect(matches({ fields: { token: { contains: "1f2e3d4" } } }, app)).toBe(false);
+    expect(matches({ fields: { token: { equals: true } } }, app)).toBe(false);
   });
 
   it("matches an object of the app that has the fields 'type' and 'value' by these and its other fields", () => {

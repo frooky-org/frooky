@@ -30,12 +30,12 @@ For example, an app passes the bytes of a text to a method. Without a setting, t
 
 frooky decodes a value by its type, unless you choose a decoder for this one value. It goes through four levels from top to bottom, and the first one with a decoder that fits decides. This is the same in every language, for every parameter, every return value and every [nested value](#nested-values):
 
-| Level | Who decides                                                                                             | For which values                                                                                                                    | Example                                                                                                                                                                                                   |
-| :---: | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|   1   | You, for one value: [`decoder`](#decoder-override-the-default-decoder) at the parameter or return value | This single value                                                                                                                   | `["byte[]", key, { decoder: hex }]`                                                                                                                                                                       |
-|   2   | You, for a type: [`types`](#types-decode-all-values-of-a-type) at the top of the hook file              | Every value of the type in this hook file, also nested ones                                                                         | `com.example.Session: { decoder: { fields: [token] } }`                                                                                                                                                   |
-|   3   | frooky, for its **known types** ([registries](../under-the-hood/decoders.md#registries))                | Every value of a type or of a function that frooky knows                                                                            | `Intent` by its action, data and extras, `NSString` by its text, `struct sockaddr *` by its address and port                                                                                              |
-|   4   | frooky, for all other types: the **rules** of the [language](#differences-between-languages)            | Every other value, by its type at runtime. In C, by its declared type. **Also the fallback** if no decoder of the levels above fits | A primitive by its value, an array by its elements, an object by its text or its fields. If nothing else works, an address, or the class of an object with a number, e.g. `com.example.LoginView@75da55a` |
+| Level | Who decides                                                                                             | For which values                                                                                                                    | Example                                                                                                                                                                                                                                                                   |
+| :---: | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   1   | You, for one value: [`decoder`](#decoder-override-the-default-decoder) at the parameter or return value | This single value                                                                                                                   | `["byte[]", key, { decoder: hex }]`                                                                                                                                                                                                                                       |
+|   2   | You, for a type: [`types`](#types-decode-all-values-of-a-type) at the top of the hook file              | Every value of the type in this hook file, also nested ones                                                                         | `com.example.Session: { decoder: { fields: [token] } }`                                                                                                                                                                                                                   |
+|   3   | frooky, for its **known types** ([registries](../under-the-hood/decoders.md#registries))                | Every value of a type or of a function that frooky knows                                                                            | `Intent` by its action, data and extras, `NSString` by its text, `struct sockaddr *` by its address and port                                                                                                                                                              |
+|   4   | frooky, for all other types: the **rules** of the [language](#differences-between-languages)            | Every other value, by its type at runtime. In C, by its declared type. **Also the fallback** if no decoder of the levels above fits | A primitive by its [value](../output.md#numbers-and-null), an array by its elements, an object by its text or its fields. If nothing else works, an address, or the class of an object with its [`objectId`](../output.md#objectid), e.g. `com.example.LoginView@75da55a` |
 
 ```mermaid
 flowchart LR
@@ -54,10 +54,9 @@ flowchart LR
 
 **You control levels 1 and 2 (thick border), and they always win,** also where frooky knows more.
 
-> [!TIP]
-> Use `-v` to see why frooky chose a decoder, e.g. `Decoder for java.util.TreeMap: elements (known by frooky: java.util.Map)`.
+Use `-v` to see why frooky chose a decoder, e.g. `Decoder for java.util.TreeMap: elements (known by frooky: java.util.Map)`.
 
-Example: [`PendingIntent.getActivity()`](<https://developer.android.com/reference/android/app/PendingIntent#getActivity(android.content.Context,%20int,%20android.content.Intent,%20int)>) has four parameters, and another level decides about each of them:
+Example: [`PendingIntent.getActivity()`](<https://developer.android.com/reference/android/app/PendingIntent#getActivity(android.content.Context,%20int,%20android.content.Intent,%20int)>) has four parameters, and a different level decides about each of them:
 
 ```yaml
 types:
@@ -120,7 +119,9 @@ Here, [`fields`](./named-decoders.md#fields-choose-the-fields-to-decode) shows t
 - **Level 1 counts for one value only:** `requestCode` and `flags` are both an `int`, but only `flags` has a `decoder`.
 - **Level 2 wins over level 3:** frooky knows an `Intent` too. Without the entry in `types`, the event would have more of it, e.g. its extras.
 
-You control levels 1 and 2. The next chapters explain them in detail: [`decoder`](#decoder-override-the-default-decoder) for one value (level 1), and [`types`](#types-decode-all-values-of-a-type) for all values of a type (level 2).
+See [`04_decoder_resolution.yaml`](../examples/android/java/03_decoders/04_decoder_resolution.yaml).
+
+The next chapters explain the two levels that you control: [`decoder`](#decoder-override-the-default-decoder) for one value (level 1), and [`types`](#types-decode-all-values-of-a-type) for all values of a type (level 2).
 
 ## Choose a Decoder Yourself
 
@@ -139,7 +140,7 @@ For example:
 
 **Options** are inside `decoder` and belong to this one decoder, e.g. the names of the constants. **[Settings](#decoder-settings)** such as `maxLength` are next to `decoder`.
 
-**On a return value,** it looks the same: `returns: { decoder: base64 }`. A native hook also needs the type: `returns: [char *, { decoder: base64 }]`, see [Parameters and Return Values](../native-hook-declaration.md#parameters-and-return-values).
+**On a return value,** it looks the same: `returns: { decoder: base64 }`. A native hook also needs the type: `returns: [char *, { decoder: base64 }]`, see [Parameters and Return Values](../hook-declaration.md#parameters-and-return-values).
 
 `decoder` wins over the decoder frooky would pick and over [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded). If it doesn't fit the value or fails, frooky logs a warning and [picks the next one](#how-frooky-chooses-a-decoder), e.g. `decoder: base64` on a `String` that isn't base64 gives the string.
 
@@ -174,12 +175,12 @@ hookCollections:
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | A Java class or interface    | `com.example.Session`, or `Session` for this name in any package. A nested one is `com.example.Api.Client` | Its settings                                                                                                                                 |
 | A Java array or a basic type | `"byte[]"`, `int`, `java.lang.String`                                                                      | Its settings                                                                                                                                 |
-| A name of a C type           | `GLfloat`, `enum log_level`                                                                                | The type that it stands for, or `[type, { settings }]`                                                                                       |
-| A C struct                   | `struct point`                                                                                             | Its [fields](./native.md#structs), or its declaration in C. If [frooky knows](./native.md#known-structs) the struct, the settings are enough |
+| A name of a C type           | `GLfloat`, `enum log_level`                                                                                | The type that it stands for, or `[type, { settings }]`. If frooky knows the name, e.g. `mode_t`, the settings are enough                     |
+| A C struct                   | `struct point`, or the name of its `typedef`, e.g. `message_t`                                             | Its [fields](./native.md#structs), or its declaration in C. If [frooky knows](./native.md#known-structs) the struct, the settings are enough |
 | An Objective-C class         | `NSData`, without a `*`                                                                                    | Its settings                                                                                                                                 |
-| A Swift type                 | `Foundation.Data` or `Data`, `[UInt8]`, or `Array` for every array                                         | Its settings                                                                                                                                 |
+| A Swift type                 | `Foundation.Data` or `Data`, `"[UInt8]"`, or `Array` for every array                                       | Its settings                                                                                                                                 |
 
-- **Settings:** `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and `objectId`, and in C also `slice` with numbers.
+- **Settings:** `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and `objectId`. In C, the form `[type, { settings }]` also takes a `slice` with numbers.
 - **Precedence:** they win over the settings of the file, the collection and the hook, and over what frooky knows about the type. Those of a parameter or a return value win over them.
 - **Subclasses:** an entry also applies to the classes that extend or implement the type. If several entries fit, the closest one wins.
 - **The keys of a map** don't change, see [Nested Values](#nested-values).
@@ -235,7 +236,7 @@ hooks:
 Numbers, texts and buffers have nothing inside, so they don't add to the depth.
 
 - **A decoder that only fits the elements is used for them,** at any of the four levels. `decoder: hex` on a `List<byte[]>`, an `NSArray` or a `char **` decodes each element as hex.
-- **The keys of a map are names.** Nothing in the hook file changes them, also not `maxLength`, only the values. `decoder: hex` decodes an `NSDictionary` as `{ "user": { "type": "NSString", "value": "0x61646d696e" } }`.
+- **The keys of a map are names.** Nothing in the hook file changes them, not even `maxLength`. Settings only apply to the values, e.g. `decoder: hex` decodes an `NSDictionary` as `{ "user": { "type": "NSString", "value": "0x61646d696e" } }`.
 - **A field can have a decoder of its own,** e.g. in [`decoder: { fields: [[key, { decoder: hex }]] }`](./named-decoders.md#fields-choose-the-fields-to-decode) or in the `fields` of a [struct](./native.md#structs). It is level 1 for this field, or level 3 for a field of a struct or a class that frooky knows.
 
 ## Decoder Settings
@@ -243,10 +244,11 @@ Numbers, texts and buffers have nothing inside, so they don't add to the depth.
 | You want to                                                                                         | Use                                                                                                                | Set on                           |
 | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
 | Read a buffer that the method or function fills                                                     | [`direction: out`](./settings.md#direction-declare-the-time-of-decoding)                                           | Parameter                        |
-| Read only the part of a buffer that holds the data                                                  | [`slice`](./settings.md#slice-decode-only-the-part-with-the-data)                                                  | Parameter                        |
+| Read only the part of a buffer that holds the data                                                  | [`slice`](./settings.md#slice-decode-only-the-part-with-the-data)                                                  | Parameter, `types` for C         |
 | Show the names of constants or flags, some fields of an object, or bytes as text, hex or a checksum | [`decoder`](#decoder-override-the-default-decoder)                                                                 | Parameter, return value, `types` |
 | Decode all values of a type, e.g. of your own class or C struct                                     | [`types`](#types-decode-all-values-of-a-type)                                                                      | Top of the hook file             |
 | Show more or less of large values                                                                   | [`maxItems`, `maxLength`, `maxDepth`](./settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) | Everywhere                       |
+| Get the checksum (`sha256`) of a very large value                                                   | [`maxBytesRead`](./settings.md#maxbytesread-limit-what-sha256-reads)                                               | Everywhere                       |
 | Show buffers as text or as hex                                                                      | [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded)                                       | Everywhere                       |
 | See which events are about the same object                                                          | [`objectId`](./settings.md#objectid-follow-an-object)                                                              | Everywhere                       |
 | Only record calls with certain values                                                               | [`argFilter`](../event-filters.md#argument-filters)                                                                | Parameter                        |
@@ -293,7 +295,7 @@ hookCollections:
 
 ## Differences Between Languages
 
-What frooky shows without a setting, the types that it knows, and the decoders of one language:
+What frooky shows without a setting, the types that it knows, and what else is special about the values of each language:
 
 | Page                                             | Values                                                       |
 | ------------------------------------------------ | ------------------------------------------------------------ |

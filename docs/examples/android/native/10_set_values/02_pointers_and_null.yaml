@@ -11,14 +11,20 @@ metadata:
 # See:    docs/set-values.md#pointers
 
 hookCollections:
-  - module: libreceiveFundamentalReference.so
+  # `hints` says which addresses the app wants, here only those for TCP. The function also takes NULL, so the call survives
+  # it, and the app gets one for UDP too.
+  # Docs: https://www.man7.org/linux/man-pages/man3/getaddrinfo.3.html
+  - module: libc.so
+    settings:
+      callerFilter: { equals: libplatformApis.so }
     hooks:
-      # int send_message(const void *buf, int len) doesn't read `buf`, so the call survives a NULL.
-      - symbol: send_message
+      # int getaddrinfo(const char *node, const char *service, const struct addrinfo *hints, struct addrinfo **res)
+      - symbol: getaddrinfo
         params:
-          - [const void *, buf, { set: ~, slice: { length: len } }]
-          - [int, len]
-        returns: int
+          - [const char *, node]
+          - [const char *, service]
+          - [const struct addrinfo *, hints, { set: ~ }]
 
 # Expected events:
-#   send_message: argsIn [{name: buf, originalValue: "Hello frooky", value: null}, {name: len, value: 12}], returnValue 12
+#   getaddrinfo: argsIn [{name: node, value: "localhost"}, {name: service, value: "443"}, {name: hints, originalValue: {ai_flags: 0,
+#                ai_family: "AF_INET", ai_socktype: ["SOCK_STREAM"], ...}, value: null}], returnValue 0

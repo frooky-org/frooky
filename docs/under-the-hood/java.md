@@ -1,6 +1,6 @@
 # Under the Hood: Java Hooks
 
-How frooky hooks methods of Java and Kotlin classes (`javaClass:` collections) on Android. What all hook kinds share is in [Under the Hood](./README.md), [Decoders](./decoders.md), [Events](./events.md) and [Scripts and Runtimes](./runtime.md). How to write Java hooks is in [Java Hook Declaration](../java-hook-declaration.md).
+How frooky hooks methods of Java and Kotlin classes (`javaClass:` collections) on Android. What all kinds of hooks share is in [Under the Hood](./README.md), [Decoders](./decoders.md), [Events](./events.md) and [Scripts and Runtimes](./runtime.md). How to write Java hooks is in [Hook Declaration](../hook-declaration.md#java-hooks).
 
 > [!NOTE]
 > **Optional reading.** You don't need this page to use frooky, to write hook files or to read the output: the pages of the [documentation index](../README.md) have all you need for that.
@@ -10,6 +10,8 @@ How frooky hooks methods of Java and Kotlin classes (`javaClass:` collections) o
 - [Overview](#overview)
 - [Life of a Hook](#life-of-a-hook)
   - [Resolve the Class](#resolve-the-class)
+    - [Classes That Match a Wildcard](#classes-that-match-a-wildcard)
+    - [Subclasses and Implementations](#subclasses-and-implementations)
   - [Resolve the Method](#resolve-the-method)
   - [Install the Hook](#install-the-hook)
   - [Workarounds for frida-java-bridge and ART](#workarounds-for-frida-java-bridge-and-art)
@@ -30,311 +32,280 @@ How frooky hooks methods of Java and Kotlin classes (`javaClass:` collections) o
 
 ## Overview
 
-`JavaHookManager` resolves and installs Java hooks, with [frida-java-bridge](https://github.com/frida/frida-java-bridge). A Java hook declaration names a class (or a class pattern) and a method name; it installs one hook per overload it resolves to.
+ART, the Java runtime of Android, has a small structure in memory for each method, the `ArtMethod`. Among other things, it has the address of the method's code. frooky hooks a method with [frida-java-bridge](https://github.com/frida/frida-java-bridge), called the bridge on this page:
 
-frooky hooks a Java method by replacing its implementation (`method.implementation = ...`): frida-java-bridge makes a native copy of the method's `ArtMethod` (the replacement) and routes ART's calls to a JavaScript function.
+1. **The bridge copies the `ArtMethod`.** The copy, called the **replacement**, is a native method whose code is a JavaScript function.
+2. **It redirects the calls of the method to the replacement.** So JavaScript gets the object and the arguments before the method runs.
+3. **It doesn't redirect a call that comes from the replacement itself.** So JavaScript can call the original method, and gets its return value.
 
-The bridge allows one replacement per method, so frooky installs one **dispatcher** per overload (`HookedOverload`). It runs all the hooks on that overload, from every hook file, and calls the original method once.
+A method can only have one replacement. So one JavaScript function, the **dispatcher**, runs all hooks on a method. For example, two hook files hook `doFinal` of `javax.crypto.Cipher`:
 
-A Java value is an object, so frooky decodes it by its runtime class where the declared type says little, e.g. a parameter declared as `java.lang.Object` or `java.util.Map` (see [Decoders](#decoders)).
+```mermaid
+flowchart LR
+    app(["the app calls<br/>Cipher.doFinal"]) --> d["replacement:<br/>the dispatcher runs the<br/>hooks of both hook files"]
+    d -->|once| o["the original<br/>Cipher.doFinal"]
+    o -->|return value| d
+    d -->|return value| app
+```
 
-**Sources:**
+For ART, each overload is a method of its own. So a hook that only names `doFinal` creates a replacement for each overload.
 
-- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts)
-- [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts)
-- [`javaClassResolver.ts`](../../frooky/agent/src/android/java/hook/javaClassResolver.ts), [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts)
+Most of this page is about what follows from this design: every call [enters JavaScript](#checking-callers-in-c), the replacement is on the [stack](#stack-traces) too, a thread can still be in it [after its hook is removed](#unhooking), and changing ART at runtime needs [workarounds](#workarounds-for-frida-java-bridge-and-art).
+
+**Sources:** [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (installs and removes hooks, and has the dispatcher)
 
 ## Life of a Hook
 
 ```mermaid
 flowchart LR
-    decl(( )) -->|class| loaded{"in the default<br/>class loader?"}
-    loaded -->|yes| found(["found"])
-    loaded -->|no| tr["at targetReady: in every<br/>class loader the app has"]
-    tr -->|yes| found
-    tr -->|no| watch(["waiting: looked up in<br/>each new class loader"])
-    watch -->|"a class loader<br/>that has it is created"| found
-    pat(( )) -->|wildcard pattern| match["at targetReady: match the class<br/>names of every class loader,<br/>then of each new one"]
-    match -->|a match| found
-    match -->|no match| watch
-    found --> m["the method by name,<br/>then its overloads"]
-    m -->|exists| hooks(["one hook per overload"])
-    m -->|missing| nf(["not found"])
+    name(["name of a class"]) --> now{"in the default<br/>class loader?"}
+    now -->|yes| method{"does it have<br/>the method?"}
+    now -->|no| ready{"at targetReady: in<br/>any class loader?"}
+    pattern(["wildcard, classLoader or<br/>includeSubclasses"]) --> ready
+    ready -->|yes| method
+    ready -->|no| waiting(["waiting"])
+    waiting -->|"a new class loader<br/>has it"| method
+    method -->|yes| hooked(["one hook per overload"])
+    method -->|no| missing(["not found"])
 ```
 
 ### Resolve the Class
 
-`JavaHookManager.resolveHooks()` groups the declarations by their class and `classLoader` and looks each group up once, without polling, see [Resolutions](./README.md#resolutions-right-away-or-later). A class that isn't loaded yet is found when the app creates a class loader that has it.
+A hook file only has the name of a class. But a class belongs to a class loader, and the right one may not exist yet: Android creates the one of the app while the app starts, and the app can create more later. So frooky looks at three moments, until it finds the class:
 
-A **Java class**, e.g. `javax.crypto.Cipher` or `org.owasp.mastestapp.MainActivity`, is looked up by `JavaClassResolver`, first by `findImmediate()` (step 1), then by `watch()` (steps 2 and 3):
+1. **Right away, in the default class loader.** While a spawned app is still paused, this one only has the classes of Android, e.g. `javax.crypto.Cipher`. In a running app, it also has those of the app.
+2. **At [`targetReady`](./README.md#android-targetready), in all class loaders** that exist by then.
+3. **Later, in each new class loader,** e.g. a `DexClassLoader` for a plugin. Until the app creates it, the hook is [`waiting`](./README.md#resolutions-right-away-or-later). frooky hooks the constructors of Android's class loaders. When one has run, frooky searches the new class loader and installs the hook. Only then does the app get the class loader, so no call is missed.
 
-1. In the default class loader with `Java.use()`. It has the Android framework's classes, also before the app runs, so a framework class is found right away.
-2. Otherwise at `targetReady`, in every class loader the app has by then (`Java.enumerateClassLoadersSync()`), e.g. the `PathClassLoader` with the app's own classes.
-3. Otherwise the declaration is `waiting`, and frooky looks the class up in each new class loader while it is created, before any of its classes are used.
-   - From `targetReady` on, it watches the constructors of `BaseDexClassLoader` and its subclasses, which every class loader that reads dex files runs.
-   - The watch is an observer on the constructor's `HookedOverload`, which runs after the original constructor, next to any hooks on it.
+- **All five constructors:** a hook on the constructor of `BaseDexClassLoader` doesn't run for a `new PathClassLoader(...)`, although this is a subclass. So frooky hooks the constructors of its four subclasses too.
+- **With [`classLoader`](../hook-declaration.md#class-loaders),** frooky only searches the instances of this class loader. After `targetReady`, it checks each class that one of them loads (`loadClass()`), before the app gets the class. So this also works for a class loader that doesn't extend `BaseDexClassLoader`.
 
-In each of these places, a nested class written with `.` is tried with `$` as well, see [Nested Classes](../java-hook-declaration.md#nested-classes). [`inputJavaNames.ts`](../../frooky/agent/src/shared/input/inputJavaNames.ts) holds the rules for these names.
+#### Classes That Match a Wildcard
 
-With `classLoader`, the class is only looked up in instances of that class loader class, also from `targetReady` on: in those that exist by then, and in every class that one of them loads later. For the latter, frooky hooks its `loadClass(String)`, or the one it inherits, and checks each class it returns, before the app gets it.
+A pattern such as `org.example.**.HttpClient` should also match a class that the app hasn't used yet, or frooky would miss its first calls. But ART only knows the loaded classes.
 
-A **wildcard pattern**, e.g. `org.owasp.*.HttpClient`, can match several classes. It is matched in two phases by `matchPatterns()`:
+A dex file, however, has the names of all its classes. So frooky compares the pattern with the names in the dex files of all class loaders, first at `targetReady`, and then of each new one. It finds e.g. `org.example.net.HttpClient`, loads the class, and installs the hooks before the app uses it.
 
-1. **At `targetReady`,** against the loaded classes and the class names in the dex files of every class loader. This runs on a timer rather than the app's main thread, as it reads every class name of the app.
-2. **After that,** for the rest of the session, against the dex files of each new class loader while it is created. With `classLoader`, there is no first phase: each class that an instance of that class loader loads is matched.
+- **Speed:** an app has tens of thousands of class names. frooky reads them once for all patterns, and rules out most of them by the fixed parts of a pattern, here `org`, `example` and `HttpClient`.
+- **Classes of Android:** frooky only finds the loaded ones, as it only reads the dex files of class loaders that extend `BaseDexClassLoader`.
+- **With `classLoader`,** frooky only compares the classes that an instance of it loads after `targetReady`.
+- **`Java.enumerateMethods()` of Frida doesn't fit:** it only finds loaded classes, it can't search a single new class loader, and its `*` also matches dots.
 
-- **One pass for all patterns:** the patterns of all declarations that wait for `targetReady` are matched together, which lists the class loaders and class names once.
-- **Fixed parts first:** frooky first looks for the fixed parts of a pattern in a name, which rules out most of the tens of thousands of names at little cost.
-- **Later matches:** their hooks are added to the same declaration, and a class that several class loaders return is hooked once.
-- **No match:** a pattern without a match by `targetReady` is `waiting` until its first match.
+#### Subclasses and Implementations
 
-frooky doesn't use the bridge's `Java.enumerateMethods()` for this:
+An interface such as `X509TrustManager` has no code that frooky could hook. With `includeSubclasses: true`, it hooks the classes that implement the interface. To load all classes of the app and ask each one for its interfaces would take long, and could run their static initializers. So C code looks where this is already known:
 
-- It only lists the classes that are loaded already, so the first calls of a class that the app uses later would be missed.
-- It can't search the dex files of one new class loader.
-- Its patterns differ from those of a hook file: its `*` matches across dots.
+- **In the memory of ART,** where each loaded class points to its superclass and its interfaces.
+- **In the dex files,** which have the names of the superclass, the interfaces and the methods of each class.
 
-As soon as the class is found, frooky resolves the [method](#resolve-the-method) in it, in the same callback: for a class loader that is created later, on the app's thread, before the app uses its classes.
+For example, `AppTrustManager` implements `X509TrustManager`, and `PinningTrustManager` extends `AppTrustManager`. The C code finds the first one by the name of the interface, and with its name the second one. frooky only loads those that have a `checkServerTrusted()` of their own.
 
-With **`includeSubclasses: true`**, `JavaClassResolver` discovers concrete subclasses and interface implementations without loading unrelated classes or running their `<clinit>` static initializers:
-
-1. **Already-loaded classes:** `loadedSubtypesOf()` visits `mirror::Class` entries in ART's `ClassLinker::VisitClasses`, walking `superClass` and `ifTable` pointers in native code (`compileCModule()`) inside `withRunnableArtThread()`.
-2. **Unloaded DEX classes:** `dexSubtypesInLoaders()` scans the in-memory DEX `class_def_item` tables (`superclass_idx` and `interfaces_off` transitive closure across standard DEX, DEX v041 containers and CompactDex) and checks `class_data_item` method names, calling `Java.use()` only on subtypes that declare a matching concrete method.
-3. **Classes loaded later:** new `BaseDexClassLoader` instances are scanned in `onNewLoader()`, and custom `classLoader` targets check `isAssignableFrom()` in `onLoadClass()`.
+The C code reads all formats of dex files: the standard one, containers with several dex files (version 041), and CompactDex.
 
 **Sources:**
 
-- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`resolveHooks()`)
-- [`javaClassResolver.ts`](../../frooky/agent/src/android/java/hook/javaClassResolver.ts) (`findImmediate()`, `watch()`, `matchPatterns()`)
-- [`javaSubclasses.ts`](../../frooky/agent/src/android/java/javaSubclasses.ts) (`loadedSubtypesOf()`, `dexSubtypesInLoaders()`, `subclassesOverridingBatch()`)
+- [`javaClassResolver.ts`](../../frooky/agent/src/android/java/hook/javaClassResolver.ts) (the search in the class loaders, start with `watch()`)
+- [`namePattern.ts`](../../frooky/agent/src/shared/namePattern.ts) (compares names with a pattern), [`inputJavaNames.ts`](../../frooky/agent/src/shared/input/inputJavaNames.ts) (names of nested classes and arrays)
+- [`javaSubclasses.ts`](../../frooky/agent/src/android/java/javaSubclasses.ts) (subclasses in the memory of ART and in dex files)
 
 ### Resolve the Method
 
-A **Java method** is resolved by `resolveMethodHooks()`:
+A hook such as `- doFinal` doesn't say which parameters the method has, but ART knows them. So frooky installs one hook per overload, with the types of its parameters and its return value.
 
-1. It looks up the method by name on the class (`javaClass[method]`). frida-java-bridge returns a method dispatcher with all overloads of that name. A method name with a wildcard is matched against the methods the class declares itself, not inherited methods or constructors.
-2. Without `params`, every overload is hooked, each as its own hook. Its parameters are built from the overload's argument types, e.g. `[B`, `int` or `java.lang.String`, each with the decoder settings of the declaration. The return type comes from the overload as well. So a Java hook needs no `params` or `returns` in the hook file.
-3. With `params`, only the overload with these types is hooked (`findOverloads()`), with the parameters of the hook file, and not a compiler `bridge` method with the same types. If it doesn't exist, the hook is skipped with a warning. The types can be written in several ways:
-   - Array types (`byte[]`) were normalized to those of Frida (`[B`).
-   - Nested classes written with `.` and classes without their package (`String`) are compared with the argument types of the overloads.
+With `params`, frooky only hooks the overload with these types, also if ART writes them in another way: `byte[]`, `String` and `ClipData.Item` are `[B`, `java.lang.String` and `android.content.ClipData$Item` at runtime.
 
-frida-java-bridge also finds a method that the class inherits, as a method of the class that declares it. frooky hooks it there, with a check for the class, see [Inherited Methods](#inherited-methods).
+Some methods with the right name are special:
 
-Interfaces and `abstract` methods have no implementation of their own (ART copies `default` interface methods into implementing classes). Without `includeSubclasses: true`, frooky skips them and warns; on concrete classes, `warnAboutOverridingSubclasses()` warns when already-loaded subclasses override a hooked method. It compares every loaded class with the hooked ones, so it runs right after the hooks are installed (`checkLater()`). With `includeSubclasses: true`, `resolveMethodHooks()` hooks concrete implementations declared on each subtype and skips synthetic compiler `bridge` methods (`ACC_BRIDGE`) when concrete non-bridge overloads exist, so generic interface and superclass calls record once with concrete parameter types. `java.lang.Object` with `includeSubclasses: true` is blocked in `javaBlockedMethods.ts`.
+- **A method without code,** i.e. an `abstract` one or one of an interface, can't be hooked. frooky warns, and suggests `includeSubclasses: true`.
+- **A `default` method of an interface:** ART runs a copy of it in each class that implements the interface. The bridge doesn't list these copies, so frooky can only hook the classes that override the method.
+- **A method that the compiler has added:** a class with `compareTo(User)` also gets a `compareTo(Object)`, which only calls the first one. frooky only hooks the first one, so that a call has one event, with the real types.
+- **A method that a subclass overrides** has another `ArtMethod` there, so the hook misses the calls on this subclass. Once the hooks are installed, frooky looks for such subclasses among all loaded classes, and warns.
+- **An [inherited method](#inherited-methods)** is hooked in the superclass, and a [blocked method](#danger-zone-blocked-java-methods) isn't hooked at all.
 
-A method that doesn't exist, or a declaration whose `params` fit no overload, is logged as a warning, and the declaration is `not found`.
-
-**Source:**
-
-- [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts) (`resolveMethodHooks()`, `resolveOverloads()`, `inheritingClass()`)
+**Sources:** [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts) (start with `resolveMethodHooks()`)
 
 ### Install the Hook
 
-`installHooks()` prepares each hook (`prepareHook()`): it resolves the decoders of its parameters and return value once (see [Decoders](#decoders)) and, for an inherited method, keeps a global reference to the class whose instances it records. Then it adds the hook to the overload's `HookedOverload`. For the first hook of an overload, `hookedOverload()` creates and installs it:
+The first hook on a method creates its replacement. Each further one is only added to the dispatcher, see [Several Hooks on One Method or Function](./README.md#several-hooks-on-one-method-or-function).
 
-1. It prepares the class's `ClassFactory` once per class loader (`prepareFactory()`). frida-java-bridge looks up `Class.isAssignableFrom()` and `Class.isInstance()` when it first converts a value of an object type, and that lookup builds strings with `StringBuilder`. With `StringBuilder` hooked, the lookup would run the hook again before it finishes.
-2. It applies the [workarounds](#workarounds-for-frida-java-bridge-and-art) that have to run before the first hook of all (`awaitGcInstrumentation()`) and before a class's first hook (`initializeClass()`).
-3. It warns if the method is already replaced, e.g. by a `-l` script: frooky's dispatcher replaces the existing one, which no longer runs.
-4. It replaces the method with the dispatcher (`installJavaHook()`) and repairs the replacement's access flags (`repairAccessFlags()`).
+frooky also runs code of its own in a few methods: it [searches](#resolve-the-class) a new class loader after its constructor, and holds the main thread back at [`targetReady`](./README.md#android-targetready). The dispatcher runs this code too. So a hook file can still hook the constructor of `dalvik.system.DexClassLoader`, e.g. to record which files an app loads.
 
-A `HookedOverload` has three lists, each replaced, never changed, so a call in progress keeps the ones it started with:
+If a [`-l` script](./runtime.md#user-scripts) replaces the same method, the later replacement takes the place of the earlier one. frooky warns about it.
 
-- **hooks:** the installed hooks of the overload, from every hook file.
-- **observers:** run after the original method, e.g. `JavaClassResolver`'s look at each new class loader.
-- **barriers:** run before the hooks and the original method, e.g. the wait that holds the app's main thread back at `targetReady` (`holdBack()`, see [Android](./README.md#android-targetready)).
-
-**Sources:**
-
-- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`installHooks()`, `hookedOverload()`, `prepareFactory()`, `holdBack()`, `observe()`)
+**Sources:** [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (start with `installHooks()`)
 
 ### Workarounds for frida-java-bridge and ART
 
-`javaBridgeWorkarounds.ts` has what only frida-java-bridge can really solve, one section each, with a proposal for a pull request.
+Most of these bugs also break the app with a plain Frida script whose hook only calls the original method. The source file explains the cause of each one, and proposes a change of the bridge.
 
-**Bugs.** Most of them also break the app with a plain Frida hook that only calls the original method:
+**When a hook is installed or removed:**
 
-- **Android 16 and later:** A hook on an intrinsic or a precompiled boot image method overflows the stack, e.g. `String.equals()`
-  - Fix: `repairAccessFlags()`: the replacement loses the flags that cause this (those of an intrinsic above the low 16 bits, or `kAccPreCompiled`) and gets `kAccCompileDontBother`; the original's flags are restored on unhook
-- **Android 12 and 13:** Hooks on a class that isn't initialized yet miss calls
-  - Fix: `initializeClass()`: `Class.forName(name, true, loader)` before the class's first hook, which runs its static initializer on frooky's thread, earlier than the app would
-- **ARM64, seen on Android 15:** A hook on a static method misses calls if its class was initialized just before, as ART finishes that later and then sets the entry point of the method again
-  - Fix: `publishInitializedClasses()`: before such a hook, ART's own function finishes it for all initialized classes, which runs no code of the app
-- **Android 12 (any version possible):** A hook installed while a copying GC runs crashes the app on its first call
-  - Fix: `awaitGcInstrumentation()`: before the first hook, hook and unhook a method nothing calls, which attaches the bridge's GC listeners, then wait until no GC runs
-- **frida-java-bridge 7.1.0+:** Two methods with the same AOT code (e.g. a shared JNI trampoline), reverted out of order, corrupt it
-  - Fix: `installJavaHook()` and `revertJavaHook()` count the users of each code address and patch it once
-- **Android 15+ (`userfaultfd` GC):** Patching an `ArtMethod` or its `LinearAlloc` clone during MarkCompact compaction throws access violation
-  - Fix: `installJavaHook()`, `repairAccessFlags()` and `revertJavaHook()` fault `ArtMethod` ranges in natively (`exceptions: "propagate"`) so ART's `SIGBUS` handler maps them
-- **Android 15:** `Java.enumerateLoadedClassesSync()` deadlocks with class definition and the MarkCompact GC
-  - Fix: `enumerateLoadedClassNames()` reads each class's descriptor natively inside ART's class visitor, used by `matchPatterns()`
-- **All versions:** A hooked method with a generic parameter that returns a primitive array, e.g. `int[] convertToIntArray(List<Integer>)`, crashes the app
-  - Fix: `Env.prototype.getArrayTypeName()` is wrapped to return the names of arrays (`[I` instead of `[Lint;`)
-- **All versions:** A hook on `StringBuilder.append()` or `toString()` calls itself until the stack overflows, as the bridge uses a `StringBuilder` when a method is first used
-  - Fix: `resolveClassMembers()` uses the methods that a hook needs before the first hook of a class loader
-- **All versions:** A thread that is still in a hook crashes after the hook is removed
-  - Fix: `RetiredReplacements` keeps what the bridge drops until no call is in it, see [Unhooking](#unhooking)
-- **All versions:** A method of `.class` that returns an array, e.g. `getInterfaces()`, throws `ClassNotFoundException` for a class of some class loaders, e.g. of a `PathClassLoader` without a parent
-  - Fix: `classObjectOf()` uses the `java.lang.Class` of the default class factory
-- **ARM64, seen on Android 16 while an app starts:** The first `Java.use()` throws an access violation, and a later one crashes the app. To suspend a thread, ART lets compiled Java code read address 0 and handles the signal itself, but Frida takes the signal while the bridge loads ART's JVMTI plugin
-  - Fix: `loadJvmti()` loads it before any `Java.use()`, also one of a user script, with `exceptions: "propagate"`, so the signal reaches ART
-- **All versions:** If installing a hook fails halfway, `method.implementation` keeps the replacement that is only half installed, and reverting it can throw a `TypeError`
-  - Fix: `cleanupFailedImplementation()` reverts what was installed, so the method is as before
-- **All versions:** A hook cuts each `String` that a method takes or returns at its first NUL character, and a method that gets half a surrogate pair, e.g. a text that was cut inside an emoji, doesn't run
-  - Fix: `Env.prototype.stringFromJni()` and `newStringUtf()` are replaced: such a text is read and created by its UTF-16 code units
-- **All versions:** A hooked constructor of an inner class with a generic parameter, e.g. of `TreeMap.EntryIterator`, doesn't run, and the app goes on with an object whose fields aren't set
-  - Fix: `Env.prototype.javaLangReflectConstructor()` makes the bridge read the parameters with `getParameterTypes()`, which also has the outer object
-- **All versions:** The app aborts if a constructor of a hooked class or an overload of a hooked method has a parameter of a class that the app doesn't have
-  - Fix: `Env.prototype.getArrayLength()` throws the pending `NoClassDefFoundError`, so frooky only skips this overload, or the hook of the constructors
-- **All versions:** The app aborts if a hooked method throws an exception whose `toString()` returns null or throws
-  - Fix: `Env.prototype.throwIfExceptionPending()` is replaced, and then uses the name of the class
+- **The first hook of an app** (seen on Android 12, possible on all versions): the app crashes if the garbage collector moves objects meanwhile, as the bridge only watches the collector from this hook on. frooky first hooks a method that nothing calls, and then waits until no garbage collection runs.
+- **A class that isn't initialized yet** (Android 12 and 13): its hooks miss all calls, as ART resets the methods when it initializes the class. frooky initializes the class first, which runs its static initializer earlier than the app would.
+- **A static method** (ARM64, seen on Android 15): its hook gets lost if the class was initialized just before, as ART completes this later, for many classes at once. frooky lets ART complete it first, which runs no code of the app.
+- **A method of which ART has a special version** (Android 16 and later), i.e. one that is built in (an intrinsic, e.g. `String.equals()`) or marked as precompiled: a call overflows the stack. frooky removes these marks while the method is hooked.
+- **A garbage collection that compacts the memory** (Android 15 and later): installing or removing a hook can fail meanwhile (`access violation`), as Frida takes a signal from ART that comes with the first access to an `ArtMethod`. C code of frooky accesses it first, in a way that ART gets the signal.
+- **Methods that share machine code** (since version 7.1.0 of the bridge): this code is damaged if their hooks aren't removed in reverse order. frooky counts the hooks on it, changes it for the first one, and restores it after the last one.
+- **A hook that fails halfway** leaves an incomplete replacement, and removing this one can fail too. frooky reverts what was installed.
+- **A thread that is still in a removed hook** crashes the app, see [Unhooking](#unhooking).
+- **`StringBuilder.append()` and `toString()`:** a hook on them calls itself until the stack overflows, as the bridge uses a `StringBuilder` when it needs a method for the first time. frooky uses the methods that every hook needs once before that.
 
-**No bugs.** The bridge works as designed, but frooky needs more:
+**When frooky looks for classes and methods:**
 
-- **Overloads of superclasses:** the bridge looks a method up by its name and stops at the first class that declares one. `dispatchersOfSuperclasses()` also finds an overload that only a superclass declares, e.g. `BufferedInputStream.read(byte[])`.
-- **IDs of fields and methods:** `declaredMembersOf()` and `fieldIdOf()` read them from the bridge's own model of a class, which has no public interface.
-- **No global references per method while hooks are installed:** the bridge frees the reference of a wrapper only once the JS thread is idle, also after `$dispose()`. While a pattern installs thousands of hooks it never is, and ART ends an app with more than 51,200 global references. So `declaredMethodNames()` reads the methods of a class through JNI, with local references, and `prepareFactory()` looks up the class loader once per class.
-- **Wrappers without a global reference:** `borrowAs()` and `wrapPrimitiveArray()` create a wrapper that is only valid during the call. `Java.cast()` creates a global reference, whose deletion makes the threads of the app wait: 19.1 µs instead of 48.3 µs on an ARM64 emulator (2.5×).
-- **The first hook of an app:** to find two functions of ART's interpreter (four before Android 14), the bridge lists about 15,000 symbols of `libart.so` and compares their names. `withInterpreterFunctions()` looks the functions up by name, and lets the bridge list only these: 63 ms instead of 105 ms for one hook on an ARM64 emulator (1.7×).
-- **An array of objects after the call:** a hook gets it as a copy of the elements from before the call. `arrayReference()` reads the array itself, for a parameter with `direction: out` or `inout`.
-- **Reading object memory in runnable state:** `inRunnableThread()` enters ART's `kRunnable` state through the bridge's `withRunnableArtThread()` before reading the heap, so the MarkCompact GC cannot remap `dalvik-main space` underneath a check.
+- **The first class lookup in an app that starts** (ARM64, seen on Android 16) fails with an access violation, and a later one crashes the app. While the bridge loads ART's JVMTI plugin, Frida takes the signal with which ART suspends threads (from a read of address 0). frooky loads the plugin first, also before `-l` scripts, so that ART gets the signal.
+- **The list of all loaded classes** (Android 15) can hang the app, as the bridge creates a Java text for each name while it holds a lock of ART. The garbage collector or a thread that loads a class can wait for this lock. frooky reads the names without creating Java objects.
+- **Classes of some class loaders,** e.g. of a `PathClassLoader` without a parent: reading e.g. their interfaces fails with a `ClassNotFoundException`. frooky uses the `java.lang.Class` of the default class loader for it.
+- **A parameter of a class that the app doesn't have,** e.g. of an optional library: ART ends the app if a constructor of the hooked class or an overload of the hooked method has one. frooky only skips this overload, or the hook on the constructors.
 
-**Source:**
+**In the calls of a hooked method:**
 
-- [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts)
+- **A method that has a generic parameter and returns an array of a primitive type,** e.g. `int[] convertToIntArray(List<Integer>)`, crashes the app, as the bridge gives this array type a wrong name. frooky corrects it.
+- **Texts:** the bridge cuts each `String` at its first NUL character, and the method doesn't run if an argument has half a surrogate pair, e.g. a text that was cut inside an emoji. frooky passes such texts on by their UTF-16 code units.
+- **The constructor of an inner class with a generic parameter,** e.g. of `TreeMap.EntryIterator`, doesn't run, and the app goes on with an object whose fields aren't set. The bridge misses the parameter with the outer object, so frooky makes it read all parameters.
+- **An exception whose `toString()` returns null or throws:** ART ends the app if the method throws it. frooky uses the name of its class instead.
+
+**No bugs.** Here, the bridge works as designed, but frooky needs more:
+
+- **An overload that only a superclass declares,** e.g. `read(byte[])` of `BufferedInputStream`: the bridge stops at the first class that has a method of this name. frooky looks in the superclasses too.
+- **The ids of fields and methods,** also of hidden ones: the bridge has them, but no public function that returns them. frooky reads its internal list.
+- **Thousands of hooks for one pattern:** the bridge creates a global reference for each method that it looks at, and frees it only once the JavaScript thread is idle. ART ends an app with more than 51,200 of them, so frooky only lets the bridge look at the methods that match.
+- **An object that is only needed during a call:** the bridge creates a global reference, and the threads of the app wait while it is deleted. frooky uses the reference of the call: 19.1 µs instead of 48.3 µs on an Android emulator (ARM64).
+- **A fast first hook,** as threads that call the method wait for it: the bridge searches about 15,000 symbols of `libart.so` for two functions (four before Android 14). frooky looks them up by their names: 63 ms instead of 105 ms on the same emulator.
+- **An array of objects after the call:** the bridge gives a hook a copy from before the call. For `direction: out` and `inout`, frooky reads the array itself.
+- **The memory of an object,** which the garbage collector can move meanwhile: the bridge has a function that prevents this, but it isn't public. frooky uses it.
+
+**Sources:** [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts)
 
 ### Timing
 
-Java hooks don't wait for `targetReady`, only lookups do that need the app's class loaders. These are the lookups of a class that the default class loader doesn't have, and all lookups with a class wildcard, a `classLoader` or `includeSubclasses: true`:
+A Java hook itself never waits for [`targetReady`](./README.md#android-targetready). Only the [search for its class](#resolve-the-class) can. So a class of Android with its exact name, e.g. `javax.crypto.Cipher`, is hooked right away, while a spawned app is still paused. With a wildcard, a `classLoader` or `includeSubclasses: true`, a class of Android has to wait too, as frooky then searches all class loaders.
 
-| Class                                                                               | Hooked                                                                       |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| A framework class named exactly, e.g. `javax.crypto.Cipher`                         | Right away, in stage 1 (paused at spawn), before `loadFrookyConfigs` returns |
-| An app class, e.g. `org.owasp.mastestapp.MainActivity`                              | At `targetReady`, before the app's main thread loads the `Application` class |
-| Classes that match a wildcard, or with a `classLoader` or `includeSubclasses: true` | From `targetReady` on, also framework classes                                |
-| A class of a class loader the app creates later, e.g. a plugin                      | While that class loader is created, before the app uses its classes          |
-
-Between the resume and `targetReady` (stage 2), app classes stay `resolving`. See [Native Hooks: Timing on Android](./native.md#timing-on-android) for the stages and what native hooks do in each.
-
-The hooks that wait for `targetReady` are installed while frooky holds the app's main thread back, see [Android](./README.md#android-targetready).
+[Timing on Android](./native.md#timing-on-android) describes all stages of the startup.
 
 ### Unhooking
 
-A Java method is reverted by setting its `implementation` back to `null` (`revertJavaHook()`) once no hook, observer or barrier is left on the overload. This is done in reverse installation order (LIFO), so methods sharing an ART trampoline unwind cleanly. An overload that fails to unhook stays registered, and hooks added later run in its replacement.
+When the last hook on a method is removed, the bridge sends its calls to the original method again, and forgets the replacement. But another thread can still be in it. For example, it has called a hooked `LinkedBlockingQueue.take()`, which waits for the next element, and later returns through the replacement.
 
-**A thread can still be in the replacement after that.** Reverting drops frida-java-bridge's only reference to it (its cloned `ArtMethod` and `NativeCallback`), so the next garbage collection would crash a thread:
+If a garbage collection of JavaScript has freed the replacement by then, the thread crashes the app. This is likely for a method that many threads call at the same time, e.g. `StringBuilder.append()`. So frooky keeps a replacement until nothing uses it:
 
-- that ART already routed to the replacement
-- that is inside the original method, which can block for any time
-- that waits for the JS lock
-- that returns through ART's JNI trampoline
+- **No call is in it, and none has ended for 1 s.** The dispatcher counts the calls. The wait of 1 s is for a thread that is just before or after the part that is counted, e.g. as it waits for the JavaScript lock.
+- **No [stack](#stack-traces) that isn't read yet can have it,** as ART looks the method up when it writes the stack as text.
 
-Hot methods such as `StringBuilder.append()` are called by many threads at once, so unhooking them hits this.
+If removing a replacement fails, the method keeps it. It then records nothing, and later hooks on the method use it again. When frooky [detaches](./runtime.md#detaching), it waits up to 3 s until all replacements are free. If a thread is still in one, frooky warns, as the app can then crash.
 
-**`RetiredReplacements` keeps each reverted replacement** until no call is in it and none has finished for 1s: the dispatcher counts the calls in flight and the ones that finished (`countCalls()`).
-
-- A replacement on a captured [stack](#stack-traces) that isn't read yet is kept too, as ART looks the method up when it writes the stack's text.
-- The global reference to an inherited method's class is released the same way.
-
-**Before frooky detaches,** `prepareDetach()` reverts every overload, also those `JavaClassResolver` observes, and waits up to 3s until every replacement is released. It warns if threads are still inside one, as the app may then crash when frooky detaches. Hooks resolved afterwards aren't installed.
-
-**Sources:**
-
-- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`unregisterHooks()`, `revertUnused()`, `prepareDetach()`)
-- [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts) (`RetiredReplacements`, `countCalls()`)
+**Sources:** [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (start with `unregisterHooks()`), [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts) (counts the calls and keeps the replacements), [`retiredCalls.ts`](../../frooky/agent/src/shared/hook/retiredCalls.ts) (when they are released)
 
 ## Filters
 
 ### Caller Filters
 
-The filter is matched against each frame of the Java stack as `<class>.<method>`:
+A [`callerFilter`](../event-filters.md#java-hooks) of a Java hook looks for a matching method on the whole Java stack of a call, not only at the direct caller. For example, this hook records when the code of the app uses a cipher, also through a library:
 
-1. C code checks the call before it enters JavaScript, see [Checking Callers in C](#checking-callers-in-c). It drops a call that no hook of the method records, and passes on every other one.
-2. The dispatcher passes the call to `PlatformStackTrace.build()` with `filterCallers`, which reads the Java stack (see [Stack Traces](#stack-traces)).
-3. It matches each frame except the hooked method itself on top.
-4. If no frame matches, or with `not` if one does, the call is dropped: it still runs the original method, without decoding the arguments that have no `argFilter`, and without an event.
+```yaml
+javaClass: javax.crypto.Cipher
+hooks:
+  - method: init
+    settings:
+      callerFilter: { startsWith: com.example.app. }
+```
 
-Normalization turns the text of a Java hook's `equals`, `startsWith` and `contains` into a regular expression (`toJavaCallerFilter()`), in which `.` also finds the `$` of a nested class and `$init` finds `<init>`.
+The filter compares names, but only the text of a stack has names, and ART needs much longer to write this text than to record the stack. An app, however, calls a method from the same places again and again. So frooky learns the names once, and then only compares addresses:
 
-So a Java `callerFilter` matches any caller up the stack, not only the direct one, and costs a walk of the Java stack per call. A hook with a `callerFilter` is treated like one that records a stack trace (`needsStackTrace`).
+1. **ART records a stack as a list of addresses,** one for the `ArtMethod` of each method. frooky creates a `Throwable` in the call, and reads the list from a private field of it.
+2. **If one of the addresses is new,** frooky reads the text. It has one line per address, in the same order. So frooky then knows the names of all methods, and remembers which ones the filter matches.
+3. **If it knows all addresses,** as in most calls, it doesn't need the text.
 
-**Names of methods are remembered,** as they are only in the text of the stack, and writing it takes most of the time:
+In this call, the app opens an encrypted file, and a library calls `Cipher.init`:
 
-1. ART keeps the stack of a `Throwable` in its private field `backtrace` as the addresses of the methods (`ArtMethod`), which `stackMethods()` reads at once.
-2. `hasMatchingCaller()` looks up for each address whether the filter matches it.
-3. Only a stack with a method that frooky doesn't know yet is read as text, which has one frame per address, in the same order.
+| Address    | Name                                     | Does the filter match?             |
+| ---------- | ---------------------------------------- | ---------------------------------- |
+| `0x7031a8` | `javax.crypto.Cipher.init`               | Not compared: it is the hooked one |
+| `0x12f5c0` | `com.example.storage.EncryptedFile.open` | No                                 |
+| `0x12f488` | `com.example.app.LoginActivity.onCreate` | Yes, so the call is recorded       |
+| `0x70c2e0` | `android.app.Activity.performCreate`     | No                                 |
 
-An address can belong to another method later. So frooky keeps the classes of the known methods loaded, and forgets all methods before it frees the copy of a method that frida-java-bridge made for a hook. If ART keeps the stack in another way, every stack is read as text.
+- **An address can belong to another method later,** e.g. after a class is unloaded. So frooky keeps the classes of all known methods loaded. It forgets all methods before it frees a replacement, and when it knows more than 10,000.
+- **If a version of Android keeps the stack in another way,** frooky reads every stack as text.
 
 #### Checking Callers in C
 
-frida-java-bridge replaces a hooked method with a native one, whose entry (`jniCode` of the `ArtMethod`) is a `NativeCallback`. Before JavaScript gets the call, the bridge wraps the object and its arguments, and JavaScript then has to call the original method. For a call that is dropped, this takes several times as long as the check itself.
+The check itself is quick, but getting into JavaScript isn't: Frida creates objects for each call, and only one thread at a time can run JavaScript. On an Android emulator (ARM64), JavaScript takes 65 µs to drop a call, nearly as long as to record one. So C code checks the callers before that, in [about 3 µs](../performance.md#dropped-calls).
 
-So `JavaNativeCallerFilter` points `jniCode` to an entry of frooky's own if all hooks of the method have a `callerFilter`:
+The replacement is a native method, so its `ArtMethod` has the address of the native code that ART calls. frooky puts the address of its own code there:
 
-1. **The entry** is a few instructions of machine code per method. It saves the registers with the arguments and calls `enter()`, C code that is compiled once for all methods.
-2. **`enter()` creates a `Throwable`** and reads the addresses of the methods from its `backtrace`, as `stackMethods()` does.
-3. **It looks up each address in a table** (`MethodTable`), which has a bit for each filter that matches the method. JavaScript fills the table whenever it learns a name. Methods with the same filters share one.
-4. **If no hook records the call,** it calls the original method with JNI (`CallNonvirtual<Type>MethodA()`), as the bridge does. The JavaScript lock isn't needed, so other threads don't wait.
-5. **Otherwise the entry restores the registers** and jumps to the `NativeCallback`, as if it hadn't been there. This is also the case for a method that isn't in the table yet, so JavaScript only sees the first dropped call from each place.
+```mermaid
+flowchart TD
+    call(["ART calls the replacement"]) --> known{"in C: is every method<br/>on the stack known?"}
+    known -->|yes| match{"in C: does a hook<br/>record the call?"}
+    known -->|no| js["JavaScript checks the filter of each hook,<br/>and remembers the unknown methods"]
+    match -->|yes| js
+    match -->|no| original(["C code calls the original method,<br/>JavaScript doesn't run"])
+```
 
-- **Not used** for a method with another hook without a `callerFilter`, for [inherited methods](#inherited-methods), and where ART keeps the stack in another way. JavaScript then checks every call.
-- **With an `argFilter` too,** the callers are checked first, as this takes less time than getting into JavaScript.
-- **A hook on the constructor of `Throwable`** doesn't call itself: a thread that creates a `Throwable` for the check goes right on to the original method.
-- **Removing a hook** writes the old `jniCode` back. The entry is never used for another method, as a thread can be about to jump into it.
+**The code at this address** is a few machine instructions, which frooky writes for each hooked method. They save the registers with the arguments, and call the C code. If the call goes on to JavaScript, the registers get their values back, as if it hadn't been checked.
 
-The walk needs the Java VM and a safe context. So the filter can't be checked on a thread that isn't attached to the VM, or in some [unsafe contexts](#stack-traces), and these calls are dropped.
+**The C code** creates a `Throwable`, and looks up each address on the stack in a table. For every known method, the table says which filters match it. Only JavaScript adds methods, as it reads the text of the stack. If no hook records the call, C code calls the original method, and other threads don't have to wait.
+
+For example, a library calls `Cipher.init` 500 times on a thread of its own, always from the same place. JavaScript gets the first call, and learns which methods are on this stack. The filter matches none of them, so the C code drops the other 499.
+
+- **JavaScript checks every call** if another hook on the method has no `callerFilter`, for [inherited methods](#inherited-methods), for a method in which frooky [runs code of its own](#install-the-hook), and for more than 32 hooks on one method.
+- **A hook on the constructor of `Throwable`** doesn't call itself: while a thread creates a `Throwable` for the check, its calls go straight to the original method.
+- **When a hook is removed,** the old address is written back. The instructions are never used for another method, as a thread can be about to jump to them.
 
 **Sources:**
 
-- [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts) (Java `callerFilter`)
-- [`javaNativeCallerFilter.ts`](../../frooky/agent/src/android/java/hook/javaNativeCallerFilter.ts)
-- [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts) (`hasMatchingCaller()`, `forgetMethods()`)
-- [`jni.ts`](../../frooky/agent/src/android/java/jni.ts) (`stackMethods()`)
-- [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
-- [`inputJavaNames.ts`](../../frooky/agent/src/shared/input/inputJavaNames.ts) (`toJavaCallerFilter()`)
+- [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts) (remembers the names of methods), [`jni.ts`](../../frooky/agent/src/android/java/jni.ts) (`stackMethods()` reads the addresses)
+- [`javaNativeCallerFilter.ts`](../../frooky/agent/src/android/java/hook/javaNativeCallerFilter.ts) (the check in C)
+- [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (compiles a filter), [`inputJavaNames.ts`](../../frooky/agent/src/shared/input/inputJavaNames.ts) (the names in a filter)
 
 ### Inherited Methods
 
-frida-java-bridge finds a method that a class inherits as a method of the class that declares it, e.g. `put` of `java.util.HashMap` for a subclass `com.example.Headers`. A hook on it runs for the calls on every object of the declaring class.
+A class that inherits a method has no `ArtMethod` of its own for it. For example, `com.example.Headers` extends `java.util.HashMap` and doesn't override `put`. frooky can only hook the `put` of `HashMap`, which runs for every `HashMap` in the app.
 
-So the hook gets the class it was declared for (`inheritedBy`), and the dispatcher drops each call whose `this` isn't an instance of that class (`receiverClass.isInstance()`), before the stack trace and the decoders. Dropped calls count as filtered.
+So in each call, frooky first asks ART whether the object is a `Headers`. If it isn't, frooky drops the call before it decodes anything, and counts it as filtered.
 
-- If a class pattern also matches the declaring class, the inheriting class isn't hooked again: the declaring class's hook records these calls already.
-- An inherited static method is skipped with a warning: a static call has no instance to tell the calls through the subclass apart by. Hook it on the declaring class.
+- **If a pattern matches both classes,** only the superclass is hooked, as this hook already records the calls on its subclasses.
+- **A static method** has no object that frooky could check, so an inherited one is [skipped](../hook-declaration.md#inherited-methods).
 
-See [`07_inherited_methods.yaml`](../examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
+Example: [`07_inherited_methods.yaml`](../examples/android/java/01_basic_hooking/07_inherited_methods.yaml)
 
 ### Danger Zone: Blocked Java Methods
 
-A few Java methods break the app however they are hooked, also with a plain Frida script that only calls the original method. frooky drops hooks on them while it [normalizes the hook declarations](./README.md#host-validation-and-normalization), and logs a warning instead.
+A few Java methods break the app however they are hooked, also with a plain Frida script that only calls the original method. So frooky skips hooks on them and logs a warning. [Blocked Functions](../app-stability.md#blocked-functions) has the list with alternatives.
 
-Most of them look up their caller on the stack. frida-java-bridge calls the original method from its replacement of it, whose class is the hooked method's own class. These methods then see a boot class as their caller instead of the app's class:
+Most of these methods look for their caller on the stack. With a hook, they find the [replacement](#overview) there, which belongs to the same class as the hooked method. For example, `Class.forName("com.example.app.Session")` uses the class loader of its caller:
 
-| Method                                                | Why                                                                                                                                                                                                                                 |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `java.lang.String.$init`                              | ART runs each `String` constructor as a `java.lang.StringFactory` method, so the hook never runs. On Android 12, ART finds no `StringFactory` method for the hooked constructor and aborts the app.                                 |
-| `java.lang.Object.$init`                              | Every object allocation in the runtime calls `Object.<init>`, so hooking it floods the event log and destabilizes ART.                                                                                                              |
-| `java.lang.Object.getClass`                           | frida-java-bridge checks the type of an object with `Class.isInstance()`, which calls `getClass()` itself on Android 12 and 14, so the hook calls itself until the thread's stack overflows. On Android 13 it didn't crash the app. |
-| `java.lang.Class.forName(String)`                     | It loads the class with its caller's class loader, which becomes the boot class loader: the app's classes aren't found (`ClassNotFoundException`).                                                                                  |
-| `System.loadLibrary`, `Runtime.loadLibrary(String)`   | It loads the library with its caller's class loader, which becomes the boot class loader: the app's libraries aren't found (`UnsatisfiedLinkError`).                                                                                |
-| `System.load`, `Runtime.load(String)`                 | It loads the library for its caller's class loader, which becomes the boot class loader: the app's native methods aren't found in it (`UnsatisfiedLinkError`).                                                                      |
-| `newUpdater` of the `Atomic*FieldUpdater` classes     | It checks its caller's access to the field, and the caller becomes the updater class: it throws `IllegalAccessException` on private fields, e.g. those of Kotlin coroutines.                                                        |
-| `VMStack.getStackClass2`, `Reflection.getCallerClass` | The hook adds a frame, so they return the wrong caller and e.g. `Class.forName()` doesn't find the app's classes. On Android 15, `getCallerClass` didn't break the app.                                                             |
+```text
+Without a hook:  com.example.app.Main.start  →  Class.forName
+                 The caller is Main, whose class loader finds the class
 
-- **How a method is matched:** by the exact class name and, for `forName` and the methods of `Runtime`, by the parameter types.
-- **When a hook is dropped:** a hook with `params` on a blocked overload while the hook declarations are normalized. A hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`).
-- **Measured** on Android 12 and 15 (x86_64), `load` and the methods of `Runtime` only on Android 15.
+With a hook:     com.example.app.Main.start  →  replacement in java.lang.Class  →  Class.forName
+                 The caller is java.lang.Class, whose class loader only has the classes of Android
+```
 
-See [Blocked Functions](../app-stability.md#blocked-functions) for the list with alternatives.
+| Method                                                | With a hook                                                                                                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Class.forName(String)`                               | It doesn't find the classes of the app (`ClassNotFoundException`)                                                                                 |
+| `System.loadLibrary`, `Runtime.loadLibrary(String)`   | They don't find the libraries of the app (`UnsatisfiedLinkError`)                                                                                 |
+| `System.load`, `Runtime.load(String)`                 | They load the library for the wrong class loader, so ART doesn't find the native methods of the app in it (`UnsatisfiedLinkError`)                |
+| `newUpdater` of the `Atomic*FieldUpdater` classes     | It checks the access of the wrong class, and throws an `IllegalAccessException` for private fields, e.g. those of Kotlin coroutines               |
+| `VMStack.getStackClass2`, `Reflection.getCallerClass` | They return the wrong caller, so e.g. `Class.forName()` doesn't find the classes of the app. On Android 15, `getCallerClass` didn't break the app |
 
-**Sources:**
+Three methods are blocked for other reasons:
 
-- [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts) (`BLOCKED_METHODS`, `findBlockedMethod()`)
-- [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts) (blocked overloads of a hook on every overload)
+- **`java.lang.String.$init`:** ART runs each constructor of `String` as a method of `java.lang.StringFactory`, so the hook never runs. On Android 12, ART finds no such method for the hooked constructor, and ends the app.
+- **`java.lang.Object.$init`** runs for every object that is created in the app, which floods the output and destabilizes ART.
+- **`java.lang.Object.getClass`:** the bridge checks the type of objects with `Class.isInstance()`, which calls `getClass()` itself on Android 12 and 14. So the hook calls itself until the stack overflows. On Android 13, it didn't crash the app.
+
+frooky checks a hook again once it has found the method, as only then it knows which class declares it. So a hook on `getClass` of `com.example.app.Session` is skipped too.
+
+**Measured** on Android 12 and 15 (x86_64), `load` and the methods of `Runtime` only on Android 15.
+
+**Sources:** [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts) (the list), [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts) (the second check)
 
 ## Decoders
 
-Java hooks share [the way to a decoder](./decoders.md) with all other hooks. This section is about what `JavaDecoderResolver` adds:
+The declared type of a Java value often says little about it, e.g. `java.lang.Object` or `java.util.Map`. But each object knows its class. So frooky asks the object, and then chooses the decoder as in [all other languages](./decoders.md):
 
 ```mermaid
 flowchart LR
@@ -343,119 +314,109 @@ flowchart LR
     type -->|"any other class<br/>or interface"| runtime["one decoder per class,<br/>chosen with its first object"]
 ```
 
-- **Types of an object** (`typeNames()`): its class and its superclasses, then their interfaces, each before those that it extends, and `java.lang.Object`. The first one with an entry in `types` or in the [registry](./decoders.md#registries) (`JAVA_REGISTRY`) decides, e.g. `Intent` for a `LabeledIntent`.
-- **The rules for a type without an entry** (`ruleFor()` in `javaDecodingRules.ts`): a primitive by its value, an array by its elements, an object with a `toString()` of its own by this text, and any other by its fields. An enum, a `Map` and an `Iterable` have an entry in the registry, which applies to all their classes.
-- **Direct calls of JNI** ([`jni.ts`](../../frooky/agent/src/android/java/jni.ts)) read what most values need: the text of a `java.lang.String`, the elements of an array, a `List` or a `Map`, and the identity hash code. The Java bridge takes 3 to 10 times as long.
-- **Name of the class:** `RuntimeClassName` (`jni.ts`) only looks it up if the object isn't of the class of the last one.
-- **Fields and methods** (`javaMembers.ts`) are read by the IDs that the bridge has of a class (`declaredMembersOf()`). Android hides private fields of its classes from the reflection of an app, but not from these.
-- **References:** JNI references to the values of an object are freed after they are read (`inLocalFrame()`), as a thread can only have a limited number of them. Those of a list or a map are freed after every 32 elements.
+For example, a parameter has the type `java.util.Map`. In the first call, the app passes a `HashMap`. frooky chooses a decoder for this class, and keeps it for all further calls. If the app passes a `TreeMap` later, this class gets a decoder too. [Interfaces and Superclasses](../decoders/java.md#interfaces-and-superclasses) says which known type fits a class.
+
+- **JNI instead of the bridge:** frooky reads texts, arrays, lists and maps with JNI. The bridge takes 3 to 10 times as long, as it looks up the method in each call and wraps the result. frooky also only asks for the name of a class if the last object had another one.
+- **References:** a thread can only have a limited number of JNI references. So frooky frees those of a value once it is decoded, and in a list or a map after every 32 elements.
+- **Hidden fields:** Android hides many private fields of its classes from the reflection of an app. The bridge gets the fields from ART itself, which has all of them. So frooky can show e.g. the items of a `ClipData`.
+- **Two classes of the same name** can come from two class loaders, but frooky only looks up one class for each name. ART ends the app if a field of an object is read by the wrong class. So frooky checks this first, and decodes an object of the other class as a plain `java.lang.Object`.
 
 ### Decoding Without Side Effects
 
-A decoder must not change what the app does. What it reads on its own changes no object, and of the app's code it only runs a `toString()`, see [What Is a Decoder?](../decoders/README.md#what-is-a-decoder). Three parts of the code ensure that:
+A decoder must [not change what the app does](../decoders/README.md#what-is-a-decoder). But in Java, even a getter can do more than return a value: it can create something, wait for a lock or run code of the app. frooky avoids this in two ways.
 
-- **`runsAppCode()`** (`javaAppCode.ts`) says whether a method can run code of the app. A decoder that would run such code is left out, unless the hook file names it.
-  - A class is one of the app if its class loader isn't the one of Android or of the WebView. Kotlin's standard library counts as known.
-  - An object of a class of the app that extends one of Android is only read by its methods if the app overrides none of them.
-- **`hasOwnText()`** (`javaAppCode.ts`) says whether a class has a `toString()` of its own, i.e. not only the one of `java.lang.Object`. A `Proxy` has none: its `toString()` calls the `InvocationHandler` of the app.
-- **The entries of `JAVA_REGISTRY`** name fields where a getter does more than to return a value:
+**It doesn't call methods that the app has written,** except `toString()`. For example, frooky gets the entries of a `HashMap` from a method of Android. If the app has a subclass that overrides this method, frooky shows the text or the fields of the object instead, see [Classes of the App](../decoders/java.md#classes-of-the-app).
 
-| Object                                        | What is read                                   | Why not the obvious way                                                                                                                                                                                                                                                               |
-| --------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WebSettings`                                 | `getJavaScriptEnabledLocked()` of `AwSettings` | `setJavaScriptEnabled()` holds a lock while it waits for the main thread, and `getJavaScriptEnabled()` needs the same one: on the main thread, both would wait forever. The other getters don't need it. If a version of WebView has no such method, `javaScriptEnabled` is left out. |
-| `Cipher`, `Mac`                               | The fields `provider`, `opmode`, ...           | `getProvider()` and `getIV()` choose a provider before `init()` does, by the key. It could then reject the key of the app.                                                                                                                                                            |
-| `Intent`                                      | The field `mExtras`                            | `getExtras()` marks the `Bundle` of the app as copied.                                                                                                                                                                                                                                |
-| A received `Bundle`                           | A copy, without the class loader of the app    | The first read unpacks it with the class loader that it has at that time. The app could no longer set another one, and unpacking runs code of the classes in it.                                                                                                                      |
-| `SQLiteCursor`                                | The rows in its window                         | `getCount()` and `moveToNext()` run the query.                                                                                                                                                                                                                                        |
-| `ByteBuffer`                                  | The bytes of a duplicate                       | `get()` moves the position.                                                                                                                                                                                                                                                           |
-| `WeakReference`                               | `get()`                                        | The field `referent` belongs to the garbage collector. A thread that reads it at the wrong time can end the app; `get()` waits.                                                                                                                                                       |
-| `JSONObject`                                  | Its map                                        | `toString()` calls that of the objects that the app has put into it.                                                                                                                                                                                                                  |
-| `BluetoothDevice`, `Display`, `Configuration` | Their fields                                   | `toString()` asks the Bluetooth or the display service, or sets a field (`mLocaleList`).                                                                                                                                                                                              |
+- **Which classes belong to the app:** those whose class loader isn't the one of Android or of the WebView. The standard library of Kotlin is an exception, as its code is known.
+- **One overridden method is enough,** as the code of Android can call it. The `iterator()` of an `AbstractList`, for example, calls `get()` of the app.
+- **A `Proxy`** passes all calls on to the `InvocationHandler` of the app, also `toString()`. So frooky shows its fields.
 
-| `Context` | `getPackageName()` and `getUserId()` of the context of Android, not of a class of the app | Other getters do more: `getCacheDir()` creates the folder if it is missing. |
-| `Iterator`, `InputStream` | Nothing | Their content can only be read once, and the app needs it. |
+**It takes another way where a method of Android does more:**
 
-These methods run without frooky's hooks (see [Capture an Event](./events.md#capture-an-event)).
+| Object                                        | What frooky reads                                                           | Why not the obvious way                                                                                                                               |
+| --------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WebSettings`                                 | `getJavaScriptEnabledLocked()` of WebView's own class ¹                     | `getJavaScriptEnabled()` needs a lock that `setJavaScriptEnabled()` holds while it waits for the main thread. On that thread, both would wait forever |
+| `Cipher`, `Mac`                               | The fields `provider`, `opmode`, ...                                        | `init()` chooses a provider that fits the key. `getProvider()` and `getIV()` choose one before that, which could then reject the key                  |
+| `Intent`                                      | The field `mExtras`                                                         | `getExtras()` marks the `Bundle` of the app as copied                                                                                                 |
+| A received `Bundle`                           | A copy, without the class loader of the app                                 | The first read unpacks it. After that, the app can't set another class loader, and unpacking runs code of the classes in it                           |
+| `SQLiteCursor`                                | The rows that are in memory already                                         | `getCount()` and `moveToNext()` run the query                                                                                                         |
+| `ByteBuffer`                                  | The bytes of a duplicate                                                    | `get()` moves the position                                                                                                                            |
+| `WeakReference`                               | `get()`                                                                     | The field belongs to the garbage collector. Reading it at the wrong time can end the app, while `get()` waits                                         |
+| `JSONObject`                                  | The map with its entries                                                    | `toString()` calls that of the objects that the app has put into it                                                                                   |
+| `BluetoothDevice`, `Display`, `Configuration` | Their fields                                                                | `toString()` asks the Bluetooth or the display service, or sets a field (`mLocaleList`)                                                               |
+| `Context`                                     | The package name and the user id, from the context of Android that it wraps | Other getters do more: `getCacheDir()` creates the folder if it is missing                                                                            |
+| `Iterator`, `InputStream`                     | Their text or their fields, as of an unknown class                          | Their methods give the content only once, and the app needs it                                                                                        |
+
+¹ If a version of WebView has no such method, `javaScriptEnabled` is left out. The other getters that frooky calls don't need the lock.
+
+If a method that frooky calls here is hooked itself, it runs without its hooks, see [Capture an Event](./events.md#capture-an-event).
 
 **Sources:**
 
-- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/java/decoders/framework/javaDecoderResolver.ts), [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaMembers.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaAppCode.ts)
-- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/framework/javaRegistry.ts), [`javaDecodingRules.ts`](../../frooky/agent/src/android/java/decoders/framework/javaDecodingRules.ts), [`javaValues.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaValues.ts) (the functions of the entries)
-- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`prepareHook()`)
+- [`javaDecoderResolver.ts`](../../frooky/agent/src/android/java/decoders/framework/javaDecoderResolver.ts) (the class of an object), [`jni.ts`](../../frooky/agent/src/android/java/jni.ts) (the direct calls of JNI)
+- [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaMembers.ts) (fields and methods), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaAppCode.ts) (which methods run code of the app)
+- [`javaRegistry.ts`](../../frooky/agent/src/android/java/decoders/framework/javaRegistry.ts) (the known types), [`javaValues.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaValues.ts) (how their values are read), [`javaDecodingRules.ts`](../../frooky/agent/src/android/java/decoders/framework/javaDecodingRules.ts) (all other types)
 
 ## Capture
 
-A recorded call of a Java hook goes through the [common steps](./events.md#capture-an-event), in `dispatch()`, which runs every call of a hooked overload that C code hasn't [dropped](#checking-callers-in-c):
+The [steps of a recorded call](./events.md#capture-an-event) are the same as in all hooks, only the filters have another order. What else is special:
 
-1. **Barriers** run first, e.g. the wait at `targetReady`.
-2. **Re-entry guard:** a call made by frooky's own code, e.g. while decoding, runs only the original method and the observers.
-3. **On enter, per hook** (`enterHook()`):
-   1. the [inherited-method check](#inherited-methods)
-   2. the `in` and `inout` arguments with an `argFilter`, decoded and checked against it. This comes before the `callerFilter`, as a call that C code has passed on mostly has a matching caller.
-   3. the stack trace if the hook needs one or has a `callerFilter`, after checking for an [unsafe context](./native.md#unsafe-calls) once per call
-   4. the other `in` and `inout` arguments
-4. **The original method runs once**, for all hooks (`overload.method.apply()`). If it throws, every hook that passed its filters and has no `returnFilter` records an event with the `exception` and the `out` arguments, without a return value. The exception is thrown on to the app, which handles it itself, e.g. `Class.forName()` for a class that doesn't exist.
-5. **On leave:** the observers, then per hook the return value and the `out` and `inout` arguments in the common order, then the event (`JavaHookEvent`) with the object's identity hash code as `objectId` for an instance method. A return value that is the object itself (`IsSameObject` of JNI) has a decoder of its own, see [A Java Method That Returns Its Own Object](../decoders/settings.md#objectid-follow-an-object). Whether it applies is looked up once per class.
+- **Exceptions:** each hook records the exception and its `out` arguments, and frooky passes the same exception on. So the app handles it as without a hook, e.g. a `ClassNotFoundException` for an optional class.
+- **A method that returns its own object,** e.g. one of a builder: its arguments already show what the call has changed. So the event has the class and the id of the return value instead of its fields, see [`objectId`](../decoders/settings.md#objectid-follow-an-object). frooky asks JNI whether both references are the same object.
+- **[`set`](./README.md#set-values)** needs no change of registers or memory, as the dispatcher calls the original method itself. But the bridge throws an error in the middle of the call if a new value doesn't fit the type. So frooky checks each value first.
 
-**Source:**
-
-- [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`dispatch()`, `enterHook()`, `leaveHook()`)
+**Sources:** [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (start with `dispatch()`), [`javaSetValue.ts`](../../frooky/agent/src/android/java/hook/javaSetValue.ts) (builds the value of a `set`)
 
 ## Stack Traces
 
-A Java hook captures Java frames only, with `javaStackTrace: true`: it runs in a JavaScript function that frida-java-bridge calls, without the CPU context of a native call, so `nativeStackTrace` gives no frames.
+A Java hook only has Java frames (`javaStackTrace: true`). For native ones, Frida needs the registers of the hooked call, which a Java hook doesn't have.
 
-**During the call,** `AndroidStackTrace.build()` only creates a `Throwable`, for which ART walks the managed stack, and keeps a global reference to it. The first frame is the hooked method itself and is left out.
+ART records a stack quickly, but needs several times as long to write it as text. So frooky splits the two:
 
-**The frames are read when the [event is sent](./events.md#sending-event-batches-to-the-host),** on Frida's JS thread, as their text takes several times longer than the walk and the app's thread doesn't have to wait for it. Two cases read them during the call:
+1. **During the call,** it only creates a `Throwable`, in which ART records the addresses of the methods on the stack.
+2. **When the [event is sent](./events.md#sending-event-batches-to-the-host),** it reads the text, on Frida's JavaScript thread. The thread of the app doesn't wait for it.
 
-- a [`callerFilter`](#caller-filters) on a stack with a method that frooky doesn't know yet
-- 2,000 stacks that aren't read yet, as Android limits the global references of an app
+In three cases, frooky already reads the text during the call:
 
-The reference of an event that is dropped before it is sent is deleted when the event is garbage collected.
+- a [`callerFilter`](#caller-filters) finds a method that frooky doesn't know yet
+- [several hooks](./README.md#several-hooks-on-one-method-or-function) record the call, as frooky then compares their events
+- 2,000 stacks aren't read yet: each one is a global reference, and Android limits their number
 
-**All frames are read at once,** as the text of `Log.getStackTraceString()`, e.g. `org.owasp.mastestapp.MastgTest.mastgTest(MastgTest.kt:42)`. The `callerFilter` learns the names of methods from the same text.
+**All frames are one text** (`Log.getStackTraceString()`), as reading each frame as an object of its own (`StackTraceElement`) takes several calls into Java. frooky only does this for a frame without a file or a line in the text, e.g. `(Native Method)`, and only once.
 
-Reading them as `StackTraceElement` objects would take several calls from JavaScript into Java for each frame, which is most of the time on a deep stack. Only a shown frame whose text has no file or no line, e.g. `(Native Method)`, is read from its `StackTraceElement`, once per frame text.
+**A caller that is hooked too** is on the stack twice, as its replacement calls the original method:
 
-**Hooked callers leave no frames:** frida-java-bridge replaces a hooked method by a native copy of it, which calls the original. So the stack has a hooked caller twice, first the original with its line, then the replacement, e.g. `MastgTest.kt:-2`. frooky knows the addresses of its replacements (`isReplacementOf()`), and leaves out such a frame if the frame before it is the original. If a replacement doesn't call the original, its frame is the only one of the method and stays.
+```text
+org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:42)   the original
+org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:-2)   its replacement, left out
+```
 
-`detectUnsafeContext()` runs once per call, if a hook needs a stack trace or has a `callerFilter`. Of its [reasons](./native.md#unsafe-calls), these apply to Java hooks:
+frooky knows the addresses of its replacements, and leaves out such a frame if the original is right before it. If a replacement hasn't called the original, its frame is the only one of the method, and stays.
 
-- `signal-stack`: no stack trace; a `callerFilter` drops the call.
-- `linker-busy`: Java frames, once the Java stack walker is initialized at `targetReady`. `PlatformStackTrace.prepare()` resolves the methods of `Throwable`, `Log` and `StackTraceElement` then, so later walks don't need to resolve classes while another thread holds the linker's lock. Before that, a `callerFilter` drops the call.
-- `before-ready`: Java frames, as the thread of a Java hook runs Java code and is attached to the Java VM.
-- `low-stack` isn't checked, as a Java hook has no CPU context to read the stack pointer from.
+**In some calls, a stack walk is [unsafe](./native.md#unsafe-calls).** The four reasons for this mean less in a Java hook than in a native one:
 
-**A Java hook gets no stack check against overflow,** as frooky can't prevent the crash: near the end of a thread's stack, e.g. deep in a recursion, ART throws a `StackOverflowError` while frida-java-bridge enters or leaves the hook, before or after frooky's code runs.
+- **`signal-stack`:** there is no stack trace, and a `callerFilter` drops the call.
+- **`linker-busy`:** the same, but only until frooky has recorded its first stack, at `targetReady` at the latest. The first time, ART has to look up classes, and could wait for the lock of the linker, which another thread holds.
+- **`before-ready`** doesn't matter, as a thread that calls a Java method is connected to the Java VM.
+- **`low-stack`** isn't checked, as frooky doesn't know the stack pointer of the call.
 
-On an Android 15 x86_64 emulator, a hooked method crashed the app with up to 35KB of stack left, also when the hook only called the original method. The same call without a hook didn't crash with 11KB left.
+**frooky can't prevent a stack overflow.** Near the end of a thread's stack, e.g. deep in a recursion, ART throws a `StackOverflowError` while the bridge enters or leaves the hook, before or after frooky's code runs.
 
-See [Java vs. Native Stack Traces](../stack-traces.md) for what each kind of hook records.
+On an Android emulator (Android 15, x86_64), a hooked method crashed the app with up to 35 KB of stack left, also if the hook only called the original method. Without a hook, the same call didn't crash with 11 KB left.
 
-**Sources:**
-
-- [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts)
-- [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (`detectUnsafeContext()`)
+**Sources:** [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts) (records and reads the stack), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (the unsafe calls)
 
 ## Caching
 
-Besides the [shared caches](./README.md#caching):
+Besides the [shared caches](./README.md#caching), frooky keeps:
 
-| What                                                        | Cached per                           | Where                                |
-| ----------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
-| Class lookup                                                | class, for all hooks that name it    | `JavaHookManager`                    |
-| Class loaders already searched                              | class loader                         | `JavaClassResolver`                  |
-| The hooks of an overload, its observers and barriers        | overload (`ArtMethod` handle)        | `JavaHookManager` (`HookedOverload`) |
-| `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `JavaHookManager.prepareFactory()`   |
-| Decoder of a Java object                                    | class, per parameter or return value | `BaseDecoderResolver.decoderOf()`    |
-| Name of the class of a decoder's last object                | decoder, with a JNI reference to it  | `RuntimeClassName`                   |
-| Superclasses, interfaces, fields and methods of a class     | class                                | `javaAppCode.ts`, `javaMembers.ts`   |
-| Whether the methods of a class can run code of the app      | class                                | `runsAppCode()`, `hasOwnText()`      |
-| Class wrappers of the bridge                                | class                                | `useJavaClass()`                     |
-| Constants of a class for `constant` and `bitmask`           | class, pattern and type              | `classConstants()`                   |
-| Methods of `Throwable`, `Log` and `StackTraceElement`       | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`        |
-| Frames whose text has no file or no line                    | text of the frame, up to 10,000      | `formatJavaFrames()`                 |
-| Names of methods, and whether a `callerFilter` matches them | `ArtMethod`, about 10,000            | `hasMatchingCaller()`                |
+| What                                                                                                     | For each                             |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| The decoder of an object                                                                                 | Class, per parameter or return value |
+| The class of the last object                                                                             | Parameter or return value            |
+| The superclasses, interfaces, fields and methods of a class, and whether the methods run code of the app | Class                                |
+| The constants of a class for `constant` and `bitmask`                                                    | Class, pattern and type              |
+| The names of callers, and whether a `callerFilter` matches them                                          | Method, up to about 10,000           |
+| Frames without a file or a line in the text                                                              | Text of the frame, up to 10,000      |
 
-**Source:** the files in the `Where` column
+**Sources:** in the order of the table, [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/framework/baseDecoderResolver.ts), [`jni.ts`](../../frooky/agent/src/android/java/jni.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaAppCode.ts) and [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaMembers.ts), [`javaConstants.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaConstants.ts), [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts), [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts)

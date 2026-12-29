@@ -1,6 +1,10 @@
 # Known Functions
 
-The C functions whose arguments and return values frooky decodes without a declaration. [Native Hook Declaration](./native-hook-declaration.md#known-functions) explains how to use them.
+The C functions whose arguments and return values frooky decodes without a declaration. [Hook Declaration](./hook-declaration.md#known-functions) explains how to use them.
+
+- **The list is a selection** of common functions, not the whole API of a library. [Declare](./hook-declaration.md#c-functions) any other function.
+- **The functions of OpenSSL and SQLite are known in every module,** as many apps ship their own copy. So the list only has names that clearly belong to them, and e.g. no `SHA256` or `RAND_bytes`, as a library of the app can have a function of that name with other parameters.
+- **Only an exported function is found by its name.** A library of the app can contain a copy of OpenSSL without exporting its functions: hook these by their [offset](./hook-declaration.md#functions-that-arent-exported), and declare the `params` and `returns` yourself.
 
 <!-- TOC -->
 
@@ -14,13 +18,13 @@ The C functions whose arguments and return values frooky decodes without a decla
 - [SQLCipher](#sqlcipher)
 - [CommonCrypto (iOS)](#commoncrypto-ios)
 - [Security framework (iOS)](#security-framework-ios)
-- [Not Decoded](#not-decoded)
+- [How the Values Are Shown](#how-the-values-are-shown)
 
 <!-- /TOC -->
 
 ## C library
 
-Module: `libc.so`, `libsystem_*.dylib`, `libSystem.B.dylib`
+Module: `libc.so` on Android, `libsystem_*.dylib` on iOS. Hook a function there and not in `libSystem.B.dylib`, which only re-exports it.
 
 | Topic              | Functions                                                                                                                                             |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -46,13 +50,13 @@ Module: `libc.so`
 
 ## C library of iOS
 
-Module: `libsystem_*.dylib`, `libSystem.B.dylib`
+Module: `libsystem_*.dylib`
 
 `ptrace`, `sysctl`, `sysctlbyname`, `posix_spawn`, `statfs`, `fstatfs`
 
 ## Dynamic linker
 
-Module: `libdl.so`, `libdyld.dylib`
+Module: `libdl.so` on Android, `libdyld.dylib` on iOS
 
 `dlsym`, `dladdr`, `dlopen` (iOS), `android_dlopen_ext` (Android)
 
@@ -92,11 +96,13 @@ Module: `Security`
 
 `SecItemAdd`, `SecItemCopyMatching`, `SecItemUpdate`, `SecItemDelete`, `SecRandomCopyBytes`, `SecKeyCreateRandomKey`, `SecKeyCreateWithData`, `SecKeyCopyExternalRepresentation`, `SecKeyCreateSignature`, `SecKeyVerifySignature`, `SecKeyCreateEncryptedData`, `SecKeyCreateDecryptedData`, `SecTrustEvaluateWithError`, `SecTrustSetAnchorCertificates`, `SecCertificateCreateWithData`, `SecAccessControlCreateWithFlags`
 
-## Not Decoded
+The dictionaries have the texts of Apple's constants and not their names, e.g. `pdmn` for `kSecAttrAccessible` and `ak` for `kSecAttrAccessibleWhenUnlocked`. An `argFilter` needs these texts too.
 
-Some values are shown as addresses: structs that aren't [known](./decoders/native.md#known-structs), and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./native-hook-declaration.md#optional-arguments), such as `mode` of `open`, aren't recorded.
+## How the Values Are Shown
 
-The bytes of keys and salts, e.g. `key` of `CCCrypt`, are shown as hex, as they can look like text, also with another `byteFormat` in the `settings`. To change that, declare the `params` of the function yourself.
+Some values are shown as addresses: structs that aren't [known](./decoders/native.md#known-structs), and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. To see such a buffer, declare the `params` of the function yourself, with the length that the algorithm needs, e.g. `[const unsigned char *, key, { slice: { length: 32 }, decoder: hex }]` for a key of AES-256. [Optional arguments](./hook-declaration.md#c-functions), such as `mode` of `open`, aren't recorded.
+
+The bytes of keys and salts, e.g. `key` of `CCCrypt`, can look like text, so frooky shows them as hex, also with another `byteFormat` in the `settings`. To change that, declare the `params` of the function yourself. The `key` of the [SQLCipher](#sqlcipher) functions is usually a password, so it isn't always hex, but follows `byteFormat`.
 
 On iOS, Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders/objc.md).
 

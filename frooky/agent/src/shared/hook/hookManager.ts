@@ -60,6 +60,8 @@ function assertSliceable({ type, name, settings }: Param, { isSliceable }: Resol
 
 export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   private callCount = 0;
+  // Why hooks couldn't be installed. Another try wouldn't work either.
+  private readonly failures = new WeakMap<THook, string>();
 
   constructor(
     protected readonly stackTrace: PlatformStackTrace,
@@ -90,6 +92,21 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     return this.describeInstalledHook(hook) === undefined ? undefined : this.targetOf(hook, fridaTypes);
   }
   protected abstract targetOf(hook: THook, fridaTypes: boolean): HookTarget;
+  // The same for a hook that couldn't be installed, and why.
+  public failedHook(hook: THook, fridaTypes: boolean): { target: HookTarget; reason: string } | undefined {
+    const reason = this.failures.get(hook);
+    return reason === undefined ? undefined : { target: this.targetOf(hook, fridaTypes), reason };
+  }
+  protected hasFailed(hook: THook): boolean {
+    return this.failures.has(hook);
+  }
+  protected reportFailure(hook: THook, target: string, error: unknown): void {
+    this.failures.set(hook, errorMessage(error));
+    logger.warn(`Failed to hook ${target}: ${error}`);
+  }
+  protected forgetFailure(hook: THook): void {
+    this.failures.delete(hook);
+  }
   public abstract otherHooksOnSameFunction(hook: THook): THook[];
   // Override when hooks modify runtime state that script unload does not revert (e.g. Java replacements, Objective-C swizzles).
   public async prepareDetach(): Promise<void> {}

@@ -66,6 +66,17 @@ const TestClass: ObjC.Object =
         `- ${name}:`,
         { retType: "void", argTypes: ["int"], implementation: (value: number) => void (stored = value) },
       ]),
+      ...["fill", "fillSwizzled"].map((name) => [
+        `- ${name}:`,
+        {
+          retType: "int",
+          argTypes: ["pointer"],
+          implementation: (out: NativePointer) => {
+            out.writeInt(out.readInt() + 1);
+            return 5;
+          },
+        },
+      ]),
       ["- addTo:", { retType: "int", argTypes: ["object"], implementation: (array: ObjC.Object) => addTo(array) }],
       ["- echoCString:", { retType: "int", argTypes: ["pointer"], implementation: (text: NativePointer) => text.readUtf8String()!.length }],
       ["- echoBool:", { retType: "bool", argTypes: ["bool"], implementation: (value: number) => value }],
@@ -287,6 +298,27 @@ describe("ObjcHookManager with 'set'", () => {
       );
       expect(result).toEqual([7, 99]);
       for (const event of events) expect(event.returnValue).toEqual({ type: "int", originalValue: 42, value: 99 });
+    });
+
+    it(`only replaces the return value of a call that the filter of an out parameter records, with ${name}`, async () => {
+      const buffer = Memory.alloc(4);
+      const { events, result } = await withHooks(
+        objcHook(`-fill${suffix}:`, {
+          ...params([["int *", "out", { direction: "out", argFilter: { equals: 42 } }]]),
+          ...returns({ set: 99 }),
+        }),
+        () =>
+          [7, 41].map((value) => {
+            buffer.writeInt(value);
+            return Number(instance[`fill${suffix}_`](buffer));
+          }),
+        options,
+      );
+      expect(result).toEqual([5, 99]);
+      for (const event of events) {
+        expect(event.argsOut).toEqual([{ type: "int *", name: "out", value: 42 }]);
+        expect(event.returnValue).toEqual({ type: "int", originalValue: 5, value: 99 });
+      }
     });
 
     it(`shows every hook of a method the values of the caller and of the method, with ${name}`, async () => {

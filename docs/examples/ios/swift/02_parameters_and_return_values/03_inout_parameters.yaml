@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/03_inout_parameters.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/03_inout_parameters.yaml      (iOS Simulator)
-# See:    docs/swift-hook-declaration.md#limitations
+# See:    docs/hook-declaration.md#swift-types
 # Needs:  the app's own symbols, which a Debug build keeps and an App Store build strips.
 
 hookCollections:

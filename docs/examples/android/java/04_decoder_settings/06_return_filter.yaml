@@ -12,18 +12,25 @@ metadata:
 # See:    docs/event-filters.md#return-filters
 
 hookCollections:
-  - javaClass: org.owasp.mastestapp.MastgTest
+  # Only the permissions that the app doesn't have: PERMISSION_DENIED is -1, PERMISSION_GRANTED 0
+  # Docs: https://developer.android.com/reference/android/content/ContextWrapper#checkSelfPermission(java.lang.String)
+  - javaClass: android.content.ContextWrapper
     hooks:
-      # only the calls that return true
-      - method: isRooted
-        returns: { returnFilter: { equals: true } }
-      - method: receiveInt
-        returns: { returnFilter: { max: 0 } }
-      # parsePort("not-a-port") throws, so only parsePort("8080") is recorded
-      - method: parsePort
-        returns: { returnFilter: { min: 1, max: 65535 } }
+      - method: checkSelfPermission
+        params:
+          - [java.lang.String, permission]
+        returns: { returnFilter: { equals: -1 } }
+
+  # Only the settings that are on. For a setting that doesn't exist, getInt() throws a SettingNotFoundException.
+  # Docs: https://developer.android.com/reference/android/provider/Settings.Global#getInt(android.content.ContentResolver,%20java.lang.String)
+  - javaClass: android.provider.Settings.Global
+    hooks:
+      - method: getInt
+        params:
+          - [android.content.ContentResolver, cr]
+          - [java.lang.String, name]
+        returns: { returnFilter: { min: 1 } }
 
 # Expected events:
-#   isRooted:   returnValue {type: boolean, value: true}
-#   receiveInt: none, it returns 2147483647
-#   parsePort:  only returnValue {type: int, value: 8080}
+#   checkSelfPermission: permission "android.permission.CAMERA", returnValue {type: int, value: -1} (none for "android.permission.INTERNET")
+#   getInt:              name "adb_enabled", returnValue {type: int, value: 1} (none for "org.example.missing", which throws)

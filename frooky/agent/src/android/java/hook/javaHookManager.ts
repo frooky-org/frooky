@@ -158,7 +158,6 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   // Keyed by ArtMethod handle. frida-java-bridge allows one replacement per Method wrapper, so one dispatcher per
   // overload fans out to all hooks, observers, and barriers and reverts through the same wrapper.
   private readonly hookedOverloads = new Map<string, HookedOverload>();
-  private readonly failedHooks = new WeakSet<JavaHook>();
   // Of hooks that name one class, without a pattern or `includeSubclasses`.
   private readonly hooksOfOneClass = new WeakMap<JavaHook, Java.Wrapper>();
   private readonly uncheckedHooks: UncheckedHook[] = [];
@@ -347,7 +346,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         countSuccessfulHooks++;
         continue;
       }
-      if (this.failedHooks.has(hook)) continue;
+      if (this.hasFailed(hook)) continue;
       const target = `${logTypeName(hookedClassName(hook))}.${hook.methodName}`;
       let installedHook: InstalledJavaHook;
       let overload: HookedOverload;
@@ -355,8 +354,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         installedHook = this.prepareHook(hook, target);
         overload = this.hookedOverload(hook.method, `${logTypeName(hook.method.holder.$className)}.${hook.methodName}`);
       } catch (e) {
-        this.failedHooks.add(hook);
-        logger.warn(`Failed to hook ${target}: ${e}`);
+        this.reportFailure(hook, target, e);
         continue;
       }
       // Copy-on-write so an in-flight call finishes with the hooks it started with.
@@ -433,7 +431,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   unregisterHooks(hooks: JavaHook[]): void {
     const toRevert = new Set<string>();
     for (const hook of hooks) {
-      this.failedHooks.delete(hook);
+      this.forgetFailure(hook);
       const key = hook.method.handle.toString();
       const overload = this.hookedOverloads.get(key);
       const installedHook = overload?.hooks.find((installed) => installed.hook === hook);

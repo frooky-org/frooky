@@ -7,13 +7,14 @@ metadata:
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-java.
-# See:    docs/java-hook-declaration.md
+# See:    docs/hook-installation-timing.md#when-frooky-installs-each-hook
 # Spawn:  frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/08_early_hooking/01_spawn_vs_attach.yaml
 # Attach: frooky -U -N value_passing_java.frooky.target.app docs/examples/android/java/08_early_hooking/01_spawn_vs_attach.yaml
 
 hookCollections:
+  # Every activity has to call super.onCreate(), so this records them all, although frooky warns that some override it
   # Docs: https://developer.android.com/reference/android/app/Activity#onCreate(android.os.Bundle)
-  - javaClass: org.owasp.mastestapp.MainActivity
+  - javaClass: android.app.Activity
     hooks:
       - method: onCreate
         params:

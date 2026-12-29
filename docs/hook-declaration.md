@@ -1,0 +1,472 @@
+# Hook Declaration
+
+How to declare the methods and functions that frooky hooks. The first chapters apply to every language, and the chapter of a language only has what is special there.
+
+> [!TIP]
+> [Best Practices](./best-practices.md#copy-the-official-declaration) says how to declare a hook well.
+
+<!-- TOC -->
+
+- [Structure](#structure)
+- [Parameters and Return Values](#parameters-and-return-values)
+- [Wildcards](#wildcards)
+- [Inherited Methods](#inherited-methods)
+- [Subclasses and Interfaces](#subclasses-and-interfaces)
+- [Java Hooks](#java-hooks)
+  - [Java Types](#java-types)
+  - [Class Wildcards](#class-wildcards)
+  - [Class Loaders](#class-loaders)
+  - [Limits of Java Hooks](#limits-of-java-hooks)
+- [Native Hooks](#native-hooks)
+  - [Known Functions](#known-functions)
+  - [C Functions](#c-functions)
+  - [Functions That Aren't Exported](#functions-that-arent-exported)
+- [Objective-C Hooks](#objective-c-hooks)
+  - [Swift Classes](#swift-classes)
+  - [Limits of Objective-C Hooks](#limits-of-objective-c-hooks)
+- [Swift Hooks (Preview)](#swift-hooks-preview)
+  - [Swift Types](#swift-types)
+  - [Stripped Apps](#stripped-apps)
+  - [Limits of Swift Hooks](#limits-of-swift-hooks)
+
+<!-- /TOC -->
+
+## Structure
+
+A hook file lists its hook collections below [`hookCollections`](./hook-files.md#hookcollections). Most examples on this page leave this line out. Each collection has this structure, of which only the first key and `hooks` are required:
+
+```yaml
+javaClass: <class name>               # Or `module`, `objcClass` or `swiftType`
+includeSubclasses: true               # Optional. Java and Objective-C, see Subclasses and Interfaces
+classLoader: <class name>             # Optional. Java, see Class Loaders
+settings:                             # Optional. Override the file's settings for this collection
+  <settings>
+hooks:
+  - <method name>                     # short form
+  - [<method name>, { <settings> }]   # short form with settings
+  - method: <method name>             # long form. In native hooks `symbol` or `offset`
+    params:                           # Optional
+      - <type>
+      - [<type>, <name>]                                          # The events show the name next to the value
+      - [<type>, { <settings> }]
+      - [<type>, <name>, { <settings> }]
+      - { type: <type>, name: <name>, settings: { <settings> } }  # The same in the long form
+    returns: { <settings> }           # Optional. Long form: { settings: { <settings> } }
+                                      # In native hooks a type, in the same forms as a parameter
+    settings:                         # Optional. Override the collection's settings for this hook
+      <settings>
+```
+
+The names are those of the official documentation:
+
+| Language                                | First key                        | Hooks, e.g.                                                                         |
+| --------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------- |
+| [Java, Kotlin](#java-hooks)             | `javaClass: javax.crypto.Cipher` | `doFinal`, or `$init` for a constructor                                             |
+| [C, C++](#native-hooks)                 | `module: libssl.so`              | `SSL_write` (in C++ the mangled name), or an `offset` for a function without a name |
+| [Objective-C](#objective-c-hooks)       | `objcClass: NSUserDefaults`      | `"-setObject:forKey:"`                                                              |
+| [Swift (preview)](#swift-hooks-preview) | `swiftType: Foundation.URL`      | `appendingPathComponent`, or `init(string:)` with its argument labels               |
+
+- **The short form is a complete hook,** which records all arguments and the return value. Only a [C function](#c-functions) needs more, unless frooky [knows it](#known-functions).
+- **A class or module that isn't loaded yet:** its hooks wait for it, see [When frooky Installs Each Hook](./hook-installation-timing.md#when-frooky-installs-each-hook).
+- **A hook that can't be installed** is skipped with a warning that says why, e.g. because the method doesn't exist or is [blocked](./app-stability.md#blocked-functions).
+- **An iPhone without a jailbreak** has [more limits](./ios.md#limits-without-a-jailbreak).
+
+## Parameters and Return Values
+
+frooky reads the types of a Java, Objective-C or Swift method from the app, so `params` and `returns` are optional there. Declare them to name the arguments, to select an overload, or to set how a value is decoded or filtered:
+
+```yaml
+javaClass: android.util.Base64
+hooks:
+  # static String encodeToString(byte[] input, int flags)
+  - method: encodeToString
+    params:
+      - ["byte[]", input, { maxLength: 64 }]
+      - [int, flags]
+    returns: { decoder: base64 }
+```
+
+| Hook                  | `params`                                                                                                                                 | `returns`                                                                                                                   |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Java, Swift (preview) | All parameters of one overload. Their types select it, and `[]` the one without parameters. Without `params`, frooky hooks all overloads | Settings. Without `params`, they apply to all overloads                                                                     |
+| Objective-C           | All parameters of the method                                                                                                             | Settings                                                                                                                    |
+| Native                | From the first one up to the last that you need, see [C Functions](#c-functions)                                                         | The type, e.g. `int` or `[int, { errno: true }]`. Without it, only a [known function](#known-functions) has a `returnValue` |
+
+- **For two overloads,** declare two hooks. The example doesn't record the other `encodeToString`, which has four parameters.
+- **`params` that don't fit the method** skip the hook with a warning. To see the types of every overload in Java, hook only the name and run with `-v`. In Objective-C, only a wrong number of them does, and of a C function, frooky checks nothing: a wrong type gives a wrong value.
+- **`self` and `_cmd`** aren't parameters. In a C++ method that isn't `static`, `this` is the first one: declare it, e.g. `[void *, this]`.
+- **The object that a method is called on** is in the event only by its [`objectId`](./output.md#objectid). To learn e.g. the algorithm of the `Cipher` in `doFinal`, also hook `getInstance` with `returns: { objectId: true }`, and compare the ids.
+
+[All Settings](./hook-files.md#all-settings) lists the settings of a collection, a hook, a parameter and a return value, and [Decoders](./decoders/README.md) says how each type is decoded.
+
+Examples: [Java](./examples/android/java/02_parameters_and_return_values/), [native](./examples/android/native/02_parameters_and_return_values/), [Objective-C](./examples/ios/objc/02_parameters_and_return_values/), [Swift](./examples/ios/swift/02_parameters_and_return_values/)
+
+## Wildcards
+
+A name with a `*` is a pattern. The `*` matches any characters, also none, in the name of a method, a function, a class, a type or a module:
+
+```yaml
+hookCollections:
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - get*      # getInstance, getIV, getParameters, ...
+      - "*Final"  # doFinal
+
+  - module: libssl*.so  # libssl.so, libssl3.so, libssl_static.so, ...
+    hooks:
+      - SSL_read*
+```
+
+- **Quotes:** a pattern that starts with a `*` needs them, or YAML rejects the file, e.g. with `found undefined alias`.
+- **Methods:** a pattern only matches the methods that a class has itself, no [inherited](#inherited-methods) ones, and in Java no constructors.
+- **Functions:** a pattern only matches exported functions. One that has several names, e.g. `memcpy` and `memmove` in some libraries, is hooked once, under the first one. If a library re-exports a function of another one, e.g. `libSystem.B.dylib` on iOS the `CC_SHA256` of `libcommonCrypto.dylib`, a pattern that matches both hooks it once, in the one that defines it.
+- **Classes, types and modules:** a pattern also matches those that load later. If no matching module exports the function, the hook stays `waiting`, without a warning. The names of Java classes differ: a `*` stands for at least one character and no dot, and classes of Android itself have to be loaded already, see [Class Wildcards](#class-wildcards).
+- **`params` and `returns`** apply to every match. In Java and Swift, frooky then only hooks the methods that have this overload. In native and Objective-C hooks, use them only for functions or methods with the same parameters.
+- **A pattern** takes [longer to install](./performance.md#wildcards) than a name, and a broad one can match functions that the app calls all the time.
+
+Examples: Java [methods](./examples/android/java/01_basic_hooking/05_method_wildcards.yaml) and [classes](./examples/android/java/01_basic_hooking/06_class_wildcards.yaml), native [functions](./examples/android/native/01_basic_hooking/03_symbol_wildcards.yaml) and [modules](./examples/android/native/01_basic_hooking/04_module_wildcards.yaml), Objective-C [methods](./examples/ios/objc/01_basic_hooking/03_selector_wildcards.yaml) and [classes](./examples/ios/objc/01_basic_hooking/04_class_wildcards.yaml), Swift [methods](./examples/ios/swift/01_basic_hooking/05_method_wildcards.yaml) and [types](./examples/ios/swift/01_basic_hooking/06_type_wildcards.yaml)
+
+## Inherited Methods
+
+In Java, Objective-C and Swift, you can hook a method on a class that only inherits it. In Swift, the class has to inherit it from another Swift class, and it can't be an initializer:
+
+```yaml
+javaClass: android.app.Activity
+hooks:
+  - getSharedPreferences   # declared by android.content.ContextWrapper
+```
+
+Such a method exists only once, in the superclass. frooky hooks it there, and records only the calls on objects of the named class and its subclasses. Here, that leaves out the calls on a `Service`, which inherits the same method.
+
+- **In the event,** `javaClass`, `objcClass` or `swiftType` is the class that you named, here `android.app.Activity`, also for an object of a subclass. `declaringClass` is the superclass.
+- **The hook still runs for every call.** The others count as filtered in the [hook statistics](./cli.md#hook-statistics), but take time too. A hook on a method of `java.lang.Object` or `NSObject`, e.g. `hashCode` or `-init`, slows the app down.
+- **To record the calls on all objects,** hook the method on the superclass.
+- **A static method has no object** by which frooky could tell the calls apart. In Java and Swift, it skips an inherited one, in Swift also a `class` method, with a warning that names the superclass: hook it there. An inherited class method of Objective-C works.
+- **A class or type with a wildcard** finds no inherited methods in Objective-C and Swift, as a [method with one](#wildcards) never does.
+- **In Java and Swift, overloads can come from several superclasses.** Without `params`, frooky hooks those of the nearest class that has the method, and with `params` also one that only a class further up has. Write the types as the superclass declares them, e.g. `java.lang.Object` twice for the `put` of a class that extends `java.util.HashMap`.
+
+See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
+
+## Subclasses and Interfaces
+
+A subclass that overrides a hooked method runs its own code, so its calls are only recorded if it calls `super`. In Java and Objective-C, `includeSubclasses: true` hooks these subclasses too, also those that load later:
+
+```yaml
+javaClass: javax.net.ssl.X509TrustManager
+includeSubclasses: true
+hooks:
+  - checkServerTrusted
+```
+
+| Use it for                                   | E.g.                                            | Without it                                                                                                                                              |
+| -------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An interface or an `abstract` method in Java | `X509TrustManager`, `WebSettings`               | Nothing is recorded, as they have no code of their own. frooky warns                                                                                    |
+| A class whose methods apps override          | `WebViewClient`                                 | The calls of the subclasses are missing, unless they call `super`. frooky only warns about subclasses that are already loaded when it installs the hook |
+| A class cluster in Objective-C               | `NSData`, `NSString`, `NSArray`, `NSURLSession` | Most calls are missing, as the objects are of private subclasses, e.g. `__NSCFData`. frooky warns                                                       |
+
+- **In the event,** `javaClass` or `objcClass` is the class whose code ran, e.g. `org.owasp.mastestapp.AppTrustManager`.
+- **An override that calls `super`** has [one event](./event-filters.md#overview), for the outer call.
+- **Java subclasses in Android itself** are only hooked if they are loaded at [`targetReady`](./hook-installation-timing.md#targetready), or when frooky attaches. Hook another one by its exact name.
+- **With a wildcard in the class,** frooky doesn't warn about subclasses that override the method.
+- **Each subclass that overrides the method gets a hook,** which can slow the app down if there are many. In Java, frooky warns if one hook matches more than 50 classes, and skips a hook on `java.lang.Object` with this setting. In Objective-C, it does neither, so don't use it for `NSObject`.
+- **A `default` method of a Java interface** is only hooked in the classes that override it.
+- **A protocol of Objective-C,** e.g. `NSURLSessionDelegate`, isn't a class, so a hook on its name stays `waiting`. Hook the method in the classes of the app instead, with a pattern such as `objcClass: "*MyApp*"`. It also matches nested and private Swift classes, whose mangled names contain the name of the app.
+- **Swift** has no such setting: declare a hook for each subclass.
+
+Examples: [Java](./examples/android/java/01_basic_hooking/09_subclasses.yaml), [Objective-C](./examples/ios/objc/01_basic_hooking/05_subclasses.yaml)
+
+## Java Hooks
+
+What applies to all languages is in the [chapters above](#structure).
+
+```yaml
+javaClass: android.webkit.WebView
+hooks:
+  - $init     # every constructor
+  - loadUrl   # loadUrl(String) and loadUrl(String, Map)
+```
+
+- **A class** is written with its package and dots. frooky rejects a hook file with `com/example/Foo` or `Lcom/example/Foo;`.
+- **A nested class** is written with a `.`, as in the API reference: `android.content.ClipData.Item`. At runtime, its name has a `$`, which frooky tries for each dot after a capitalized name. A class inside one with a lowercase name, e.g. in an app minified with R8, needs the `$`: `a.b$c`.
+- **Kotlin code** is hooked by the names and types that it has in Java: a function outside a class in `Utils.kt` is in the class `UtilsKt`, and one of a `companion object` in `Api.Companion`. A property `token` is `getToken`, and as a `var` also `setToken`. An `Int` is an `int`, and a `suspend` function has a `kotlin.coroutines.Continuation` as its last parameter.
+
+See the [examples](./examples/android/java/01_basic_hooking/), [Decoders for Java Hooks](./decoders/java.md) and [Under the Hood: Java Hooks](./under-the-hood/java.md).
+
+### Java Types
+
+Write the types in `params` as in Java, e.g. `int`, `String...` or `ClipData.Item`. In YAML, an array needs quotes: `"byte[]"`.
+
+- **The package can be left out:** `String` is `java.lang.String`. If a type then fits several overloads, e.g. `Date` for `java.util.Date` and `java.sql.Date`, frooky skips the hook with a warning that lists them. `javaClass`, `classLoader`, and the `class` of `constant` and `bitmask` always need the package.
+- **Type arguments have to be left out:** `List`, not `List<String>`.
+- **Types from a Frida script work too:** `"[B"` is `byte[]`, `"[Ljava.lang.String;"` is `String[]`, and `ClipData$Item` is `ClipData.Item`. The [events](./output.md#java-types-in-events) show all of them as in Java, unless you use `--frida-types`.
+
+Examples: [overloads](./examples/android/java/01_basic_hooking/02_select_overloads.yaml), [types of Frida](./examples/android/java/01_basic_hooking/08_frida_syntax.yaml)
+
+### Class Wildcards
+
+| Wildcard | Matches                            | Example                                                                                                                              |
+| -------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `*`      | At least one character, but no dot | `org.owasp.*.HttpClient`, `org.owasp.net.*Client`                                                                                    |
+| `**`     | Any number of packages, also none  | `org.owasp.**.HttpClient` also matches `org.owasp.HttpClient`. `android.**` matches the loaded classes in `android` and its packages |
+
+- **Classes of the app** are all hooked, also those that it hasn't used yet, and those of class loaders that it creates later.
+- **Classes of Android** are only hooked if they are loaded at [`targetReady`](./hook-installation-timing.md#targetready), or when frooky attaches. Hook another one by its exact name.
+- **Nested classes** match too: `android.content.*` also hooks `android.content.ClipData.Item`, and `android.content.ClipData.*` only the classes in `ClipData`.
+- **Anonymous classes,** e.g. `MastgTest$1`, match `org.owasp.mastestapp.*`, but not `org.owasp.mastestapp.MastgTest.*`. Write `org.owasp.mastestapp.MastgTest$*` for them.
+
+### Class Loaders
+
+frooky looks for a class in all class loaders of the app, also in those that it creates later, e.g. for a plugin. Only add `classLoader` in two cases:
+
+- **A class loader defines its classes itself,** i.e. it extends `ClassLoader` directly and calls e.g. `DexFile.loadClass()`. frooky doesn't see its classes otherwise.
+- **Several class loaders have the class.** frooky otherwise hooks the first one that it finds, usually the app's.
+
+```yaml
+javaClass: org.owasp.mastestapp.PluginGreeter
+classLoader: org.owasp.mastestapp.PluginClassLoader
+hooks:
+  - greet
+```
+
+frooky then hooks the class, or with a wildcard every class that matches, when an instance of this class loader loads it, before the app gets it.
+
+See [`04_custom_class_loaders.yaml`](./examples/android/java/01_basic_hooking/04_custom_class_loaders.yaml).
+
+### Limits of Java Hooks
+
+- **Deep recursion:** a hooked method that is called near the end of a thread's stack can crash the app, where the call without a hook would still fit. Don't hook a method that the app calls recursively and very deeply.
+- **Very large arrays of objects:** a call that passes more than about 50,000 objects in an array, e.g. an `Object[]`, to a hooked method ends the app. Frida's Java bridge makes a reference to each of them, and Android allows 51,200.
+- **Static initializers:** a hook runs the static initializer of its class when it is installed, which can be earlier than the app would. A class wildcard runs those of all classes that it matches.
+
+## Native Hooks
+
+What applies to all languages is in the [chapters above](#structure).
+
+```yaml
+module: libssl.so
+hooks:
+  - SSL_new
+  - SSL_free
+```
+
+- **`module`** is the file name of a library, without its path, e.g. `libssl.so`. On iOS, it is e.g. `libsystem_c.dylib`, a framework such as `Security`, or the main binary of the app.
+- **`symbol`** is the exported name of a function, in C++ the mangled one. A function without one is hooked by its [offset](#functions-that-arent-exported).
+- **If several modules have the same name,** frooky hooks the symbol in each of them, also in one that loads later. On Android, for example, the system and Java's crypto (Conscrypt) each have a `libcrypto.so`, and an app can ship another one.
+- **A function that the module only links** belongs to another library, e.g. `malloc` to `libc.so`. frooky skips the hook with a warning that names this library or, if the module loads later, only says that the symbol doesn't exist. Hook it there, with a [`callerFilter`](./event-filters.md#native-objective-c-and-swift-hooks) for the calls of your module.
+
+See the examples for [Android](./examples/android/native/01_basic_hooking/) and [iOS](./examples/ios/native/01_basic_hooking/), [Decoders for Native Hooks](./decoders/native.md) and [Under the Hood: Native Hooks](./under-the-hood/native.md).
+
+### Known Functions
+
+frooky knows the parameters and return values of [common C functions](./known-functions.md), e.g. of the C library, OpenSSL and SQLite. Their name is enough, also if a [wildcard](#wildcards) matches it:
+
+```yaml
+module: libc.so
+hooks:
+  - open
+  - connect
+```
+
+| Call      | Arguments in the event                                            | Return value in the event                                              |
+| --------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `open`    | `path: "/data/.../token.txt"`, `flags: ["O_RDONLY", "O_CLOEXEC"]` | `"value": { "fd": 42, "path": "/data/.../token.txt" }`                 |
+| `connect` | `fd: { "fd": 57, ... }`, `addr: "192.0.2.1:443"`, `addrlen: 16`   | `"value": -1, "errno": { "number": 111, "name": "ECONNREFUSED", ... }` |
+
+- **Your declaration wins, and frooky fills in the rest.** A hook with only `params` still has the return value and its [`errno`](./decoders/settings.md#errno-add-the-error-code-of-a-failed-call), and one with only `returns` still has all arguments. With both, only your declaration counts: `params: []` and `returns: void` record just the calls.
+- **Settings apply to them too,** e.g. `[SSL_write, { byteFormat: hex }]`. For a setting of one argument, declare the `params` up to it. The event then only has these:
+
+  ```yaml
+  module: libc.so
+  hooks:
+    - symbol: unlink
+      params:
+        - [const char *, path, { argFilter: { startsWith: /data/ } }]
+  ```
+
+- **A call that never returns,** e.g. an `execve` that succeeds, has no event, as frooky waits for the return value. With `returns: void` and only `in` parameters, it is recorded when the function is entered. The event can still be lost if the call ends or replaces the process, see [Calls Without an Event](./output.md#calls-without-an-event).
+
+### C Functions
+
+A compiled C function doesn't have the types of its parameters. So the event of one that frooky doesn't know only says that it was called. To see its values, copy the types from the header or the documentation, e.g. of [OpenSSL](https://docs.openssl.org/master/man3/PKCS5_PBKDF2_HMAC/):
+
+```c
+int PKCS5_PBKDF2_HMAC(const char *pass, int passlen,
+                      const unsigned char *salt, int saltlen, int iter,
+                      const EVP_MD *digest,
+                      int keylen, unsigned char *out);
+```
+
+```yaml
+module: libcrypto.so
+hooks:
+  - symbol: PKCS5_PBKDF2_HMAC
+    params:
+      - [const char *, pass, { slice: { length: passlen } }]
+      - [int, passlen]
+      - [const unsigned char *, salt, { slice: { length: saltlen } }]
+      - [int, saltlen]
+      - [int, iter]
+      - [const EVP_MD *, digest]
+      - [int, keylen]
+      - [unsigned char *, out, { direction: out, slice: { length: keylen }, decoder: hex }]
+    returns: int
+```
+
+- **A buffer** needs a [`slice`](./decoders/settings.md#slice-decode-only-the-part-with-the-data) with its length, and [`direction: out`](./decoders/settings.md#direction-declare-the-time-of-decoding) if the function fills it.
+- **A type with a comma** needs quotes, or YAML splits it, e.g. the type of a callback: `["int (*)(int, X509_STORE_CTX *)", callback]`. The event has the address of the function.
+- **Names of types and structs** that only a library has go into [`types`](./decoders/README.md#types-decode-all-values-of-a-type).
+- **Optional arguments** (`...`), e.g. the `mode` of [`open`](https://www.man7.org/linux/man-pages/man2/open.2.html), can be declared like the others on Android. frooky can't know whether the caller passed them, but the other arguments tell: `mode` only counts if `flags` has `O_CREAT` or `O_TMPFILE`. On iOS, leave them out, as frooky would show a wrong value.
+
+### Functions That Aren't Exported
+
+A function that the module doesn't export, e.g. a `static` C function, is hooked by its `offset` from the start of the module:
+
+```yaml
+module: libfoo.so
+hooks:
+  - offset: 0x1a2b4
+    params:
+      - [const uint8_t *, input, { slice: { length: len } }]
+      - [size_t, len]
+    returns: int
+```
+
+The offset is the address in your disassembler, minus the image base at which it loads the module:
+
+| Disassembler                        |  Image base   | Function shown at | `offset`  |
+| ----------------------------------- | :-----------: | :---------------: | :-------: |
+| IDA, a `.so`                        |     `0x0`     |     `0x1a2b4`     | `0x1a2b4` |
+| Ghidra, a `.so`                     |  `0x100000`   |    `0x11a2b4`     | `0x1a2b4` |
+| Most, the main binary of an iOS app | `0x100000000` |   `0x10001a2b4`   | `0x1a2b4` |
+
+Ghidra shows the image base in _Window → Memory Map_, where you can also set it to `0`. For an iOS binary, `otool -l` shows it as the `vmaddr` of the segment `__TEXT`. Check that of other tools before you copy an address.
+
+- **Write it as a number,** or as text of `0x` and hex digits, e.g. `"0x000000000001A2B4"`. A number without `0x` is decimal, also with leading zeros.
+- **Use the virtual address,** not the position in the file that a hex editor shows. They often differ.
+- **An offset only fits one build and one ABI,** so it needs the exact name of the module. After an app update, or for the `arm64-v8a` and `x86_64` copies of a library, it differs.
+- **If several modules have the same name,** frooky hooks only the first one that it finds, e.g. the `libcrypto.so` of the system and not that of the app. It only warns, with the path of the one it hooked, if both are loaded by then.
+- **frooky can't detect a wrong function.** It only skips an offset that is outside the module or not in code.
+- **The Swift functions of a stripped iOS app** can be hooked like this too. frooky reads their arguments as C values, e.g. an `Int` as a `long`. A `String` takes two parameters, e.g. two `uint64_t`, and isn't shown as text. See [`04_offsets.yaml`](./examples/ios/swift/08_stripped_apps/04_offsets.yaml).
+
+See [`02_hook_by_offset.yaml`](./examples/android/native/01_basic_hooking/02_hook_by_offset.yaml).
+
+## Objective-C Hooks
+
+What applies to all languages is in the [chapters above](#structure).
+
+A method is written as in Apple's documentation: its selector, with a `-` for an instance method or a `+` for a class method, also with a space after it. It needs quotes, as YAML reads a `:` at the end as the key of a map:
+
+```yaml
+objcClass: NSString
+includeSubclasses: true   # NSString is a class cluster, see Subclasses and Interfaces
+hooks:
+  - "+stringWithUTF8String:"
+  - method: "-writeToFile:atomically:encoding:error:"
+    params:
+      - [NSString *, path]
+      - [BOOL, useAuxiliaryFile]
+      - [NSStringEncoding, enc]
+      - [NSError **, error, { direction: out }]
+```
+
+- **Without `-` or `+`,** frooky hooks both methods if the class has both. If it inherits both, frooky hooks the instance method.
+- **A wrong type in `params`** can give a wrong value, but doesn't change the call. frooky warns if the value is passed in another kind of register, e.g. about an `int` for a `double`.
+- **A block** is declared as in the header, in quotes, or as [`block`](./decoders/objc.md#the-class-at-runtime-decides), e.g. `["void (^)(BOOL, NSError *)", reply]` or `[block, reply]`.
+- **A class that the app registers itself,** e.g. with `objc_allocateClassPair`, belongs to no module. frooky finds it if it exists when frooky loads the hook file. A later one is found when the app next loads a module, but only by its exact name, or with `includeSubclasses` on its superclass.
+
+See the [examples](./examples/ios/objc/01_basic_hooking/), [Decoders for Objective-C Hooks](./decoders/objc.md) and [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md).
+
+### Swift Classes
+
+A Swift class that extends `NSObject` is an Objective-C class too, with its `@objc` methods, also in a [stripped app](#stripped-apps):
+
+- **Name:** `<Module>.<Class>`, e.g. `MASTestApp.MastgSession`, or the name in `@objc(Name)`. The mangled name from the binary, e.g. `_TtC10MASTestApp12MastgSession`, works too, and is the only one of a nested, private or generic class.
+- **Method:** its selector, e.g. `-loginWithUser:password:` for `login(user:password:)`. A pattern such as `"-login*"` finds it too.
+- **Recorded calls:** only those through the Objective-C runtime, e.g. from `NotificationCenter`, a selector or Objective-C code. Swift code calls the method directly, unless it is `@objc dynamic`.
+
+See [`03_objc_methods.yaml`](./examples/ios/swift/08_stripped_apps/03_objc_methods.yaml).
+
+### Limits of Objective-C Hooks
+
+- **Methods with the same code:** the linker of a release build can fold methods with the same machine code into one. The hook then records the calls of all of them, as calls of the hooked method, except on an iPhone without a jailbreak. frooky warns if they are of the same class.
+- **Variadic methods,** e.g. `+stringWithFormat:`, only show their fixed arguments. On an iPhone without a jailbreak, a hooked one gets at most 64 variable arguments, so don't hook a method that the app calls with more.
+
+## Swift Hooks (Preview)
+
+> [!WARNING]
+> Swift support is a **preview**, as it builds on [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) `4.0.0-preview.1`, which is a preview itself: expect hooks that don't install, missing or wrong events, and changes to the format below.
+
+What applies to all languages is in the [chapters above](#structure).
+
+```yaml
+swiftType: Foundation.URL
+hooks:
+  - init(string:)
+  - appendingPathComponent
+```
+
+`swiftType` is a class, a struct or an enum of Swift. You don't have to know which, the event says it. A class of Objective-C, e.g. `URLSession`, isn't found: hook `NSURLSession` with an [Objective-C hook](#objective-c-hooks).
+
+| `swiftType`              | Hooks                                                                      |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `MyApp.LoginViewModel`   | The type `LoginViewModel` of the module `MyApp`                            |
+| `LoginViewModel`         | All types of this name, in every module that is loaded                     |
+| `CryptoKit.Insecure.MD5` | The type `MD5` nested in `Insecure`. `Insecure.MD5` and `MD5` match it too |
+
+A method can be an instance, `static`, `class` or `final` method, or an initializer, but not a property, e.g. `httpBody`:
+
+| Method                                   | Hooks                                                       |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| `authenticate`                           | Every overload of `authenticate`                            |
+| `authenticate(user:password:)`           | The overload with the argument labels `user` and `password` |
+| `passString(_:)`                         | The overload with one argument without a label              |
+| `logout()`                               | The overload without arguments                              |
+| `$s10Foundation3URLV6stringACSgSSh_tcfC` | The method of this mangled symbol, here `URL.init(string:)` |
+
+- **A mangled symbol** comes from a disassembler, or from the `symbol` of an event. It starts with `$s` (Swift 5), `$S` (4.2) or `_T0` (4), and you can leave out the additional `_` that symbol tables put in front of it. `swift demangle '<symbol>'` on a Mac shows its method, which has to be one of the `swiftType`.
+- **A method that another module adds in an extension,** e.g. your app to `URL`, is only found by its mangled symbol. A method in an extension with a `where` clause is never found, whichever module has it.
+- **A method that a type gets from a protocol,** e.g. `hash(data:)` of `SHA256`, which an extension of `HashFunction` declares, isn't found either. Hook the methods of the type itself, e.g. `init()` and `finalize()`.
+- **A property** can't be hooked in Swift. One of an Objective-C class can, with an [Objective-C hook](#objective-c-hooks) on its getter or setter, e.g. `-biometryType` or `-setLocalizedReason:` of `LAContext`.
+- **A type in an extension** has the name of the extended type, e.g. `Foundation.URL.Bar` if your app adds `Bar` to `URL`.
+- **`private` types** have a name like any other. If several types have the same full name, as private ones in two files can, frooky skips the methods with such a type and warns.
+
+See the [examples](./examples/ios/swift/01_basic_hooking/), [Decoders for Swift Hooks](./decoders/swift.md) and [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
+
+### Swift Types
+
+The types in `params` only select the overload, e.g. if several have the same labels. They don't change how a value is decoded:
+
+```yaml
+swiftType: Foundation.Data
+hooks:
+  # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
+  # and not the overload that takes the base64 text as Data
+  - method: init(base64Encoded:options:)
+    params:
+      - [String, text]
+      - [Data.Base64DecodingOptions, options]
+    returns: { decoder: string }
+```
+
+- **Write a type as in Swift's documentation,** with or without its module: `String`, `"[Int]"`, `"Int?"`, `inout Int`, `Data.WritingOptions`. A type from C or Objective-C can also have its name there, e.g. `NSDataWritingOptions`. A class that Swift names without `NS` needs it: `NSURLSession`, not `URLSession`.
+- **Quote an array, a dictionary and an Optional:** YAML reads `[Int]` as a list, and some YAML parsers reject the `?` inside `[...]`.
+- **Type aliases** aren't resolved, e.g. `NSErrorPointer`, except for `TimeInterval`.
+- **A generic parameter** of the method fits every type.
+- **An `inout` argument** is decoded on entry and on return, unless it has a `direction`.
+- **An `async` method** is recorded when it completes.
+
+If no overload fits, the warning lists the types that the methods take.
+
+### Stripped Apps
+
+In a stripped app, e.g. a release build, the app's own Swift methods have no symbols. frooky then finds them neither by name nor by symbol, and warns. [Release Builds](./ios.md#release-builds) lists the hooks that still work.
+
+### Limits of Swift Hooks
+
+- **Skipped with a warning** are methods with a signature or a type that `frida-swift-bridge` doesn't support:
+  - a generic method with a same-type `where` clause, e.g. `where A.ParseOutput == Foundation.URL`
+  - parameter packs (`repeat each T`)
+  - noncopyable types (`~Copyable`)
+  - an `async` method or one with generic values, if it also has an enum or option set of C, e.g. `Data.WritingOptions`
+- **Methods with the same code** can be one function, as in [Objective-C](#limits-of-objective-c-hooks). frooky only warns if you hook two of them.
+- **In a release build,** the compiler can change the parameters of the app's own functions if it sees all of their callers. How frooky decodes such a call isn't tested.

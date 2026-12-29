@@ -32,7 +32,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
 - A new Xcode: regenerate the tables (step 0), and run the agent tests.
 - A new version of `frida-swift-bridge`, iOS or Swift: run the agent tests. Only probe if a Swift hook then shows a wrong value.
 - frooky skips a Swift hook of an Apple API with `could not resolve type: __C.…`, or passes an Apple struct by address that the SDK declares `@frozen`: regenerate the tables (step 0); if the type still isn't in them, fix the script (see step 0).
-- A new kind of value or function frooky should support, i.e. one in "Limitations" of `docs/swift-hook-declaration.md` or a new Swift feature (typed throws `throws(E)`, noncopyable `~Copyable` types, parameter packs): add catalog entries first, measure, then support or work around it.
+- A new kind of value or function frooky should support, i.e. one in "Limits of Swift Hooks" of `docs/hook-declaration.md` or a new Swift feature (typed throws `throws(E)`, noncopyable `~Copyable` types, parameter packs): add catalog entries first, measure, then support or work around it.
 - An agent test of a Swift hook fails with a wrong value and the cause isn't clear: the probe shows where the value really is.
 - Not to support another type of a kind the catalog has: one entry per rule, not per type.
 
@@ -130,6 +130,6 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
 
 5. **Record:**
    - Describe a new workaround for the bridge in `docs/under-the-hood/swift-bridge.md`, and how frooky uses the bridge in `docs/under-the-hood/swift.md`. Describe a rule, and name a type only as its example.
-   - Keep `docs/swift-hook-declaration.md` (Limitations) and `docs/decoders/swift.md` in step.
+   - Keep `docs/hook-declaration.md` ("Limits of Swift Hooks") and `docs/decoders/swift.md` in step.
    - Format with `cd frooky/agent && npm run format`, then run `npm run format:check` and `npm run lint:md`.
    - Never format the generated tables: `generate_ios_sdk_tables.py --check` then reports them as out of date. `npm run format` skips them. `npx prettier` in `frooky/agent` skips `*.generated.ts` too, but not `frooky/ios-enums.json`, as it only reads the `.prettierignore` of the folder it runs in.

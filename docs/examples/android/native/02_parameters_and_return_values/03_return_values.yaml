@@ -7,23 +7,29 @@ metadata:
   author: frooky dev
   platform: Android
 
-# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Target: tests/target-apps/android/value-passing-native (MastgTest.kt, cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/02_parameters_and_return_values/03_return_values.yaml
-# See:    docs/native-hook-declaration.md#parameters-and-return-values
+# See:    docs/hook-declaration.md#parameters-and-return-values
 
 hookCollections:
-  - module: libreceiveString.so
+  # The cipher suite of a TLS connection. frooky doesn't know this function
+  # Docs: https://docs.openssl.org/master/man3/SSL_CIPHER_get_name/
+  - module: libssl.so
     hooks:
-      # const char *receive_cstring(const char *s) returns `s`
-      - symbol: receive_cstring
-        returns: [const char *, { maxLength: 7 }]
+      # const char *SSL_CIPHER_standard_name(const SSL_CIPHER *cipher)
+      - symbol: SSL_CIPHER_standard_name
+        returns: const char *
 
-  - module: libreceiveFundamentalValue.so
+  # The SELinux context that the app reads from /proc/self/attr/current. Its end is another one for each app
+  # Docs: https://www.man7.org/linux/man-pages/man3/fgets.3.html
+  - module: libc.so
+    settings:
+      callerFilter: { equals: libplatformApis.so }
     hooks:
-      # double receive_double(double minValue, double maxValue) returns minValue
-      - symbol: receive_double
-        returns: double
+      # char *fgets(char *s, int size, FILE *stream) returns `s`
+      - symbol: fgets
+        returns: [char *, { maxLength: 17 }]
 
 # Expected events:
-#   receive_cstring: returnValue {type: const char *, value: "Welcome..."}
-#   receive_double:  returnValue {type: double, value: -1.7976931348623157e308}
+#   SSL_CIPHER_standard_name: returnValue {type: const char *, value: "TLS_AES_128_GCM_SHA256"}
+#   fgets:                    returnValue {type: char *, value: "u:r:untrusted_app..."}

@@ -1,5 +1,7 @@
 package org.owasp.mastestapp
 
+import android.Manifest
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentValues
@@ -22,6 +24,7 @@ import android.security.keystore.KeyProperties
 import java.math.BigDecimal
 import java.math.BigInteger
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.biometric.BiometricPrompt as AndroidXBiometricPrompt
@@ -41,11 +44,13 @@ import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.spec.AlgorithmParameterSpec
 import java.security.spec.KeySpec
+import java.util.TreeMap
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import javax.net.ssl.SSLParameters
 import javax.net.ssl.X509TrustManager
 
 // The integration tests wait for these logcat lines of mastgTest(): "mastgTest started" shows that the tap on "Start"
@@ -287,6 +292,13 @@ class MastgTest(private val context: Context) {
         // A check that always finds root, and the code that depends on it, for `set` on a return value.
         fun isRooted(): Boolean = true
         fun openVault(): String = if (isRooted()) "refused" else "opened"
+        // A root check as many apps have it, and the code that depends on it, for `set` on the return value of File.exists().
+        fun hasSu(paths: List<String>): Boolean = paths.any { File(it).exists() }
+        fun openWallet(): String {
+                // Stands in for the `su` of a rooted device: an app can't see the one of an emulator.
+                val su = File(context.filesDir, "su").apply { createNewFile() }
+                return if (hasSu(listOf("/system/bin/su", "/system/xbin/su", su.path))) "refused" else "opened"
+        }
 
         // Passes the objects of a typical encryption, signing and signature check to the receive* methods.
         fun useCryptoTypes(): String {
@@ -374,6 +386,40 @@ class MastgTest(private val context: Context) {
                 AppWebViewClient().shouldOverrideUrlLoading(null, "https://mas.owasp.org/")
                 Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
                 return "platform APIs"
+        }
+
+        // APIs that matter in a security test: signed requests, TLS, a key for the user only, permissions and checks of the device.
+        private fun callSecurityApis(): String {
+                val mac = Mac.getInstance("HmacSHA256")
+                mac.init(SecretKeySpec("s3cr3t".toByteArray(), "HmacSHA256"))
+                mac.doFinal("POST /v1/transfer?from=alice&to=bob&amount=100".toByteArray())
+                // the checksum of a message without its header
+                val message = ByteBuffer.wrap("HEADER|Hello app".toByteArray()).position(7) as ByteBuffer
+                MessageDigest.getInstance("SHA-256").apply { update(message) }.digest()
+
+                SSLParameters().apply {
+                        protocols = arrayOf("TLSv1.3")
+                        cipherSuites = arrayOf("TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256")
+                }
+                WebResourceResponse("text/html", "utf-8", ByteArrayInputStream("<h1>Notes</h1>".toByteArray())).responseHeaders =
+                        mapOf("Content-Security-Policy" to "default-src 'self'")
+
+                context.getSharedPreferences("session", Context.MODE_PRIVATE).edit().putStringSet("roles", setOf("admin", "dev", "user")).apply()
+                // only the spec: a device without a lock screen can't generate this key
+                KeyGenParameterSpec.Builder("payment", KeyProperties.PURPOSE_SIGN).setUserAuthenticationRequired(true).build()
+                Intent(Intent.ACTION_CHOOSER)
+                        .putExtra(Intent.EXTRA_INTENT, LabeledIntent(Intent(Intent.ACTION_SEND), context.packageName, "Share", 0))
+                        .putExtra("filter", TreeMap(mapOf("b" to "2", "a" to "1")))
+
+                context.checkSelfPermission(Manifest.permission.INTERNET)
+                context.checkSelfPermission(Manifest.permission.CAMERA)
+                context.getSystemService(KeyguardManager::class.java).isDeviceSecure
+                try {
+                        Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED)
+                        Settings.Global.getInt(context.contentResolver, "org.example.missing")
+                } catch (_: Settings.SettingNotFoundException) {
+                }
+                return "security APIs"
         }
 
         fun mastgTest(): String {
@@ -589,6 +635,7 @@ class MastgTest(private val context: Context) {
                 }
 
                 r.add(Status.PASS, "vault ${openVault()}")
+                r.add(Status.PASS, "wallet ${openWallet()}")
 
                 trackEvent("button_click")
                 ThirdPartySdk().flush(this)
@@ -599,6 +646,7 @@ class MastgTest(private val context: Context) {
                 r.add(Status.PASS, "backups uploaded")
 
                 r.add(Status.PASS, callPlatformApis())
+                r.add(Status.PASS, callSecurityApis())
 
                 Log.i(TEST_LOG_TAG, "mastgTest finished")
                 return r.toJson()

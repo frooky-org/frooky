@@ -100,9 +100,10 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
     checkFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
       return initializedFrookyAgent().checkFrookyConfigs(frookyConfigs, configIds);
     },
-    // Frida calls it by this name.
-    dispose() {
+    // Frida calls it by this name, and waits until it is done. `reason` is "unload", also if the host was killed.
+    async dispose(reason?: string) {
       spec.dispose?.();
+      if (reason === "unload") await frookyAgent?.restoreMethods();
     },
     prepareDetach() {
       return frookyAgent?.prepareDetach();

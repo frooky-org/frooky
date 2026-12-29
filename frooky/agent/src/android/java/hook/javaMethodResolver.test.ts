@@ -265,6 +265,21 @@ describe("resolveMethodHooks()", () => {
     expect(warnCount).toBe(0);
   });
 
+  it("warns once if a '*' pattern matches no method", () => {
+    const warnSpy = spyOn(logger, "warn");
+    const inClass = javaHook("foo*");
+    const inClasses = javaHook("foo*", { javaClass: "java.lang.*" });
+    for (const declaration of [inClass, inClass, inClasses, inClasses]) expect(resolveMethodHooks([string()], declaration)).toBeNull();
+    resolveMethodHooks([string()], javaHook("foo*", { includeSubclasses: true }));
+    const messages = warnSpy.mock.calls.map(([message]) => message as string);
+    warnSpy.mockRestore();
+
+    expect(messages).toEqual([
+      "Skipping hook for 'foo*': the class 'java.lang.String' declares no method that matches it.",
+      "Skipping hook for 'foo*': no loaded class that matches 'java.lang.*' declares a method that matches it.",
+    ]);
+  });
+
   it("matches a '*' pattern only against the methods the class declares itself", () => {
     expect(resolveMethodHooks([string()], javaHook("wait*"))).toBeNull();
     expect(resolveMethodHooks([string()], javaHook("*"))!.map((hook) => hook.methodName)).not.toContain("$init");

@@ -8,7 +8,7 @@ metadata:
   author: frooky dev
   platform: Android
 
-# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Target: tests/target-apps/android/value-passing-native (MastgTest.kt, cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/10_set_values/03_bytes_and_text.yaml
 # See:    docs/set-values.md#pointers
 
@@ -21,16 +21,21 @@ hookCollections:
           - [unsigned char *, data, { direction: inout, slice: { length: length }, set: { hex: "0x0102030405" } }]
           - [int, length]
 
-      # int send_message(const void *buf, int len) gets "Hello frooky". `direction: in`, so the function reads
-      # frooky's own text and the caller's buffer stays as it is. The new text is longer, so `len` has to be
-      # set too: with the 12 of the caller, the function would only read "Grüezi froo". `len` counts bytes, and the
-      # "ü" has two in UTF-8, so the 14 characters are 15 bytes.
-      - symbol: send_message
+  # The app sends another request over its TLS connection. `direction: in`, so the function reads frooky's own text and the
+  # caller's buffer stays as it is. The new text is shorter, so `num` has to be set too: with the 27 of the caller, the
+  # function would read past its end. `num` counts bytes, and the "ü" has two in UTF-8, so the 11 characters are 12 bytes.
+  # Docs: https://docs.openssl.org/master/man3/SSL_write/
+  - module: libssl.so
+    hooks:
+      # int SSL_write(SSL *ssl, const void *buf, int num)
+      - symbol: SSL_write
         params:
-          - [const void *, buf, { set: "Grüezi frooky!", slice: { length: len } }]
-          - [int, len, { set: 15 }]
+          - [SSL *, ssl]
+          - [const void *, buf, { set: GET /grüezi, slice: { length: num } }]
+          - [int, num, { set: 12 }]
 
 # Expected events:
 #   receive_byte_array: argsIn [{name: data, originalValue: "Hello", value: "0x0102030405"}, {name: length, value: 5}],
 #                       argsOut [{name: data, value: "0xfefdfcfbfa"}], the written bytes XORed with 0xFF
-#   send_message:       argsIn [{name: buf, originalValue: "Hello frooky", value: "Grüezi frooky!"}, {name: len, originalValue: 12, value: 15}]
+#   SSL_write:          argsIn [..., {name: buf, originalValue: "GET /?token=abc123 HTTP/1.1", value: "GET /grüezi"},
+#                       {name: num, originalValue: 27, value: 12}], returnValue 12

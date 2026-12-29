@@ -57,13 +57,13 @@ int open(const char* _Nonnull __path, int __flags, ...);
 
 The script takes `const char *`, `int`, and `int` for the return value. The rest is in the text of [`open(2)`](https://man7.org/linux/man-pages/man2/open.2.html):
 
-| The text says                                                                                      | The developer writes                                      |
-| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| The first parameter is `path`. Its type already says that it is text                               | `path`                                                    |
-| `flags` has one access mode, and other flags that are "bitwise ORed"                               | `[flags, { decoder: { bitmask: openFlags } }]`            |
-| `...`: [optional arguments](../../docs/native-hook-declaration.md#optional-arguments), here `mode` | Nothing. frooky can't know whether the caller passed them |
-| "return the new file descriptor"                                                                   | `decoder: fd`                                             |
-| "On error, -1 is returned and `errno` is set"                                                      | `errno: true`                                             |
+| The text says                                                                        | The developer writes                                      |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| The first parameter is `path`. Its type already says that it is text                 | `path`                                                    |
+| `flags` has one access mode, and other flags that are "bitwise ORed"                 | `[flags, { decoder: { bitmask: openFlags } }]`            |
+| `...`: [optional arguments](../../docs/hook-declaration.md#c-functions), here `mode` | Nothing. frooky can't know whether the caller passed them |
+| "return the new file descriptor"                                                     | `decoder: fd`                                             |
+| "On error, -1 is returned and `errno` is set"                                        | `errno: true`                                             |
 
 This is the entry in [`platform.yaml`](./platform.yaml), with the link to the text above it:
 

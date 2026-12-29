@@ -9,19 +9,29 @@ metadata:
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/03_bytes.yaml
 # See:    docs/set-values.md
-# Docs:   https://developer.android.com/reference/java/util/Base64
+
+settings:
+  callerFilter: { startsWith: org.owasp.mastestapp. }
 
 hookCollections:
-  - javaClass: org.owasp.mastestapp.MastgTest
+  # A known initialization vector
+  # Docs: https://developer.android.com/reference/javax/crypto/spec/GCMParameterSpec#GCMParameterSpec(int,%20byte[])
+  - javaClass: javax.crypto.spec.GCMParameterSpec
     hooks:
-      - method: receiveByteArray
+      - method: $init
         params:
-          - ["byte[]", arg, { set: { hex: "0x0f23" } }]
+          - [int, tLen]
+          - ["byte[]", src, { set: { hex: "0x0f230f230f230f230f230f23" } }]
 
-      - method: receiveTextBytes
+  # Another text to encrypt, here "Hello OWASP"
+  # Docs: https://developer.android.com/reference/javax/crypto/Cipher#doFinal(byte[])
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: doFinal
         params:
-          - ["byte[]", arg, { set: { base64: "ZnJvb2t5" }, decoder: string }]
+          - ["byte[]", input, { set: { base64: SGVsbG8gT1dBU1A= } }]
 
 # Expected events:
-#   receiveByteArray: argsIn [{type: "byte[]", name: arg, originalValue: "0x010203", value: "0x0f23"}], returnValue {type: "byte[]", value: "0x0f23"}
-#   receiveTextBytes: argsIn [{type: "byte[]", name: arg, originalValue: "Hello frooky", value: "frooky"}]
+#   GCMParameterSpec.$init: argsIn [{type: int, name: tLen, value: 128},
+#                           {type: "byte[]", name: src, originalValue: "0x000102030405060708090a0b", value: "0x0f230f230f230f230f230f23"}]
+#   Cipher.doFinal:         argsIn [{type: "byte[]", name: input, originalValue: "Hello frooky", value: "Hello OWASP"}], returnValue the 16 encrypted bytes

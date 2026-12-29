@@ -69,8 +69,8 @@ Every hook, parameter and native return value has a compact and a verbose form w
 
 Several hooks, also from different hook files, can hook the same method or function. It still runs once per call:
 
-- **Each hook records the call in its own scope,** with its own `params`, `returns`, `settings` and file `types`. Hooks that record it in exactly the same way share one event, which lists their hook files in `hookFiles`. A hook that shows the call differently has its own event, so one call can have several.
-- **Each hook applies its own filters.** If one drops the call, the others still record it, and the event doesn't list its hook file.
+- **Each hook records the call in its own scope,** with its own `params`, `returns` and `settings`, and the `types` of its file. Hooks that record it in exactly the same way share one event, which lists their hook files in `hookFiles`. A hook that shows the call differently has its own event, so one call can have several.
+- **Each hook applies its own filters.** If one drops the call, the others still record it, and the event only lists their hook files.
 - **Don't write a general and a specific hook for the same call** unless you want both events, e.g. `- init` next to an `init` with `params`: a call of that overload is recorded twice.
 - **Two native symbols can be the same function,** e.g. `memcpy` and `memmove` in some C libraries. Hooking both records each call twice, and frooky warns.
 
@@ -78,7 +78,7 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 
 ## Settings
 
-`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. Each has its own scope (`settings` and `types` of a file never affect other hook files in the same run; limit settings and `byteFormat` flow into nested values, while `decoder` applies only to its single value), and the closest level wins. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and, for C types, a `slice` with numbers, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work, but not `set` and `slice` on a Swift hook. See [Settings Precedence](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#settings-precedence).
+`settings` can be set on the file, a hook collection, a hook, and a parameter or return value. Each has its own scope (`settings` and `types` of a file never affect other hook files in the same run; limit settings and `byteFormat` flow into nested values, while `decoder` applies only to its single value), and the closest level wins. `types` takes `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat`, `objectId` and, for C types in the form `[type, { settings }]`, a `slice` with numbers, which win over those of the hook, but not over those of a parameter or return value. frooky rejects a setting in a place where it can't work. In a Swift hook, `slice` only works on pointers, and `set` only on some types: on others, frooky logs a warning. See [Settings Precedence](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#settings-precedence).
 
 | Setting            |  Default  | What it does                                                                   | File, collection, hook | Parameter | Return value |
 | ------------------ | :-------: | ------------------------------------------------------------------------------ | :--------------------: | :-------: | :----------: |
@@ -174,9 +174,11 @@ Text is compared case-sensitively. For several names, use `matches`. Inline flag
 ```
 
 - **Specific fields of an object, map or struct:** `{ argFilter: { fields: { forMainFrame: { equals: true } } } }` checks only the named fields (also nested), by their names in the event: `isForMainFrame()` of a `WebResourceRequest` is `forMainFrame`. Missing fields never match, even with `not` inside `fields`, also those that frooky leaves out because they are `null`, e.g. of an `Intent`.
-- **Internal overload or `super` delegation:** when a hooked method delegates to another overload of itself or `super` on the same object, frooky records only the outer call.
+- **Internal overload or `super` delegation:** when a hooked method delegates to another overload of itself or `super` on the same object, frooky records only the outer call, if one hook matches both. With a hook for each of them, both have an event.
 - A list matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: { bitmask: openFlags }`.
-- `null` matches no condition, so it is only recorded with `not`.
+- `null` matches no condition, so it is only recorded with `not`. `{ not: { matches: "." } }` records only `null`.
+- To record a call if one of two filters matches, declare the hook once for each filter.
+- Put a regular expression with a backslash into single quotes: YAML rejects `\.` in double quotes.
 - Write a whole number beyond 2^53 in quotes.
 
 **`returnFilter`** compares the decoded return value in the same way:
@@ -190,7 +192,8 @@ Text is compared case-sensitively. For several names, use `matches`. Inline flag
 
 - A call that throws has no return value, so it isn't recorded. Leave the filter out if exceptions matter.
 - It is checked after the call, so it cuts noise but hardly saves time.
-- `set` on `returns` only applies to the calls it matches, `set` on a parameter to all.
+- `set` on `returns`, and a `set` with `direction: out`, only apply to the calls it matches, every other `set` to all.
+- It doesn't see the `errno`: a `connect` on a non-blocking socket also returns `-1` with `EINPROGRESS`.
 
 **`callerFilter`** depends on the kind of hook:
 
@@ -206,6 +209,7 @@ Text is compared case-sensitively. For several names, use `matches`. Inline flag
 | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `startsWith: com.myapp`             | Also matches `com.myapp2`. End a package or class with a dot                                        |
 | `matches` with `Outer\.Inner`       | Finds no Java caller, as the name on the stack is `Outer$Inner`. Write `Outer.Inner`                |
+| Debug builds of iOS apps            | Since Xcode 16, the app's code is in `MyApp.debug.dylib`. Write `{ startsWith: MyApp }`             |
 | Calls inside libc                   | libc's `fopen` calls `open` itself, so the caller of that `open` is `libc.so`                       |
 | Fortified calls (`_FORTIFY_SOURCE`) | The app calls checked variants, e.g. `__open_2` for `open`. Hook them as well                       |
 | Inlined calls                       | The compiler replaces small calls, e.g. `memset(buf, 0, 16)`, by instructions. They can't be hooked |
@@ -225,7 +229,7 @@ Stack traces are off by default. Set them on the hook that needs them, with `max
 | `javaStackTrace`   | **Android:** Java and native hooks                                                  | The Java methods that led to the call. None on a native thread without Java on its stack | `<class>.<method> (<file>:<line>)`                                  |
 | `nativeStackTrace` | **Android:** native hooks<br>**iOS:** native, Objective-C and Swift (preview) hooks | The native functions that led to the call, also Objective-C and Swift methods            | `<symbol>+<offset> (<module>:<address>)`, on iOS without the offset |
 
-A stack trace starts with the caller, without the hooked method or function.
+A stack trace starts with the caller, without the hooked method or function. A native method of Java has the line `-2`. A native frame without a symbol starts with its offset in the module, and one outside any module has `null` as its module.
 
 If frooky can't walk the stack safely, e.g. in a signal handler, the event has `"stackTrace": { "skipped": "<reason>" }`.
 

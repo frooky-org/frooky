@@ -57,14 +57,14 @@ frooky knows the parameters and return values of common C functions: the C libra
           - [const char *, path, { argFilter: { startsWith: /data/ } }]
   ```
 
-- **OpenSSL and SQLite are known in every module**, as many apps ship their own copy. A stripped copy that is linked into an app's library has no symbols.
+- **OpenSSL and SQLite are known in every module**, as many apps ship their own copy. Only exported functions are found by name: a copy that is linked into an app's library is often not exported, and then needs an `offset`.
 - **Wildcards work in a symbol**, e.g. `inet_*`. `params` and `returns` then apply to every matching function.
 
 ## Your Own Declaration
 
 - **Write `params` and `returns` as C types** as in the documentation: `const char *`, `int`, `size_t`. Only a type with `[]` needs quotes, e.g. `"char *const []"`. Without them, only the call is recorded.
 - **The last parameters can be left out.** A struct passed by value can't be decoded: leave it and the parameters after it out.
-- **A pointer to a basic type is decoded as what it points to** (`char *` and `unsigned char *` as text, `int *` as the `int`), a `jstring` as its text and a `jbyteArray` as its bytes. Any other pointer, e.g. `SSL *`, is its address.
+- **A pointer to a basic type is decoded as what it points to** (`char *` and `unsigned char *` as text, `int *` as the `int`), a `jstring` as its text and a `jbyteArray` as its bytes. Any other pointer, e.g. `SSL *`, is its address. So is a pointer to a function, e.g. `"int (*)(void *, int)"`: a type with a comma needs quotes.
 - **A pointer to a struct is decoded as its fields**, if `types` lists them in the order of the C declaration, each like a parameter. A field takes `decoder` and `slice`, whose names are other fields. Copy the fields from the header, never guess.
 - **Structs of the C library** such as `struct stat`, `struct timeval`, `struct addrinfo` and `struct sockaddr` need no entry, but can have one with settings, e.g. `struct stat: { decoder: { fields: [st_size] } }`, see [Known Structs](https://github.com/frooky-org/frooky/blob/main/docs/decoders/native.md#known-structs).
 - **Unions and bit-fields** aren't supported: give the field after them an `offset`.
@@ -121,7 +121,7 @@ frooky knows the parameters and return values of common C functions: the C libra
 - **Why a call failed:** `errno: true` on the return value, e.g. `returns: [int, { decoder: fd, errno: true }]`.
 - **On iOS**, a parameter declared as an enum of Apple's, e.g. `[SecPadding, padding]`, is shown by name. Leave the optional arguments (`...`) of a C function out there, as frooky shows a wrong value for them.
 
-## Functions Without a Symbol
+## Functions That Aren't Exported
 
 A function the module doesn't export is hooked by its offset from the module's base address:
 
@@ -151,10 +151,10 @@ A function the module doesn't export is hooked by its offset from the module's b
 
 Everything in the process calls `open`, `read`, `write`, `malloc`, `free` or `memcpy`, often on small stacks. For these functions:
 
-1. Set a `callerFilter` to the app's own modules.
+1. Set a `callerFilter` to the app's own modules. A hook on `write` always needs one on Android, as Frida calls `write` itself while it holds a lock, which can freeze the app. `{ matches: . }` leaves out only the calls of Frida.
 2. Leave stack traces and `installEarly` off.
 3. Add an `argFilter`, e.g. `{ startsWith: /data/ }` on a path.
 
 frooky skips hooks on `mmap` (hook `open` or `openat` to see which files the app opens), `munmap`, `pthread_getspecific`, `pthread_setspecific` and, on Android, `mremap` and `dlopen` of `libdl.so` (hook `android_dlopen_ext` with care instead). With `--runtime v8`, also `memset` and `clock_gettime`.
 
-More: [Native Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/native-hook-declaration.md), [Decoders for Native Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/native.md), [Named Decoders](https://github.com/frooky-org/frooky/blob/main/docs/decoders/named-decoders.md) (`fd`, `utf16`, ...), [frooky and App Stability](https://github.com/frooky-org/frooky/blob/main/docs/app-stability.md), [Hook Installation Timing](https://github.com/frooky-org/frooky/blob/main/docs/hook-installation-timing.md), examples for [Android](https://github.com/frooky-org/frooky/tree/main/docs/examples/android/native) and [iOS](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/native).
+More: [Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/hook-declaration.md#native-hooks), [Decoders for Native Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/native.md), [Named Decoders](https://github.com/frooky-org/frooky/blob/main/docs/decoders/named-decoders.md) (`fd`, `utf16`, ...), [frooky and App Stability](https://github.com/frooky-org/frooky/blob/main/docs/app-stability.md), [Hook Installation Timing](https://github.com/frooky-org/frooky/blob/main/docs/hook-installation-timing.md), examples for [Android](https://github.com/frooky-org/frooky/tree/main/docs/examples/android/native) and [iOS](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/native).

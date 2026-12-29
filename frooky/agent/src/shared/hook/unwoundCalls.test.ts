@@ -4,9 +4,16 @@ import type { RunningCall } from "./unwoundCalls";
 import { UnwoundCalls } from "./unwoundCalls";
 
 describe("UnwoundCalls", () => {
-  // Below what the thread of the tests uses now, so that its calls have ended.
-  const outerSp = stackBounds()!.low.add(0x8000);
-  const innerSp = outerSp.sub(0x100);
+  // Below what the thread of the test uses now, so that its calls have ended.
+  let outerSp: NativePointer;
+  let innerSp: NativePointer;
+
+  beforeEach(async () => {
+    // An earlier test can go on in a thread of the app, but a timer is always on Frida's own.
+    await sleepMilliseconds(1);
+    outerSp = stackBounds()!.low.add(0x8000);
+    innerSp = outerSp.sub(0x100);
+  });
 
   function record(): {
     calls: UnwoundCalls;

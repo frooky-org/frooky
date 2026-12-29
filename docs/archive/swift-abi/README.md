@@ -1,7 +1,7 @@
 # Swift ABI Measurements (iOS, Preview)
 
 > [!NOTE]
-> **Archived in December 2026, and no longer updated.** These measurements checked the rules of the [calling convention](./calling-convention.md), which frooky first applied in its own code. Now `frida-swift-bridge` 4 does, see [Under the Hood: Swift Hooks](../../under-the-hood/swift.md). To hook Swift methods, read [Swift Hook Declaration](../../swift-hook-declaration.md).
+> **Archived in December 2026, and no longer updated.** These measurements checked the rules of the [calling convention](./calling-convention.md), which frooky first applied in its own code. Now `frida-swift-bridge` 4 does, see [Under the Hood: Swift Hooks](../../under-the-hood/swift.md). To hook Swift methods, read [Swift Hooks](../../hook-declaration.md#swift-hooks-preview).
 
 Where the compiler puts Swift values, measured in the iOS Simulator and on an iPhone, and the probe that measures it. This is the evidence for the rules in [Swift Calling Convention](./calling-convention.md).
 

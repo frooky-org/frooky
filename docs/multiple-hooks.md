@@ -2,13 +2,14 @@
 
 Several hooks, also from different hook files, can hook the same method or function:
 
-- The method or function still runs once per call, and every hook decodes and records the call once with its own `params`, `returns`, `settings` and file `types`.
-- Hooks that record a call in exactly the same way share one event, which lists their hook files in [`hookFiles`](./output.md#hookfiles). A hook that shows the call differently has its own event.
-- Each hook applies its own filters. If one drops the call, the others still record it, and the event doesn't list its hook file.
-- Removing a hook, e.g. with [watch mode](./cli.md#watch-mode), stops only its events. The method or function is restored once its last hook is gone, with [exceptions on iPhones without a jailbreak](./ios.md#features-that-work-differently).
-- An identical declaration in the same file is only hooked once.
-- The events of one call have the same [`objectId`](./output.md#common-event-fields), except for static methods, which have none.
-- Two native symbols can be the same function, e.g. `memcpy` and `memmove` in some libcs. Hooking both records each call twice, and frooky warns.
+- **The method or function still runs once per call,** and every hook decodes and records the call once, with its own `params`, `returns` and `settings`, and the `types` of its hook file.
+- **Hooks that record a call in exactly the same way** share one event, which lists their hook files in [`hookFiles`](./output.md#hookfiles). A hook that shows the call differently has its own event.
+- **Each hook applies its own filters.** If one hook drops the call, the others still record it, and the event only lists their hook files.
+- **Removing a hook,** e.g. with [watch mode](./cli.md#watch-mode), stops only its events. The method or function is restored once its last hook is gone, with [exceptions on iPhones without a jailbreak](./ios.md#features-that-work-differently).
+- **An identical declaration in the same file** is only hooked once.
+- **If several hooks [`set`](./set-values.md#where-set-applies) the same argument or return value,** the last one wins.
+- **The events of one call** have the same [`objectId`](./output.md#objectid). Some calls have none, e.g. those of static methods and native functions.
+- **Two native symbols can be the same function,** e.g. `memcpy` and `memmove` in some libcs. Hooking both records each call twice, and frooky warns.
 
 ## In One Hook File
 

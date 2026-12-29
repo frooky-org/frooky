@@ -19,6 +19,7 @@ What applies to every platform and language.
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents                                                              |
 | [Hook Files](./hook-files.md)                             | Structure, `metadata`, `types`, the kinds of hooks, all settings and which one wins                        |
+| [Hook Declaration](./hook-declaration.md)                 | How to declare hooks: parameters, wildcards, inherited methods, subclasses, and what differs by language   |
 | [Best Practices](./best-practices.md)                     | The rules for a good hook file: what to hook, readable files and events, less noise, fast and stable hooks |
 | [Multiple Hooks](./multiple-hooks.md)                     | Several hooks on the same method or function                                                               |
 | [Skill for AI agents](../skills/README.md)                | A skill with which AI agents write hook files                                                              |
@@ -31,7 +32,7 @@ What applies to every platform and language.
 | [frooky and App Stability](./app-stability.md)            | Low-level and blocked functions, and what to do if the app gets slow, crashes or closes                    |
 | [Hook Installation Timing](./hook-installation-timing.md) | When frooky installs each hook, `targetReady`, `installEarly`, `--delay`                                   |
 | [Performance](./performance.md)                           | How long it takes to install a hook and to call it, and how many events frooky can record                  |
-| [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts                                                                  |
+| [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts, and what to do if nothing is recorded                           |
 | [Output Format](./output.md)                              | The fields of the events, and the output formats                                                           |
 | [Security](./security.md)                                 | What frooky trusts, and what it doesn't                                                                    |
 
@@ -44,12 +45,12 @@ What applies to every platform and language.
 
 ## Languages
 
-| Language             | Platforms    | Hooks                                                                                 | Decoders                                   | Internals                                                                                        |
-| -------------------- | ------------ | ------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| **Java / Kotlin**    | Android      | [Java hooks](./java-hook-declaration.md)                                              | [Java decoders](./decoders/java.md)        | [Java hooks](./under-the-hood/java.md)                                                           |
-| **Native (C / C++)** | Android, iOS | [Native hooks](./native-hook-declaration.md), [known functions](./known-functions.md) | [Native decoders](./decoders/native.md)    | [Native hooks](./under-the-hood/native.md)                                                       |
-| **Objective-C**      | iOS          | [Objective-C hooks](./objc-hook-declaration.md)                                       | [Objective-C decoders](./decoders/objc.md) | [Objective-C hooks](./under-the-hood/objc.md)                                                    |
-| **Swift (preview)**  | iOS          | [Swift hooks](./swift-hook-declaration.md)                                            | [Swift decoders](./decoders/swift.md)      | [Swift hooks](./under-the-hood/swift.md), [bridge workarounds](./under-the-hood/swift-bridge.md) |
+| Language             | Platforms    | Hooks                                                                                       | Decoders                                   | Internals                                                                                        |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| **Java / Kotlin**    | Android      | [Java hooks](./hook-declaration.md#java-hooks)                                              | [Java decoders](./decoders/java.md)        | [Java hooks](./under-the-hood/java.md)                                                           |
+| **Native (C / C++)** | Android, iOS | [Native hooks](./hook-declaration.md#native-hooks), [known functions](./known-functions.md) | [Native decoders](./decoders/native.md)    | [Native hooks](./under-the-hood/native.md)                                                       |
+| **Objective-C**      | iOS          | [Objective-C hooks](./hook-declaration.md#objective-c-hooks)                                | [Objective-C decoders](./decoders/objc.md) | [Objective-C hooks](./under-the-hood/objc.md)                                                    |
+| **Swift (preview)**  | iOS          | [Swift hooks](./hook-declaration.md#swift-hooks-preview)                                    | [Swift decoders](./decoders/swift.md)      | [Swift hooks](./under-the-hood/swift.md), [bridge workarounds](./under-the-hood/swift-bridge.md) |
 
 ## Background
 

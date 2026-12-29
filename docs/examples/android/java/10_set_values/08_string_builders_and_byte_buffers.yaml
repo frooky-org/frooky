@@ -12,23 +12,27 @@ metadata:
 # See:    docs/set-values.md#what-set-writes
 
 hookCollections:
+  # Appends " (signed)" to its argument and returns the text.
+  # Docs: https://developer.android.com/reference/java/lang/StringBuilder
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
-      # Appends " (signed)" to its argument and returns the text.
-      # Docs: https://developer.android.com/reference/java/lang/StringBuilder
       - method: appendSignature
         params:
-          - [java.lang.StringBuilder, text, { set: "Hello frooky" }]
+          - [java.lang.StringBuilder, text, { set: Hello frooky }]
 
-      # The new buffer starts at position 0, also if the one of the caller doesn't.
-      # Docs: https://developer.android.com/reference/java/nio/ByteBuffer
-      - method: receiveByteBuffer
+  # The new buffer starts at position 0, also if the one of the caller doesn't.
+  # Docs: https://developer.android.com/reference/java/security/MessageDigest#update(java.nio.ByteBuffer)
+  - javaClass: java.security.MessageDigest
+    settings:
+      callerFilter: { startsWith: org.owasp.mastestapp. }
+    hooks:
+      - method: update
         params:
-          - [java.nio.ByteBuffer, arg, { set: { base64: "T1dBU1A=" } }]
+          - [java.nio.ByteBuffer, input, { set: { base64: T1dBU1A= } }]
 
 # Expected events:
-#   receiveByteBuffer: argsIn [{type: java.nio.ByteBuffer, name: arg,
-#                      originalValue: {type: java.nio.HeapByteBuffer, value: {position: 2, limit: 6, ..., remaining: "ooky"}},
-#                      value: {type: java.nio.HeapByteBuffer, value: {position: 0, limit: 5, ..., remaining: "OWASP"}}}]
-#   appendSignature:   argsIn [{type: java.lang.StringBuilder, name: text, originalValue: "Hello app", value: "Hello frooky"}],
-#                      returnValue {type: java.lang.String, value: "Hello frooky (signed)"}
+#   appendSignature:      argsIn [{type: java.lang.StringBuilder, name: text, originalValue: "Hello app", value: "Hello frooky"}],
+#                         returnValue {type: java.lang.String, value: "Hello frooky (signed)"}
+#   MessageDigest.update: argsIn [{type: java.nio.ByteBuffer, name: input,
+#                         originalValue: {type: java.nio.HeapByteBuffer, value: {position: 7, limit: 16, ..., remaining: "Hello app"}},
+#                         value: {type: java.nio.HeapByteBuffer, value: {position: 0, limit: 5, ..., remaining: "OWASP"}}}]

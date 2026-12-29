@@ -9,26 +9,27 @@ metadata:
 
 # Levels, from farthest to closest: default < file < hook collection < hook < types < parameter/return value.
 # See docs/hook-files.md#settings-precedence.
-# Target: the value-passing-native test app, which calls receive_cstring("Welcome to the first OWASP MASCon, CString!") once from JNI.
+# Target: the value-passing-native test app, which calls realpath("/system/etc/security/cacerts/../otacerts.zip", NULL) once from JNI.
 
 settings:
   javaStackTrace: true
   nativeStackTrace: true
   maxStackFrames: 1
+  callerFilter: { equals: libplatformApis.so }
 
 hookCollections:
-  - module: libreceiveString.so
+  # Docs: https://www.man7.org/linux/man-pages/man3/realpath.3.html
+  - module: libc.so
     settings:
       maxLength: 15
     hooks:
-      - symbol: receive_cstring
+      # char *realpath(const char *path, char *resolved_path): the app checks if a path from outside leaves its folder
+      - symbol: realpath
         settings:
           maxStackFrames: 3
-        params:
-          - [const char *, s]
-        returns: [const char *, { maxLength: 30 }]
+        returns: [char *, { maxLength: 24 }]
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in java and native (hook: maxStackFrames 3); turning the stack traces on still comes from the file
-#   argsIn[0].value:   "Welcome to the ..."                     (hook collection: maxLength 15)
-#   returnValue.value: "Welcome to the first OWASP MAS..."      (return type: maxLength 30)
+#   argsIn[0].value:   "/system/etc/sec..."                     (hook collection: maxLength 15)
+#   returnValue.value: "/system/etc/security/ota..."            (return type: maxLength 24)

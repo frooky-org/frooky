@@ -9,17 +9,17 @@ metadata:
 
 # Levels, from farthest to closest: default < file < hook collection < hook < types < parameter/return value.
 # See docs/hook-files.md#settings-precedence.
-# Target: the value-passing-native test app, which calls receive_cstring("Welcome to the first OWASP MASCon, CString!") once from JNI.
+# Target: the value-passing-native test app, which calls realpath("/system/etc/security/cacerts/../otacerts.zip", NULL) once from JNI.
 
 hookCollections:
-  - module: libreceiveString.so
+  # Docs: https://www.man7.org/linux/man-pages/man3/realpath.3.html
+  - module: libc.so
     hooks:
-      - symbol: receive_cstring
-        params:
-          - [const char *, s]
-        returns: const char *
+      # char *realpath(const char *path, char *resolved_path): the app checks if a path from outside leaves its folder
+      - realpath
 
 # Expected event after pressing Start:
 #   stackTrace:        empty (default: stack traces are off)
-#   argsIn[0].value:   "Welcome to the first OWASP MASCon, CString!" (default)
-#   returnValue.value: "Welcome to the first OWASP MASCon, CString!" (default)
+#   argsIn[0].value:   "/system/etc/security/cacerts/../otacerts.zip" (default)
+#   returnValue.value: "/system/etc/security/otacerts.zip" (default)
+#   Android can call realpath too, which adds other events (default: no callerFilter)

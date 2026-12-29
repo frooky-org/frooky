@@ -3,24 +3,18 @@
 > [!NOTE]
 > **Optional reading.** You don't need these pages to use frooky, to write hook files or to read the output: the pages of the [documentation index](../README.md) have all you need for that.
 
-These pages explain how frooky works internally, for interested readers and contributors:
-
-- what happens to a hook from the hook file to the installed hook, and when each kind of hook is installed
-- how filters decide which calls are recorded, and how values are decoded
-- how events reach the host
-
-Read them if you want to know why something behaves the way it does, e.g. why a hook shows up as `waiting`, why a call during startup was missed, or why a filtered hook still slows the app down.
+These pages explain how frooky works internally, for interested readers and contributors. Read them if you want to know why something behaves the way it does, e.g. why a hook shows up as `waiting`, why a call during startup was missed, or how `set` changes a value in a running call. The sources at the end of a chapter lead to the code.
 
 **What all hook kinds share:**
 
-| Page                                 | Content                                                                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| This page                            | The agent, the app's startup, the life of a hook from the hook file to its installation, filters and caching |
-| [Decoders](./decoders.md)            | How the decoder of a value is chosen, the registries, and which file to change                               |
-| [Events](./events.md)                | The steps of a recorded call, stack traces, sending events, the crash and self-termination reporters         |
-| [Scripts and Runtimes](./runtime.md) | `-l` scripts, QuickJS and V8, compiled C code, detaching                                                     |
+| Page                                 | Content                                                                                              |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| This page                            | The host and the agent, the app's startup, the life of a hook, filters, set values and caching       |
+| [Decoders](./decoders.md)            | How the decoder of a value is chosen, the registries, and which file to change                       |
+| [Events](./events.md)                | The steps of a recorded call, stack traces, sending events, the crash and self-termination reporters |
+| [Scripts and Runtimes](./runtime.md) | `-l` scripts, QuickJS and V8, compiled C code, detaching                                             |
 
-**What is special about each kind.** These pages have the same sections: overview, life of a hook, filters, decoders, stack traces and caching.
+**What is special about each kind,** from finding and installing such a hook to its filters, decoders and stack traces:
 
 | Page                           |   Platforms   | Hooks                                                        |
 | ------------------------------ | :-----------: | ------------------------------------------------------------ |
@@ -48,6 +42,7 @@ Read them if you want to know why something behaves the way it does, e.g. why a 
 - [Filters](#filters)
   - [Caller Filters](#caller-filters)
   - [Argument and Return Filters](#argument-and-return-filters)
+- [Set Values](#set-values)
 - [Caching](#caching)
 
 <!-- /TOC -->
@@ -56,257 +51,174 @@ Read them if you want to know why something behaves the way it does, e.g. why a 
 
 frooky has two parts:
 
-- The **host** (Python) runs on your machine. It parses the command line, reads and validates your hook files, connects to the device, writes `output.ndjson` and shows the status bar.
-- The **agent** (TypeScript) is injected into the app by Frida. It normalizes the hook declarations, finds the classes, methods and functions they declare, installs the hooks and decodes the values. There is one agent per platform, `agent-android.js` and `agent-ios.js`, built from the same shared code plus the platform's own.
+- The **host** runs on your computer, in Python. It checks the hook files, starts the app or attaches to it, and writes the events to the output file.
+- The **agent** runs inside the app, as a Frida script in TypeScript. It finds the methods and functions that the hook files name, hooks them and decodes the values.
 
-The diagram shows the simplified flow for a spawn:
-
-- **Resolver** stands for everything that finds what a hook declaration names: the class, type or module, the method, symbol or offset in it, and the decoders for its values (steps 6 to 8), see [Life of a Hook](#life-of-a-hook).
-- **When attaching,** the resume (step 12) is skipped and `targetReady` resolves right away.
-- **On iOS,** there is no `targetReady`, so steps 13 to 17 don't apply, see [App Startup per Platform](#app-startup-per-platform).
+A hook reads its values from the memory of the app while the call is running, so nearly everything happens in the agent. When frooky spawns an app, the two work together like this:
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant Host
-    box rgba(128, 128, 128, 0.15) frooky agent
-        participant FA as FrookyAgent
-        participant R as Resolver
-        participant HM as Hook managers
-    end
+    participant Agent as Agent (in the app)
     participant App
 
-    Host->>Host: parse and validate the hook files
-    Host->>App: spawn suspended (-f) or attach (-p, -n, -N, -F)
-    Host->>FA: inject and initialize the agent
-    Host->>FA: send the hook files
-    FA->>FA: normalize and diff<br/>the hook declarations
-    FA->>R: resolve the declarations
-    R->>R: find the class, type or module, the method,<br/>symbol or offset, and the decoders
-    R-->>FA: resolved hooks
-    FA->>HM: install the hooks that need no event<br/>(e.g. Java framework classes, installEarly: true)
-    HM->>App: hook the methods and functions
-    FA-->>Host: loadFrookyConfigs() returns
-    Host->>App: resume (spawn only)
-    App-->>FA: targetReady (Android only, from Java.perform)
-    FA->>R: look up what is still resolving
-    R-->>FA: resolved hooks
-    FA->>HM: install the hooks found now and the<br/>native hooks that waited for targetReady
-    HM->>App: hook the methods and functions
-    Note over FA,R: classes, types and modules not loaded yet: waiting
-    App-->>R: later: loads a library or creates a class loader
-    R-->>FA: resolved hooks
-    FA->>HM: install the hooks that waited for it
-    HM->>App: hook the methods and functions
-    FA-->>Host: progress reports
+    Host->>Host: check the hook files
+    Host->>App: start it, paused
+    Host->>Agent: load the agent, then the -l scripts
+    Host->>Agent: send the hook files
+    Agent->>App: install the hooks that wait for nothing
+    Host->>App: let it run
+    App-->>Agent: targetReady (Android)
+    Agent->>App: install the hooks that waited for it
+    App-->>Agent: loads a library or a class
+    Agent->>App: install the hooks that waited for it
+    App->>Agent: calls a hooked method or function
+    Agent-->>Host: events, in batches
 ```
 
-The host validates the hook files locally, then starts the agent and hands it the validated hook files over Frida's RPC. Everything after that, from normalizing the declarations to installing the hooks, happens inside the app's process.
+- **When attaching,** steps 2 and 6 don't exist, and `targetReady` is reached right away.
+- **On iOS,** there is no `targetReady`, so steps 7 and 8 don't exist. In the iOS Simulator, the app isn't paused either, see [Timing](../ios.md#timing).
+- **With `--delay`,** the app runs from step 3 on, and the agent only gets the hook files after the delay.
 
-The agent sends four kinds of messages back (see [Sending Event Batches to the Host](./events.md#sending-event-batches-to-the-host)):
+**There is one agent per platform,** and the host asks the device which one it needs. The agent refuses a process without the Java VM (Android) or the Objective-C runtime (iOS), and one with 32 bits. A [standalone build](../../frooky/agent/README.md#standalone-build) of the agent needs no host: it contains its hook files and runs with the plain Frida CLI.
 
-- batches of events
-- progress reports for the status bar
-- crash reports, see [Crash Reporter](./events.md#crash-reporter)
-- with `-v` or `-vv`, self-termination reports, see [Self-Termination Reporter](./events.md#self-termination-reporter)
+**The two talk through Frida.** The host calls functions of the agent, e.g. to send a hook file. The [README of the agent](../../frooky/agent/README.md#host-build) lists them. The agent sends messages: the [events](./events.md#sending-event-batches-to-the-host), the progress for the status bar and the output of [`-l` scripts](./runtime.md#user-scripts). It also reports a [crash](./events.md#crash-reporter) and, with `-v`, the call with which the app [ends itself](./events.md#self-termination-reporter).
 
-The output of `-l` scripts that run in the agent's script comes as messages too, see [User Scripts](./runtime.md#user-scripts).
-
-The RPC exports of both agents are the same:
-
-| Export                                    | Used for                                                                                                                         |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `loadUserScript`                          | An `-l` script that uses a bridge, see [User Scripts](./runtime.md#user-scripts)                                                 |
-| `initFrookyAgent`                         | Creates the `FrookyAgent`                                                                                                        |
-| `describeApp`                             | The app in [`session-start`](../output.md#session-start) if it contains Frida Gadget, as Frida then only knows the Gadget        |
-| `loadFrookyConfigs`, `updateFrookyConfig` | The hook files at the start, and one that is loaded again, see [Keeping Hooks Current](#keeping-hooks-current)                   |
-| `hookStatistics`                          | The `s` key                                                                                                                      |
-| `hookSummary`                             | The hooks of [`session-end`](../output.md#session-end)                                                                           |
-| `checkFrookyConfigs`                      | Looks up the hooks without installing them. Only the integration tests use it, to check that the hooks of the examples are found |
-| `prepareDetach`                           | See [Detaching](./runtime.md#detaching)                                                                                          |
-
-`initFrookyAgent` and `loadUserScript` refuse to run on the wrong platform: the Android agent needs the Java VM, the iOS agent the Objective-C runtime. `FrookyAgent` also refuses a 32-bit process.
-
-**Sources:**
-
-- [`runner.py`](../../frooky/runner/runner.py) (attach or spawn, RPC calls, resume)
-- [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts), [`android/platform.ts`](../../frooky/agent/src/android/platform.ts), and [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (RPC exports and platform specs)
-- [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts)
-- [`messages.py`](../../frooky/runner/messages.py) (agent messages on the host)
+**Sources:** [`runner.py`](../../frooky/runner/runner.py) (a session on the host), [`device.py`](../../frooky/runner/device.py) (the device and its platform), [`messages.py`](../../frooky/runner/messages.py) (the messages of the agent), [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (the agent), [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts) (what the host can call)
 
 ### Hook Kinds per Platform
 
-`FrookyAgent` is the same on both platforms. The platform's entry point passes it all hook kinds of that platform (`HookKindDefinition`), each with its collection predicate, collection normalizer, hook manager factory, target/lookup descriptions and supported settings:
+Java, C, Objective-C and Swift find and call their methods and functions in different ways. Everything else is the same for all of them, e.g. the states of a hook, reloading, filters by value and sending events. So the core of the agent knows no language and no platform. A **hook kind** tells it what is special about one language:
 
-| Platform | Hook kinds                         | Hook managers                                              |     Stack trace     |
-| -------- | ---------------------------------- | ---------------------------------------------------------- | :-----------------: |
-| Android  | `javaClass`, `module`              | `JavaHookManager`, `NativeHookManager`                     | `AndroidStackTrace` |
-| iOS      | `objcClass`, `swiftType`, `module` | `ObjcHookManager`, `SwiftHookManager`, `NativeHookManager` |   `IosStackTrace`   |
+| Hook kind                     | Platform     | Finds                                                                                  | Hooks with                                                                                                      |
+| ----------------------------- | ------------ | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Java (`javaClass`)            | Android      | The class in the app's class loaders, then the overloads of the method                 | A replacement for each overload, made by frida-java-bridge                                                      |
+| Native (`module`)             | Android, iOS | The module, then the function in its exports or at an offset                           | Frida's Interceptor, which calls a listener before and after the function                                       |
+| Objective-C (`objcClass`)     | iOS          | The class in the Objective-C runtime, then the code of the method                      | The Interceptor, or [swizzling](./objc.md#swizzling) where Frida can't change the code                          |
+| Swift (`swiftType`) (preview) | iOS          | The type in Swift's metadata, then the method in the symbols and exports of its module | The Interceptor. frida-swift-bridge reads the values, or frooky itself if all of them are simple, e.g. an `Int` |
 
-A hook collection of a kind the platform doesn't have, e.g. an `objcClass` collection on Android, is skipped with a warning (`Skipping the Objective-C hook collections of ...`). A `metadata.platform` that differs from the device is only a warning: the hook file is still loaded.
+The agent of a platform only contains the hook kinds of this platform. So it skips a hook collection of another kind with a warning, e.g. `objcClass` on Android.
 
-Every hook manager extends `HookManager`, which resolves the decoders, the `slice` sources, the `argFilter`s and the `returnFilter` of a hook, and decodes its values. Each hook manager adds how it finds what a declaration names and how it installs the hooks:
-
-| Hook manager        | Finds                                                                                                    | Installs with                                                             |
-| ------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `NativeHookManager` | the module, then the symbol in its exports or `base + offset`                                            | Frida's Interceptor, with a CModule listener for filtered functions       |
-| `JavaHookManager`   | the class in the app's class loaders, then the method's overloads                                        | frida-java-bridge: a replaced implementation per overload                 |
-| `ObjcHookManager`   | the class in the Objective-C runtime, then the method's implementation (IMP)                             | Frida's Interceptor on the IMP, or a swizzled IMP where it can't patch it |
-| `SwiftHookManager`  | the type in the Swift metadata of the loaded modules, then the method in the module's symbols or exports | frida-swift-bridge (preview): `Swift.Interceptor.attach` / `attachAsync`  |
-
-**Sources:**
-
-- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts) (`HookKindDefinition`)
-- [`javaHookKind.ts`](../../frooky/agent/src/android/java/javaHookKind.ts), [`objcHookKind.ts`](../../frooky/agent/src/ios/objc/objcHookKind.ts), [`swiftHookKind.ts`](../../frooky/agent/src/ios/swift/swiftHookKind.ts), [`nativeHookKind.ts`](../../frooky/agent/src/shared/native/nativeHookKind.ts)
-- [`androidHookKinds.ts`](../../frooky/agent/src/android/androidHookKinds.ts), [`iosHookKinds.ts`](../../frooky/agent/src/ios/iosHookKinds.ts) (the kinds of a platform)
-- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts)
+**Sources:** [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts) (what a hook kind defines), [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (what all kinds share), [`androidHookKinds.ts`](../../frooky/agent/src/android/androidHookKinds.ts), [`iosHookKinds.ts`](../../frooky/agent/src/ios/iosHookKinds.ts) (the kinds of a platform)
 
 ### Source Layout
 
-The agent of a platform is built from the folder of the platform and `src/shared/`. The two platforms never import each other, `src/shared/` imports neither, and oxlint rejects an import that breaks this:
+The host is in `frooky/`: `cli.py` reads the options, and `runner/` runs a session. The agent is in `frooky/agent/`, and is built from the folder of its platform and `src/shared/`:
 
-| Folder                     | In the agent of | Holds                                                                                                                                      |
-| -------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/android/`, `src/ios/` | one platform    | the platform's entry point, stack trace and readiness, its hook kinds, and the [registries](./decoders.md#registries) of what frooky knows |
-| `src/shared/`              | both            | input and output types (`input/`, `output/`), settings, `HookManager`, the decoder resolver, filters and events                            |
-| `src/shared/native/`       | both            | the native hook kind: how a C function is hooked and a C value is read                                                                     |
-| `src/shared/gum/`          | both            | what several hook kinds need of Frida Gum, e.g. listeners and caller filters                                                               |
+| Folder                     | In the agent of | Holds                                                                                                                                    |
+| -------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/android/`, `src/ios/` | one platform    | The platform's entry point, stack trace and startup, its hook kinds, and the [registries](./decoders.md#registries) of what frooky knows |
+| `src/shared/`              | both            | The formats of hook files and events (`input/`, `output/`), and what all hook kinds share (`hook/`, `decoders/`, `event/`)               |
+| `src/shared/native/`       | both            | The native hook kind: how a C function is hooked and a C value is read                                                                   |
+| `src/shared/gum/`          | both            | What several hook kinds need of Frida Gum, the library behind the Interceptor, e.g. listeners and caller filters                         |
 
-Every hook kind has the same parts, so code is in the same place in each: `android/java/`, `shared/native/`, `ios/objc/` and `ios/swift/`. In `ios/`, Swift code imports Objective-C code, as Swift values bridge to Objective-C objects, but not the other way around. The only exception is `objcDecoderResolver.ts`, as an Objective-C object can have fields of Swift.
+The two platforms never import each other, and `src/shared/` imports neither. oxlint rejects an import that breaks this.
 
-| Part                                | File or folder                                                                        |
-| ----------------------------------- | ------------------------------------------------------------------------------------- |
-| The kind's `HookKindDefinition`     | `<kind>HookKind.ts`                                                                   |
-| Hook manager, hook, event and `set` | `hook/`                                                                               |
-| Decoders                            | `decoders/`, and the functions that they use in `decoders/helpers/`                   |
-| Decoder resolver, value converter   | `decoders/framework/`                                                                 |
-| Registry                            | `decoders/framework/`; for C one per platform, in `android/native/` and `ios/native/` |
-| Lookups and types of the language   | next to them, e.g. `jni.ts`, `objcTypes.ts`                                           |
+Every hook kind has the same parts, so code is in the same place in each of `android/java/`, `shared/native/`, `ios/objc/` and `ios/swift/`:
+
+| Part                                        | File or folder                                                                                           |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Definition of the kind                      | `<kind>HookKind.ts`                                                                                      |
+| Hook manager, hook, event and `set`         | `hook/`                                                                                                  |
+| Decoders                                    | `decoders/`, and the functions that they use in `decoders/helpers/`                                      |
+| Decoder resolver, value converter           | `decoders/framework/`                                                                                    |
+| Registry                                    | `decoders/framework/`; for C one per platform, in `android/native/` and `ios/native/`                    |
+| Lookups and types of the language           | Next to them, e.g. `jni.ts`, `objcTypes.ts`                                                              |
+| Workarounds for a bridge or the Interceptor | One file each, e.g. `javaBridgeWorkarounds.ts`, and `shared/gum/interceptorWorkarounds.ts` for all kinds |
+
+In `ios/`, Swift code imports Objective-C code, as Swift values bridge to Objective-C objects, but not the other way around. The only exception is `objcValueConverter.ts`, as an Objective-C object can have fields that are declared in Swift.
 
 ## App Startup per Platform
 
-Android and iOS differ in when a hook can be installed while the app starts:
+A hook misses every call before it is installed. So frooky installs each hook as early as the platform allows:
 
-| Platform                        | `targetReady`                                                  | Hooks that wait for it                                                                                                           | `Readiness` strategy |
-| ------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| [Android](#android-targetready) | The app's class loader exists, its `Application` class is next | App classes, class wildcards, hooks with a `classLoader` or `includeSubclasses: true`, native hooks without `installEarly: true` | `TargetReady`        |
-| [iOS](#ios-no-targetready)      | None                                                           | None                                                                                                                             | `ImmediateReadiness` |
+| Platform                        | Installed right away                                                                                            | Installed at `targetReady`                                                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| [Android](#android-targetready) | Java hooks that name a class of Android, e.g. `javax.crypto.Cipher`, and native hooks with `installEarly: true` | Java hooks on classes of the app, or with a class wildcard, a `classLoader` or `includeSubclasses: true`, and all other native hooks |
+| [iOS](#ios-no-targetready)      | All hooks                                                                                                       | -                                                                                                                                    |
 
-The platform's entry point passes its `Readiness` strategy to `FrookyAgent`, so the shared and native code can wait for `targetReady` without knowing the platform: on iOS, it is resolved from the start. When a pending readiness resolves (Android), `FrookyAgent`:
+What this means for a hook file is in [Hook Installation Timing](../hook-installation-timing.md).
 
-1. prepares the platform's stack traces (`PlatformStackTrace.prepare()`)
-2. marks `targetReady` as reached (`isTargetReady`), which ends the `before-ready` check of native hooks. `setReadiness()` gave the check a getter for this value when the agent was created.
-3. logs `targetReady: the app's code is loaded and about to run, installing the hooks that waited for it`
-
-Each hook manager then looks up what waited for it (see [Resolutions](#resolutions-right-away-or-later)).
-
-**With `--delay`,** the host loads the agent's script and the `-l` scripts into the paused app and resumes it. After the delay, it calls `initFrookyAgent()` and `loadFrookyConfigs()`, which start all work in the app: `Java.perform()`, the linker watch and every lookup. From then on, everything is as below, or as after attaching if the app is past `targetReady`. The only difference is that frooky doesn't hold the app's main thread back (`holdBackApp: false`).
+**With `--delay`,** the agent only begins its work after the delay. It then does the same as below, or as after attaching if the app has passed `targetReady` by then. The only difference is that it never holds the app back.
 
 ### Android: `targetReady`
 
-**`targetReady`** is the point in the startup of an Android app at which the app's own code is loaded and about to run. Three things wait for it:
+An app's classes are only found through its class loader, which doesn't exist yet when the app starts. Soon after Android has created it, the first code of the app runs. frooky has to install its hooks in between, and Android has no event for this moment.
 
-- **Lookups of the app's own classes**, which are only found through the app's class loader, and lookups with a class wildcard, a `classLoader` or `includeSubclasses: true`, which search all class loaders, see [Java Hooks: Resolve the Class](./java.md#resolve-the-class).
-- **Native hooks without `installEarly: true`**, as a hook can deadlock the runtime while it starts, see [Native Hooks: Timing on Android](./native.md#timing-on-android).
-- **The Java frames of a native hook's stack trace**, as walking the Java stack of a thread that is still attaching to the Java VM crashes the app, see [Native Hooks: Stack Traces](./native.md#stack-traces).
+**How frooky notices it:** `Java.perform()` of frida-java-bridge only runs its callback once the class loader exists. For this, the bridge hooks `ActivityThread.getPackageInfo()`, which Android calls early in the startup, and takes the class loader from the result. When frooky's callback runs, `targetReady` is reached. When attaching, this happens right away.
 
-`targetReady` resolves once Android has created the app's class loader and is about to load the app's `Application` class. A `Java.perform()` callback resolves it, as `Java.perform()` only runs its callback once it knows the app's class loader:
+**Why frooky holds the app back:** Android calls `getPackageInfo()` on the main thread, and on a binder thread that prepares the first activity. If the binder thread comes first, both go on at the same time. For example, a hook file hooks `onCreate` of the app's `Application` class:
 
-- **When spawning,** frida-java-bridge runs the callback inside the first `ActivityThread.getPackageInfo()` call, as soon as the class loader exists. That call comes from the app's main thread in `handleBindApplication()` or from a binder thread that prepares the first activity, whichever is first.
-- **When attaching,** the application already exists and `targetReady` resolves right away.
+1. The binder thread reaches `targetReady`, and frooky starts to install the hook.
+2. Meanwhile, the main thread would load the `Application` class and call `onCreate`. The hook would come too late.
+3. So frooky also hooks the method that loads this class: `LoadedApk.makeApplication()`, or `makeApplicationInner()` since Android 13. The main thread waits there until each hook is installed, or waits for a class or library that loads later. Then frooky removes its own hook again.
 
-**frooky holds the app's main thread back** until every hook that waited for `targetReady` is installed or waits for its class or module (`FrookyAgent.whenTargetReadyHandled()`). Otherwise the main thread would load the `Application` class while a binder thread still installs these hooks:
+The wait has to give up the [JavaScript lock](./runtime.md#javascript-runtimes), which the other thread needs to install the hooks. So the main thread waits in a function of the C library, for which Frida gives up the lock.
 
-- **Where:** in front of `LoadedApk.makeApplication()` (`makeApplicationInner()` since Android 13), which loads the `Application` class.
-- **How:** the main thread waits on a semaphore, which gives up the agent's JS lock, so other threads run the agent's code meanwhile.
-- **How long:** at most 10s, as Android ends an app 15s after its process has started, with an ANR (measured on Android 15). The waiting thread watches the time itself (`sem_timedwait()`), as no timer fires while the JS thread installs hooks. It gets the JS lock between two of them, as each call of a native function gives it up.
-- **Afterwards:** the method is unhooked before the threads are let go.
+It ends after 10 s, as Android ends an app 15 s after its process has started (an ANR, measured on Android 15). The waiting thread looks at the clock itself, as no timer of JavaScript fires while frooky installs hooks. The app then goes on, and the other hooks follow.
 
-**The app's component factory runs before `targetReady`**, if the manifest declares one (`android:appComponentFactory`). It is the only code of the app that does:
+**Of the app's own code, only the component factory runs earlier,** if the manifest declares one (`android:appComponentFactory`). Android creates it together with the class loader, which the bridge asks for before it runs the callback. So its static initializer, its constructor and the libraries that they load run before any hook that waits. Native hooks with `installEarly: true` [record them](./native.md#danger-zone-early-hooking-on-android).
 
-- **Why:** frida-java-bridge asks the `LoadedApk` for its class loader before it runs the callback, and `LoadedApk.getClassLoader()` creates the factory together with the class loader.
-- **Effect:** the factory's static initializer and constructor, and the native libraries they load, run before any hook that waits for `targetReady` is installed. See [Native Hooks: Early Hooking on Android](./native.md#danger-zone-early-hooking-on-android).
+**Native hooks wait too,** although they need no class loader, as one on e.g. `read()` can [deadlock the runtime](./native.md#timing-on-android) while it starts. Until then, their [stack traces](./native.md#stack-traces) have no Java frames: reading the Java stack of a thread that is still attaching to the Java VM crashes the app.
+
+**Sources:** [`targetReady.ts`](../../frooky/agent/src/android/targetReady.ts)
 
 ### iOS: No `targetReady`
 
-iOS has no `targetReady` point: the iOS agent uses `ImmediateReadiness`, so `isTargetReady` is `true` from the start, also when spawning. That means:
+iOS needs no such moment. frooky installs each hook as soon as it finds its class, type or module, also before a spawned app is resumed. It holds no thread of the app back, and `installEarly: true` has no effect.
 
-- Every hook is installed as soon as its class, type or module is found, before the app is resumed if it is already loaded.
-- Native hooks don't wait: `installEarly: true` has no effect, and frooky doesn't hold back any thread of the app.
-- Stack traces are never skipped as `before-ready`; iOS stack traces have no Java frames anyway (`javaStackTrace` has no effect).
+The difficult case is a class that loads later, as Frida reports a new library before the Objective-C runtime knows its classes. For example, an app loads `Payments.framework` when the user opens the shop, and a hook file hooks a method of its class `PaymentSheet`:
 
-A class or type that isn't loaded yet is looked up again whenever modules have loaded, as there is no later point to wait for:
+1. dyld maps the framework, and Frida reports it. Native hooks are installed now, as they [need no class](./native.md#resolve-the-module).
+2. The runtime registers the classes. Then the first code of the framework runs, e.g. its `+load` methods. Hooks on its classes miss this code.
+3. frooky notices that the classes are registered, and installs the hook.
+4. The app uses `PaymentSheet`, and the hook records the calls.
 
-- **One observer:** `ModuleRegistry` attaches one module observer (`Process.attachModuleObserver()`) and keeps it for the session, as re-attaching replays `onAdded()` for every loaded module.
-- **The lookups wait until the classes are registered:** the observer calls back while dyld maps a module, and the Objective-C runtime registers its classes after that. `LoadedClasses` finds out in two ways:
-  - **`NSBundleDidLoadNotification`:** `NSBundle` posts it on the thread that loads the bundle, before the app gets it. The hooks are installed right there, so no call of the app is missed. There is none for `dlopen()`.
-  - **A check every millisecond,** on Frida's JS thread, for every other load: `objc_copyClassNamesForImageHeader()` gives nothing until the runtime has registered a module. Other functions of the runtime look up the path of every loaded image, which takes up to 54ms per call in the Simulator.
-- **A module that the Objective-C runtime doesn't register** is looked at 50ms after the last module load, as a Swift type can be in it. frooky goes on checking every 10ms for 2s, in case that the runtime only needs longer.
-- **`objc_addLoadImageFunc()` is no way around it:** iOS calls it once the classes are registered and before the first code of the module runs, but with the lock of the Objective-C runtime held. Looking up a class there needs the same lock and ends the app. It also has no counterpart that unregisters it when frooky detaches.
-- **What can be missed:** the code that a module runs while it loads, e.g. `+load` methods and initializers, and after a `dlopen()` also the calls until the next check has installed the hooks.
-- **Native hooks don't wait for the classes:** they use `ModuleRegistry.onLoadSync()` inside the module observer's callback, see [Native Hooks](./native.md#resolve-the-module).
+How frooky notices step 3 depends on how the app loads the framework:
 
-**Sources:**
+- **With `NSBundle`:** it posts `NSBundleDidLoadNotification` on the thread that loads the bundle, before the app gets the bundle. frooky installs the hooks on this thread, so no call of the app is missed.
+- **In another way, e.g. with `dlopen()`:** there is no notification. A thread of Frida asks the runtime every millisecond whether it has registered the framework. Calls that the app makes until then are missed.
 
-- [`targetReady.ts`](../../frooky/agent/src/android/targetReady.ts) (`targetReady` on Android, holding the main thread back)
-- [`platform.ts`](../../frooky/agent/src/shared/platform.ts) and [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (`Readiness` and `ImmediateReadiness` on iOS)
-- [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (`ModuleRegistry`), [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (`LoadedClasses`)
-- [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`targetReady`, `whenTargetReadyHandled()`)
+Why it works like this:
+
+- **`objc_copyClassNamesForImageHeader()`** answers the question for one library: it returns nothing until the library is registered. Similar functions look up the path of every loaded library, which takes up to 54 ms per call in the Simulator.
+- **A library without Objective-C** is never registered, but can have a Swift type. So frooky also searches it, once no library has loaded for 50 ms. In case the runtime only needs longer, it goes on asking for up to 2 s.
+- **`objc_addLoadImageFunc()` can't be used.** iOS would call a function of frooky at the right moment, but with the lock of the Objective-C runtime held. Looking up a class needs the same lock and ends the app. There is also no way to remove the function when frooky detaches.
+- **One module observer stays for the whole session.** Through it, Frida tells frooky about new libraries. Each new observer would first get all loaded ones again.
+- **Before the observer, frooky creates an empty `NativeCallback`.** The first one in a process makes libffi load a library while it holds a lock. If Frida reported this load to frooky, installing the next hook could wait for this lock forever. Without this workaround, two hook files with Objective-C hooks froze an app on an iPhone without a jailbreak.
+
+**Sources:** [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (when classes are registered), [`moduleRegistry.ts`](../../frooky/agent/src/shared/gum/moduleRegistry.ts) (the module observer)
 
 ## Life of a Hook
 
-The host validates all hook files before connecting to the device, then passes them at once to `loadFrookyConfigs` (step 4 of the [overview](#overview)):
+```mermaid
+flowchart LR
+    file(["hook file"]) --> host["host: check<br/>the file"]
+    host --> agent["agent: normalize<br/>its hooks"]
+    agent --> type{"class, type or<br/>module loaded?"}
+    type -->|yes| target{"method, symbol<br/>or offset there?"}
+    type -->|no| waiting(["waiting"])
+    waiting -->|it loads| target
+    target -->|yes| hooked(["hooked"])
+    target -->|no| missing(["not found"])
+```
 
-- **Before the RPC call returns,** the hook files are normalized, and every hook that needs no event is resolved and installed. An event is `targetReady` (Android), or a class, type or module that loads later. In spawn mode, the host resumes the app right after (step 12), so these hooks are in place before any of the app's code runs.
-- **After it has returned,** the other hooks keep resolving.
+The agent works on all hook files at the same time, each on its own. Two terms are used below:
 
-The terms on this page:
-
-- **Hook file:** one YAML file, which the host sends to the agent as a config, identified by its path.
-- **Hook declaration:** each method (Java, Objective-C, Swift) or symbol or offset (native) in a hook file, after normalization. Diffs and [states](#hook-initialization) count declarations, and the hook statistics list each hooked method or function of a declaration.
-- **Hook:** what a declaration installs, one per Java overload, Objective-C method implementation, Swift method or native function. A declaration with a wildcard or several overloads can have many hooks.
-
-Each hook file is processed on its own, all of them concurrently. Its hook declarations are normalized, compared with the previously loaded version of the file (see [Keeping Hooks Current](#keeping-hooks-current)), and the new, changed and retried ones are resolved and installed, all hook kinds concurrently.
-
-**Source:**
-
-- [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`applyFrookyConfig()`, `resolveAndRegisterHooks()`)
+- **Hook declaration:** what a hook file says about one hook, e.g. `- init` for `javax.crypto.Cipher`.
+- **Hook:** what is installed for it, one per Java overload, Objective-C method, Swift method or native function. The declaration above installs one hook on each overload of `init`, and one with a wildcard can install many.
 
 ### Host Validation and Normalization
 
-```mermaid
-flowchart LR
-    yaml["Input YAML (hook file):<br/>InputFrookyConfig"]
+A hook file can say the same thing in several ways, e.g. only name a method, or describe each of its parameters. The code that hooks and decodes should only have to know one form, and a mistake should show before the app starts. So a hook file goes through four steps:
 
-    subgraph host["Python host validation"]
-        direction TB
-        vschema{"JSON Schema check<br/>(frooky-config.schema.json):<br/>types, patterns, platform decoders,<br/>unknown properties"}
-        vschema -->|invalid| reject(["reject hook file"])
-    end
+1. **The host checks it** against a JSON schema, before it connects to the device. An unknown key or an invalid value rejects the whole file. The schema is generated from the TypeScript types of the agent, so both agree on the format.
+2. **The host adds what the agent can't do itself.** It replaces the names of [Apple's enums](./decoders.md#names-of-apples-enums) by their constants, as only the host has a table of them. In constants and in `set`, it sends whole numbers beyond 2^53 as text, as JavaScript would round them.
+3. **The agent normalizes it:** each hook becomes a complete declaration, see the example.
+4. **The agent skips single hooks that can't work,** and keeps the others. The reason is e.g. a [Java method](./java.md#danger-zone-blocked-java-methods) or a [native function](./native.md#danger-zone-blocked-native-functions) that breaks the app however it is hooked, an invalid regular expression in a filter, or an unknown C type.
 
-    subgraph agent["Agent normalization"]
-        direction TB
-        norm["normalize hook declarations:<br/>• unpack shorthands (names, param tuples)<br/>• cascade merged settings to hook, params and returns<br/>• attach class, type or module scope"]
-        norm --> safety["target safety & settings checks:<br/>• drop blocked methods or functions<br/>• reset unsupported settings"]
-    end
-
-    normHook(["Normalized internal types:<br/>JavaHookDeclaration / NativeHookDeclaration /<br/>ObjcHookDeclaration / SwiftHookDeclaration"])
-
-    yaml --> host
-    vschema -->|valid| agent --> normHook
-```
-
-The hook-file format is described twice in TypeScript, once for the user and once for the code that processes it:
-
-- **Input types** (the public interface, `Input*` in `frooky/agent/src/shared/input/`) describe what a hook file may contain.
-  - They are loose on purpose: most things can be written in several forms, e.g. a hook as just a method or symbol name or as an object, and settings can be left out.
-  - `npm run build:jsonSchema` generates two schemas directly from them: [`docs/schema/frooky-config.schema.json`](../schema/frooky-config.schema.json), which editors use to check and autocomplete hook files, and `frooky/frooky-config.schema.json`, which the Python host validates hook files against.
-- **Normalized types** (`JavaHookDeclaration`, `NativeHookDeclaration`, `ObjcHookDeclaration` and `SwiftHookDeclaration` in `frooky/agent/src/shared/hook/hookDeclaration.ts`, with `Param` and `RetType`) are what the rest of the agent works with. They are not part of the schema.
-  - Each normalized hook declaration is self-contained and always has the same shape: it carries its class, type or module, its fully merged settings, and each parameter and return value carries its own.
-  - The settings are split into `hookSettings`, how the hook records calls, and `decoderSettings`, which its parameters and return value start from.
-  - So the hook managers, the decoders and the diff in [Keeping Hooks Current](#keeping-hooks-current) never look at the settings of the collection or the file, and never handle shorthands.
-
-Normalization turns one into the other, e.g. this hook collection:
+For example, this hook collection:
 
 ```yaml
 - module: libssl.so
@@ -319,252 +231,233 @@ Normalization turns one into the other, e.g. this hook collection:
         - [const char *, name, { maxLength: 16 }]
 ```
 
-Every parameter becomes a `Param` object with its `type`, its `name` if it has one, its `direction` and its complete decoder `settings`: the defaults, overridden by the file's settings, the collection's, the hook's and finally the parameter's own. The hook itself inherits its `module` and gets its complete settings, split in two:
+becomes this declaration, here with only a few of its settings:
 
 ```yaml
 module: libssl.so
 symbol: SSL_set_tlsext_host_name
 params:
-  - { type: SSL *, direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 32, maxBytesRead: 1048576, byteFormat: auto } }
-  - { type: const char *, name: name, direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 16, maxBytesRead: 1048576, byteFormat: auto } }
-hookSettings: { maxStackFrames: 5, nativeStackTrace: false, javaStackTrace: false, callerFilter: null, installEarly: false }
-decoderSettings: { maxDepth: 10, maxItems: 100, maxLength: 32, maxBytesRead: 1048576, byteFormat: auto }
+  - type: SSL *
+    direction: in
+    settings: { maxLength: 32, maxItems: 100, ... }
+  - type: const char *
+    name: name
+    direction: in
+    settings: { maxLength: 16, maxItems: 100, ... }
+hookSettings: { maxStackFrames: 5, nativeStackTrace: false, callerFilter: null, ... }
 ```
 
-Java, Objective-C and Swift hooks may leave out `params`. Their normalized declaration then has none, and the hook manager builds the parameters from the method that it finds, see the language pages.
-
-A hook file is checked in two places, on the Python host before connecting to the device (and before sending an edited file in `--watch` mode), and in the agent:
-
-- **Host:** `validate_hook_config()` checks the parsed YAML directly against the generated JSON Schema (`frooky-config.schema.json`). It rejects unknown properties (such as a misspelled `returs`), unsupported `schemaVersion` values, invalid Java type descriptors or C types, wrong platform decoders, and malformed declarations. `metadata` doesn't change what is recorded, and has fields of your own only in `custom`.
-- **Agent:** `normalizeKindHooks()` unpacks shorthands, merges settings and resets the settings a kind doesn't support to their defaults (`resetUnsupportedSettings()`). It also applies the safety rules that depend on the target: blocked Java methods ([Java](./java.md#danger-zone-blocked-java-methods)), blocked native functions, some of them only under V8, and warnings about `installEarly: true` ([native](./native.md#danger-zone-blocked-native-functions)).
+- **Every value has its complete settings:** the defaults, overridden by those of the file, the collection, the hook and the value itself. So no later code looks at the file or the collection.
+- **A setting that a hook kind doesn't know** gets its default, e.g. `installEarly` in a Java hook. In the `settings` of the file, it is meant for the other hooks.
+- **Java, Objective-C and Swift hooks can leave out `params`.** frooky then takes the parameters from the method, once it has found it.
 
 **Sources:**
 
-- [`config.py`](../../frooky/runner/config.py) (`validate_hook_config()`)
-- [`hook_file_hints.py`](../../frooky/runner/hook_file_hints.py) (what the error of a rejected hook file says to write instead)
-- [`input/`](../../frooky/agent/src/shared/input/)
-- [`hookDeclaration.ts`](../../frooky/agent/src/shared/hook/hookDeclaration.ts)
-- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts), [`javaBlockedMethods.ts`](../../frooky/agent/src/android/java/hook/javaBlockedMethods.ts), [`nativeHookChecks.ts`](../../frooky/agent/src/shared/native/hook/nativeHookChecks.ts)
+- On the host: [`config.py`](../../frooky/runner/config.py) (the check), [`hook_file_hints.py`](../../frooky/runner/hook_file_hints.py) (what an error message suggests instead), [`sdk_enums.py`](../../frooky/runner/sdk_enums.py) and [`set_values.py`](../../frooky/runner/set_values.py) (step 2)
+- In the agent: [`input/`](../../frooky/agent/src/shared/input/) (the types of a hook file, and how they are normalized), [`hookDeclaration.ts`](../../frooky/agent/src/shared/hook/hookDeclaration.ts) (the normalized form)
 
 ### Hook Initialization
 
-```mermaid
-flowchart LR
-    subgraph resolving
-        rm["resolve the<br/>class, type or module"]
-        qm{"found?"}
-        rs["resolve the method,<br/>symbol or offset"]
-        qs{"found?"}
-        ih["resolve the decoders,<br/>install the hooks"]
-    end
-    start(( )) -->|normalized<br/>hook declaration| rm
-    rm --> qm
-    qm -->|yes| rs
-    qm -->|no| wait(["waiting"])
-    wait -->|class, type or<br/>module loads| rs
-    rs --> qs
-    qs -->|yes| ih
-    qs -->|no| nf(["not found"])
-    ih --> hooked(["hooked"])
-```
+frooky looks up each declaration on its own: first the class, type or module, then the method, symbol or offset in it. Then it chooses the decoders of the values and installs the hooks. A declaration is always in one of these states, which the status bar and the [hook statistics](../cli.md#hook-statistics) show:
 
-Each normalized hook declaration is initialized on its own: frooky resolves its class, type or module, then the method, symbol or offset in it, then the decoders for its values, and then installs its hooks. How each step works depends on the hook kind, see the language pages.
+| State       | Meaning                                                                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resolving` | frooky is looking it up.                                                                                                                                 |
+| `waiting`   | Its class, type or module isn't loaded yet. frooky hooks it as soon as it loads, see [below](#resolutions-right-away-or-later).                          |
+| `hooked`    | Its hooks are installed. With a wildcard in the name of the class, type or module, it can still get more.                                                |
+| `not found` | Its class, type or module doesn't have the method, symbol or offset, or the lookup failed. frooky only tries again if you change this hook or press `r`. |
+| `skipped`   | frooky doesn't install the hook, e.g. on a [blocked function](../app-stability.md#blocked-functions), or because a setting doesn't fit the value.        |
 
-A hook declaration is in one of these states, shown in the status bar and the [hook statistics](../cli.md#hook-statistics):
+The status bar counts `resolving` and `waiting` by class, type and module: ten hooks that wait for the same library are `1 waiting`.
 
-| State       | Meaning                                                                                                                                                                            |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolving` | frooky is resolving its class, type or module, its method, symbol or offset, or the decoders for its values.                                                                       |
-| `waiting`   | Its class, type or module isn't loaded yet. frooky watches the linker, the class loaders or the module loads for it. If it is loaded later, frooky will try to hook it then.       |
-| `hooked`    | The hook is installed and ready to be called.                                                                                                                                      |
-| `not found` | Its class, type or module is there, but the method, symbol or offset isn't, or resolving it failed. frooky doesn't look for it again until the hook file changes or you press `r`. |
-
-A Swift declaration whose type isn't found is `waiting` until a module that has it loads, like an Objective-C one, see [Swift Hooks](./swift.md#resolve-the-type).
-
-**Source:**
-
-- [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`resolveAndRegisterHooks()`, `reportWaiting()`)
-- [`hookRegistry.ts`](../../frooky/agent/src/shared/hook/hookRegistry.ts) (states, statistics)
+**Sources:** [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`resolveAndRegisterHooks()`), [`hookRegistry.ts`](../../frooky/agent/src/shared/hook/hookRegistry.ts) (states and statistics)
 
 ### Resolutions: Right Away or Later
 
-Every hook manager implements `resolveHooks()`, which returns one **`Resolution`** per declaration:
+Some classes and libraries are there when the app starts, others load minutes later or never. So frooky doesn't wait for all of them, but looks for what a declaration names at up to three moments:
 
-- **The hooks, or `null`**, if the first lookup decides it. The class, type or module is loaded, and the method, symbol or offset exists (hooks) or doesn't (`null`, `not found`). `FrookyAgent` installs these hooks before `loadFrookyConfigs` returns.
-- **A promise**, if the first lookup doesn't decide it. It settles once the lookups at `targetReady` have run (Android) or right after the first lookup (iOS):
-  - with the hooks or `null`, if these lookups found the class or module
-  - else with **`Waiting`**: a second promise that settles whenever the class, type or module loads. The declaration is `waiting` until then.
+| When                                            | What it finds                                                                                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Right away, while a spawned app is still paused | What is loaded already, e.g. `javax.crypto.Cipher` or `NSUserDefaults`. The host only lets the app run once these hooks are installed, so they see all of its calls |
+| At [`targetReady`](#android-targetready)        | On Android, the app's own classes, in all class loaders that exist by then. The native hooks that waited are installed now too                                      |
+| When it loads                                   | Everything else. Until then, the declaration is `waiting`                                                                                                           |
 
-**`LaterHooks`** takes the hooks that a declaration gets after its resolution settled, e.g. those of a class that a wildcard matches in a class loader the app creates later, or of a module that matches a module pattern and loads later. `wanted()` tells a hook manager whether the declaration still exists; `onRemoved()` takes what stops its lookup, see [Keeping Hooks Current](#keeping-hooks-current).
+- **frooky doesn't search again and again.** Frida reports each new library, and frooky notices a new class loader by hooking the constructors of Android's class loaders. Then it only looks at what is new. Only on iOS, it asks the runtime for a short time [after a library has loaded](#ios-no-targetready).
+- **The thread that loads something also installs the hooks,** before it goes on, so the app can't use the new code before. The exception is a framework that an iOS app loads without `NSBundle`.
+- **Declarations that name the same class, type or module** share one lookup, if they are in the same hook file.
+- **A wildcard in the name of the class, type or module** is compared with everything that loads, for the rest of the session. The same applies to `includeSubclasses: true`.
 
-**How the lookups find a class, type or module:**
-
-- **One lookup for all declarations:** each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it.
-- **No polling:** frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them. On Android, one that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios-no-targetready)).
-- **`lookUpTypes()`** implements this on iOS for a class or type name or pattern, on top of `LoadedClasses`. The Objective-C and Swift hook managers use it.
-
-**Sources:**
-
-- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`Resolution`, `Waiting`, `LaterHooks`)
-- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`)
+**Sources:** [`watchLookup.ts`](../../frooky/agent/src/shared/hook/watchLookup.ts) (looking up a class or type now and later), [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (the same on iOS, after a library has loaded)
 
 ### Several Hooks on One Method or Function
 
-Two hook files, or two declarations of one, can hook the same method or function. Each hook records the call with its own settings and filters (see [Multiple Hooks on the Same Method or Function](../multiple-hooks.md)). frooky installs the method or function once and runs all its hooks from there:
+Two hook files can hook the same method, each with its own settings and filters, see [Multiple Hooks on the Same Method or Function](../multiple-hooks.md). Frida has two limits here:
 
-| Hook kind   | One per method or function                                                         | Source                                                                                                                                                    |
-| ----------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native      | Interceptor listener per function: the JS listener or a `NativeFilteredListener`   | [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts)                                                                          |
-| Java        | replacement per overload (`HookedOverload`), whose dispatcher runs every hook      | [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts)                                                                       |
-| Objective-C | Interceptor listener per implementation, or one swizzled implementation per method | [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) |
-| Swift       | Interceptor listener per method                                                    | [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts)                                                                          |
+- **The Interceptor** only keeps the data of a call for two listeners with both `onEnter` and `onLeave`. If a function has a third one, Frida calls none of their `onLeave`. Listeners of [`-l` scripts](../cli.md#scripts-with-a-bridge) count too.
+- **frida-java-bridge** allows one replacement per Java method. A second one takes the place of the first.
 
-**One listener per function** is what makes several hooks on it work at all: Frida's Interceptor keeps per-call data for only two listeners with both `onEnter` and `onLeave` on one function, and with a third, it calls none of their `onLeave`.
+So frooky hooks each function or overload only once, and runs all of its hooks from there. For example, three hook files hook `open()`, and the app opens a file:
 
-A script loaded with `-l` adds listeners of its own, so two of them with both callbacks on a function that frooky hooks reach the limit again.
+1. Frida calls the one listener of frooky.
+2. Each of the three hooks checks its own filters, and decodes the arguments with its own settings.
+3. `open()` runs once.
+4. Each hook that records the call decodes the return value and creates an event.
+5. frooky compares the events. If all three say the same about the call, only one is left, which names all three hook files.
 
-**One dispatcher per overload** is the only way for Java, as frida-java-bridge allows only one replacement per Java method.
+So the app gets one call and the output one event, but the values were decoded three times.
 
-**The list of hooks of a method or function is replaced, never changed** (copy on write): a call that is running keeps running the hooks it started with.
+- **Hooks of different kinds aren't combined.** A native hook can be on the same code as an Objective-C or Swift hook, e.g. by its `offset`. The function then has two listeners, each hook records the call on its own, and frooky warns.
+- **Hooks can be added and removed while calls are running.** frooky never changes the list of hooks of a function, but replaces it by a new one. So a running call isn't disturbed, and a new hook only sees the calls that start after it was added.
 
-**`onLeave` only if needed:** `FunctionListeners` attaches a listener without `onLeave` while no hook needs one (e.g. a native hook without `returns` and without `out` or `inout` parameters), and replaces it with one that has `onLeave` when such a hook is added.
+**Sources:**
 
-**Events with the same content are merged.** This only happens for a function with more than one hook:
-
-1. The code that runs the hooks opens a call group for its thread (`openCallGroup()`). A hooked function that hook code of the group calls doesn't open a second group.
-2. `addEventToLog()` collects the events of that thread in the group.
-3. When the last hook has run, `mergeSameRecords()` keeps one event for those with the same content, i.e. everything but `id`, `timestamp` and `hookFiles`, and adds the hook files of the others to it.
-
-Each hook still decodes the values itself, so a call that five hook files record in the same way costs five times the decoding and gives one event.
-
-**Sources:** [`callGroup.ts`](../../frooky/agent/src/shared/event/callGroup.ts), [`hookEvent.ts`](../../frooky/agent/src/shared/event/hookEvent.ts) (`mergeKey()`, `addHookFilesOf()`)
+- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (native, Objective-C and Swift hooks), [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`dispatch()`, for Java hooks), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (swizzled methods)
+- [`callGroup.ts`](../../frooky/agent/src/shared/event/callGroup.ts) (one event for the same content)
 
 ### Keeping Hooks Current
 
-Every normalized declaration gets a fingerprint: its kind and its JSON (e.g. `objc:{...}`). A declaration that is in a hook file twice is loaded once.
+With [`-w`](../cli.md#watch-mode), you change a hook file while the app runs. If frooky installed all of its hooks again, it would miss calls meanwhile. So it only touches what has changed:
 
-On a [reload](../cli.md#watch-mode), unchanged declarations keep their installed hooks, removed ones are unhooked, and only new, changed or retried ones are resolved. On the first load, every declaration is new and starts in the state `resolving`.
+1. **The host looks at the files about twice a second.** It sends a file to the agent if its content has changed and is valid.
+2. **The agent normalizes the new version,** and compares its declarations with the loaded ones. As a normalized declaration is complete, it is enough to compare them as text.
+3. **An unchanged declaration** keeps its hooks and its state. One that is gone is unhooked, and a new one is looked up and installed. A changed one counts as both.
 
-```mermaid
-flowchart TD
-    reload["hook file changed (-w) or r key"] --> valid{"valid on host?"}
-    valid -->|no| keep["warn, keep the previous version"]
-    valid -->|yes| rpc["updateFrookyConfig():<br/>fingerprint per normalized declaration"]
-    rpc --> known{"fingerprint in the<br/>previous version?"}
-    known -->|yes| unchanged["unchanged:<br/>keeps its state and hooks"]
-    known -->|"yes, not found, and r key"| retried["retried: resolving"]
-    known -->|no| added["new: resolving"]
-    rpc --> gone["fingerprints only in the previous version:<br/>removed, unregisterHooks()"]
-    added --> resolve["resolveHooks()"]
-    retried --> resolve
-    resolve --> summary["log what changed, e.g.<br/>Updated hooks.yaml: 1 new, 3 unchanged"]
-```
+For example, a new name for a parameter only replaces the hook that has it. A new `maxStackFrames` at the top of the file replaces all hooks that inherit it, as each of them carries its complete settings.
 
-A changed declaration has a new fingerprint, so it is removed and added again: its old hooks are unhooked and its new version is resolved and installed. The summary counts such a pair with the same target (method or symbol) as `updated`. The diff runs before the first `await`, so reloads that come in quick succession apply in order.
+A lookup ends with its declaration: if a hook is `waiting` for a class, and you remove it from the hook file, nothing is hooked when the class loads.
 
-**Lookups that are still running** stop when their declaration is removed (`LaterHooks.onRemoved()`):
+**Unhooking** has to take care of threads that are still in a call of the hooked method:
 
-- This applies to a declaration that still waits for its class, type or module, and to one with a wildcard that still looks for more.
-- Its class lookup, its waiter in `NativeModuleWatcher` or its `ModuleRegistry` listener is dropped once no other declaration waits for the same class or module, so nothing is hooked when it loads later.
-- Hooks that a lookup installs while the declaration is being removed are unhooked again as soon as they arrive.
-- A retried declaration stops its previous lookup before it is resolved again.
+- **A Java method and a swizzled Objective-C method** get their original code back at once. frooky keeps its replacement until no thread is in it, see [Java Hooks](./java.md#unhooking) and [Objective-C Hooks](./objc.md#swizzling).
+- **For all other hooks,** frooky detaches its listener once the last hook of the function is gone. Frida itself keeps what a running call still needs.
+- **On an iPhone without a jailbreak,** frooky never detaches the last listener of a function. Without a hook, it records nothing, and the next hook on the function uses it again.
 
-**How unhooking works** differs by kind:
-
-- **Native, Objective-C and Swift hooks** detach their Interceptor listener once it has no hook left, or restore the original implementation of a swizzled Objective-C method.
-- **A Java overload** is reverted, but its replacement is kept until no thread can be inside it, see [Java Hooks: Unhooking](./java.md#unhooking).
-- **On an iPhone without a jailbreak**, where code signing is `required`, frooky keeps the last listener of a function on purpose (`KEEP_LAST_LISTENER`), and uses it again for the next hook on the function. It records nothing without a hook.
-  - Detaching it can crash the app with an access violation, if the function is hooked again right after that. Both hooks share one structure in the binary that `gum-graft` prepared. While a call is in flight, Frida destroys the context of the old hook later, and then clears a pointer that already belongs to the new one.
-  - Only one such listener is kept per function, so that it leaves the function's other listeners their per-call data.
+The last case is a workaround for a bug of Frida: the app can crash if a function is hooked again right after its last hook was removed. Both hooks share one structure in the binary, prepared by [`gum-graft`](../ios.md#frida-gadget-with-gum-graft). If a call is still running, Frida cleans up the old hook later, and then clears a pointer of the new one.
 
 **Sources:**
 
-- [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`loadFrookyConfig()`, `cancelLookups()`)
-- [`configDiff.ts`](../../frooky/agent/src/shared/hook/configDiff.ts) (diff)
-- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (`remove()`), [`interceptorWorkarounds.ts`](../../frooky/agent/src/shared/gum/interceptorWorkarounds.ts) (`KEEP_LAST_LISTENER`)
-- [`watcher.py`](../../frooky/runner/watcher.py) (watch mode)
-- [`runner.py`](../../frooky/runner/runner.py) (`r` key)
+- [`watcher.py`](../../frooky/runner/watcher.py) (changed files), [`configDiff.ts`](../../frooky/agent/src/shared/hook/configDiff.ts) (what has changed in a file)
+- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (detaching a listener), [`interceptorWorkarounds.ts`](../../frooky/agent/src/shared/gum/interceptorWorkarounds.ts) (Issue 1, the bug on iPhones)
 
 ## Filters
 
-Filters drop calls you aren't interested in. A dropped call still runs: frooky only skips decoding the rest of its values and doesn't create an event. The hook statistics (`s` key) count dropped calls in the `Filtered` column (`countFilteredCall()`).
+The earlier a filter can drop a call, the more time it saves: a `callerFilter` needs no value of the call, an `argFilter` needs one, and a `returnFilter` has to wait until the call is over. The call itself always runs, as frooky only skips its own work.
 
 ### Caller Filters
 
-A high-frequency function, e.g. `malloc`, is called mostly by code you aren't interested in: the runtime, the framework, system libraries and SDKs. A `callerFilter` drops these calls before frooky decodes any value, builds a stack trace or creates an event.
+An app calls a function such as `malloc` thousands of times per second, and most of these calls come from code that you aren't interested in. If each of them entered JavaScript, the app would get slow, even without any event. So frooky checks a [`callerFilter`](../event-filters.md#filter-by-caller) before anything else, and in compiled C code where it can:
 
-`callerFilter` is one condition, or `not` with one, as in an `argFilter`, compiled once per hook (`compileCallerFilter()`). What the condition is compared with depends on the hook:
+- **Native, Objective-C and Swift hooks** compare the return address of the call, which is in the code of the direct caller. For `{ equals: libapp.so }`, frooky looks up where `libapp.so` is in memory, so a call only has to compare numbers. With `not`, these are the addresses between the matching modules. frooky updates them when a module loads or unloads.
+- **Java hooks** compare all methods on the Java stack. ART can list them as addresses, which is much faster than reading their names. A table says for each address whether the filter matches this method, so C code can decide. Only for a method that isn't in the table yet, JavaScript reads the names, see [Checking Callers in C](./java.md#checking-callers-in-c).
 
-| Hook kind                               | Compared with                                                      | Costs                                                                                   |
-| --------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| [Native](./native.md#caller-filters)    | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible                             |
-| [Java](./java.md#caller-filters)        | each frame of the Java stack as `<class>.<method>`                 | a walk of the Java stack per call                                                       |
-| [Objective-C](./objc.md#caller-filters) | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible, in JS for swizzled methods |
-| [Swift](./swift.md#filters)             | the name of the module of the direct caller, by its return address | an address comparison in JS (`Swift.Interceptor`)                                       |
+A call that the C code lets through goes on to JavaScript, where each hook of the function checks its own filter.
 
-**What the filters share:**
+**In these cases, JavaScript has to check every call:**
 
-- **Module ranges:** the native, Objective-C and Swift filters use `NativeCallerFilter`, which turns the matching modules into address ranges and keeps them current while modules load and unload. With `not`, the ranges are the addresses between the matching modules.
-- **CModule listener:** native and Objective-C Interceptor hooks can use a `NativeFilteredListener`, which compares the return address in native code, so a call that no filter matches never enters JavaScript.
-- **Who gets this listener:** only a function or method of which all hooks have a `callerFilter` and none needs Frida's own `CpuContext`, e.g. for a native stack trace. See [Native Hooks](./native.md#which-listener-a-function-gets), [Objective-C Hooks](./objc.md#which-listener-a-method-gets) and [Swift Hooks](./swift.md#filters).
+- if another hook of the function has no `callerFilter`
+- if a hook needs more than the C code can pass on, e.g. for a native stack trace or `set`, see [Which Listener a Function Gets](./native.md#which-listener-a-function-gets)
+- in a [Swift hook](./swift.md#filters) (preview), but before it reads the arguments, which takes most of the time
+- for a [swizzled](./objc.md#swizzling) Objective-C method and an [inherited](./java.md#inherited-methods) Java method
+- on an iPhone without a jailbreak, where [C code can't be compiled](./runtime.md#compiled-c-code)
 
-See [Filter by Caller](../event-filters.md#filter-by-caller) for how to write them, examples and pitfalls.
+[Dropped Calls](../performance.md#dropped-calls) has the times.
 
 **Sources:**
 
-- [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (native, Objective-C and Swift `callerFilter`)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (`callerFilter` in native code)
-- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (which listener a native, Objective-C or Swift function gets)
-- [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
+- [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (the addresses of the modules), [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (the check in C), [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (which functions get the C code)
+- [`javaNativeCallerFilter.ts`](../../frooky/agent/src/android/java/hook/javaNativeCallerFilter.ts) (the check in C for Java hooks), [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (the condition of a filter)
 
 ### Argument and Return Filters
 
-An `argFilter` drops a call by the decoded value of one of its parameters, a `returnFilter` by the decoded return value. Both work the same for every hook kind:
+An `argFilter` and a `returnFilter` compare what the event would show, so frooky has to decode the value first. It decodes this value before all others, and does everything else only if the filter matches. For example:
 
-- **Compiled once per hook**, when the hook is installed: `compileArgFilter()` turns the filter into a function that takes the decoded value. A filter that doesn't compile, e.g. an invalid regular expression, was already dropped with its hook when the hook file was normalized (`dropInvalidValueFilters()`). `HookManager.compileReturnFilter()` rejects a `returnFilter` of a method or function without a return value.
-- **Checked after decoding**: `HookManager.decodeArgs()` decodes the parameter, then checks it against its filter. On a mismatch it throws `FilterMismatchError`, which the hook managers count as filtered, not as an error.
-- **Order of the parameters**: those with a filter are decoded before all others, wherever they are in the declaration (`decodeFilteredArgs()`). The filter of an `in` or `inout` parameter runs on enter, the one of an `out` parameter on leave, after the method ran.
-- **Return value**: `HookManager.decodeReturnValue()` does the same for it, before the `out` parameters.
-- **Calls that threw**: they have no return value to compare, so a `returnFilter` drops them, for every hook kind. The same applies to a call that frooky saw end without its return value, e.g. an Objective-C method that caught an exception itself, or an `async` Swift method whose result it can't observe. An `argFilter` of an `out` parameter compares the value at the time of the exception, and on a native or an Objective-C hook also drops a call that frooky saw end without its return value.
-- **What is compared:** `not` inverts the result for the whole value, and one match is enough in a list or an object.
-  - A value decoded by its runtime type, e.g. `{ type: "java.lang.String", value: "..." }` or an Objective-C object declared as `id`, is unwrapped to its inner value first.
-  - Of a list, its elements are compared.
-  - Of an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, its fields are. With `{ fields: { <name>: <condition> } }`, each named field must exist (`Object.hasOwn()`) and match its compiled sub-filter after unwrapping `{ type, value }` wrappers, so missing fields return `false` even with `not` inside `fields`.
-- **Names of constants:** `equals`, `min` and `max` compare a name that `constant` or `bitmask` shows by its number. `constantsForFilter()` looks the numbers up once, when the hook is installed: in the hook file, a Java class or the constants of system calls.
-- **Integers beyond 2^53** are decoded as decimal text (`exactInteger()`). `equals` compares them as text, so they stay exact. `min` and `max` compare them as numbers, which is exact too, as these two limits are within ±2^53.
+```yaml
+module: libc.so
+hooks:
+  - symbol: open
+    params:
+      - [const char *, path, { argFilter: { startsWith: /data/ } }]
+      - [int, flags, { decoder: { bitmask: openFlags } }]
+    returns: [int, { returnFilter: { min: 0 } }]
+    settings:
+      nativeStackTrace: true
+```
 
-**What an `argFilter` saves:** it needs the decoded value, so it doesn't save the cost of decoding its own parameter, only of the parameters without a filter, the stack trace and the event.
+1. The app calls `open()`, and frooky decodes `path`. If it doesn't match, the call is dropped: `flags` isn't decoded, and no stack trace is recorded.
+2. Otherwise, frooky decodes `flags` and records the stack trace.
+3. `open()` returns, and frooky decodes the return value. If the call has failed, it is dropped now, although nearly all of the work is done.
 
-**Together with a `callerFilter`:**
+- **The filter is prepared once,** when the hook is installed. frooky also looks up the numbers of named constants then. So `{ equals: 1 }` matches a value that the event shows as `ENCRYPT_MODE`.
+- **With a `callerFilter` too,** the caller is checked first, as this takes less time. Only if JavaScript has to check the callers of a Java hook, the `argFilter` comes first, as reading the Java stack takes longer.
+- **A call without a return value never matches a `returnFilter`.** That is a call that throws, but also one whose end frooky can't observe, e.g. of some [`async` Swift methods](../ios.md#missing-events), or of an Objective-C method that [has caught an exception itself](./objc.md#exceptions).
+- **The filter of an `out` parameter** compares the value after the call or, if it throws, at the time of the exception. If frooky hasn't seen a native function or an Objective-C method return, it doesn't know the value, and drops the call.
 
-- **The `callerFilter` runs first,** and takes less time than any `argFilter`, see [Performance](../performance.md#dropped-calls). Add one too if both can drop the call.
-- **On a Java hook,** [C code](./java.md#checking-callers-in-c) checks the callers. If it passes the call on, JavaScript checks the `argFilter` before it looks at the callers again.
+**Sources:** [`argFilter.ts`](../../frooky/agent/src/shared/hook/argFilter.ts) (the conditions), [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`decodeArgs()`, the order of decoding)
+
+## Set Values
+
+[`set`](../set-values.md) gives the app another value than the one in the call. The method itself stays as it is: frooky replaces an argument on its way into the method, and a return value on its way back to the caller. For example:
+
+```yaml
+javaClass: java.util.Random
+hooks:
+  - method: nextInt
+    params:
+      - [int, bound, { set: 7 }]
+    returns: { set: 0 }
+```
+
+The app calls `nextInt(100)`:
+
+1. **All hooks of the method read the arguments** and check their filters. This one decodes `100`.
+2. **The hooks that record the call write their values.** Here, `100` becomes `7`. The event gets both, as `originalValue` and as `value`.
+3. **The original method runs** with `7`, and returns e.g. `3`.
+4. **The same happens after the call.** All hooks read `3`. Then this one replaces it by `0`, which the app gets.
+
+So every hook sees what the caller has passed and what the method has returned, whatever another hook sets. If several hooks set the same value, the last one wins.
+
+**How the new value gets into the call** depends on how the method is hooked:
+
+- **frooky calls the original method itself,** in a Java hook and for a [swizzled](./objc.md#swizzling) Objective-C method. The app calls frooky's replacement, which passes the new argument to the original method, and returns the new value to the app.
+- **Frida runs the hook right before and right after the function,** in all other hooks. It saves the registers of the thread in memory, and loads them again after the hook. So frooky changes the saved register that has the old value, or the stack if the argument is there. Then the function, or its caller, goes on with the new value.
+
+The second way needs care in two cases. On iOS, small arguments share a word on the stack, e.g. the ninth and the tenth `int` of a C function, so frooky only changes the bits of its own one. And a returned `float` or `double` is in a register that Frida's `replace()` doesn't change, so frooky writes this register itself.
+
+**The new value needs memory that stays.** The app can keep a pointer that it got, e.g. the text that a hooked `getenv()` returned, also after frooky has stopped. But Frida frees the memory of a script when the script ends, and such a text was then all zeros (measured on an Android emulator). So frooky uses other memory:
+
+| New value                                                     | Its memory                                                                                                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Text, bytes or a list behind a C pointer                      | One block from `malloc()` for all calls, which is never freed. The function may change the bytes, so frooky writes them again in each call |
+| A `String` in a Swift hook                                    | Built like a text in the source code of an app, which Swift never frees                                                                    |
+| An `NSString`, `NSNumber` or `NSData`                         | One object for all calls, which is never released                                                                                          |
+| Any other object, e.g. an `NSArray`, and every object of Java | A new one for each call, as the app could change it                                                                                        |
+
+**Somebody has to release a value,** but only once. Otherwise, the app loses memory or crashes:
+
+- **Objective-C:** whoever calls a method such as `copy` or `init` [owns the result](https://clang.llvm.org/docs/AutomaticReferenceCounting.html#method-families), and releases it later. So frooky retains the new object once more for each call of such a method.
+- **Swift:** the caller releases the `String` that it gets, but never sees the one that frooky has replaced. So frooky releases that one, also if it was in an `inout` parameter.
+
+**With `direction: inout` or `out`,** a native hook passes no other pointer, but writes the bytes into the memory of the caller, see [Pointers](../set-values.md#pointers). An `inout` parameter of Swift works in the same way, as it is the address of a variable.
 
 **Sources:**
 
-- [`argFilter.ts`](../../frooky/agent/src/shared/hook/argFilter.ts) (`compileArgFilter()`)
-- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts) (`dropInvalidValueFilters()`)
-- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`decodeArgs()`)
+- The values of each language: [`javaSetValue.ts`](../../frooky/agent/src/android/java/hook/javaSetValue.ts), [`nativeSetValue.ts`](../../frooky/agent/src/shared/native/hook/nativeSetValue.ts), [`objcSetValue.ts`](../../frooky/agent/src/ios/objc/hook/objcSetValue.ts), [`swiftSetValue.ts`](../../frooky/agent/src/ios/swift/hook/swiftSetValue.ts)
+- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (first read, then write), [`nativeValueChanges.ts`](../../frooky/agent/src/shared/native/hook/nativeValueChanges.ts) (`direction`), [`nativeFloatArgs.ts`](../../frooky/agent/src/shared/gum/nativeFloatArgs.ts) (registers and the stack)
 
 ## Caching
 
-A hook runs inside the app's call, often thousands of times per second, and every lookup it repeats there slows the app down. So frooky resolves what it can once, when the hook file is loaded or the hook is installed, and caches what can only be looked up while the hook runs.
+A hook runs inside a call of the app, often thousands of times per second. So frooky looks up what it can when it installs the hook, and remembers what only shows in a call:
 
-These caches are shared by all hook kinds; each page lists its own:
+| What                                                                                             | Kept for                                    | Why                                                                              |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------- | -------------------------------------------------------------------------------- |
+| The decoders, the conditions of the filters, and where each argument is passed                   | The hook                                    | A call only has to read and compare                                              |
+| The decoders of [simple values](./decoders.md#decoders-of-a-hook), e.g. numbers                  | All hooks of a language, by type and limits | Creating a decoder takes longer than finding it again                            |
+| The part of an event that names the method or function                                           | The hook                                    | It is the same text in each event of the hook                                    |
+| The name of a native stack frame                                                                 | A return address, up to 10,000              | Looking up a symbol takes about 35 µs, and the same callers come again and again |
+| The bounds of a thread's stack, to detect [`low-stack`](../stack-traces.md#skipped-stack-traces) | A thread, up to 4,096                       | They only have to be read once                                                   |
 
-| What                                                                                  | Cached per                                        | Where                                         |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
-| Class, type or module lookup                                                          | class, type or module, for all hooks that name it | each hook manager's `resolveHooks()`          |
-| Decoders, `slice` sources and `argFilter` conditions                                  | hook, when it is installed                        | `HookManager.resolveParamDecoders()`          |
-| Decoders of [simple values](./decoders.md#decoders-of-a-hook), e.g. numbers and texts | type and limits, for all hooks                    | `BaseDecoderResolver.decoderOfValue()`        |
-| `callerFilter` conditions                                                             | hook                                              | `compileCallerFilter()`, `NativeCallerFilter` |
-| Symbol of a native stack frame (`DebugSymbol.fromAddress()`, ~35 µs)                  | return address, up to 10,000                      | `nativeStackTrace.ts`                         |
-| JSON text of the event fields that name the hooked method or function                 | hook                                              | `HookEvent.toJsonText()`                      |
-| Stack bounds of a thread, for `low-stack`                                             | thread ID, up to 4,096                            | `unsafeContext.ts`                            |
+What belongs to a hook goes with it, e.g. when a [changed hook file](#keeping-hooks-current) is loaded. What grows with the addresses and threads of the app is cleared when it reaches its limit. The rest stays as long as the agent.
 
-Most caches live as long as the agent. The per-hook ones go with the hook when it is unhooked, e.g. on a [reload](#keeping-hooks-current). The caches that grow with the app's addresses and threads are cleared once they reach their limit.
+What each hook kind keeps in addition: [native](./native.md#caching), [Java](./java.md#caching), [Objective-C](./objc.md#caching), [Swift](./swift.md#caching).
 
-- [Native Hooks: Caching](./native.md#caching)
-- [Java Hooks: Caching](./java.md#caching)
-- [Objective-C Hooks: Caching](./objc.md#caching)
-- [Swift Hooks: Caching](./swift.md#caching)
+**Sources:** [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/framework/baseDecoderResolver.ts) (shared decoders), [`hookEvent.ts`](../../frooky/agent/src/shared/event/hookEvent.ts) (the text of an event), [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (the names of frames), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (the bounds of a stack)

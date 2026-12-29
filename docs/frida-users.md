@@ -26,19 +26,19 @@ frooky -U -f com.example.app hooks.yaml -l my.js  # both together
 
 ## Hooks
 
-| Frida                                                                                 | frooky hook file                                                                                                                     |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `Java.use("javax.crypto.Cipher").doFinal.overloads.forEach(...)`                      | `javaClass: javax.crypto.Cipher` with `hooks: [doFinal]`: every overload                                                             |
-| `.doFinal.overload("[B").implementation = ...`                                        | `- method: doFinal` with `params: ["byte[]"]`. `"[B"` works too                                                                      |
-| `$init`                                                                               | `$init`, the same                                                                                                                    |
-| `frida-trace -j "javax.crypto.Cipher!*Final"`                                         | `hooks: ["*Final"]`, see [Method Wildcards](./java-hook-declaration.md#method-wildcards)                                             |
-| `Java.enumerateLoadedClasses()` and a filter on the names                             | `javaClass: org.owasp.**`, see [Class Wildcards](./java-hook-declaration.md#class-wildcards)                                         |
-| `Interceptor.attach(Process.getModuleByName("libc.so").getExportByName("open"), ...)` | `module: libc.so` with `hooks: [open]`                                                                                               |
-| `frida-trace -i "libssl*.so!SSL_*"`                                                   | `module: libssl*.so` with `hooks: [SSL_*]`, see [Symbol Wildcards](./native-hook-declaration.md#symbol-wildcards)                    |
-| `Interceptor.attach(base.add(0x1234), ...)`                                           | `- offset: 0x1234`, see [Hooking Functions Without a Symbol](./native-hook-declaration.md#hooking-functions-without-a-symbol)        |
-| `ObjC.classes.NSUserDefaults["- setObject:forKey:"]`                                  | `objcClass: NSUserDefaults` with `hooks: ["-setObject:forKey:"]`                                                                     |
-| `frida-trace -m "-[NSURL *]"`                                                         | `objcClass: NSURL` with `hooks: ["-*"]`, see [Objective-C Hook Declaration](./objc-hook-declaration.md#class-and-selector-wildcards) |
-| Swift methods with `frida-swift-bridge`                                               | `swiftType` (preview), see [Swift Hook Declaration](./swift-hook-declaration.md)                                                     |
+| Frida                                                                                 | frooky hook file                                                                                              |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `Java.use("javax.crypto.Cipher").doFinal.overloads.forEach(...)`                      | `javaClass: javax.crypto.Cipher` with `hooks: [doFinal]`: every overload                                      |
+| `.doFinal.overload("[B").implementation = ...`                                        | `- method: doFinal` with `params: ["byte[]"]`. `"[B"` works too                                               |
+| `$init`                                                                               | `$init`, the same                                                                                             |
+| `frida-trace -j "javax.crypto.Cipher!*Final"`                                         | `hooks: ["*Final"]`, see [Wildcards](./hook-declaration.md#wildcards)                                         |
+| `Java.enumerateLoadedClasses()` and a filter on the names                             | `javaClass: org.owasp.**`, see [Class Wildcards](./hook-declaration.md#class-wildcards)                       |
+| `Interceptor.attach(Process.getModuleByName("libc.so").getExportByName("open"), ...)` | `module: libc.so` with `hooks: [open]`                                                                        |
+| `frida-trace -i "libssl*.so!SSL_*"`                                                   | `module: libssl*.so` with `hooks: [SSL_*]`, see [Wildcards](./hook-declaration.md#wildcards)                  |
+| `Interceptor.attach(base.add(0x1234), ...)`                                           | `- offset: 0x1234`, see [Functions That Aren't Exported](./hook-declaration.md#functions-that-arent-exported) |
+| `ObjC.classes.NSUserDefaults["- setObject:forKey:"]`                                  | `objcClass: NSUserDefaults` with `hooks: ["-setObject:forKey:"]`                                              |
+| `frida-trace -m "-[NSURL *]"`                                                         | `objcClass: NSURL` with `hooks: ["-*"]`, see [Wildcards](./hook-declaration.md#wildcards)                     |
+| Swift methods with `frida-swift-bridge`                                               | `swiftType` (preview), see [Swift Hooks](./hook-declaration.md#swift-hooks-preview)                           |
 
 ## Values and Stack Traces
 
@@ -67,10 +67,10 @@ What you otherwise write yourself in a Frida script:
 
 ## What Stays in a Frida Script
 
-frooky is meant to record calls. A hook file can only [set](./set-values.md) an argument or a return value to a fixed value. Load your own script with `-l` for:
+frooky is meant to record calls. To change what the app does, a hook file can only [set](./set-values.md) an argument or a return value to a fixed value. Load your own script with `-l` for:
 
 - every other change, e.g. a computed value, or to bypass root detection or certificate pinning
 - calling functions of the app
 - anything else that isn't a hook, e.g. reading memory or enumerating objects
 
-frooky loads the scripts before its hooks, so they run while the app starts too. See [Custom Scripts](./cli.md#custom-scripts).
+frooky loads the scripts before its hooks. If you start the app with `-f`, the scripts run during its startup too. See [Custom Scripts](./cli.md#custom-scripts).

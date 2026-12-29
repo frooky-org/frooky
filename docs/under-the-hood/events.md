@@ -18,182 +18,179 @@ What happens in a recorded call, how its event gets to the host, and how frooky 
 
 ## Stack Traces
 
-Stack traces are off by default: a hook only captures them with `nativeStackTrace: true` or `javaStackTrace: true` (Java frames). Each platform has its own `PlatformStackTrace`:
+frooky captures a stack trace inside the hooked call, on the thread of the app. In some calls, this could crash or freeze the app. For example, a signal handler runs on a small stack of its own, which a stack walk can overflow.
 
-| Hook kind                             | Native frames                                                           | Java frames                    | Unsafe calls checked                                                 |
-| ------------------------------------- | ----------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------- |
-| [Native](./native.md#stack-traces)    | from the call's CPU context                                             | Android, from `targetReady` on | `signal-stack`, `linker-busy` (Android), `low-stack`, `before-ready` |
-| [Java](./java.md#stack-traces)        | none, a Java hook has no CPU context                                    | yes                            | `signal-stack`, `linker-busy`, `before-ready`                        |
-| [Objective-C](./objc.md#stack-traces) | from the call's CPU context, or from inside the swizzled implementation | none                           | `signal-stack`, `low-stack`                                          |
-| [Swift](./swift.md#stack-traces)      | from the call's CPU context                                             | none                           | `signal-stack`, `low-stack`                                          |
+So frooky first checks each call that needs a stack trace, and leaves out only the frames that are [unsafe](./native.md#unsafe-calls) to read in this call. The event says why, see [Skipped Stack Traces](../stack-traces.md#skipped-stack-traces).
 
-A stack walk runs on the app's thread, inside the hooked call, and can crash or hang the app in some calls. So frooky checks every call that needs one (`detectUnsafeContext()`) and leaves out only the frames whose walk is unsafe in that call, see [Native Hooks: Stack Traces](./native.md#stack-traces) for the reasons.
+The native frames come from a stack walk that starts at the registers of the call, and the Java frames from ART, the runtime of Android:
 
-The event's `stackTrace` then gets a `skipped` field with the reason, see [Skipped Stack Traces](../stack-traces.md#skipped-stack-traces).
-
-Native frames are symbolized with `DebugSymbol.fromAddress()`, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)` on iOS, where Objective-C and Swift methods are native code and show up by their symbols.
+| Hook                                       | Native frames                                                                            | Java frames                                                 |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [Native](./native.md#stack-traces)         | ✅                                                                                       | ⚠️ From [`targetReady`](./README.md#android-targetready) on |
+| [Java](./java.md#stack-traces)             | ❌ Frida gives a Java hook no registers                                                  | ✅                                                          |
+| [Objective-C](./objc.md#stack-traces)      | ✅ For a [swizzled](./objc.md#swizzling) method, from the registers of frooky's callback | -                                                           |
+| [Swift](./swift.md#stack-traces) (preview) | ✅                                                                                       | -                                                           |
 
 **Sources:**
 
-- [`platformStackTrace.ts`](../../frooky/agent/src/shared/platformStackTrace.ts)
-- [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts)
+- [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts) (which frames a call gets), [`platformStackTrace.ts`](../../frooky/agent/src/shared/platformStackTrace.ts) (what both platforms share)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (native frames and their names), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (the check of the call)
 
 ## Collecting Events
 
-Hooks run on the app's threads, so recording a call must not wait for the host. A hook only decodes the call's values into a plain JavaScript object and adds it to a queue in the agent. Sending happens in batches, separately from the calls.
+A hook runs on the thread of the app, and the app waits for it. So a hook only does what can't wait: it checks the filters, decodes the values before the app changes or frees them, captures the stack trace, and puts the event into a queue. Frida's JavaScript thread does the rest later.
 
 ### Capture an Event
 
-A recorded call goes through the same steps for every hook kind. Only the hooks that pass their filters get to the next step. What is special about a kind is in the "Capture" section of its page.
+This hook records what a library of the app reads:
 
-1. **Re-entry guard:** `enterHookCode()` marks the thread as running hook code. A hooked function or method that frooky's own code calls on this thread runs without its hooks, which would otherwise recurse until the stack overflows. Examples are `Map.entrySet()` while decoding a Java map, `-description` while decoding an Objective-C object, or `readlink` in `decoder: fd`. All hook kinds share the guard.
-2. **On enter:** the filters, the `in` and `inout` arguments, and the stack trace if the hook needs one, after checking for an [unsafe context](#stack-traces):
-   - **Same-hook delegation (`SameHookCalls`):** when one normalized declaration installs hooks on several overloads or subclass/superclass implementations of the same method name, an active outer call that already passed its entry filters suppresses re-entrant inner calls of that declaration on the same thread (for instance methods and constructors only when the receiver is the same object, compared via JNI `IsSameObject` on a temporary global reference in Java so uninitialized `<init>` receivers are never invoked, and by `self` pointer in Objective-C and Swift). Suppressed inner calls count as filtered before decoding arguments or walking the stack, and unwind cleanup (`finally` in Java, `leave` and `unwoundCalls.ts` on iOS) releases the active state.
-   - **Native, Objective-C and Swift:** the `callerFilter`, then the arguments, decoded and checked against their `argFilter`, then the stack trace.
-   - **Java:** the arguments with an `argFilter`, then the Java stack for the stack trace and the `callerFilter`, then the other arguments.
-3. **The original runs:** a native function, a Swift method or an Objective-C method hooked with the Interceptor returns to the Interceptor. A Java dispatcher or a swizzled Objective-C implementation calls the original method once for all hooks.
-4. **On leave:** the return value is decoded first, as an `out` argument with `slice: { length: $ret }` needs it, and checked against the `returnFilter`. Then the `out` and `inout` arguments are decoded, and the `out` ones checked against their `argFilter`.
-   - A native or synchronous non-throwing Swift hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter.
-5. **Event:** `addEventToLog()` gets the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values, the stack trace and the time.
-   - It pushes the event to the queue of events to send, or to the [call group](./README.md#several-hooks-on-one-method-or-function) of a function with several hooks.
-   - It counts the event and its decoding time on the hook, for the [hook statistics](../cli.md#hook-statistics).
+```yaml
+module: libc.so
+hooks:
+  - symbol: read
+    settings: { callerFilter: { equals: libapp.so } }
+    params:
+      - [int, fd, { argFilter: { min: 3 } }]
+      - [void *, buf, { direction: out, slice: { length: $ret } }]
+      - [size_t, count]
+    returns: ssize_t
+```
 
-**A failing decoder** drops the call with an error log, but never the app's call: the original function or method still runs and returns its value.
+`libapp.so` calls `read(42, buf, 512)` and gets 120 bytes:
 
-**What a function or method throws** is recorded in the event's `exception` field. For native functions and Objective-C, frooky has to find out itself that a call was left, see [Exceptions](./objc.md#exceptions).
+1. **Before the call,** frooky checks the filters, the fastest one first: it compares the address of the caller, and then decodes `fd`. Only if both match, it decodes `count`, and captures a stack trace if the hook wants one.
+2. **The function runs** and fills `buf`. If it calls other hooked functions, these have events of their own.
+3. **After the call,** frooky decodes the return value first, as a `returnFilter` could still drop the call. Then it decodes 120 bytes of `buf`, as many as the function has returned.
+4. **The event** gets the time and a number for its ID, and goes into the [queue](#sending-event-batches-to-the-host). If several hooks record the call, events with the same content [become one](./README.md#several-hooks-on-one-method-or-function).
+
+[Hook Execution](../performance.md#hook-execution) says how long each step takes. What is special about [native](./native.md#capture), [Java](./java.md#capture), [Objective-C](./objc.md#capture) and [Swift](./swift.md#capture) hooks is in their "Capture" chapters.
+
+- **The filters of a Java hook:** its `callerFilter` needs the whole Java stack, not only one address. If all hooks of the method have a `callerFilter`, [C code](./java.md#checking-callers-in-c) usually checks the callers first. JavaScript checks the `argFilter` before the callers, as reading the stack takes longer, and decodes the other arguments last.
+- **[`set`](./README.md#set-values) comes last,** before the call and after it. So the events of all hooks have what the caller passed and what the function returned.
+- **Re-entry guard:** to decode a value, frooky calls functions that can be hooked too, e.g. `entrySet()` for a Java map, `-description` for an Objective-C object, or `readlink()` for a file descriptor on Android. Such a hook would call itself until the stack overflows. So no hook runs while its thread is in frooky's own code. [`session-end`](../output.md#session-end) counts these calls as `unrecorded`.
+- **An error in frooky doesn't reach the app.** If a decoder fails, [the next one](./decoders.md#how-a-decoder-is-chosen) decodes the value. Any other error costs the event and is in the log, but the call goes on.
+- **An exception of the method** goes on to the app, and the event has it as `exception`, with [some limits](../output.md#exceptions). Frida doesn't call the `onLeave` of a native or Objective-C hook when an exception leaves the function, so frooky has to notice it [in another way](./objc.md#exceptions).
+- **Without a return value and without `out` or `inout` parameters,** a native hook has nothing to read after the call, so it records the event before it. So a function that never returns has an event too. But if it ends the process, as `exit()` does, the event is usually lost in the queue. A Swift hook does the same if the method also isn't `async` and doesn't throw.
+
+**A hook records a call only once,** also if the method calls another overload of itself. For example, a hook on `Cipher.init` is installed on every overload. The app calls `init(int, Key)`, which calls `init(int, Key, SecureRandom)`. frooky drops the inner call and counts it as filtered.
+
+This same-hook delegation is for Java, Objective-C and Swift hooks, and also covers a method that calls `super`. An inner call is only dropped if:
+
+- **The same entry** of `hooks` in the hook file hooks both methods, and they have the same name. A call of a method to itself isn't dropped.
+- **It is on the same thread** and, for an instance method, on the same object. In Java, frooky compares the references and runs no code of the object, as a constructor gets one that isn't initialized yet.
+- **The outer call has passed** its `callerFilter` and `argFilter`.
 
 **Sources:**
 
-- [`hookCodeGuard.ts`](../../frooky/agent/src/shared/hook/hookCodeGuard.ts), [`sameHookCalls.ts`](../../frooky/agent/src/shared/hook/sameHookCalls.ts)
-- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`decodeArgs()`, `decodeReturnValue()`)
-- [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`addEventToLog()`)
+- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (runs the hooks of a function), [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (decodes the values and checks their filters)
+- [`hookCodeGuard.ts`](../../frooky/agent/src/shared/hook/hookCodeGuard.ts) (the re-entry guard), [`sameHookCalls.ts`](../../frooky/agent/src/shared/hook/sameHookCalls.ts) (same-hook delegation)
+- [`hookEvent.ts`](../../frooky/agent/src/shared/event/hookEvent.ts), [`baseEvent.ts`](../../frooky/agent/src/shared/event/baseEvent.ts) (the event)
 
 ### Sending Event Batches to the Host
 
+An app can make many thousand hooked calls per second, and none of them should wait for the host. So the events wait in a queue in the memory of the app, and frooky sends many with one message:
+
 ```mermaid
 sequenceDiagram
-    participant H as Hook (app thread)
-    participant S as EventSender
-    participant J as Frida JS thread
+    participant H as Hook<br/>(thread of the app)
+    participant Q as Queue
+    participant J as Frida's<br/>JavaScript thread
     participant Host
 
-    H->>S: push(event)
-    alt 200 events queued
-        S->>J: schedule immediate flush
-    else every 100 ms
-        J->>S: flush what is queued (timer)
-    end
-    J->>Host: send(): one NDJSON string per batch
+    H->>Q: add the event
+    Note over Q,J: every 100 ms, or as soon as 200 events wait
+    J->>Q: take up to 200 events
+    J->>Host: one text, with a line of JSON per event
     Host->>Host: write to output.ndjson,<br/>update the status bar, print (-e)
 ```
 
-`EventSender` buffers events in a bounded queue (up to 10,000 events, and 256 MB of text in all of them together, as an app that passes large values would otherwise fill its own memory):
+- **What can wait is done when the events are sent:** frooky then writes the JSON, and reads the frames of a [Java stack trace](./java.md#stack-traces). Only if several hooks record one call, it does this during the call, to compare their events.
+- **On Android, a hook doesn't wake the JavaScript thread.** Frida would call `write()` of libc for this, and a hook on `write()` that reads the Java stack could then freeze the app. Instead, the JavaScript thread looks every 20 ms whether a hook has left something to do.
 
-- **`push()` never waits for the host:** it only adds up the lengths of the texts, which the decoders have counted (`decodedText.ts`), and never serializes or calls `send()` on the caller's thread.
-- **Two triggers for a flush:** as soon as 200 events are queued, `push()` schedules a coalesced flush on Frida's JS thread, and a periodic timer flushes whatever is queued every 100 ms.
-- **Expensive parts are left for the flush:** what costs time and can wait is only produced then, e.g. the text of the ID and the timestamp, the name of the hooked method and the frames of a [Java stack trace](./java.md#stack-traces).
-- **Format:** each batch is one NDJSON string, one JSON object per line. A hook event writes its own line (`HookEvent.toJsonText()`): the fields that name the hooked method or function are the same for every event of a hook, so their text is only built once. Empty structural fields are left out unless the host asks to keep them (`keepEmptyFields`).
-- **If sending fails,** the batch stays at the front of the queue and is retried on the next interval tick.
-- **Before unload,** `FrookyAgent.prepareDetach()` flushes pending app-thread logs and remaining buffered events synchronously on the JS thread and stops the sender.
+**An app can be faster than frooky.** Only one thread at a time can run JavaScript, so the threads of the app and the JavaScript thread share one lock. A waiting thread needs time to wake up, and until then, a busy one has taken the lock again. The others only get their turn if the busy threads pause. So frooky has these limits:
 
-All threads share one JavaScript lock, so sending and recording take turns. These limits keep this fair when the app calls hooks faster than frooky can record or send their events:
+| Limit                                                                                           | Without it                                                                                       |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| frooky sends for about 5 ms, and then lets the app go on                                        | All hooked calls would wait until the queue is empty                                             |
+| Once the queue is half full, each new event pauses the thread that records it for 1 ms          | A few busy threads could keep the lock until the queue is full                                   |
+| Above 15,000 events per second, all threads that record pause together, for 1 ms every 20 ms    | A thread that rarely calls a hook, e.g. the UI thread, would wait much longer than the busy ones |
+| A [full queue](../output.md#calls-without-an-event) drops new events, and the log says how many | The app could run out of memory, with large values also after a few events                       |
 
-- **A flush sends for 5 ms at most**, then lets the app's threads run and continues with the next batch, however many events are queued. The last flush before unload sends everything.
-- **Once the queue is half full, every event pauses the app's thread that recorded it for 1 ms.** The pause releases the lock, so the JS thread gets to send. Without it, several busy threads can keep the lock among themselves until the queue is full.
-- **If the queue still gets full,** new events are dropped and an error log says how many.
-- **Above 15,000 events per second, all threads that record events pause for 1 ms every 20 ms.** A thread that waits for the lock takes longer to wake up than a busy one to take the lock again, so a thread that rarely calls a hook, e.g. the UI thread, would otherwise wait much longer than its turn.
+**The host** adds the [names of Apple's enums](./decoders.md#names-of-apples-enums) and writes the batch to the output file. With `-e`, another thread [prints the events](../output.md#printing-events-to-the-terminal), so that a slow terminal doesn't hold up the file. It prints up to 50 events at once, as many small writes would keep Python's interpreter lock from the thread that writes the file.
 
-Progress reports (at most every 250 ms), crash reports and self-termination reports are messages of their own.
+**The [session records](../output.md#session-records)** are in the same file. The `hook` records come from the agent, in the same queue as the events, but are never dropped. The host writes the others:
 
-**On the host,** the message handler writes every batch to `output.ndjson` as it arrives, then updates the status bar.
-
-**With `-e`/`--print-events`,** it also queues the events for a thread of their own that prints them, so a slow terminal never holds up Frida's thread. That thread prints up to 50 events with one write, as a thread that writes to the terminal all the time keeps Python's interpreter lock from the one that writes the file (see [Printing Events to the Terminal](../output.md#printing-events-to-the-terminal)).
-
-See [Output Format](../output.md) for the events themselves.
-
-The [session records](../output.md#session-records) take the same way as the events, so they are in the output in the order in which things happened:
-
-- **`hook`:** `FrookyAgent` pushes a `HookStateEvent` when it installs a hook, finds none, starts to wait for a class or module, or removes a hook of a changed hook file. Hooks that the normalization of a hook file skips report themselves (`reportSkippedHook()`). The queue never drops these records.
-- **`session-start`, `hook-file` and `session-end`:** the host writes them itself.
-  - `session-start` comes once the agent is initialized, as the agent describes the app if Frida only knows a Frida Gadget (`describeApp()`), and before the hook files are loaded.
-  - `hook-file` comes after it for each hook file, and on a reload before the agent gets the changed file, so that the records of its hooks and calls follow. The checksum is calculated when the file is read, as it can change while the app starts.
-  - `session-end` comes after the detach. For its hooks, the host asks the agent (`hookSummary()`) before the agent removes them. A session that the app ended has no agent to ask.
+- **`session-start`** once the agent runs, as only the agent can name an app that contains Frida Gadget.
+- **`hook-file`** before the agent gets the file, so that the records of its hooks and calls follow. The checksum is from when frooky read the file, as the file can change while the app starts.
+- **`session-end`** after frooky has detached. The number of calls of each hook comes from the agent, so the host asks for it before the hooks are removed.
 
 **Sources:**
 
-- [`frookyOutput.ts`](../../frooky/agent/src/shared/output/frookyOutput.ts) (output record types and JSON schemas)
-- [`eventSender.ts`](../../frooky/agent/src/shared/event/eventSender.ts) (event batches)
-- [`hookStateEvent.ts`](../../frooky/agent/src/shared/event/hookStateEvent.ts), [`skippedHooks.ts`](../../frooky/agent/src/shared/hook/skippedHooks.ts), [`session_records.py`](../../frooky/runner/session_records.py) (session records)
-- [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `MAX_EVENT_QUEUE_TEXT`, `FLUSH_BUDGET_MS`, `PAUSE_MS`, `BREAK_INTERVAL_MS`, `BUSY_EVENTS_PER_MS`, `PROGRESS_INTERVAL_MS`)
-- [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts) (progress, crash and self-termination messages)
-- [`messages.py`](../../frooky/runner/messages.py) (agent messages, `output.ndjson`)
+- [`eventSender.ts`](../../frooky/agent/src/shared/event/eventSender.ts) (the queue and the pauses), [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (the limits), [`jsThread.ts`](../../frooky/agent/src/shared/jsThread.ts) (the JavaScript thread)
+- [`frookyOutput.ts`](../../frooky/agent/src/shared/output/frookyOutput.ts) (the format of the records, from which the JSON schemas are generated)
+- [`hookStateEvent.ts`](../../frooky/agent/src/shared/event/hookStateEvent.ts), [`skippedHooks.ts`](../../frooky/agent/src/shared/hook/skippedHooks.ts) (the `hook` records), [`session_records.py`](../../frooky/runner/session_records.py) (the records of the host)
+- [`messages.py`](../../frooky/runner/messages.py) (what the host does with a message), [`output.py`](../../frooky/runner/output.py) (the output file), [`feed.py`](../../frooky/runner/feed.py) (the terminal)
 
 ## Crash Reporter
 
-`installCrashReporter()` installs Frida's exception handler (`Process.setExceptionHandler()`) when the agent starts, on both platforms.
+If native code crashes the app, the question is whether a hook is the reason. Frida's own crash report doesn't name hooks, and is empty for some crashes, e.g. if ART aborts after an error in JNI. So frooky has a handler of its own for native exceptions (`Process.setExceptionHandler()`), on Android and on iOS.
 
-**It has to decide fast.** The handler runs in the signal handler, usually on the thread's 32KB signal stack, for every native exception. On Android, these include the many access violations that ART raises and handles itself (implicit null and suspend checks, stack walks). So it first decides whether an exception is worth reporting, only by comparing addresses:
+**Not every exception is a crash.** The handler sees each one first, and ART causes many itself. For example, ART doesn't check each reference for `null`: it lets the access fail, and turns the signal into a `NullPointerException`.
 
-- **An abort, illegal instruction or arithmetic error:** always.
-- **An access violation:** only if the faulting instruction is in hooked code, i.e. in a module with a native, Objective-C or Swift hook, or in a hook's code outside any module.
+The handler also runs on the stack of the signal handler, usually 32 KB. A stack walk under [QuickJS](./runtime.md#javascript-runtimes) would overflow it, and crash an app that had no problem. So the handler first only compares addresses, for which it needs no memory:
 
-Only then does it walk the stack (fuzzy backtracer, up to 16 frames) and symbolize the frames. Under QuickJS, doing this first would overflow the signal stack.
+| Exception                                               | Reported                                                |
+| ------------------------------------------------------- | ------------------------------------------------------- |
+| An abort, an illegal instruction or an arithmetic error | Always                                                  |
+| An access violation                                     | Only if the code that failed is in a module with a hook |
 
-Each hook manager whose hooks have native code keeps a `HookedCodeIndex` of its installed hooks (`HookManager.crashHookLookup()`), and `FrookyAgent.reportCrashes()` combines them. An index keeps the ranges of its hooked modules, counted per hook, and of its hooks' code outside these modules. They are in arrays that are updated when a hook is installed or removed, so the decision in the signal handler is a loop of address comparisons that allocates nothing.
+It only walks the stack for an exception that it reports. The report has up to 16 frames, some of which can be wrong, as they come from Frida's [fuzzy backtracer](./native.md#how-native-stack-traces-are-captured).
 
-What a hook adds:
+**For example,** a hook has a wrong `offset`, and changes code in the middle of a function of `libfoo.so`. The app calls this function and crashes in it. `libfoo.so` has a hook, so frooky reports the crash. It [names this hook](../app-stability.md#if-the-app-is-slow-freezes-or-crashes), as the address of the hook has the same symbol as the frame.
 
-| Hook                                         | Module                                                                       | Code of the hook                                                                                                                                           |
-| -------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native                                       | the module of the hooked function                                            | the 16 bytes the Interceptor patched                                                                                                                       |
-| Objective-C, hooked with the Interceptor     | the module of the method's implementation (IMP)                              | the 16 bytes the Interceptor patched                                                                                                                       |
-| Objective-C, [swizzled](./objc.md#swizzling) | the module of the method's original implementation, which the callback calls | the first 16 bytes of the `NativeCallback` the method points to, which is in no module, e.g. for a thread that jumps into a callback after it was released |
-| Swift                                        | the module of the method                                                     | the 16 bytes the Interceptor patched                                                                                                                       |
-| Java                                         | none                                                                         | none                                                                                                                                                       |
-
-**Java hooks add nothing,** as a Java method has no code of its own that a fault could point to. The replacements are JavaScript that frida-java-bridge calls from ART, so their native frames are in `libart.so`, the Frida agent, and the app's compiled or JIT code. ART raises and handles access violations there itself, and taking these modules as hooked would report them.
-
-A Java exception that a hook throws isn't a native exception at all; the host points to `adb logcat -d -b crash` for it.
-
-**What the report has:**
-
-- **The frames** that lie in a module or in a hook's code.
-- **The installed hooks** in these modules and code (`hooks`).
-- **For each frame, the hook whose function contains it:** the frame is in the hook's code, or has the same symbol as the hooked function or method implementation.
-  - The symbol of the hooked function is looked up on the first crash and kept.
-  - Implementations without a module, e.g. those the ObjC bridge creates for a class registered at run time, are found by their code only.
-
-**It is sent once,** and the handler returns `false`, so ART's fault handler or the default handler still handles the exception. On iOS, a module with an Objective-C or Swift hook is often a system framework, e.g. Foundation: an access violation that is handled there is reported too, and takes the one report.
-
-**Why not Frida's own crash report,** which comes with the `detached` signal: it is empty for some crashes, e.g. ART aborting after a JNI error, and doesn't name hooks.
-
-Under V8, an installed exception handler makes a hook on e.g. libc's `strlen` crash the app with a `SIGTRAP` inside Frida's agent, even if the hook is never called. So the crash reporter isn't installed under V8.
+- **Code outside of all modules** counts too if it belongs to a hook: the start of frooky's callback for a [swizzled](./objc.md#swizzling) method, and the bytes that a hook has changed in a method that a script has created.
+- **Java hooks don't count:** they run in `libart.so`, in Frida and in compiled Java code. ART causes and handles access violations there itself, and frooky would report those.
+- **Only the first exception is reported.** The handler always passes it on to ART or the system, and can't know whether the app survives. So the host only shows the report if the app has really ended.
+- **On iOS, the first one can be harmless:** hooks are often in frameworks of the system, e.g. Foundation, which can handle an access violation themselves. frooky then reports this one, and no later crash.
+- **There is no handler under V8.** It would make a hook on e.g. `strlen` crash the app with a `SIGTRAP` in Frida's agent, even if nothing calls the hook.
 
 **Sources:**
 
-- [`crashReporter.ts`](../../frooky/agent/src/shared/crashReporter.ts)
-- [`hookedCodeIndex.ts`](../../frooky/agent/src/shared/gum/hookedCodeIndex.ts) (hooked modules and code of one hook manager)
-- [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`reportCrashes()`), [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`crashHookLookup()`)
-- [`nativeHookManager.ts`](../../frooky/agent/src/shared/native/hook/nativeHookManager.ts), [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts), [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (what each hook adds to its index)
+- [`crashReporter.ts`](../../frooky/agent/src/shared/crashReporter.ts) (the handler), [`hookedCodeIndex.ts`](../../frooky/agent/src/shared/gum/hookedCodeIndex.ts) (what belongs to a hook)
+- [`nativeHookManager.ts`](../../frooky/agent/src/shared/native/hook/nativeHookManager.ts), [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts), [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (what each hook adds to it)
+- [`session_end.py`](../../frooky/runner/session_end.py) (what the host shows)
 
 ## Self-Termination Reporter
 
-With `-v` or `-vv`, the host passes `reportSelfTermination` to `initFrookyAgent()`, and `watchSelfTermination()` attaches to the C library functions that end a process, before any hook file is loaded.
+An app that finds Frida often ends itself. The reason is then lost, and so are the events that still wait in the queue. So with `-v` or `-vv`, frooky also hooks the [functions that end a process](../app-stability.md#if-the-app-ends-itself), e.g. `kill()` and `exit()`, before it loads the hook files. The hook lets the app end a little later:
 
-The listener is a CModule that drops three kinds of calls in native code: calls for other processes, harmless signals, and calls in a forked child. A child only has the thread that forked, so it would hang if another thread held the JavaScript lock at the fork.
+```mermaid
+sequenceDiagram
+    participant App as Thread of the app
+    participant K as frooky's hook<br/>on kill()
+    participant J as Frida's<br/>JavaScript thread
+    participant Host
 
-For a call that ends the app:
+    App->>K: kill(own process, SIGKILL)
+    K->>K: does this end the app?<br/>capture the stack
+    K->>J: the call and its stack trace
+    J->>Host: log messages, waiting events, the report
+    Host-->>J: received
+    J-->>K: go on, after 500 ms at the latest
+    K->>App: the original kill() ends the app
+```
 
-1. **The agent captures the stack.** Frida's backtracer needs a CPU context that a CModule listener can't pass on, so the native frames come from the frame pointers. Frames of ART are left out, as they only lead to the Java stack and the first symbol lookup takes ~400 ms.
-2. **It sends** pending logs, queued events and the report on Frida's JS thread.
-3. **The app's thread waits** for the host's `selfTerminationReceived` message, at most 500 ms, and then goes on.
+- **The hook is C code,** as an app can fork, and the child process only has the thread that forked. If another thread held the JavaScript lock at this moment, nothing in the child gives it up, and a hook in JavaScript would hang. So the C code drops the calls of a child.
+- **It also drops** calls for another process, and those with a signal that usually doesn't end an app.
+- **The wait is in C too.** The report is sent with a timer, and Frida only starts a timer once the JavaScript code that set it has returned. A hook that waits in JavaScript would hold up its own report.
+- **The native frames** come from the frame pointers on the stack, as C code can't pass on the registers in the form that Frida's backtracer needs. Frames of ART are left out: they only lead to the Java stack, and the first lookup of a name takes about 400 ms.
+- **Each signal is reported once, and so is an exit,** as one function calls the next one, e.g. `raise()` calls `tgkill()`.
 
-Each signal, and an exit, is reported once.
+**On an iPhone without a jailbreak,** frooky [can't compile C code](./runtime.md#compiled-c-code), so the hook is in JavaScript. This is safe, as an app can't fork there. A nested callback sets the timer, so that Frida starts it while the hook still waits. The hook waits in short sleeps, which give the lock to the thread that sends the report.
 
-On an iPhone without a jailbreak, CModule can't compile, so the filter and the wait run in JavaScript (`watchInJs()`). The waiting thread polls with `Thread.sleep()`, which releases the JavaScript lock for the thread that sends the report. Only calls through the imports of the app's own binaries are seen there, see [frooky on iOS](../ios.md#missing-events).
+There, the hook only sees calls through the imports of the app's own binaries, see [Missing Events](../ios.md#missing-events).
 
 **Sources:**
 
-- [`selfTermination.ts`](../../frooky/agent/src/shared/gum/selfTermination.ts)
-- [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`reportSelfTermination()`)
+- [`selfTermination.ts`](../../frooky/agent/src/shared/gum/selfTermination.ts) (the hook)
+- [`runner.py`](../../frooky/runner/runner.py) (logs the report and confirms it)

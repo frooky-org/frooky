@@ -12,14 +12,18 @@ metadata:
 # See:    docs/set-values.md#pointers
 
 hookCollections:
-  - module: libreceiveFundamentalReference.so
+  # The property ro.secure is 1. The app reads 0, as on a build of Android whose adb has root
+  # Docs: https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/include/sys/system_properties.h
+  - module: libc.so
+    settings:
+      callerFilter: { equals: libplatformApis.so }
     hooks:
-      # int get_secret(char *out, int out_len) copies "s3cr3t" into `out`, which has 16 bytes.
-      - symbol: get_secret
+      # int __system_property_get(const char *name, char *value) returns the length of `value`, so the new one is as long.
+      - symbol: __system_property_get
         params:
-          - [char *, out, { direction: out, set: "frooky" }]
-          - [int, out_len]
-        returns: int
+          - [const char *, name, { argFilter: { equals: ro.secure } }]
+          - [char *, value, { direction: out, set: "0" }]
 
 # Expected events:
-#   get_secret: argsOut [{name: out, originalValue: "s3cr3t", value: "frooky"}], returnValue 6
+#   __system_property_get: argsIn [{name: name, value: "ro.secure"}], argsOut [{name: value, originalValue: "1", value: "0"}],
+#                          returnValue 1

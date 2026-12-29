@@ -26,22 +26,23 @@ A value of C has no type at runtime, it is only a number or an address. So **the
 | `[void *, buf, { slice: { length: 5 } }]` | `"Hello"`, 5 bytes as text or hex             |
 | `uint8_t *`                               | `72`, one number                              |
 
-Write the type as in the declaration of the function. You can leave out all types for [known functions](../native-hook-declaration.md#known-functions), e.g. `open` or `SSL_write`.
+Write the type as in the declaration of the function. You can leave out all types for [known functions](../hook-declaration.md#known-functions), e.g. `open` or `SSL_write`.
 
-- **frooky skips a hook with a type that it doesn't know,** as a wrong guess can also make the values after it wrong. Say in [`types`](./README.md#types-decode-all-values-of-a-type) what the name stands for, e.g. `GLfloat: float`. This also applies to pointers and arrays of it. A pointer to an unknown type is fine, e.g. `SSL *`: you see its address.
+- **frooky skips a hook with a type that it doesn't know,** as a wrong guess can also make the values after it wrong. Say in [`types`](./README.md#types-decode-all-values-of-a-type) what the name stands for, e.g. `GLfloat: float`, as in [`06_own_type_names.yaml`](../examples/android/native/03_decoders/06_own_type_names.yaml). The entry also applies to pointers and arrays, e.g. a `GLfloat *`. A pointer to an unknown type is fine, e.g. `SSL *`: you see its address.
 - **A struct passed or returned by value** can't be decoded, only a pointer to it. Leave out this parameter and all after it, or the `returns`. In an x86_64 emulator, a function that returns a struct of more than 16 bytes also has a hidden first parameter: declare it as a `void *`, or all arguments are shifted by one.
+- **An object of a C++ class,** e.g. a `const std::string &`, is shown by its address, as frooky has no decoder for it. If the library has one, hook a function that gets the text as a `const char *`.
 
 ## Pointers and Arrays
 
 | Declared as                                                                                 | Decoded as                                                                                                 |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `int *`                                                                                     | One number                                                                                                 |
+| `int *`, in C++ also `int &`                                                                | One number                                                                                                 |
 | `char *`, `unsigned char *`                                                                 | The text up to the NUL byte. Binary data needs a `slice`, or it ends at the first NUL byte                 |
 | `char16_t *`, `jchar *`                                                                     | The same as [UTF-16](./named-decoders.md#utf16-decode-utf-16-text)                                         |
 | `int *`, `char **` with a [`slice`](./settings.md#slice-decode-only-the-part-with-the-data) | A list, e.g. `[3, 1, 4]` or `["alpha", "beta"]`                                                            |
 | `void *`, `uint8_t *` with a `slice`                                                        | The bytes as text or hex, see [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded) |
 | `int[4]`, `uint8_t[16]`                                                                     | A list, or the bytes as text or hex. An array needs no `slice`, as its type has the length                 |
-| `void *`, `SSL *`, `FILE *`                                                                 | The address                                                                                                |
+| `void *`, `SSL *`, `FILE *`                                                                 | The address. So has a pointer to a function, e.g. a callback                                               |
 
 ```yaml
 module: libreceiveFundamentalReference.so
@@ -52,7 +53,7 @@ hooks:
       - [int, count]
 ```
 
-The `length` counts what the pointer points to, for a `void *` the bytes. A [named decoder](./named-decoders.md) such as `constant` or `fd` decodes each number of a list, while `string`, `hex`, `base64` and `sha256` read the whole list as one buffer.
+The `length` counts what the pointer points to, for a `void *` the bytes. In a list of numbers, a [named decoder](./named-decoders.md) such as `constant` or `fd` decodes each number, while `string`, `hex`, `base64` and `sha256` read the whole list as one buffer. In a list of pointers, e.g. a `char **`, they decode each element.
 
 See [`02_pointers_and_arrays.yaml`](../examples/android/native/03_decoders/02_pointers_and_arrays.yaml).
 
@@ -73,20 +74,29 @@ All type names are in [`androidNativeRegistry.ts`](../../frooky/agent/src/androi
 
 - **On iOS,** every name like `CF...Ref` or `Sec...Ref` works. Declare another object of Core Foundation in `types`, e.g. `CGImageRef: CFTypeRef`.
 - **Other objects** are addresses, e.g. a `jobject`, an `id` or an `NSString *`. [`objectId: true`](./settings.md#objectid-follow-an-object) shows the class of a `jobject` or an `id`. For an `NSString *`, declare `CFStringRef` instead.
-- **A socket address** is often only a `void *` in the header. Declare it as a `struct sockaddr *` anyway, and you see e.g. `"192.0.2.1:443"`, `"[::1]:443"` or the path of a Unix socket, see [`13_socket_addresses.yaml`](../examples/android/native/03_decoders/13_socket_addresses.yaml).
+- **A socket address** is sometimes only a `void *` in a header. Declare it as a `struct sockaddr *` anyway, and you see e.g. `"192.0.2.1:443"`, `"[::1]:443"` or the path of a Unix socket, see [`13_socket_addresses.yaml`](../examples/android/native/03_decoders/13_socket_addresses.yaml).
 - **`in_port_t` and `in_addr_t`** are in network byte order, as in C: port 443 is `47873`.
 
 ### Known Structs
 
-The structs that frooky knows are in [`structs.yaml`](../../scripts/native_functions/structs.yaml), with the fields that the event has. You use them without an entry in `types`:
+frooky decodes these structs without an entry in `types`:
+
+| On              | Structs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Android and iOS | `struct addrinfo`, `struct dirent`, `Dl_info`, `struct flock`, `struct group`, `struct hostent`, `struct ifaddrs`, `struct iovec`, `struct itimerval`, `struct linger`, `struct msghdr`, `struct passwd`, `struct pollfd`, `struct rlimit`, `struct rusage`, `struct servent`, `struct sigaction`, `struct sockaddr`, `struct sockaddr_in`, `struct sockaddr_in6`, `struct sockaddr_storage`, `struct sockaddr_un`, `struct stat`, `struct statfs`, `struct statvfs`, `struct timespec`, `struct timeval`, `struct tm`, `struct tms`, `struct utimbuf`, `struct utsname` |
+| Android         | `android_dlextinfo`, `struct dl_phdr_info`, `JNINativeMethod`, `struct sysinfo`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| iOS             | `struct kinfo_proc`, `struct mach_header_64`, and of Apple's frameworks `CATransform3D`, `CGAffineTransform`, `CGPoint`, `CGRect`, `CGSize`, `CGVector`, `CLLocationCoordinate2D`, `NSDirectionalEdgeInsets`, `NSRange`, `UIEdgeInsets`, `UIOffset`                                                                                                                                                                                                                                                                                                                      |
+
+[`structs.yaml`](../../scripts/native_functions/structs.yaml) has the fields that the event shows. For example:
 
 ```yaml
-module: libreceiveStruct.so
+module: libc.so
 hooks:
-  - symbol: file_status
+  - symbol: utime
     params:
       - [const char *, path]
-      - [struct stat *, out, { direction: out }]
+      - [const struct utimbuf *, times] # { "actime": 1000000000, "modtime": 1000000000 }
+    returns: int
 ```
 
 To see only some fields, or to decode them in another way, write the settings into `types`:
@@ -148,7 +158,7 @@ hookCollections:
 - **A field can have settings,** e.g. a `decoder` or a `slice`. A name in `slice` is another field of the struct.
 - **To see only some fields,** add a `decoder` next to `fields`: `decoder: { fields: [version, label] }`.
 - **A list of structs** is a `struct point *` with a `slice`.
-- **Not supported:** unions, bit fields and packed structs. Give the fields after them an `offset`.
+- **Not supported:** unions, bit fields and packed structs. Leave out a union or a bit field, and give the next field an `offset`. In a packed struct, give every field one.
 - **If frooky can't read what a field points to,** you see the address in the field. If it can't read the struct, or doesn't know the type of a field, you see the address of the struct. The log says why.
 
 Examples: [Android](../examples/android/native/03_decoders/08_structs.yaml), [iOS](../examples/ios/native/03_decoders/08_structs.yaml)
@@ -201,7 +211,7 @@ types:
 
 - **Names that frooky doesn't know,** such as `u32` or `undefined4`, need an entry of their own.
 - **C text can't have a `slice` or a `decoder`.** Write the struct with `fields` if you need them.
-- **Not supported:** a struct or union inside the struct, a macro as the length of an array, and lines such as `#ifdef`.
+- **Not supported:** a struct or union that is declared inside the struct, a macro as the length of an array, and lines such as `#ifdef`.
 
 See [`10_structs_from_c.yaml`](../examples/android/native/03_decoders/10_structs_from_c.yaml).
 

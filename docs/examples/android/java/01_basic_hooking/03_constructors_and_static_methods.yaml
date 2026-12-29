@@ -9,15 +9,23 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/03_constructors_and_static_methods.yaml
-# See:    docs/java-hook-declaration.md#basic-usage
+# See:    docs/hook-declaration.md#java-hooks
 
 hookCollections:
-  # class Secret(val value: String)
-  - javaClass: org.owasp.mastestapp.Secret
+  # Docs: https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20java.lang.String)
+  - javaClass: javax.crypto.spec.SecretKeySpec
     hooks:
       - method: $init
         params:
-          - [java.lang.String, value]
+          - ["byte[]", key]
+          - [java.lang.String, algorithm]
+
+  # Docs: https://developer.android.com/reference/javax/crypto/Cipher#getInstance(java.lang.String)
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: getInstance
+        params:
+          - [java.lang.String, transformation]
 
   # fun receiveStatic(arg: String): String, a top-level function in MastgTest.kt
   - javaClass: org.owasp.mastestapp.MastgTestKt
@@ -25,5 +33,8 @@ hookCollections:
       - receiveStatic
 
 # Expected events:
-#   Secret.$init:  argsIn [{type: java.lang.String, name: value, value: "s3cr3t"}], no returnValue
-#   receiveStatic: argsIn [{type: java.lang.String, value: "static"}], methodType "static"
+#   SecretKeySpec.$init: argsIn [{type: "byte[]", name: key, value: "0x000102030405060708090a0b0c0d0e0f"}, {type: java.lang.String, name: algorithm, value: "AES"}],
+#                        no returnValue. Two more: a random key for "AES", and "s3cr3t" for "HmacSHA256"
+#   Cipher.getInstance:  methodType "static", transformation "AES/GCM/NoPadding" and "AES/CBC/PKCS5Padding",
+#                        returnValue the Cipher, not initialized yet
+#   receiveStatic:       methodType "static", argsIn [{type: java.lang.String, value: "static"}]

@@ -8,7 +8,8 @@ metadata:
 
 # Levels, from farthest to closest: default < file < hook collection < hook < types < parameter/return value.
 # See docs/hook-files.md#settings-precedence.
-# Target: the value-passing-java test app, which calls MastgTest.receiveString("Welcome to the first OWASP MASCon 📱❤️") once.
+# Docs: https://developer.android.com/reference/javax/crypto/Mac#doFinal(byte[])
+# Target: the value-passing-java test app, which signs the request "POST /v1/transfer?from=alice&to=bob&amount=100" with Mac.doFinal() once.
 
 settings:
   javaStackTrace: true
@@ -17,13 +18,13 @@ settings:
   maxLength: 10
 
 hookCollections:
-  - javaClass: org.owasp.mastestapp.MastgTest
+  - javaClass: javax.crypto.Mac
     hooks:
-      - method: receiveString
+      - method: doFinal
         params:
-          - [java.lang.String, arg]
+          - ["byte[]", input]
 
 # Expected event after pressing Start:
-#   stackTrace:        1 frame in java (file: maxStackFrames 1); the callerFilter keeps the event, as org.owasp.mastestapp code calls receiveString
-#   argsIn[0].value:   "Welcome to..."                          (file: maxLength 10)
-#   returnValue.value: "Welcome to..."                          (file: maxLength 10)
+#   stackTrace:        1 frame in java (file: maxStackFrames 1); the callerFilter keeps the event, as org.owasp.mastestapp code calls doFinal
+#   argsIn[0].value:   "POST /v1/t..."                          (file: maxLength 10)
+#   returnValue.value: "0xea4cba68b50516b39cb2..."              (file: maxLength 10, in bytes)

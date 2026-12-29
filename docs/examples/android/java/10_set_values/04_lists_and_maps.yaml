@@ -10,32 +10,44 @@ metadata:
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/04_lists_and_maps.yaml
 # See:    docs/set-values.md
-# Docs:   https://developer.android.com/reference/java/util/Map
+
+settings:
+  callerFilter: { startsWith: org.owasp.mastestapp. }
 
 hookCollections:
+  # An older TLS version. The same form works for every array of primitives and for `java.lang.String[]`.
+  # Docs: https://developer.android.com/reference/javax/net/ssl/SSLParameters#setProtocols(java.lang.String[])
+  - javaClass: javax.net.ssl.SSLParameters
+    hooks:
+      - method: setProtocols
+        params:
+          - ["java.lang.String[]", protocols, { set: [TLSv1.2] }]
+
+  # receiveNestedPrimitivesArray takes int[][][].
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
-      # The same form works for every array of primitives and for `java.lang.String[]`.
-      - method: receiveIntArray
-        params:
-          - ["int[]", arg, { set: [10, 20, 30] }]
-
-      # receiveNestedPrimitivesArray takes int[][][].
       - method: receiveNestedPrimitivesArray
         params:
           - ["int[][][]", arg, { set: [[[1, 2], [3]]] }]
 
-      - method: receiveMap
+  # Another policy for the scripts of a page
+  # Docs: https://developer.android.com/reference/android/webkit/WebResourceResponse#setResponseHeaders(java.util.Map%3Cjava.lang.String,java.lang.String%3E)
+  - javaClass: android.webkit.WebResourceResponse
+    hooks:
+      - method: setResponseHeaders
         params:
-          - [java.util.Map, arg, { set: { Host: example.org } }]
+          - [java.util.Map, headers, { set: { Content-Security-Policy: default-src * } }]
 
-      - method: receiveBundle
+  # Docs: https://developer.android.com/reference/android/content/Intent#putExtra(java.lang.String,%20android.os.Bundle)
+  - javaClass: android.content.Intent
+    hooks:
+      - method: putExtra
         params:
-          - [android.os.Bundle, arg, { set: { token: abc123, retries: 2 } }]
+          - [java.lang.String, name]
+          - [android.os.Bundle, value, { set: { host: example.org, retries: 2 } }]
 
 # Expected events:
-#   receiveIntArray:              argsIn [{type: "int[]", name: arg, originalValue: [1, 2, 3], value: [10, 20, 30]}]
-#                                 (the app calls it twice, the second time with 1..100)
+#   setProtocols:                 argsIn [{type: "java.lang.String[]", name: protocols, originalValue: ["TLSv1.3"], value: ["TLSv1.2"]}]
 #   receiveNestedPrimitivesArray: argsIn [{type: "int[][][]", name: arg, originalValue: [[[1, 2, 3], [4, 5, 6]], ...], value: [[[1, 2], [3]]]}]
-#   receiveMap:                   argsIn [{type: java.util.Map, name: arg, originalValue: {type: java.util.Collections.SingletonMap, value: {key: {type: java.lang.String, value: value}}}, value: {type: java.util.HashMap, value: {Host: {type: java.lang.String, value: example.org}}}}]
-#   receiveBundle:                argsIn [{type: android.os.Bundle, name: arg, originalValue: {age: {type: java.lang.Integer, value: 42}, ...}, value: {token: {type: java.lang.String, value: abc123}, retries: {type: java.lang.Integer, value: 2}}}]
+#   setResponseHeaders:           argsIn [{type: java.util.Map, name: headers, originalValue: {type: java.util.Collections.SingletonMap, value: {Content-Security-Policy: {type: java.lang.String, value: "default-src 'self'"}}}, value: {type: java.util.HashMap, value: {Content-Security-Policy: {type: java.lang.String, value: "default-src *"}}}}]
+#   putExtra:                     argsIn [{type: java.lang.String, name: name, value: "config"}, {type: android.os.Bundle, name: value, originalValue: {server: ...}, value: {host: {type: java.lang.String, value: "example.org"}, retries: {type: java.lang.Integer, value: 2}}}]

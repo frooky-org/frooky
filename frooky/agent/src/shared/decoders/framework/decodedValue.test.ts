@@ -1,4 +1,16 @@
-import { exceptionOfText } from "./decodedValue";
+import { decodedValueOf, exceptionOfText, ObjectId } from "./decodedValue";
+
+describe("decodedValueOf()", () => {
+  it("writes an object in a value with its objectId and no other field", () => {
+    const owner = { dog: new ObjectId("Dog", "0x1", true), home: new ObjectId({ city: "Bern" }, "0x2") };
+
+    expect(JSON.parse(JSON.stringify(decodedValueOf("Owner", "owner", owner)))).toEqual({
+      type: "Owner",
+      name: "owner",
+      value: { dog: { value: "Dog", objectId: "0x1" }, home: { value: { city: "Bern" }, objectId: "0x2" } },
+    });
+  });
+});
 
 describe("exceptionOfText()", () => {
   it("splits the text of an exception into its type and what it says", () => {

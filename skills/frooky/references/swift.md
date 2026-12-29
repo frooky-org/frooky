@@ -39,8 +39,9 @@ hookCollections:
   | `pass*`                        | Every overload of every matching method  |
 
 - **Initializers are `init(...)`**, and instance, `static`, `class` and `final` methods can be hooked.
+- **Not found by name:** a method that another module adds in an extension (use its mangled symbol), one in an extension with a `where` clause, and one that the type gets from a protocol, e.g. `hash(data:)` of `SHA256`. A property can't be hooked: for a class of Objective-C, hook its getter with an `objcClass`.
 - **An inherited instance method of a Swift class is found by its name too.** frooky then records only the calls on instances of the named class.
-- **A mangled symbol hooks exactly one method**, e.g. `$s10Foundation3URLV6stringACSgSSh_tcfC`. `swift demangle <symbol>` on a Mac shows the method.
+- **A mangled symbol hooks exactly one method**, e.g. `$s10Foundation3URLV6stringACSgSSh_tcfC`. `swift demangle '<symbol>'` on a Mac shows the method.
 
 ## Parameters and Return Values
 
@@ -69,4 +70,4 @@ In a stripped app, e.g. a release build, the app's own Swift methods have no sym
 - **Stack traces:** only `nativeStackTrace`. `javaStackTrace` and `installEarly` are only for Android.
 - **An iPhone without a jailbreak** needs an app that was prepared with `gum-graft`, and some calls are missing, see [frooky on iOS](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#limits-without-a-jailbreak).
 
-More: [Swift Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/swift-hook-declaration.md), [Decoders for Swift Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/swift.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/swift).
+More: [Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/hook-declaration.md#swift-hooks-preview), [Decoders for Swift Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/swift.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/ios/swift).

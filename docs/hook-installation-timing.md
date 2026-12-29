@@ -19,21 +19,21 @@ When frooky installs each hook, and how to install hooks earlier or later.
 
 A hook only records the calls that happen after it is installed. Every call before that is lost, and the first ones are often the most interesting: an app checks for root or Frida, unpacks its code and sets up its keys while it starts.
 
-**So frooky installs each hook as early as possible.** Spawn the app (`-f`) to record its startup: frooky is then in the app before its own code runs. If you attach to a running app (`-N`, `-n`, `-p` or `-F`), you only get what happens from then on.
+**So frooky installs each hook as early as it safely can.** Spawn the app (`-f`) to record its startup: frooky is then in the app before its own code runs. If you attach to a running app (`-N`, `-n`, `-p` or `-F`), you only get what happens from then on.
 
 How early a hook can be installed depends on what it hooks:
 
 | The hook is on                                                                | Installed                                                        | What you can miss                                                                                                                                                                       |
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A class or library that is already loaded                                     | Right away                                                       | Nothing after that                                                                                                                                                                      |
-| Most classes and functions, while a spawned Android app starts                | At [`targetReady`](#targetready), just before the app's own code | Code that runs even earlier. This can be mitigated by [`installEarly`](#installearly-hook-before-targetready)                                                                           |
+| Most classes and functions, while a spawned Android app starts                | At [`targetReady`](#targetready), just before the app's own code | Code that runs even earlier. Native hooks also record this with [`installEarly`](#installearly-hook-before-targetready)                                                                 |
 | A function of a library that loads later                                      | While the library loads, before its first code runs              | Nothing                                                                                                                                                                                 |
 | A Java class from a class loader that the app creates later, e.g. of a plugin | While the class loader is created                                | Nothing                                                                                                                                                                                 |
 | An Objective-C or Swift class of a framework that loads later                 | As soon as iOS has registered its classes                        | What the framework does while it loads, e.g. in `+load`. If the app loads it with `dlopen()` and not through `NSBundle`, also calls right afterwards, usually within a few milliseconds |
 
 You don't have to do anything for this: a hook whose class or library isn't loaded yet waits, and the status bar shows it as `waiting`.
 
-On iOS, only a jailbroken iPhone holds an app back at its start. For the Simulator and Frida Gadget, see [Timing](./ios.md#timing).
+On iOS, `-f` only holds the app back at its start on a jailbroken iPhone, or if a [Frida Gadget waits for frooky](./ios.md#apps-that-wait-for-frooky). For the Simulator and Frida Gadget, see also [Timing](./ios.md#timing).
 
 ## Hook Installation on Android
 
@@ -61,19 +61,19 @@ sequenceDiagram
     R->>A: Start the first Activity
 ```
 
-- **Java hooks on classes of the app** can't be installed before, as only the app's class loader finds these classes. The same holds for hooks that search all classes: with a [class wildcard](./java-hook-declaration.md#class-wildcards), a `classLoader` or `includeSubclasses: true`.
+- **Java hooks on classes of the app** can't be installed before, as only the app's class loader finds these classes. The same holds for hooks that search all classes: with a [class wildcard](./hook-declaration.md#class-wildcards), a `classLoader` or `includeSubclasses: true`.
 - **Native hooks** could be installed before, but a hook on a function like `read` or `close` can deadlock the runtime while it starts.
 - **Java frames in the stack traces of native hooks** are left out before, as reading them can crash the app.
 
-Only Java hooks on a class of the framework that is named exactly, e.g. `javax.crypto.Cipher`, don't wait: frooky installs them before the app starts.
+Of the Java hooks, only those that name a class of the framework exactly, e.g. `javax.crypto.Cipher`, don't wait: frooky installs them before the app starts.
 
-**The app waits at `targetReady`** until these hooks are installed, but for 10 seconds at most, as Android ends an app that takes longer than 15 seconds to start. After that, the app goes on, frooky installs the other hooks meanwhile and logs a warning. This only happens with thousands of hooks, e.g. for `android.**`.
+**The app waits at `targetReady`** until the hooks that wait for it are installed, but for 10 seconds at most, as Android ends an app that takes longer than 15 seconds to start. After that, the app goes on, frooky installs the other hooks meanwhile and logs a warning. This only happens with thousands of hooks, e.g. for `android.**`.
 
-**Most apps lose no events by this,** as they load their native libraries after `targetReady`. Example: [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml)
+**Most apps lose no events by this,** as they load their native libraries after `targetReady`. See [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml).
 
 ### `installEarly`: Hook Before `targetReady`
 
-Some code of an app runs before `targetReady`, and native hooks miss it by default. An example is an app that checks for tampering in a native library, which its component factory loads, and ends itself with `kill()`. This hook records the check:
+Some code of an app runs before `targetReady`, and native hooks miss it by default. An example is an app whose component factory loads a native library that checks for tampering and ends the app with `kill()`. This hook records the check:
 
 ```yaml
 hookCollections:
@@ -85,28 +85,20 @@ hookCollections:
         returns: int
 ```
 
-What you get with and without `installEarly`, if you also use `-v` or stop the `kill()` with a [script of your own](./app-stability.md#if-the-app-ends-itself) (`-l`):
-
-| `installEarly` | No option                            | `-v`                                 | `-l`                                    | `-l` and `-v`                           |
-| -------------- | ------------------------------------ | ------------------------------------ | --------------------------------------- | --------------------------------------- |
-| `false`        | 💀 App ends<br>❌ Event<br>❌ Reason | 💀 App ends<br>❌ Event<br>✅ Reason | 🟢 App goes on<br>❌ Event<br>❌ Reason | 🟢 App goes on<br>❌ Event<br>✅ Reason |
-| `true`         | 💀 App ends<br>❌ Event<br>❌ Reason | 💀 App ends<br>✅ Event<br>✅ Reason | 🟢 App goes on<br>✅ Event<br>❌ Reason | 🟢 App goes on<br>✅ Event<br>✅ Reason |
-
-- **Event:** the output has the call of `is_tampered()`. Only `installEarly: true` records it. If the app ends, it also takes `-v`, which saves the last events.
-- **Reason:** frooky logs the `kill()` and its stack trace. This only depends on `-v`.
+Only `installEarly: true` records the call of `is_tampered()`. As the app ends here, you also need `-v`, which saves the last events and logs the `kill()`, or a [script of your own](./app-stability.md#if-the-app-ends-itself) (`-l`) that stops it. That chapter has a table of what you get with each option.
 
 You need `installEarly` for what runs before `targetReady`:
 
 - **The app's component factory** (`android:appComponentFactory` in the manifest), the earliest code of an app, and the libraries it loads. frooky warns if a library you hook was loaded that early, so you don't have to check first.
-- **The startup of the runtime and the framework**, e.g. the files they open for the app.
+- **The startup of the runtime and the framework,** e.g. the files they open for the app.
 
-It has no effect on iOS or when you attach, and other hooks don't have this setting. When you use it:
+Only native hooks have this setting. It has no effect on iOS or when you attach. When you use it:
 
-- **Give frequent libc functions a `callerFilter`**, e.g. `open`, `read` or `malloc`. Otherwise the hooks also run on the threads of the runtime and the linker, which can deadlock the app. A `not` filter isn't enough, as it lets code outside any module through. frooky warns about both.
+- **Give hooks on frequent libc functions a `callerFilter`,** e.g. on `open`, `read` or `malloc`. Otherwise they also run on the threads of the runtime and on those that load a library, which can deadlock the app. A `not` filter isn't enough, as it lets code outside any module through. frooky warns about both.
 - **Expect no Java frames** before `targetReady`, see [Skipped Stack Traces](./stack-traces.md#skipped-stack-traces).
-- **Hook the loader with care.** A hook on `android_dlopen_ext` shows which libraries the app loads, but can break loads across linker namespaces.
+- **Hook the loader with care.** A hook on `android_dlopen_ext` shows which libraries the app loads with `System.loadLibrary()`, but can break loads across linker namespaces.
 
-Example: [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/04_before_target_ready.yaml). [Native Hooks: Timing on Android](./under-the-hood/native.md#timing-on-android) in Under the Hood explains the startup in detail.
+See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/04_before_target_ready.yaml). [Native Hooks: Timing on Android](./under-the-hood/native.md#timing-on-android) in Under the Hood explains the startup in detail.
 
 ## Delayed Hook Installation
 
@@ -121,7 +113,7 @@ frooky -U -f com.example.app --delay 0.1 hooks.yaml
 - **The app never waits for the hooks,** also if the delay ends before [`targetReady`](#targetready).
 - **It applies to all hooks,** also to those with `installEarly: true`. Calls before that aren't recorded.
 - **The hooks are ready a bit later than the delay,** as frooky needs time to install them, see [Hook Installation](./performance.md#hook-installation).
-- **Frida and frooky's script are in the app from the start,** but the script does nothing until the delay is over. With `-v`, a call that ends the app is also only logged from then on.
+- **Frida and frooky's agent are in the app from the start,** but the agent does nothing until the delay is over. With `-v`, a call that ends the app is also only logged from then on.
 - **[Scripts of your own](./cli.md#custom-scripts) (`-l`) aren't delayed,** e.g. one that keeps the app from ending itself.
 
 **At a moment that you choose:**

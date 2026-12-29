@@ -46,6 +46,8 @@ export function resolveMethodHooks(
   const classNames = new Set(javaClasses.map((javaClass) => String(javaClass.$className)));
   const hooks: JavaHook[] = [];
   const missingBases: string[] = [];
+  // Whether something else than the pattern is the reason for a missing hook.
+  let hasOtherReason = false;
 
   for (const javaClass of javaClasses) {
     const className = String(javaClass.$className);
@@ -78,6 +80,7 @@ export function resolveMethodHooks(
         if (!isSubtype) logger.debug(`No method of class '${logTypeName(className)}' matches '${declaration.method}'.`);
         continue;
       }
+      hasOtherReason = true;
       const before = hooks.length;
       for (const methodName of methodNames) {
         const method: Java.MethodDispatcher | undefined = javaClass[methodName];
@@ -91,6 +94,7 @@ export function resolveMethodHooks(
         warnNoOwnImplementation(className, declaration.method, isInterface(javaClass));
       }
     } catch (e) {
+      hasOtherReason = true;
       const error = errorMessage(e);
       // An error of Java or of the bridge doesn't name the class.
       const message = error.startsWith("Skipping hook")
@@ -107,6 +111,7 @@ export function resolveMethodHooks(
     }
   }
 
+  if (pattern && !includeSubclasses && !hasOtherReason && javaClasses.length > 0) warnNoMethodMatches(declaration);
   if (hooks.length === 0) {
     for (const baseName of missingBases) {
       logger.warn(
@@ -115,6 +120,20 @@ export function resolveMethodHooks(
     }
   }
   return hooks.length > 0 ? hooks : null;
+}
+
+const declarationsWithoutMethod = new WeakSet<JavaHookDeclaration>();
+
+// Once, as a class wildcard is searched again in each new class loader.
+function warnNoMethodMatches(declaration: JavaHookDeclaration): void {
+  if (declarationsWithoutMethod.has(declaration)) return;
+  declarationsWithoutMethod.add(declaration);
+  const { javaClass, method } = declaration;
+  logger.warn(
+    javaClass.includes("*")
+      ? `Skipping hook for '${method}': no loaded class that matches '${javaClass}' declares a method that matches it.`
+      : `Skipping hook for '${method}': the class '${javaClass}' declares no method that matches it.`,
+  );
 }
 
 const hasOwnImplementation = (method: Java.Method): boolean =>

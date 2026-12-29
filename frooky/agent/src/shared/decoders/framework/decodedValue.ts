@@ -33,19 +33,27 @@ export type DecodedArgs = {
 
 // A value with the id of the object that it shows.
 export class ObjectId {
+  // Whether the value is the name of the class. The output of Java writes it like a type.
+  declare readonly namesClass?: true;
+
   constructor(
     readonly value: unknown,
     readonly objectId: string,
-    // Whether the value is the name of the class. The output of Java writes it like a type.
-    readonly namesClass = false,
-  ) {}
+    isClassName = false,
+  ) {
+    if (isClassName) markAsClassName(this);
+  }
 }
 
 // Not a field of the event, so neither JSON nor a copy of the value has it.
+function markAsClassName(value: object): void {
+  Object.defineProperty(value, "namesClass", { value: true });
+}
+
 export const namesClass = (value: object): boolean => (value as { namesClass?: boolean }).namesClass === true;
 
 function withId<T extends object>(target: T, id: ObjectId): T & { objectId: string } {
-  if (id.namesClass) Object.defineProperty(target, "namesClass", { value: true });
+  if (id.namesClass) markAsClassName(target);
   return Object.assign(target, { objectId: id.objectId });
 }
 
@@ -54,7 +62,7 @@ export function decodedValueOf(type: string, name: string | undefined, shown: un
   if (shown instanceof ObjectId) return withId({ type, name, value: shown.value }, shown);
   if (!(shown instanceof TypedValue) || shown.objectId === undefined) return { type, name, value: shown };
   const inner = new TypedValue(shown.type, shown.value);
-  if (namesClass(shown)) Object.defineProperty(inner, "namesClass", { value: true });
+  if (namesClass(shown)) markAsClassName(inner);
   return { type, name, value: inner, objectId: shown.objectId };
 }
 

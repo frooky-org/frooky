@@ -45,6 +45,7 @@ function fakePlatformHookManager(): {
   unregisterHooks: Mock;
   describeInstalledHook: Mock;
   hookTarget: Mock;
+  failedHook: Mock;
   otherHooksOnSameFunction: Mock;
   prepareDetach: Mock;
 } {
@@ -54,6 +55,7 @@ function fakePlatformHookManager(): {
     unregisterHooks: fn((): void => {}),
     describeInstalledHook: fn((): string | undefined => undefined),
     hookTarget: fn((): Record<string, unknown> | undefined => undefined),
+    failedHook: fn((): { target: Record<string, unknown>; reason: string } | undefined => undefined),
     otherHooksOnSameFunction: fn((): Hook[] => []),
     prepareDetach: fn(async (): Promise<void> => {}),
   };
@@ -66,6 +68,7 @@ function fakeResolvingHookManager(): {
   unregisterHooks: Mock;
   describeInstalledHook: Mock;
   hookTarget: Mock;
+  failedHook: Mock;
   otherHooksOnSameFunction: Mock;
   prepareDetach: Mock;
 } {
@@ -594,14 +597,14 @@ describe("FrookyAgent", () => {
 
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
 
-      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 1, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 1, notFound: 0, skipped: 0 });
       expect(infoSpy).toHaveBeenCalledWith("Java class 'com.example.A' isn't loaded yet. Its hooks are installed when it loads.");
       expect(infoSpy).toHaveBeenCalledWith("Loaded hooks.yaml: 3 new; hooked 1 method, 2 waiting");
 
       resolveClassA([fakeHook()]);
       await waitUntil(() => agent.hookProgress().waiting === 0);
 
-      expect(agent.hookProgress()).toEqual({ hooked: 3, resolving: 0, waiting: 0, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 3, resolving: 0, waiting: 0, notFound: 0, skipped: 0 });
       expect(rawManager.registerHooks).toHaveBeenCalledTimes(3);
     });
 
@@ -743,13 +746,13 @@ describe("FrookyAgent", () => {
       const normalizeCollection = fakeNormalizeCollection([hookA1]);
       const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
-      expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 1, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 1, notFound: 0, skipped: 0 });
 
       normalizeCollection.mockReturnValueOnce([]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
 
       expect(stopped).toBe(1);
-      expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 0, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 0, notFound: 0, skipped: 0 });
       expect(rawManager.registerHooks).not.toHaveBeenCalled();
     });
 
@@ -803,12 +806,12 @@ describe("FrookyAgent", () => {
       const normalizeCollection = fakeNormalizeCollection([hookA1, hookB]);
       const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
-      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 1, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 1, notFound: 0, skipped: 0 });
 
       normalizeCollection.mockReturnValueOnce([hookB]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       expect(cancelled).toEqual(["A"]);
-      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 0, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 0, notFound: 0, skipped: 0 });
 
       later!.onRemoved(0, () => cancelled.push("A again"));
       expect(cancelled).toEqual(["A", "A again"]);
@@ -866,7 +869,7 @@ describe("FrookyAgent", () => {
       await waitUntil(() => rawManager.unregisterHooks.mock.calls.length > 0);
 
       expect(rawManager.unregisterHooks).toHaveBeenCalledWith(hooks);
-      expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 0, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 0, notFound: 0, skipped: 0 });
     });
 
     it("counts installed hooks and the classes still being looked up", async () => {
@@ -876,13 +879,13 @@ describe("FrookyAgent", () => {
       const loading = agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       await waitUntil(() => agent.hookProgress().hooked === 1);
 
-      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 1, waiting: 0, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 1, waiting: 0, notFound: 0, skipped: 0 });
 
       resolveClassA(null);
       markReady();
       await loading;
 
-      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 0, notFound: 2 });
+      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 0, notFound: 2, skipped: 0 });
     });
 
     it("marks a hook whose resolving rejected as not found instead of leaving it resolving", async () => {
@@ -892,7 +895,7 @@ describe("FrookyAgent", () => {
 
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
 
-      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 0, notFound: 1 });
+      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 0, notFound: 1, skipped: 0 });
       expect(warnSpy).toHaveBeenCalledWith("Failed to hook com.example.A.one (hooks.yaml): no such overload");
       expect(infoSpy).toHaveBeenCalledWith("Loaded hooks.yaml: 2 new; hooked 1 method, 1 not found");
     });
@@ -904,14 +907,14 @@ describe("FrookyAgent", () => {
       await agent.loadFrookyConfigs([makeConfig()], ["hooks.yaml"]);
 
       expect(rawManager.registerHooks).toHaveBeenCalledTimes(1);
-      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 1, waiting: 0, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 1, waiting: 0, notFound: 0, skipped: 0 });
       expect(summaryLogs()).toEqual([]);
 
       resolveClassA([fakeHook()]);
       markReady();
       await waitUntil(() => summaryLogs().length > 0);
 
-      expect(agent.hookProgress()).toEqual({ hooked: 3, resolving: 0, waiting: 0, notFound: 0 });
+      expect(agent.hookProgress()).toEqual({ hooked: 3, resolving: 0, waiting: 0, notFound: 0, skipped: 0 });
       expect(summaryLogs()).toEqual(["Loaded hooks.yaml: 3 new; hooked 3 methods"]);
     });
 
@@ -939,8 +942,8 @@ describe("FrookyAgent", () => {
       await waitUntil(() => reports.length === 2);
 
       expect(reports).toEqual([
-        { hooked: 1, resolving: 1, waiting: 0, notFound: 0 },
-        { hooked: 3, resolving: 0, waiting: 0, notFound: 0 },
+        { hooked: 1, resolving: 1, waiting: 0, notFound: 0, skipped: 0 },
+        { hooked: 3, resolving: 0, waiting: 0, notFound: 0, skipped: 0 },
       ]);
     });
   });
@@ -1020,6 +1023,8 @@ describe("FrookyAgent", () => {
           return frookyAgent.loadFrookyConfigs(configs, configIds);
         },
         hookSummary: () => frookyAgent.hookSummary(),
+        hookProgress: () => frookyAgent.hookProgress(),
+        hookStatistics: () => frookyAgent.hookStatistics(),
       };
       const records = (type: string): OutputRecord[] =>
         sent.map((event) => JSON.parse(JSON.stringify(event)) as OutputRecord).filter((record) => record.type === type);
@@ -1105,6 +1110,29 @@ describe("FrookyAgent", () => {
         symbol,
       });
       const bySymbol = (records: OutputRecord[]) => [...records].sort((a, b) => `${a.symbol} ${a.state}`.localeCompare(`${b.symbol} ${b.state}`));
+
+      it("has a hook that is found but can't be installed as skipped, with the reason", async () => {
+        const { agent, hookRecords } = setup();
+        const reason = "'slice.length: nope' of param 'str' names no parameter of the hook";
+
+        await agent.loadFrookyConfig(
+          hookFile({ id: "rule-a" }, { symbol: "atoi", params: [["const char *", "str", { slice: { length: "nope" } }]] }),
+          "rules/a.yaml",
+        );
+        await waitUntil(() => hookRecords().length >= 1);
+
+        expect(hookRecords()).toEqual([{ ...named("atoi", "skipped"), reason }]);
+        expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 0, notFound: 0, skipped: 1 });
+        expect(agent.hookStatistics().map(({ target, state }) => [target, state])).toEqual([[`${LIBC}!atoi`, "skipped"]]);
+        expect(agent.hookSummary().map((row) => [row.state, row.reason])).toEqual([["skipped", reason]]);
+
+        await agent.loadFrookyConfig(hookFile({ id: "rule-a" }, missing), "rules/a.yaml");
+        await waitUntil(() => hookRecords().length >= 3);
+        expect(bySymbol(hookRecords()).filter(({ symbol }) => symbol === "atoi")).toEqual([
+          named("atoi", "removed"),
+          { ...named("atoi", "skipped"), reason },
+        ]);
+      });
 
       it("has one record for each hook that is hooked, not found or skipped, and one when it is removed", async () => {
         const { agent, hookRecords } = setup();
@@ -1377,7 +1405,7 @@ describe("FrookyAgent", () => {
 
       await agent.prepareDetach();
 
-      expect(reports).toEqual([{ hooked: 1, resolving: 0, waiting: 0, notFound: 0 }]);
+      expect(reports).toEqual([{ hooked: 1, resolving: 0, waiting: 0, notFound: 0, skipped: 0 }]);
     });
 
     it("checkFrookyConfigs() resolves declarations without registering hooks", async () => {

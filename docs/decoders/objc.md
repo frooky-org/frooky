@@ -1,6 +1,6 @@
 # Decoders for Objective-C Hooks (iOS)
 
-What is special about the values in [Objective-C hooks](../objc-hook-declaration.md). What all languages share is in [Decoders](./README.md).
+What is special about the values in [Objective-C hooks](../hook-declaration.md#objective-c-hooks). What all languages share is in [Decoders](./README.md).
 
 <!-- TOC -->
 
@@ -41,9 +41,11 @@ You don't have to declare the types of objects. **Declare a type in `params` for
 | A pointer to a struct        | `[CGRect *, frame]`   | It has a table with the fields of [common structs](./native.md#known-structs). Declare others in `types`                            | An address |
 | An object of Core Foundation | `[CFStringRef, name]` | Every name like `CF...Ref` or `Sec...Ref` is an object of Objective-C at runtime, which has a class                                 | An address |
 
-`returns` can't declare a type, so a returned object of Core Foundation or a pointer to a struct is always an address.
+`returns` can't declare a type, so a returned object of Core Foundation or a pointer to a struct is always an address. For a returned enum, name it in a decoder: `returns: { decoder: { constant: { enum: LABiometryType } } }`.
 
-**C values** such as `int`, `NSInteger` or `const char *` are decoded as in [native hooks](./native.md), with all the decoders and settings that they have there.
+**C values** such as `int`, `NSInteger` or `const char *` are decoded as in [native hooks](./native.md), with all the decoders and settings that they have there, except [`errno`](./settings.md#errno-add-the-error-code-of-a-failed-call).
+
+**Other types of Objective-C:** a `SEL` or a `Class` is decoded as its name, and a block as its address. Its type can be written as in the header or as `block`. What is passed to the block when it is called, e.g. whether the user was authenticated, isn't recorded. An `NSError **` is decoded as the error that it points to, so declare it with [`direction: out`](./settings.md#direction-declare-the-time-of-decoding).
 
 ## Known Types
 
@@ -53,6 +55,7 @@ frooky knows the common classes of Foundation, and some of UIKit and Security. F
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NSString`, `NSURL`       | Its text                                                                                                                                              |
 | `NSData`                  | Text or hex, see [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded)                                                         |
+| `NSNumber`, `NSNull`      | A number, `true` or `false`, and `null`. An `NSDecimalNumber` is a text, which keeps all its digits                                                   |
 | `NSArray`, `NSDictionary` | Its elements or entries                                                                                                                               |
 | `NSDate`                  | `"2026-12-23T09:50:00.000Z"`, in UTC                                                                                                                  |
 | `UITextField`             | What the user has entered, see [Text Fields](#text-fields)                                                                                            |
@@ -79,7 +82,7 @@ A `UITextField` or a `UITextView` is decoded as what the user has entered, also 
 }
 ```
 
-If the hook doesn't run on the main thread, or if the app has replaced one of these getters, you see the `-description` instead. It only has the first and the last character of the text.
+If the hook doesn't run on the main thread, or if the app has replaced one of these getters, you see the `-description` instead. It only has the first and the last character of the text. For a replaced getter on the main thread, [`decoder: { call: text }`](./named-decoders.md#call-call-methods-of-an-object) shows the text, as it also runs code of the app.
 
 ## Objects and Fields
 
@@ -95,10 +98,10 @@ There is no known type for most classes, e.g. those of the app. frooky decodes s
 
 ```yaml
 types:
-    MyApp.Session: { decoder: fields } # its fields, although it has a `-description`
+  MyApp.Session: { decoder: fields } # its fields, although it has a `-description`
 ```
 
-- **The fields are the instance variables,** also those of the superclasses. The one of a `@property` starts with a `_`, so you write `fields: [_token]` in a hook file.
+- **The fields are the instance variables,** also those of the superclasses. The one of a `@property` starts with a `_`, so you write `fields: [_token]` in a hook file. One with a union, a bit field or a C++ class is left out.
 - **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. With `decoder: fields`, the object itself has no such limits, but the objects in it still do.
 - **A class written in Swift** is decoded as in a [Swift hook](./swift.md#objects-and-fields).
 
@@ -109,11 +112,20 @@ See [`07_fields.yaml`](../examples/ios/objc/03_decoders/07_fields.yaml).
 Objective-C methods can pass a struct by value. It is decoded as its fields:
 
 ```json
-{ "type": "struct CGRect", "value": { "origin": { "x": 1, "y": 2 }, "size": { "width": 3, "height": 4 } } }
+{
+  "type": "struct CGRect",
+  "value": {
+    "origin": { "x": 1, "y": 2 },
+    "size": { "width": 3, "height": 4 }
+  }
+}
+```
+
+```json
 { "type": "struct _NSRange", "value": { "location": 7, "length": 5 } }
 ```
 
 - **A struct that frooky doesn't know,** e.g. one of the app, is a list of its values, e.g. `[1, 2.5]`, as the method doesn't have the names of the fields. Name them in `types`: `struct Pair: { fields: [[double, left], [double, right]] }`, see [Structs](./native.md#structs) in native hooks.
-- **Unions, bit fields and vectors** can't be decoded. You see e.g. `[union Value not decoded]`, also for all arguments after them.
+- **Unions, bit fields, vectors and C++ classes** can't be decoded. You see e.g. `[union Value not decoded]`, also for all arguments after them.
 
 See [`03_structs.yaml`](../examples/ios/objc/03_decoders/03_structs.yaml).

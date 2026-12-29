@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml   (iOS device)
 #         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml      (iOS Simulator)
-# See:    docs/native-hook-declaration.md#hooking-functions-without-a-symbol
+# See:    docs/hook-declaration.md#functions-that-arent-exported
 # The offset is valid for one build only, here the one for the iOS Simulator: see the update-native-offsets skill.
 
 hookCollections:

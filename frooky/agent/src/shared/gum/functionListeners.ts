@@ -70,7 +70,6 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
   constructor(
     private readonly attach: (address: NativePointer, callbacks: FunctionCallbacks<A, R>, hook: H, hooks: () => readonly H[]) => InvocationListener,
     private readonly nativeFiltering?: NativeFiltering<H>,
-    private readonly beforePatch?: (address: NativePointer) => void,
     private readonly keepLastListener = KEEP_LAST_LISTENER,
   ) {}
 
@@ -139,7 +138,6 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
 
   private updateListener(hooked: HookedFunction<H>, hook: H): void {
     const { hooks } = hooked;
-    if (!hooked.native && !hooked.listener) this.beforePatch?.(hooked.address);
     let reason = this.jsListenerReason(hooks);
     if (reason === undefined) {
       const nativeFiltering = this.nativeFiltering!;

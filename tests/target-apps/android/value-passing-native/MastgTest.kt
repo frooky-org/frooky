@@ -6,6 +6,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.res.AssetManager
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
@@ -19,6 +20,7 @@ import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import javax.net.ssl.KeyManagerFactory
@@ -121,6 +123,7 @@ class MastgTest(private val context: Context) {
     external fun sessionTokenJNI(): String
     external fun catchErrorsJNI(): Int
     external fun callPlatformApisJNI(directory: String)
+    external fun openAssetJNI(assets: AssetManager): Boolean
 
     // Android passes the argument to sqlite3_bind_text16() as UTF-16.
     private fun queryDatabase(): String =
@@ -138,6 +141,19 @@ class MastgTest(private val context: Context) {
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(ByteArray(16)))
         return cipher.doFinal("Hello frooky".toByteArray()).size
+    }
+
+    // The MAC of a message, which starts with its version and its type.
+    private fun signMessage(): Int {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec("s3cr3t".toByteArray(), "HmacSHA256"))
+        return mac.doFinal(byteArrayOf(1, 2) + "user=admin".toByteArray()).size
+    }
+
+    // Java and native code open the assets with the same object.
+    private fun openAssets(): Boolean {
+        context.assets.list("")
+        return openAssetJNI(context.assets)
     }
 
     // A TLS connection in memory between two engines of libssl.so, with a self-signed certificate that the client trusts.
@@ -173,7 +189,7 @@ class MastgTest(private val context: Context) {
         }
         received.clear()
         send(client, server, ByteBuffer.wrap("GET /?token=abc123 HTTP/1.1".toByteArray()))
-        return String(received.array(), 0, received.position())
+        return "${client.session.cipherSuite} ${String(received.array(), 0, received.position())}"
     }
 
     // OpenGL needs a context. The display isn't terminated, as Android draws the app with it too.
@@ -206,6 +222,7 @@ class MastgTest(private val context: Context) {
         r.add(Status.PASS, queryDatabase())
         callPlatformApisJNI(context.filesDir.path)
         r.add(Status.PASS, "${encrypt()} ${sendOverTls()} ${useOpenGl()}")
+        r.add(Status.PASS, "${signMessage()} ${openAssets()}")
 
         Log.i(TEST_LOG_TAG, "mastgTest finished")
         return r.toJson()

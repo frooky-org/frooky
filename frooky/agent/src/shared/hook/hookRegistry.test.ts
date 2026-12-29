@@ -63,7 +63,7 @@ describe("HookRegistry", () => {
     registry.set(
       "a.yaml",
       entries(
-        javaEntry("installed", { hookedCount: 2 }),
+        javaEntry("installed", { hooks: [fakeHook(), fakeHook(), fakeHook()], hookedCount: 2 }),
         javaEntry("resolving", { lookup: "java:com.example.Foo" }),
         javaEntry("resolving", { lookup: "java:com.example.Foo" }),
         nativeEntry("waiting", { lookup: "native:libfoo.so" }),
@@ -73,7 +73,7 @@ describe("HookRegistry", () => {
     );
     registry.set("b.yaml", entries(javaEntry("installed", { hookedCount: 1 }), javaEntry("resolving", { lookup: "java:com.example.Bar" })));
 
-    expect(registry.progress()).toEqual({ hooked: 3, resolving: 2, waiting: 1, notFound: 1 });
+    expect(registry.progress()).toEqual({ hooked: 3, resolving: 2, waiting: 1, notFound: 1, skipped: 1 });
   });
 
   it("summarizes each installed hook with its calls, and each declaration without a hook with its state", () => {
@@ -103,7 +103,7 @@ describe("HookRegistry", () => {
       [untagged, { module: "libfoo.so", symbol: "open" }],
     ]);
 
-    expect(registry.summary((_kind, hook) => targets.get(hook))).toEqual([
+    expect(registry.summary((_kind, hook) => targets.get(hook) && { target: targets.get(hook)! })).toEqual([
       {
         hookFile: "rule-a",
         kind: "java",
@@ -243,7 +243,9 @@ describe("HookRegistry", () => {
     const registry = new HookRegistry();
     registry.set("hooks.yaml", entries(javaEntry("installed", { target: "com.example.*.bar", hooks: [fakeHook()], hookedCount: 0 })));
 
-    expect(registry.statistics(lookupOf(new Map())).map(({ target, overloads }) => [target, overloads])).toEqual([["com.example.*.bar", 0]]);
+    expect(registry.statistics(lookupOf(new Map())).map(({ target, state, overloads }) => [target, state, overloads])).toEqual([
+      ["com.example.*.bar", "skipped", 0],
+    ]);
   });
 
   it("names the other declarations that hook the same function or overloads, also of another config", () => {

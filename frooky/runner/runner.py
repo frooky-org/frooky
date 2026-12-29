@@ -161,7 +161,7 @@ class FrookyRunner:
 
     def _on_progress(self, progress: dict) -> None:
         try:
-            counts = [int(progress.get(key, 0)) for key in ("hooked", "resolving", "notFound", "waiting")]
+            counts = [int(progress.get(key, 0)) for key in ("hooked", "resolving", "notFound", "waiting", "skipped")]
         except (TypeError, ValueError):
             return
         was_busy = self._hook_status.busy

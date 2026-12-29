@@ -7,7 +7,7 @@ metadata:
   author: frooky dev
   platform: Android
 
-# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Target: tests/target-apps/android/value-passing-native (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/04_decoder_settings/03_byte_format.yaml
 # See:    docs/decoders/settings.md#byteformat-choose-how-byte-buffers-are-decoded
 
@@ -15,22 +15,29 @@ settings:
   byteFormat: hex
 
 hookCollections:
-  - module: libreceiveFundamentalReference.so
+  # The key and the message of a MAC. The TLS library calls these functions too, so the filter only keeps the calls of
+  # Android's Java crypto
+  # Docs: https://docs.openssl.org/master/man3/HMAC/
+  - module: libcrypto.so
+    settings:
+      callerFilter: { equals: libjavacrypto.so }
     hooks:
-      # int send_message(const void *buf, int len), called with "Hello frooky": forced to hex
-      # Docs: https://www.man7.org/linux/man-pages/man2/write.2.html
-      - symbol: send_message
+      # int HMAC_Init_ex(HMAC_CTX *ctx, const void *key, int key_len, const EVP_MD *md, ENGINE *impl), called with the key
+      # "s3cr3t": forced to hex
+      - symbol: HMAC_Init_ex
         params:
-          - [const void *, buf, { slice: { length: len } }]
-          - [int, len]
+          - [HMAC_CTX *, ctx]
+          - [const void *, key, { slice: { length: key_len } }]
+          - [int, key_len]
 
-      # unsigned char *receive_byte_array(unsigned char *data, int length) XORs "Hello" with 0xFF in place:
-      # `decoder: string` wins over `byteFormat: hex` and shows non-printable bytes as `.`.
-      - symbol: receive_byte_array
+      # int HMAC_Update(HMAC_CTX *ctx, const unsigned char *data, size_t len): `decoder: string` wins over `byteFormat: hex`
+      # and shows non-printable bytes as `.`, here the first two.
+      - symbol: HMAC_Update
         params:
-          - [unsigned char *, data, { direction: inout, slice: { length: length }, decoder: string }]
-          - [int, length]
+          - [HMAC_CTX *, ctx]
+          - [const unsigned char *, data, { slice: { length: len }, decoder: string }]
+          - [size_t, len]
 
 # Expected events:
-#   send_message:       argsIn[0].value "0x48656c6c6f2066726f6f6b79"
-#   receive_byte_array: argsIn data "Hello", argsOut data "....."
+#   HMAC_Init_ex: argsIn key "0x733363723374", key_len 6, and key null, key_len 0 where Java starts another MAC with the same key
+#   HMAC_Update:  argsIn data "..user=admin", len 12

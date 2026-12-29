@@ -17,8 +17,14 @@ For the examples in `docs/examples/android/native/`, the libraries also have:
 - `Java_..._loginJNI` and `Java_..._sessionTokenJNI` in `libreceiveJava.so`: a native method that gets a `String` (`"admin"`) and a `byte[]` (`"s3cr3t"`), and one that returns a `String` (`"frooky-session-token"`)
 - `parse_port`, `read_config`, `port_or_default` and `count_down` in `libthrowError.so`, in C++: `parse_port` throws, `read_config` lets the exception pass and `port_or_default` catches it. It leaves `count_down` 4 times. The library has the C++ runtime in itself, as many apps do
 - `queryDatabase()` in `MastgTest.kt`: a query of an in-memory database with a text argument (`"Hello SQLite"`), which Android passes to `sqlite3_bind_text16` of `libsqlite.so`
-- `Java_..._callPlatformApisJNI` in `libplatformApis.so`: calls functions of the C library as other apps do. It writes, reads, renames and deletes a file of the app, sends two datagrams to `127.0.0.1`, resolves `localhost` and starts a program that doesn't exist
-- `encrypt()`, `sendOverTls()` and `useOpenGl()` in `MastgTest.kt`: AES and random bytes in `libcrypto.so`, a TLS connection in memory with a self-signed certificate (`GET /?token=abc123`) in `libssl.so`, and the renderer and clear color in `libGLESv2.so`
+- `Java_..._callPlatformApisJNI` in `libplatformApis.so`: calls functions of the C library as other apps do. It writes, reads, renames and deletes a file of the app, changes its date, sends two datagrams to `127.0.0.1`, resolves `localhost` and starts a program that doesn't exist. It also has the checks of many apps:
+  - `is_in_folder` resolves a path with `..` through `realpath`
+  - `is_rooted` looks for the files of root apps with `access`, and reads `ro.debuggable` and `ro.secure`
+  - `is_debugged` reads its `TracerPid` with `getline`
+  - `look_around` asks for the kernel (`uname`), its SELinux context (`fgets`) and two folders (`scandir`), one of which it can't read
+  - `log_token` writes a secret into the log
+- `Java_..._openAssetJNI` in `libplatformApis.so` and `openAssets()` in `MastgTest.kt`: a Java and a native call on the same `AssetManager`
+- `encrypt()`, `signMessage()`, `sendOverTls()` and `useOpenGl()` in `MastgTest.kt`: AES, random bytes and an HMAC in `libcrypto.so`, a TLS connection in memory with a self-signed certificate (`GET /?token=abc123`) in `libssl.so`, and the renderer and clear color in `libGLESv2.so`
 - `startup_step` in `libstartupFactory.so`, `libstartupApplication.so` and `libstartupProvider.so`, built from `cpp/startupStage.c`. Each library calls it and libc's `getenv` from its constructor and from its `JNI_OnLoad`. The app loads them at three stages of its startup (`MastgTest.kt`, `AndroidManifest.xml`), and only a hook with `installEarly: true` records the calls of the first one:
   1. its component factory `StartupComponentFactory`, which Android creates before `targetReady`
   2. the static initializer of its `Application` class `StartupApplication`

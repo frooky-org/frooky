@@ -1,6 +1,9 @@
 # Under the Hood: Objective-C Hooks (iOS)
 
-How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iOS. What all hook kinds share is in [Under the Hood](./README.md), [Decoders](./decoders.md), [Events](./events.md) and [Scripts and Runtimes](./runtime.md). How to write Objective-C hooks is in [Objective-C Hook Declaration](../objc-hook-declaration.md).
+How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iOS.
+
+- What all hook kinds share: [Under the Hood](./README.md), [Decoders](./decoders.md), [Events](./events.md) and [Scripts and Runtimes](./runtime.md)
+- How to write Objective-C hooks: [Hook Declaration](../hook-declaration.md#objective-c-hooks)
 
 > [!NOTE]
 > **Optional reading.** You don't need this page to use frooky, to write hook files or to read the output: the pages of the [documentation index](../README.md) have all you need for that.
@@ -23,7 +26,12 @@ How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iO
 - [Decoders](#decoders)
   - [Structs](#structs)
   - [Objects](#objects)
+    - [Check the Address](#check-the-address)
+    - [Avoid Code of the App](#avoid-code-of-the-app)
+    - [Show the Fields](#show-the-fields)
+    - [Call Methods](#call-methods)
 - [Capture](#capture)
+  - [Set Values](#set-values)
   - [Exceptions](#exceptions)
 - [Stack Traces](#stack-traces)
 - [Caching](#caching)
@@ -32,417 +40,346 @@ How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iO
 
 ## Overview
 
-`ObjcHookManager` resolves and installs Objective-C hooks. It uses [frida-objc-bridge](https://github.com/frida/frida-objc-bridge) to look up classes and methods and to read objects, but not to hook: an Objective-C method is native code, its **implementation** (IMP), which frooky hooks like a native function.
+An Objective-C method is native code, but an app doesn't call it by its address. `[defaults setObject:token forKey:@"token"]` is a call of `objc_msgSend()`, a function of the **Objective-C runtime**. It looks up the method in the class of `defaults`. There it finds the address of the method's code, the **implementation** (IMP), and jumps to it.
 
-An Objective-C hook declaration names a class (or a class pattern) and a method (or a selector pattern). It installs one hook per implementation it resolves to, e.g. one for `-init` and one for `+init` if the declaration doesn't say which.
+So a hook can change the code or the address:
 
-frooky hooks an implementation in one of two ways:
+|                         | Frida's Interceptor                                                          | Swizzling                                                          |
+| ----------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Changes                 | The first instructions of the code, as in a [native hook](./native.md)       | The address, which then leads to a function of frooky              |
+| Works                   | Where Frida can change code: in the iOS Simulator and on a jailbroken iPhone | Also on an iPhone without a jailbreak, as the address is only data |
+| Records                 | Every call of the code, also through another method with the same code       | Only the calls through this method                                 |
+| Checks a `callerFilter` | In C if [possible](#which-listener-a-method-gets), otherwise in JavaScript   | In JavaScript                                                      |
 
-- **Interceptor:** Frida's Interceptor patches the implementation's code, with one listener per implementation for all its hooks (`FunctionListeners`, see [Several Hooks on One Method or Function](./README.md#several-hooks-on-one-method-or-function)). Used wherever it can patch the implementation: the app's own classes, and on a jailbroken device or in the iOS Simulator also Apple's frameworks.
-- **Swizzling:** frooky points the method at a `NativeCallback` of its own, which calls the original implementation (`class_replaceMethod()`). Used where the Interceptor can't patch the code, e.g. Apple's frameworks in the dyld shared cache with Frida Gadget on a device that isn't jailbroken, see [Swizzling](#swizzling).
+frooky uses the Interceptor where it works, and [swizzling](#swizzling) elsewhere.
 
-The Interceptor records more: methods of other classes that share the implementation are recorded too. It can also check a `callerFilter` in native code, see [Which Listener a Method Gets](#which-listener-a-method-gets). frooky logs at debug level which one each implementation got and why (`frooky -vv`), e.g. `+[NSString stringWithUTF8String:]: swizzled, as the Interceptor can't patch its implementation: ...`.
-
-[`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) has what only a change of frida-objc-bridge can really solve. Each of its sections has a proposal for a pull request:
-
-- **A bug:** `ObjC.enumerateLoadedClasses()` leaves out classes.
-- **Two things that are no bugs, but where frooky needs more:** type encodings with names and offsets, and sending messages in less time. Reading an `NSString` takes 0.7 µs instead of 46.9 µs on an iPhone (69×).
-
-The types of a method's arguments come from its **type encoding**, e.g. `v32@0:8@16q24`, which the runtime keeps for every method. The decoders read the argument registers themselves, by these types, see [Decoders](#decoders).
+It finds classes and methods with [frida-objc-bridge](https://github.com/frida/frida-objc-bridge), and works around a bug of this bridge in the [list of all classes](#resolve-the-class). In two other places, the bridge works as designed, but frooky needs more: [type encodings with names](#resolve-the-method), and [messages that take less time](#objects).
 
 **Sources:**
 
-- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts)
-- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts)
-- [`objcHookKind.ts`](../../frooky/agent/src/ios/objc/objcHookKind.ts), [`inputObjcHookCollection.ts`](../../frooky/agent/src/shared/input/inputObjcHookCollection.ts)
+- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (finds the methods, hooks them and records the calls), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (swizzling)
+- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (the workarounds, each with a proposal for a pull request)
+- [`objcHookKind.ts`](../../frooky/agent/src/ios/objc/objcHookKind.ts), [`inputObjcHookCollection.ts`](../../frooky/agent/src/shared/input/inputObjcHookCollection.ts) (what a hook file can declare)
 
 ## Life of a Hook
 
 ```mermaid
 flowchart LR
-    decl(( )) -->|class| loaded{"registered in the<br/>Objective-C runtime?"}
-    loaded -->|yes| found(["found"])
-    loaded -->|no| wait(["waiting"])
-    wait -->|"a module loads<br/>that has it"| found
-    pat(( )) -->|"pattern or<br/>includeSubclasses"| match["match the loaded classes,<br/>then those of each module<br/>that loads"]
-    match -->|a match| found
-    match -->|no match| wait
-    found --> m["the methods the class<br/>implements itself"]
-    m -->|exists| hooks(["one hook per<br/>implementation"])
-    m -->|missing| nf(["not found"])
+    name(["a class name"]) --> known{"does the runtime<br/>have the class?"}
+    pattern(["a pattern, or<br/>includeSubclasses"]) --> match{"does a loaded<br/>class match?"}
+    known -->|yes| method{"does the class<br/>have the method?"}
+    match -->|yes| method
+    known -->|no| waiting(["waiting"])
+    match -->|no| waiting
+    waiting -->|"a module with<br/>such a class loads"| method
+    method -->|yes| hooked(["hooked"])
+    method -->|no| notFound(["not found"])
 ```
 
 ### Resolve the Class
 
-`ObjcHookManager.resolveHooks()` looks each class up once, for [all declarations that name it](./README.md#resolutions-right-away-or-later) with the same `includeSubclasses`. `lookUpTypes()` looks right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios-no-targetready)):
+The class of a hook may only load later. So frooky looks right away, and [again](./README.md#resolutions-right-away-or-later) each time the runtime has [registered the classes](./README.md#ios-no-targetready) of a new module, i.e. of a framework or another library.
 
-- **A class name**, e.g. `NSUserDefaults`, is looked up in the runtime with `ObjC.classes[name]`. If it isn't registered, the declaration is `waiting` until a module load brings it. A class registered at run time without a module load, e.g. with `objc_allocateClassPair()`, isn't found until the next module load.
-- **A class pattern**, e.g. `MyApp*Controller`, is matched against the names of all registered classes, and for the rest of the session against those of the classes that load later. The hooks of later matches are added to the same declaration.
-- **`includeSubclasses: true`** adds every loaded subclass of the class, direct or not, including subclasses registered at run time (`loadedSubclasses()`). It keeps looking on module loads like a pattern, so subclasses that load later are hooked too.
+For a name such as `NSUserDefaults`, frooky asks the runtime for this one class. For a pattern such as `MyApp*Controller` and for `includeSubclasses: true`, it has to go through all classes:
 
-Where the names for a pattern come from:
-
-- **Registered classes:** `objc_getClassList()` via `loadedObjcClassNames()`, listed once per resolution pass and shared by all patterns of the hook file. `ObjC.enumerateLoadedClassesSync()` isn't used, because it leaves out classes of the dyld shared cache whose names are in no module (`__OBJC_RO`).
-- **On each module load:** the classes of the newly loaded images, with `objc_copyImageNames()` and `objc_copyClassNamesForImage()` in `objcClassNamesInModules()`. When more than two Objective-C images load at once, `loadedObjcClassNames()` again, as each `objc_copyClassNamesForImage()` call scans the full runtime class table.
-
-A lookup that found its class and has no pattern and no `includeSubclasses` stops: it doesn't listen to module loads any more.
+- **The names of all classes** come from the runtime itself (`objc_getClassList()`). `ObjC.enumerateLoadedClasses()` of the bridge leaves out many classes of iOS: it looks for the module of a class by the address of its name, and skips a class without one. In the dyld shared cache, which has all libraries of iOS, many names are in a part that belongs to no module (`__OBJC_RO`).
+- **The names in a new module** come from the runtime too, by the path of the module (`objc_copyClassNamesForImage()`). In the Simulator, the runtime and Frida have different paths for the same library of iOS, so frooky also compares how the paths end.
+- **Subclasses:** frooky reads the superclass of every class, and builds an index for the other direction, from a class to its subclasses. [C code](./runtime.md#compiled-c-code) does this if possible.
+- **The classes of observed objects are left out.** If the app observes an object of the class `Session` (Key-Value Observing), iOS creates the subclass `NSKVONotifying_Session` for it. All such classes share the same setters, so a hook on them would also record the calls of other classes. They call the setters of `Session`, where a hook records these calls anyway.
 
 **Sources:**
 
-- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`resolveHooks()`, `loadedClassesMatching()`)
-- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (`loadedObjcClassNames()`)
-- [`objcClasses.ts`](../../frooky/agent/src/ios/objc/objcClasses.ts) (`objcClassNamesInModules()`)
-- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`)
-- [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (`onLoaded()`)
-- [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (`loadedSubclasses()`)
+- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (looks right away and later), [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (notices new classes)
+- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (the names of all classes), [`objcClasses.ts`](../../frooky/agent/src/ios/objc/objcClasses.ts) (those in a module), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (the index)
 
 ### Resolve the Method
 
-For each class found, `resolveMethods()` finds the methods the class **implements itself**, or for the class that the hook file names, one it inherits:
+A hook file only has to name a method, but frooky also needs the types of its arguments. The runtime keeps them for every method, as its **type encoding**. For `-[NSUserDefaults setInteger:forKey:]`, this is `v32@0:8q16@24`:
 
-1. The method is split into its kind and selector (`parseObjcMethodName()`): `- setObject:forKey:` is an instance method, `+ defaultManager` a class method, `init` either.
-2. **A selector** is registered (`sel_registerName()`) and looked up as an instance method on the class and as a class method on its metaclass. The class that implements it is the last one, from the class up, for which `class_getInstanceMethod()` returns the same method (`declaringClassOf()`). The hook of an inherited method checks the class of the object on every call (`isReceiverOf()`).
-3. **A selector pattern**, e.g. `set*`, is matched against the class's own methods (`$ownMethods`).
-4. For each method, `resolveMethod()` reads its type encoding (`method.types`) and parses it (`parseObjcMethodEncoding()`) into a return type and the types of the explicit arguments, without `self` and `_cmd`. A method returning `void` gets no return value.
+| Part  | Stands for                    | Type        | Register |
+| ----- | ----------------------------- | ----------- | -------- |
+| `v32` | The return value              | `void`      | -        |
+| `@0`  | `self`                        | `id`        | `x0`     |
+| `:8`  | `_cmd`, the selector          | `SEL`       | `x1`     |
+| `q16` | The first declared parameter  | `long long` | `x2`     |
+| `@24` | The second declared parameter | `id`        | `x3`     |
 
-The parameters depend on the declaration:
+The numbers are a size and offsets, which frooky doesn't need. The letters are enough to read each argument, so a hook needs no `params`. But the encoding lacks names: an `NSInteger` is only a `long long`, and every object an `id`. `params` add the names of the types and of the parameters:
 
-- **Without `params`**, they are built from the types of the encoding, with the decoder settings of the declaration.
-- **With `params`**, there must be one per argument, else the method is skipped with a warning. The values are then decoded as the declared types.
+```yaml
+objcClass: NSUserDefaults
+hooks:
+  - method: "-setInteger:forKey:"
+    params:
+      - [NSInteger, value]
+      - [NSString *, defaultName]
+```
 
-The hook keeps the encoded types as well (`encodedArgTypes`, `encodedReturnType`). They, not the declared ones, decide where each value is: in a floating-point register (`float`, `double`), in a general-purpose one, or on the stack once these are used up (`planMethodArgSlots()`).
+- **A declared type only says how a value is decoded, not where it is.** If a hook file has an `int` for a `double`, frooky still reads the floating-point register, as the type encoding says. It decodes the bits as an `int`, and warns.
+- **frooky parses the encoding itself.** The parser of the bridge is private, and only gives the types that Frida needs for a call. frooky also needs the names of classes and structs, and the offsets of fields. And it has to recognize the types that it [can't pass on](#when-frooky-swizzles).
+- **An inherited method** has its code in a superclass. If the hook file names a class that only inherits it, frooky hooks this code, and checks the class of the object in every call, see [Inherited Methods](../hook-declaration.md#inherited-methods). It doesn't do so for the matches of a pattern or for subclasses, as each of them would hook the same code again.
 
-If a declared type would be in the other kind of register, e.g. `int` for a `double`, frooky warns. It reads the value from the register that the encoding gives, and decodes its bits as the declared type.
+**Two warnings come after the installation of the hooks,** as the checks take longer than the installation. Listing the subclasses, for example, takes about 100 ms on an iPhone without a jailbreak. The warnings are about calls that a hook misses or records in addition:
 
-The hook keeps the method's implementation (its IMP, the code) and its handle (the `Method` of the class). Two warnings say which calls a hook misses, or records in addition. frooky looks for them right after the hooks are installed (`checkLater()`), as this takes much longer than hooking a method:
-
-- **Overriding subclasses:** loaded subclasses that implement the method again (`subclassesOverriding()`), e.g. the private subclasses of a class cluster like `NSData`. Their calls run another implementation and aren't recorded. frooky warns once per hook, for a declaration without a pattern and without `includeSubclasses`. On an iPhone without a jailbreak, listing them takes about 100 ms, as JavaScript has to do it. For more than 10 methods, e.g. of a selector pattern, it reads the method lists of the subclasses once instead of looking up each method in each subclass.
-- **Shared implementations:** other methods of the class that have the hooked implementation too (`ownMethodsByImplementation()`), e.g. as the linker of a release build folds methods of the same machine code into one. The Interceptor hooks the code, so the hook records their calls too, as calls of its own method. A [swizzle](#swizzling) only replaces its own method, so frooky doesn't warn about it. Methods of other classes may share it too, but frooky doesn't look for them.
-
-A class without the method logs `No class matching '...' implements ...`, and the declaration is `not found`.
+- **Subclasses that [override the method](../hook-declaration.md#subclasses-and-interfaces):** calls on their objects run other code, so the hook misses them.
+- **Methods of the class with [the same code](../hook-declaration.md#limits-of-objective-c-hooks):** the Interceptor changes this code, so the hook records the calls of all of them. A swizzled method doesn't have this problem. frooky doesn't look for such methods in other classes.
 
 **Sources:**
 
-- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`resolveMethods()`, `resolveMethod()`, `warnAboutOverridingSubclasses()`, `warnAboutSharedImplementations()`)
-- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (`parseObjcMethodEncoding()`)
-- [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (`subclassesOverriding()`)
-- [`objcMethodImplementations.ts`](../../frooky/agent/src/ios/objc/objcMethodImplementations.ts)
+- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`resolveMethods()`), [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (the parser)
+- [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`objcMethodImplementations.ts`](../../frooky/agent/src/ios/objc/objcMethodImplementations.ts) (the two warnings)
 
 ### Install the Hook
 
-`installHooks()` installs each hook (`install()`):
+What is the same in every call is worked out once, when the hook is installed: where each argument is, its decoder, the filters, and what [`set`](#set-values) writes.
 
-1. **Prepare:** it resolves the decoders of the parameters and the return value once (see [Decoders](#decoders)), and creates a `NativeCallerFilter` if the hook has a `callerFilter`.
-2. **Plan:** `createCallbacks()` builds the callbacks of the hook. They plan once where each argument is, from the encoded types (`planArgPlaces()`). The event is always recorded on leave, see [Capture](#capture).
-3. **Hook:** if the method is swizzled already, it adds the hook to the method's swizzle. If the implementation has an Interceptor listener already, it adds it to the listener. The first hook of an implementation decides for the later ones: for it, frooky picks the mechanism (`addHook()`, see [When frooky Swizzles](#when-frooky-swizzles)) and logs the choice at debug level.
+The first hook on a method decides between the Interceptor and swizzling, and [all others](./README.md#several-hooks-on-one-method-or-function) use the same. [Keeping Hooks Current](./README.md#keeping-hooks-current) says what happens when a hook is removed.
 
-A hook is described as `-[Class selector]` or `+[Class selector]` in logs and the hook statistics.
-
-Unhooking removes the hook from its listener or swizzle. The last hook of a method restores the original implementation or detaches the listener, except where code signing is `required`: there, frooky keeps the last listener, as detaching it can crash the app, see [Keeping Hooks Current](./README.md#keeping-hooks-current).
-
-**Source:**
-
-- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`install()`, `createCallbacks()`, `unregisterHooks()`)
+**Source:** [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`install()`)
 
 ### Swizzling
 
-The implementations of Apple's frameworks are in the dyld shared cache. On a device that isn't jailbroken, with Frida Gadget, the Interceptor can't patch that code. Swizzling changes the `Method` in the Objective-C runtime's writable metadata instead, which works there.
+On an iPhone without a jailbreak, iOS ends an app that changes its code, see [frooky on iOS](../ios.md#why-an-iphone-without-a-jailbreak-is-different). But a class is data, which the app may change.
 
-Every method is a `Method` in the runtime, `{ selector, type encoding, IMP }`, where the IMP points to its code. A message such as `[NSString stringWithUTF8String:s]` is a call of `objc_msgSend()`, which looks the selector's `Method` up in the receiver's class and jumps to its IMP.
-
-The Interceptor patches the code that the IMP points to. A swizzle changes the IMP of the `Method` and leaves the code as it is:
-
-**Interceptor:**
+A class has an entry for each of its methods, with the name, the type encoding and the address of the code. frooky replaces this address with that of its own function, a `NativeCallback` of Frida. This is called swizzling:
 
 ```mermaid
 sequenceDiagram
-    participant app as App code
+    participant app as Code of the app
     participant rt as objc_msgSend()
-    participant frida as Frida trampoline
-    participant code as Original code (IMP)
-    app->>rt: [NSString stringWithUTF8String:s]
-    rt->>rt: look up the Method (IMP unchanged)
-    rt->>code: jump to the IMP
-    code->>frida: patched first instructions jump away
-    frida->>frida: onEnter: callerFilter on the return address,<br/>decode arguments, unsafe-context check, stack trace
-    frida->>code: relocated first instructions, then the rest
-    code-->>frida: return
-    frida->>frida: onLeave: decode return value and out arguments
-    frida-->>app: return
+    participant own as Function of frooky
+    participant code as Code of the method
+    app->>rt: [NSString stringWithUTF8String:text]
+    rt->>rt: looks up the method: its address<br/>is the one of frooky's function
+    rt->>own: jumps there
+    own->>own: checks the callerFilter,<br/>decodes the arguments
+    own->>code: calls the original code
+    code-->>own: returns
+    own->>own: decodes the return value
+    own-->>app: returns
 ```
 
-**Swizzle:**
-
-```mermaid
-sequenceDiagram
-    participant app as App code
-    participant rt as objc_msgSend()
-    participant cb as frooky's NativeCallback
-    participant code as Original code (IMP)
-    app->>rt: [NSString stringWithUTF8String:s]
-    rt->>rt: look up the Method (IMP = NativeCallback)
-    rt->>cb: jump to the NativeCallback
-    cb->>cb: callerFilter on the return address,<br/>decode arguments, unsafe-context check, stack trace
-    cb->>code: call the original IMP (NativeFunction)
-    code-->>cb: return (code unchanged)
-    cb->>cb: decode return value and out arguments
-    cb-->>app: return
-```
-
-- **Interceptor:** every call of the code runs the hook, also through another `Method` with the same IMP. Frida passes the call's CPU context and return address, so the caller filter needs no stack walk.
-- **Swizzle, which calls:** only those through this `Method` run the hook, also those of subclasses that inherit it. A `Method` of another class with the same IMP still jumps to the original code, so its calls aren't recorded.
-- **Swizzle, what is known of a call:** `objc_msgSend()` jumps into the `NativeCallback`, so the callback's return address is the caller's, which the caller filter needs. The CPU context is the one of the callback, see [Stack Traces](#stack-traces).
+A subclass that inherits the method has no entry of its own, so calls on its objects get to frooky too.
 
 #### When frooky Swizzles
 
-Frida has no API that tells whether the Interceptor can patch an address. Gadget's `Process.codeSigningPolicy` comes from its config (`code_signing`, default `optional`): it is `optional` on a jailbroken device and on a jailed one with a debugger attached alike, and nothing tells Gadget from frida-server. So frooky tries the Interceptor and swizzles where it fails:
+Frida doesn't say in advance whether it can change the code of a method. With Gadget, `Process.codeSigningPolicy` only repeats the setting `code_signing` of its config. Its default `optional` can stand for a jailbroken iPhone, for one with a debugger, or for a wrong config. So frooky tries it. For the first hook on a method, the first row that fits decides:
 
-1. **The method can't be swizzled:** it gets the Interceptor, see below.
-2. **`Process.codeSigningPolicy` is `required`:** frooky swizzles without trying the Interceptor, also the app's own methods, as the Interceptor isn't available then.
-3. **The Interceptor failed to patch another implementation of the same module before**, e.g. of the dyld shared cache's `Foundation`: frooky swizzles without trying it again.
-4. **Otherwise** frooky attaches the Interceptor. If `Interceptor.attach()` throws, it swizzles the method and remembers the module.
+| Case                                                                         | Hooked with                               |
+| ---------------------------------------------------------------------------- | ----------------------------------------- |
+| The method can't be swizzled, see below                                      | The Interceptor                           |
+| `code_signing` is `required`, as it must be on an iPhone without a jailbreak | Swizzling, also in the app's own classes  |
+| The Interceptor has failed before in the same module                         | Swizzling                                 |
+| Any other method                                                             | The Interceptor, or swizzling if it fails |
 
-**Methods that can't be swizzled:** Frida has to pass on every argument and the return value of the type encoding (`swizzleCallTypes()`). It can't for a union, a bit field, a vector or a C++ class by value, or for [some structs on the stack](#the-swizzle). If such a method belongs to iOS and `Process.codeSigningPolicy` is `required`, it gets no hook and a warning: attaching wouldn't fail there, but no call would be seen.
+With `-vv`, the log gives the reason, e.g. `+[NSString stringWithUTF8String:]: swizzled, as code signing is required, where the Interceptor is unavailable`.
 
-**Not detected:** a patch that succeeds but makes the app crash when the code runs, e.g. with Gadget on a jailed device without a debugger and `code_signing: optional`.
-
-The agent tests force swizzling with `new ObjcHookManager(..., { mechanism: "swizzle" })`, so the swizzled path is tested in the iOS Simulator, where the Interceptor works.
+- **Can't be swizzled:** a method that takes or returns a union, a bit field, a vector or a C++ class by value, or takes [certain structs](#the-swizzle). frooky's function can't pass these values on.
+- **With `required`,** such a method of iOS gets no hook, but a warning: the Interceptor would attach without an error, but never see a call. One of the app needs [`gum-graft`](../ios.md#frida-gadget-with-gum-graft), like a native function.
+- **Not detected:** a wrong config, i.e. `optional` on an iPhone without a jailbreak and without a debugger. Changing the code seems to work, but the app ends as soon as this code runs, see [What Crashes the App](../ios.md#what-crashes-the-app).
+- **Tests:** the agent tests also force swizzling in the Simulator, where the Interceptor works. [frooky on iOS](../ios.md) says which other setups are tested.
 
 #### The Swizzle
 
-`ObjcSwizzler` keeps one swizzle per `Method`, for all its hooks:
+frooky's function has to pass on the arguments exactly as it gets them. Otherwise, the method gets wrong values, and the app may crash. So frooky builds this function from the type encoding, never from the `params` of a hook file, which can be wrong. A register is passed on as a whole. Other arguments need more:
 
-1. **The callback:** it builds a `NativeCallback` with the method's signature, see below.
-2. **The original:** it builds a `NativeFunction` for the original implementation with the same signature, and points the method at the callback with `class_replaceMethod()`. `method_setImplementation()` would do the same, but doesn't know the method's class and so flushes the method caches of all classes, about 2 ms per method on an iPhone.
-3. **On each call**, the callback enters the re-entry guard and runs the hooks of the method, one after the other:
-   - It checks the hook's `callerFilter` against its own return address.
-   - A hook that passes decodes its `in` arguments, each from the raw bits of its register, by the hook's declared types.
-   - If the hook records stack traces, it gets the one of the call. The first such hook checks for [unsafe calls](#stack-traces) and, if the walk is safe, walks the stack once for all hooks (`swizzledStackFrames()`).
+- **On the stack,** iOS packs the arguments: an `int` only takes 4 bytes there. frooky passes it on with this size, or the arguments after it would move.
+- **A struct by value** is described by its fields, e.g. a `CGSize` by two `double`. From this, libffi, with which Frida calls functions, knows the registers.
+- **A small struct on the stack can't be passed on:** if all of its fields are smaller than 8 bytes, libffi puts it in another place than Clang, Apple's compiler. Only structs of 1 to 4 `float` are the same in both.
+- **Variable arguments,** e.g. those of `+[NSString stringWithFormat:]`, aren't in the type encoding. The method finds them on the stack by its frame pointer. If the first 4 KB of its code have an instruction for this, e.g. `add x8, x29, #16`, frooky's function also passes on the next 64 values on the stack. So a hooked method gets [at most 64](../hook-declaration.md#limits-of-objective-c-hooks) of them. This takes a few microseconds per call.
 
-   Then the callback calls the original implementation outside the guard, and lets each hook decode its return value and `out` arguments inside it.
+**To change the address,** frooky uses `class_replaceMethod()`. `objc_msgSend()` has a cache for each class, with the methods that it has looked up. `class_replaceMethod()` only clears the caches of the class and its subclasses. `method_setImplementation()` doesn't know the class, so it clears those of all classes. That takes about 2 ms per method on an iPhone.
 
-4. **Unhooking:** the last hook removed restores the original implementation. Before frooky detaches, `prepareDetach()` restores every swizzled method (`restoreAll()`), and nothing is swizzled afterwards.
-
-**The signature** comes from the method's type encoding, never from declared `params`: a declared type in another register than the real one would make the callback and the call of the original implementation pass the arguments in the wrong registers. So every hook on the method shares it, whatever its `params` declare.
-
-- **Arguments:** `self` and `_cmd` as pointers, then one slot per argument: `float`, `double` or a pointer-sized integer (`argSlotType()`). The return type is built the same way.
-- **An integer on the stack** has its own size instead (`callbackArgTypes()`), as iOS packs the arguments there and the original implementation must get them in the same place.
-- **Variable arguments** (`...`) aren't in the type encoding. iOS passes them on the stack, and a method gets their address from the frame pointer, e.g. with `add x8, x29, #16`. If `takesVariableArgs()` finds such an instruction in the first 4 KB of the implementation, the callback also takes the registers that are left and the next 64 words of the stack, and passes them on as they are. That adds a few microseconds per call.
-- **A struct by value:** the method is called with the exact types of its type encoding, a struct as the list of its fields (`layoutFromEncoding()`, `fridaTypeOf()`). `{CGSize=dd}` becomes `["double", "double"]`, from which libffi knows the registers. Frida gives the callback such a struct as an array, which `writeStruct()` writes back into memory for the decoder.
-- **Not possible:** Frida's libffi puts a struct whose fields are all smaller than 8 bytes (except 1 to 4 `float`) on the stack in another place than Clang does. frooky doesn't swizzle a method that gets one there (`canPassOnStructs()`).
-
-**Releasing the callback:** a restored method's callback is kept until no thread can be inside it. A thread that `objc_msgSend()` already sent to it, or that is in the original implementation, still returns through the callback, whose code is freed when the script unloads. The callback is released once no call is in it and none has left it for 1s. `prepareDetach()` waits up to 3s for that, see [Detaching](./runtime.md#detaching).
+**To unhook the method,** frooky puts the old address back. But a thread can still be in frooky's function, e.g. while the original code waits for the network, and will return through it. Without this function, the app would crash then. So frooky keeps it until no call is in it, and none has left it for 1 s, also when frooky [detaches](./runtime.md#detaching).
 
 **Sources:**
 
-- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`swizzleCallTypes()`, `ObjcSwizzler`, `restoreAll()`)
-- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`addHook()`, `swizzleReason()`, `prepareDetach()`)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (`swizzledStackFrames()`)
+- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (frooky's function and the types that it passes on), [`retiredCalls.ts`](../../frooky/agent/src/shared/hook/retiredCalls.ts) (how long it is kept)
+- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`addHook()` decides between the two)
 
 ### Timing
 
-iOS has no `targetReady` point, see [iOS](./README.md#ios-no-targetready) for when hooks are installed there. For Objective-C classes, that means:
-
-- **Registered when the hook file loads:** hooked right away, before a spawned app is resumed. That covers the classes of the app's main executable and of the frameworks it links.
-- **In a module that loads later:** hooked once its classes are registered, see [iOS](./README.md#ios-no-targetready). What the module does while it loads, e.g. in its `+load` methods or initializers, is missed.
+On iOS, no hook waits for a `targetReady`. The classes of the app's main binary and of the frameworks that it links exist when frooky loads the hook file, so they are hooked right away. [iOS](./README.md#ios-no-targetready) explains when the classes of a later module are hooked, and which calls are missed.
 
 ## Filters
 
 ### Caller Filters
 
-An Objective-C hook's `callerFilter` matches the module of the **direct caller**, like a native hook's, with the same `NativeCallerFilter` and its address ranges (see [Native Hooks: Caller Filters](./native.md#caller-filters)).
+As in a [native hook](./native.md#caller-filters), a `callerFilter` compares the module at the return address of the call. This also works for a method, as `objc_msgSend()` doesn't call it, but jumps to it. For example, if `MyApp` sends `setObject:forKey:` to an `NSUserDefaults`, the return address is in the code of `MyApp`, and not in `objc_msgSend()`.
 
-- **Interceptor:** the filter compares the call's return address with the ranges, before the re-entry guard and before anything is decoded. Where it can, frooky does this in native code, with the CModule listener of native hooks: a call of a hot method like `-[NSString length]` that no filter matches then never enters JavaScript. See [Which Listener a Method Gets](#which-listener-a-method-gets).
-- **Swizzled:** the callback compares its own return address with the ranges, in JavaScript and before anything is decoded or any stack is walked. That address is known in every call, also in [unsafe calls](#stack-traces).
-
-`objc_msgSend()` jumps to the implementation, so the return address is in the code that sent the message: `MyApp` is the caller of `[defaults setObject:forKey:]` in the app's code. A call through a framework method has that framework as the caller. See [Filter by Caller](../event-filters.md#filter-by-caller) for examples.
+- **With the Interceptor,** C code checks the address if possible. A dropped call then never gets into JavaScript, which matters for a method that is called as often as `-[NSString length]`.
+- **In a swizzled method,** frooky's function checks its own return address in JavaScript, before it decodes anything. [Dropped Calls](../performance.md#dropped-calls) has the times of both.
 
 #### Which Listener a Method Gets
 
-A method hooked with the Interceptor gets one listener for all of its hooks (`FunctionListeners`): a `NativeFilteredListener`, or a JS listener that checks each hook's filter in `enter`. The conditions, the swap when hooks are added or removed, the `Filtered` column, the debug log and what happens if the CModule can't be compiled are those of [native hooks](./native.md#which-listener-a-function-gets). What differs:
+The code that Frida calls for a hooked method is its listener. This is either the C code or JavaScript, by the [same rules](./native.md#which-listener-a-function-gets) as for a native function. For example, the C code is only used if all hooks of the method have a `callerFilter`, and none records stack traces. Two things are special:
 
-- **`float` and `double` values** don't need the JS listener, as every iOS device and Simulator that frooky supports is arm64, where `cpuContextAt()` reads them.
-- **The 16 arguments** that the CModule passes on include `self` and `_cmd`.
-- **Swizzled methods** aren't affected: they check the filter in their callback, see above.
-- **With a custom `attach`** (`ObjcHookOptions`, in the agent tests), frooky checks the filters in JavaScript, as the `NativeFilteredListener` attaches with Frida's Interceptor itself.
+- **`float` and `double` values** are no problem, as frooky only supports iOS on ARM64. There, the C code passes the floating-point registers on.
+- **`self` and `_cmd` count** among the 16 arguments that the C code passes on at most.
 
-The debug log (`-vv`) names the method:
-
-```text
-DEBUG  Caller filter on -[NSString length]: checked in native code
-DEBUG  Caller filter on -[NSUserDefaults setObject:forKey:]: checked in JS, as a hook records stack traces
-```
-
-**Sources:**
-
-- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (which listener a method gets)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (the CModule, `cpuContextAt()`)
+**Sources:** [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (which listener a method gets), [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (the C code), [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (the addresses of the modules)
 
 ### Argument Filters
 
-`argFilter` and `returnFilter` work as for every hook kind, see [Argument and Return Filters](./README.md#argument-and-return-filters). An object declared as `id` is decoded with its class (`{ type: "NSString", value: "abc" }`), which the filter unwraps to the value. There are no blocked Objective-C methods.
+`argFilter` and `returnFilter` work as in every other hook, see [Argument and Return Filters](./README.md#argument-and-return-filters). Unlike for Java and native hooks, there are no blocked methods.
 
 ## Decoders
 
-Objective-C hooks share [the way to a decoder](./decoders.md) with all other hooks. `ObjcDecoderResolver` extends the one of [native hooks](./native.md#decoders) with the types of the method (`ObjcTypes`), from its type encoding, e.g. `id`, `NSString *`, `q` or `B`, or from `params`:
+An Objective-C hook has the C values of a [native hook](./native.md#decoders), and in addition [objects](#objects) and [structs that are passed by value](#structs). The types of all values come from the type encoding or, if the hook file has them, from `params`. [Decoders for Objective-C Hooks](../decoders/objc.md) says what the event shows for each type.
 
-| Type of the value                                                      | Read as                                                                       |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| C, e.g. `int`, `BOOL`, `NSInteger`, `CGFloat`, `char *` or `SecKeyRef` | In a [native hook](./native.md#decoders), with the declared name in the event |
-| An object, e.g. `id`, `NSString *` or `id<NSCopying>`                  | By its class at runtime, see [Objects](#objects)                              |
-| A pointer to an object, e.g. `NSError **`                              | The object that it points to                                                  |
-| `SEL` and `Class`                                                      | By name                                                                       |
-| A block (`@?`)                                                         | A pointer, i.e. its address                                                   |
-| A struct passed by value, e.g. `CGRect`                                | A struct with the layout of the type encoding, see [Structs](#structs)        |
-| A union, bit field, vector or C++ class passed by value                | Not at all: `ObjcUnsupportedValue` gives `[union Value not decoded]`          |
-
-What frooky knows about C comes from the [registry](./decoders.md#registries) of native hooks on iOS (`iosNativeRegistry.ts`):
-
-- the names of Foundation and CoreGraphics, e.g. `BOOL` for `bool` (on arm64, `BOOL` is a C `bool`) and `CGFloat` for `double`,
-- the enums of the SDK and structs,
-- the objects of Core Foundation, e.g. `SecKeyRef`.
-
-A name that frooky doesn't know, e.g. an enum of the app, is decoded as its raw value. If the type encoding has an object there, the name is one of a typedef such as `NSNotificationName`, and the value is decoded as an `id` (`isTypedefOfObject()`).
-
-The runtime ends the app if it is asked for the class of something that is no object. So `hasClass()` first reads the class pointer itself and checks that it leads to a root class. Behind a pointer, e.g. an `NSError **`, `isObject()` also checks that the object isn't freed, as the memory may not be initialized.
+**A name that frooky doesn't know** can stand for a number, e.g. an enum of the app, or for an object, e.g. `NSNotificationName`. The type encoding says which it is. With an `id` there, frooky decodes the object. Otherwise, the event shows the bits of the value in hex.
 
 **Sources:**
 
-- [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcClassInfo.ts) (`hasClass()`, `isObject()`)
-- [`objcDecoderResolver.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcDecoderResolver.ts)
-- [`objcTypes.ts`](../../frooky/agent/src/ios/objc/objcTypes.ts) (`ObjcTypes`, `objcValueKind()`, `argSlotType()`)
-- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (type encodings to type names and struct layouts)
+- [`objcTypes.ts`](../../frooky/agent/src/ios/objc/objcTypes.ts) (what a type stands for)
+- [`objcDecoderResolver.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcDecoderResolver.ts) (chooses the decoder, see [Decoders](./decoders.md)), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts) (the names of C)
 
 ### Structs
 
-`layoutFromEncoding()` works out the size, the alignment and the offset of each field from the type encoding, e.g. `{_NSRange=QQ}`. The fields are read at these offsets. Their names come from the structs of `iosNativeRegistry.ts`, as the encoding of a method has none.
+Most structs that are passed by value have no address. Their fields are in registers or on the stack. In a swizzled method, Frida reads them there. With the Interceptor, frooky has to know the place itself. For example, `-[NSString substringWithRange:]` takes an `NSRange`, whose type encoding is `{_NSRange=QQ}`:
 
-With the Interceptor, frooky reads the registers itself, so `planArgPlaces()` follows [Apple's arm64 calling convention](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms):
+1. **The layout** follows from the types of the fields. `QQ` are two integers of 8 bytes, at the offsets 0 and 8.
+2. **The names of the fields** aren't in the encoding. frooky has them for common structs, here `location` and `length`, and a hook file can [declare others](../decoders/objc.md#structs).
+3. **The place** follows from [Apple's calling convention](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms), here the registers `x2` and `x3`:
 
-| Struct                            | Argument                                                                | Return value                                      |
-| --------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------- |
-| 1 to 4 `float` or 1 to 4 `double` | one floating-point register each, or all on the stack if they don't fit | `s0` to `s3` or `d0` to `d3`                      |
-| any other, up to 16 bytes         | one or two general-purpose registers, or on the stack                   | `x0` and `x1`                                     |
-| any other, larger                 | the address of a copy, passed like a pointer                            | at the address in `x8` when the method is entered |
+| Struct                                 | As an argument                                                              | As a return value                                      |
+| -------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Only 1 to 4 `float` or 1 to 4 `double` | One floating-point register for each, or on the stack if they don't all fit | In `s0` to `s3` or `d0` to `d3`                        |
+| Any other, up to 16 bytes              | One or two general-purpose registers, or on the stack if it doesn't fit     | In `x0` and `x1`                                       |
+| Any other, larger                      | The address of a copy, passed like a pointer                                | In memory, whose address the caller has passed in `x8` |
 
-frooky can't work that out for a union, a bit field, a vector or a C++ class. So the arguments after one get the `ObjcUnsupportedValue` too, e.g. `[id not decoded]`.
+**A union, a bit field, a vector and a C++ class** can't be decoded, as the encoding doesn't say where they are. For a vector, it has no fields. For a C++ class, it doesn't say whether there is a copy constructor or a destructor, with which only the address is passed. The arguments after such a value aren't decoded either, as their place depends on it.
 
-**Sources:**
-
-- [`objcStructs.ts`](../../frooky/agent/src/ios/objc/objcStructs.ts) (`planArgPlaces()`, `readStructArg()`, `readReturnedStruct()`)
-- [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts) (the names of the fields)
+**Sources:** [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (the layout), [`objcStructs.ts`](../../frooky/agent/src/ios/objc/objcStructs.ts) (`planArgPlaces()`, where each argument is)
 
 ### Objects
 
-The declared type of an object says little: it is `id`, or the public class of a class cluster while the object has a private one. So each object is decoded by its runtime class. `classInfo()` walks this class and its superclasses, once per runtime class, and finds the first Foundation class it knows. The object's type in the output is that public class, e.g. `NSString` for `__NSCFString`, `NSTaggedPointerString` or `NSPathStore2`.
+The declared type of an object says little. It is `id`, or a public class such as `NSString`, while the object is of a private subclass, e.g. `__NSCFString`. So frooky takes the class from the object itself, and goes up through its superclasses.
 
-The runtime only has the mangled name of a Swift class that is nested, private or generic, e.g. `_TtCV5MyApp7WebView11Coordinator`. If the class belongs to the app (`isAppClass()`), frooky shows its name in Swift, `MyApp.WebView.Coordinator` (`swiftNameOf()`). One of iOS counts as private.
+The first one that is in the [registry](./decoders.md#registries), here `NSString`, says how to read the object. The event names this class if it isn't the declared one.
 
-frooky sends the messages for that, e.g. `length` and `UTF8String`, straight through `objc_msgSend()` (`objcMessages`), as every new `ObjC.Object` looks its methods up again. How each class is shown:
+- **If none is in the registry,** the event has the first name that isn't private, e.g. `NSNotification` for `NSConcreteNotification`.
+- **A Swift class** that is nested, private or generic only has a mangled name in the runtime, e.g. `_TtCV5MyApp7WebView11Coordinator`. If it belongs to the app, the event has its name in Swift, `MyApp.WebView.Coordinator`. One of iOS counts as private, so the event names a superclass.
+- **An `NSNumber`** can be a boolean, an integer or a floating-point number. Its `objCType` says which. `YES` and `NO` have a class of their own, `__NSCFBoolean`.
 
-| Family                             | Output                                                                                       |
-| ---------------------------------- | -------------------------------------------------------------------------------------------- |
-| `NSString`                         | the text, at most `maxLength` UTF-16 code units, only that much copied out                   |
-| `NSData`                           | printable UTF-8 text or hex (`byteFormat`), at most `maxLength` bytes                        |
-| `NSNumber`                         | a boolean, a number, or a decimal string for a 64-bit integer beyond 2^53, by its `objCType` |
-| `NSArray`, `NSOrderedSet`, `NSSet` | the elements, each decoded by its class, up to `maxItems` and `maxDepth`                     |
-| `NSDictionary`                     | an object of the entries, with the text of each key, up to `maxItems` and `maxDepth`         |
-| `NSURL`                            | its `absoluteString`                                                                         |
-| `NSDate`                           | its time in UTC, in ISO 8601                                                                 |
-| `NSNull`                           | `null`                                                                                       |
-| with a `-description` of its own   | this text, at most `maxLength` characters                                                    |
-| anything else                      | its fields, or its class and `objectId`                                                      |
+To read an object, frooky sends it messages, e.g. `length` and `UTF8String` for a text. The bridge looks up the methods again for every new `ObjC.Object`, which takes about 40 µs, and a hook gets new objects in every call. So frooky calls `objc_msgSend()` itself: reading a text of 16 characters takes 0.7 µs instead of 46.9 µs on an iPhone (69×).
 
-**The class in the output:** an object of another class than the declared one has it, e.g. `{ type: "NSString", value: "abc" }` for an `id` or an `NSObject *`, while an `NSString *` is just its value. `isNamedBy()` compares the class that the event would show, so a private subclass doesn't count as another one. A class object (as opposed to an instance) is output as `{ type: "Class", value: "<name>" }`.
+#### Check the Address
 
-**Messages to the app's objects:** decoding sends e.g. `-length`, `-count` or `-description`, on the app's thread and without frooky's hooks (see [Capture an Event](./events.md#capture-an-event)). A `-description` that the app wrote is the app's code. frooky calls it all the same, as by convention it only returns a text, like Java's `toString()`.
+A value that is declared as an object may be none: the type in the hook file can be wrong, or a method hasn't written to its `NSError **`. On an iPhone, the pointer from an object to its class is signed. Asking the runtime for the class of anything else can end the app. So frooky first looks at the memory itself:
 
-**Getters of UIKit:** the decoders of `UITextField` and `UITextView` (`objcTextInputDecoder.ts`) name in `calls` the methods that they call, and those that UIKit then sends to the object itself. `hasAppCode()` (`objcAppCode.ts`) looks up the implementation of each, once per class. If one is in the app, in a block or in code created at runtime, `runsAppCode()` leaves the entry out. A collection that is shown by its elements has no such names: its entry is left out for a class of the app, which has to list its elements itself (`isAppClass()`).
+1. **It follows the pointers.** An object points to its class, the class to its metaclass, and this one to the metaclass of a root class such as `NSObject`, which points to itself. Other memory doesn't lead there.
+2. **It asks the allocator.** A freed object can still look like one. So for an address in a field or behind a pointer, frooky also checks whether the memory is still in use. A constant such as `@"text"` isn't allocated, but is in a module.
 
-**Objects without a `-description` of their own:** the one of `NSObject` only has the class and the address, so `hasOwnDescription()` compares the method with it. Such an object is shown by its fields instead: `fieldsOfClass()` lists the instance variables with their type encodings and offsets, and they are read like those of a struct. A field can point to an object that is freed, so `isObject()` checks it first.
+Anything else is shown as an address.
 
-**Swift in Objective-C objects:**
+#### Avoid Code of the App
 
-- **A field declared in Swift** has no type encoding. Its type is in the metadata of the class, so `swiftFieldsOf()` lists these fields and reads them as in a [Swift hook](./swift.md#decoders), except an object, which is shown as anywhere else in the hook. An object of one language can have fields of the other one, so `objcDecoderResolver.ts` and `swiftDecoderResolver.ts` import each other.
-- **A class with Swift's own root class** instead of `NSObject` always has a `-description`. It only gives the name of the class, unless the class is a `CustomStringConvertible` or `CustomDebugStringConvertible`, so `hasOwnDescription()` asks the Swift runtime for that.
+On its own, frooky runs [no code of the app](../decoders/README.md#what-is-a-decoder) to decode a value, except a `-description`, which by convention only returns a text. In Objective-C, frooky has to check this: an app can override a method of iOS in a subclass, add it in a category, or replace it at runtime.
 
-**`decoder: call`** sends the messages that a hook file names (`objcMethods.ts`). The type encoding of the method says how to read what it returns. If there is a property of the same name, it gives the class of a returned object. When `class_getInstanceMethod()` returns `NULL` (for example `<UITextInputTraits>` selectors such as `isSecureTextEntry` and `autocorrectionType` that `UITextField` and `UITextView` forward at runtime via `-forwardingTargetForSelector:`), `methodOfClass()` walks the protocols adopted by the class, its superclasses and parent protocols (`class_copyProtocolList()`, `protocol_copyProtocolList()`, `protocol_getMethodDescription()`, `protocol_copyPropertyList2()`), and guards each call at runtime with `-[object respondsToSelector:]` (`Member.isAvailable`) so unimplemented `@optional` protocol selectors are omitted without raising `NSInvalidArgumentException`. A pattern only selects properties, including adopted protocol properties, as the name of any other method, e.g. `invalidate`, doesn't say whether it only returns a value.
+For example, a [`UITextField`](../decoders/objc.md#text-fields) is decoded by its getters, such as `-text`. With the first object of each class, frooky looks up where the code of these methods is, and of those that UIKit then calls on the object itself. If the code of one is in the app, frooky shows the `-description` instead.
 
-See [Decoders for Objective-C Hooks](../decoders/objc.md).
+- **Code in no module** counts as code of the app, as it was created at runtime. So does a method made from a block (`imp_implementationWithBlock()`): its code is in a library of iOS, but calls a block of the app. If frooky has swizzled a method, its original code counts.
+- **A collection class of the app,** e.g. a subclass of `NSArray`, has to return its elements itself. So frooky doesn't show it by its elements, unless the hook file asks for that.
+
+#### Show the Fields
+
+An object that only has the `-description` of `NSObject` is [shown by its fields](../decoders/objc.md#objects-and-fields), i.e. by its instance variables. The runtime has their types and offsets, so frooky reads them like the fields of a struct.
+
+- **A field that is declared in Swift** has no type encoding. frooky takes its type from the metadata of the Swift class, and decodes it as in a [Swift hook](./swift.md#decoders).
+- **A Swift class that doesn't extend `NSObject`** always has a `-description`, but it can be only the name of the class. So frooky asks the Swift runtime whether the class has a text of its own, as a `CustomStringConvertible` or `CustomDebugStringConvertible`. If not, it shows the fields.
+
+#### Call Methods
+
+With [`decoder: call`](../decoders/named-decoders.md#call-call-methods-of-an-object), a hook file names the methods to call. Their type encoding says how to read what they return. If there is a property with the same name, it also says of which class a returned object is.
+
+- **Some methods aren't in the class.** A `UITextField` passes `-isSecureTextEntry` on to another object, so its class has no such method, and no types for it. frooky takes them from the protocols that the class adopts, here `UITextInputTraits`. A method of a protocol can be optional, and calling a missing one throws an exception. So frooky first asks each object with `-respondsToSelector:`.
+- **Methods that manage memory,** e.g. `release` or `init`, are never called, as they would free or reset the object of the app.
+- **A pattern only selects properties.** The name of another method, e.g. `invalidate`, doesn't say whether it only returns a value.
 
 **Sources:**
 
-- [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcObjects.ts) (the types of an object, and how it is read), [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcFields.ts), [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/framework/swiftDecoderResolver.ts) (`swiftFieldsOf()`), [`objcMethods.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcMethods.ts)
-- [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcRegistry.ts) (one entry per class above, which also applies to its subclasses), [`objcValues.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcValues.ts) (their functions), [`objcDecodingRules.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcDecodingRules.ts) (the last two rows)
-- [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcClassInfo.ts) (`classInfo()`)
+- [`objcRegistry.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcRegistry.ts) (the classes that frooky knows), [`objcDecodingRules.ts`](../../frooky/agent/src/ios/objc/decoders/framework/objcDecodingRules.ts) (all others)
+- [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcClassInfo.ts) (the class of an object, and whether it is one), [`objcObjects.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcObjects.ts) (its name in the event), [`objcValues.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcValues.ts) (reads texts, bytes, numbers and collections)
+- [`objcAppCode.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcAppCode.ts) (code of the app), [`objcTextInputDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcTextInputDecoder.ts) (text fields)
+- [`objcFields.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcFields.ts), [`swiftDecoderResolver.ts`](../../frooky/agent/src/ios/swift/decoders/framework/swiftDecoderResolver.ts) (fields), [`objcMethods.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcMethods.ts) (`decoder: call`)
 
 ## Capture
 
-A recorded call of an Objective-C hook goes through the [common steps](./events.md#capture-an-event). With the Interceptor (`enter` and `leave` in `createCallbacks()`):
+A recorded call goes through the [same steps](./events.md#capture-an-event) as in every other hook. With the Interceptor, frooky takes each argument from its register or from the stack, as in a [native hook](./native.md#capture). In a swizzled method, Frida does this and passes them to frooky's function.
 
-1. **On enter:** the `callerFilter` first, then the re-entry guard. The arguments are read from the call's registers and stack (`collectArgs()`), as for [native hooks](./native.md#capture): `float` and `double` arguments in FP registers from the CPU context, all others from Frida's `args`, after `self` and `_cmd`. Then the `in` arguments are decoded and checked against their `argFilter`. The stack trace comes last, so an `argFilter` saves the stack walk.
-2. **The original runs** and returns to the Interceptor.
-3. **On leave:** a `float` or `double` return value is read from the FP register, any other from Frida's return value. The return value is decoded first and checked against the `returnFilter`, then the `out` arguments, e.g. an `NSError **`, whose pointer was kept from enter.
-4. **Event:** `ObjcHookEvent` with `objcClass`, and `method` (`-` or `+` and the selector), and for an instance method `self`'s address as `objectId`, which tells calls on the same object apart.
+**Every call is recorded when it ends,** also of a method that returns nothing. Only then does frooky know whether the method threw an [exception](#exceptions).
 
-Every call is recorded on leave, also of a method that returns `void`, as only then it's known whether it threw.
+**Sources:** [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`createCallbacks()` has what runs in a call), [`nativeFloatArgs.ts`](../../frooky/agent/src/shared/gum/nativeFloatArgs.ts) (reads and writes registers and the stack), [`objcHookEvent.ts`](../../frooky/agent/src/ios/objc/hook/objcHookEvent.ts) (the event)
 
-A swizzled method goes through the same decoding in `enterSwizzled()` and `leaveSwizzled()`, with the arguments the `NativeCallback` received.
+### Set Values
 
-**Sources:**
+[Set Values](./README.md#set-values) explains a [`set`](../set-values.md) for all kinds of hooks: how the new value gets into the call, how long it lives, and who releases it.
 
-- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`createCallbacks()`, `leave()`)
-- [`objcStructs.ts`](../../frooky/agent/src/ios/objc/objcStructs.ts) (`planArgPlaces()`), [`nativeFloatArgs.ts`](../../frooky/agent/src/shared/gum/nativeFloatArgs.ts) (`collectArgs()`, `readFloatArgBits()`)
-- [`objcHookEvent.ts`](../../frooky/agent/src/ios/objc/hook/objcHookEvent.ts)
+In Objective-C, a new object also has to be of the declared class. frooky checks this when it installs the hook. For a text that the app wants to change, this isn't enough: the private class of an `NSString` can inherit from `NSMutableString`, and still throw an exception when the app changes the text. So for an `NSMutableString *`, frooky always makes a copy that can be changed.
+
+**Sources:** [`objcSetValue.ts`](../../frooky/agent/src/ios/objc/hook/objcSetValue.ts) (builds the values), [`objcValueChanges.ts`](../../frooky/agent/src/ios/objc/hook/objcValueChanges.ts) (what a hook changes)
 
 ### Exceptions
 
-Frida runs no `onLeave` for a call that an exception leaves. A swizzle doesn't get control back either: the exception unwinds its JavaScript frames with the others. So `UnwoundCalls` keeps the running calls of all hooked methods with their stack pointer, and finds out itself which of them have ended. Native hooks use it too:
+An exception that leaves a method ends the call, but nothing tells frooky: `onLeave` of the Interceptor doesn't run then, nor does the rest of frooky's function in a swizzled method. So frooky keeps a list of all running calls of hooked methods with their stack pointers, and finds out itself which ones have ended.
 
-1. **On `@throw`, before the stack is unwound,** it reads the exception and the `out` parameters, and marks the running calls of this thread. What tells it of the exception:
-   - **A hook of `__cxa_throw()`**, which C++ and `@throw` call.
-   - **[`objc_setExceptionPreprocessor()`](https://github.com/apple-oss-distributions/objc4/blob/main/runtime/objc-exception.h)** on an iPhone without a jailbreak, where that function can't be hooked. frooky's preprocessor runs the one of Foundation after its own. C++ has nothing like it.
-2. **A marked call has ended once its thread is above it on the stack,** as the stack grows down. frooky compares the stack pointers when the thread calls the next hooked method, and every 10 ms for up to a second from the JavaScript thread. When frooky stops, it records the calls that are still marked. On an iPhone without a jailbreak, where it sees no `@catch`, it only records those that have ended, as the others can still be running.
-3. **A call that returns loses its mark.** Its method caught the exception, so it is recorded as usual.
+For example, `-[Login submit]` calls `-[Session open]`, which throws, and catches the exception. Both are hooked:
 
-A method with the `@catch` needs one more step with the Interceptor. To unwind a stack, Frida gives the frames their return addresses back, so such a method returns past the Interceptor, without `onLeave`:
+1. **The exception is thrown.** Both calls are still on the stack, and frooky marks them. It also reads the exception and the `out` parameters, as their memory can be gone later.
+2. **`-[Login submit]` catches it.** The stack grows down, and the thread is now above `-[Session open]` on it. So this call has ended, and its event has the `exception`. frooky compares the stack pointers when the thread calls or leaves a hooked method, and otherwise every 10 ms for up to 1 s.
+3. **`-[Login submit]` returns.** So the exception hasn't left it. It loses its mark, and its event has no `exception`.
 
-- A hook of `__cxa_begin_catch()` shows that the exception stops below this call.
-- A hook of `__cxa_rethrow()` shows that it goes on, e.g. after a `@finally`.
+How frooky learns of the exception depends on whether it can hook functions of iOS:
 
-The call is then recorded once it has ended, without `exception` and without a return value.
+| The exception is                      | With the Interceptor                               | On an iPhone without a jailbreak                                                                                                               |
+| ------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Thrown                                | A hook on `__cxa_throw()`, for Objective-C and C++ | [`objc_setExceptionPreprocessor()`](https://github.com/apple-oss-distributions/objc4/blob/main/runtime/objc-exception.h), only for Objective-C |
+| Caught                                | A hook on `__cxa_begin_catch()`                    | Not noticed                                                                                                                                    |
+| Thrown again, e.g. after a `@finally` | A hook on `__cxa_rethrow()`                        | Not noticed                                                                                                                                    |
 
-**Source:** [`unwoundCalls.ts`](../../frooky/agent/src/shared/hook/unwoundCalls.ts), [`iosExceptions.ts`](../../frooky/agent/src/ios/iosExceptions.ts)
+- **A method with the `@catch`** returns without `onLeave` too if it is hooked with the Interceptor: to unwind the stack, Frida gives the frames their original return addresses back. frooky records such a call once it has ended, but without a return value.
+- **When frooky stops,** it also records the calls that the exception is still about to leave. On an iPhone without a jailbreak, it doesn't know which call catches the exception, so it only records those that have ended.
+- **An app only has one preprocessor for exceptions,** and Foundation has already set its own. So the one of frooky also calls Foundation's, which frooky puts back when it stops. If the app has set another one meanwhile, frooky can't do that, and warns that a later exception can crash the app.
+
+**In a swizzled method, the exception also skips code of Frida.** Without a workaround, this has two effects:
+
+- **Frida never unloads the agent,** as it waits for the end of all callbacks and doesn't learn that this one has ended. So frooky reports the end itself (`Script.unpin()`).
+- **Frida handles a later crash of the thread** as if the original code still ran, in a part of the stack that no longer exists. So frooky calls this code with `exceptions: "propagate"`, which leaves crashes to the app.
+
+[Native hooks](./native.md#c-exceptions-on-android) use the same list of running calls.
+
+**Sources:** [`unwoundCalls.ts`](../../frooky/agent/src/shared/hook/unwoundCalls.ts) (the running calls), [`iosExceptions.ts`](../../frooky/agent/src/ios/iosExceptions.ts) (notices the exceptions)
 
 ## Stack Traces
 
-An Objective-C hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is only for Android. `IosStackTrace` symbolizes the frames, so Objective-C methods show up by their names, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)`.
+With `nativeStackTrace: true`, frooky walks the stack from the registers of the call, as in a [native hook](./native.md#how-native-stack-traces-are-captured), except in an [unsafe call](./native.md#unsafe-calls). In a swizzled method, two things are special:
 
-- **Interceptor:** the stack is walked from the call's CPU context (`nativeStackFrames()`), after `detectUnsafeContext()`.
-- **Swizzled:** the stack is walked from the context of the `NativeCallback` (`swizzledStackFrames()`), for which Frida leaves out the frames of the callback itself. One walk serves all hooks of the call that need a stack trace, up to the largest `maxStackFrames` of the method's hooks. Before it, `detectUnsafeContext()` checks the call once, with the callback's context (Frida's `CallbackContext`), whose `sp` is on the calling thread's stack.
+- **The start:** frooky starts at the registers of its own function, and Frida leaves out the frames of this callback. So the first frame is the caller of the method. If several hooks of the method record a stack trace, frooky walks the stack once for all of them.
+- **A caller that is swizzled too:** frames of Frida and its JavaScript engine are then between this caller and its own caller:
 
-**Swizzled callers leave no frames:** if a caller of the method is swizzled too, the frames of Frida and its JavaScript engine are between the caller's own code and what called it. frooky leaves out these frames, whose addresses are in no loaded module, as Frida hides its own. It then goes on from the context of the caller's callback, which it keeps while the method runs (`runningCallbacks()`). It follows the frame records from one context to the next, so it never takes the callback of another thread. Native and Swift hooks do the same.
+```text
+-[Session token]     the hooked method, which isn't in the stack trace
+-[Session load]      its caller, which is swizzled too
+...                  frames of Frida and its JavaScript engine
+-[Login submit]      the caller of -[Session load]
+```
 
-On `signal-stack` or `low-stack`, nothing is walked in both cases, and the stack trace is skipped with that reason. `linker-busy` and `before-ready` don't occur on iOS, see [Native Hooks: Unsafe Calls](./native.md#unsafe-calls).
+frooky recognizes these frames, as they are in no loaded module: Frida hides its own. It leaves them out, and goes on from the registers of the function that replaces `-[Session load]`, which it keeps while the method runs.
 
-**Sources:**
+To find this function, frooky follows the chain of frames on the stack, so it never takes one of another thread. Native and Swift hooks do the same.
 
-- [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (`swizzledStackFrames()`)
-- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (`detectUnsafeContext()`)
+**Sources:** [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (`swizzledStackFrames()`), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
 
 ## Caching
 
-Besides the [shared caches](./README.md#caching):
+Besides the [shared caches](./README.md#caching), frooky keeps:
 
-| What                                                         | Cached per                                                     | Where                                                        |
-| ------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------ |
-| Class lookup                                                 | class name and `includeSubclasses`, for all hooks that name it | `ObjcHookManager.resolveHooks()`                             |
-| Names of the loaded classes, for patterns                    | resolution pass, and number of loaded classes                  | `ObjcHookManager.resolveHooks()`, `objcBridgeWorkarounds.ts` |
-| Index of direct subclasses                                   | number of loaded classes: rebuilt when it changes              | `objcSubclasses.ts`                                          |
-| Subclasses of a class                                        | class, until the index is rebuilt                              | `objcSubclasses.ts`                                          |
-| Argument places and decoders                                 | hook, when it is installed                                     | `ObjcHookManager.createCallbacks()`                          |
-| Family and public name of an object's class                  | runtime class                                                  | `classInfo()`                                                |
-| Signature, original implementation and callback of a swizzle | method                                                         | `ObjcSwizzler`                                               |
+| What                                                                       | Until                                              |
+| -------------------------------------------------------------------------- | -------------------------------------------------- |
+| The names of all classes, and the index of subclasses                      | The number of classes or of loaded modules changes |
+| The function that replaces a swizzled method                               | Its last hook is removed, and no thread is in it   |
+| The superclasses and the name of each class of which it has seen an object | frooky stops                                       |
+| The properties of a protocol, for `decoder: call`                          | frooky stops                                       |
 
-**Source:** the files in the `Where` column
+**Sources:** in the order of the table, [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) and [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts), [`objcClassInfo.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcClassInfo.ts), [`objcMethods.ts`](../../frooky/agent/src/ios/objc/decoders/helpers/objcMethods.ts)

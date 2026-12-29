@@ -198,7 +198,6 @@ const UNSWIZZLABLE =
 
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
-  private readonly failedHooks = new WeakSet<ObjcHook>();
   private readonly classes = new WeakMap<ObjcHook, ObjC.Object>();
   // Those that name one class, without a pattern or `includeSubclasses`.
   private readonly hooksOfOneClass = new WeakSet<ObjcHook>();
@@ -472,13 +471,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         countSuccessfulHooks++;
         continue;
       }
-      if (this.failedHooks.has(hook)) continue;
+      if (this.hasFailed(hook)) continue;
       const target = describeObjcHook(hook);
       try {
         this.install(hook, target);
       } catch (e) {
-        this.failedHooks.add(hook);
-        logger.warn(`Failed to hook ${target}: ${e}`);
+        this.reportFailure(hook, target, e);
         continue;
       }
       logger.info(`Hooked ${target}${fromSource(source)}`);
@@ -490,7 +488,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   unregisterHooks(hooks: ObjcHook[]): void {
     for (const hook of hooks) {
-      this.failedHooks.delete(hook);
+      this.forgetFailure(hook);
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
       if (installedHook.swizzled && hook.methodHandle) {
@@ -751,6 +749,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     let value: NativePointer = floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue;
     if (returnLayout) value = call.returnedStruct ?? readReturnedStruct(returnLayout, context.context, returnValue);
     const decodedRetValue = this.decodeReturnOf(plan, call, value);
+    if (!this.decodeArgsOut(plan, call)) return;
     if (plan.changes.returnSet) call.result = { returnValue: decodedRetValue };
     else this.record(plan, call, decodedRetValue);
   }
@@ -808,6 +807,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       this.reportHookError(plan.hook, e, `Error during 'onLeave' of ${plan.target}`);
       return;
     }
+    if (!this.decodeArgsOut(plan, call)) return;
     call.setReturnValue = plan.changes.returnSet?.();
     const setReturnBits = call.setReturnValue ? objcSetBits(call.setReturnValue, plan.floatRetSlot?.byteLength ?? 8) : undefined;
     this.record(plan, call, decodedRetValue, setReturnBits);
@@ -833,6 +833,20 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     return decodedRetValue;
   }
 
+  // Before `set` changes the return value, as the filter of an `out` parameter can still drop the call.
+  private decodeArgsOut({ hook, target }: ObjcCallPlan, call: ObjcHookCall): boolean {
+    if (call.outArgDecoders.length === 0) return true;
+    const decodeStart = Date.now();
+    try {
+      call.argsOut = this.decodeArgs(call.args, call.outArgDecoders, call.logTarget, call.returned);
+    } catch (e) {
+      this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
+      return false;
+    }
+    call.decodeMs += Date.now() - decodeStart;
+    return true;
+  }
+
   private decodeThrown({ target }: ObjcCallPlan, call: ObjcHookCall): void {
     if (call.outArgDecoders.length === 0) return;
     call.argsOut = undefined;
@@ -856,27 +870,18 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private record(
-    { hook, target, retTypeDecoder }: ObjcCallPlan,
+    { hook, retTypeDecoder }: ObjcCallPlan,
     call: ObjcHookCall,
     returnValue: DecodedValue | undefined,
     setReturnBits?: NativePointer,
   ): void {
-    const { outArgDecoders } = call;
     const decodeStart = Date.now();
     let decodedRetValue = returnValue;
     if (retTypeDecoder && decodedRetValue && setReturnBits !== undefined) {
       const what = this.returnValueTarget(call.logTarget);
       decodedRetValue = this.withDecodedSetValue(decodedRetValue, () => this.decodeValue(retTypeDecoder, setReturnBits, what), what);
     }
-    const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
-    if (outArgDecoders.length > 0) {
-      try {
-        decodedArgs.out = this.decodeArgs(call.args, outArgDecoders, call.logTarget, call.returned);
-      } catch (e) {
-        this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
-        return;
-      }
-    }
+    const decodedArgs: DecodedArgs = { in: call.argsIn, out: call.argsOut ?? [] };
     this.addEvent(hook, call, decodedArgs, decodedRetValue, call.decodeMs + Date.now() - decodeStart);
   }
 

@@ -1,7 +1,7 @@
 # Swift Calling Convention (iOS, Preview)
 
 > [!NOTE]
-> **Archived in December 2026, and no longer updated.** frooky first applied these rules in its own code. Now `frida-swift-bridge` 4 does, see [Under the Hood: Swift Hooks](../../under-the-hood/swift.md). To hook Swift methods, read [Swift Hook Declaration](../../swift-hook-declaration.md).
+> **Archived in December 2026, and no longer updated.** frooky first applied these rules in its own code. Now `frida-swift-bridge` 4 does, see [Under the Hood: Swift Hooks](../../under-the-hood/swift.md). To hook Swift methods, read [Swift Hooks](../../hook-declaration.md#swift-hooks-preview).
 
 What frooky needs to hook Swift functions: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them.
 

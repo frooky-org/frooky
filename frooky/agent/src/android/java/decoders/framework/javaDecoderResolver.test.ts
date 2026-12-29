@@ -394,6 +394,17 @@ describe("types of the hook file for Java classes", () => {
     });
   });
 
+  it("add the objectId to a field of their class, next to its value", () => {
+    const intent = Java.use("android.content.Intent").$new("android.intent.action.VIEW");
+    const objectId = (Java.use("java.lang.System").identityHashCode(intent) >>> 0).toString(16);
+    const item = valueOf("android.content.ClipData$Item", Java.use("android.content.ClipData$Item").$new(intent), {
+      decoder: { fields: ["mIntent"] },
+      types: { "android.content.Intent": { decoder: { fields: ["mAction"] }, objectId: true } },
+    });
+
+    expect(JSON.parse(JSON.stringify(item))).toEqual({ mIntent: { value: { mAction: "android.intent.action.VIEW" }, objectId } });
+  });
+
   it("let the setting that is closest to the value win, for each setting on its own", () => {
     const key = Java.use("javax.crypto.spec.SecretKeySpec").$new(javaBytes(1, 2, 3, 4, 5), "AES");
     const types = { "java.security.Key": { maxLength: 2 } };

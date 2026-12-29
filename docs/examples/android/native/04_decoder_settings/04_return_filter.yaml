@@ -12,19 +12,18 @@ metadata:
 # See:    docs/event-filters.md#return-filters
 
 hookCollections:
-  - module: libreceiveString.so
+  # The files that an app looks for and that don't exist, here those of old root apps
+  # Docs: https://www.man7.org/linux/man-pages/man2/access.2.html
+  - module: libc.so
+    settings:
+      callerFilter: { equals: libplatformApis.so }
     hooks:
-      # int delete_cache(const char *path) calls unlink(2) on a file that doesn't exist, so it returns -1
-      # Docs: https://www.man7.org/linux/man-pages/man2/unlink.2.html
-      - symbol: delete_cache
-        params:
-          - [const char *, path]
-        returns: [int, { errno: true, returnFilter: { equals: -1 } }]
-
-      # read_status() returns the first character of /proc/self/status, so it doesn't fail
-      - symbol: read_status
+      # int access(const char *path, int mode)
+      - symbol: access
         returns: [int, { errno: true, returnFilter: { equals: -1 } }]
 
 # Expected events:
-#   delete_cache: returnValue {type: int, value: -1, errno: {number: 2, name: "ENOENT", message: "No such file or directory"}}
-#   read_status:  none, it returns 78
+#   access: argsIn path "/system/app/Superuser.apk", mode ["F_OK"],
+#           returnValue {type: int, value: -1, errno: {number: 2, name: "ENOENT", message: "No such file or directory"}}
+#   access: argsIn path "/su/bin/su", with the same returnValue
+#   There is none for a file of the app itself, for which access returns 0.

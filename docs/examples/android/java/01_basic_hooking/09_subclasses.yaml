@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/09_subclasses.yaml
-# See:    docs/java-hook-declaration.md#subclasses-abstract-classes-and-interfaces
+# See:    docs/hook-declaration.md#subclasses-and-interfaces
 
 hookCollections:
   # An interface: hooks concrete classes that implement X509TrustManager

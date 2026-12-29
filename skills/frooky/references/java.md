@@ -22,6 +22,7 @@ hookCollections:
 - **Classes have their fully qualified name with dots**, e.g. `javax.crypto.Cipher`. `com/example/Foo` and `Lcom/example/Foo;` are rejected.
 - **A nested class is written with `.`**, as in the API reference: `android.security.keystore.KeyGenParameterSpec.Builder`. Classes nested in one whose name starts with a lowercase letter (apps minified with R8, e.g. `a.b$c`), and anonymous classes (`MastgTest$1`), need the `$`.
 - **A constructor is `$init`.**
+- **Kotlin code has the names and types that it has in Java:** a function outside a class in `Utils.kt` is in the class `UtilsKt`, one of a `companion object` in `Api.Companion`, and a property `token` is `getToken`. A `suspend` function has a `kotlin.coroutines.Continuation` as its last parameter.
 - **An inherited method is found by its name too.** frooky then records only the calls on instances of the hooked class and its subclasses. The hook still runs for every call of the method in the process.
 - **Interfaces, `abstract` classes and overridden base classes need `includeSubclasses: true`** next to `javaClass`, e.g. for `javax.net.ssl.X509TrustManager`, `android.webkit.WebSettings` or `android.webkit.WebViewClient`. frooky hooks every concrete implementation or override (also in class loaders created later) and names the concrete class in `javaClass` of the event. Without it, frooky skips interfaces and `abstract` methods with a warning, and warns if loaded subclasses override a concrete method. Don't set it on a type with many implementations (and `java.lang.Object` is blocked).
 - **A class of a custom class loader** needs `classLoader: <fully qualified ClassLoader class>` next to `javaClass`.
@@ -88,7 +89,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
   ```
 
 - **In an app minified with R8**, the fields have names such as `a`: name them with `[a, token]`.
-- **The same object in several events:** `{ objectId: true }` adds the `objectId` of the events about an object to its value, e.g. to find which `Cipher` uses which key. A method that returns its own object, e.g. of a builder or an `Editor`, needs no `decoder`: its return value is shown like this already.
+- **The same object in several events:** `{ objectId: true }` adds the `objectId` of the events about an object to its value, e.g. to find which `Cipher` uses which key. A method that returns its own object, e.g. of a builder or an `Editor`, needs no `decoder`: its return value is shown like this already, unless it has a text or elements, e.g. a `StringBuilder`.
 
 ## Timing and Filters
 
@@ -112,4 +113,4 @@ frooky skips these hooks with a warning, as they break the app:
 
 Avoid methods of widely used classes, e.g. of `String` or `HashMap`, or `hashCode` and `toString` of `java.lang.Object`: the app gets slow even if a filter drops most calls.
 
-More: [Java Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/java-hook-declaration.md), [Decoders for Java Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/java.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/android/java).
+More: [Hook Declaration](https://github.com/frooky-org/frooky/blob/main/docs/hook-declaration.md#java-hooks), [Decoders for Java Hooks](https://github.com/frooky-org/frooky/blob/main/docs/decoders/java.md), [examples](https://github.com/frooky-org/frooky/tree/main/docs/examples/android/java).

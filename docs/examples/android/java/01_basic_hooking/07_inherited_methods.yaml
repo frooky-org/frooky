@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/07_inherited_methods.yaml
-# See:    docs/java-hook-declaration.md#inherited-methods
+# See:    docs/hook-declaration.md#inherited-methods
 
 hookCollections:
   # Headers extends LinkedHashMap and doesn't declare put()

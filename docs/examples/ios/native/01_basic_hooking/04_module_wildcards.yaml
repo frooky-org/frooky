@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/01_basic_hooking/04_module_wildcards.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/native/01_basic_hooking/04_module_wildcards.yaml      (iOS Simulator)
-# See:    docs/native-hook-declaration.md#module-wildcards
+# See:    docs/hook-declaration.md#wildcards
 
 hookCollections:
   # unsigned char *CC_SHA256(const void *data, CC_LONG len, unsigned char *md)

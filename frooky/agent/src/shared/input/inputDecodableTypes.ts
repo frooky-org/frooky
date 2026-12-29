@@ -6,18 +6,18 @@ import type { InputMethodReturn, InputNativeDecoder, InputParamSettings, InputRe
 import { normalizeValueSettings } from "./inputSettings";
 
 /**
- * A C type, e.g. `int`, `const char *` or `char *const []`.
+ * A C type, e.g. `int`, `const char *`, `char *const []` or `int (*)(void *, int)`.
  *
- * @pattern ^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\[\]]*[A-Za-z0-9_*&>\]])?$
+ * @pattern ^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\[\]()^]*[A-Za-z0-9_*&>\])])?$
  * @public
  */
 export type NativeValueType = string;
 
 /**
  * An Objective-C type as written in Apple's documentation, e.g. `id`, `NSString *`, `BOOL`, `NSInteger` or
- * `const char *`.
+ * `const char *`. A block can also be written as `block`.
  *
- * @pattern ^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\[\]]*[A-Za-z0-9_*&>\]])?$
+ * @pattern ^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\[\]()^]*[A-Za-z0-9_*&>\])])?$
  * @public
  */
 export type ObjcValueType = string;

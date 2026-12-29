@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml   (iOS device)
 #         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml      (iOS Simulator)
-# See:    docs/objc-hook-declaration.md
+# See:    docs/hook-declaration.md#swift-classes
 
 hookCollections:
   # MastgSession of the module MASTestApp, by its mangled Objective-C name
