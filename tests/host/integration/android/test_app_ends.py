@@ -17,11 +17,12 @@ hookCollections:
         returns: int
 """
 
-# About 2,000 calls per second: with 10,000, the emulator of API 35 sometimes loses its adb connection on CI.
+# About 200 calls per second, so that events are always on their way. A stream of thousands makes the emulators on CI lose
+# their adb connection now and then, and frooky then reports that instead of the end of the app.
 CALL_ATOI = """\
 const atoi = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("atoi"), "int", ["pointer"]);
 const text = Memory.allocUtf8String("42");
-setInterval(() => { for (let i = 0; i < 10; i++) atoi(text); }, 5);
+setInterval(() => atoi(text), 5);
 """
 
 
@@ -44,7 +45,7 @@ def test_app_ends_while_events_stream(end_signal, tmp_path, start_android_app, a
     assert code == 1, output
     records = [json.loads(line) for line in output_file_path.read_text(encoding="utf-8").splitlines()]
     events = [record for record in records if record["type"] == "call"]
-    assert len(events) >= 1000
+    assert len(events) >= 100
     assert {event["symbol"] for event in events} == {"atoi"}
     assert (records[0]["type"], records[-1]["type"], records[-1]["reason"]) == ("session-start", "session-end", "process-terminated")
     assert "hooks" not in records[-1]

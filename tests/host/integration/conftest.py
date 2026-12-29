@@ -903,7 +903,7 @@ def run_frooky_until_app_ends(platform, output_file_path, tmp_path):
     def _run(args, end_app):
         process, chunks, pump = _start_frooky([*_frooky_device_args(platform), "-o", str(output_file_path), *args], tmp_path)
         try:
-            _wait_for(lambda: _count_events(output_file_path) >= 1000, "1000 events", FROOKY_READY_TIMEOUT, process, chunks)
+            _wait_for(lambda: _count_events(output_file_path) >= 100, "100 events", FROOKY_READY_TIMEOUT, process, chunks)
             end_app()
             try:
                 process.wait(timeout=FROOKY_STOP_TIMEOUT)
