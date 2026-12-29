@@ -42,17 +42,15 @@ const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] })
 
 // runs fn on the app's main thread
 function onMainThread<T>(fn: () => T): Promise<T> {
-  return new Promise((resolve, reject) => {
-    Java.perform(() => {
-      Java.scheduleOnMainThread(() => {
-        try {
-          resolve(fn());
-        } catch (e) {
-          reject(e);
-        }
-      });
-    });
-  });
+  return new Promise((resolve, reject) =>
+    Java.scheduleOnMainThread(() => {
+      try {
+        resolve(fn());
+      } catch (e) {
+        reject(e);
+      }
+    }),
+  );
 }
 
 const inSeconds = (seconds: number) => Date.now() + seconds * 1000;

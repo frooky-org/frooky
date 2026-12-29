@@ -23,17 +23,15 @@ async function waitUntil(condition: () => boolean): Promise<void> {
 
 // runs fn on the app's main thread, which always has a java stack (the Looper frames)
 function onMainThread<T>(fn: () => T): Promise<T> {
-  return new Promise((resolve, reject) => {
-    Java.perform(() => {
-      Java.scheduleOnMainThread(() => {
-        try {
-          resolve(fn());
-        } catch (e) {
-          reject(e);
-        }
-      });
-    });
-  });
+  return new Promise((resolve, reject) =>
+    Java.scheduleOnMainThread(() => {
+      try {
+        resolve(fn());
+      } catch (e) {
+        reject(e);
+      }
+    }),
+  );
 }
 
 // what fn throws on the main thread, or undefined

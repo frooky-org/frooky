@@ -321,6 +321,10 @@ describe("compileClassPattern()", () => {
 ```
 
 - **Assert on the values,** so a failure shows them: `expect(name).toMatch(/^ACTION_/)`, `toHaveLength()`, `toContain()`, `toBeInstanceOf()` or `toEqual()`, not `expect(...).toBe(true)`. `toEqual()` compares `NativePointer`, `Int64` and `ArrayBuffer` by value; Java and Objective-C wrappers only when they are the same object, so compare their contents: `expect(a.toString()).toBe(b.toString())`.
+- **Call Java directly,** e.g. `Java.use()`, without `Java.perform()`: the tests only start once the app can run Java code. Your own threads still need it.
+- **Wait for callbacks.** An error in a hook, a timer or a `NativeCallback` fails the test that is running at that time, as `Uncaught in a callback: ...`, which can be the next one. A callback that never runs fails nothing, so check that it ran.
+- **Give a slow test its own timeout** as the last argument of `it()`: the default is 5 seconds, also for a test that blocks the thread. `FRIDA_TEST_TIMEOUT_FACTOR=4` multiplies all timeouts on a slow machine.
+- **Every file and `describe()` needs a test,** or the run fails. Skip what a target can't run, e.g. with `describe.skip()`.
 - **Stay independent of the target app:** use Android and Java classes, `libc` or an inline `CModule`, not the app's `MastgTest` methods. A test that needs a method of a target app is an integration test.
 - **One test file per source file, complete by itself:** `nativeHookManager.test.ts` tests `nativeHookManager.ts`, with a `describe()` per topic. It has its own helper functions and test data, and imports only the code it tests, never another test file or a file with helpers. A few repeated lines are better than a helper that a reader has to look up elsewhere.
 - **Shared tests run on both platforms:** take the module of a C function from its address, `Process.getModuleByAddress(Module.getGlobalExportByName("atoi"))`, instead of naming `libc.so`, which is e.g. `libsystem_c.dylib` on iOS.
