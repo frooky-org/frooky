@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import runpy
 import sys
 from pathlib import Path
 from typing import Any
@@ -233,3 +234,14 @@ def test_main_prints_the_whole_output_on_github(checks, capsys, monkeypatch):
 def test_every_check_has_a_unique_name():
     names = [each.name for each in format_and_lint.CHECKS]
     assert len(names) == len(set(names))
+
+
+@pytest.mark.parametrize("environment, expected", [(None, ".venv"), ("", ".venv"), ("other/venv", "other/venv"), ("absolute", "absolute")])
+def test_tools_come_from_the_environment_of_uv(monkeypatch, tmp_path, environment, expected):
+    monkeypatch.delenv("UV_PROJECT_ENVIRONMENT", raising=False)
+    if environment is not None:
+        monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(tmp_path) if environment == "absolute" else environment)
+    directory = tmp_path if expected == "absolute" else format_and_lint.REPOSITORY / expected
+    script = runpy.run_path(str(format_and_lint.__file__))
+    assert script["VENV_BIN"].parent == directory
+    assert script["TOOL_PATH"].startswith(str(script["VENV_BIN"]))

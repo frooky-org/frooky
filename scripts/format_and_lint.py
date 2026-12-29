@@ -21,7 +21,8 @@ from sdk_tables_lib._specifications import SPECIFICATIONS, STRUCTS, SYSTEM_CONST
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 AGENT_DIR = REPOSITORY / "frooky" / "agent"
-VENV_BIN = REPOSITORY / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+# uv takes a relative path from the root of the repository too.
+VENV_BIN = REPOSITORY / (os.environ.get("UV_PROJECT_ENVIRONMENT") or ".venv") / ("Scripts" if os.name == "nt" else "bin")
 NODE_BIN = AGENT_DIR / "node_modules" / ".bin"
 TOOL_PATH = os.pathsep.join([str(VENV_BIN), str(NODE_BIN), os.environ.get("PATH", "")])
 PRETTIER_CACHE = "frooky/agent/node_modules/.cache/prettier-repository"
