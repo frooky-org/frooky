@@ -143,6 +143,9 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
+          # adb reaches the emulator over vsock, whose driver needs 128 KB of contiguous memory for a large packet. With the
+          # default of 2560 MB, the device ran short of memory, and adb lost its connection. The same as in setup-android-emulator
+          ram-size: 4096M
           # true, the default, deletes the AVD with the booted snapshot that setup-android-emulator restores
           force-avd-creation: false
           # the emulator logs to the step output; the part after the options is shell syntax that drops its rendering errors

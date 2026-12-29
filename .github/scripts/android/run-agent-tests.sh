@@ -15,6 +15,10 @@ status=$?
 if [ "$status" -ne 0 ]; then
   echo "Agent tests failed (exit $status), saving thread stacks and logcat to frooky/agent/logcat-agent-android.txt"
   {
+    # shows if the device was short of (contiguous) memory, which can end its adb connection
+    timeout 30 adb wait-for-device
+    echo "===== memory of the device ====="
+    adb shell 'cat /proc/meminfo /proc/buddyinfo; grep -E "^(allocstall|compact)_" /proc/vmstat'
     # what each thread of a hung test app waits for
     echo "===== thread stacks of the test app ====="
     for pid in $(adb shell pidof "${FRIDA_TEST_APP:-value_passing_java.frooky.target.app}" | tr -d '\r'); do
