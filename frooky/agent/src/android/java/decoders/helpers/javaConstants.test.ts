@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { classConstants } from "./javaConstants";
+import { classConstants, unambiguousConstants } from "./javaConstants";
 
 const names = (constants: Record<string, unknown>) => Object.keys(constants).sort();
 
@@ -64,5 +64,21 @@ describe("classConstants()", () => {
       "'android.content.Intent' has no static final int field matching 'ACTION_*'",
     );
     expect(() => classConstants("com.example.Missing", "FLAG_*", "int", "com.example.Other")).toThrow("Class 'com.example.Missing' not found");
+  });
+});
+
+describe("unambiguousConstants()", () => {
+  it("leaves out the constants that have the same value, and names the first two", () => {
+    expect(unambiguousConstants({ ENCRYPT_MODE: 1, DECRYPT_MODE: 2, PUBLIC_KEY: 1, UNWRAP_MODE: 4 })).toEqual({
+      constants: { DECRYPT_MODE: 2, UNWRAP_MODE: 4 },
+      sameValue: ["ENCRYPT_MODE", "PUBLIC_KEY"],
+    });
+  });
+
+  it("gives the same constants if each has its own value", () => {
+    const constants = { ENCRYPT_MODE: 1, DECRYPT_MODE: 2 };
+
+    expect(unambiguousConstants(constants).constants).toBe(constants);
+    expect(unambiguousConstants(constants).sameValue).toBeUndefined();
   });
 });

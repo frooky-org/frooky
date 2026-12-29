@@ -67,7 +67,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
           - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, names: "PURPOSE_*" } } }]
   ```
 
-  Prefer this over copying values from the documentation, and narrow `names` when a class has several constants with the same value.
+  Prefer this over copying values from the documentation. **Always set `names` to the constants that the documentation of the API lists for this parameter:** frooky can't tell constants with the same value apart. It shows such a value as a number (a flag as hex) and logs a warning, also if `names` still matches several of them. In `Cipher`, `1` is `ENCRYPT_MODE` for the `opmode` of `init` (`*_MODE`), but `PUBLIC_KEY` for the `wrappedKeyType` of `unwrap` (`*_KEY`). The same applies to flags, e.g. `FLAG_ACTIVITY_*` and `FLAG_RECEIVER_*` of `Intent`.
 
 - **An object is shown by its own `toString()`**, unless frooky knows more about its class, also an object of the app, e.g. of a Kotlin `data class`. `decoder: fields` shows the fields of any object, e.g. if the text hides a password.
 - **An object without a `toString()` is shown by its fields**, also the private ones, two objects deep. Name those that matter: `decoder: { fields: [token, [isAdmin, admin]] }`, where `[isAdmin, admin]` gives a field another name. Reading a field runs no code. If a name is wrong, the warning lists the fields that the class has.

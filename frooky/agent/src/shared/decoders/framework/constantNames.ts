@@ -166,9 +166,9 @@ export function decodeBitmask(bits: UInt64, set: ConstantSet, size?: number): st
 
 // What the hook file or a registry names, e.g. `{ constant: { AF_INET: 2 } }`, or the constants of a class or a system.
 export function constantsOf(context: DecoderContext<any>, asBits: boolean, example: string): ConstantSet {
-  const { options, resolver, type } = context;
+  const { options, origin, resolver, type } = context;
   if (typeof options === "string") return resolver.systemConstants(options);
-  const constants = constantsWithValues({ constant: options }) ?? resolver.namedConstants(options, type, asBits);
+  const constants = constantsWithValues({ constant: options }) ?? resolver.namedConstants(options, type, asBits, origin);
   if (!constants) throw new Error(`it needs its constants, e.g. '${example}'`);
   return { constants };
 }

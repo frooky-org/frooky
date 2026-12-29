@@ -51,6 +51,22 @@ export function classConstants(className: string, pattern: string, type?: string
   return constants;
 }
 
+// Without the constants that share their value with another one, and the first two of these.
+export function unambiguousConstants(constants: Constants): { constants: Constants; sameValue?: [string, string] } {
+  const namesOf = new Map<unknown, string[]>();
+  for (const [name, value] of Object.entries(constants)) {
+    const names = namesOf.get(value);
+    if (names) names.push(name);
+    else namesOf.set(value, [name]);
+  }
+  const shared = [...namesOf.values()].find((names) => names.length > 1);
+  if (!shared) return { constants };
+  return {
+    constants: Object.fromEntries(Object.entries(constants).filter(([, value]) => namesOf.get(value)!.length === 1)),
+    sameValue: [shared[0], shared[1]],
+  };
+}
+
 function readConstants(javaClass: Java.Wrapper, pattern: string, type?: string): Constants {
   if (type !== undefined && !Object.hasOwn(FIELD_READERS, type)) return {};
   const names = compileNamePattern(pattern);

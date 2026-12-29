@@ -297,12 +297,57 @@ describe("constant and bitmask on Java values", () => {
     expect(valueOf("int", 2, { decoder: { constant: { names: "*_MODE" } }, declaringClass })).toBe("DECRYPT_MODE");
     expect(valueOf("int", 3, { decoder: { constant: { names: "*_KEY" } }, declaringClass })).toBe("SECRET_KEY");
     expect(valueOf("int", 1, { decoder: "constant", declaringClass: "java.sql.Connection" })).toBe("TRANSACTION_READ_UNCOMMITTED");
-    expect(valueOf("int", 0x10000000, { decoder: { bitmask: { class: "android.content.Intent", names: "FLAG_ACTIVITY_*" } } })).toEqual([
+    expect(valueOf("int", 0x10000000, { decoder: { bitmask: { class: "android.content.Intent", names: "FLAG_ACTIVITY_*_TASK" } } })).toEqual([
       "FLAG_ACTIVITY_NEW_TASK",
     ]);
-    const ofIntent = { decoder: { bitmask: { names: "FLAG_ACTIVITY_*" } }, declaringClass: "android.content.Intent" };
+    const ofIntent = { decoder: { bitmask: { names: "FLAG_ACTIVITY_*_TASK" } }, declaringClass: "android.content.Intent" };
     // FLAG_GRANT_READ_URI_PERMISSION is 1.
     expect(valueOf("int", 0x10000001, ofIntent)).toEqual(["FLAG_ACTIVITY_NEW_TASK", "0x1"]);
+    expect(warnings()).toEqual([]);
+  });
+
+  it("show a value that several constants have as a number, with a warning, if the hook file doesn't choose with `names`", () => {
+    const cipher = "javax.crypto.Cipher";
+    const constant = decoderOf("int", { decoder: "constant", declaringClass: cipher, name: "opmode" });
+    const ofIntent = decoderOf("int", { decoder: { bitmask: { class: "android.content.Intent" } } });
+
+    // Only UNWRAP_MODE is 4.
+    expect([1, 2, 3, 4].map((value) => constant.decode(value as any).value)).toEqual([1, 2, 3, "UNWRAP_MODE"]);
+    // FLAG_ACTIVITY_NEW_TASK and FLAG_RECEIVER_FOREGROUND.
+    expect(ofIntent.decode(0x10000000 as any).value).toEqual(["0x10000000"]);
+    const [ofConstant, ofBitmask, ...others] = warnings();
+    expect(ofConstant).toMatch(
+      /^Decoder 'constant' can't name some values of int 'opmode': \w+ and \w+ of 'javax\.crypto\.Cipher' have the same value\. Choose the constants with 'names'$/,
+    );
+    expect(ofBitmask).toMatch(/^Decoder 'bitmask' can't name some values of int: /);
+    expect(others).toEqual([]);
+  });
+
+  it("are all known to a filter, also those with the same value", () => {
+    const { filterConstants } = decoderOf("int", { decoder: "constant", declaringClass: "javax.crypto.Cipher" });
+
+    expect(filterConstants).toMatchObject({ ENCRYPT_MODE: 1, PUBLIC_KEY: 1 });
+  });
+
+  it("are compared in the same way with `names`, which only chooses fewer of them", () => {
+    const ofCipher = (names: string) => decoderOf("int", { decoder: { constant: { names } }, declaringClass: "javax.crypto.Cipher" });
+    const shown = (names: string) => [1, 2, 3, 4].map((value) => ofCipher(names).decode(value as any).value);
+
+    expect(shown("*_MODE")).toEqual(["ENCRYPT_MODE", "DECRYPT_MODE", "WRAP_MODE", "UNWRAP_MODE"]);
+    expect(shown("*_KEY")).toEqual(["PUBLIC_KEY", "PRIVATE_KEY", "SECRET_KEY", 4]);
+    expect(warnings()).toEqual([]);
+
+    expect(ofCipher("*").decode(1 as any).value).toBe(1);
+    expect(valueOf("int", 0x10000001, { decoder: { bitmask: { class: "android.content.Intent", names: "FLAG_*" } } })).toEqual([
+      "FLAG_GRANT_READ_URI_PERMISSION",
+      "0x10000000",
+    ]);
+    expect(warnings()).toHaveLength(2);
+    expect(warnings()[0]).toMatch(/ have the same value\. Choose fewer constants with 'names'$/);
+  });
+
+  it("log no warning about the same value if each constant of the class has its own", () => {
+    expect(valueOf("int", 1, { decoder: "constant", declaringClass: "java.sql.Connection" })).toBe("TRANSACTION_READ_UNCOMMITTED");
     expect(warnings()).toEqual([]);
   });
 

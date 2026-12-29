@@ -3,15 +3,16 @@ import { BaseDecoderResolver } from "../../../../shared/decoders/framework/baseD
 import type { Constants } from "../../../../shared/decoders/framework/constantNames";
 import { settingsIn } from "../../../../shared/decoders/framework/decoderChoice";
 import type { Decodable } from "../../../../shared/decoders/framework/decodable";
+import { logTypeName } from "../../../../shared/logTypeName";
 import type { JavaClassConstants } from "../../../../shared/frookySettings";
-import type { TypeRule, ValueSettings } from "../../../../shared/decoders/framework/decoderTypes";
+import type { SettingsOrigin, TypeRule, ValueSettings } from "../../../../shared/decoders/framework/decoderTypes";
 import { isPrimitiveTypeName, toJavaTypeName, withoutPackage } from "../../../../shared/input/inputJavaNames";
 import { cached, exactInteger } from "../../../../shared/utils";
 import { arrayReference, borrowAs } from "../../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../../jni";
 import { runsAppCode, typeNames } from "../helpers/javaAppCode";
 import { javaBits } from "../helpers/javaBits";
-import { classConstants } from "../helpers/javaConstants";
+import { classConstants, unambiguousConstants } from "../helpers/javaConstants";
 import { hasFixedType, isArray, isObject, ruleFor } from "./javaDecodingRules";
 import { JAVA_DECODERS } from "./decoders.generated";
 import { knownType } from "./javaRegistry";
@@ -95,12 +96,20 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
     return typeNames(type).includes(memberType) ? (object, value) => !this.isNull(value) && isSameObject(handleOf(object), value) : undefined;
   }
 
-  override namedConstants(options: unknown, type?: string, asBits = false): Constants | undefined {
+  override namedConstants(options: unknown, type?: string, asBits = false, origin?: SettingsOrigin): Constants | undefined {
     const { declaringClass } = this.decodable;
-    const { class: className = declaringClass, names = "*" } = (options ?? {}) as JavaClassConstants;
+    const { class: className = declaringClass, names } = (options ?? {}) as JavaClassConstants;
     if (className === undefined) return undefined;
     const primitive = type && (BOXED[type]?.primitive ?? type);
-    const constants = classConstants(className, names, primitive, declaringClass);
+    const all = classConstants(className, names ?? "*", primitive, declaringClass);
+    // A filter compares numbers, so it can use every name. The registry shows the flags of an Intent as those of an activity.
+    const { constants, sameValue } = origin === "hookFile" ? unambiguousConstants(all) : { constants: all };
+    if (sameValue) {
+      this.warnOnce(
+        `Decoder '${asBits ? "bitmask" : "constant"}' can't name some values of ${this.describe(type!)}: ${sameValue.join(" and ")} of ` +
+          `'${logTypeName(className)}' have the same value. Choose ${names === undefined ? "the" : "fewer"} constants with 'names'`,
+      );
+    }
     if (!asBits || !primitive) return constants as Constants;
     return Object.fromEntries(Object.entries(constants).map(([name, value]) => [name, exactInteger(javaBits(value, primitive)!.toString())]));
   }

@@ -17,6 +17,7 @@ Small helpers for your hook file, e.g. `hex`, `fields` or `bitmask`. You use the
 - [`constant` and `bitmask`: Decode Named Constants](#constant-and-bitmask-decode-named-constants)
   - [A Map of Constants](#a-map-of-constants)
   - [Java Hooks: The Constants of a Class](#java-hooks-the-constants-of-a-class)
+  - [Java Hooks: Constants With the Same Value](#java-hooks-constants-with-the-same-value)
   - [iOS Hooks: Apple's Enums](#ios-hooks-apples-enums)
   - [Constants of System Calls](#constants-of-system-calls)
 - [`fd`: Decode a File Descriptor](#fd-decode-a-file-descriptor)
@@ -336,7 +337,10 @@ See [`02_pointers_and_arrays.yaml`](../examples/android/native/03_decoders/02_po
 
 **Fits:** integers, also in an object such as an `Integer` or an `NSNumber`.
 
-Both decode an integer to the names of constants:
+Both decode an integer to the names of constants.
+
+> [!WARNING]
+> **frooky only decodes.** The app only passes a number, and different constants can have the same one. frooky can show a constant with this value, but can't know if the app used this one. Look up in the documentation of the API which constants the parameter takes, and choose only those. This applies to `constant` and `bitmask`.
 
 | Decoder    | Decodes an integer as                                                                      | Without a match                                     |
 | ---------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
@@ -402,21 +406,57 @@ hookCollections:
 
 - **Inherited constants are included:** frooky reads the `static final` fields of the class, then those of its superclasses and interfaces. With [`includeSubclasses: true`](../hook-declaration.md#subclasses-and-interfaces), it starts at the `javaClass` of the collection, e.g. `PackageManager`, and not at the hooked subclass, e.g. `ApplicationPackageManager`.
 - **To name the constant in every overload** without declaring each one, set the decoder for its type in [`types`](./README.md#types-decode-all-values-of-a-type), e.g. `int: { decoder: { constant: { names: "*_MODE" } } }` in a file that only hooks `Cipher.init`. It applies to every `int` in the file.
-- **Use `names` if several constants have the same value.** `Cipher` also declares `PUBLIC_KEY`, which is `1` like `ENCRYPT_MODE`. Otherwise the first one of the class is shown.
+- **Use `names` if several constants have the same value,** see [below](#java-hooks-constants-with-the-same-value).
 - **Only fields of the value's type are used,** e.g. `int` fields for an `int`. `String` constants are never matched.
 - **The class** is searched in the app's default class loader, then in the one of the hooked class. If it isn't found or has no matching field, frooky logs a warning and shows the number.
 
 Other common flags:
 
-| Parameter                                | `bitmask`                                                             |
-| ---------------------------------------- | --------------------------------------------------------------------- |
-| `flags` of `Intent.setFlags()`           | `{ names: "FLAG_*" }`                                                 |
-| The return value of `Intent.getFlags()`  | `{ names: "FLAG_*" }`                                                 |
-| `flags` of `PendingIntent.getActivity()` | `{ names: "FLAG_*" }`                                                 |
-| `flags` of `Context.registerReceiver()`  | `{ class: android.content.Context, names: "RECEIVER_*" }`             |
-| `flags` of `Window.setFlags()`           | `{ class: android.view.WindowManager.LayoutParams, names: "FLAG_*" }` |
+| Parameter                                | `bitmask`                                                                                     |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `flags` of `Intent.setFlags()`           | `{ names: "FLAG_GRANT_*" }`, `{ names: "FLAG_ACTIVITY_*" }` or `{ names: "FLAG_RECEIVER_*" }` |
+| The return value of `Intent.getFlags()`  | The same                                                                                      |
+| `flags` of `PendingIntent.getActivity()` | `{ names: "FLAG_*MUTABLE" }`                                                                  |
+| `flags` of `Context.registerReceiver()`  | `{ class: android.content.Context, names: "RECEIVER_*EXPORTED" }`                             |
+| `flags` of `Window.setFlags()`           | `{ class: android.view.WindowManager.LayoutParams, names: "FLAG_*" }`                         |
+
+The flags that a pattern leaves out are shown as one hex text. To name all of them, use a [map](#a-map-of-constants).
 
 See [`03_named_decoders.yaml`](../examples/android/java/03_decoders/03_named_decoders.yaml).
+
+### Java Hooks: Constants With the Same Value
+
+frooky looks up a value in a list of constants, and only shows a name if exactly one of them has this value. Otherwise it shows the number, and logs a warning when it installs the hook. `names` makes the list shorter, and the lookup stays the same.
+
+For example, [`Cipher`](https://developer.android.com/reference/javax/crypto/Cipher#constants_1) has two groups of constants with the same values, and only the parameter says which group is meant:
+
+| `decoder`                           | List of constants                                                                                                   | `1` is shown as  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `constant`                          | `DECRYPT_MODE` 2, `ENCRYPT_MODE` 1, `PRIVATE_KEY` 2, `PUBLIC_KEY` 1, `SECRET_KEY` 3, `UNWRAP_MODE` 4, `WRAP_MODE` 3 | `1`              |
+| `{ constant: { names: "*_MODE" } }` | `DECRYPT_MODE` 2, `ENCRYPT_MODE` 1, `UNWRAP_MODE` 4, `WRAP_MODE` 3                                                  | `"ENCRYPT_MODE"` |
+| `{ constant: { names: "*_KEY" } }`  | `PRIVATE_KEY` 2, `PUBLIC_KEY` 1, `SECRET_KEY` 3                                                                     | `"PUBLIC_KEY"`   |
+
+So choose the group of each parameter with `names`:
+
+```yaml
+hookCollections:
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: init
+        params:
+          - [int, opmode, { decoder: { constant: { names: "*_MODE" } } }]
+          - [java.security.Key, key]
+      - method: unwrap
+        params:
+          - ["byte[]", wrappedKey]
+          - [java.lang.String, wrappedKeyAlgorithm]
+          - [int, wrappedKeyType, { decoder: { constant: { names: "*_KEY" } } }]
+```
+
+- **The other values keep their names:** in `Cipher`, only `UNWRAP_MODE` is `4`, so `constant` names it also without `names`.
+- **`bitmask` compares each flag in the same way,** and shows one that several constants have as hex. `FLAG_ACTIVITY_NEW_TASK` and `FLAG_RECEIVER_FOREGROUND` of `Intent` are both `0x10000000`, so `FLAG_*` can't name it, but `FLAG_ACTIVITY_*` and `FLAG_RECEIVER_*` can. `FLAG_ACTIVITY_*` still logs a warning, as `0x80000` has two names in it.
+- **Private and hidden constants count too.** `FLAG_*` of `PendingIntent` doesn't name `FLAG_MUTABLE`, as Android has a hidden `FLAG_MUTABLE_UNAUDITED` with the same value. `FLAG_*MUTABLE` does.
+- **An `Intent` that frooky decodes on its own** has the names of activity flags, also if it is a broadcast.
 
 ### iOS Hooks: Apple's Enums
 

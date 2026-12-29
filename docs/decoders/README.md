@@ -74,7 +74,7 @@ hookCollections:
           - [android.content.Context, context] # level 3: a known type
           - [int, requestCode] # level 4: a rule
           - [android.content.Intent, intent] # level 2: the entry in `types`
-          - [int, flags, { decoder: { bitmask: { names: "FLAG_*" } } }] # level 1: the `decoder` of this value
+          - [int, flags, { decoder: { bitmask: { FLAG_IMMUTABLE: 0x4000000, FLAG_UPDATE_CURRENT: 0x8000000 } } }] # level 1: the `decoder` of this value
 ```
 
 ```json
@@ -114,7 +114,7 @@ hookCollections:
 }
 ```
 
-Here, [`fields`](./named-decoders.md#fields-choose-the-fields-to-decode) shows the field `mAction` under the name `action`, and [`bitmask`](./named-decoders.md#constant-and-bitmask-decode-named-constants) shows the flags by the names of the `FLAG_*` constants of `PendingIntent`.
+Here, [`fields`](./named-decoders.md#fields-choose-the-fields-to-decode) shows the field `mAction` under the name `action`, and [`bitmask`](./named-decoders.md#constant-and-bitmask-decode-named-constants) shows the flags by the names in its map.
 
 - **Level 1 counts for one value only:** `requestCode` and `flags` are both an `int`, but only `flags` has a `decoder`.
 - **Level 2 wins over level 3:** frooky knows an `Intent` too. Without the entry in `types`, the event would have more of it, e.g. its extras.

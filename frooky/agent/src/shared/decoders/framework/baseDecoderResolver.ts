@@ -17,6 +17,7 @@ import type {
   DecodeSettings,
   InheritedLimits,
   OwnSettings,
+  SettingsOrigin,
   TypeRule,
   ValueSettings,
 } from "./decoderTypes";
@@ -395,7 +396,7 @@ export abstract class BaseDecoderResolver<T> {
     return undefined;
   }
   // Without a type those of every type, as a filter doesn't know the one of e.g. the elements of a list.
-  namedConstants(_options: unknown, _type?: string, _asBits?: boolean): Constants | undefined {
+  namedConstants(_options: unknown, _type?: string, _asBits?: boolean, _origin?: SettingsOrigin): Constants | undefined {
     return undefined;
   }
   // For `constant` and `bitmask` with the name of constants, e.g. `openFlags`.

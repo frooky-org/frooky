@@ -160,8 +160,8 @@ export interface JavaClassConstants {
   class?: string;
 
   /**
-   * A pattern for the names of the constants to use, in which `*` matches any characters, e.g. `*_MODE`. Default: all
-   * constants of the class.
+   * A pattern for the names of the constants to use, in which `*` matches any characters, e.g. `*_MODE`. A value
+   * that several of them have stays a number. Default: all constants of the class.
    *
    * @pattern ^[A-Za-z0-9_$*]+$
    */

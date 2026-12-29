@@ -70,7 +70,7 @@ hookCollections:
     hooks:
       - method: receiveMode
         params:
-          - [int, mode, { decoder: { constant: { class: android.os.Build$VERSION_CODES } } }]
+          - [int, mode, { decoder: { constant: { class: android.os.Build$VERSION_CODES, names: "BASE*" } } }]
 
   # A nested class as the caller: the lambda that runs mastgTest() after pressing "Start"
   - javaClass: org.owasp.mastestapp.MastgTest

@@ -1818,7 +1818,7 @@ describe("JavaHookManager", () => {
       const declarations: JavaHookDeclaration[] = [
         {
           ...subclassHook("android.content.pm.PackageManager", "getPackageInfo"),
-          params: normalizeInputParams(["java.lang.String", ["int", "flags", { decoder: { bitmask: { names: "GET_*" } } }]]),
+          params: normalizeInputParams(["java.lang.String", ["int", "flags", { decoder: { bitmask: { names: "GET_META_*" } } }]]),
         },
         {
           ...subclassHook("android.database.Cursor", "getType"),
