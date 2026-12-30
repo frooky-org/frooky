@@ -45,12 +45,12 @@ What applies to every platform and language.
 
 ## Languages
 
-| Language             | Platforms    | Hooks                                                                                       | Decoders                                   | Internals                                                                                        |
-| -------------------- | ------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| **Java / Kotlin**    | Android      | [Java hooks](./hook-declaration.md#java-hooks)                                              | [Java decoders](./decoders/java.md)        | [Java hooks](./under-the-hood/java.md)                                                           |
-| **Native (C / C++)** | Android, iOS | [Native hooks](./hook-declaration.md#native-hooks), [known functions](./known-functions.md) | [Native decoders](./decoders/native.md)    | [Native hooks](./under-the-hood/native.md)                                                       |
-| **Objective-C**      | iOS          | [Objective-C hooks](./hook-declaration.md#objective-c-hooks)                                | [Objective-C decoders](./decoders/objc.md) | [Objective-C hooks](./under-the-hood/objc.md)                                                    |
-| **Swift (preview)**  | iOS          | [Swift hooks](./hook-declaration.md#swift-hooks-preview)                                    | [Swift decoders](./decoders/swift.md)      | [Swift hooks](./under-the-hood/swift.md), [bridge workarounds](./under-the-hood/swift-bridge.md) |
+| Language             | Platforms    | Hooks                                                                                       | Decoders                                   | Internals                                     |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------- |
+| **Java / Kotlin**    | Android      | [Java hooks](./hook-declaration.md#java-hooks)                                              | [Java decoders](./decoders/java.md)        | [Java hooks](./under-the-hood/java.md)        |
+| **Native (C / C++)** | Android, iOS | [Native hooks](./hook-declaration.md#native-hooks), [known functions](./known-functions.md) | [Native decoders](./decoders/native.md)    | [Native hooks](./under-the-hood/native.md)    |
+| **Objective-C**      | iOS          | [Objective-C hooks](./hook-declaration.md#objective-c-hooks)                                | [Objective-C decoders](./decoders/objc.md) | [Objective-C hooks](./under-the-hood/objc.md) |
+| **Swift (preview)**  | iOS          | [Swift hooks](./hook-declaration.md#swift-hooks-preview)                                    | [Swift decoders](./decoders/swift.md)      | [Swift hooks](./under-the-hood/swift.md)      |
 
 ## Background
 

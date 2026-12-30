@@ -77,7 +77,7 @@ To record a call of a Swift method, frooky does four tasks, one after the other.
   - Swift decoders (`swiftRegistry.ts`, `swiftDecodingRules.ts`) turn that into the event's JSON, e.g. a `Data` into UTF-8 text or hex, or a `URL` into its string.
   - `Optional`s are unwrapped (Issue 1 of the bugs), and `Character`s and `CGFloat`s taken out of their struct (Issue 3 of the added features).
 
-The rest of this page is about the ABI layer: the rules of the calling convention. [Swift ABI Measurements](./README.md) has the measurements that checked them, and Workarounds for the Swift Bridge what the bridge does differently. How frooky locates methods and decodes values is in Under the Hood: Swift Hooks.
+The rest of this page is about the ABI layer: the rules of the calling convention. [Swift ABI Measurements](./README.md) has the measurements that checked them, and `swiftBridgeWorkarounds.ts` what the bridge does differently. How frooky locates methods and decodes values is in Under the Hood: Swift Hooks.
 
 ## The Rules
 

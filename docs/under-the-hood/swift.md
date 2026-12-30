@@ -71,7 +71,7 @@ flowchart LR
 
 ### Load the Swift Bridge
 
-[frida-swift-bridge](https://github.com/frida/frida-swift-bridge) does much of this work: it reads the metadata, parses the symbols, knows the rules for the registers and reads values. [Workarounds for the Swift Bridge](./swift-bridge.md) lists its known bugs and what frooky needs in addition, each with what frooky does instead.
+[frida-swift-bridge](https://github.com/frida/frida-swift-bridge) does much of this work: it reads the metadata, parses the symbols, knows the rules for the registers and reads values. [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) has the workarounds for its bugs and what frooky needs in addition, each with the reason and a proposal for the bridge.
 
 If the app hasn't loaded the Swift runtime (`libswiftCore`), all Swift hooks are `not found`, with a warning.
 
@@ -145,11 +145,11 @@ This doesn't work for a static method, as its call has no object, see [Inherited
 
 A Swift method is native code, so frooky hooks it with Frida's Interceptor, with [one listener](./README.md#several-hooks-on-one-method-or-function) for all hooks of the method. The listener takes the values out of the registers. Which one a method gets depends on its values:
 
-| The method                                                                                             | Its listener             | Why                                                                                                                                           |
-| ------------------------------------------------------------------------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Only has values that frooky can read itself, e.g. numbers, `String`, `Data`, collections, most structs | frooky's own             | It works out once where each value is. The bridge does this in every call, which takes [longer](./swift-bridge.md#issue-6-less-time-per-call) |
-| Is generic, `async` or `throws(E)`, or has an `inout` parameter, a closure or arguments on the stack   | The bridge's             | Only the bridge can read these                                                                                                                |
-| Has a type of C that the bridge doesn't know, e.g. `Data.WritingOptions`                               | A second one of frooky's | The bridge [can't hook it](./swift-bridge.md#issue-2-types-of-c-without-metadata)                                                             |
+| The method                                                                                             | Its listener             | Why                                                                                           |
+| ------------------------------------------------------------------------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------------- |
+| Only has values that frooky can read itself, e.g. numbers, `String`, `Data`, collections, most structs | frooky's own             | It works out once where each value is. The bridge does this in every call, which takes longer |
+| Is generic, `async` or `throws(E)`, or has an `inout` parameter, a closure or arguments on the stack   | The bridge's             | Only the bridge can read these                                                                |
+| Has a type of C that the bridge doesn't know, e.g. `Data.WritingOptions`                               | A second one of frooky's | The bridge can't hook it                                                                      |
 
 - **Two methods in one function:** the linker of a release build keeps only one copy of functions with the same machine code. If both methods are hooked, frooky records each call for both, with a warning, as nothing tells which one was called. If their values have other types, it only hooks the first one.
 - **Never [swizzled](./objc.md#swizzling):** Swift calls a method by its address or through a table in the class, which frooky doesn't change. So on an iPhone without a jailbreak, a Swift hook needs an app that is prepared with [`gum-graft`](../ios.md#frida-gadget-with-gum-graft). On a method of Apple's, it then only records [the calls from the app's own binaries](../ios.md#missing-events).
@@ -186,9 +186,9 @@ If the type is there when frooky starts, e.g. in the app itself or in a framewor
 
 A `callerFilter` compares the return address of the call with the addresses of the matching modules, as in a [native hook](./native.md#caller-filters). Swift adds a problem: the bridge reads all arguments of a call before it calls the hook, which takes most of the time. For a call that is dropped, this work is wasted.
 
-So frooky puts its own check in front of the listener. For example, a hook on `URL.init(string:)` has `callerFilter: { startsWith: MyApp }`, and a framework of iOS creates 500 URLs. frooky drops these calls without reading a single text. Only if `MyApp` creates a URL, the listener gets the call and reads the `String`.
+So frooky puts its own check in front of the listener of the bridge (Issue 5 in [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)). For example, a hook on `URL.init(string:)` has `callerFilter: { startsWith: MyApp }`, and a framework of iOS creates 500 URLs. frooky drops these calls without reading a single text. Only if `MyApp` creates a URL, the listener gets the call and reads the `String`.
 
-[Issue 5](./swift-bridge.md#issue-5-skipping-a-call) says how frooky gets in front of the bridge, and [Time Saved](./swift-bridge.md#time-saved-iphone-ios-273) what this saves. The check always runs in JavaScript, and not in C as for native hooks, so a dropped call takes [a bit longer](../performance.md#dropped-calls).
+The check always runs in JavaScript, and not in C as for native hooks, so a dropped call takes [a bit longer](../performance.md#dropped-calls).
 
 `argFilter` and `returnFilter` work [as in all hooks](./README.md#argument-and-return-filters). There are no blocked Swift methods.
 

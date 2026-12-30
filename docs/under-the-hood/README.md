@@ -23,8 +23,6 @@ These pages explain how frooky works internally, for interested readers and cont
 | [Objective-C Hooks](./objc.md) |      iOS      | Methods of Objective-C classes (`objcClass`)                 |
 | [Swift Hooks](./swift.md)      | iOS (preview) | Methods of Swift classes, structs and enums (`swiftType`)    |
 
-[Workarounds for the Swift Bridge](./swift-bridge.md) lists the bugs of `frida-swift-bridge`, and what frooky adds to it.
-
 <!-- TOC -->
 
 - [Overview](#overview)

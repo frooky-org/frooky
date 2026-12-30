@@ -130,7 +130,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
    | In the devcontainer | `npm run typecheck`, `npm run build:dev:ios`, `uv run scripts/devices.py test-agent -d <ios-id>` if a Simulator or an iPhone is reachable, and `npm run test:android -- -U` if shared or native code changed |
 
 5. **Record:**
-   - Describe a new workaround for the bridge in `docs/under-the-hood/swift-bridge.md`, and how frooky uses the bridge in `docs/under-the-hood/swift.md`. Describe a rule, and name a type only as its example.
+   - Describe a new workaround for the bridge in its numbered block in `swiftBridgeWorkarounds.ts`, and how frooky uses the bridge in `docs/under-the-hood/swift.md`. Describe a rule, and name a type only as its example.
    - Keep `docs/hook-declaration.md` ("Limits of Swift Hooks") and `docs/decoders/swift.md` in step.
    - Format with `cd frooky/agent && npm run format`, then run `npm run format:check` and `npm run lint:md`.
    - Never format the generated tables: `generate_ios_sdk_tables.py --check` then reports them as out of date. `npm run format` skips them. `npx prettier` in `frooky/agent` skips `*.generated.ts` too, but not `frooky/ios-enums.json`, as it only reads the `.prettierignore` of the folder it runs in.
