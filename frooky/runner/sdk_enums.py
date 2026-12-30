@@ -58,7 +58,7 @@ def _constants_of_enum(decoder: str, wanted: str, location: str) -> dict[str, An
     return _constants(decoder, enum)
 
 
-def _settings_of(value: Any) -> dict[str, Any]:
+def settings_of(value: Any) -> dict[str, Any]:
     if isinstance(value, list):
         return value[-1] if isinstance(value[-1], dict) else {}
     if isinstance(value, dict):
@@ -79,7 +79,7 @@ def _resolve_decoder(settings: dict[str, Any], c_type: str, location: str, *, is
         for name, options in decoder.items():
             if name in ("fields", "call"):
                 for member in options:
-                    _resolve_decoder(_settings_of(member), "", location, is_of_ios=is_of_ios)
+                    _resolve_decoder(settings_of(member), "", location, is_of_ios=is_of_ios)
             elif isinstance(options, dict) and isinstance(wanted := options.get("enum"), str):
                 settings["decoder"] = _constants_of_enum(name, wanted, location)
 
@@ -91,7 +91,7 @@ def _with_default_decoder(param: Any, types: dict[str, Any]) -> Any:
     # An entry for the type wins, also if it is written in another way, e.g. in C and in Swift.
     if c_type in types or any(enum_of_type(name) == enum for name in types):
         return param
-    settings = _settings_of(param)
+    settings = settings_of(param)
     if enum is None or "decoder" in settings:
         return param
     settings = {**settings, "decoder": _default_decoder(enum)}
@@ -106,10 +106,10 @@ def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
     types = config.get("types", {})
     for name, definition in types.items():
         # `constant` alone takes the names of a class in a Java hook, and the agent knows which hooks an entry is for.
-        _resolve_decoder(_settings_of(definition), name, f"types.{name}", is_of_ios=False)
+        _resolve_decoder(settings_of(definition), name, f"types.{name}", is_of_ios=False)
         for field in definition.get("fields", []) if isinstance(definition, dict) else []:
             c_type, field_name = (field["type"], field["name"]) if isinstance(field, dict) else field[:2]
-            _resolve_decoder(_settings_of(field), c_type, f"types.{name}.{field_name}")
+            _resolve_decoder(settings_of(field), c_type, f"types.{name}.{field_name}")
     for i, collection in enumerate(config["hookCollections"]):
         if "javaClass" in collection:
             continue
@@ -118,8 +118,8 @@ def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
                 continue
             location = f"hookCollections[{i}].hooks[{j}]"
             for k, param in enumerate(hook.get("params", [])):
-                _resolve_decoder(_settings_of(param), param["type"] if isinstance(param, dict) else param[0], f"{location}.params[{k}]")
-            _resolve_decoder(_settings_of(hook.get("returns")), "", f"{location}.returns")
+                _resolve_decoder(settings_of(param), param["type"] if isinstance(param, dict) else param[0], f"{location}.params[{k}]")
+            _resolve_decoder(settings_of(hook.get("returns")), "", f"{location}.returns")
             if "params" in hook:
                 hook["params"] = [_with_default_decoder(param, types) for param in hook["params"]]
             if "returns" in hook and "module" in collection:

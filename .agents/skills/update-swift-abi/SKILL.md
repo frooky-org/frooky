@@ -64,6 +64,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
    - **Use the newest Xcode, in its final version.** One table of the newest SDK serves every iOS version: whether a type is `@frozen` and a C enum's integer type are part of the ABI and never change, a new SDK only adds types, and an app built for an older iOS uses none of them. Apple can change new enums until a beta ends.
    - **C types that were left out:** the script also prints the C types of enums that aren't in its `C_TYPE_KINDS`, e.g. a new integer typedef. Add each with its kind, and run it again.
    - **Changes that an existing hook file would notice** (`Changed: ...`), e.g. a constant that Apple renamed: mention these in the release notes.
+   - **Constants with the same value** (`Same value, compare the meaning: ...`): frooky shows the first one. If they don't mean the same, add the enum to `scripts/native_functions/enums.yaml`, and run it again.
 
    Read the diff. Types may move between modules (e.g. from `SwiftUI` to `SwiftUICore`) and new ones appear. But a type that disappears from `frozenSwiftTypes.generated.ts` while the SDK still has it is a parser bug:
    1. Check the type in its module's `.swiftinterface`: `<sdk>/System/Library/Frameworks/<Module>.framework/Modules/<Module>.swiftmodule/arm64-apple-ios-simulator.swiftinterface`. The interface files of a new Swift compiler may write declarations differently, e.g. `extension Combine::Subscribers` with a module selector.

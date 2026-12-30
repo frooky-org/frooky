@@ -1,0 +1,32 @@
+# Constants of Apple's enums that frooky/ios-enums.json leaves out, as frooky would show a wrong name with them.
+#
+# Of several constants with the same value, frooky shows the first one. In most enums they mean the same, e.g. a renamed
+# constant and its old name. The headers don't say where they don't, so these enums are listed here.
+# scripts/generate_ios_sdk_tables.py prints the constants that share a value for the first time in a new SDK.
+
+# Only the context of a call says which constant is meant, so a value that several of them have stays a number. Two
+# spellings of one name, e.g. MTRClusterOnOffCommandOffID and MTRCommandIDTypeClusterOnOffCommandOffID, are the same constant.
+ambiguous:
+  # Matter numbers them again in each cluster.
+  - MTRAttributeIDType
+  - MTRCommandIDType
+  - MTREventIDType
+  # Another direction in each kind of grid.
+  - SKTileAdjacencyMask
+  # Leading and trailing in a vertical stack view, top and bottom in a horizontal one.
+  - UIStackViewAlignment
+  # Rectangular or spherical coordinates.
+  - AudioChannelCoordinateIndex
+  # Of a file or of a folder.
+  - NSFileProviderItemCapabilities
+  # An event, or whether the user is at home.
+  - HMPresenceEventType
+  # Of a kernel with or without a source image.
+  - MPSCustomKernelIndex
+
+# Constants before the right one, e.g. an outdated name that says something else, or a mask.
+misleading:
+  HKErrorCode: [HKUnknownError]
+  MIDIMessageType: [kMIDIMessageTypeUnknownF]
+  MPSImageType: [MPSImageType_noAlpha, MPSImageType_bitCount]
+  UErrorCode: [U_PLUGIN_ERROR_START]

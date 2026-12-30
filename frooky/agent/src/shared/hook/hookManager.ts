@@ -168,16 +168,17 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     assertSliceable(param, decoder);
     const sources: Partial<Record<DecoderArgRole, DecoderArgSource<TValue>>> = {};
     for (const [role, value] of Object.entries(decoderArgs) as [DecoderArgRole, string | number][]) {
+      const setting = `'slice.${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}'`;
       if (typeof value === "number") {
         sources[role] = value;
       } else if (value === RETURN_VALUE_DECODER_ARG) {
-        const setting = `'slice.${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}'`;
         if (param.direction !== "out") throw Error(`${setting} needs 'direction: out', as the return value only exists after the call`);
         if (!returns || returns.type === "void") throw Error(`${setting} needs a return value, which a native hook declares with 'returns'`);
         sources[role] = { name: value, decoder: this.countDecoder(returns) };
       } else {
         const index = params.findIndex((p) => p.name === value);
-        if (index === -1) throw Error(`'slice.${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}' names no parameter of the hook`);
+        if (index === -1) throw Error(`${setting} names no parameter of the hook`);
+        if (params.some((p, i) => i > index && p.name === value)) throw Error(`${setting} names several parameters of the hook`);
         // The caller of a C API passes e.g. -1 for text up to its terminator. A negative length from the callee is an error.
         const negativeMeansTerminated = role === "length" && param.direction === "in" && decoder.isTerminatedText;
         sources[role] = { name: value, index, decoder: this.countDecoder(params[index]), negativeMeansTerminated };

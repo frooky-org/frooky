@@ -50,4 +50,5 @@ The files are named `<table>.generated.ts`, in `frooky/agent/src/<platform>/nati
 
 - **Only add public, stable C functions and structs,** and never write a value, an offset or a size by hand.
 - **The six tables of the lists have a hash in their header,** of the part of the lists that the platform uses: a function, constant or field of Android only leaves the iOS tables valid, so it needs no Mac.
+- **`native_functions/enums.yaml` lists the constants that `ios-enums.json` leaves out,** as their names would be wrong. A change of it needs the generator, and a unit test compares the two.
 - **The `sdk-tables` check** of `format_and_lint.py` fails for a table generated from an older list. It needs no SDK, so it doesn't notice a new NDK or Xcode: run the generators then too.

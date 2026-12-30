@@ -17,7 +17,7 @@ from jsonschema import Draft7Validator
 from .feed import Feed
 from .hook_file_hints import hints_of, reserved_decoder_hint
 from .messages import create_log_handler, create_user_script_message_handler
-from .sdk_enums import resolve_enums
+from .sdk_enums import resolve_enums, settings_of
 from .set_values import mark_large_integers
 
 logger = logging.getLogger(__name__)
@@ -235,9 +235,27 @@ def _check_values(config: Any) -> Any:
     raise RecursionError
 
 
+def _name_of(param: Any) -> str | None:
+    if isinstance(param, dict):
+        return param.get("name")
+    return param[1] if isinstance(param, list) and len(param) > 1 and isinstance(param[1], str) else None
+
+
+def _check_slice_names(config: dict[str, Any]) -> dict[str, Any]:
+    for i, collection in enumerate(config["hookCollections"]):
+        for j, hook in enumerate(collection["hooks"]):
+            params = hook.get("params", []) if isinstance(hook, dict) else []
+            names = [_name_of(param) for param in params]
+            for k, param in enumerate(params):
+                for role, name in settings_of(param).get("slice", {}).items():
+                    if isinstance(name, str) and names.count(name) > 1:
+                        raise ValueError(f"hookCollections[{i}].hooks[{j}].params[{k}]: 'slice.{role}: {name}' names {names.count(name)} parameters of the hook. Give each one its own name")
+    return config
+
+
 def load_hook_config(hook_path: Path) -> dict:
     try:
-        return mark_large_integers(resolve_enums(validate_hook_config(_check_values(parse_hook_config(hook_path)))))
+        return mark_large_integers(resolve_enums(_check_slice_names(validate_hook_config(_check_values(parse_hook_config(hook_path))))))
     except RecursionError:
         raise ValueError(f"Invalid hook file {Path(hook_path).name}: nested too deeply") from None
     except ValueError as err:

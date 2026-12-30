@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from sdk_tables_lib._native_functions import Toolchain
@@ -114,6 +114,28 @@ def enumerators(text: str) -> dict[str, list[str]]:
 def option_sets(texts: Iterable[str]) -> set[str]:
     """The names of the enums whose constants are flags that can be combined. A plain enum only says so with its name."""
     return {name for text in texts for name in (*OPTION_SET.findall(COMMENT.sub(" ", text)), *filter(OPTIONS_NAME.search, plain_enums(text)))}
+
+
+def spelling(enum: str, constant: str) -> str:
+    """What two spellings of a name share, e.g. `MTRClusterGroupsID` and `MTRClusterIDTypeGroupsID` of `MTRClusterIDType`."""
+    return re.sub(r"^[A-Z]{2,}(?=[A-Z][a-z])", "", constant.removeprefix(enum))
+
+
+def names_by_value(constants: dict[str, int]) -> dict[int, list[str]]:
+    names: dict[int, list[str]] = defaultdict(list)
+    for name, value in constants.items():
+        names[value].append(name)
+    return names
+
+
+def without_wrong_names(enum: str, constants: dict[str, int], specification: dict[str, Any]) -> dict[str, int]:
+    """The constants of an enum without those that enums.yaml leaves out."""
+    left_out = set(specification["misleading"].get(enum, []))
+    if enum in specification["ambiguous"]:
+        for names in names_by_value(constants).values():
+            if len({spelling(enum, name) for name in names}) > 1:
+                left_out.update(names)
+    return {name: value for name, value in constants.items() if name not in left_out}
 
 
 def include_of(header: Path, sdk: Path) -> tuple[str, str]:

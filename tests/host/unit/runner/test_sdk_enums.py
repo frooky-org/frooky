@@ -223,6 +223,17 @@ def named(c_type: str, value: Any) -> Any:
     return json.loads(name_enums_in_events(event_line((c_type, value))))["argsIn"][0]["value"]
 
 
+def test_a_value_that_constants_with_different_meanings_have_stays_a_number() -> None:
+    assert [named("__C.MTRCommandIDType", value) for value in (0, 2)] == [0, 2]
+    # Two spellings of one constant.
+    assert named("__C.MTRCommandIDType", 26) == "MTRClusterDoorLockCommandSetUserID"
+    assert [named("__C.UIStackViewAlignment", value) for value in (1, 3)] == [1, "UIStackViewAlignmentCenter"]
+    assert named("__C.NSFileProviderItemCapabilities", 0x1 | 0x20) == ["NSFileProviderItemCapabilitiesAllowsDeleting", "0x1"]
+    assert named("__C.HKErrorCode", 0) == "HKNoError"
+    # A renamed constant means the same as its old name.
+    assert named("__C.LAError", -8) == "LAErrorTouchIDLockout"
+
+
 def test_events_name_the_values_of_apples_enums() -> None:
     assert named("__C.NSURLRequestCachePolicy", 1) == CACHE_POLICY
     assert named("Swift.Optional<__C.NSURLRequestCachePolicy>", 1) == CACHE_POLICY

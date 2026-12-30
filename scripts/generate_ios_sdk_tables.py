@@ -12,7 +12,8 @@ Writes six tables from the iOS SDK (default: the iOS Simulator SDK of the select
   `CF_ENUM`, `CF_OPTIONS`, `NS_TYPED_ENUM`, `NS_STRING_ENUM` and their extensible/CF forms, and plain C enums) from C
   headers, by underlying C type.
 - frooky/ios-enums.json: the names and values of these enums and option sets. It stays on the host, which replaces
-  `enum` in a hook file by them. Prints which of them an existing hook file would notice.
+  `enum` in a hook file by them. Leaves out the constants of scripts/native_functions/enums.yaml, whose names would be
+  wrong. Prints which of them an existing hook file would notice, and which have the same value as another one for the first time.
 - frooky/agent/src/ios/native/decoders/framework/iosKnownFunctions.generated.ts: the C functions of scripts/native_functions/ with the types of
   the SDK's headers, which native hooks without `params` and `returns` are decoded with.
 - frooky/agent/src/ios/native/decoders/framework/iosSystemConstants.generated.ts: the constants of system calls and the errno names
@@ -33,10 +34,13 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
-from sdk_tables_lib._c_enums import enum_constants, option_sets, plain_enums
+import yaml
+from sdk_tables_lib._c_enums import enum_constants, names_by_value, option_sets, plain_enums, without_wrong_names
 from sdk_tables_lib._known_structs import generate_known_structs
 from sdk_tables_lib._native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
+from sdk_tables_lib._specifications import ENUMS, FUNCTIONS_DIR
 from sdk_tables_lib._system_constants import generate_system_constants
 
 SCRIPT = Path(__file__).name
@@ -323,6 +327,20 @@ def enum_changes(old: dict[str, dict[str, int]], new: dict[str, dict[str, int]])
     return sorted(changes)
 
 
+def newly_shared_values(old: dict[str, dict[str, int]], new: dict[str, dict[str, int]]) -> list[str]:
+    """The constants that a developer has to compare, as only a person can tell whether they mean the same."""
+    return [f"{enum}: {' and '.join(names)} are {value}" for enum, constants in sorted(new.items()) for value, names in names_by_value(constants).items() if len(names) > 1 and names != names_by_value(old.get(enum, {})).get(value)]
+
+
+def without_listed_constants(frameworks: dict[str, dict[str, dict[str, int]]], specification: dict[str, Any]) -> dict[str, dict[str, dict[str, int]]]:
+    constants = {name: by_enum[name] for by_enum in frameworks.values() for name in by_enum}
+    unknown = [name for name in specification["ambiguous"] if name not in constants]
+    unknown += [f"{name} of {enum}" for enum, names in specification["misleading"].items() for name in names if name not in constants.get(enum, {})]
+    if unknown:
+        sys.exit(f"scripts/native_functions/{ENUMS} doesn't fit the SDK, which doesn't have {', '.join(unknown)}")
+    return {framework: {name: left for name, values in by_enum.items() if (left := without_wrong_names(name, values, specification))} for framework, by_enum in frameworks.items()}
+
+
 def generate_enums(sdk: Path) -> str:
     files = headers(sdk)
     if not files:
@@ -333,11 +351,15 @@ def generate_enums(sdk: Path) -> str:
     if without_values:
         print(f"Without a value for iOS: {sum(map(len, without_values.values()))} enums, in " + ", ".join(f"{name} ({len(names)})" for name, names in without_values.items()))
     options = option_sets(path.read_text(errors="replace") for path in files)
+    frameworks = without_listed_constants(frameworks, yaml.safe_load((FUNCTIONS_DIR / ENUMS).read_text(encoding="utf-8")))
     content = render_enums(frameworks, options, sdk_name(sdk))
     print(f"{len(json.loads(content)['options'])} of them are option sets")
     if ENUMS_OUTPUT.exists():
-        for change in enum_changes(json.loads(ENUMS_OUTPUT.read_text())["enums"], json.loads(content)["enums"]):
+        old, new = (json.loads(table)["enums"] for table in (ENUMS_OUTPUT.read_text(), content))
+        for change in enum_changes(old, new):
             print(f"  Changed: {change}")
+        for shared in newly_shared_values(old, new):
+            print(f"  Same value, compare the meaning: {shared}")
     return content
 
 

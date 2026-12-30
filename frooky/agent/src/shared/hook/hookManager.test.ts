@@ -280,6 +280,16 @@ describe("HookManager", () => {
       );
     });
 
+    it("rejects a role that names several params", () => {
+      const settings = { ...DEFAULT_DECODER_SETTINGS, slice: { length: "size" } };
+      const size = makeParam({ name: "size", type: "size_t" });
+      const params: Param[] = [makeParam({ name: "buffer", type: "pointer", settings }), size, size];
+
+      expect(() => createManager().exposedResolveParamDecoders(params)).toThrow(
+        "'slice.length: size' of param 'buffer' names several parameters of the hook",
+      );
+    });
+
     it("rejects $ret on a param decoded before the return and in a hook without a return value", () => {
       const settings = { ...DEFAULT_DECODER_SETTINGS, slice: { length: "$ret" } };
       const returns = { type: "int", settings: DEFAULT_DECODER_SETTINGS };

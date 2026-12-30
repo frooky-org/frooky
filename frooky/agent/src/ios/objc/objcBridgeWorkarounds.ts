@@ -7,7 +7,7 @@ import ObjC from "frida-objc-bridge";
 // QuickJS, on an iPhone and, in brackets, in the iOS Simulator (iOS 27.3).
 // Bugs:
 //   - Issue 1: `ObjC.enumerateLoadedClasses()` leaves out classes of the dyld shared cache
-// No bugs: the bridge works as designed, but frooky needs more:
+// Not bugs, but additions for frooky:
 //   - Issue 2: send a message to an object in less time
 //   - Issue 3: read a type encoding with its names, offsets and unknown types
 

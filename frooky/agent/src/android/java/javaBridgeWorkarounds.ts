@@ -44,7 +44,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 19: Hooked constructors of inner classes with a generic parameter don't run
 //   - Issue 20: Abort if a constructor or method has a parameter of a class that the app doesn't have
 //   - Issue 21: Abort if a hooked method throws an exception without a text
-// No bugs: the bridge works as designed, but frooky needs more:
+// Not bugs, but additions for frooky:
 //   - Issue 13: Find the overloads that only a superclass declares
 //   - Issue 15: Get the JNI ids of fields and methods, also of hidden fields
 //   - Issue 16: Wrap an object or an array without a global reference

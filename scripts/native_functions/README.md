@@ -114,6 +114,7 @@ The comment at the top of each file explains its format.
 | A function of a third-party library, and its own constants  | [`third_party.yaml`](./third_party.yaml)           |
 | A struct of the NDK or the iOS SDK                          | [`structs.yaml`](./structs.yaml)                   |
 | Flags and constants that hook files can name, `errno` names | [`system_constants.yaml`](./system_constants.yaml) |
+| Constants of Apple's enums whose names would be wrong       | [`enums.yaml`](./enums.yaml)                       |
 
 Only add what is public and stable, as the tables serve every version of Android and iOS. What only one platform has belongs in an `android:` or `ios:` block.
 

@@ -57,7 +57,7 @@ import { unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
 //   - Issue 9: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
 //   - Issue 10: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
 //   - Issue 11: `projectErrorExistential()` gives an address that is freed for an `NSError`
-// No bugs: the bridge works as designed, but frooky needs more:
+// Not bugs, but additions for frooky:
 //   - Issue 3: read a `Swift.Character` as a string and a `CGFloat` as a number, not as their fields
 //   - Issue 5: skip a call before its arguments are decoded
 //   - Issue 6: hook functions with simple values in less time per call

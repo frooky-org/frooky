@@ -13,6 +13,7 @@ FUNCTIONS_DIR = Path(__file__).resolve().parents[1] / "native_functions"
 SPECIFICATIONS = ("platform.yaml", "third_party.yaml")
 SYSTEM_CONSTANTS = ("system_constants.yaml",)
 STRUCTS = ("structs.yaml",)
+ENUMS = "enums.yaml"
 PLATFORMS = ("android", "ios")
 HASH_LINE = "// Functions: sha256 {hash}"
 CONSTANTS_HASH_LINE = "// Constants: sha256 {hash}"

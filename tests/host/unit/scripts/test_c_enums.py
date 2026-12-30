@@ -5,9 +5,11 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 from sdk_tables_lib import _c_enums
-from sdk_tables_lib._c_enums import enum_constants, enumerators, option_sets, plain_enums
-from sdk_tables_lib._native_functions import Toolchain
+from sdk_tables_lib._c_enums import enum_constants, enumerators, option_sets, plain_enums, without_wrong_names
+from sdk_tables_lib._native_functions import REPOSITORY, Toolchain
+from sdk_tables_lib._specifications import ENUMS, FUNCTIONS_DIR
 
 MACROS = """
 #define NS_ENUM(type, name) enum name : type name; enum name : type
@@ -145,6 +147,40 @@ def test_enum_changes_lists_what_an_existing_hook_file_would_notice(monkeypatch:
     table = json.loads(render_enums({"B": {"Z": {"ZA": -1}}, "C": {"A": {"AB": 3}}}, {"Z", "WithoutValues"}, "test"))
     assert table["enums"] == {"A": {"AB": 3}, "Z": {"ZA": -1}}
     assert table["options"] == ["Z"]
+
+
+def test_without_wrong_names_leaves_out_what_the_list_names() -> None:
+    specification = {"ambiguous": ["ABCommandIDType"], "misleading": {"Error": ["UnknownError"]}}
+    commands = {"ABClusterOnOffCommandOffID": 0, "ABCommandIDTypeClusterOnOffCommandOffID": 0, "ABClusterGroupsCommandAddID": 1, "ABClusterDoorLockCommandLockID": 1, "ABClusterDoorLockCommandUnlockID": 2}
+
+    assert list(without_wrong_names("ABCommandIDType", commands, specification)) == ["ABClusterOnOffCommandOffID", "ABCommandIDTypeClusterOnOffCommandOffID", "ABClusterDoorLockCommandUnlockID"]
+    assert without_wrong_names("Error", {"UnknownError": 0, "NoError": 0}, specification) == {"NoError": 0}
+    assert without_wrong_names("Renamed", {"New": 0, "Old": 0}, specification) == {"New": 0, "Old": 0}
+
+
+def test_the_table_of_enums_has_no_constant_that_the_list_leaves_out() -> None:
+    specification = yaml.safe_load((FUNCTIONS_DIR / ENUMS).read_text(encoding="utf-8"))
+    enums = json.loads((REPOSITORY / "frooky" / "ios-enums.json").read_text(encoding="utf-8"))["enums"]
+
+    assert {name: without_wrong_names(name, constants, specification) for name, constants in enums.items()} == enums
+
+
+def test_a_list_of_enums_that_does_not_fit_the_sdk_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
+    from generate_ios_sdk_tables import without_listed_constants
+
+    with pytest.raises(SystemExit, match="doesn't have Gone, Old of Error"):
+        without_listed_constants({"A": {"Error": {"NoError": 0}}}, {"ambiguous": ["Gone"], "misleading": {"Error": ["Old"]}})
+    assert without_listed_constants({"A": {"Mode": {"X": 0, "Y": 0}, "Error": {"NoError": 0}}}, {"ambiguous": ["Mode"], "misleading": {}}) == {"A": {"Error": {"NoError": 0}}}
+
+
+def test_newly_shared_values_are_those_that_nobody_has_compared(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
+    from generate_ios_sdk_tables import newly_shared_values
+
+    old = {"Mode": {"A": 0, "B": 0, "C": 1}}
+    assert newly_shared_values(old, old) == []
+    assert newly_shared_values(old, {"Mode": {"A": 0, "B": 0, "C": 1, "D": 1}, "New": {"X": 2, "Y": 2}}) == ["Mode: C and D are 1", "New: X and Y are 2"]
 
 
 def test_enum_constants_compiles_a_framework_once_if_only_constants_of_other_platforms_are_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -385,6 +385,37 @@ class TestLoadHookConfigs:
             load_hook_config(bad)
 
 
+class TestSliceNames:
+    @staticmethod
+    def load(tmp_path: Path, params: str) -> dict:
+        path = tmp_path / "hooks.yaml"
+        path.write_text(f"hookCollections: [{{ module: libapp.so, hooks: [open, {{ symbol: copy, params: {params} }}] }}]")
+        return load_hook_config(path)
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            "[[void *, src, { slice: { length: len } }], [size_t, len], [void *, dst], [size_t, len]]",
+            "[{ type: void *, name: src, settings: { slice: { offset: 2, length: len } } }, { type: size_t, name: len }, [size_t, len, { decoder: hex }]]",
+        ],
+    )
+    def test_rejects_a_slice_whose_name_several_parameters_have(self, tmp_path, params):
+        message = "hookCollections[0].hooks[1].params[0]: 'slice.length: len' names 2 parameters of the hook. Give each one its own name"
+        with pytest.raises(ValueError, match=re.escape(message)):
+            self.load(tmp_path, params)
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            "[[void *, src, { slice: { length: len } }], [size_t, len]]",
+            "[int, [void *, { slice: { length: 4 } }], [int, x], [int, x]]",
+            "[[void *, a, { direction: out, slice: { length: $ret } }], [void *, a]]",
+        ],
+    )
+    def test_accepts_a_repeated_name_that_no_slice_uses(self, tmp_path, params):
+        self.load(tmp_path, params)
+
+
 class TestCompileUserScript:
     def test_compiles_typescript(self, tmp_path):
         ts_file = tmp_path / "unlock.ts"

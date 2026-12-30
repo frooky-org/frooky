@@ -111,6 +111,7 @@ hooks:
 
 - **It works with every decoder,** and together with the limits: `{ slice: { length: len }, maxLength: 256 }` shows at most 256 of the `len` bytes.
 - **It needs a value with parts,** i.e. an array or a pointer, in Swift only a [pointer](./swift.md#pointers). On an `int`, a `String` or a `List`, and if it names a parameter that the hook doesn't declare, frooky skips the hook with a warning.
+- **If several parameters have the name,** frooky rejects the hook file, as it can't tell which one is meant.
 - **If the length or the offset is negative,** e.g. the `-1` of a failed `read`, the value is `null`. Only for a text that the caller passes, a negative `length` means "up to the end", as in many C functions.
 - **On a return value,** it isn't allowed. For a returned buffer of a fixed length, see [Return Values](./native.md#return-values) in native hooks.
 - **[`nullTerminatedArray`](./named-decoders.md#nullterminatedarray-decode-an-array-that-ends-with-null)** finds the end itself, so it only takes an `offset`, e.g. to skip `argv[0]`.
