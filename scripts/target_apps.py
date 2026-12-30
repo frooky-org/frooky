@@ -245,6 +245,15 @@ def _build_app(cwd: Path, app: str, make_vars: list[str], security: dict[str, st
             del os.environ["FROOKY_GADGET_SECURITY"]
 
 
+def _hide_credentials(platform: str, cwd: Path, app: str, artifact: Path, make_vars: list[str]) -> None:
+    """The built app needs the token and the private key until `devices.py install` has installed it. Nothing else keeps them."""
+    if artifact.parent.is_dir():
+        artifact.parent.chmod(0o700)
+    # On iOS, only the built app has them.
+    if platform == "android" and _run_make(cwd, "clean", app, make_vars) != 0:
+        print(f"WARNING: could not delete {cwd / app / 'build'}, which has the private key", file=sys.stderr, flush=True)
+
+
 def _variant_label(platform: str, sdk: str, gadget: bool, gum_graft: bool, gadget_address: str, gadget_port: int, clean: bool, security: dict[str, str] | None = None) -> str:
     parts = [f"iOS {sdk}" if platform == "ios" else "Android"]
     if gadget:
@@ -348,9 +357,13 @@ def cmd_build(args: argparse.Namespace) -> int:
                 art.unlink(missing_ok=True)
             if _run_make(cwd, "clean", app, make_vars) != 0:
                 sys.exit(f"make clean TARGET_APP={app} failed")
-        if _build_app(cwd, app, make_vars, security) != 0:
-            sys.exit(f"make build TARGET_APP={app} failed")
-        write_stamp(platform, app, sdk, options)
+        try:
+            if _build_app(cwd, app, make_vars, security) != 0:
+                sys.exit(f"make build TARGET_APP={app} failed")
+            write_stamp(platform, app, sdk, options)
+        finally:
+            if security:
+                _hide_credentials(platform, cwd, app, art, make_vars)
         print(f"  ok    {app} -> {rel_art}", flush=True)
     return 0
 

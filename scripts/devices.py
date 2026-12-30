@@ -148,6 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_selection_args(p_install)
     p_install.add_argument("apps", nargs="*", metavar="app", help="Target apps to install (default: all for selected platform)")
     p_install.add_argument("-f", "--force", action="store_true", help="Reinstall even if the installed Android APK SHA-256 already matches")
+    p_install.add_argument("--keep-build", action="store_true", help="Keep the token and the private key of Frida Gadget in the built apps, e.g. to install them on another device later")
 
     p_delete = sub.add_parser("delete", aliases=["uninstall"], help="Delete (uninstall) target apps from selected devices")
     add_common_args(p_delete)

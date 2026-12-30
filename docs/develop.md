@@ -171,6 +171,7 @@ uv run scripts/generate_frida_credentials.py
 The tests and benchmarks then use both for every `gadget` entry. If `devices.py list` shows `other token or certificate in the app`, build and install the app again.
 
 - **The token and the private key are in the file as plain text,** so only use them for test devices. To keep the token out of it, use `--print-token`, and set it as `FRIDA_TOKEN` where you build and test.
+- **A built app has the token and the private key in it,** so don't pass it on. `devices.py install` removes them from the built app once it is installed. For another device, build it again, or install it with `--keep-build`. The build deletes the build folder on Android, as it has copies of them.
 - **To store the files yourself,** use `-o <folder>`. `certificate` and `private-key` can also be paths.
 - **For `frida`, `frida-test` and frooky,** set `FRIDA_TOKEN` and `FRIDA_CERTIFICATE`, see [Security](./security.md#remote-frida-server).
 - **The local setup stays open,** so that other Frida tools can use it too: a Gadget on `127.0.0.1`, which is the default, and `frida-server` on Android, which is only reached through adb.

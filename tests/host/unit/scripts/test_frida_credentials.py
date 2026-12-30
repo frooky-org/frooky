@@ -7,6 +7,7 @@ import socket
 import ssl
 import sys
 import threading
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -18,7 +19,7 @@ if str(SCRIPTS) not in sys.path:
 
 import generate_frida_credentials as generate  # noqa: E402
 import target_apps  # noqa: E402
-from device_lib import _device_config, _frida_gadget  # noqa: E402
+from device_lib import _device_apps, _device_config, _frida_gadget  # noqa: E402
 from device_lib._device_config import FridaCredentials, frida_credentials, load_device_config, without_frida_section  # noqa: E402
 from release_lib import _baseline  # noqa: E402
 
@@ -35,6 +36,13 @@ def config(tmp_path, monkeypatch):
     monkeypatch.delenv("FRIDA_CERTIFICATE", raising=False)
     monkeypatch.setattr(_device_config, "DEVICE_CONFIG_PATH", tmp_path / "frooky-devices.yaml")
     return tmp_path / "frooky-devices.yaml"
+
+
+@pytest.fixture(autouse=True)
+def no_real_builds(tmp_path, monkeypatch):
+    """`make clean` and the permissions would change the target apps of this repository."""
+    monkeypatch.setattr(target_apps, "_run_make", lambda *_: pytest.fail("the test runs make"))
+    monkeypatch.setattr(target_apps, "artifact_path", lambda *_: tmp_path / "dist" / "app.apk")
 
 
 def run_generator(monkeypatch, *argv):
@@ -233,9 +241,7 @@ def test_an_open_local_gadget_needs_no_credentials(monkeypatch, tmp_path, server
 def test_only_a_gadget_on_the_network_is_built_with_credentials(monkeypatch, address, secured):
     run_generator(monkeypatch)
     built = {}
-    monkeypatch.setattr(target_apps, "is_cached", lambda *_: False)
-    monkeypatch.setattr(target_apps, "write_stamp", lambda *_: None)
-    monkeypatch.setattr(target_apps, "stamp_path", lambda *_: _device_config.DEVICE_CONFIG_PATH.with_name("stamp"))
+    monkeypatch.setattr(target_apps, "_hide_credentials", lambda *_: None)
     monkeypatch.setattr(target_apps, "_build_app", lambda cwd, app, make_vars, security: built.update(security) or 0)
     monkeypatch.setattr(sys, "argv", ["target_apps.py", "build", "-p", "android", "--gadget", "--gadget-address", address, "value-passing-java"])
     assert target_apps.main() == 0
@@ -246,3 +252,56 @@ def test_only_a_gadget_on_the_network_is_built_with_credentials(monkeypatch, add
 def test_an_error_says_why_a_gadget_isnt_ready(monkeypatch, state, advice):
     monkeypatch.setattr(_frida_gadget, "_probe_frida_websocket", lambda *_, **__: state)
     assert _frida_gadget.why_not_ready("192.0.2.10:27042") == advice
+
+
+def built_app(folder: Path, platform: str, interaction: dict[str, str]) -> Path:
+    config = json.dumps({"interaction": interaction})
+    if platform == "android":
+        app = folder / "app.apk"
+        with zipfile.ZipFile(app, "w") as apk:
+            apk.writestr("lib/x86_64/libfrida-gadget.config.so", config)
+        return app
+    app = folder / "app.app"
+    (app / "Frameworks").mkdir(parents=True)
+    (app / "Frameworks" / "FridaGadget.dylib").touch()
+    (app / "Info.plist").touch()
+    (app / "FridaGadget.config").write_text(config)
+    return app
+
+
+class TestCredentialsInBuiltApps:
+    @pytest.mark.parametrize("platform", ["android", "ios"])
+    @pytest.mark.parametrize(("installed", "keep", "removed"), [(True, False, True), (True, True, False), (False, False, False)])
+    def test_they_are_removed_once_the_app_is_installed(self, tmp_path, platform, installed, keep, removed):
+        app = built_app(tmp_path, platform, {"token": "secret"})
+        _device_apps._remove_installed_credentials([app], installed, keep)
+        left = [path for path in tmp_path.rglob("*") if path.is_file() and b"secret" in path.read_bytes()]
+        assert bool(left) != removed
+        if platform == "ios":
+            assert _device_apps.is_installable(app) != removed and (app / "Info.plist").exists()
+
+    @pytest.mark.parametrize("platform", ["android", "ios"])
+    def test_an_app_without_them_is_kept(self, tmp_path, platform):
+        app = built_app(tmp_path, platform, {"address": "127.0.0.1"})
+        _device_apps._remove_installed_credentials([app], True, False)
+        assert app.exists() and not _device_apps.has_credentials(app)
+
+    @pytest.mark.parametrize("build_succeeds", [True, False])
+    def test_the_build_folder_of_android_is_deleted(self, tmp_path, monkeypatch, build_succeeds):
+        run_generator(monkeypatch)
+        targets = []
+
+        def fake_make(cwd, target, app, make_vars=None):
+            targets.append(target)
+            return 0 if build_succeeds or target == "clean" else 1
+
+        monkeypatch.setattr(target_apps, "_run_make", fake_make)
+        (tmp_path / "dist").mkdir()
+        monkeypatch.setattr(sys, "argv", ["target_apps.py", "build", "-p", "android", "--gadget", "--gadget-address", "0.0.0.0", "value-passing-java"])
+        if build_succeeds:
+            target_apps.main()
+        else:
+            with pytest.raises(SystemExit, match="failed"):
+                target_apps.main()
+        assert targets == ["build", "clean"]
+        assert (tmp_path / "dist").stat().st_mode & 0o777 == 0o700
