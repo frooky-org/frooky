@@ -298,7 +298,7 @@ function javaCases(): BenchmarkCase[] {
   const otherText = argFilter("y");
   return (
     [
-      { name: "not hooked", calls: "notHooked", measuresSeries: true, prepareCalls },
+      { name: "not hooked", calls: "notHooked", prepareCalls },
       {
         name: "Frida only: calls the method",
         calls: "notHooked",
@@ -311,7 +311,7 @@ function javaCases(): BenchmarkCase[] {
           return () => (equals.implementation = null);
         },
       },
-      { name: "hook with a string of 16 characters", calls: "recorded", measuresSeries: true, prepareCalls, ...hook() },
+      { name: "hook with a string of 16 characters", calls: "recorded", prepareCalls, ...hook() },
       ...[10, 100, 1000].map((length) => ({
         name: `hook with a string of ${length} characters`,
         calls: "recorded",
@@ -353,8 +353,8 @@ function javaCases(): BenchmarkCase[] {
         prepareCalls: callDeep,
         ...hook({ javaStackTrace: true, maxStackFrames }),
       })),
-      { name: "argFilter matches", calls: "recorded", measuresSeries: true, prepareCalls, ...hook({}, argFilter("x".repeat(16))) },
-      { name: "argFilter drops", calls: "dropped", measuresSeries: true, prepareCalls, ...hook({}, otherText) },
+      { name: "argFilter matches", calls: "recorded", prepareCalls, ...hook({}, argFilter("x".repeat(16))) },
+      { name: "argFilter drops", calls: "dropped", prepareCalls, ...hook({}, otherText) },
       { name: "argFilter drops, javaStackTrace", calls: "dropped", prepareCalls, ...hook({ javaStackTrace: true }, otherText) },
       { name: "argFilter drops, callerFilter matches", calls: "dropped", prepareCalls, ...hook(matching, otherText) },
       {
@@ -363,8 +363,8 @@ function javaCases(): BenchmarkCase[] {
         prepareCalls: callDeep,
         ...hook(matching, otherText),
       },
-      { name: "callerFilter matches", calls: "recorded", measuresSeries: true, prepareCalls, ...hook(matching) },
-      { name: "callerFilter drops", calls: "dropped", measuresSeries: true, prepareCalls, ...hook(notMatching) },
+      { name: "callerFilter matches", calls: "recorded", prepareCalls, ...hook(matching) },
+      { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hook(notMatching) },
       { name: "callerFilter drops, deep stack", calls: "dropped", prepareCalls: callDeep, ...hook(notMatching) },
     ] as BenchmarkCase[]
   ).map((benchmarkCase) => ({

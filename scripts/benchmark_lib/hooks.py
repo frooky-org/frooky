@@ -34,7 +34,7 @@ def merge_rounds(results: list[dict[str, Any]]) -> dict[str, Any]:
     """One result of a case that was run once per round."""
     if "error" in results[-1]:
         return results[-1]
-    lists = {key: [result[key][-1] for result in results] for key in ("wallNs", "cpuNs", "firstCallNs")}
+    lists = {key: [result[key][-1] for result in results] for key in ("wallNs", "firstCallNs")}
     sums = {key: sum(result[key] for result in results) for key in ("count", "recorded", "dropped") if key in results[-1]}
     return {**results[-1], **lists, **sums}
 
@@ -118,8 +118,6 @@ def describe(result: dict[str, Any]) -> str:
     parts = [f"{title.lower()} {format_ns(statistics.median(result[times]))}" for times, title in PARTS.items() if times in result]
     if "wallNs" in result:
         parts.insert(0, f"{format_ns(statistics.median(result['wallNs']))} ({format_ns(min(result['wallNs']))} to {format_ns(max(result['wallNs']))})")
-    if "seriesNs" in result:
-        parts.append(" / ".join(format_ns(statistics.median(times)) for times in result["seriesNs"].values()) + f" for {' / '.join(result['seriesNs'])} calls")
     if "frames" in result:
         parts.append(f"{result['frames']} frames")
     if problem := problem_of(result):

@@ -167,9 +167,9 @@ function objcCases(): BenchmarkCase[] {
   const notMatching = { callerFilter: { equals: "libobjc.A.dylib" } };
   return (
     [
-      { name: "not hooked", calls: "notHooked", measuresSeries: true, prepareCalls },
+      { name: "not hooked", calls: "notHooked", prepareCalls },
       { name: "hook with nil", calls: "recorded", prepareCalls: performSelector("receiveNumber:", NULL), ...hook({}, "-receiveNumber:") },
-      { name: "hook with an int", calls: "recorded", measuresSeries: true, prepareCalls, ...hook() },
+      { name: "hook with an int", calls: "recorded", prepareCalls, ...hook() },
       ...objects.map(([type, method, object]) => ({
         name: `hook with an ${type}`,
         calls: "recorded",
@@ -196,16 +196,16 @@ function objcCases(): BenchmarkCase[] {
         prepareCalls: receiveIntFromDeepStack(),
         ...hook({ nativeStackTrace: true, maxStackFrames }),
       })),
-      { name: "argFilter matches", calls: "recorded", measuresSeries: true, prepareCalls, ...hook({}, "-receiveInt:", argFilter(0)) },
-      { name: "argFilter drops", calls: "dropped", measuresSeries: true, prepareCalls, ...hook({}, "-receiveInt:", otherInt) },
+      { name: "argFilter matches", calls: "recorded", prepareCalls, ...hook({}, "-receiveInt:", argFilter(0)) },
+      { name: "argFilter drops", calls: "dropped", prepareCalls, ...hook({}, "-receiveInt:", otherInt) },
       {
         name: "argFilter drops, nativeStackTrace",
         calls: "dropped",
         prepareCalls,
         ...hook({ nativeStackTrace: true }, "-receiveInt:", otherInt),
       },
-      { name: "callerFilter matches", calls: "recorded", measuresSeries: true, prepareCalls, ...hook(matching) },
-      { name: "callerFilter drops", calls: "dropped", measuresSeries: true, prepareCalls, ...hook(notMatching) },
+      { name: "callerFilter matches", calls: "recorded", prepareCalls, ...hook(matching) },
+      { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hook(notMatching) },
       { name: "callerFilter drops, not", calls: "dropped", prepareCalls, ...hook({ callerFilter: { not: matching.callerFilter } }) },
       {
         name: "callerFilter drops, all other modules",
@@ -228,8 +228,8 @@ function swiftCases(target: NativePointer): BenchmarkCase[] {
   const callTarget = new NativeFunction(target, "pointer", ["pointer"]);
   return (
     [
-      { name: "not hooked", calls: "notHooked", measuresSeries: true, prepareCalls },
-      { name: "hook with an Int", calls: "recorded", measuresSeries: true, ...hook() },
+      { name: "not hooked", calls: "notHooked", prepareCalls },
+      { name: "hook with an Int", calls: "recorded", ...hook() },
       { name: "hook with an Int, nativeStackTrace", calls: "recorded", ...hook({ nativeStackTrace: true }) },
       ...[5, 16].map((maxStackFrames) => ({
         name: `hook with an Int, nativeStackTrace, deep stack, ${maxStackFrames} frames`,
@@ -238,11 +238,11 @@ function swiftCases(target: NativePointer): BenchmarkCase[] {
         ...hook({ nativeStackTrace: true, maxStackFrames }),
         prepareCalls: callFromDeepStack(() => callTarget(ptr(42))),
       })),
-      { name: "argFilter matches", calls: "recorded", measuresSeries: true, ...hook({}, argFilter(42)) },
-      { name: "argFilter drops", calls: "dropped", measuresSeries: true, ...hook({}, otherInt) },
+      { name: "argFilter matches", calls: "recorded", ...hook({}, argFilter(42)) },
+      { name: "argFilter drops", calls: "dropped", ...hook({}, otherInt) },
       { name: "argFilter drops, nativeStackTrace", calls: "dropped", ...hook({ nativeStackTrace: true }, otherInt) },
-      { name: "callerFilter matches", calls: "recorded", measuresSeries: true, ...hook(MATCHING) },
-      { name: "callerFilter drops", calls: "dropped", measuresSeries: true, ...hook(NOT_MATCHING) },
+      { name: "callerFilter matches", calls: "recorded", ...hook(MATCHING) },
+      { name: "callerFilter drops", calls: "dropped", ...hook(NOT_MATCHING) },
       { name: "callerFilter drops, not", calls: "dropped", ...hook(NEGATED) },
       { name: "callerFilter drops, all other modules", calls: "dropped", ...hook(MANY_MODULES) },
     ] as BenchmarkCase[]

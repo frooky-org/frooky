@@ -64,9 +64,17 @@ The file also names the device, the app with its version, and each hook file wit
 `frida-server` gives anyone who can connect to it control over every process of the device, and [Frida Gadget](./ios.md#frida-gadget-with-gum-graft) over the app that contains it. Listen on the network only when you need to, and then require a token and TLS:
 
 ```bash
-frida-server --listen=0.0.0.0:27042 --token=<secret> --certificate=server.pem   # on the device
-read -rs FROOKY_TOKEN && export FROOKY_TOKEN   # type the secret, it isn't shown
-frooky -H 192.0.2.10:27042 --certificate server.pem -f com.example.app hooks.yaml
+frida-server --listen=0.0.0.0:27042 --token=<secret> --certificate=server.pem   # on the device, with the private key
+read -rs FRIDA_TOKEN && export FRIDA_TOKEN   # type the secret, it isn't shown
+export FRIDA_CERTIFICATE=certificate.pem
+frooky -H 192.0.2.10:27042 -f com.example.app hooks.yaml
 ```
 
-`--token` and `--certificate` only work together with `-H`. A token given with `--token` instead of `FROOKY_TOKEN` is visible to other users of your computer, e.g. in `ps`, and stays in the history of your shell.
+`server.pem` has a certificate and its private key, and stays on the device. `certificate.pem` only has the certificate, by which frooky recognizes the device. Create both, also for Frida Gadget, with `openssl`:
+
+```bash
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 -subj /CN=frida -keyout key.pem -out certificate.pem
+cat certificate.pem key.pem > server.pem
+```
+
+The tools of Frida read the same two variables. The options `--token` and `--certificate` come before them, and all four only apply to a host (`-H` or `FRIDA_HOST`). A token given with `--token` is visible to other users of your computer, e.g. in `ps`, and stays in the history of your shell.

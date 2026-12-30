@@ -35,7 +35,7 @@ npm run lint -- --fix                      # oxlint
 npm run format                             # Prettier for the whole repository; `npx prettier --write <files>` for some
 ```
 
-More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts, tests, CI) and the [skills](#skills). The standalone agent for the plain `frida` CLI is in [frooky/agent/README.md](frooky/agent/README.md). `format_and_lint.py` runs no tests; a failed check prints its output and its command.
+More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts, tests) and the [skills](#skills). The standalone agent for the plain `frida` CLI is in [frooky/agent/README.md](frooky/agent/README.md). `format_and_lint.py` runs no tests; a failed check prints its output and its command.
 
 - **Dependencies:** `uv add [--dev] <pkg>` for Python, `npm install [--save-dev] <pkg>` in `frooky/agent` for Node, without `--save-dev` for what is bundled into the agent. Otherwise use `npm ci`, never `npm install`. **A new one needs a reason:** don't add a linter, a checker or another development tool without asking, first try a stricter setting of ruff, pyright, `tsc` or oxlint.
 - **CI** uses Node 26 and Python 3.14; the minimum is Python 3.12 (Ubuntu 24.04 LTS). The emulator and simulator workflows only run when a file their tests use changes: add a file to the `paths:` of a workflow when a test starts to depend on it.

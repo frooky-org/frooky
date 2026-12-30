@@ -96,7 +96,7 @@ uv run scripts/devices.py test-agent -d <ios-id> -g "<title of the tests>"      
 
 ## A decoder with code
 
-It is one file with one class in every language. [Writing a Decoder](../../../docs/develop.md#writing-a-decoder) has the steps with a complete example, the functions of `BaseDecoder`, and what happens if `decode()` returns `undefined` or throws. [The Architecture](../../../docs/under-the-hood/decoders.md#the-architecture) shows what the parts are for.
+It is one file with one class in every language. [Writing a Decoder](../../../docs/develop.md#writing-a-decoder) has the steps with a complete example, and [Decoder Code](../../../docs/under-the-hood/decoders.md#decoder-code) the functions of `BaseDecoder`, and what happens if `decode()` returns `undefined` or throws. [The Architecture](../../../docs/under-the-hood/decoders.md#the-architecture) shows what the parts are for.
 
 The file is directly in `decoders/` of its language (`java<Name>Decoder.ts`), where only decoders are, and code that only reads or parses for it goes into `decoders/helpers/`. The class names its types in `static types`. An entry of a registry can also use a class for one field: `["getTime", { decoder: IsoDateDecoder }]`.
 

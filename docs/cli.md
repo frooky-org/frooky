@@ -45,14 +45,22 @@ To find the package name or bundle ID, use `frida-ps -Uai` of [frida-tools](http
 
 **Device**, at most one of `-U`, `-D`, `-H` and `-R`:
 
-| Option                                    | Description                                                                              |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `-U`, `--usb`                             | USB device or emulator. Asks which one if several are attached                           |
-| `-D`, `-s`, `--device <id>`               | Device with this ID, e.g. the adb serial `emulator-5554`                                 |
-| `-H`, `--host <host:port>`                | Remote `frida-server` or Frida Gadget, see [Security](./security.md#remote-frida-server) |
-| `-R`, `--remote`                          | Remote `frida-server` on the default address                                             |
-| `--token <token>`, `--certificate <file>` | Authentication and TLS, only with `-H`. `FROOKY_TOKEN` sets the token too                |
-| None                                      | The local device, e.g. apps in the [iOS Simulator](./ios.md#ios-simulator) on a Mac      |
+| Option                                    | Description                                                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `-U`, `--usb`                             | USB device or emulator. Asks which one if several are attached                                                                  |
+| `-D`, `-s`, `--device <id>`               | Device with this ID, e.g. the adb serial `emulator-5554`                                                                        |
+| `-H`, `--host <host:port>`                | Remote `frida-server` or Frida Gadget, see [Security](./security.md#remote-frida-server)                                        |
+| `-R`, `--remote`                          | Remote `frida-server` on the default address                                                                                    |
+| `--token <token>`, `--certificate <file>` | Authentication and TLS, only for a host                                                                                         |
+| None                                      | `FRIDA_DEVICE` or `FRIDA_HOST` if set, else the local device, e.g. apps in the [iOS Simulator](./ios.md#ios-simulator) on a Mac |
+
+frooky reads the environment variables of Frida's own tools, so that you set them once for `frida`, `frida-test` and frooky. An option comes first:
+
+| Variable                           | Instead of                                     |
+| ---------------------------------- | ---------------------------------------------- |
+| `FRIDA_DEVICE`                     | `-D`                                           |
+| `FRIDA_HOST`                       | `-H`, if `FRIDA_DEVICE` isn't set              |
+| `FRIDA_TOKEN`, `FRIDA_CERTIFICATE` | `--token` and `--certificate`, only for a host |
 
 **Output**, see [Output Format](./output.md):
 

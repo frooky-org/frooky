@@ -23,7 +23,11 @@ EPILOG = """examples:
 Docs: https://github.com/frooky-org/frooky/blob/main/docs/cli.md"""
 
 
-TOKEN_VARIABLE = "FROOKY_TOKEN"
+# The names that the tools of Frida use.
+DEVICE_VARIABLE = "FRIDA_DEVICE"
+HOST_VARIABLE = "FRIDA_HOST"
+TOKEN_VARIABLE = "FRIDA_TOKEN"
+CERTIFICATE_VARIABLE = "FRIDA_CERTIFICATE"
 
 
 def _help_formatter(prog: str) -> argparse.HelpFormatter:
@@ -48,12 +52,12 @@ def _add_app_args(parser: argparse.ArgumentParser, require_target: bool) -> None
 
 
 def _add_device_args(parser: argparse.ArgumentParser) -> None:
-    group = parser.add_argument_group("device (one of -U, -D, -H, -R; default: the local device)")
+    group = parser.add_argument_group(f"device (one of -U, -D, -H, -R; default: ${DEVICE_VARIABLE}, else ${HOST_VARIABLE}, else the local device)")
     group.add_argument("-U", "--usb", action="store_true", help="USB device or emulator; asks which one if several are attached")
     group.add_argument("-D", "-s", "--device", metavar="ID", help="Device with this ID, e.g. the adb serial `emulator-5554`")
     group.add_argument("-H", "--host", metavar="HOST[:PORT]", help="Remote frida-server or Frida Gadget")
     group.add_argument("-R", "--remote", action="store_true", help="Remote frida-server on the default address")
-    group.add_argument("--certificate", metavar="FILE", help="TLS certificate of the frida-server (with -H)")
+    group.add_argument("--certificate", metavar="FILE", help=f"TLS certificate of the frida-server (with -H). Default: ${CERTIFICATE_VARIABLE}")
     group.add_argument("--token", metavar="TOKEN", help=f"Authentication token of the frida-server (with -H). Default: ${TOKEN_VARIABLE}, which other users of this computer can't see")
 
 
@@ -134,6 +138,19 @@ def _validate_agent_dist() -> None:
         sys.exit(1)
 
 
+def _variable(name: str) -> str | None:
+    # An empty variable counts as not set.
+    return os.environ.get(name) or None
+
+
+def _apply_device_variables(args: argparse.Namespace) -> None:
+    if args.usb or args.remote or args.device is not None or args.host is not None:
+        return
+    args.device = _variable(DEVICE_VARIABLE)
+    if args.device is None:
+        args.host = _variable(HOST_VARIABLE)
+
+
 def _validate_device_selection(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     device_count = sum([args.usb, args.device is not None, args.remote, args.host is not None])
     if device_count > 1:
@@ -175,9 +192,8 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         use_usb=args.usb,
         remote=args.remote,
         host=args.host,
-        certificate=args.certificate,
-        # An empty variable counts as not set.
-        token=args.token or (os.environ.get(TOKEN_VARIABLE) or None if args.host else None),
+        certificate=args.certificate or (_variable(CERTIFICATE_VARIABLE) if args.host else None),
+        token=args.token or (_variable(TOKEN_VARIABLE) if args.host else None),
         attach_frontmost=args.attach_frontmost,
         attach_name=args.attach_name,
         attach_identifier=args.attach_identifier,
@@ -235,6 +251,7 @@ def main() -> int:
         args.output = default_output_path(args.output_format)
 
     _validate_agent_dist()
+    _apply_device_variables(args)
     _validate_device_selection(parser, args)
 
     hook_paths = _resolve_paths(parser, args.hooks, "Hooks file")

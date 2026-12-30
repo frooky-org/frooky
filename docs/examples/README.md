@@ -57,6 +57,6 @@ For an iPhone or Frida Gadget, see [frooky on iOS](../ios.md).
 - **The host unit tests** check that every example is a valid hook file.
 - **The integration tests** for [Android](../../tests/host/integration/android/test_examples.py) and [iOS](../../tests/host/integration/ios/test_examples.py) check that the hooks of the examples are found in the target apps. They leave out the crash example, and an `offset` that doesn't fit the tested build.
 - **The agent tests** check how values are recorded.
-- **`scripts/record_examples.py`** compares the `# Expected` comments with the events of a run, see [Before a Release](../develop.md#before-a-release). Run it with `-k` after you change an example or its app.
+- **`scripts/record_examples.py`** compares the `# Expected` comments with the events of a run. Run it with `-k` after you change an example or its app.
 
 To add an example, follow the [rules for examples](../../.agents/skills/write-docs/SKILL.md#examples). If the target app doesn't call what it hooks, [add a method or function to the app](../../.agents/skills/target-apps/SKILL.md#add-a-test-situation) first.

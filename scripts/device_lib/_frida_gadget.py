@@ -3,18 +3,28 @@ from __future__ import annotations
 import contextlib
 import select
 import socket
+import ssl
 import threading
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from device_lib._device import Device, parse_host_port
+from device_lib._device_config import FridaCredentials, frida_credentials
 from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT
+
+if TYPE_CHECKING:
+    import frida
 
 # Seconds to wait for Gadget TCP port after Appium launches the app.
 GADGET_PORT_TIMEOUT = 30
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "host.docker.internal")
 FRIDA_PROBE_TIMEOUT = 3.0
 FRIDA_RPC_TIMEOUT = 5.0
+# The app was built with others than those of frooky-devices.yaml, or without.
+OTHER_CREDENTIALS = "other token or certificate in the app"
+# In the errors of Frida: a wrong token, none, one that the app doesn't require, and another certificate.
+REJECTIONS = ("incorrect token", "authentication required", "authentication not expected", "unacceptable TLS certificate")
 READ_IOS_BUNDLE_ID_JS = """
 rpc.exports.bundleId = () => {
   if (Process.platform !== "darwin") return null;
@@ -31,6 +41,21 @@ rpc.exports.bundleId = () => {
 """
 
 
+def gadget_credentials(address: str) -> FridaCredentials:
+    """Those of frooky-devices.yaml, or none for a local Gadget that is open. Ask while the app runs."""
+    credentials = frida_credentials()
+    # An app that was built for the network requires them over USB too, whose relay has a local address.
+    if credentials.options() and parse_host_port(address)[0] in LOCAL_HOSTS and _answer(address, GADGET_DEFAULT_PORT, 1.0, tls=False) == "open":
+        return FridaCredentials()
+    return credentials
+
+
+def add_gadget_device(address: str) -> frida.Device:
+    import frida
+
+    return frida.get_device_manager().add_remote_device(address, **gadget_credentials(address).options())
+
+
 def tcp_reachable(address: str, default_port: int = GADGET_DEFAULT_PORT, timeout: float = 2.0) -> bool:
     host, port = parse_host_port(address, default_port)
     try:
@@ -45,7 +70,16 @@ def tcp_reachable(address: str, default_port: int = GADGET_DEFAULT_PORT, timeout
         return False
 
 
-def _probe_frida_websocket(address: str, default_port: int = GADGET_DEFAULT_PORT, timeout: float = 2.0) -> str:
+def _with_tls(sock: socket.socket) -> socket.socket:
+    # Only whether something answers: Frida compares the certificate before it sends the token.
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context.wrap_socket(sock)
+
+
+def _answer(address: str, default_port: int, timeout: float, tls: bool) -> str:
+    """Also `failed`: something listens, but doesn't speak this protocol."""
     host, port = parse_host_port(address, default_port)
     try:
         sock = socket.create_connection((host, port), timeout=timeout)
@@ -56,12 +90,28 @@ def _probe_frida_websocket(address: str, default_port: int = GADGET_DEFAULT_PORT
     with sock:
         try:
             sock.settimeout(timeout)
+            if tls:
+                sock = _with_tls(sock)
             sock.sendall((f"GET /ws HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").encode("ascii"))
-            return "open" if sock.recv(256) else "closed"
+            return "open" if sock.recv(256) else "failed"
         except TimeoutError:
             return "unresponsive"
         except OSError:
-            return "closed"
+            return "failed"
+        finally:
+            sock.close()
+
+
+def _probe_frida_websocket(address: str, default_port: int = GADGET_DEFAULT_PORT, timeout: float = 2.0) -> str:
+    """`open`, `closed`, `unresponsive`, or `mismatch` if only one side uses TLS: Frida would then wait forever."""
+    tls = gadget_credentials(address).certificate is not None
+    state = _answer(address, default_port, timeout, tls)
+    if state in ("open", "closed"):
+        return state
+    # A server with TLS closes a connection without TLS, and one without TLS never answers a handshake.
+    if (tls or state == "failed") and _answer(address, default_port, timeout, not tls) == "open":
+        return "mismatch"
+    return "closed" if state == "failed" else state
 
 
 def frida_port_state(address: str, default_port: int = GADGET_DEFAULT_PORT, timeout: float = 2.0) -> str:
@@ -110,10 +160,9 @@ def frida_gadget_ready(address: str, target: str = "Gadget", default_port: int =
     if _probe_frida_websocket(address, default_port=default_port, timeout=1.0) != "open":
         return False
     try:
-        import frida
 
         def query() -> bool:
-            remote = frida.get_device_manager().add_remote_device(address)
+            remote = add_gadget_device(address)
             return target in {proc.name for proc in remote.enumerate_processes()}
 
         return _run_frida_with_timeout(FRIDA_PROBE_TIMEOUT, query, remote_address=address)
@@ -126,11 +175,10 @@ def frida_gadget_bundle_id(address: str, target: str = "Gadget", default_port: i
         return None
     session = None
     try:
-        import frida
 
         def read_bundle_id() -> str | None:
             nonlocal session
-            remote = frida.get_device_manager().add_remote_device(address)
+            remote = add_gadget_device(address)
             session = remote.attach(target)
             script = session.create_script(READ_IOS_BUNDLE_ID_JS)
             script.load()
@@ -154,6 +202,13 @@ def wait_for_frida_gadget(address: str, target: str = "Gadget", timeout: float =
     return False
 
 
+def why_not_ready(address: str, target: str = "Gadget") -> str:
+    """For an error about a Gadget that `frida_gadget_ready()` doesn't reach."""
+    probed = probe_remote_frida(Device(id=address, platform="ios", kind="device", frida_mode="gadget", frida_host=address, frida_target=target))
+    advice = "build and install it again" if probed.state == OTHER_CREDENTIALS else "is the app open?"
+    return f"{probed.state}: {advice}"
+
+
 def probe_remote_frida(device: Device) -> Device:
     if not device.frida_host:
         return device
@@ -164,13 +219,14 @@ def probe_remote_frida(device: Device) -> Device:
     if ws_state == "unresponsive":
         device.state = "unresponsive (timeout)"
         return device
+    if ws_state == "mismatch":
+        device.state = OTHER_CREDENTIALS
+        return device
     try:
-        import frida
-
         host_addr = device.frida_host
 
         def query() -> tuple[dict[str, Any], list[str]]:
-            remote = frida.get_device_manager().add_remote_device(host_addr)
+            remote = add_gadget_device(host_addr)
             return remote.query_system_parameters(), [p.name for p in remote.enumerate_processes()]
 
         params, procs = _run_frida_with_timeout(FRIDA_PROBE_TIMEOUT, query, remote_address=host_addr)
@@ -183,5 +239,6 @@ def probe_remote_frida(device: Device) -> Device:
     except TimeoutError:
         device.state = "unresponsive (timeout)"
     except Exception as err:
-        device.state = f"frida error: {type(err).__name__}"
+        rejected = any(reason in str(err) for reason in REJECTIONS)
+        device.state = OTHER_CREDENTIALS if rejected else f"frida error: {type(err).__name__}"
     return device

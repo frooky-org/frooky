@@ -14,6 +14,11 @@ How frooky chooses the decoder of a value, where its knowledge about types and f
   - [Files](#files)
 - [Registries](#registries)
 - [Where to Change Something](#where-to-change-something)
+- [Decoder Code](#decoder-code)
+  - [Helper Functions](#helper-functions)
+  - [Settings of a Value](#settings-of-a-value)
+  - [If a Value Can't Be Decoded](#if-a-value-cant-be-decoded)
+  - [A Decoder for All Languages](#a-decoder-for-all-languages)
 - [Decoders of a Hook](#decoders-of-a-hook)
 - [Names of Apple's Enums](#names-of-apples-enums)
 
@@ -98,10 +103,10 @@ flowchart TB
     created -- "nested values start again" --> type
 ```
 
-- **The first of the [four levels](../decoders/README.md#how-frooky-chooses-a-decoder) with a fitting decoder wins.** A decoder fits if the value converter can read what it needs, e.g. the bytes for `hex`. If the decoder [can't decode a value](../develop.md#if-a-value-cant-be-decoded), the next one does.
+- **The first of the [four levels](../decoders/README.md#how-frooky-chooses-a-decoder) with a fitting decoder wins.** A decoder fits if the value converter can read what it needs, e.g. the bytes for `hex`. If the decoder [can't decode a value](#if-a-value-cant-be-decoded), the next one does.
 - **A decoder that only fits the elements** of a value, e.g. `hex` on a list of `byte[]`, is applied to each of them.
 - **[Nested values](../decoders/README.md#nested-values)** go through the same levels, with one level of `maxDepth` less. Each one keeps its declared type, as a value of C has no other.
-- **A decoder with [code](../develop.md#writing-a-decoder) decides which of its values go through the levels.** With `long: { decoder: hex }` in `types`, the integers in the rows of a `Cursor` are shown as hex. With `int: { decoder: hex }`, the position of a `ByteBuffer` stays a number.
+- **A decoder with [code](#decoder-code) decides which of its values go through the levels.** With `long: { decoder: hex }` in `types`, the integers in the rows of a `Cursor` are shown as hex. With `int: { decoder: hex }`, the position of a `ByteBuffer` stays a number.
 - **The decoder of a registry entry isn't used if it would run code of the app,** e.g. the methods of a `Map` that the app has written. The rules decide then.
 
 ### How Each Language Decodes Its Values
@@ -184,6 +189,117 @@ What every decoder has to meet, e.g. that it doesn't change the app and respects
 | Add a decoder with a name for hook files                 | A new `<name>Decoder.ts` with its `decoderName`, the name in `frookySettings.ts`, its options in `inputSettings.ts`, then `npm run build:jsonSchema` |
 | Change which decoder wins                                | `baseDecoderResolver.ts`                                                                                                                             |
 | Change how a type without an entry is shown              | `<language>DecodingRules.ts`                                                                                                                         |
+
+## Decoder Code
+
+What a decoder can use and return. [Writing a Decoder](../develop.md#writing-a-decoder) has the steps and a complete example.
+
+- **`types`** are compared with the declared type of a value or the class of an object. A type of C has no `const` and no `*`, e.g. `struct session` for a `const struct session *`. A class of Objective-C has its name, and a type of Swift also its module, e.g. `Foundation.URLRequest`.
+- **`calls`** in Objective-C and Swift lists the methods that the decoder calls on the object, as in [`objcTextInputDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcTextInputDecoder.ts). If the app has replaced one of them, e.g. in a subclass, frooky doesn't use the decoder for this object.
+- **`decode()`** gets the value as Frida gives it, e.g. a `Java.Wrapper`. It returns only the value, as frooky adds the type.
+
+More decoders to read: [`nativeSockaddrDecoder.ts`](../../frooky/agent/src/shared/native/decoders/nativeSockaddrDecoder.ts) (a struct of C), [`javaCursorDecoder.ts`](../../frooky/agent/src/android/java/decoders/javaCursorDecoder.ts) (calls methods with arguments) and [`objcCertificateDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcCertificateDecoder.ts) (needs all bytes).
+
+### Helper Functions
+
+Every decoder has these functions of [`BaseDecoder`](../../frooky/agent/src/shared/decoders/baseDecoder.ts):
+
+| Function                          | What it gives                                                                                                           |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `decodeAs("char *", value)`       | The value as frooky decodes this type. The third argument has the length of a buffer: `{ length: 16 }`                  |
+| `decodeInner(value)`              | An element, a field or an object as frooky decodes it                                                                   |
+| `toText(value, settings)`         | `[text, hasMore]`: a text, or what `toString()` or `-description` returns, up to `maxLength`                            |
+| `toBytes(value, settings)`        | `[bytes, hasMore]`: a `Uint8Array`, up to `maxLength`. A pointer of C needs a length, see [below](#settings-of-a-value) |
+| `toNumber(value)`                 | A number, or a text for an integer beyond 2^53                                                                          |
+| `toFields(value, "name", "size")` | An object with these fields, or with all fields if you name none                                                        |
+| `callMethods(value, "getName")`   | An object with what these methods without arguments return. It runs them, so only call one that changes nothing         |
+| `toList(value, settings, visit)`  | Calls `visit(element)` for each element, up to `maxItems`. Returns whether there are more                               |
+| `toMap(value, settings, visit)`   | The same with `visit(key, element)`                                                                                     |
+
+**Show what methods return,** as in [`objcTextInputDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcTextInputDecoder.ts):
+
+```typescript
+return this.callMethods(textField, "text", "placeholder", "accessibilityIdentifier", "isSecureTextEntry");
+```
+
+**Decode a value whose type you know,** as in [`javaCursorDecoder.ts`](../../frooky/agent/src/android/java/decoders/javaCursorDecoder.ts), which reads the SQL text from a field:
+
+```typescript
+sql: this.decodeAs("java.lang.String", sqlOf.read(query)),
+```
+
+**Go through a list:**
+
+```typescript
+const elements: unknown[] = [];
+const hasMore = this.toList(value, settings, (element) => elements.push(this.decodeInner(element)));
+if (hasMore) elements.push(`[truncated at ${settings.maxItems}]`);
+```
+
+- **`decode()` can return objects of the app, pointers and `Uint8Array`s,** also inside of what it returns: frooky decodes them.
+- **An element can only be read while `visit` runs,** as Java frees it afterwards.
+- **A text that `decode()` returns isn't cut** at `maxLength`. For a text that the decoder only passes on to the event, use `decodeAs()`, which cuts it.
+
+### Settings of a Value
+
+The second argument of `decode()` has the [settings](../decoders/settings.md) for this value. Pass it on to the helper functions, or read what you need:
+
+```typescript
+decode(cursor: Java.Wrapper, { maxItems }: DecodeSettings) {
+```
+
+Change a setting for a single call, e.g. to read all bytes for a hash, or the 16 bytes at a pointer of C:
+
+```typescript
+const [all, hasMore] = this.toBytes(value, { ...settings, maxLength: settings.maxBytesRead });
+const [iv] = this.toBytes(pointer, { ...settings, slice: { length: 16 } });
+```
+
+The constructor can reject settings that make no sense for the decoder, as in [`nativeSockaddrDecoder.ts`](../../frooky/agent/src/shared/native/decoders/nativeSockaddrDecoder.ts). frooky then logs a warning and uses the next decoder:
+
+```typescript
+constructor(context: DecoderContext<any>) {
+  super(context);
+  if (context.settings.slice?.offset !== undefined) throw new Error("a socket address has no 'slice.offset'");
+}
+```
+
+### If a Value Can't Be Decoded
+
+| `decode()`          | Then                                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Returns a value     | The event shows it                                                                                                     |
+| Returns `undefined` | The [next level](../decoders/README.md#how-frooky-chooses-a-decoder) decodes the value, e.g. by its text or its fields |
+| Throws              | The same, and frooky logs a warning once. Throw for a value that can't be read, instead of returning a guess           |
+
+The name of a field or method that doesn't exist also throws, and the warning lists the ones that do.
+
+### A Decoder for All Languages
+
+`hex` works on a `byte[]`, a `void *`, an `NSData` and a `Data`. Such a decoder is in `shared/decoders/`, extends `BaseDecoder` and reads with `this.converter` ([`valueConverter.ts`](../../frooky/agent/src/shared/decoders/framework/valueConverter.ts)), which has the same functions in every language. It has a name for hook files instead of `types`:
+
+```typescript
+import { BaseDecoder } from "./baseDecoder";
+import type { DecodeSettings } from "./framework/decoderTypes";
+import { allBytes } from "./framework/valueConverter";
+
+export class Sha256Decoder extends BaseDecoder {
+  static override readonly decoderName = "sha256";
+  override readonly returnsEventValue = true;
+
+  override fits(): boolean {
+    return this.converter.can("bytes");
+  }
+
+  decode(value: unknown, settings: DecodeSettings): string {
+    return Checksum.compute("sha256", allBytes(this.converter, value, settings).slice().buffer);
+  }
+}
+```
+
+- **`returnsEventValue`** says that the result is only text, numbers and lists or objects of them, so that frooky doesn't look for bytes, pointers and objects of the app in it. It saves a little time.
+- **`fits()`** says whether the type has what the decoder needs. If not, frooky applies the decoder to each element of a list.
+- **A name is part of the hook-file format,** so it also needs an entry in the schema, see [A Name for `decoder:`](../../.agents/skills/add-decoder/SKILL.md#a-name-for-decoder).
 
 ## Decoders of a Hook
 

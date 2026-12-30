@@ -1,4 +1,4 @@
-"""Run benchmarks with an earlier version and with the working tree on the same devices, and show what got slower or faster (docs/develop.md)."""
+"""Run benchmarks with an earlier version and with the working tree on the same devices, and show what got slower or faster."""
 
 from __future__ import annotations
 

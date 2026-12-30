@@ -26,8 +26,6 @@ export type BenchmarkCase = {
   // For several threads at once, runOnNewThread() by default.
   runOnOwnThread?: RunOnThread;
   unavailable?: string;
-  // Also measures 1, 10 and 100 calls on a new thread.
-  measuresSeries?: boolean;
   // Decodes a value without a hook, for a type that no function of the target app takes: passes `measure` what decodes it.
   decodeAlone?: (measure: (decode: () => unknown) => number[]) => number[];
   // The calls come from JavaScript, so the time of a whole call says nothing about the hook.
@@ -62,8 +60,7 @@ export type StressCase = {
 export type PrepareCalls = (count: number) => { call: () => void; dispose?: () => void };
 export type RunOnThread = <T>(fn: () => T) => Promise<T>;
 
-type Duration = { wallNs: number; cpuNs: number };
-type Round = Duration & { firstCallNs: number };
+type Round = { wallNs: number; firstCallNs: number };
 
 // Parts of the work for one call.
 type Parts = { decodingNs?: number[]; stackTraceNs?: number[] };
@@ -73,10 +70,7 @@ export type CaseResult = Parts & {
   calls: Calls;
   count?: number;
   wallNs?: number[];
-  cpuNs?: number[];
   firstCallNs?: number[];
-  // By the number of calls.
-  seriesNs?: Record<string, number[]>;
   // Of the stack trace of the last event.
   frames?: number;
   recorded?: number;
@@ -85,7 +79,6 @@ export type CaseResult = Parts & {
 };
 
 const IS_DARWIN = Process.platform === "darwin";
-const CLOCK_THREAD_CPUTIME_ID = IS_DARWIN ? 16 : 3;
 const clockGettime = new NativeFunction(Module.getGlobalExportByName("clock_gettime"), "int", ["int", "pointer"]);
 const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);
 const pthreadDetach = new NativeFunction(Module.getGlobalExportByName("pthread_detach"), "int", ["pointer"]);
@@ -95,48 +88,16 @@ const setThreadQos = IS_DARWIN
   ? new NativeFunction(Module.getGlobalExportByName("pthread_set_qos_class_self_np"), "int", ["uint", "int"])
   : undefined;
 
-function kernelRelease(): string {
-  const fieldSize = IS_DARWIN ? 256 : 65;
-  const names = Memory.alloc(6 * fieldSize);
-  new NativeFunction(Module.getGlobalExportByName("uname"), "int", ["pointer"])(names);
-  return names.add(2 * fieldSize).readUtf8String()!;
-}
-
-function systemVersion(): { version: string; build: string } {
-  const text = Memory.alloc(256);
-  if (!IS_DARWIN) {
-    const getProperty = new NativeFunction(Module.getGlobalExportByName("__system_property_get"), "int", ["pointer", "pointer"]);
-    const property = (name: string) => (getProperty(Memory.allocUtf8String(name), text), text.readUtf8String()!);
-    return { version: property("ro.build.version.release"), build: property("ro.build.id") };
-  }
-  // sysctl returns the version of macOS in the Simulator.
-  const getenv = new NativeFunction(Module.getGlobalExportByName("getenv"), "pointer", ["pointer"]);
-  const simulator = (name: string) => getenv(Memory.allocUtf8String(`SIMULATOR_RUNTIME_${name}`)).readUtf8String()!;
-  if (!getenv(Memory.allocUtf8String("SIMULATOR_RUNTIME_VERSION")).isNull())
-    return { version: simulator("VERSION"), build: simulator("BUILD_VERSION") };
-  const sysctlbyname = new NativeFunction(Module.getGlobalExportByName("sysctlbyname"), "int", [
-    "pointer",
-    "pointer",
-    "pointer",
-    "pointer",
-    "size_t",
-  ]);
-  const sysctl = (name: string) => (sysctlbyname(Memory.allocUtf8String(name), text, Memory.alloc(8).writeU64(256), NULL, 0), text.readUtf8String()!);
-  return { version: sysctl("kern.osproductversion"), build: sysctl("kern.osversion") };
-}
-
-export function readClock(clock: number): number {
+function readClock(): number {
   const time = Memory.alloc(16);
-  clockGettime(clock, time);
+  clockGettime(CLOCK_MONOTONIC, time);
   return time.readS64().toNumber() * 1e9 + time.add(8).readS64().toNumber();
 }
 
-function measure(callTarget: () => void): Duration {
-  const cpuStart = readClock(CLOCK_THREAD_CPUTIME_ID);
-  const start = readClock(CLOCK_MONOTONIC);
+function measure(callTarget: () => void): number {
+  const start = readClock();
   callTarget();
-  const end = readClock(CLOCK_MONOTONIC);
-  return { wallNs: end - start, cpuNs: readClock(CLOCK_THREAD_CPUTIME_ID) - cpuStart };
+  return readClock() - start;
 }
 
 const retained = new Set<NativePointer>();
@@ -241,9 +202,6 @@ const WARM_UP_CALLS = 50;
 const REPETITION_NS_PER_CALL = 5e5;
 const MIN_REPETITIONS = 5;
 const MAX_REPETITIONS = 500;
-const CALL_SERIES = [1, 10, 100];
-// A series is short, so a single one says little.
-const SERIES_PER_ROUND = 10;
 
 type Options = { rounds: number; roundMs: number };
 
@@ -375,9 +333,9 @@ export function createBenchmarkExports(
     const [first, warmUp, measured] = [1, WARM_UP_CALLS, count].map(prepareCalls);
     try {
       return await runOnThread(() => {
-        const { wallNs: firstCallNs } = measure(first.call);
+        const firstCallNs = measure(first.call);
         warmUp.call();
-        return { ...measure(measured.call), firstCallNs };
+        return { wallNs: measure(measured.call), firstCallNs };
       });
     } finally {
       for (const calls of [first, warmUp, measured]) calls.dispose?.();
@@ -475,25 +433,6 @@ export function createBenchmarkExports(
     }
   }
 
-  // Without the time that the call from JavaScript into the loop takes.
-  async function measureSeries({ prepareCalls, runOnThread, runOnOwnThread = runOnThread }: BenchmarkCase, rounds: number) {
-    const seriesNs: Record<string, number[]> = {};
-    for (const count of CALL_SERIES) {
-      const measured: number[] = (seriesNs[count] = []);
-      for (let round = 0; round < rounds * SERIES_PER_ROUND; round++) {
-        const [none, calls] = [0, count].map(prepareCalls);
-        const ns = await runOnOwnThread(() => {
-          none.call();
-          const { wallNs: callOfLoopNs } = measure(none.call);
-          return measure(calls.call).wallNs - callOfLoopNs;
-        });
-        measured.push(Math.max(0, ns));
-        for (const { dispose } of [none, calls]) dispose?.();
-      }
-    }
-    return seriesNs;
-  }
-
   function measureRepeatedly(run: () => unknown, { rounds, roundMs }: Options): number[] {
     const now = clockReader();
     const nsPerRun = (repetitions: number): number => {
@@ -516,10 +455,7 @@ export function createBenchmarkExports(
       arch: Process.arch,
       runtime: Script.runtime,
       frida: Frida.version,
-      ...systemVersion(),
-      kernel: kernelRelease(),
       codeSigningPolicy: Process.codeSigningPolicy,
-      modules: Process.enumerateModules().length,
     }),
     caseNames: () => allCases().map(({ name }) => name),
     // Calls the target on all threads as often as it can. The host counts the events that arrive.
@@ -702,7 +638,6 @@ export function createBenchmarkExports(
           calls,
           count: callsOfRound * rounds,
           wallNs: measured.map(({ wallNs }) => wallNs / count),
-          cpuNs: measured.map(({ cpuNs }) => cpuNs / count),
           firstCallNs: measured.map(({ firstCallNs }) => firstCallNs),
         };
         if (config) Object.assign(result, { recorded, dropped: filteredCalls() - filteredBefore });
@@ -710,7 +645,6 @@ export function createBenchmarkExports(
           Object.assign(result, await measureParts(benchmarkCase, { rounds, roundMs }));
         Object.assign(result, framesOfLastEvent());
         if (benchmarkCase.decodes) checkDecodedValues(benchmarkCase.decodes);
-        if (benchmarkCase.measuresSeries) result.seriesNs = await measureSeries(benchmarkCase, rounds);
         return result;
       } finally {
         await unhook();

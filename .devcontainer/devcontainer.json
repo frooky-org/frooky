@@ -4,7 +4,7 @@
     "dockerfile": "Dockerfile"
   },
   "remoteUser": "vscode",
-  "runArgs": ["--add-host=host.docker.internal:host-gateway"],
+  "runArgs": ["--network=frooky-devcontainer", "--add-host=host.docker.internal:host-gateway"],
   "initializeCommand": "bash .devcontainer/host-services.sh start",
   "containerEnv": {
     "APPIUM_URL": "http://host.docker.internal:4723",

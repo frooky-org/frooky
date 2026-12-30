@@ -1,47 +1,24 @@
 # Development
 
-How to build, extend and test frooky, and what to check before a release.
-
-| You want to                                            | Start with                                                                                                                                                                                 |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Build frooky                                           | [Requirements](#requirements) and [Setup](#setup)                                                                                                                                          |
-| Understand the code                                    | [Source Layout](./under-the-hood/README.md#source-layout), [Life of a Hook](./under-the-hood/README.md#life-of-a-hook) and [Capture an Event](./under-the-hood/events.md#capture-an-event) |
-| Show the values of a type in another way               | [Writing a Decoder](#writing-a-decoder)                                                                                                                                                    |
-| Add a C function, struct or constant that frooky knows | The [lists](../scripts/native_functions/README.md), from which the tables are generated                                                                                                    |
-| Change the hook-file format, e.g. add a setting        | [Change the hook-file format](../.agents/skills/change-hook-schema/SKILL.md)                                                                                                               |
-| Add an example, or a method to a target app            | The [rules for examples](../.agents/skills/write-docs/SKILL.md#examples) and [target apps](../.agents/skills/target-apps/SKILL.md#add-a-test-situation)                                    |
-| Test a change                                          | [Testing](#testing)                                                                                                                                                                        |
-| Open a pull request                                    | [CI](#ci)                                                                                                                                                                                  |
-
-[AGENTS.md](../AGENTS.md) has the rules for every change. Its [skills](../AGENTS.md#skills), to which some of these links lead, are written for coding agents, but describe the steps for people too.
+How to build, extend and test frooky.
 
 <!-- TOC -->
 
 - [Requirements](#requirements)
 - [Setup](#setup)
+  - [Devcontainer (Recommended)](#devcontainer-recommended)
   - [Local](#local)
-  - [Devcontainer](#devcontainer)
 - [Writing a Decoder](#writing-a-decoder)
-  - [Before You Submit a Decoder](#before-you-submit-a-decoder)
-  - [Example: `ByteBuffer`](#example-bytebuffer)
-  - [Helper Functions](#helper-functions)
-  - [Access the Settings](#access-the-settings)
-  - [If a Value Can't Be Decoded](#if-a-value-cant-be-decoded)
-  - [A Decoder for All Languages](#a-decoder-for-all-languages)
 - [Testing](#testing)
   - [Test Setup](#test-setup)
+    - [Require a Token and TLS](#require-a-token-and-tls)
   - [Writing Tests With frida-test](#writing-tests-with-frida-test)
 - [Helper Scripts](#helper-scripts)
   - [Benchmarks](#benchmarks)
-- [CI](#ci)
-- [Releases](#releases)
-  - [Before a Release](#before-a-release)
 
 <!-- /TOC -->
 
 ## Requirements
-
-You need Linux or macOS. Only the host unit tests also run on Windows.
 
 | For                 | You need                                                                                                                                              |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,16 +28,29 @@ You need Linux or macOS. Only the host unit tests also run on Windows.
 | Agent tests         | A [device](#test-setup) with a target app, and `adb` for Android. An app with Frida Gadget also needs Appium 4, which restarts it                     |
 | Integration tests   | The same, and Appium 4                                                                                                                                |
 
-Install Appium with the driver of your platform, and start it before you run the integration tests. With the devcontainer, it is [started for you](#devcontainer):
+Install Appium with the driver of your platform, and start it before you run the integration tests. With the devcontainer, it is [started for you](#devcontainer-recommended):
 
 ```bash
 npm install -g appium@4
-appium driver install "uiautomator2@^10"         # Android
-appium driver install "xcuitest@^13"             # iOS, on a Mac
-appium --allow-insecure=uiautomator2:adb_shell   # the option is only needed for Android
+appium driver install "uiautomator2@^10"   # Android
+appium driver install "xcuitest@^13"       # iOS, on a Mac
+appium
 ```
 
 ## Setup
+
+### Devcontainer (Recommended)
+
+The [devcontainer](../.devcontainer/) has Python, Node.js, the JDK and the Android SDK and NDK, and builds the agent when it is created. It needs Docker, and the extension [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) in VS Code. Open the repository in VS Code, and choose **Reopen in Container**.
+
+`adb` and Appium run on your computer, as the devices are connected there. Install them on it, and also `socat` on Linux. VS Code starts them with `.devcontainer/host-services.sh start`, which warns about what is missing. `status`, `stop` and `restart` are for use by hand.
+
+The container reaches iOS apps only through Frida Gadget: in the Simulator at `host.docker.internal:27042`, and on an iPhone on USB at `host.docker.internal:27043`.
+
+> [!WARNING]
+> `host-services.sh` runs on your computer, not in the container, whenever VS Code opens the devcontainer. Look at the changes in `.devcontainer/` before you open the branch of someone else.
+>
+> On a Mac, other containers can reach adb and Appium too while it runs, and so control your devices: `host-services.sh stop` ends it. On Linux, only containers in the Docker network `frooky-devcontainer` can, which the script creates for the devcontainer. The script never stops or restricts an adb that another program started, but warns if it is open to the network.
 
 ### Local
 
@@ -77,45 +67,11 @@ Rebuild the agent after each change to it: the host loads `frooky/agent/dist/`. 
 
 To see what the agent does, log with `logger.debug()` and run frooky with `-vv`. Don't use `console.log()` in code that runs in a hook, as it can deadlock the app.
 
-### Devcontainer
-
-The [devcontainer](../.devcontainer/) has Python, Node.js, the JDK and the Android SDK and NDK, and builds the agent when it is created. It needs Docker, and the extension [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) in VS Code. Open the repository in VS Code, and choose **Reopen in Container**.
-
-`adb` and Appium run on your computer, as the devices are connected there. Install them on it, and also `socat` on Linux. VS Code starts them with `.devcontainer/host-services.sh start`, which warns about what is missing. `status`, `stop` and `restart` are for use by hand.
-
-The container reaches iOS apps only through Frida Gadget: in the Simulator at `host.docker.internal:27042`, and on an iPhone on USB at `host.docker.internal:27043`.
-
-> [!WARNING]
-> `host-services.sh` runs on your computer, not in the container, whenever VS Code opens the devcontainer. Look at the changes in `.devcontainer/` before you open the branch of someone else. On Linux, other containers of your computer can reach adb and Appium too while it runs, and so control your devices: `host-services.sh stop` ends it.
-
 ## Writing a Decoder
 
-A decoder turns a value of the app into what the event shows. **Often you don't have to write one:** in the YAML hook file, [`types`](./decoders/README.md#types-decode-all-values-of-a-type) says which fields or methods of a class or a struct an event shows. If a type of the platform should always be shown in this way, add an entry to the [registry](./under-the-hood/decoders.md#registries) of its language.
+A decoder turns a value of the app into what the event shows. **Most types don't need one:** a hook file can name the fields or methods to show in [`types`](./decoders/README.md#types-decode-all-values-of-a-type), and an entry in a [registry](./under-the-hood/decoders.md#registries) does the same for everyone. Write a decoder if a value can only be read with code.
 
-Write a decoder for a value that its fields or methods can't describe:
-
-| The value                                | Example                                                                    |
-| ---------------------------------------- | -------------------------------------------------------------------------- |
-| Changes when it is read in the usual way | A `ByteBuffer`: `get()` moves its position                                 |
-| Has a layout that depends on its data    | A `struct sockaddr`: an IPv4 or IPv6 address, or the path of a Unix socket |
-| Only refers to the data                  | A file descriptor: the system knows which file or socket it is             |
-| Has to be parsed from its bytes          | A certificate on iOS                                                       |
-
-### Before You Submit a Decoder
-
-- **Read the [requirements](../.agents/skills/add-decoder/SKILL.md#requirements):** a decoder runs in the app, on its threads, so it must not change, block or crash the app.
-- **Only add decoders for types of the platform.** Keep one for a type of an app in your own build.
-- **Test it** with a real object, in `<name>Decoder.test.ts` next to it, see [Writing Tests With frida-test](#writing-tests-with-frida-test). Check the exact output, also with a small `maxLength` and `maxItems`, and that the object is the same as before.
-- **Document it** in an example: a file in `03_decoders/` of its language gets a hook that records such a value, see the [rules for examples](../.agents/skills/write-docs/SKILL.md#examples). The pages of the languages only show a few types, e.g. in [Known Types](./decoders/java.md#known-types), so most decoders need no new row there.
-- **Run the checks** [for every pull request](#ci). Also commit `decoders.generated.ts`: the build writes the list of the decoders into it.
-
-More decoders to read: [`nativeSockaddrDecoder.ts`](../frooky/agent/src/shared/native/decoders/nativeSockaddrDecoder.ts) (a struct of C), [`javaCursorDecoder.ts`](../frooky/agent/src/android/java/decoders/javaCursorDecoder.ts) (calls methods with arguments) and [`objcCertificateDecoder.ts`](../frooky/agent/src/ios/objc/decoders/objcCertificateDecoder.ts) (needs all bytes).
-
-### Example: `ByteBuffer`
-
-A decoder is one file, with the types that it is for and the function that decodes them. The build finds it. [The Architecture](./under-the-hood/decoders.md#the-architecture) shows how the parts work together.
-
-The position and the limit of a `java.nio.ByteBuffer` say which of its bytes a call uses. Its decoder shows both and these bytes, without moving the position. This is all of [`javaByteBufferDecoder.ts`](../frooky/agent/src/android/java/decoders/javaByteBufferDecoder.ts):
+A decoder is one file in the [`decoders/` folder](./under-the-hood/decoders.md#files) of its language. This is all of [`javaByteBufferDecoder.ts`](../frooky/agent/src/android/java/decoders/javaByteBufferDecoder.ts):
 
 ```typescript
 import type Java from "frida-java-bridge";
@@ -135,135 +91,14 @@ export class ByteBufferDecoder extends JavaDecoder {
 }
 ```
 
-An event then has:
+1. **Create the file and the class.** Both names end in `Decoder`, so that the build finds them. The class extends `JavaDecoder`, `NativeDecoder`, `ObjcDecoder` or `SwiftDecoder`.
+2. **Name the types** that it decodes in `types`. Subclasses are included.
+3. **Write `decode()`.** It gets the value and the settings of the hook file, and returns what the event shows. [Decoder Code](./under-the-hood/decoders.md#decoder-code) lists the helper functions, such as `callMethods()` and `toBytes()`.
+4. **Test it** with a real object in `<name>Decoder.test.ts`, see [Writing Tests With frida-test](#writing-tests-with-frida-test).
+5. **Measure it:** add a case to [`android.ts`, `ios.ts` or `nativeCases.ts`](../frooky/agent/scripts/benchmarks/), and run `uv run scripts/benchmark.py hooks -d <id> -k "<case>"`. The table `Decoding` shows how long the app waits for the decoder on every hooked call.
+6. **Add it to an example** in `03_decoders/` of its language, see the [rules for examples](../.agents/skills/write-docs/SKILL.md#examples).
 
-```json
-{
-  "type": "java.nio.HeapByteBuffer",
-  "value": {
-    "position": 2,
-    "limit": 6,
-    "capacity": 6,
-    "direct": false,
-    "readOnly": false,
-    "remaining": "ooky"
-  }
-}
-```
-
-- **The names of the file and of the class** end in `Decoder`, as the build finds them by that.
-- **`types`** are what frooky compares with the declared type of a value or the class of an object. The decoder is also used for subclasses, here `HeapByteBuffer`, and for nested values, e.g. in a list of buffers.
-- **`decode()`** gets the value as Frida gives it, here a `Java.Wrapper`, and the [settings](#access-the-settings) of the hook file. It returns only the value, as frooky adds the type.
-- **`callMethods()` and `toBytes()`** are [helper functions](#helper-functions). `toBytes()` stops at `maxLength`, and `hasMore` says whether there are more bytes, so that `formatBytes()` adds `...`.
-
-[Rebuild the agent](#local) and run `uv run frooky` to use a new decoder.
-
-**The other languages** work in the same way: extend `NativeDecoder`, `ObjcDecoder` or `SwiftDecoder`, and put the file into the [`decoders/` folder](./under-the-hood/decoders.md#files) of the language. One for C goes into `shared/native/decoders/`, or into `android/native/decoders/` or `ios/native/decoders/` if only one platform has the type.
-
-In `types`, a type of C has no `const` and no `*`, e.g. `struct session` for a `const struct session *`. A class of Objective-C has its name, and a type of Swift also its module, e.g. `Foundation.URLRequest`.
-
-In Objective-C and Swift, also list in `calls` which methods the decoder calls on the object, as in [`objcTextInputDecoder.ts`](../frooky/agent/src/ios/objc/decoders/objcTextInputDecoder.ts). If the app has replaced one of them, e.g. in a subclass, frooky doesn't use the decoder for this object.
-
-### Helper Functions
-
-The decoder has access to the following helper functions of [`BaseDecoder`](../frooky/agent/src/shared/decoders/baseDecoder.ts):
-
-| Function                          | What it gives                                                                                                           |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `decodeAs("char *", value)`       | The value as frooky decodes this type. The third argument has the length of a buffer: `{ length: 16 }`                  |
-| `decodeInner(value)`              | An element, a field or an object as frooky decodes it                                                                   |
-| `toText(value, settings)`         | `[text, hasMore]`: a text, or what `toString()` or `-description` returns, up to `maxLength`                            |
-| `toBytes(value, settings)`        | `[bytes, hasMore]`: a `Uint8Array`, up to `maxLength`. A pointer of C needs a length, see [below](#access-the-settings) |
-| `toNumber(value)`                 | A number, or a text for an integer beyond 2^53                                                                          |
-| `toFields(value, "name", "size")` | An object with these fields, or with all fields if you name none                                                        |
-| `callMethods(value, "getName")`   | An object with what these methods without arguments return. It runs them, so only call one that changes nothing         |
-| `toList(value, settings, visit)`  | Calls `visit(element)` for each element, up to `maxItems`. Returns whether there are more                               |
-| `toMap(value, settings, visit)`   | The same with `visit(key, element)`                                                                                     |
-
-**Show what methods return,** as in [`objcTextInputDecoder.ts`](../frooky/agent/src/ios/objc/decoders/objcTextInputDecoder.ts):
-
-```typescript
-return this.callMethods(textField, "text", "placeholder", "accessibilityIdentifier", "isSecureTextEntry");
-```
-
-**Decode a value whose type you know,** as in [`javaCursorDecoder.ts`](../frooky/agent/src/android/java/decoders/javaCursorDecoder.ts), which reads the SQL text from a field:
-
-```typescript
-sql: this.decodeAs("java.lang.String", sqlOf.read(query)),
-```
-
-**Go through a list:**
-
-```typescript
-const elements: unknown[] = [];
-const hasMore = this.toList(value, settings, (element) => elements.push(this.decodeInner(element)));
-if (hasMore) elements.push(`[truncated at ${settings.maxItems}]`);
-```
-
-- **`decode()` can return objects of the app, pointers and `Uint8Array`s,** also inside of what it returns: frooky decodes them.
-- **An element can only be read while `visit` runs,** as Java frees it afterwards.
-- **A text that `decode()` returns isn't cut** at `maxLength`. For a text that the decoder only passes on to the event, use `decodeAs()`, which cuts it.
-
-### Access the Settings
-
-The second argument of `decode()` has the [settings](./decoders/settings.md) for this value. Pass it on to the helper functions, or read what you need:
-
-```typescript
-decode(cursor: Java.Wrapper, { maxItems }: DecodeSettings) {
-```
-
-Change a setting for a single call, e.g. to read all bytes for a hash, or the 16 bytes at a pointer of C:
-
-```typescript
-const [all, hasMore] = this.toBytes(value, { ...settings, maxLength: settings.maxBytesRead });
-const [iv] = this.toBytes(pointer, { ...settings, slice: { length: 16 } });
-```
-
-The constructor can reject settings that make no sense for the decoder, as in [`nativeSockaddrDecoder.ts`](../frooky/agent/src/shared/native/decoders/nativeSockaddrDecoder.ts). frooky then logs a warning and uses the next decoder:
-
-```typescript
-constructor(context: DecoderContext<any>) {
-  super(context);
-  if (context.settings.slice?.offset !== undefined) throw new Error("a socket address has no 'slice.offset'");
-}
-```
-
-### If a Value Can't Be Decoded
-
-| `decode()`          | Then                                                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Returns a value     | The event shows it                                                                                                    |
-| Returns `undefined` | The [next level](./decoders/README.md#how-frooky-chooses-a-decoder) decodes the value, e.g. by its text or its fields |
-| Throws              | The same, and frooky logs a warning once. Throw for a value that can't be read, instead of returning a guess          |
-
-The name of a field or method that doesn't exist also throws, and the warning lists the ones that do.
-
-### A Decoder for All Languages
-
-`hex` works on a `byte[]`, a `void *`, an `NSData` and a `Data`. Such a decoder is in `shared/decoders/`, extends `BaseDecoder` and reads with `this.converter` ([`valueConverter.ts`](../frooky/agent/src/shared/decoders/framework/valueConverter.ts)), which has the same functions in every language. It has a name for hook files instead of `types`:
-
-```typescript
-import { BaseDecoder } from "./baseDecoder";
-import type { DecodeSettings } from "./framework/decoderTypes";
-import { allBytes } from "./framework/valueConverter";
-
-export class Sha256Decoder extends BaseDecoder {
-  static override readonly decoderName = "sha256";
-  override readonly returnsEventValue = true;
-
-  override fits(): boolean {
-    return this.converter.can("bytes");
-  }
-
-  decode(value: unknown, settings: DecodeSettings): string {
-    return Checksum.compute("sha256", allBytes(this.converter, value, settings).slice().buffer);
-  }
-}
-```
-
-- **`returnsEventValue`** says that the result is only text, numbers and lists or objects of them, so that frooky doesn't look for bytes, pointers and objects of the app in it. It saves a little time.
-- **`fits()`** says whether the type has what the decoder needs. If not, frooky applies the decoder to each element of a list.
-- **A name is part of the hook-file format,** so it also needs an entry in the schema, see [A Name for `decoder:`](../.agents/skills/add-decoder/SKILL.md#a-name-for-decoder).
+**Before you submit it,** check the [requirements](../.agents/skills/add-decoder/SKILL.md#requirements), above all that it doesn't change, block or crash the app. frooky only includes decoders for types of Android and iOS, not for those of an app or a library. [Rebuild the agent](#local), run `uv run scripts/format_and_lint.py` and `uv run pytest tests/host/unit`, and commit `decoders.generated.ts` too, which the build updates.
 
 ## Testing
 
@@ -285,7 +120,7 @@ With several devices, `test-agent` runs the tests that don't depend on the devic
 
 ### Test Setup
 
-One device is enough to start, so use what you have. [CI](#ci) also runs the tests on Android emulators and in the iOS Simulator, but not on an iPhone. Each kind of device needs Frida in another way, and its own build of the [target apps](../tests/target-apps/README.md):
+One device is enough to start, so use what you have. CI also runs the tests on Android emulators and in the iOS Simulator, but not on an iPhone. Each kind of device needs Frida in another way, and its own build of the [target apps](../tests/target-apps/README.md):
 
 | Device                             | How Frida gets into the app                          | Build of the target apps                               |
 | ---------------------------------- | ---------------------------------------------------- | ------------------------------------------------------ |
@@ -300,13 +135,11 @@ One device is enough to start, so use what you have. [CI](#ci) also runs the tes
 3. **Prepare Android devices:** `uv run scripts/devices.py prepare` gets root, sets SELinux to permissive, and installs and starts the right `frida-server`. Run it again after an emulator restarts, or when Frida can't connect to `frida-server`.
 4. **Check the result:** `uv run scripts/devices.py list` shows each device and its state. On Android, `ready` only means that adb reaches the device, while `prepare` also checks that Frida does.
 
-For iOS:
+For iOS (see [frooky on iOS](./ios.md) if Frida can't attach):
 
-- **Swift hooks need an ARM64 process:** an iPhone, or the Simulator on a Mac with Apple silicon.
-- **If attaching to an app in the Simulator fails,** run `sudo DevToolsSecurity -enable`.
-- **If the tests don't run on the Mac of the Simulator,** e.g. in a container, they need Frida Gadget too: build with `--gadget`.
-- **An app with Frida Gadget** can only be reached while it runs. The tests restart it, and `uv run scripts/devices.py restart -d <id>` does it by hand.
-- **To reach an iPhone over Wi-Fi,** build with `--gadget-address 0.0.0.0`, and add it to `frooky-devices.yaml`, see below. By default, the Gadget only listens on `127.0.0.1`, which is enough for USB.
+- **Simulator from a container or another computer:** build with `--gadget`.
+- **iPhone over Wi-Fi:** add `--gadget-address 0.0.0.0` to the build command, and the iPhone to `frooky-devices.yaml`, see below. [Require a token and TLS](#require-a-token-and-tls) first.
+- **App with Frida Gadget closed or crashed:** `uv run scripts/devices.py restart -d <id>` starts it again. The tests do this on their own.
 
 **Devices on another machine** get a name in `frooky-devices.yaml` in the repository root, which `-d` then takes. The file is gitignored, as it holds your addresses. Start from `frooky-devices.yaml.example`:
 
@@ -321,7 +154,27 @@ android-api36: { adb: 192.0.2.20, serial: emulator-5554 } # an adb server, port 
 - **frooky doesn't read the file:** use `ADB_SERVER_SOCKET=tcp:<ip>:5037 uv run frooky -D emulator-5554 ...` or `uv run frooky -H <ip>:27042 -n Gadget ...`.
 
 > [!WARNING]
-> adb, Frida Gadget, WebDriverAgent and Appium have no authentication: anyone who reaches their ports controls the device. Open them only in a trusted network, and stop them when you are done.
+> adb, WebDriverAgent and Appium have no authentication, and Frida Gadget only has one if you set it up: anyone who reaches their ports controls the device. Open them only in a trusted network, and stop them when you are done.
+
+#### Require a Token and TLS
+
+By default, anyone in the network can connect to a Gadget with `--gadget-address 0.0.0.0`. This script creates a token and a certificate for it:
+
+```bash
+uv run scripts/generate_frida_credentials.py
+```
+
+1. **Run it once.** It writes the token, the certificate and its private key into `frooky-devices.yaml`, which is gitignored.
+2. **Build and install the apps again** with `--gadget-address 0.0.0.0`. The build puts all three into the Gadget.
+3. **Copy the section `frida:`** into the `frooky-devices.yaml` of your other computers. One that only runs the tests doesn't need `private-key`.
+
+The tests and benchmarks then use both for every `gadget` entry. If `devices.py list` shows `other token or certificate in the app`, build and install the app again.
+
+- **The token and the private key are in the file as plain text,** so only use them for test devices. To keep the token out of it, use `--print-token`, and set it as `FRIDA_TOKEN` where you build and test.
+- **To store the files yourself,** use `-o <folder>`. `certificate` and `private-key` can also be paths.
+- **For `frida`, `frida-test` and frooky,** set `FRIDA_TOKEN` and `FRIDA_CERTIFICATE`, see [Security](./security.md#remote-frida-server).
+- **The local setup stays open,** so that other Frida tools can use it too: a Gadget on `127.0.0.1`, which is the default, and `frida-server` on Android, which is only reached through adb.
+- **WebDriverAgent stays open:** it has no authentication, so the warning above still holds for an iPhone.
 
 ### Writing Tests With frida-test
 
@@ -371,15 +224,16 @@ describe("compileClassPattern()", () => {
 
 Run them with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` selects a device (`devices.py list` shows the ids), and `-a` all of them. `devices.py install` and `delete` have no `-a`, as they take all devices without `-d`.
 
-| Script                     | What it does                                                                                                                                                                   | Example                                              |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
-| `compile_agent.py`         | Builds the agents for Android and iOS into `frooky/agent/dist/`                                                                                                                | `--dev`                                              |
-| `format_and_lint.py`       | Runs the static checks (lint, formatting, types, docs) at the same time. `-l` lists them                                                                                       | `prettier docs`                                      |
-| `target_apps.py`           | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. `-c` builds from scratch                                                                             | `build -p ios --sdk device --gum-graft`              |
-| `devices.py`               | Lists and prepares devices, installs, deletes and restarts target apps, runs agent and integration tests                                                                       | `test-integration -d emulator-5554 -k early_hooking` |
-| `benchmark.py`             | Measures how fast and stable frooky is, see [Benchmarks](#benchmarks)                                                                                                          | `hooks -d emulator-5554 -k callerFilter`             |
-| `record_examples.py`       | Records the examples and checks their `# Expected` comments, see [Before a Release](#before-a-release)                                                                         | `-d emulator-5554 -k 03_decoders`                    |
-| `generate_*_sdk_tables.py` | Generates the tables of the functions, types and constants that frooky knows, from the Android NDK and the iOS SDK, see [its notes](../scripts/AGENTS.md#generated-sdk-tables) | `--check`                                            |
+| Script                          | What it does                                                                                                                                                                   | Example                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| `compile_agent.py`              | Builds the agents for Android and iOS into `frooky/agent/dist/`                                                                                                                | `--dev`                                              |
+| `format_and_lint.py`            | Runs the static checks (lint, formatting, types, docs) at the same time. `-l` lists them                                                                                       | `prettier docs`                                      |
+| `target_apps.py`                | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. `-c` builds from scratch                                                                             | `build -p ios --sdk device --gum-graft`              |
+| `devices.py`                    | Lists and prepares devices, installs, deletes and restarts target apps, runs agent and integration tests                                                                       | `test-integration -d emulator-5554 -k early_hooking` |
+| `benchmark.py`                  | Measures how fast and stable frooky is, see [Benchmarks](#benchmarks)                                                                                                          | `hooks -d emulator-5554 -k callerFilter`             |
+| `record_examples.py`            | Records the examples and checks their `# Expected` comments                                                                                                                    | `-d emulator-5554 -k 03_decoders`                    |
+| `generate_frida_credentials.py` | Creates the token and the certificate for Frida Gadget, see [Require a Token and TLS](#require-a-token-and-tls)                                                                | `--print-token`                                      |
+| `generate_*_sdk_tables.py`      | Generates the tables of the functions, types and constants that frooky knows, from the Android NDK and the iOS SDK, see [its notes](../scripts/AGENTS.md#generated-sdk-tables) | `--check`                                            |
 
 ### Benchmarks
 
@@ -400,58 +254,3 @@ This command measures all devices, and writes the numbers into [Performance](./p
 ```bash
 uv run scripts/benchmark.py tables --measure results
 ```
-
-## CI
-
-**Before you open a pull request,** run what CI checks without a device: `uv run scripts/format_and_lint.py` and `uv run pytest tests/host/unit`. Say in it on which devices you ran the agent tests. A commit message starts like `fix(agent): keep the memory of set values`, see [Commit messages](../.agents/skills/write-messages/SKILL.md#commit-messages). Don't change version numbers, as the version comes from the git tag of a release.
-
-| Workflow                                  | Runs                                                                                                                                                                                   |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verify-host.yml`                         | Every push: the wheel, the host unit tests, the static checks, e.g. of the generated schemas, and the [standalone agent](../frooky/agent/README.md#standalone-build) with all examples |
-| `test-android.yml`                        | Agent and integration tests at the same time, on emulators with API 35 and API 36                                                                                                      |
-| `test-agent-ios.yml`, `test-host-ios.yml` | Agent and integration tests in an iOS Simulator on a macOS runner                                                                                                                      |
-| `build-target-apps-*.yml`                 | The target apps, cached until their sources change. These include the `Makefile`, which names the commit of the base app                                                               |
-| `publish.yml`                             | When a GitHub release is published: the Android tests and the host unit tests, then the upload to PyPI. The iOS tests aren't among them, so look at their last run first               |
-
-- **A pull request from a fork** starts the same workflows as a push to this repository. The host unit tests then run on all systems and Python versions named below.
-- **The device workflows run only when a file their tests use changes,** as listed in their `paths:`. Add a file there when a test starts to depend on it.
-- **More configurations** by hand (**Actions → Run workflow**): `verify-host.yml` runs the host unit tests on Linux, macOS and Windows with Python 3.12 and 3.14, and `test-android.yml` its tests on other Android versions.
-- **The iOS jobs pin** macOS 26, Xcode 26.6 and the iOS 26.5 Simulator. Change them together.
-- **Security:** no secrets, actions pinned to exact versions (Dependabot updates them), and tokens that can only read, except those of `sync-labels.yml`, which adds labels, and `publish.yml`, which uploads to PyPI. Pass values to `run:` scripts through `env:`, not as `${{ }}`.
-
-## Releases
-
-Publishing a GitHub release starts [`publish.yml`](#ci), which uploads the package to PyPI. Its tag is e.g. `v0.13.0`, or `v0.13.0rc1` for a preview, which also needs **Set as a pre-release**. [Versions](../.agents/skills/write-messages/SKILL.md#versions) says which number comes next.
-
-### Before a Release
-
-Two scripts compare the working tree with the last release (the newest tag, also of a preview), or with another version from `v0.13.0b1` on. They build the earlier version in a temporary folder, and run both versions on the same device with the same app. They only report, and change nothing.
-
-**What a hook records:** `record_examples.py` records all [examples](./examples/README.md), in 3 to 5 minutes per device. It needs the installed target apps and Appium.
-
-```bash
-uv run scripts/compile_agent.py --prod
-uv run scripts/record_examples.py -a --compare          # or --compare <tag, branch or commit>
-```
-
-| Line            | Meaning                                                                                                                     |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `DOESN'T FIT`   | The `# Expected` comment doesn't fit the events, the run failed, or frooky doesn't accept the hook file. The exit code is 1 |
-| `FAILED`        | The device couldn't be used. The exit code is 1                                                                             |
-| `NOT CHECKED`   | The device can't record the example, e.g. as its `offset` fits another build only. Check it by hand                         |
-| `CHANGED since` | The fields with other values than before: `-` before, `+` now. Each one is either intended or a bug. The exit code stays 0  |
-| `NOT COMPARED`  | The field differs between two recordings of the same version, e.g. random bytes                                             |
-| `NEW since`     | The earlier version doesn't have this example                                                                               |
-
-The check only finds a text, key, value or number of a comment that no event has, not a wrong order or number of events. The comparison with the earlier version only looks at the names of `objectId`, `address` and `fd`, as their values differ in every run. The recordings are in `results/examples/<device>/<version>/`, where the working tree is the version `now`.
-
-**How fast it is:** `benchmark.py compare` runs `hooks` and `install`, or what `--only` names, e.g. `--only load`. It takes about 45 minutes for six devices. Meanwhile, run nothing else on them or on their computers, and don't edit the Python files of the working tree.
-
-```bash
-uv run scripts/benchmark.py compare -a                                 # or with a version: compare v0.13.0b1 -a
-uv run scripts/benchmark.py compare -d <id> --only hooks -k "<case>"   # again, for a case that is slower or unclear
-```
-
-- **Slower or faster** is a case whose medians of three runs per version differ by more than 7%, if the times of the two versions don't overlap. If they do, it is **unclear**: measure it again.
-- **The median ratio of a device** below each table is about 1.00. If it isn't, the whole device or everything in frooky got slower or faster.
-- **The exit code** is 1 if a run gave no result or nothing could be compared, but 0 if something got slower.

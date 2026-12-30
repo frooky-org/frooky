@@ -39,6 +39,7 @@ frida --version; adb shell 'for f in /data/local/tmp/frida-server*; do $f --vers
 Remote devices come from the gitignored `frooky-devices.yaml` (`docs/develop.md#test-setup`):
 
 - `devices.py list` shows each entry with its state, and `-d <name>` selects it. A serial such as `emulator-5554` always means the local device.
+- The section `frida` has the token and the certificate for every `gadget` entry (`docs/develop.md#require-a-token-and-tls`). `other token or certificate in the app` means that the app has to be built and installed again.
 - An `adb` entry needs Appium on port 4723 of its host, where the user runs `.devcontainer/host-services.sh restart --lan`.
 - A `gadget` entry uses the WebDriverAgent on port 8100 of the device, without Appium. Only the user can start WebDriverAgent again if it stops. In `devices.py list`, `ready (app closed)` is normal, and `offline (no WebDriverAgent)` means that it has to be started.
 

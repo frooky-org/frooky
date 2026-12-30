@@ -237,6 +237,12 @@ class TestArgumentParsing:
         assert result.returncode == 0, result.stderr
 
 
+@pytest.fixture(autouse=True)
+def no_variables_of_frida(monkeypatch):
+    for name in ("DEVICE", "HOST", "TOKEN", "CERTIFICATE"):
+        monkeypatch.delenv(f"FRIDA_{name}", raising=False)
+
+
 @pytest.fixture
 def stub_runner(monkeypatch):
     mock_cls = MagicMock()
@@ -616,6 +622,37 @@ class TestRemoteOptions:
         hooks_file.write_text("hookCollections: []\n")
         return hooks_file
 
+    @pytest.mark.parametrize(
+        ("arguments", "device", "host", "expected"),
+        [
+            ([], "phone", "10.0.0.2", ("phone", None)),
+            ([], "", "10.0.0.2", (None, "10.0.0.2")),
+            ([], "", "", (None, None)),
+            (["-D", "given"], "phone", "10.0.0.2", ("given", None)),
+            (["-H", "10.0.0.3"], "phone", "10.0.0.2", (None, "10.0.0.3")),
+            (["-U"], "phone", "10.0.0.2", (None, None)),
+            (["-R"], "phone", "10.0.0.2", (None, None)),
+        ],
+    )
+    def test_takes_the_device_from_the_environment_if_no_option_names_one(self, monkeypatch, hooks_file, stub_runner, arguments, device, host, expected):
+        monkeypatch.setenv("FRIDA_DEVICE", device)
+        monkeypatch.setenv("FRIDA_HOST", host)
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", *arguments, str(hooks_file)])
+
+        main()
+
+        options = stub_runner.call_args.args[0]
+        assert (options.device_id, options.host) == expected
+
+    def test_a_token_works_with_a_host_from_the_environment(self, monkeypatch, hooks_file, stub_runner):
+        monkeypatch.setenv("FRIDA_HOST", "10.0.0.2")
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", "--token", "secret", str(hooks_file)])
+
+        main()
+
+        options = stub_runner.call_args.args[0]
+        assert (options.host, options.token) == ("10.0.0.2", "secret")
+
     @pytest.mark.parametrize("option", ["--token", "--certificate"])
     def test_needs_host(self, monkeypatch, hooks_file, capsys, option):
         monkeypatch.setattr("sys.argv", ["frooky", "-F", "-U", option, "x", str(hooks_file)])
@@ -635,18 +672,19 @@ class TestRemoteOptions:
         assert (options.host, options.token) == ("10.0.0.2", "secret")
 
     @pytest.mark.parametrize(
-        ("arguments", "variable", "token"),
+        ("arguments", "variable", "value"),
         [
             (["-H", "10.0.0.2"], "hidden", "hidden"),
             (["-H", "10.0.0.2"], "", None),
-            (["-H", "10.0.0.2", "--token", "given"], "hidden", "given"),
+            (["-H", "10.0.0.2", "<option>", "given"], "hidden", "given"),
             (["-U"], "hidden", None),
         ],
     )
-    def test_reads_the_token_of_a_remote_server_from_the_environment(self, monkeypatch, hooks_file, stub_runner, arguments, variable, token):
-        monkeypatch.setenv("FROOKY_TOKEN", variable)
-        monkeypatch.setattr("sys.argv", ["frooky", "-F", *arguments, str(hooks_file)])
+    @pytest.mark.parametrize("name", ["token", "certificate"])
+    def test_reads_the_authentication_of_a_remote_server_from_the_environment(self, monkeypatch, hooks_file, stub_runner, name, arguments, variable, value):
+        monkeypatch.setenv(f"FRIDA_{name.upper()}", variable)
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", *(f"--{name}" if argument == "<option>" else argument for argument in arguments), str(hooks_file)])
 
         main()
 
-        assert stub_runner.call_args.args[0].token == token
+        assert getattr(stub_runner.call_args.args[0], name) == value

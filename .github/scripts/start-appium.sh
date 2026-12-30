@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Starts the Appium server installed by {android,ios}/install-appium.sh in the background, with the given options, and
-# waits until it answers.
+# Starts the Appium server installed by {android,ios}/install-appium.sh in the background, and waits until it answers.
 set -euo pipefail
 
 APPIUM_LOG="appium.log"
 
 # Appium 4 logs at info by default; debug keeps the uploaded log useful for failed runs
-appium --log-level debug "$@" > "$APPIUM_LOG" 2>&1 &
+appium --log-level debug > "$APPIUM_LOG" 2>&1 &
 APPIUM_PID=$!
 
 echo "Waiting for Appium to be ready..."

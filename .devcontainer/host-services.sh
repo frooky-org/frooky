@@ -16,6 +16,8 @@ ADB_PORT="${ADB_PORT:-5037}"
 APPIUM_PORT="${APPIUM_PORT:-4723}"
 IOS_DISCOVERY_PORT="${IOS_DISCOVERY_PORT:-4724}"
 PORTS=("$ADB_PORT" "$APPIUM_PORT")
+ADB_SERVER="[a]db -L tcp:$ADB_PORT .*fork-server"
+NETWORK="frooky-devcontainer" # also in the runArgs of devcontainer.json
 
 # Match the major versions pinned in .github/scripts/{android,ios}/install-appium.sh
 APPIUM_VERSION="4"
@@ -58,8 +60,10 @@ on_lan() {
 
 report_lan() {
   local name=$1 port=$2
-  if on_lan "$port"; then
+  if on_lan "$port" && [ "$LAN" = true ]; then
     echo "$name: open to the network ($LAN_IP:$port), without authentication"
+  elif on_lan "$port"; then
+    echo "WARNING: $name is open to the network ($LAN_IP:$port), without authentication: other machines and all containers can use it." >&2
   elif [ "$LAN" = true ] && listening 127.0.0.1 "$port"; then
     echo "WARNING: $name only listens on 127.0.0.1:$port. Run: .devcontainer/host-services.sh restart --lan" >&2
     echo "  If that doesn't help, stop the $name that another program started (e.g. Android Studio)." >&2
@@ -96,6 +100,38 @@ warn_missing_gum_graft() {
   echo "WARNING: gum-graft not found on PATH (needed on macOS to build iOS target apps for physical devices)." >&2
   echo "  Download gum-graft-${FRIDA_VERSION}-macos-${arch}.xz from https://github.com/frida/frida/releases/tag/${FRIDA_VERSION}," >&2
   echo "  extract it as 'gum-graft', chmod +x, and place it on PATH (e.g. /usr/local/bin or /opt/homebrew/bin)." >&2
+}
+
+ensure_network() {
+  local err
+  docker network inspect "$NETWORK" >/dev/null 2>&1 && return 0
+  if err=$(docker network create "$NETWORK" 2>&1); then
+    echo "network: created $NETWORK"
+  else
+    echo "WARNING: could not create the Docker network $NETWORK, which the devcontainer needs:" >&2
+    printf '  %s\n' "$err" >&2
+    return 1
+  fi
+}
+
+network_subnet() {
+  docker network inspect "$NETWORK" -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null | grep -oE '([0-9]+\.){3}[0-9]+/[0-9]+' | head -n 1
+}
+
+start_relays() {
+  local subnet port relay
+  subnet=$(network_subnet)
+  if [ -z "$subnet" ]; then
+    echo "WARNING: relays not started, as the Docker network $NETWORK has no IPv4 subnet" >&2
+    return 0
+  fi
+  for port in "${PORTS[@]}"; do
+    # Containers of every Docker network reach the gateway, so only the range keeps the others out.
+    relay=(socat "TCP-LISTEN:$port,reuseaddr,fork,bind=$GATEWAY,range=$subnet" "TCP:127.0.0.1:$port")
+    # The subnet changes when the network is created again.
+    pgrep -fx "${relay[*]}" >/dev/null 2>&1 || stop_proc "relay-$port" "[s]ocat TCP-LISTEN:$port,reuseaddr,fork,bind=$GATEWAY[ ,]" >/dev/null
+    spawn "relay-$port" "$GATEWAY" "$port" "${relay[@]}"
+  done
 }
 
 driver_installed() {
@@ -222,6 +258,11 @@ stop_proc() {
   echo "$name: stopped"
 }
 
+started_adb() {
+  local pid
+  pid=$(cat "$PID_DIR/adb.pid" 2>/dev/null) && [ -n "$pid" ] && [[ "$(ps -p "$pid" -o args= 2>/dev/null)" =~ $ADB_SERVER ]]
+}
+
 do_check() {
   local ok=true
   if ! command -v adb >/dev/null 2>&1; then
@@ -313,6 +354,8 @@ do_start() {
     warn_missing_adb
   elif env -u ADB_SERVER_SOCKET "${adb_command[@]}" start-server </dev/null >/dev/null 2>&1 \
        && listening 127.0.0.1 "$ADB_PORT"; then
+    mkdir -p "$PID_DIR"
+    pgrep -n -f "$ADB_SERVER" >"$PID_DIR/adb.pid" || rm -f "$PID_DIR/adb.pid"
     echo "adb: started (127.0.0.1:$ADB_PORT)"
   else
     echo "WARNING: failed to start adb on 127.0.0.1:$ADB_PORT" >&2
@@ -323,7 +366,7 @@ do_start() {
     warn_missing_appium
   else
     spawn appium 127.0.0.1 "$APPIUM_PORT" \
-      appium --address "$appium_address" --port "$APPIUM_PORT" --allow-insecure=uiautomator2:adb_shell
+      appium --address "$appium_address" --port "$APPIUM_PORT"
     if ! command -v appium >/dev/null 2>&1; then
       warn_missing_appium
     else
@@ -342,14 +385,11 @@ do_start() {
     fi
   fi
 
-  if [ "$IS_LINUX" = true ]; then
+  if ensure_network && [ "$IS_LINUX" = true ]; then
     if ! command -v socat >/dev/null 2>&1; then
       warn_missing_socat
     else
-      for port in "${PORTS[@]}"; do
-        spawn "relay-$port" "$GATEWAY" "$port" \
-          socat "TCP-LISTEN:$port,reuseaddr,fork,bind=$GATEWAY" "TCP:127.0.0.1:$port"
-      done
+      start_relays
     fi
   fi
 }
@@ -367,14 +407,15 @@ do_stop() {
 
   stop_proc appium "[a]ppium.*--port $APPIUM_PORT"
 
-  if listening 127.0.0.1 "$ADB_PORT"; then
-    if command -v adb >/dev/null 2>&1 && env -u ADB_SERVER_SOCKET adb -P "$ADB_PORT" kill-server </dev/null >/dev/null 2>&1; then
-      echo "adb: stopped"
-    else
-      echo "WARNING: could not stop adb on 127.0.0.1:$ADB_PORT" >&2
-    fi
-  else
+  if ! listening 127.0.0.1 "$ADB_PORT"; then
     echo "adb: not running"
+  elif ! started_adb; then
+    echo "WARNING: adb is still running on port $ADB_PORT, as another program started it. To stop it: adb -P $ADB_PORT kill-server" >&2
+  elif env -u ADB_SERVER_SOCKET adb -P "$ADB_PORT" kill-server </dev/null >/dev/null 2>&1; then
+    rm -f "$PID_DIR/adb.pid"
+    echo "adb: stopped"
+  else
+    echo "WARNING: could not stop adb on 127.0.0.1:$ADB_PORT" >&2
   fi
 }
 

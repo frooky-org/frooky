@@ -44,7 +44,7 @@ htmlcov/
 
 .platform-check/
 
-# addresses of remote test devices for scripts/devices.py (see frooky-devices.yaml.example)
+# addresses of remote test devices, and the token and private key of Frida Gadget, for scripts/devices.py (see frooky-devices.yaml.example)
 /frooky-devices.yaml
 
 # screenshots and crash logs of failed integration tests

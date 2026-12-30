@@ -129,6 +129,12 @@ def download_gadget(version: str, abi: str, cache_dir: Path = CACHE_DIR, release
     return so_path
 
 
+def gadget_security() -> dict[str, str]:
+    """The token and the certificate with its key. target_apps.py passes them in a file, so that the log of the build has neither."""
+    path = os.environ.get("FROOKY_GADGET_SECURITY")
+    return json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
+
+
 def gadget_config(address: str, port: int) -> dict:
     return {
         "interaction": {
@@ -136,6 +142,7 @@ def gadget_config(address: str, port: int) -> dict:
             "address": address,
             "port": port,
             "on_load": "resume",
+            **gadget_security(),
         }
     }
 

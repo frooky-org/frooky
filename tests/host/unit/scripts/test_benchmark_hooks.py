@@ -61,7 +61,7 @@ def test_the_cases_run_once_per_round(monkeypatch, capsys):
         def run():
             order.append(name)
             number = order.count(name)
-            return {"error": "the app ended"} if number == fails_in_round else {"calls": "recorded", "count": 10, "recorded": 10, "dropped": 0, "wallNs": [99, number], "cpuNs": [99, number], "firstCallNs": [99, number]}
+            return {"error": "the app ended"} if number == fails_in_round else {"calls": "recorded", "count": 10, "recorded": 10, "dropped": 0, "wallNs": [99, number], "firstCallNs": [99, number]}
 
         return name, run
 
