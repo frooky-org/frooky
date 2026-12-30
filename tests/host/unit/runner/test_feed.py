@@ -342,10 +342,10 @@ class TestHookStatus:
 
 class TestHookStatistics:
     STATISTICS = [
-        {"config": "hooks.yaml", "target": "com.example.Late.run", "state": "waiting", "waitsFor": "Java class 'com.example.Late'", "overloads": 0, "events": 0, "filtered": 0, "decodeMs": 0},
-        {"config": "hooks.yaml", "target": "libc.so!nope", "state": "notFound", "waitsFor": "Module 'libc.so'", "overloads": None, "events": 0, "filtered": 0, "decodeMs": 0},
-        {"config": "hooks.yaml", "target": "libc.so!open", "state": "installed", "waitsFor": "Module 'libc.so'", "overloads": None, "events": 1234, "filtered": 56789, "decodeMs": 2345},
-        {"config": "hooks.yaml", "target": "javax.crypto.Cipher.init", "state": "installed", "waitsFor": "Java class 'javax.crypto.Cipher'", "overloads": 8, "events": 41, "filtered": 0, "decodeMs": 3},
+        {"config": "hooks.yaml", "target": "com.example.Late.run", "state": "waiting", "waitsFor": "Java class 'com.example.Late'", "overloads": 0, "events": 0, "filtered": 0},
+        {"config": "hooks.yaml", "target": "libc.so!nope", "state": "notFound", "waitsFor": "Module 'libc.so'", "overloads": None, "events": 0, "filtered": 0},
+        {"config": "hooks.yaml", "target": "libc.so!open", "state": "installed", "waitsFor": "Module 'libc.so'", "overloads": None, "events": 1234, "filtered": 56789},
+        {"config": "hooks.yaml", "target": "javax.crypto.Cipher.init", "state": "installed", "waitsFor": "Java class 'javax.crypto.Cipher'", "overloads": 8, "events": 41, "filtered": 0},
     ]
 
     def test_lists_hooked_declarations_first_with_their_events(self):
@@ -355,38 +355,35 @@ class TestHookStatistics:
 
         lines = [line.rstrip() for line in buffer.getvalue().splitlines()]
         assert lines[0] == "Hook statistics"
-        # The header of `Decoding time (sum)` wraps while its values fit.
-        assert re.match(r"^\s+Decoding$", lines[1])
-        assert re.match(r"^\s+time$", lines[2])
-        assert re.match(r"^State\s+Overloads\s+Events\s+Filtered\s+\(sum\)\s+Target\s+File$", lines[3])
-        assert re.match(r"^hooked\s+8\s+41\s+0\s+3 ms\s+javax\.crypto\.Cipher\.init\s+hooks\.yaml$", lines[4])
-        assert re.match(r"^hooked\s+-\s+1,234\s+56,789\s+2\.3 s\s+libc\.so!open\s+hooks\.yaml$", lines[5])
-        assert re.match(r"^waiting\s+-\s+-\s+-\s+-\s+com\.example\.Late\.run\s+hooks\.yaml$", lines[6])
-        assert re.match(r"^\s+waits for Java class 'com\.example\.Late'$", lines[7])
-        assert re.match(r"^not found\s+-\s+-\s+-\s+-\s+libc\.so!nope\s+hooks\.yaml$", lines[8])
+        assert re.match(r"^State\s+Overloads\s+Events\s+Filtered\s+Target\s+File$", lines[1])
+        assert re.match(r"^hooked\s+8\s+41\s+0\s+javax\.crypto\.Cipher\.init\s+hooks\.yaml$", lines[2])
+        assert re.match(r"^hooked\s+-\s+1,234\s+56,789\s+libc\.so!open\s+hooks\.yaml$", lines[3])
+        assert re.match(r"^waiting\s+-\s+-\s+-\s+com\.example\.Late\.run\s+hooks\.yaml$", lines[4])
+        assert re.match(r"^\s+waits for Java class 'com\.example\.Late'$", lines[5])
+        assert re.match(r"^not found\s+-\s+-\s+-\s+libc\.so!nope\s+hooks\.yaml$", lines[6])
 
     def test_lists_the_targets_of_a_wildcard_declaration_together_with_their_pattern(self):
         feed, buffer = make_feed(width=160)
         pattern = "org.example.*.receive*"
         statistics = [
-            {"config": "hooks.yaml", "target": "org.example.Zeta.run", "declaration": "org.example.Zeta.run", "state": "installed", "waitsFor": "", "overloads": 1, "events": 0, "filtered": 0, "decodeMs": 0},
-            {"config": "hooks.yaml", "target": "org.example.Foo.receiveString", "declaration": pattern, "state": "installed", "waitsFor": "", "overloads": 1, "events": 2, "filtered": 0, "decodeMs": 0},
-            {"config": "hooks.yaml", "target": "org.example.Bar.receiveInt", "declaration": pattern, "state": "installed", "waitsFor": "", "overloads": 3, "events": 5, "filtered": 0, "decodeMs": 0},
-            {"config": "hooks.yaml", "target": "libfoo.so!SSL_read", "declaration": "libfoo.so!SSL_*", "state": "installed", "waitsFor": "", "overloads": None, "events": 4, "filtered": 0, "decodeMs": 0},
-            {"config": "hooks.yaml", "target": "org.example.Zeta.runFast", "declaration": "org.example.Zeta.run*", "state": "installed", "waitsFor": "", "overloads": 1, "events": 0, "filtered": 0, "decodeMs": 0},
+            {"config": "hooks.yaml", "target": "org.example.Zeta.run", "declaration": "org.example.Zeta.run", "state": "installed", "waitsFor": "", "overloads": 1, "events": 0, "filtered": 0},
+            {"config": "hooks.yaml", "target": "org.example.Foo.receiveString", "declaration": pattern, "state": "installed", "waitsFor": "", "overloads": 1, "events": 2, "filtered": 0},
+            {"config": "hooks.yaml", "target": "org.example.Bar.receiveInt", "declaration": pattern, "state": "installed", "waitsFor": "", "overloads": 3, "events": 5, "filtered": 0},
+            {"config": "hooks.yaml", "target": "libfoo.so!SSL_read", "declaration": "libfoo.so!SSL_*", "state": "installed", "waitsFor": "", "overloads": None, "events": 4, "filtered": 0},
+            {"config": "hooks.yaml", "target": "org.example.Zeta.runFast", "declaration": "org.example.Zeta.run*", "state": "installed", "waitsFor": "", "overloads": 1, "events": 0, "filtered": 0},
         ]
 
         feed.hook_statistics(statistics)
 
-        lines = [line.rstrip() for line in buffer.getvalue().splitlines()][4:]
-        assert re.match(r"^hooked\s+-\s+4\s+0\s+0 ms\s+libfoo\.so!SSL_read\s+hooks\.yaml$", lines[0])
+        lines = [line.rstrip() for line in buffer.getvalue().splitlines()][2:]
+        assert re.match(r"^hooked\s+-\s+4\s+0\s+libfoo\.so!SSL_read\s+hooks\.yaml$", lines[0])
         assert re.match(r"^\s+via SSL_\*$", lines[1])
-        assert re.match(r"^hooked\s+3\s+5\s+0\s+0 ms\s+org\.example\.Bar\.receiveInt\s+hooks\.yaml$", lines[2])
+        assert re.match(r"^hooked\s+3\s+5\s+0\s+org\.example\.Bar\.receiveInt\s+hooks\.yaml$", lines[2])
         assert re.match(r"^\s+via org\.example\.\*\.receive\*$", lines[3])
-        assert re.match(r"^hooked\s+1\s+2\s+0\s+0 ms\s+org\.example\.Foo\.receiveString\s+hooks\.yaml$", lines[4])
+        assert re.match(r"^hooked\s+1\s+2\s+0\s+org\.example\.Foo\.receiveString\s+hooks\.yaml$", lines[4])
         assert re.match(r"^\s+via org\.example\.\*\.receive\*$", lines[5])
-        assert re.match(r"^hooked\s+1\s+0\s+0\s+0 ms\s+org\.example\.Zeta\.run\s+hooks\.yaml$", lines[6])
-        assert re.match(r"^hooked\s+1\s+0\s+0\s+0 ms\s+org\.example\.Zeta\.runFast\s+hooks\.yaml$", lines[7])
+        assert re.match(r"^hooked\s+1\s+0\s+0\s+org\.example\.Zeta\.run\s+hooks\.yaml$", lines[6])
+        assert re.match(r"^hooked\s+1\s+0\s+0\s+org\.example\.Zeta\.runFast\s+hooks\.yaml$", lines[7])
         assert re.match(r"^\s+via run\*$", lines[8])
 
     def test_shows_a_constructor_without_its_declared_init(self):
@@ -394,20 +391,20 @@ class TestHookStatistics:
         constructor = "org.example.Secret.Secret"
         init = "org.example.Secret.$init"
         statistics = [
-            {"config": "a.yaml", "target": constructor, "declaration": init, "state": "installed", "waitsFor": "", "overloads": 1, "events": 1, "filtered": 0, "decodeMs": 0, "alsoHookedBy": [{"config": "b.yaml", "declaration": init, "target": constructor, "overloads": 1}]},
+            {"config": "a.yaml", "target": constructor, "declaration": init, "state": "installed", "waitsFor": "", "overloads": 1, "events": 1, "filtered": 0, "alsoHookedBy": [{"config": "b.yaml", "declaration": init, "target": constructor, "overloads": 1}]},
         ]
 
         feed.hook_statistics(statistics)
 
-        lines = [line.strip() for line in buffer.getvalue().splitlines()][4:]
-        assert re.match(r"^hooked\s+1\s+1\s+0\s+0 ms\s+org\.example\.Secret\.Secret\s+a\.yaml$", lines[0])
+        lines = [line.strip() for line in buffer.getvalue().splitlines()][2:]
+        assert re.match(r"^hooked\s+1\s+1\s+0\s+org\.example\.Secret\.Secret\s+a\.yaml$", lines[0])
         assert lines[1:] == ["also hooked in b.yaml"]
 
     def test_names_the_other_declarations_that_hook_a_target_too(self):
         feed, buffer = make_feed(width=160)
 
         def row(target, declaration, overloads, also_hooked_by):
-            return {"config": "a.yaml", "target": target, "declaration": declaration, "state": "installed", "waitsFor": "", "overloads": overloads, "events": 1, "filtered": 0, "decodeMs": 0, "alsoHookedBy": also_hooked_by}
+            return {"config": "a.yaml", "target": target, "declaration": declaration, "state": "installed", "waitsFor": "", "overloads": overloads, "events": 1, "filtered": 0, "alsoHookedBy": also_hooked_by}
 
         def other(config, declaration, target, overloads=None):
             return {"config": config, "declaration": declaration, "target": target, "overloads": overloads}
@@ -421,21 +418,21 @@ class TestHookStatistics:
 
         feed.hook_statistics(statistics)
 
-        lines = [line.strip() for line in buffer.getvalue().splitlines()][4:]
+        lines = [line.strip() for line in buffer.getvalue().splitlines()][2:]
         assert lines[1] == "also hooked: 2 of 3 overloads via com.example.*.b*"
         assert lines[3] == "also hooked as libc.so!memmove"
         assert lines[5] == "also hooked by another declaration"
         assert lines[7:10] == ["via receive_*", "also hooked via receive_*int_ref", "also hooked in b.yaml"]
 
     def test_wraps_a_long_target_with_its_further_lines_indented(self):
-        feed, buffer = make_feed(width=80)
+        feed, buffer = make_feed(width=70)
         target = "org.example.network.client.HttpClientWithAVeryLongName.sendRequestWithRetries"
-        statistics = [{"config": "hooks.yaml", "target": target, "declaration": "org.example.*.*.*.send*", "state": "installed", "waitsFor": "", "overloads": 1, "events": 0, "filtered": 0, "decodeMs": 0}]
+        statistics = [{"config": "hooks.yaml", "target": target, "declaration": "org.example.*.*.*.send*", "state": "installed", "waitsFor": "", "overloads": 1, "events": 0, "filtered": 0}]
 
         feed.hook_statistics(statistics)
 
-        lines = [line.rstrip() for line in buffer.getvalue().splitlines()][4:]
-        assert all(len(line) <= 80 for line in lines)
+        lines = [line.rstrip() for line in buffer.getvalue().splitlines()][2:]
+        assert all(len(line) <= 70 for line in lines)
         column = lines[0].index("org.example")
         assert lines[0].endswith("hooks.yaml")
         parts = [lines[0][column:].split()[0]] + [line[column:] for line in lines[1:]]

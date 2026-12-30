@@ -102,7 +102,6 @@ type JavaHookCall = {
   logTarget: string;
   stackTrace: HookStackTrace;
   decodedArgs: DecodedArgs;
-  decodeMs: number;
   activeSameHook?: ActiveSameHookCall<JavaHook, NativePointer>;
 };
 
@@ -634,17 +633,14 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     }
     const logTarget = this.callLogTarget(target);
     let filteredArgs: (DecodedValue | undefined)[] | undefined;
-    let decodeMs = 0;
     // Before the callerFilter, which reads the whole Java stack.
     if (installedHook.filtersArgs) {
-      const decodeStart = Date.now();
       try {
         filteredArgs = this.decodeFilteredArgs(args, inArgDecoders, logTarget);
       } catch (e) {
         this.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
         return null;
       }
-      decodeMs = Date.now() - decodeStart;
     }
     let stackTrace: HookStackTrace;
     try {
@@ -656,7 +652,6 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     }
 
     const decodedArgs: DecodedArgs = { in: [], out: [] };
-    const decodeStart = Date.now();
     if (inArgDecoders.length > 0) {
       try {
         decodedArgs.in = this.decodeArgs(args, inArgDecoders, logTarget, undefined, filteredArgs);
@@ -666,7 +661,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       }
     }
     const activeSameHook = sameHookCalls?.enter(enterTid, hook, isInstance ? instance.$h : undefined);
-    return { installedHook, logTarget, stackTrace, decodedArgs, decodeMs: decodeMs + Date.now() - decodeStart, activeSameHook };
+    return { installedHook, logTarget, stackTrace, decodedArgs, activeSameHook };
   }
 
   // Builds the value of a `set` and reports a type that frooky can't build once per hook.
@@ -715,7 +710,6 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         countFilteredCall(hook);
         return undefined;
       }
-      const outStart = Date.now();
       try {
         decodedArgs.out = this.decodeArgs(args.map(afterCall), outArgDecoders, logTarget);
       } catch (e) {
@@ -724,10 +718,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       }
       const objectId = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
       const event = new JavaHookEvent(hook, objectId, decodedArgs, undefined, call.stackTrace, exception);
-      this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - outStart);
+      this.frookyAgent.addEventToLog(event, hook);
       return undefined;
     }
-    const decodeStart = Date.now();
     // Before the 'out' parameters, as its filter can drop the call.
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder) {
@@ -760,10 +753,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         decodedRetValue = this.withDecodedSetValue(decodedRetValue, () => this.decodeValue(retTypeDecoder, value, what), what);
       }
     }
-    const decodeMs = call.decodeMs + Date.now() - decodeStart;
 
     const objectId = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
-    this.frookyAgent.addEventToLog(new JavaHookEvent(hook, objectId, decodedArgs, decodedRetValue, call.stackTrace), hook, decodeMs);
+    this.frookyAgent.addEventToLog(new JavaHookEvent(hook, objectId, decodedArgs, decodedRetValue, call.stackTrace), hook);
     return setReturnValue;
   }
 }

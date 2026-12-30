@@ -169,7 +169,7 @@ function returnedObjectId(raw: unknown, declaredType?: string): string | undefin
   return undefined;
 }
 
-type SwiftHookResult = { objectId?: string; args: DecodedArgs; returned?: DecodedValue; returnValue?: SwiftHookValue; decodeMs: number };
+type SwiftHookResult = { objectId?: string; args: DecodedArgs; returned?: DecodedValue; returnValue?: SwiftHookValue };
 
 type SwiftHookCall = {
   logTarget: string;
@@ -187,7 +187,6 @@ type SwiftHookCall = {
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
   retTypeDecoder?: ResolvedDecoder<SwiftHookValue>;
   stackTrace: HookStackTrace;
-  decodeMs: number;
   activeSameHook?: ActiveSameHookCall<SwiftHook, NativePointer>;
 };
 
@@ -632,11 +631,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         }
         try {
           const logTarget = hookManager.callLogTarget(target);
-          const decodeStart = Date.now();
           const specialized = installedHook.specialize?.(context);
           const inArgDecoders = specialized ? specialized.inArgDecoders : installedHook.inArgDecoders;
           const argsIn = inArgDecoders.length > 0 ? hookManager.decodeArgs(args, inArgDecoders, logTarget) : [];
-          const decodeMs = Date.now() - decodeStart;
           const stackTrace = recordsStackTrace
             ? hookManager.stackTrace.build(hook.hookSettings, {
                 ctx: context.context,
@@ -657,7 +654,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             outArgDecoders: specialized ? specialized.outArgDecoders : installedHook.outArgDecoders,
             retTypeDecoder: specialized ? specialized.retTypeDecoder : installedHook.retTypeDecoder,
             stackTrace,
-            decodeMs,
             activeSameHook,
           };
           if (recordsOnLeave) {
@@ -731,7 +727,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       countFilteredCall(hook);
       return;
     }
-    const decodeStart = Date.now();
     let decodedRetValue: DecodedValue | undefined;
     if (returnsVoid(hook.signature) && exception === undefined) decodedRetValue = VOID_RETURN_VALUE;
     if (retTypeDecoder && hasReturnValue) {
@@ -753,13 +748,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     }
     const objectId =
       call.objectId ?? (exception === undefined && isClassInit(hook) ? returnedObjectId(returnValue, retTypeDecoder?.declaredType) : undefined);
-    const decodeMs = call.decodeMs + Date.now() - decodeStart;
-    if (waitsForSet) call.result = { objectId, args: decodedArgs, returned: decodedRetValue, returnValue, decodeMs };
-    else this.record(hook, call, { objectId, args: decodedArgs, returned: decodedRetValue, decodeMs }, exception);
+    if (waitsForSet) call.result = { objectId, args: decodedArgs, returned: decodedRetValue, returnValue };
+    else this.record(hook, call, { objectId, args: decodedArgs, returned: decodedRetValue }, exception);
   }
 
-  private record(hook: SwiftHook, call: SwiftHookCall, { objectId, args, returned, decodeMs }: SwiftHookResult, exception?: DecodedException): void {
-    this.frookyAgent.addEventToLog(new SwiftHookEvent(hook, call.swiftType, objectId, args, returned, call.stackTrace, exception), hook, decodeMs);
+  private record(hook: SwiftHook, call: SwiftHookCall, { objectId, args, returned }: SwiftHookResult, exception?: DecodedException): void {
+    this.frookyAgent.addEventToLog(new SwiftHookEvent(hook, call.swiftType, objectId, args, returned, call.stackTrace, exception), hook);
   }
 
   private changeArgs({ changes }: Pick<InstalledSwiftHook, "changes">, { context }: InvocationContext, _args: unknown[], call: SwiftHookCall): void {

@@ -81,8 +81,8 @@ describe("HookRegistry", () => {
     const [first, second, untagged] = [fakeHook(), fakeHook(), fakeHook()];
     first.hookFile = "rule-a";
     second.hookFile = "rule-a";
-    countRecordedCall(first, 1);
-    countRecordedCall(first, 1);
+    countRecordedCall(first);
+    countRecordedCall(first);
     second.filteredCalls = 3;
     registry.set(
       "rules/a.yaml",
@@ -162,9 +162,9 @@ describe("HookRegistry", () => {
         javaEntry("removed", { target: "com.example.Foo.baz" }),
       ),
     );
-    countRecordedCall(hooks[0], 3);
-    countRecordedCall(hooks[0], 1);
-    countRecordedCall(hooks[1], 2);
+    countRecordedCall(hooks[0]);
+    countRecordedCall(hooks[0]);
+    countRecordedCall(hooks[1]);
 
     expect(registry.statistics()).toEqual([
       {
@@ -176,7 +176,6 @@ describe("HookRegistry", () => {
         overloads: 2,
         events: 3,
         filtered: 0,
-        decodeMs: 6,
         alsoHookedBy: [],
       },
       {
@@ -188,7 +187,6 @@ describe("HookRegistry", () => {
         overloads: null,
         events: 0,
         filtered: 0,
-        decodeMs: 0,
         alsoHookedBy: [],
       },
     ]);
@@ -217,9 +215,9 @@ describe("HookRegistry", () => {
         javaEntry("waiting", { target: "com.example.*.send*" }),
       ),
     );
-    countRecordedCall(receiveString, 1);
-    countRecordedCall(receiveBoolean, 2);
-    countRecordedCall(uintRef, 3);
+    countRecordedCall(receiveString);
+    countRecordedCall(receiveBoolean);
+    countRecordedCall(uintRef);
 
     const kinds: HookKind[] = [];
     const statistics = registry.statistics((kind) => {
@@ -228,14 +226,12 @@ describe("HookRegistry", () => {
     });
 
     expect(new Set(kinds)).toEqual(new Set(["java", "native"]));
-    expect(
-      statistics.map(({ target, declaration, state, overloads, events, decodeMs }) => ({ target, declaration, state, overloads, events, decodeMs })),
-    ).toEqual([
-      { target: "com.example.Foo.receive", declaration: "com.example.*.receive*", state: "installed", overloads: 2, events: 1, decodeMs: 1 },
-      { target: "com.example.Bar.receiveBoolean", declaration: "com.example.*.receive*", state: "installed", overloads: 1, events: 1, decodeMs: 2 },
-      { target: "libfoo.so!receive_int_ref", declaration: "libfoo.so!receive_*", state: "installed", overloads: null, events: 0, decodeMs: 0 },
-      { target: "libfoo.so!receive_uint_ref", declaration: "libfoo.so!receive_*", state: "installed", overloads: null, events: 1, decodeMs: 3 },
-      { target: "com.example.*.send*", declaration: "com.example.*.send*", state: "waiting", overloads: 0, events: 0, decodeMs: 0 },
+    expect(statistics.map(({ target, declaration, state, overloads, events }) => ({ target, declaration, state, overloads, events }))).toEqual([
+      { target: "com.example.Foo.receive", declaration: "com.example.*.receive*", state: "installed", overloads: 2, events: 1 },
+      { target: "com.example.Bar.receiveBoolean", declaration: "com.example.*.receive*", state: "installed", overloads: 1, events: 1 },
+      { target: "libfoo.so!receive_int_ref", declaration: "libfoo.so!receive_*", state: "installed", overloads: null, events: 0 },
+      { target: "libfoo.so!receive_uint_ref", declaration: "libfoo.so!receive_*", state: "installed", overloads: null, events: 1 },
+      { target: "com.example.*.send*", declaration: "com.example.*.send*", state: "waiting", overloads: 0, events: 0 },
     ]);
   });
 

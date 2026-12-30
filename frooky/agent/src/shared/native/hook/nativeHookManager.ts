@@ -76,7 +76,6 @@ type NativeHookCall = RunningCall & {
   // Snapshot for `out` params because InvocationArguments is only valid during onEnter.
   savedArgs?: NativePointer[];
   stackTrace: HookStackTrace;
-  decodeMs: number;
   // Only of a hook that sets a value after the call: what the function itself returned and wrote.
   result?: { args: DecodedArgs; returned: NativePointer; returnValue?: DecodedReturnValue };
 };
@@ -552,7 +551,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     returnValue: DecodedReturnValue | undefined,
     exception?: DecodedException,
   ): void {
-    this.frookyAgent.addEventToLog(new NativeHookEvent(hook, args, returnValue, call.stackTrace, exception), hook, call.decodeMs);
+    this.frookyAgent.addEventToLog(new NativeHookEvent(hook, args, returnValue, call.stackTrace, exception), hook);
   }
 
   private enter(plan: NativeCallPlan, context: InvocationContext, args: InvocationArguments): NativeHookCall | undefined {
@@ -560,14 +559,11 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const logTarget = this.callLogTarget(plan.target);
     let argsIn: DecodedValue[] = [];
     let savedArgs: NativePointer[] | undefined;
-    let decodeMs = 0;
 
     if (plan.needsArgs) {
       const effectiveArgs = takesFridaArgs ? args : collectArgs(args, context.context, argSlots);
       if (argDecoders.in.length > 0) {
-        const decodeStart = Date.now();
         argsIn = this.decodeArgs(effectiveArgs, argDecoders.in, logTarget);
-        decodeMs = Date.now() - decodeStart;
       }
       if (argDecoders.out.length > 0 || changesArgs) savedArgs = takesFridaArgs ? copyArgs(args, argSlots.length) : effectiveArgs;
     }
@@ -581,7 +577,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       : EMPTY_STACK_TRACE;
 
     const sp = plan.recordsOnLeave ? context.context.sp : NULL;
-    const call: NativeHookCall = { sp, logTarget, argsIn, savedArgs, stackTrace, decodeMs };
+    const call: NativeHookCall = { sp, logTarget, argsIn, savedArgs, stackTrace };
     if (plan.recordsOnLeave) unwoundCalls.enter(call, plan.unwindHandler);
     if (plan.recordsOnLeave || changesArgs) return call;
     this.record(plan, call, { in: argsIn, out: [] }, plan.voidReturnValue);
@@ -609,7 +605,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
   private changeArgs(plan: NativeCallPlan, context: InvocationContext, args: InvocationArguments, call: NativeHookCall): void {
     const { target, argDecoders, changes } = plan;
-    const decodeStart = Date.now();
     const ownArgs = call.savedArgs!;
     applyWrites(target, changes.writesIn, ownArgs);
     for (const set of changes.sets) {
@@ -618,14 +613,12 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       ownArgs[set.paramIndex] = bits;
     }
     call.argsIn = this.withChangedArgs(call.argsIn, argDecoders.in, ownArgs, call.logTarget, changes.changedIn);
-    call.decodeMs += Date.now() - decodeStart;
     if (!plan.recordsOnLeave) this.record(plan, call, { in: call.argsIn, out: [] }, plan.voidReturnValue);
   }
 
   private leave(plan: NativeCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: NativeHookCall, errno: number): void {
     if (!unwoundCalls.leave(call)) return;
     const { argDecoders, retTypeDecoder, matchesReturnFilter, floatRetSlot, readErrno } = plan;
-    const decodeStart = Date.now();
     const floatRetBits = floatRetSlot && context.context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context.context, floatRetSlot) : null;
     const returned = floatRetBits ?? returnValue;
     // Before the `out` params, as its filter can drop the call.
@@ -637,7 +630,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
     const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
     if (argDecoders.out.length > 0) decodedArgs.out = this.decodeArgs(call.savedArgs!, argDecoders.out, call.logTarget, returned);
-    call.decodeMs += Date.now() - decodeStart;
     // Copied, as replace() changes the object that Frida passes.
     if (plan.changesResult) call.result = { args: decodedArgs, returned: new NativePointer(returned), returnValue: decodedRetValue };
     else this.record(plan, call, decodedArgs, decodedRetValue);
@@ -648,7 +640,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const { target, argDecoders, retTypeDecoder, changes } = plan;
     const { args: decodedArgs, returned } = call.result;
     let decodedRetValue = call.result.returnValue;
-    const decodeStart = Date.now();
     if (changes.writesOut.length > 0) {
       const ownArgs = call.savedArgs!;
       applyWrites(target, changes.writesOut, ownArgs);
@@ -664,7 +655,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         decodedRetValue = this.withDecodedSetValue(decodedRetValue, () => this.decodeValue(retTypeDecoder, bits, what), what);
       }
     }
-    call.decodeMs += Date.now() - decodeStart;
     this.record(plan, call, decodedArgs, decodedRetValue);
   }
 }

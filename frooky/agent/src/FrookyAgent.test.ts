@@ -636,8 +636,8 @@ describe("FrookyAgent", () => {
       const { agent, rawManager } = setupWithPendingClass();
       await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
       const [installedHook] = rawManager.registerHooks.mock.calls[0][0] as Hook[];
-      agent.addEventToLog(new TestEvent("event"), installedHook, 2);
-      agent.addEventToLog(new TestEvent("event"), installedHook, 3);
+      agent.addEventToLog(new TestEvent("event"), installedHook);
+      agent.addEventToLog(new TestEvent("event"), installedHook);
       countFilteredCall(installedHook);
 
       expect(agent.hookStatistics()).toEqual([
@@ -650,7 +650,6 @@ describe("FrookyAgent", () => {
           overloads: 0,
           events: 0,
           filtered: 0,
-          decodeMs: 0,
           alsoHookedBy: [],
         },
         {
@@ -662,7 +661,6 @@ describe("FrookyAgent", () => {
           overloads: 0,
           events: 0,
           filtered: 0,
-          decodeMs: 0,
           alsoHookedBy: [],
         },
         {
@@ -674,7 +672,6 @@ describe("FrookyAgent", () => {
           overloads: 1,
           events: 2,
           filtered: 1,
-          decodeMs: 5,
           alsoHookedBy: [],
         },
       ]);

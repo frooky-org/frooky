@@ -20,7 +20,6 @@ export type HookStatistic = {
   overloads: number | null;
   events: number;
   filtered: number;
-  decodeMs: number;
   alsoHookedBy: AlsoHookedBy[];
 };
 

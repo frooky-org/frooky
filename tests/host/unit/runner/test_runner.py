@@ -729,14 +729,14 @@ class TestRunWatch:
     def test_s_prints_the_hook_statistics(self, monkeypatch, tmp_path, capsys):
         monkeypatch.setenv("COLUMNS", "120")
         runner, script, _hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=False)
-        script.exports_sync.hook_statistics.return_value = [{"config": "hooks.yaml", "target": "libc.so!open", "state": "installed", "waitsFor": "Module 'libc.so'", "overloads": None, "events": 7, "filtered": 3, "decodeMs": 12}]
+        script.exports_sync.hook_statistics.return_value = [{"config": "hooks.yaml", "target": "libc.so!open", "state": "installed", "waitsFor": "Module 'libc.so'", "overloads": None, "events": 7, "filtered": 3}]
 
         self._run_editing(monkeypatch, runner, [lambda: runner._on_key("s")])
 
         script.exports_sync.hook_statistics.assert_called_once_with()
         out = capsys.readouterr().out
         assert "Hook statistics" in out
-        assert re.search(r"hooked\s+-\s+7\s+3\s+12 ms\s+libc\.so!open\s+hooks\.yaml", out)
+        assert re.search(r"hooked\s+-\s+7\s+3\s+libc\.so!open\s+hooks\.yaml", out)
 
     def test_e_toggles_printing_events(self, monkeypatch, tmp_path, capsys):
         runner, _script, _hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=False)

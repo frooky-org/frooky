@@ -179,46 +179,26 @@ The tests and benchmarks then use both for every `gadget` entry. If `devices.py 
 
 ### Writing Tests With frida-test
 
-The agent tests run with [frida-test](https://www.npmjs.com/package/frida-test) inside a target app, so `Java.use`, `Process` and `Module` work in them. It bundles the agent code itself, so you don't have to build the agent. While you write a test, run only its file or folder:
+The agent tests run with [frida-test](https://github.com/bernhste/frida-test) inside a target app. It bundles the agent code itself, so you don't have to build the agent. Its docs explain how to [write tests](https://github.com/bernhste/frida-test/blob/main/docs/writing-tests.md), the [matchers](https://github.com/bernhste/frida-test/blob/main/docs/matchers.md), [mocks](https://github.com/bernhste/frida-test/blob/main/docs/mocking.md) and the [command line](https://github.com/bernhste/frida-test/blob/main/docs/cli.md).
+
+While you write a test, run only its file or folder:
 
 ```bash
 cd frooky/agent
-npm run frida-test:android -- -U ./src/shared ./src/android/java/decoders   # only these files
-npm run frida-test:android -- -U -g "toHex\(\)" ./src/shared                # only tests whose describe/it titles match
-npm run test:android -- -U                                                  # all; test:ios:simulator on a Mac
+npm run frida-test:android -- -U ./src/android/java/decoders           # only these files
+npm run frida-test:android -- -U -g "toHex" ./src/shared               # only tests whose titles match
+npm run frida-test:ios:simulator -- ./src/ios/objc                     # on a Mac
+cd ../..
+uv run scripts/devices.py test-agent -d <id> ./src/ios/objc            # an app with Frida Gadget, e.g. on an iPhone
 ```
 
-- **The device** is `-U`, `-D <serial>` or `$FRIDA_DEVICE`, else `$FRIDA_HOST`, else the local one.
-- **On iOS,** run only some files with `npm run frida-test:ios:simulator -- ./src/ios/objc` on a Mac. For an app with Frida Gadget, e.g. on an iPhone, use `uv run scripts/devices.py test-agent -d <id> ./src/ios/objc` in the repository root.
-- **`--reporter failures`** or `FRIDA_TEST_REPORTER=failures` prints only the failed tests and the summary.
-- **`-o out.json`** writes a report with the file, line and log of each test.
-- **In VS Code,** the **Testing** view lists the host tests and the agent tests, except those in `src/ios`. `uv run pytest tests/agent/unit -k "toHex"` runs the agent tests in the same way in a terminal. They run on `$FRIDA_DEVICE`, else `$ANDROID_SERIAL`, else the USB device. A `describe(` or `it(` has to start its line, with its title on the same line, to be found.
+In frooky's tests:
 
-Put a test next to its code, e.g. `src/shared/namePattern.test.ts`. `describe`, `it` and `expect` are globals:
-
-```typescript
-import { compileClassPattern } from "./namePattern";
-
-describe("compileClassPattern()", () => {
-  it("matches '*' against exactly one dot-separated segment", () => {
-    const pattern = compileClassPattern("org.owasp.*.HttpClient");
-    const names = ["org.owasp.network.HttpClient", "org.owasp.HttpClient", "org.owasp.network.extra.HttpClient"];
-
-    expect(names.filter((name) => pattern.test(name))).toEqual(["org.owasp.network.HttpClient"]);
-  });
-});
-```
-
-- **Assert on the values,** so a failure shows them: `expect(name).toMatch(/^ACTION_/)`, `toHaveLength()`, `toContain()`, `toBeInstanceOf()` or `toEqual()`, not `expect(...).toBe(true)`. `toEqual()` compares `NativePointer`, `Int64` and `ArrayBuffer` by value; Java and Objective-C wrappers only when they are the same object, so compare their contents: `expect(a.toString()).toBe(b.toString())`.
-- **Call Java directly,** e.g. `Java.use()`, without `Java.perform()`: the tests only start once the app can run Java code. Your own threads still need it.
-- **Wait for callbacks.** An error in a hook, a timer or a `NativeCallback` fails the test that is running at that time, with the message `Uncaught in a callback: ...`. If your test has already ended, this is the next one. A callback that never runs fails nothing, so check that it ran.
-- **Give a slow test its own timeout** as the last argument of `it()`: the default is 5 seconds, also for a test that blocks the thread. `FRIDA_TEST_TIMEOUT_FACTOR=4` multiplies all timeouts on a slow machine.
-- **Every file and `describe()` needs a test,** or the run fails. Skip what a target can't run, e.g. with `describe.skip()`.
-- **Stay independent of the target app** in Android and shared tests: use Android and Java classes, `libc` or an inline `CModule`, not the app's `MastgTest` methods. A test that needs a method of a target app is an integration test. Only the tests in `src/ios` can use the Objective-C and Swift types of the target app.
-- **One test file per source file, complete by itself:** `nativeHookManager.test.ts` tests `nativeHookManager.ts`, with a `describe()` per topic. It has its own helper functions and test data, and imports only the code it tests, never another test file or a file with helpers. A few repeated lines are better than a helper that a reader has to look up elsewhere.
-- **Shared tests run on both platforms:** take the module of a C function from its address, `Process.getModuleByAddress(Module.getGlobalExportByName("atoi"))`, instead of naming `libc.so`, which is e.g. `libsystem_c.dylib` on iOS.
-- **One platform only:** `CURRENT_PLATFORM === "android" ? it : it.skip` registers a test on one platform, e.g. for bionic or ELF sections, and reports it as skipped on the other. Name it `itOnAndroid` or `itOnIos`: the **Testing** view of VS Code only finds these names.
-- **Compiled C code:** skip a test with an inline `CModule` where none can be compiled, i.e. if `cModuleUnavailableReason()` has a text. The names for VS Code are `itWithCModule` and `describeWithCModule`.
+- **One test file per source file, next to it:** `namePattern.test.ts` tests `namePattern.ts`. It has its own helper functions and test data, and imports no other test file.
+- **Assert on the values,** e.g. with `toEqual()`, not `expect(...).toBe(true)`, so that a failure shows them.
+- **Don't use the target app** in Android and shared tests, but classes of the platform, `libc` or an inline `CModule`. Only the tests in `src/ios` can use its Objective-C and Swift types.
+- **Shared tests run on Android and iOS:** find the module of a C function with `Process.getModuleByAddress()`, as `libc.so` has another name on iOS.
+- **For a test that can't run everywhere,** use `it.skip` under the name `itOnAndroid`, `itOnIos` or `itWithCModule`, as in [`selfTermination.test.ts`](../frooky/agent/src/shared/gum/selfTermination.test.ts). The **Testing** view of VS Code only finds these names, and only if the line starts with them and has the title.
 - **Detach fast:** give a `JavaHookManager` 100 ms as its third argument, so that `prepareDetach()` takes 0.1 s instead of 1 s.
 
 ## Helper Scripts

@@ -149,7 +149,6 @@ export class HookRegistry {
           overloads: isMethod ? overloads : null,
           events: hooks.reduce((count, hook) => count + (hook.recordedCalls ?? 0), 0),
           filtered: hooks.reduce((count, hook) => count + filteredCallCount(hook), 0),
-          decodeMs: hooks.reduce((ms, hook) => ms + (hook.decodeMs ?? 0), 0),
           alsoHookedBy: state === "installed" ? alsoHookedBy(hooks) : [],
         });
         const hooksByTarget = new Map<string, Hook[]>();

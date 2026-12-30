@@ -140,8 +140,6 @@ def format_hook_statistics(statistics: list[dict]) -> Table:
     table.add_column("Overloads", justify="right", no_wrap=True)
     table.add_column("Events", justify="right", no_wrap=True)
     table.add_column("Filtered", justify="right", no_wrap=True)
-    # Header wraps while values (e.g. "2,345 ms") fit within 9 cells.
-    table.add_column("Decoding time (sum)", justify="right", max_width=9)
     table.add_column("Target")
     table.add_column("File", overflow="fold")
     order = list(_STATISTIC_STATES)
@@ -161,13 +159,12 @@ def format_hook_statistics(statistics: list[dict]) -> Table:
             f"{row['overloads']:,}" if installed and row.get("overloads") is not None else "-",
             f"{row['events']:,}" if installed else "-",
             f"{row.get('filtered', 0):,}" if installed else "-",
-            _format_milliseconds(row.get("decodeMs", 0)) if installed else "-",
             HangingText(_format_target(row, row["waitsFor"] if waiting else None)),
             Text(row["config"]),
         ]
         table.add_row(*cells, style=file_styles[row["config"]])
     if not rows:
-        table.add_row("-", "-", "-", "-", "-", "no hooks loaded", "")
+        table.add_row("-", "-", "-", "-", "no hooks loaded", "")
     return table
 
 
@@ -208,10 +205,6 @@ def _describe_also_hooked(row: dict, other: dict) -> str:
     elif not alias and not pattern:
         text += " by another declaration"
     return text
-
-
-def _format_milliseconds(milliseconds: float) -> str:
-    return f"{milliseconds:,.0f} ms" if milliseconds < 1000 else f"{milliseconds / 1000:,.1f} s"
 
 
 def _format_duration(seconds: float) -> str:

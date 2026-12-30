@@ -7,6 +7,8 @@ description: Use when running a frooky benchmark or stress run (scripts/benchmar
 
 What each benchmark measures is in `docs/develop.md#benchmarks`. Show results in a reply, commit message or release notes in the style of the `write-messages` skill ("Benchmark tables").
 
+**frooky itself shows no times to its users,** e.g. of decoding or of the installation in the hook statistics: how fast it is, is the task of its developers. Measure it with these scripts.
+
 ## Before a run
 
 - **Ask first.** A run needs its devices and its machine alone, some for many minutes, and the user may be using them. Say which devices it takes and for how long.

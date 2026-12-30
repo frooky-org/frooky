@@ -169,27 +169,24 @@ Press `s` to see what each hook does. Use it to find hooks that never fire, or t
 
 ```text
 Hook statistics
-                                         Decoding
-                                             time
-State      Overloads  Events  Filtered      (sum)  Target                                       File
-hooked             3      41         0       3 ms  javax.crypto.Cipher.init                     hooks.yaml
-hooked             -      12         0       0 ms  libc.so!inet_pton                            hooks.yaml
-                                                     via inet_*
-                                                     also hooked in other.yaml
-hooked             -   1,234    56,789      2.3 s  libc.so!open                                 hooks.yaml
-waiting            -       -         -          -  com.example.Plugin.run                       hooks.yaml
-                                                     waits for Java class 'com.example.Plugin'
-not found          -       -         -          -  libc.so!nope                                 hooks.yaml
+State      Overloads  Events  Filtered  Target                                       File
+hooked             3      41         0  javax.crypto.Cipher.init                     hooks.yaml
+hooked             -      12         0  libc.so!inet_pton                            hooks.yaml
+                                          via inet_*
+                                          also hooked in other.yaml
+hooked             -   1,234    56,789  libc.so!open                                 hooks.yaml
+waiting            -       -         -  com.example.Plugin.run                       hooks.yaml
+                                          waits for Java class 'com.example.Plugin'
+not found          -       -         -  libc.so!nope                                 hooks.yaml
 ```
 
-| Column        | Meaning                                                                                                                                                                                                                                                       |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| State         | `hooked`, `waiting` for its class or module, `not found` or `skipped`, see [Hook Initialization](./under-the-hood/README.md#hook-initialization)                                                                                                              |
-| Overloads     | Hooked overloads of the method, `-` for a native function                                                                                                                                                                                                     |
-| Events        | Recorded events                                                                                                                                                                                                                                               |
-| Filtered      | Calls that a `callerFilter`, `argFilter` or `returnFilter` dropped, calls of an [inherited method](./hook-declaration.md#inherited-methods) on objects of other classes, and [inner calls](./event-filters.md#overview) of a recorded one. They cost time too |
-| Decoding time | Time spent on decoding the recorded events. Only accurate over many events                                                                                                                                                                                    |
-| Target        | The hooked method or function, or the declaration that waits or wasn't found                                                                                                                                                                                  |
+| Column    | Meaning                                                                                                                                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| State     | `hooked`, `waiting` for its class or module, `not found` or `skipped`, see [Hook Initialization](./under-the-hood/README.md#hook-initialization)                                                                                                              |
+| Overloads | Hooked overloads of the method, `-` for a native function                                                                                                                                                                                                     |
+| Events    | Recorded events                                                                                                                                                                                                                                               |
+| Filtered  | Calls that a `callerFilter`, `argFilter` or `returnFilter` dropped, calls of an [inherited method](./hook-declaration.md#inherited-methods) on objects of other classes, and [inner calls](./event-filters.md#overview) of a recorded one. They cost time too |
+| Target    | The hooked method or function, or the declaration that waits or wasn't found                                                                                                                                                                                  |
 
 - **`via <pattern>`**: the wildcard pattern that matched. Every matched method or function has its own row.
 - **`also hooked`**: another declaration hooks the same function or overload, e.g. `also hooked via SSL_*` or `also hooked: 2 of 3 overloads via com.example.*.b*`. Its calls are in the output more than once, unless both record them in the [same way](./output.md#hookfiles). `also hooked as libc.so!memmove` is the same function under another name.

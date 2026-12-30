@@ -5,7 +5,7 @@ import type { Hook, HookKind } from "./hook";
 export interface AgentContext {
   readonly targetReady: Promise<void>;
   readonly isTargetReady: boolean;
-  addEventToLog(event: HookEvent, hook?: Hook, decodeMs?: number): void;
+  addEventToLog(event: HookEvent, hook?: Hook): void;
   // Sets the hook file of the hooks that the manager is about to install for `source`.
   tagHooks?(hooks: Hook[], source?: string): void;
 }

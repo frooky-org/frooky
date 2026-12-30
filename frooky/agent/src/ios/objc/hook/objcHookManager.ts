@@ -134,7 +134,6 @@ type ObjcHookCall = RunningCall & {
   // What the method itself returned, which can be the length of an `out` param.
   returned?: NativePointer;
   stackTrace: HookStackTrace;
-  decodeMs: number;
   // Only of a hook that sets the return value: what the method returned, and what the caller gets instead.
   result?: { returnValue?: DecodedValue };
   setReturnValue?: ObjcSetValue;
@@ -705,9 +704,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     }
 
     const logTarget = this.callLogTarget(plan.target);
-    const decodeStart = Date.now();
     const argsIn = inRegisterDecoders.length > 0 ? this.decodeArgs(methodArgs, inRegisterDecoders, logTarget) : [];
-    const decodeMs = Date.now() - decodeStart;
     const stackTrace = plan.recordsStackTrace
       ? this.stackTrace.build(hook.hookSettings, {
           ctx: context.context,
@@ -725,7 +722,6 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       outArgDecoders: plan.outRegisterDecoders,
       returnedStruct: plan.returnedInMemory ? (context.context as Arm64CpuContext).x8 : undefined,
       stackTrace,
-      decodeMs,
       activeSameHook,
     };
     unwoundCalls.enter(call, plan.unwindHandler);
@@ -779,11 +775,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       return undefined;
     }
     const logTarget = this.callLogTarget(plan.target);
-    const decodeStart = Date.now();
     const argsIn = inArgDecoders.length > 0 ? this.decodeArgs(args, inArgDecoders, logTarget) : [];
-    const decodeMs = Date.now() - decodeStart;
     const activeSameHook = hook.sameHookCalls?.enter(tid, hook, isInstance ? self : undefined, sp);
-    return { sp: NULL, logTarget, self, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), decodeMs, activeSameHook };
+    return { sp: NULL, logTarget, self, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), activeSameHook };
   }
 
   private changeSwizzledArgs({ inArgDecoders, changes, swizzleTypes }: ObjcCallPlan, rawArgs: (NativePointer | number)[], call: ObjcHookCall): void {
@@ -825,25 +819,21 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     returnValue: NativePointer,
   ): DecodedValue | undefined {
     if (!retTypeDecoder) return undefined;
-    const decodeStart = Date.now();
     const decodedRetValue = this.decodeReturnValue(retTypeDecoder, returnValue, call.logTarget, matchesReturnFilter);
     // Copied, as replace() changes the object that Frida passes.
     if (call.outArgDecoders.length > 0) call.returned = new NativePointer(returnValue);
-    call.decodeMs += Date.now() - decodeStart;
     return decodedRetValue;
   }
 
   // Before `set` changes the return value, as the filter of an `out` parameter can still drop the call.
   private decodeArgsOut({ hook, target }: ObjcCallPlan, call: ObjcHookCall): boolean {
     if (call.outArgDecoders.length === 0) return true;
-    const decodeStart = Date.now();
     try {
       call.argsOut = this.decodeArgs(call.args, call.outArgDecoders, call.logTarget, call.returned);
     } catch (e) {
       this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
       return false;
     }
-    call.decodeMs += Date.now() - decodeStart;
     return true;
   }
 
@@ -866,7 +856,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     if (!this.installedHooks.has(hook)) return;
     const lacksFilteredArgs = plan.filtersArgsOut && (exception === undefined || !call.argsOut);
     if (plan.matchesReturnFilter || lacksFilteredArgs) countFilteredCall(hook);
-    else this.addEvent(hook, call, { in: call.argsIn, out: (exception !== undefined && call.argsOut) || [] }, undefined, call.decodeMs, exception);
+    else this.addEvent(hook, call, { in: call.argsIn, out: (exception !== undefined && call.argsOut) || [] }, undefined, exception);
   }
 
   private record(
@@ -875,14 +865,13 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     returnValue: DecodedValue | undefined,
     setReturnBits?: NativePointer,
   ): void {
-    const decodeStart = Date.now();
     let decodedRetValue = returnValue;
     if (retTypeDecoder && decodedRetValue && setReturnBits !== undefined) {
       const what = this.returnValueTarget(call.logTarget);
       decodedRetValue = this.withDecodedSetValue(decodedRetValue, () => this.decodeValue(retTypeDecoder, setReturnBits, what), what);
     }
     const decodedArgs: DecodedArgs = { in: call.argsIn, out: call.argsOut ?? [] };
-    this.addEvent(hook, call, decodedArgs, decodedRetValue, call.decodeMs + Date.now() - decodeStart);
+    this.addEvent(hook, call, decodedArgs, decodedRetValue);
   }
 
   private addEvent(
@@ -890,11 +879,10 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     { self, stackTrace }: ObjcHookCall,
     decodedArgs: DecodedArgs,
     returnValue: DecodedValue | undefined,
-    decodeMs: number,
     exception?: DecodedException,
   ): void {
     const objectId = hook.methodType === "instance" ? String(self) : undefined;
     const returned = hook.encodedReturnType === "void" && exception === undefined ? VOID_RETURN_VALUE : returnValue;
-    this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, objectId, decodedArgs, returned, stackTrace, exception), hook, decodeMs);
+    this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, objectId, decodedArgs, returned, stackTrace, exception), hook);
   }
 }

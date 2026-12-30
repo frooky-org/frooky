@@ -571,11 +571,11 @@ export class FrookyAgent {
     }, PROGRESS_INTERVAL_MS);
   }
 
-  public addEventToLog(event: HookEvent, hook?: Hook, decodeMs: number = 0): void {
+  public addEventToLog(event: HookEvent, hook?: Hook): void {
     const group = openCallGroupOfThread();
     if (group) group.push(event);
     else this.eventSender.push(event);
-    if (hook) countRecordedCall(hook, decodeMs);
+    if (hook) countRecordedCall(hook);
   }
 
   // The app must not run a replaced method after Frida has freed its code. Also called if the host is gone, e.g. killed.
@@ -618,7 +618,6 @@ export class FrookyAgent {
           overloads: null,
           events: 0,
           filtered: 0,
-          decodeMs: 0,
           alsoHookedBy: [],
         });
       }
