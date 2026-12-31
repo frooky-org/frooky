@@ -213,6 +213,12 @@ function objcCases(): BenchmarkCase[] {
         prepareCalls,
         ...hook({ callerFilter: { matches: "^(?!CoreFoundation$)" } }),
       },
+      {
+        name: "inherited method of another class drops",
+        calls: "dropped",
+        prepareCalls,
+        config: { hookCollections: [{ objcClass: "MastgObjcChild", hooks: ["-receiveInt:"] }] },
+      },
     ] as BenchmarkCase[]
   ).map((benchmarkCase) => ({ ...benchmarkCase, name: `objc: ${benchmarkCase.name}`, runOnThread: runOnNewThread }));
 }
@@ -245,6 +251,12 @@ function swiftCases(target: NativePointer): BenchmarkCase[] {
       { name: "callerFilter drops", calls: "dropped", ...hook(NOT_MATCHING) },
       { name: "callerFilter drops, not", calls: "dropped", ...hook(NEGATED) },
       { name: "callerFilter drops, all other modules", calls: "dropped", ...hook(MANY_MODULES) },
+      {
+        name: "inherited method of another class drops",
+        calls: "dropped",
+        prepareCalls: performSelector("receiveInt:", NULL),
+        config: { hookCollections: [{ swiftType: "MASTestApp.MastgObjcChild", hooks: ["receiveInt"] }] },
+      },
     ] as BenchmarkCase[]
   ).map((benchmarkCase) => ({ ...benchmarkCase, name: `swift: ${benchmarkCase.name}`, runOnThread: runOnNewThread }));
 }

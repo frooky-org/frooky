@@ -3,7 +3,14 @@ import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { isInApp } from "../appBundle";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
-import { parseSwiftMethodSignature, typesWithOrigin, withoutOrigin, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
+import {
+  isPrivateMethod,
+  parseSwiftMethodSignature,
+  typesWithOrigin,
+  withoutOrigin,
+  withoutStatic,
+  withoutSymbolPrefix,
+} from "./swiftMethodDeclaration";
 import { isAmbiguousTypeName } from "./swiftRuntimeTypes";
 
 export type SwiftMethodDetails = {
@@ -12,6 +19,7 @@ export type SwiftMethodDetails = {
   allocatingAddress?: NativePointer;
   mangledName: string;
   isStatic?: boolean;
+  isPrivate?: boolean;
 };
 
 type NamedAddress = { name: string; address: NativePointer };
@@ -260,7 +268,11 @@ export function findTypeMethods(module: Module, typeName: string): SwiftMethodDe
     methodsBySignature.add(normalized);
   }
 
-  const result = methods.map((method) => ({ ...method, name: withoutOrigin(method.name) }));
+  const result = methods.map((method) => ({
+    ...method,
+    name: withoutOrigin(method.name),
+    ...(isPrivateMethod(method.name) && { isPrivate: true }),
+  }));
   typeMethodsCache.set(cacheKey, result);
   return result;
 }

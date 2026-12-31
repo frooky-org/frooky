@@ -1,5 +1,6 @@
 import {
   isMangledSwiftSymbol,
+  isPrivateMethod,
   matchesSwiftMethodDeclaration,
   matchesSwiftMethodName,
   parseSwiftMethodSignature,
@@ -190,6 +191,26 @@ describe("swiftMethodDeclaration", () => {
 
   describe("names with an origin", () => {
     const FILE = "in _52A34860FC1D9F87FB0A99C608112EB3";
+
+    it("isPrivateMethod() finds a private method, but not one that takes a private type", () => {
+      const file = "in _6E8A0123456789ABCDEF0123456789AB";
+      const isPrivate = (symbol: string) => isPrivateMethod(symbol);
+
+      expect(
+        [
+          `MyApp.Safe.(unlock ${file})(with: Swift.String) -> ()`,
+          `MyApp.(Safe ${file}).(open ${file})<A>(A) -> ()`,
+          `static MyApp.Safe.(make ${file})() -> ()`,
+        ].map(isPrivate),
+      ).toEqual([true, true, true]);
+      expect(
+        [
+          `MyApp.Safe.unlock(with: MyApp.(Pin ${file})) -> ()`,
+          `MyApp.(Safe ${file}).open() -> ()`,
+          `MyApp.Safe.run((MyApp.(Pin ${file})) -> ()) -> ()`,
+        ].map(isPrivate),
+      ).toEqual([false, false, false]);
+    });
 
     it("withoutOrigin() leaves out the file of a private name and the module of an extension", () => {
       const names = [

@@ -132,7 +132,7 @@ So frooky hooks both, and leaves out an `init` that `__allocating_init` calls. E
 
 #### Inherited Methods
 
-A class has no symbol for a method that it only inherits. So frooky looks for it in the Swift superclasses, the nearest first, and hooks it there. This hook gets the calls on all objects of the superclass. So in each call, frooky first looks at the class of the object in `x20`. If it isn't the named class or a subclass of it, the call is dropped.
+A class has no symbol for a method that it only inherits. So frooky also looks in its Swift superclasses, the nearest first, and hooks the overloads there that no class below them overrides. This hook gets the calls on all objects of the superclass. So in each call, frooky first looks at the class of the object in `x20`. If it isn't the named class or a subclass of it, the call is dropped.
 
 This doesn't work for a static method, as its call has no object, see [Inherited Methods](../hook-declaration.md#inherited-methods). For patterns, mangled symbols and initializers, frooky doesn't look in the superclasses.
 

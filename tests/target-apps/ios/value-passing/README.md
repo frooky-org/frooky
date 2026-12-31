@@ -66,6 +66,17 @@ Like the `call...` functions of `MastgAbiCatalog`: each calls one function above
 | `version()`                                                | A class method (`class func`), returns `2`                            |
 | `MastgDirection.named(_:)`, `MastgDirection.turnedRight()` | A static and an instance method of an enum (`"SOUTH"`, then `.south`) |
 
+## `MastgBaseStore`, `MastgSecureStore` and `MastgNumberStore` (Swift classes)
+
+For the agent tests of hooks on inherited overloads. `mastgTest` doesn't call them, and the stripped release build doesn't have them.
+
+| Method                                                                  | For                                                                                                                                          |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MastgBaseStore.save(_:value:)`, `save(_:)` with a `Bool`, `save(all:)` | The overloads of the superclass, `save(all:)` as a class method. `save(_:)` with a `Double` is private                                       |
+| `MastgSecureStore.save(_:)` with a `String` or a `Bool`                 | An overload of its own, and one that overrides the superclass                                                                                |
+| `MastgNumberStore.save(_:)` with an `Int`                               | Another subclass, whose calls a hook on `MastgSecureStore` doesn't record                                                                    |
+| `MastgSecureStore.callSave()`                                           | Calls each of them except `save(all:)`: with `"text"`, `"key"` and `2`, and `true` on a `MastgSecureStore`, and then on a `MastgNumberStore` |
+
 ## Swift APIs, nested types and value types in registers (`MastgSwiftApis`)
 
 Each `call...` function takes no argument and returns an `Int`, so an agent test can call it and see the registers of the call it makes, as the compiler set them. `mastgTest` calls each once.

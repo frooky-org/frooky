@@ -889,6 +889,33 @@ enum MastgBenchmark {
     static func callReceive() -> Int { receive(true, "frooky", 1.5) == 1.5 ? 1 : 0 }
 }
 
+// Not in the stripped release build, so that the offset in 04_offsets.yaml stays the same.
+#if DEBUG
+// Overloads in a class and its superclass: a hook on `save` of MastgSecureStore records what an object of it can call, and no call on
+// a MastgNumberStore.
+class MastgBaseStore {
+    func save(_ key: String, value: Int) -> Int { value }
+    func save(_ flag: Bool) -> Int { flag ? 1 : 0 }
+    // Only MastgBaseStore can call it.
+    private func save(_ ratio: Double) -> Int { Int(ratio) }
+    func callPrivate() -> Int { save(1.5) }
+    class func save(all count: Int) -> Int { count }
+}
+class MastgSecureStore: MastgBaseStore {
+    func save(_ text: String) -> Int { text.count }
+    override func save(_ flag: Bool) -> Int { super.save(flag) + 1 }
+
+    static func callSave() -> Int {
+        let (secure, numbers) = (MastgSecureStore(), MastgNumberStore())
+        return secure.save("text") + secure.save("key", value: 2) + secure.save(true) + secure.callPrivate()
+            + numbers.save("key", value: 3) + numbers.save(true) + numbers.save(4)
+    }
+}
+class MastgNumberStore: MastgBaseStore {
+    func save(_ number: Int) -> Int { number }
+}
+#endif
+
 // A C function for native hooks, and the implementation of the Objective-C method that the benchmarks add.
 @_cdecl("receive_request") func receiveRequest(_ number: Int32, _ address: UnsafeRawPointer?, _ buffer: UnsafeMutableRawPointer?) -> Int32 {
     MastgBenchmark.work()

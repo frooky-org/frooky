@@ -88,6 +88,9 @@ export function withoutOrigin(demangledName: string): string {
   return demangledName.replace(/\(extension in \w+\):|\(in _[0-9A-F]+\)\./g, "").replace(/\(([^\s()]+) in _[0-9A-F]+\)/g, "$1");
 }
 
+// `private` and `fileprivate`, e.g. `MyApp.Safe.(unlock in _0123...)(with: Swift.String) -> ()`.
+export const isPrivateMethod = (demangledSymbol: string): boolean => /\.\([A-Za-z_]\w* in _[0-9A-F]+\)(?:<[^(]*>)?\(/.test(demangledSymbol);
+
 const namesIn = (parsed: unknown): string[] =>
   parsed === null || typeof parsed !== "object"
     ? []

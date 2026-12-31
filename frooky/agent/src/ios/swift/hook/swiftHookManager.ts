@@ -61,7 +61,7 @@ import type { TypeEntry } from "../swiftRuntimeTypes";
 import { findSwiftTypes, objcNameOf, superclassOf } from "../swiftRuntimeTypes";
 import { matchesSwiftType } from "../swiftTypeNames";
 import type { SwiftHook } from "./swiftHook";
-import { attachSwiftHook, describeSwiftHook } from "./swiftHook";
+import { attachSwiftHook, describeSwiftHook, formatSwiftMethodSelector } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import type { SwiftValueChanges } from "./swiftSetValue";
 import { addressesOf, planSwiftValueChanges, writeMemory, writeRegisters, writeResult } from "./swiftSetValue";
@@ -70,6 +70,9 @@ const selfOf = (context: CpuContext): NativePointer | undefined => (context as u
 
 const isInstanceOf = (object: NativePointer | undefined, className: string): boolean =>
   object !== undefined && !object.isNull() && infoOfClass(ObjC.api.object_getClass(object)).ancestors.includes(className);
+
+// What an overriding method has in common with the one that it overrides.
+const overloadKey = ({ methodName, argLabels, argTypeNames }: SwiftMethodSignature): string => JSON.stringify([methodName, argLabels, argTypeNames]);
 
 const YIELD_AFTER_MS = 15;
 
@@ -354,30 +357,54 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
   private resolveMethodHooks(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftHook[] {
     const { swiftType, method } = declaration;
-    const hooks = this.resolveMethods(entry, declaration);
+    const mismatches: string[] = [];
+    const hooks = this.resolveMethods(entry, declaration, mismatches);
     // Like in Java, a pattern only matches the methods that the class has itself. An initializer isn't inherited.
-    if (hooks.length > 0 || entry.kind !== "class" || `${swiftType}${method}`.includes("*") || isMangledSwiftSymbol(method)) return hooks;
-    for (let superclass = superclassOf(entry); superclass; superclass = superclassOf(superclass)) {
-      const inherited = this.resolveMethods(superclass, declaration).filter((hook) => hook.methodName !== "init");
-      if (inherited.length === 0) continue;
-      const [className, declaringClass] = [entry.qualifiedName, superclass.qualifiedName];
-      const instanceMethods = inherited.filter((hook) => hook.methodType === "instance");
-      if (instanceMethods.length === 0) {
-        logger.warn(`Skipping '${method}': '${className}' inherits this static method from '${declaringClass}': hook it there.`);
-        return [];
-      }
-      logger.info(`'${className}' inherits '${method}' from '${declaringClass}'. Only the calls on instances of '${className}' are recorded.`);
-      const inheritedFrom = { declaringClass, receiverClass: objcNameOf(entry) };
-      return instanceMethods.map((hook) => ({ ...hook, swiftType: className, inheritedFrom }));
+    const isInheritable = !`${swiftType}${method}`.includes("*") && !isMangledSwiftSymbol(method) && !/^\s*init\b/.test(method);
+    if (entry.kind === "class" && isInheritable) {
+      hooks.push(...this.resolveInheritedMethods(entry, declaration, hooks, mismatches));
     }
-    return [];
+    // Like in Java, a pattern only hooks the declared overload of the methods that have it.
+    const log = method.includes("*") ? logger.debug : logger.warn;
+    if (hooks.length === 0) mismatches.forEach((message) => log(message));
+    return hooks;
   }
 
-  private resolveMethods(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftHook[] {
+  // Those of all superclasses that no class below them overrides. Only the superclass itself can call a private one.
+  private resolveInheritedMethods(entry: TypeEntry, declaration: SwiftHookDeclaration, own: readonly SwiftHook[], mismatches: string[]): SwiftHook[] {
+    const className = entry.qualifiedName;
+    const known = new Set(own.map(({ signature }) => overloadKey(signature)));
+    const hooks: SwiftHook[] = [];
+    for (let superclass = superclassOf(entry); superclass; superclass = superclassOf(superclass)) {
+      const declaringClass = superclass.qualifiedName;
+      const inherited = this.resolveMethods(superclass, declaration, mismatches, (method) => !method.isPrivate).filter(
+        ({ signature }) => !known.has(overloadKey(signature)),
+      );
+      for (const { signature } of inherited) known.add(overloadKey(signature));
+      for (const hook of inherited.filter(({ methodType }) => methodType === "static")) {
+        const selector = formatSwiftMethodSelector(hook.methodName, hook.argLabels);
+        logger.warn(`Skipping '${selector}': '${className}' inherits this static method from '${declaringClass}': hook it there.`);
+      }
+      const instanceMethods = inherited.filter(({ methodType }) => methodType === "instance");
+      if (instanceMethods.length === 0) continue;
+      logger.info(
+        `'${className}' inherits '${declaration.method}' from '${declaringClass}'. Only the calls on instances of '${className}' are recorded.`,
+      );
+      const inheritedFrom = { declaringClass, receiverClass: objcNameOf(entry) };
+      hooks.push(...instanceMethods.map((hook) => ({ ...hook, swiftType: className, inheritedFrom })));
+    }
+    return hooks;
+  }
+
+  private resolveMethods(
+    entry: TypeEntry,
+    declaration: SwiftHookDeclaration,
+    mismatches: string[],
+    isCandidate: (method: SwiftMethodDetails) => boolean = () => true,
+  ): SwiftHook[] {
     const hooks: SwiftHook[] = [];
     const bySymbol = isMangledSwiftSymbol(declaration.method);
-    const mismatches: string[] = [];
-    for (const method of this.candidateMethods(entry, declaration)) {
+    for (const method of this.candidateMethods(entry, declaration).filter(isCandidate)) {
       const signature = signatureOf(method);
       if (!signature) {
         if (bySymbol || matchesSwiftMethodName(method.name, declaration.method)) {
@@ -400,9 +427,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       }
       hooks.push(this.swiftHook(entry, declaration, method, signature));
     }
-    // Like in Java, a pattern only hooks the declared overload of the methods that have it.
-    const log = declaration.method.includes("*") ? logger.debug : logger.warn;
-    if (hooks.length === 0) mismatches.forEach((message) => log(message));
     return hooks;
   }
 

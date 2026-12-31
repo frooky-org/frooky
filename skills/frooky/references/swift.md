@@ -40,7 +40,7 @@ hookCollections:
 
 - **Initializers are `init(...)`**, and instance, `static`, `class` and `final` methods can be hooked.
 - **Not found by name:** a method that another module adds in an extension (use its mangled symbol), one in an extension with a `where` clause, and one that the type gets from a protocol, e.g. `hash(data:)` of `SHA256`. A property can't be hooked: for a class of Objective-C, hook its getter with an `objcClass`.
-- **An inherited instance method of a Swift class is found by its name too.** frooky then records only the calls on instances of the named class.
+- **An inherited instance method of a Swift class is found by its name too,** also next to overloads that the class has itself. frooky then records only the calls on instances of the named class.
 - **A mangled symbol hooks exactly one method**, e.g. `$s10Foundation3URLV6stringACSgSSh_tcfC`. `swift demangle '<symbol>'` on a Mac shows the method.
 
 ## Parameters and Return Values

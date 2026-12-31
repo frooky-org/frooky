@@ -572,6 +572,27 @@ describe("SwiftHookManager", () => {
       ]);
     });
 
+    it("records every overload that an object of the class has, also inherited ones, but none of the calls on other classes", async () => {
+      const [secureStore, baseStore] = ["MastgSecureStore", "MastgBaseStore"].map((name) => `${TARGET_APP}.${name}`);
+      const callSave = await appCaller(secureStore, "callSave");
+      const { hooks, warnings } = await resolve(swiftHook(secureStore, "save"));
+
+      const events = await eventsOf(swiftHook(secureStore, "save"), callSave, (events) => events.length >= 3);
+
+      const targets = hooks!.map(({ methodSymbol, inheritedFrom }) => [methodSymbol, inheritedFrom?.declaringClass] as const);
+      expect(targets.sort(([a], [b]) => a.localeCompare(b))).toEqual([
+        [`${baseStore}.save(_: Swift.String, value: Swift.Int) -> Swift.Int`, baseStore],
+        [`${secureStore}.save(Swift.Bool) -> Swift.Int`, undefined],
+        [`${secureStore}.save(Swift.String) -> Swift.Int`, undefined],
+      ]);
+      expect(warnings).toEqual([`Skipping 'save(all:)': '${secureStore}' inherits this static method from '${baseStore}': hook it there.`]);
+      expect(events.slice(-3).map((event) => [event.swiftType, event.declaringClass, event.argsIn!.map(({ value }) => value)])).toEqual([
+        [secureStore, undefined, ["text"]],
+        [secureStore, baseStore, ["key", 2]],
+        [secureStore, undefined, [true]],
+      ]);
+    });
+
     it("names the types of the parameters in the record of a hook", async () => {
       const { hooks } = await resolve(swiftHook(SERVICE, "format"));
       expect(new Set(hooks!.map((hook) => String(SwiftHookEvent.targetOf(hook).params)))).toEqual(new Set(["Swift.Int", "Swift.String"]));
