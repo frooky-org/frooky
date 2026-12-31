@@ -304,7 +304,13 @@ export class NativeFilteredListener {
   private readonly tables: NativePointer[] = [];
   private detached = false;
 
-  constructor(address: NativePointer, ranges: ModuleRange[], argCount: number, enter: EnterHandler, leave: LeaveHandler) {
+  constructor(
+    address: NativePointer,
+    ranges: ModuleRange[],
+    argCount: number,
+    enter: EnterHandler,
+    private readonly leave: LeaveHandler,
+  ) {
     this.compiled = compile();
     this.id = nextHandlerId++;
     this.data = Memory.alloc(FILTER_SIZE);
@@ -349,7 +355,8 @@ export class NativeFilteredListener {
     this.listener.detach();
     // Flush so a replacement listener using the same CModule callbacks on this address actually runs.
     Interceptor.flush();
-    // In-flight calls still finish because callStates retains their leave handler.
     handlers.delete(this.id);
+    // Frida doesn't call on_leave for the calls that are still running.
+    for (const [callId, { leave }] of callStates) if (leave === this.leave) callStates.delete(callId);
   }
 }

@@ -419,6 +419,7 @@ See [`04_custom_class_loaders.yaml`](./examples/android/java/01_basic_hooking/04
 
 ### Limits of Java Hooks
 
+- **Short methods that run often:** while an app runs, Android compiles its code, and copies short methods such as a getter into the methods that call them. A hook that is installed after that doesn't record these calls, and frooky can't notice it. If calls are missing, hook a longer method that calls the short one, or turn the compiled code off with a [custom script](./cli.md#custom-scripts), which makes the app slower: `Java.deoptimizeEverything()`.
 - **Deep recursion:** a hooked method that is called near the end of a thread's stack can crash the app, where the call without a hook would still fit. Don't hook a method that the app calls recursively and very deeply.
 - **Very large arrays of objects:** a call that passes more than about 50,000 objects in an array, e.g. an `Object[]`, to a hooked method ends the app. Frida's Java bridge makes a reference to each of them, and Android allows 51,200.
 - **Static initializers:** a hook runs the static initializer of its class when it is installed, which can be earlier than the app would. A class wildcard runs those of all classes that it matches. Those of [subclasses and implementations](#interfaces-and-abstract-classes) only run early on Android 12 and 13.

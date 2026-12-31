@@ -228,6 +228,21 @@ describeWithCModule("FunctionListeners", () => {
     }
   });
 
+  it("uses the kept listener also for hooks with a callerFilter", () => {
+    let [attaches, detaches] = [0, 0];
+    const attach = () => {
+      attaches++;
+      return { detach: () => detaches++ } as unknown as InvocationListener;
+    };
+    const listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, FilteredHook>(attach, FILTERING, true);
+    for (const hook of [filteredHook("first"), filteredHook("second")]) {
+      listeners.add(compareCm.compare_ints, hook);
+      removeFiltered(listeners, [hook]);
+    }
+
+    expect([attaches, detaches]).toEqual([1, 0]);
+  });
+
   it("keeps the per-call data of a function that several FunctionListeners hooked one after the other", () => {
     const all = [0, 1, 2, 3].map(() => interceptorListeners(true));
     try {

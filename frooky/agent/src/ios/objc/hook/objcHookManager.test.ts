@@ -1057,6 +1057,9 @@ describe("ObjcHookManager", () => {
         return objcClass;
       };
       let objects: Record<string, ObjC.Object>;
+      // An iPhone without a jailbreak ends an app that runs code written at runtime.
+      const canWriteCode = Process.codeSigningPolicy !== "required";
+      const possible = (events: string[]) => events.filter((event) => canWriteCode || !event.startsWith("JumpingLow"));
 
       beforeAll(() => {
         // `Root` leaves `-step:` to its subclasses, and `Mid` inherits it.
@@ -1082,35 +1085,34 @@ describe("ObjcHookManager", () => {
               return (this.super.step_(x) as number) * 10;
             }),
           ),
-          JumpingLow: register(
-            "JumpingLow",
-            Mid,
-            step((x) => x),
-          ),
         };
-        // Optimized code doesn't return from a method that ends with a call of `super`, but jumps there.
+        if (canWriteCode) Object.assign(classes, { JumpingLow: registerJumpingLow(Mid, Top["- step:"].implementation) });
+        objects = Object.fromEntries(Object.entries(classes).map(([name, objcClass]) => [name, objcClass.alloc().init()]));
+      });
+
+      // Optimized code doesn't return from a method that ends with a call of `super`, but jumps there.
+      function registerJumpingLow(superclass: ObjC.Object, superImplementation: NativePointer): ObjC.Object {
         const code = Memory.alloc(Process.pageSize);
         Memory.patchCode(code, 32, (target) => {
           const writer = new Arm64Writer(target, { pc: code });
           writer.putAddRegRegImm("w2", "w2", 5);
-          writer.putBranchAddress(Top["- step:"].implementation);
+          writer.putBranchAddress(superImplementation);
           writer.flush();
         });
-        classes.JumpingLow["- step:"].implementation = code;
-        objects = Object.fromEntries(Object.entries(classes).map(([name, objcClass]) => [name, objcClass.alloc().init()]));
-      });
+        const objcClass = register(
+          "JumpingLow",
+          superclass,
+          step((x) => x),
+        );
+        objcClass["- step:"].implementation = code;
+        return objcClass;
+      }
 
       // The events of one call on each object: the class, the superclass that has the code, the class of the object if it is another
       // one, and the returned number.
       async function recordedBy(objcClass: string, method = "-step:", includeSubclasses = false): Promise<string[]> {
         const calls = Object.entries(objects).map(([name, object]) => [name, object.step_(1)]);
-        expect(calls).toEqual([
-          ["Top", 2],
-          ["Mid", 2],
-          ["Low", 3],
-          ["CallingLow", 20],
-          ["JumpingLow", 7],
-        ]);
+        expect(calls).toEqual([["Top", 2], ["Mid", 2], ["Low", 3], ["CallingLow", 20], ...(canWriteCode ? [["JumpingLow", 7]] : [])]);
         const names = new Map(Object.entries(objects).map(([name, object]) => [object.handle.toString(), name]));
         const events = await eventsOf(objcHook(method, { objcClass: nameOf(objcClass), includeSubclasses }), () => {
           for (const object of Object.values(objects)) object.step_(1);
@@ -1125,23 +1127,18 @@ describe("ObjcHookManager", () => {
 
       it("are all that run the code of the named class, its own or the closest one that it inherits", async () => {
         // The first one is the call of `super`.
-        expect(await recordedBy("Top")).toEqual([
-          "CallingLow: Top on CallingLow = 2",
-          "JumpingLow: Top on JumpingLow = 7",
-          "Mid: Top on Mid = 2",
-          "Top: Top = 2",
-        ]);
-        expect(await recordedBy("Mid")).toEqual([
-          "CallingLow: Mid from Top on CallingLow = 2",
-          "JumpingLow: Mid from Top on JumpingLow = 7",
-          "Mid: Mid from Top = 2",
-        ]);
+        expect(await recordedBy("Top")).toEqual(
+          possible(["CallingLow: Top on CallingLow = 2", "JumpingLow: Top on JumpingLow = 7", "Mid: Top on Mid = 2", "Top: Top = 2"]),
+        );
+        expect(await recordedBy("Mid")).toEqual(
+          possible(["CallingLow: Mid from Top on CallingLow = 2", "JumpingLow: Mid from Top on JumpingLow = 7", "Mid: Mid from Top = 2"]),
+        );
         expect(await recordedBy("Low")).toEqual(["Low: Low = 3"]);
         expect(await recordedBy("CallingLow")).toEqual(["CallingLow: CallingLow = 20"]);
       });
 
       it("are also those of the subclasses' own versions with includeSubclasses, and a call of super isn't recorded again", async () => {
-        const below = ["CallingLow: CallingLow = 20", "JumpingLow: JumpingLow = 7", "Low: Low = 3"];
+        const below = possible(["CallingLow: CallingLow = 20", "JumpingLow: JumpingLow = 7", "Low: Low = 3"]);
 
         expect(await recordedBy("Top", "-step:", true)).toEqual([...below, "Mid: Top on Mid = 2", "Top: Top = 2"]);
         expect(await recordedBy("Top", "-st*", true)).toEqual([...below, "Mid: Top on Mid = 2", "Top: Top = 2"]);
@@ -1150,13 +1147,9 @@ describe("ObjcHookManager", () => {
       });
 
       it("are those of every subclass for a method that the named class leaves to them, each once", async () => {
-        expect(await recordedBy("Root")).toEqual([
-          "CallingLow: CallingLow = 20",
-          "JumpingLow: JumpingLow = 7",
-          "Low: Low = 3",
-          "Mid: Top on Mid = 2",
-          "Top: Top = 2",
-        ]);
+        expect(await recordedBy("Root")).toEqual(
+          possible(["CallingLow: CallingLow = 20", "JumpingLow: JumpingLow = 7", "Low: Low = 3", "Mid: Top on Mid = 2", "Top: Top = 2"]),
+        );
       });
     });
 

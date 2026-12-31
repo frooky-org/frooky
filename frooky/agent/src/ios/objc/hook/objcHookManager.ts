@@ -415,6 +415,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         this.swizzler.remove(hook.methodHandle, installedHook);
       } else {
         this.listeners.remove(hook.address, installedHook);
+        unwoundCalls.forget(installedHook.unwindHandler);
       }
       installedHook.callerFilter?.dispose();
       hook.sameHookCalls?.removeHook();

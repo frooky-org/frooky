@@ -108,6 +108,7 @@ type InstalledNativeHook = FunctionHook<InvocationArguments, InvocationReturnVal
   callerFilter?: NativeCallerFilter;
   argCount: number;
   readsFpRegisters: boolean;
+  unwindHandler: UnwindHandler<NativeHookCall>;
 };
 
 const NATIVE_FILTERING: NativeFiltering<InstalledNativeHook> = {
@@ -467,6 +468,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
       this.listeners.remove(hook.address, installedHook);
+      unwoundCalls.forget(installedHook.unwindHandler);
       installedHook.callerFilter?.dispose();
       this.installedHooks.delete(hook);
       this.hookIndex.delete(hook);
@@ -534,6 +536,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       callerFilter,
       argCount: needsArgs ? fridaArgCount(argSlots) : 0,
       readsFpRegisters: (needsArgs && argSlots.some((slot) => slot.kind === "float")) || (recordsOnLeave && floatRetSlot !== undefined),
+      unwindHandler: plan.unwindHandler,
       enter: callerFilter ? onlyMatchingCallers(hook, callerFilter, enter) : enter,
       ...(recordsOnLeave && {
         leave: guardHookCode(this.leave.bind(this, plan), leaveError),

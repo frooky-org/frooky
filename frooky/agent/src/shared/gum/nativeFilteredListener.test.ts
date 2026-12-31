@@ -309,6 +309,37 @@ describeWithCModule("NativeFilteredListener", () => {
     expect(badArgs).toEqual([]);
   });
 
+  it("keeps nothing of a call that is still running when the hook is removed", async () => {
+    let [entered, isFreed] = [false, false];
+    const listener = new NativeFilteredListener(
+      libc.getExportByName("qsort"),
+      [{ base: NULL, end: ptr("0xffffffffffffffff") }],
+      0,
+      () => {
+        entered = true;
+        const state = {};
+        Script.bindWeak(state, () => (isFreed = true));
+        return state;
+      },
+      () => {},
+    );
+    const detachDuringCall = new NativeCallback(
+      () => {
+        if (entered) listener.detach();
+        return 0;
+      },
+      "int",
+      ["pointer", "pointer"],
+    );
+    await untilHooked(
+      () => qsort(Memory.alloc(8), 2, 4, detachDuringCall),
+      () => entered,
+    );
+
+    gc!();
+    await waitUntil(() => isFreed);
+  });
+
   (Process.arch === "arm64" ? it : it.skip)("passes the registers of the call on, by the names of Frida's CpuContext", async () => {
     const seen: unknown[][] = [];
     const listener = new NativeFilteredListener(

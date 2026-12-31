@@ -122,6 +122,8 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
   private jsListenerReason(hooks: readonly H[]): string | undefined {
     const nativeFiltering = this.nativeFiltering;
     if (!nativeFiltering) return "native filtering is off";
+    // Each kind of listener would have to replace the other one, and C code can't be compiled there anyway.
+    if (this.keepLastListener) return "code signing is required";
     for (const hook of hooks) {
       if (!hook.callerFilter) return "a hook has no callerFilter";
       if (hook.changeArgs || hook.changeResult) return "a hook sets values";

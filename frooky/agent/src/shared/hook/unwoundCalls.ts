@@ -85,6 +85,11 @@ export class UnwoundCalls {
     return this.running.delete(call);
   }
 
+  // For a hook that is removed, as Frida doesn't tell it any more when a running call returns.
+  forget(handler: UnwindHandler<any>): void {
+    for (const [call, other] of this.running) if (other === handler) this.running.delete(call);
+  }
+
   // For the end of the session, after which no hooked call shows where its thread is.
   endThrown(): void {
     // Without a jailbreak, nothing tells frooky of a catch, so a marked call can still be running.

@@ -224,6 +224,8 @@ async function apiEvent(
 }
 
 const canCompileCModule = cModuleUnavailableReason() === undefined;
+// Without a jailbreak, frooky sees no calls that a library of iOS makes itself.
+const itWithInterceptor = Process.codeSigningPolicy === "required" ? it.skip : it;
 const firstArg = (event: SwiftHookEvent) => event.argsIn?.[0]?.value;
 
 describe("SwiftHookManager", () => {
@@ -771,7 +773,7 @@ describe("SwiftHookManager", () => {
     });
 
     // SHA256.hash(data:) calls `finalize()` through the protocol, and CryptoKit runs a copy of its code then.
-    it("records the calls through a protocol that don't run the method itself, like the other ones and only once", async () => {
+    itWithInterceptor("records the calls through a protocol that don't run the method itself, like the other ones and only once", async () => {
       const calls = { "CryptoKit.SHA256": "callSHA256", "CryptoKit.Insecure.MD5": "callMD5" };
 
       for (const [swiftType, caller] of Object.entries(calls)) {

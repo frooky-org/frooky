@@ -47,6 +47,18 @@ describe("UnwoundCalls", () => {
     ]);
   });
 
+  it("forgets the running calls of a hook that is removed", () => {
+    const calls = new UnwoundCalls();
+    const [removed, kept] = [{ ended() {} }, { ended() {} }];
+    const [ofRemoved, ofKept] = [{ sp: innerSp }, { sp: outerSp }];
+    calls.enter(ofRemoved, removed);
+    calls.enter(ofKept, kept);
+
+    calls.forget(removed);
+
+    expect([calls.leave(ofRemoved), calls.leave(ofKept)]).toEqual([false, true]);
+  });
+
   it("ends a call without an exception that caught it itself", async () => {
     const { calls, ended, enter } = record();
     enter("outer", outerSp);
