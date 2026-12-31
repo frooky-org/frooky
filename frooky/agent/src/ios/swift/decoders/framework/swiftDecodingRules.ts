@@ -164,18 +164,21 @@ function caseOf(value: unknown, type: string): { name: string; payload?: { type:
   return { name, payload: { type: payloadTypesOf(type).get(name) ?? ANY, value: payload } };
 }
 
-const enumRule = (type: string): TypeRule<unknown> => ({
+const enumRule = (type: string, hasPayloads: boolean): TypeRule<unknown> => ({
   decoder: EnumCaseDecoder,
   text: (value) => {
     const { name, payload } = caseOf(value, type);
     return payload ? undefined : [name, false];
   },
-  map: (value, _limit, visit) => {
-    const { name, payload } = caseOf(value, type);
-    if (!payload) return undefined;
-    visit(name, unwrapInterceptorValue(payload.value, payload.type), payload.type);
-    return false;
-  },
+  // A decoder for what is in a value fits no enum whose cases have nothing in them.
+  ...(hasPayloads && {
+    map: (value, _limit, visit) => {
+      const { name, payload } = caseOf(value, type);
+      if (!payload) return undefined;
+      visit(name, unwrapInterceptorValue(payload.value, payload.type), payload.type);
+      return false;
+    },
+  }),
 });
 
 // Of a type that is a class in Objective-C, e.g. a URL.
@@ -188,8 +191,12 @@ function structOrEnumRule(type: string): TypeRule<unknown> | undefined {
   const metadata = metadataOfType(type);
   if (metadata?.kind === MetadataKind.Struct) return structRule(type);
   if (metadata?.kind !== MetadataKind.Enum) return undefined;
-  const hasCases = !enumerateFields(metadata.description).next().done;
-  return hasCases ? enumRule(type) : REFERENCE;
+  const cases = [...enumerateFields(metadata.description)];
+  if (cases.length === 0) return REFERENCE;
+  return enumRule(
+    type,
+    cases.some(({ mangledTypeName }) => mangledTypeName !== null),
+  );
 }
 
 // A type with an entry of which nobody wants to see the fields. A hook file can still choose the one of a Date.

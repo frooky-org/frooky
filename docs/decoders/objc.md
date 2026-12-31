@@ -103,6 +103,7 @@ types:
 
 - **The fields are the instance variables,** also those of the superclasses. The one of a `@property` starts with a `_`, so you write `fields: [_token]` in a hook file. If a superclass has a field of the same name, it is shown with its class, e.g. `Base._token`. One with a union, a bit field or a C++ class is left out.
 - **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. With `decoder: fields`, the object itself has no such limits, but the objects in it still do.
+- **Apple's own classes** don't always store what their fields say, e.g. an `NSURL`, so `fields` can show wrong values. Use [`call`](./named-decoders.md#call-call-methods-of-an-object) for them, e.g. `{ call: [host, path] }`.
 - **A class written in Swift** is decoded as in a [Swift hook](./swift.md#objects-and-fields).
 
 See [`07_fields.yaml`](../examples/ios/objc/03_decoders/07_fields.yaml).

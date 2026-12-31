@@ -228,6 +228,16 @@ describe("SwiftDecoderResolver", () => {
       ]);
     });
 
+    it("is left out with a warning for an enum without payloads, which has nothing in it", () => {
+      const decoders: DecoderChoice[] = ["base64", "hex", "sha256", { constant: { ONE: 1 } }, { bitmask: { ONE: 1 } }, "elements", "fields"];
+
+      expect(decoders.map((decoder) => decode("MASTestApp.MastgColor", "green", { decoder }))).toEqual(decoders.map(() => "green"));
+      const names = ["base64", "hex", "sha256", "constant", "bitmask", "elements", "fields"];
+      expect(warnings().map((warning) => warning.split(":")[0])).toEqual(names.map((name) => `Decoder '${name}' doesn't fit MASTestApp.MastgColor`));
+      expect(decode("MASTestApp.MastgColor", "green", { decoder: "string" })).toBe("green");
+      expect(warnings()).toHaveLength(names.length);
+    });
+
     it("is used for the elements if it fits these", () => {
       expect(decode("[Int32]", [1, -1], { decoder: "hex" }, "Swift.Array<Swift.Int32>")).toEqual(["0x1", "0xffffffff"]);
       expect(decode("MASTestApp.MastgPayload", { number: int64(10) }, { decoder: "hex" })).toEqual({ number: "0xa" });

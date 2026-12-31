@@ -134,7 +134,7 @@ Examples for `string`, `base64` and `hex`: [Java](../examples/android/java/03_de
 
 ## `sha256`: Decode Bytes as a Checksum
 
-**Fits:** the same as `hex`, but not a number.
+**Fits:** the same as `hex`, but no number, except a `BigInteger` of Java, of which it hashes the bytes that `hex` shows.
 
 Decodes bytes as a checksum: the SHA-256 of all bytes of a text or a buffer, also of those after `maxLength`. frooky calculates it, not the app, and the bytes can't be restored from it. Use it to find a known key or file, which you hash with `sha256sum` on your computer, or to compare large buffers.
 
@@ -379,7 +379,7 @@ The names come from one of these sources:
 
 ¹ frooky knows about 2,700 enums, taken automatically from the headers of the iOS SDK.
 
-Swift's own enums are shown by name without a decoder. A list, an array or a pointer to integers is decoded number by number, e.g. the `int` of an `int *`. A `char *` is a text, so frooky doesn't take its first character as a number.
+Swift's own enums are shown by name without a decoder. A list, an array or a pointer to integers is decoded number by number, e.g. the `int` of an `int *`. A `byte[]` of Java isn't, as it is read as one buffer. A `char *` is a text, so frooky doesn't take its first character as a number.
 
 ### How `bitmask` Compares
 
