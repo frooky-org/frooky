@@ -61,7 +61,7 @@ END_TO_END: dict[str, Rows] = {
 }
 
 
-# The charts of Hook Installation: one run with 10 hooks in each of 10 libraries, classes or types. `benchmark.py tables` calculates the
+# The charts of Hook Installation: one run that hooks 10 functions or methods in each of 10 libraries, classes or types. `benchmark.py tables` calculates the
 # steps of each row from these cases, see `installation_steps()`.
 INSTALLATION_CASES = {
     "Native hooks": ("native: 1 function", "native: 10 functions of 10 libraries", "native: 100 functions of 10 libraries"),
@@ -81,26 +81,27 @@ INSTALLATION_STEPS: dict[str, dict[str, tuple[str, ...]]] = {
     "Java hooks": {
         "find 10 classes": ("before finding", "places"),
         "+ find 100 methods": ("members",),
-        "+ look up types of 185 values": ("new types", "known types"),
+        "+ look up types of 189 values": ("new types", "known types"),
         "+ prepare first hook (frooky)": ("first prepare",),
         "+ install first hook (Frida) ¹": ("first attach",),
-        "+ prepare 99 hooks (frooky)": ("other prepare",),
-        "+ install 99 hooks (Frida)": ("other attach",),
+        "+ prepare 101 hooks (frooky) ²": ("other prepare",),
+        "+ install 101 hooks (Frida)": ("other attach",),
     },
     "Objective-C hooks": {
-        "find 10 classes": ("before finding", "places"),
+        "search all classes of iOS ¹": ("before finding",),
+        "+ find 10 classes": ("places",),
         "+ find 100 methods": ("members",),
-        "+ look up types of 155 values": ("new types", "known types"),
-        "+ prepare 100 hooks (frooky)": ("prepare",),
-        "+ install 100 hooks (Frida) ¹": ("attach",),
+        "+ look up types of 261 values": ("new types", "known types"),
+        "+ prepare 156 hooks (frooky) ²": ("prepare",),
+        "+ install 156 hooks (Frida) ³": ("attach",),
     },
     "Swift (preview) hooks": {
         "read all function names": ("before finding",),
         "+ search functions of 10 types ¹": ("places",),
         "+ find 100 methods": ("members",),
-        "+ look up types of 188 values": ("new types", "known types"),
-        "+ prepare 100 hooks (frooky)": ("prepare",),
-        "+ install 100 hooks (Frida)": ("attach",),
+        "+ look up types of 218 values": ("new types", "known types"),
+        "+ prepare 118 hooks (frooky) ²": ("prepare",),
+        "+ install 118 hooks (Frida)": ("attach",),
     },
 }
 INSTALLATION: dict[str, Rows] = {title: {row: f"{title}: {row}" for row in rows} for title, rows in INSTALLATION_STEPS.items()}

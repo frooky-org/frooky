@@ -1,7 +1,7 @@
 # frooky
 
 ```text
-   ___    ____                                Frooky v0.13.0rc1
+   ___    ____                                Frooky v0.14.0rc1
   / __\  / _  |    _     _    _  _   _   _
  / _\   | (_) |  / _ \ / _ \ | / /  | | | |   Frida host:   v17.32.3
 / /     / / | | | (_) | (_) ||  <   | |_| |   Frida device: v17.32.3
@@ -77,7 +77,7 @@ uv tool install frooky
 pip install frooky
 
 # A release candidate, which isn't installed by default
-uv tool install "frooky>=0.13.0rc1"
+uv tool install "frooky>=0.14.0rc1"
 ```
 
 To build frooky from its source, see [Development](./docs/develop.md#setup).

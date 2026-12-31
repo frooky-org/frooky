@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { JavaClassResolver } from "../../src/android/java/hook/javaClassResolver";
-import { enumerateLoadedClassNames } from "../../src/android/java/javaBridgeWorkarounds";
+import { enumerateLoadedClassNames, resolveClassMembers } from "../../src/android/java/javaBridgeWorkarounds";
 import { androidPlatform } from "../../src/android/platform";
 import { compileClassPattern } from "../../src/shared/namePattern";
 import type { FindTypes, InstallCase } from "./installHarness";
@@ -47,4 +47,4 @@ function findTypes(collection: Record<string, unknown>, matchesNothing: boolean)
   return classes;
 }
 
-rpc.exports = createInstallExports(androidPlatform, cases, findTypes);
+rpc.exports = createInstallExports(androidPlatform, cases, findTypes, resolveClassMembers);

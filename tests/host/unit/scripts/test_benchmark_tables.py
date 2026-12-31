@@ -294,7 +294,7 @@ def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interru
     assert started == ["install"]
 
 
-def installation_result(places: int, hooks: int, types: int = 50, values: int = 185, exceptions: float = 0) -> dict[str, Any]:
+def installation_result(places: int, hooks: int, types: int = 50, values: int = 189, exceptions: float = 0) -> dict[str, Any]:
     """Of a run in which finding takes 2 ms, 0.5 ms for each class and 0.1 ms for each method, preparing 0.05 ms per hook, and attaching 50 ms plus 0.15 ms per hook."""
     find, decoders, prepare, attach = 2 + 0.5 * places + 0.1 * hooks, 1.5, 0.05 * hooks, 50 + 0.15 * hooks
     install = decoders + prepare + attach
@@ -315,7 +315,7 @@ def java_cases(**counts: int) -> dict[str, dict[str, Any]]:
     return {
         "java: 1 method": installation_result(1, 1),
         "java: 10 methods of 10 classes": installation_result(10, 10),
-        "java: 100 methods of 10 classes": installation_result(10, 100, **counts),
+        "java: 100 methods of 10 classes": installation_result(10, 100, **counts) | {"hooks": 102},
     }
 
 
@@ -331,8 +331,15 @@ def test_an_installation_chart_shows_what_each_step_of_100_hooks_takes():
 
 
 def test_an_installation_chart_names_the_measured_number_of_values():
-    with pytest.raises(PageError, match=r"no row '\+ look up types of 186 values' for the case 'java'"):
-        installation_rows({"a": java_cases(values=186)})
+    with pytest.raises(PageError, match=r"no row 'types of 190 values' for the case 'java'"):
+        installation_rows({"a": java_cases(values=190)})
+
+
+def test_an_installation_chart_names_the_measured_number_of_hooks():
+    names = ("objc: 1 method", "objc: 10 methods of 10 classes", "objc: 100 methods of 10 classes")
+    results = [installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, values=261) | {"hooks": 157}]
+    with pytest.raises(PageError, match="no row 'install 157 hooks'"):
+        installation_rows({"i": dict(zip(names, results, strict=True))})
 
 
 def test_the_native_chart_starts_with_the_preparation_for_exceptions():
@@ -351,7 +358,7 @@ def test_a_chart_needs_the_number_of_runs_above_it():
 
 def test_other_charts_of_an_iphone_split_preparing_and_installing_the_hooks():
     names = ("objc: 1 method", "objc: 10 methods of 10 classes", "objc: 100 methods of 10 classes")
-    results = (installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, types=9, values=155))
+    results = (installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, types=9, values=261) | {"hooks": 156})
     rows = installation_rows({"i": dict(zip(names, results, strict=True))})["i"]
-    # 10 classes, 100 methods, their types, preparing 100 hooks, and installing 100 hooks.
-    assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == list(accumulate([2 + 5, 10, 1.5, 5, 50 + 15]))
+    # The search in all classes, 10 classes, 100 methods, their types, preparing 156 hooks, and installing them.
+    assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == list(accumulate([2, 5, 10, 1.5, 5, 50 + 15]))

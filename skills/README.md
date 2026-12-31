@@ -19,6 +19,6 @@ cp -r frooky/skills/frooky .agents/skills/
 
 To use it in all your projects, copy it into the skills folder of your user account instead, see the documentation of your agent.
 
-The skill describes the hook-file format of the branch you copy it from. To match an installed release, clone its tag, e.g. `--branch v0.13.0`, the first one with the skill.
+The skill describes the hook-file format of the branch you copy it from. To match an installed release, clone its tag, e.g. `--branch v0.14.0`, the first one with the skill.
 
 The skill needs no access to this repository: it links to the [documentation](../docs/README.md) by URL. The skills for developing frooky are in [`.agents/skills/`](../.agents/skills/), see [AGENTS.md](../AGENTS.md#skills).

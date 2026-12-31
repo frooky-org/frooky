@@ -1,3 +1,4 @@
+import type Java from "frida-java-bridge";
 import { FrookyAgent } from "../../src/FrookyAgent";
 import { moduleRegistry } from "../../src/shared/gum/moduleRegistry";
 import { moduleExports } from "../../src/shared/native/hook/nativeAddressResolver";
@@ -136,7 +137,12 @@ function lookupSizeOf({ hookCollections, matchesNothing = false }: InstallCase, 
 }
 
 // Serves one measurement per script, so that all caches of the agent and its bridges are empty, as when frooky starts.
-export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], findTypes: FindTypes): RpcExports {
+export function createInstallExports(
+  spec: PlatformSpec,
+  cases: InstallCase[],
+  findTypes: FindTypes,
+  prepareClass?: (javaClass: Java.Wrapper) => void,
+): RpcExports {
   let agent: FrookyAgent | undefined;
   const createAgent = () =>
     (agent = new FrookyAgent({
@@ -243,36 +249,12 @@ export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], f
           const addSwizzle = swizzler.add.bind(swizzler);
           swizzler.add = (...args: unknown[]) => timedAttach(() => addSwizzle(...args));
         } else if (kind === "java") {
-          const javaManager = manager as unknown as {
-            hookedOverload: (method: unknown, target: string) => unknown;
-            prepareFactory: (javaClass: unknown) => void;
-          };
-          let factoryNs = 0;
-          const prepareFactory = javaManager.prepareFactory.bind(manager);
-          javaManager.prepareFactory = (javaClass: unknown) => {
-            const start = now();
-            try {
-              prepareFactory(javaClass);
-            } finally {
-              factoryNs += now() - start;
-            }
-          };
+          const javaManager = manager as unknown as { hookedOverload: (method: Java.Method, target: string) => unknown };
           const hookedOverload = javaManager.hookedOverload.bind(manager);
-          javaManager.hookedOverload = (method: unknown, target: string) => {
-            const prevAttach = inAttach;
-            inAttach = true;
-            const factoryBefore = factoryNs;
-            const start = now();
-            try {
-              return hookedOverload(method, target);
-            } finally {
-              inAttach = prevAttach;
-              if (!prevAttach) {
-                const dt = Math.max(0, now() - start - (factoryNs - factoryBefore));
-                attachNs += dt;
-                if (inFirstHook) firstAttachNs += dt;
-              }
-            }
+          javaManager.hookedOverload = (method, target) => {
+            // frooky's own part, which hookedOverload() doesn't do again.
+            prepareClass?.(method.holder);
+            return timedAttach(() => hookedOverload(method, target));
           };
         }
         const registerHooks = manager.registerHooks.bind(manager);

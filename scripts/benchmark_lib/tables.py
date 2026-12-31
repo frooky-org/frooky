@@ -239,8 +239,9 @@ def fill_chart(text: str, chart: Chart, data: Data, devices: dict[str, Device]) 
 def installation_steps(results: list[dict[str, Any]]) -> dict[str, float]:
     """In ns, how long each step takes for the last case: from one hook, one in each place (a library, class or type), and several in each."""
     finds = [statistics.median(result["totalNs"]) - statistics.median(result["exceptionsNs"]) - statistics.median(result["installNs"]) for result in results]
-    _, places, hooks = (result["hooks"] for result in results)
-    member = (finds[2] - finds[1]) / (hooks - places)
+    # A method can need several hooks, e.g. in the private subclasses of an abstract class.
+    places, members = 10, 100
+    member = (finds[2] - finds[1]) / (members - places)
     place = (finds[1] - finds[0]) / (places - 1) - member
     exceptions, install, attach, first_prepare, first_attach, new, all_decoders = (statistics.median(results[2][key]) for key in ("exceptionsNs", "installNs", "attachNs", "firstPrepareNs", "firstAttachNs", "newDecodersNs", "decodersNs"))
     prepare = max(0.0, install - all_decoders - attach)
@@ -248,7 +249,7 @@ def installation_steps(results: list[dict[str, Any]]) -> dict[str, float]:
         "exceptions": exceptions,
         "before finding": finds[0] - place - member,
         "places": place * places,
-        "members": member * hooks,
+        "members": member * members,
         "new types": new,
         "known types": all_decoders - new,
         "prepare": prepare,
@@ -262,9 +263,11 @@ def installation_steps(results: list[dict[str, Any]]) -> dict[str, float]:
 
 
 def check_count(rows: Iterable[str], result: dict[str, Any]) -> None:
-    row = f"+ look up types of {result['values']} values"
-    if not any(label.startswith(row) for label in rows):
-        raise PageError(f"no row '{row}' for the case '{result['name']}': change the number in _performance_rows.py and in the page")
+    # Java hooks have the first one in a row of its own.
+    installed = result["hooks"] - any("first hook" in label for label in rows)
+    for count in (f"types of {result['values']} values", f"install {installed} hooks"):
+        if not any(count in label for label in rows):
+            raise PageError(f"no row '{count}' for the case '{result['name']}': change the number in _performance_rows.py and in the page")
 
 
 def installation_rows(install: Data) -> Data:
