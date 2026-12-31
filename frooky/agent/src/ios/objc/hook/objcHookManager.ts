@@ -24,32 +24,35 @@ import type { RunningCall, UnwindHandler } from "../../../shared/hook/unwoundCal
 import { unwoundCalls } from "../../../shared/hook/unwoundCalls";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { HookManager } from "../../../shared/hook/hookManager";
-import { parseObjcMethodName } from "../../../shared/input/inputObjcHookCollection";
+import { warnAboutManyHooks } from "../../../shared/hook/manyHooks";
+import { describeObjcTarget } from "../../../shared/input/inputObjcHookCollection";
 import { logger } from "../../../shared/logger";
 import type { CTypes } from "../../../shared/native/nativeTypes";
 import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
 import { runOnJsThread } from "../../../shared/jsThread";
 import { errorMessage, FilterMismatchError, fromSource, plural } from "../../../shared/utils";
-import type { NamePattern } from "../../../shared/namePattern";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
 import { unwatchExceptions, watchExceptions } from "../../iosExceptions";
-import { infoOfClass, nameOfClass } from "../decoders/helpers/objcClassInfo";
+import type { ClassInfo } from "../decoders/helpers/objcClassInfo";
+import { infoOfClass, knownClassOf, nameOfClass } from "../decoders/helpers/objcClassInfo";
 import { loadedClasses } from "../../loadedClasses";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/framework/objcDecoderResolver";
 import { ObjcUnsupportedValue } from "../decoders/framework/objcUnsupportedValue";
-import { objcClassNamesInModules } from "../objcClasses";
+import type { FoundClass } from "../objcClasses";
+import { ClassLookup, classNamed, LoadedClassLists } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
-import { isObservedClass, loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
 import type { ArgPlace, StructPlace } from "../objcStructs";
 import { argCountOf, planArgPlaces, readReturnedStruct, readsRegisters, readStructArg, returnsInMemory } from "../objcStructs";
 import type { StructLayout } from "../objcBridgeWorkarounds";
-import { loadedObjcClassNames, parseObjcMethodEncoding } from "../objcBridgeWorkarounds";
+import { parseObjcMethodEncoding } from "../objcBridgeWorkarounds";
 import { argSlotType, isTypedefOfObject, normalizeObjcType, ObjcTypes } from "../objcTypes";
 import type { ObjcHook } from "./objcHook";
-import { describeObjcHook, objcMethodName } from "./objcHook";
+import { describeObjcHook, InheritingClasses, objcMethodName } from "./objcHook";
+import type { ResolvedMethod } from "./objcMethodResolver";
+import { needsSubclasses, resolveObjcMethods } from "./objcMethodResolver";
 import { ObjcHookEvent } from "./objcHookEvent";
 import type { SwizzledObjcHook } from "./objcSwizzle";
 import { ObjcSwizzler, swizzleCallTypes } from "./objcSwizzle";
@@ -123,6 +126,8 @@ const OBJC_NATIVE_FILTERING: NativeFiltering<InstalledObjcHook> = {
 type ObjcHookCall = RunningCall & {
   logTarget: string;
   self: NativePointer;
+  // Read on entry, as a method can free the object, e.g. an initializer that returns another one.
+  receiver: ClassInfo;
   // Saved for `out` params because InvocationArguments is only valid during onEnter.
   args: NativePointer[];
   argsIn: DecodedValue[];
@@ -146,61 +151,23 @@ function inFloatRegister(type: string, types?: CTypes): boolean {
   return argSlotType(type, types) !== "void *";
 }
 
-// Each objc_copyClassNamesForImage call scans the entire Objective-C class table, so beyond two images a single
-// cached objc_getClassList pass is faster.
-const MAX_PER_IMAGE_CLASS_LOOKUPS = 2;
-
-export function loadedClassesMatching(
-  pattern: NamePattern,
-  loadedClassNames?: readonly string[],
-  addedModules?: readonly Module[],
-): Map<string, ObjC.Object> {
-  const classes = new Map<string, ObjC.Object>();
-  const names = addedModules
-    ? (objcClassNamesInModules(addedModules, MAX_PER_IMAGE_CLASS_LOOKUPS) ?? loadedObjcClassNames())
-    : (loadedClassNames ?? loadedObjcClassNames());
-  for (let i = 0; i < names.length; i++) {
-    const name = names[i];
-    if (!pattern.test(name) || isObservedClass(name)) continue;
-    const objcClass = ObjC.classes[name];
-    if (objcClass) classes.set(name, objcClass);
-  }
-  return classes;
-}
-
-// The class that has the method itself: `objcClass` or a superclass of it, or the metaclass for a class method.
-function declaringClassOf(objcClass: ObjC.Object, methodName: string): { handle: NativePointer; isOwn: boolean } | undefined {
-  const { class_getInstanceMethod, class_getSuperclass, object_getClass, sel_registerName } = ObjC.api;
-  const selector: NativePointer = sel_registerName(Memory.allocUtf8String(methodName.slice(2)));
-  const cls: NativePointer = methodName[0] === "+" ? object_getClass(objcClass.handle) : objcClass.handle;
-  const method: NativePointer = class_getInstanceMethod(cls, selector);
-  if (method.isNull()) return undefined;
-  let handle = cls;
-  for (;;) {
-    const superclass: NativePointer = class_getSuperclass(handle);
-    if (superclass.isNull() || !method.equals(class_getInstanceMethod(superclass, selector))) return { handle, isOwn: handle.equals(cls) };
-    handle = superclass;
-  }
-}
-
 // An inherited method also runs for the other subclasses of the class that implements it.
 function isReceiverOf(hook: ObjcHook, self: NativePointer): boolean {
-  if (hook.declaringClass === undefined) return true;
-  const ownClass: NativePointer = hook.methodType === "class" ? self : ObjC.api.object_getClass(self);
-  if (infoOfClass(ownClass).ancestors.includes(hook.objcClass)) return true;
+  if (!hook.inheriting || hook.inheriting.nameFor(classOfReceiver(hook, self)) !== undefined) return true;
   countFilteredCall(hook);
   return false;
 }
+
+const classOfReceiver = ({ methodType }: ObjcHook, self: NativePointer): ClassInfo =>
+  methodType === "class" ? infoOfClass(self) : (knownClassOf(self) ?? infoOfClass(ObjC.api.object_getClass(self)));
 
 const UNSWIZZLABLE =
   "takes or returns a union, bit field, vector or C++ class by value, or a small struct on the stack, which a swizzle can't pass on";
 
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
-  private readonly classes = new WeakMap<ObjcHook, ObjC.Object>();
-  // Those that name one class, without a pattern or `includeSubclasses`.
-  private readonly hooksOfOneClass = new WeakSet<ObjcHook>();
   private readonly uncheckedHooks: UncheckedHook[] = [];
+  private readonly reportedMistakes = new WeakMap<ObjcHookDeclaration, Set<string>>();
   private readonly hookIndex = new HookedCodeIndex<ObjcHook>("objc");
   private readonly listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledObjcHook>;
   private readonly swizzler = new ObjcSwizzler<ObjcHookCall>();
@@ -231,49 +198,18 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       `Resolving ${plural(declarations.length, "Objective-C hook")} in ${plural(new Set(declarations.map((h) => h.objcClass)).size, "class", "classes")}${fromSource(source)}`,
     );
 
-    const indicesByLookup = new Map<string, number[]>();
-    declarations.forEach((declaration, i) => {
-      const key = `${declaration.objcClass}${declaration.includeSubclasses ? " with subclasses" : ""}`;
-      let list = indicesByLookup.get(key);
-      if (!list) {
-        list = [];
-        indicesByLookup.set(key, list);
-      }
-      list.push(i);
-    });
+    const indicesByClass = new Map<string, number[]>();
+    declarations.forEach(({ objcClass }, i) => indicesByClass.set(objcClass, [...(indicesByClass.get(objcClass) ?? []), i]));
 
-    let loadedClassNames: readonly string[] | undefined;
-
+    const lists = new LoadedClassLists();
     const results: Resolution<ObjcHook[] | null>[] = new Array(declarations.length);
-    for (const indices of indicesByLookup.values()) {
-      const { objcClass: className, includeSubclasses = false } = declarations[indices[0]];
-      const pattern = className.includes("*") ? compileNamePattern(className) : undefined;
-      const findClasses = (addedModules?: readonly Module[]): Map<string, ObjC.Object> => {
-        if (pattern) {
-          if (!addedModules) loadedClassNames ??= loadedObjcClassNames();
-          return loadedClassesMatching(pattern, loadedClassNames, addedModules);
-        }
-        const objcClass = ObjC.classes[className];
-        return objcClass ? new Map([[className, objcClass]]) : new Map();
-      };
-      const resolutions = lookUpTypes<ObjC.Object, ObjcHook>({
+    for (const [className, indices] of indicesByClass) {
+      const lookup = new ClassLookup(className, (objcClass) => indices.some((index) => needsSubclasses(objcClass, declarations[index])));
+      const resolutions = lookUpTypes<FoundClass, ObjcHook>({
         indices,
-        // Treat includeSubclasses as a pattern so subclasses loaded later are hooked too.
-        isPattern: pattern !== undefined || includeSubclasses,
-        find: (addedModules) => {
-          const classes = findClasses(addedModules);
-          if (!includeSubclasses) return classes;
-          const withSubclasses = new Map(classes);
-          for (const objcClass of classes.values()) {
-            for (const [name, subclass] of loadedSubclasses(objcClass)) withSubclasses.set(name, subclass);
-          }
-          return withSubclasses;
-        },
-        hooksFor: (index, classes) => {
-          const hooks = classes.flatMap((objcClass) => this.resolveMethods(objcClass, declarations[index]));
-          if (!pattern && !includeSubclasses) for (const hook of hooks) this.hooksOfOneClass.add(hook);
-          return hooks;
-        },
+        keepMatching: () => lookup.isOpen,
+        find: (addedModules) => (addedModules ? lookup.findInModules(addedModules) : lookup.findLoaded(lists)),
+        hooksFor: (index, found) => this.hooksFor(declarations[index], lookup.classes, found, source),
         warnNoHooks: (index) => logger.warn(`No class matching '${className}' implements ${declarations[index].method}${fromSource(source)}`),
         install: (hooks) => this.registerHooks(hooks, source),
         laterHooks,
@@ -285,62 +221,74 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     return results;
   }
 
-  // Once the hooks are installed, as the checks only warn and take much longer than installing a hook. Listing the subclasses
-  // takes ~100 ms on an iPhone without a jailbreak, where no C code can do it.
+  private hooksFor(
+    declaration: ObjcHookDeclaration,
+    allClasses: readonly NativePointer[],
+    found: readonly FoundClass[],
+    source?: string,
+  ): ObjcHook[] {
+    const handlesOf = (isSubclass: boolean) => found.filter((each) => each.isSubclass === isSubclass).map(({ handle }) => handle);
+    const [classes, subclasses] = [handlesOf(false), handlesOf(true)];
+    const methods = resolveObjcMethods({ classes, subclasses, allClasses }, declaration);
+    const inherited = methods.filter(({ inheritedBy }) => inheritedBy).length;
+    const names = new Set(allClasses.map(nameOfClass));
+    const overriding = methods.filter(({ inheritedBy, holder }) => !inheritedBy && !names.has(nameOfClass(holder))).length;
+    warnAboutManyHooks(
+      declaration,
+      describeObjcTarget(declaration.objcClass, declaration.method),
+      { hooks: methods.length, inherited, overriding },
+      `to hook only the classes of the app, name them with a pattern, e.g. 'objcClass: "*MyApp*"'`,
+      source,
+    );
+    // A mistake in the hook file is the same for every class.
+    const reported = this.reportedMistakes.get(declaration) ?? new Set();
+    this.reportedMistakes.set(declaration, reported);
+    const report = (mistake: string, message: string) => {
+      (reported.has(mistake) ? logger.debug : logger.warn)(message);
+      reported.add(mistake);
+    };
+    return methods.flatMap((method) => {
+      try {
+        return [this.createHook(method, declaration, report)];
+      } catch (e) {
+        report(errorMessage(e), `Skipping hook for '${method.name}' of class '${nameOfClass(method.holder)}': ${errorMessage(e)}`);
+        return [];
+      }
+    });
+  }
+
+  // Once the hooks are installed, as the check only warns, and reads all methods of the class.
   private checkLater(hook: ObjcHook, source?: string): void {
     this.uncheckedHooks.push({ hook, source });
     if (this.uncheckedHooks.length > 1) return;
     const onError = (e: unknown) => logger.debug(`Couldn't check the classes of the hooked methods: ${e}`);
-    // Guarded, as a hook file may hook what the checks call.
+    // Guarded, as a hook file may hook what the check calls.
     runOnJsThread(guardHookCode(() => this.checkClasses(this.uncheckedHooks.splice(0)), onError));
   }
 
   private checkClasses(unchecked: readonly UncheckedHook[]): void {
     const byClass = new Map<string, UncheckedHook[]>();
     for (const entry of unchecked) {
-      if (!this.installedHooks.has(entry.hook)) continue;
-      const key = `${this.classes.get(entry.hook)!.handle} ${entry.source}`;
+      const installedHook = this.installedHooks.get(entry.hook);
+      // A swizzle only replaces its own method.
+      if (!installedHook || installedHook.swizzled) continue;
+      const key = `${nameOfClass(entry.hook.classHandle)} ${entry.source}`;
       const hooks = byClass.get(key);
       if (hooks) hooks.push(entry);
       else byClass.set(key, [entry]);
     }
-    for (const hooks of byClass.values()) {
-      this.warnAboutOverridingSubclasses(hooks.filter(({ hook }) => this.hooksOfOneClass.has(hook)));
-      // A swizzle only replaces its own method.
-      this.warnAboutSharedImplementations(hooks.filter(({ hook }) => !this.installedHooks.get(hook)!.swizzled));
-    }
-  }
-
-  private warnAboutOverridingSubclasses(hooks: readonly UncheckedHook[]): void {
-    if (hooks.length === 0) return;
-    const overridingByHook = subclassesOverriding(
-      this.classes.get(hooks[0].hook)!,
-      // A swizzled method has another implementation now, which the subclasses inherit.
-      hooks.map(({ hook: { methodType, selector, address, methodHandle } }) => ({
-        kind: methodType === "class" ? "+" : "-",
-        selector,
-        implementation: methodHandle ? ObjC.api.method_getImplementation(methodHandle) : address,
-      })),
-    );
-    for (const [i, { hook, source }] of hooks.entries()) {
-      const overriding = overridingByHook[i];
-      if (overriding.length === 0) continue;
-      const examples = overriding.slice(0, 3).join(", ") + (overriding.length > 3 ? ", ..." : "");
-      logger.warn(
-        `${plural(overriding.length, "loaded subclass", "loaded subclasses")} of ${hook.objcClass} ${overriding.length === 1 ? "implements" : "implement"} ${describeObjcHook(hook)} themselves (${examples}), so their calls aren't recorded: set 'includeSubclasses: true' on the collection to hook them too${fromSource(source)}`,
-      );
-    }
+    for (const hooks of byClass.values()) this.warnAboutSharedImplementations(hooks);
   }
 
   private warnAboutSharedImplementations(hooks: readonly UncheckedHook[]): void {
-    if (hooks.length === 0) return;
     const { hook: firstHook, source } = hooks[0];
+    const className = nameOfClass(firstHook.classHandle);
     const hookedByImplementation = new Map<string, Set<string>>();
     for (const { hook } of hooks) {
       const address = hook.address.strip().toString();
       hookedByImplementation.set(address, (hookedByImplementation.get(address) ?? new Set()).add(objcMethodName(hook)));
     }
-    const methodsByImplementation = ownMethodsByImplementation(this.classes.get(firstHook)!);
+    const methodsByImplementation = ownMethodsByImplementation(classNamed(className)!);
     for (const [address, hooked] of hookedByImplementation) {
       const sharing = methodsByImplementation.get(address) ?? [];
       if (sharing.length < 2) continue;
@@ -350,52 +298,20 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           ? `the hook of ${[...hooked][0]} records the calls of all of them as its own`
           : `the hooks of ${[...hooked].join(", ")} each record the calls of all of them as their own`;
       logger.warn(
-        `${sharing.length} methods of ${firstHook.objcClass} share one implementation (${examples}), as a release build folds methods of the same machine code into one: ${recording}${fromSource(source)}`,
+        `${sharing.length} methods of ${className} share one implementation (${examples}), as a release build folds methods of the same machine code into one: ${recording}${fromSource(source)}`,
       );
     }
   }
 
-  private resolveMethods(objcClass: ObjC.Object, declaration: ObjcHookDeclaration): ObjcHook[] {
-    const { kind, selector } = parseObjcMethodName(declaration.method);
-    const pattern = selector.includes("*") ? compileNamePattern(selector) : undefined;
-    let methodNames: string[];
-    if (pattern) {
-      methodNames = objcClass.$ownMethods.filter((name: string) => {
-        const ownSelector = name.slice(2);
-        return (!kind || name[0] === kind) && pattern.test(ownSelector);
-      });
-    } else {
-      const candidates = [kind ?? ["-", "+"]].flat().map((prefix) => `${prefix} ${selector}`);
-      const ownMethods = candidates.filter((name) => declaringClassOf(objcClass, name)?.isOwn);
-      // Only of the named class, as the subclasses and the classes that a pattern matches would inherit the same method.
-      const inherits = ownMethods.length === 0 && ObjC.classes[declaration.objcClass]?.handle.equals(objcClass.handle);
-      methodNames = inherits ? candidates.filter((name) => declaringClassOf(objcClass, name)).slice(0, 1) : ownMethods;
-    }
-
-    const hooks: ObjcHook[] = [];
-    for (const methodName of methodNames) {
-      try {
-        const hook = this.resolveMethod(objcClass, methodName, declaration);
-        this.classes.set(hook, objcClass);
-        hooks.push(hook);
-      } catch (e) {
-        logger.warn(`Skipping hook for '${methodName}' of class '${objcClass.$className}': ${errorMessage(e)}`);
-      }
-    }
-    return hooks;
-  }
-
-  private resolveMethod(objcClass: ObjC.Object, methodName: string, declaration: ObjcHookDeclaration): ObjcHook {
-    const method: ObjC.ObjectMethod = objcClass[methodName];
-    const signature = parseObjcMethodEncoding(method.types);
-    const objcClassName = objcClass.$className;
-    const { handle: classHandle, isOwn } = declaringClassOf(objcClass, methodName)!;
-    const declaringClass = isOwn ? undefined : nameOfClass(classHandle);
-    if (declaringClass) {
-      logger.info(
-        `'${objcClassName}' inherits '${declaration.method}' from '${declaringClass}'. Only the calls on '${objcClassName}' and its subclasses are recorded.`,
-      );
-    }
+  private createHook(
+    { name: methodName, method, holder, inheritedBy }: ResolvedMethod,
+    declaration: ObjcHookDeclaration,
+    report: (mistake: string, message: string) => void,
+  ): ObjcHook {
+    const signature = parseObjcMethodEncoding(ObjC.api.method_getTypeEncoding(method).readUtf8String());
+    const holderName = nameOfClass(holder);
+    const isPattern = declaration.objcClass.includes("*");
+    const objcClassName = inheritedBy && !isPattern ? inheritedBy[0] : holderName;
     const { decoderSettings, types } = declaration;
     // The Interceptor path knows Apple's arm64 registers only.
     const structLayouts = Process.arch === "arm64" ? signature.structLayouts : undefined;
@@ -421,7 +337,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         const encodedType = signature.argTypes[i];
         if (inFloatRegister(param.type, cTypes) === inFloatRegister(encodedType)) return;
         const register = inFloatRegister(encodedType) ? "a floating-point" : "a general-purpose";
-        logger.warn(
+        report(
+          `param ${i} is a ${encodedType}`,
           `Param ${i + 1}${param.name ? ` '${param.name}'` : ""} of ${kind}[${objcClassName} ${methodName.slice(2)}] is declared as '${param.type}', but the method takes '${encodedType}', which is passed in ${register} register: frooky reads it from there and decodes it as '${param.type}'`,
         );
       });
@@ -434,14 +351,17 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     );
 
     return {
-      objcClass: objcClassName,
-      ...(declaringClass && { declaringClass }),
+      objcClass: inheritedBy && isPattern ? declaration.objcClass : objcClassName,
+      ...(inheritedBy && {
+        declaringClass: holderName,
+        inheriting: new InheritingClasses(new Set(inheritedBy), isPattern ? compileNamePattern(declaration.objcClass) : undefined),
+      }),
       selector,
       methodType,
       sameHookCalls,
-      address: method.implementation,
-      methodHandle: method.handle,
-      classHandle,
+      address: ObjC.api.method_getImplementation(method),
+      methodHandle: method,
+      classHandle: holder,
       params: (declaration.params ?? undeclared).map((param, i) => ({
         ...param,
         type: typeOfParam(param.type, i),
@@ -690,8 +610,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const { sp } = context.context;
     // Most hooks have one method, and reading the thread takes longer than this check.
     const sameHookCalls = hook.sameHookCalls?.canDelegate ? hook.sameHookCalls : undefined;
-    const receiver = hook.methodType === "instance" ? self : undefined;
-    if (sameHookCalls?.isSuppressed(context.threadId, hook, receiver, sp)) {
+    const object = hook.methodType === "instance" ? self : undefined;
+    if (sameHookCalls?.isSuppressed(context.threadId, hook, object, sp)) {
       countFilteredCall(hook);
       return undefined;
     }
@@ -712,11 +632,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           isJavaHook: false,
         })
       : EMPTY_STACK_TRACE;
-    const activeSameHook = sameHookCalls?.enter(context.threadId, hook, receiver, sp);
+    const activeSameHook = sameHookCalls?.enter(context.threadId, hook, object, sp);
     const call: ObjcHookCall = {
       sp,
       logTarget,
       self,
+      receiver: classOfReceiver(hook, self),
       args: methodArgs,
       argsIn,
       outArgDecoders: plan.outRegisterDecoders,
@@ -777,7 +698,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const logTarget = this.callLogTarget(plan.target);
     const argsIn = inArgDecoders.length > 0 ? this.decodeArgs(args, inArgDecoders, logTarget) : [];
     const activeSameHook = hook.sameHookCalls?.enter(tid, hook, isInstance ? self : undefined, sp);
-    return { sp: NULL, logTarget, self, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), activeSameHook };
+    const receiver = classOfReceiver(hook, self);
+    return { sp: NULL, logTarget, self, receiver, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), activeSameHook };
   }
 
   private changeSwizzledArgs({ inArgDecoders, changes, swizzleTypes }: ObjcCallPlan, rawArgs: (NativePointer | number)[], call: ObjcHookCall): void {
@@ -876,13 +798,17 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   private addEvent(
     hook: ObjcHook,
-    { self, stackTrace }: ObjcHookCall,
+    { self, receiver, stackTrace }: ObjcHookCall,
     decodedArgs: DecodedArgs,
     returnValue: DecodedValue | undefined,
     exception?: DecodedException,
   ): void {
-    const objectId = hook.methodType === "instance" ? String(self) : undefined;
+    const isInstance = hook.methodType === "instance";
+    const objectId = isInstance ? String(self) : undefined;
     const returned = hook.encodedReturnType === "void" && exception === undefined ? VOID_RETURN_VALUE : returnValue;
-    this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, objectId, decodedArgs, returned, stackTrace, exception), hook);
+    const matchedClass = hook.inheriting?.pattern ? hook.inheriting.nameFor(receiver) : undefined;
+    const isOtherClass = isInstance && !receiver.names.includes(matchedClass ?? hook.objcClass);
+    const objectClass = isOtherClass ? receiver.names.at(-1) : undefined;
+    this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, objectId, decodedArgs, returned, stackTrace, exception, matchedClass, objectClass), hook);
   }
 }

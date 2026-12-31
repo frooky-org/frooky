@@ -8,8 +8,9 @@ import { mergeSettings, toHookDetails } from "./inputSettings";
 /**
  * An Objective-C method: `-` for an instance method or `+` for a class method, then its selector, e.g.
  * `-setObject:forKey:` or `+URLWithString:`. Without `-` or `+`, both the instance and the class method with the
- * selector are hooked. A `*` matches any characters of the selector, e.g. `-init*`. Quote it in YAML, as a selector
- * that ends with `:` is YAML syntax.
+ * selector are hooked. A `*` matches any characters of the selector, e.g. `-init*`, also of inherited methods, but not
+ * of those of `NSObject` or of private ones (`_...`) of a superclass. Quote it in YAML, as a selector that ends with `:`
+ * is YAML syntax.
  *
  * @pattern ^\s*(?:[-+]\s*)?[A-Za-z_*][A-Za-z0-9_:*]*$
  * @public
@@ -56,20 +57,19 @@ export type InputObjcHook = ObjcMethodName | [ObjcMethodName, InputIosHookSettin
  */
 export interface InputObjcHookCollection {
   /**
-   * Name of the class to hook, e.g. `NSUserDefaults`. A method that it inherits is hooked too, but only the calls on
-   * this class and its subclasses are recorded. A `*` matches any characters, e.g. `NSURL*` hooks every loaded class
-   * whose name starts with `NSURL`, also classes that load later. With a `*` here or in the method, only the methods
-   * that a class implements itself are hooked.
+   * Name of a class, e.g. `NSUserDefaults`. frooky records every call that runs the code of the class for a method, its
+   * own or the closest one that it inherits, but not the own version of a subclass, see `includeSubclasses`. An abstract
+   * class of Apple, e.g. `NSData`, whose objects are always of a private subclass, stands for all classes below it. A `*`
+   * matches any characters, e.g. `NSURL*` hooks every class whose name starts with `NSURL`, also classes that load later.
    *
    * @pattern ^[A-Za-z_*][A-Za-z0-9_.*]*$
    */
   objcClass: string;
 
   /**
-   * Also hook the subclasses of the class that implement a method themselves, also subclasses that load later. A
-   * subclass that inherits the method runs the class's own implementation, which is hooked anyway. Meant for class
-   * clusters such as `NSData`, `NSString` or `NSURLSession`, whose objects are private subclasses (e.g. `__NSCFData`);
-   * a class with many subclasses, e.g. `NSObject`, gets as many hooks. Default: `false`.
+   * Also hook the versions of subclasses that override a method, also of those that load later, e.g. the own
+   * `-viewDidLoad` of every view controller of an app, with `UIViewController`. Changes nothing for an abstract class of
+   * Apple, as frooky hooks all classes below it anyway. Default: `false`.
    */
   includeSubclasses?: boolean;
 

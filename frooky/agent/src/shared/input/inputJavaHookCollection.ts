@@ -58,11 +58,12 @@ export type InputJavaHook = JavaMethodName | [JavaMethodName, InputJavaHookSetti
  */
 export interface InputJavaHookCollection {
   /**
-   * Fully qualified name of a class or an interface, e.g. `android.content.Intent`. The calls on all its objects are
-   * recorded, also if the method is inherited, or if the object belongs to a subclass or an implementation with code of
-   * its own. A `*` matches within a single package segment, while `**` matches across package segments (e.g.
-   * `com.example.**` hooks the classes in `com.example` and its subpackages). A nested class is written with `.` or `$`,
-   * e.g. `android.content.ClipData.Item`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.
+   * Fully qualified name of a class or an interface, e.g. `android.content.Intent`. frooky records every call that runs
+   * the code of the class for a method, its own or the closest one that it inherits, but not the own version of a
+   * subclass, see `includeSubclasses`. An interface or an `abstract` class stands for all classes below it. A `*` matches
+   * within a single package segment, while `**` matches across package segments (e.g. `com.example.**` hooks the classes
+   * in `com.example` and its subpackages). A nested class is written with `.` or `$`, e.g.
+   * `android.content.ClipData.Item`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.
    *
    * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */
@@ -77,6 +78,13 @@ export interface InputJavaHookCollection {
    * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */
   classLoader?: string;
+
+  /**
+   * Also hook the versions of subclasses that override a method, also of those that load later, e.g. what an app does in
+   * its own `onReceivedSslError` of `android.webkit.WebViewClient`. Changes nothing for an interface or an `abstract`
+   * class, as frooky hooks all classes below it anyway. Default: `false`.
+   */
+  includeSubclasses?: boolean;
 
   /** Methods to hook. */
   hooks: InputJavaHook[];
@@ -94,6 +102,7 @@ export function normalizeJavaHook(
   inputHook: InputJavaHook,
   inheritedSettings: FrookySettings,
   classLoader?: string,
+  includeSubclasses = false,
 ): JavaHookDeclaration {
   const { method, params, returns, settings } = toHookDetails<InputJavaHookDetails>(inputHook, (method) => ({ method }));
   const { hookSettings, decoderSettings } = mergeSettings(inheritedSettings, settings);
@@ -101,6 +110,8 @@ export function normalizeJavaHook(
   return {
     javaClass,
     ...(classLoader !== undefined && { classLoader }),
+    // Omit when false so declarations without includeSubclasses keep the same fingerprint.
+    ...(includeSubclasses && { includeSubclasses: true }),
     method,
     ...(params && {
       params: normalizeInputParams(params, decoderSettings).map((param) => ({ ...param, type: toFridaTypeName(param.type) })),

@@ -71,7 +71,7 @@ describe("watchLookup()", () => {
 
     const resolutions = watchLookup<string, string>({
       indices: [0, 1],
-      keepMatching: false,
+      keepMatching: () => false,
       findNow: () => "Loaded",
       hooksFor: (index, found) => [`${index}:${found}`],
       install: (hooks) => {
@@ -96,7 +96,7 @@ describe("watchLookup()", () => {
 
       const resolutions = watchLookup<string, string>({
         indices: [0, 1],
-        keepMatching: false,
+        keepMatching: () => false,
         findNow: () => null,
         hooksFor: (index, found) => (index === 0 ? [`${index}:${found}`] : null),
         install: (hooks) => {
@@ -125,7 +125,7 @@ describe("watchLookup()", () => {
     let handlers!: LookupHandlers<string>;
     const resolutions = watchLookup<string, string>({
       indices: [3, 7],
-      keepMatching: false,
+      keepMatching: () => false,
       findNow: () => null,
       hooksFor: () => null,
       keepWaiting: () => true,
@@ -152,7 +152,7 @@ describe("watchLookup()", () => {
 
     const resolutions = watchLookup<string, string>({
       indices: [0, 1],
-      keepMatching: true,
+      keepMatching: () => true,
       findNow: () => null,
       hooksFor: (index, found) => [`${index}:${found}`],
       install: (hooks) => {
@@ -196,7 +196,7 @@ describe("watchLookup()", () => {
 
     const [resolution] = watchLookup<string, string>({
       indices: [0],
-      keepMatching: false,
+      keepMatching: () => false,
       findNow: () => null,
       hooksFor: (index, found) => [`${index}:${found}`],
       install: (hooks) => hooks.length,
@@ -219,7 +219,7 @@ describe("watchLookup()", () => {
 
     void watchLookup<string, string>({
       indices: [0],
-      keepMatching: true,
+      keepMatching: () => true,
       findNow: () => "Loaded",
       hooksFor: (index, found) => [`${index}:${found}`],
       install: (hooks) => hooks.length,
@@ -237,7 +237,7 @@ describe("watchLookup()", () => {
 
     const resolutions = watchLookup<string, string>({
       indices: [0, 1],
-      keepMatching: false,
+      keepMatching: () => false,
       findNow: () => null,
       hooksFor: (index, found) => {
         if (index === 0) throw new Error("bad signature");

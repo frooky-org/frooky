@@ -432,7 +432,7 @@ describe("JavaHookManager", () => {
       const newGlobalRefSpy = spyOn(env, "newGlobalRef");
       const hook = async (method: string) => {
         newGlobalRefSpy.mockClear();
-        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("java.util.Calendar", method)]));
+        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("java.util.GregorianCalendar", method)]));
         return { hooked: manager.registerHooks(hooks!), references: newGlobalRefSpy.mock.calls.length };
       };
       try {
@@ -1838,55 +1838,165 @@ describe("JavaHookManager", () => {
       }
     });
 
-    it("hooks abstract and concrete base classes with inheriting, overriding, and super-calling subclasses once per call", async () => {
-      const suffix = Date.now();
-      const BaseClient = registerTestClass({
-        name: `frooky.test.BaseClient${suffix}`,
-        methods: { handleUrl: spec("java.lang.String", ["java.lang.String"], (url: string) => `base:${url}`) },
+    describe("of a class, an interface and an abstract class", () => {
+      // package frooky.test.rule;
+      // interface Printable { String print(); }
+      // class Top {
+      //   public String print() { return "top"; }
+      //   private String secret() { return "secret"; }
+      //   public String open() { return this.print() + "+" + this.secret(); }
+      // }
+      // class Mid extends Top implements Printable { }
+      // class Low extends Mid { public String print() { return "low"; } }
+      // class CallingLow extends Mid { public String print() { return "low+" + super.print(); } }
+      // class Car implements Printable { public String print() { return "car"; } }
+      // abstract class Shape { abstract String draw(); String move() { return "shape"; } }
+      // class Circle extends Shape { String draw() { return "circle"; } String move() { return "circle"; } }
+      // class SmallCircle extends Circle { String draw() { return "small"; } }
+      // class Square extends Shape { String draw() { return "square"; } }
+      // class Client extends WebViewClient { public void onPageFinished(WebView view, String url) { } }
+      const dex =
+        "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bmdMb3c7ABZMZnJvb2t5L3Rlc3QvcnVsZS9DYXI7ABlMZnJvb2t5L3Rlc3QvcnVsZS9DaXJjbGU7ABlMZnJvb2t5L3Rlc3QvcnVsZS9DbGllbnQ7ABZMZnJvb2t5L3Rlc3QvcnVsZS9Mb3c7ABZMZnJvb2t5L3Rlc3QvcnVsZS9NaWQ7ABxMZnJvb2t5L3Rlc3QvcnVsZS9QcmludGFibGU7ABhMZnJvb2t5L3Rlc3QvcnVsZS9TaGFwZTsAHkxmcm9va3kvdGVzdC9ydWxlL1NtYWxsQ2lyY2xlOwAZTGZyb29reS90ZXN0L3J1bGUvU3F1YXJlOwAWTGZyb29reS90ZXN0L3J1bGUvVG9wOwASTGphdmEvbGFuZy9PYmplY3Q7ABJMamF2YS9sYW5nL1N0cmluZzsAGUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsACVJ1bGUuamF2YQABVgACVkwAA1ZMTAAGYXBwZW5kAANjYXIABmNpcmNsZQAEZHJhdwADbG93AARsb3crAARtb3ZlAA5vblBhZ2VGaW5pc2hlZAAEb3BlbgAFcHJpbnQABnNlY3JldAAFc2hhcGUABXNtYWxsAAZzcXVhcmUACHRvU3RyaW5nAAN0b3AAnwF+fkQ4eyJiYWNrZW5kIjoiZGV4IiwiY29tcGlsYXRpb24tbW9kZSI6InJlbGVhc2UiLCJoYXMtY2hlY2tzdW1zIjpmYWxzZSwibWluLWFwaSI6MjYsInNoYS0xIjoiYTdhZDE4YTcwNDYwYjc5OWQwNDgyZTQ5N2MxMDlhNzViZjdmOTFkZSIsInZlcnNpb24iOiI4LjEwLjktZGV2In0AAAACAhaAgAS0DAMCnAwXAbgLAQGEDAAAAAEOgQgAAAABAAyAgASQCgAAAQEBgIAEpAgCAewHAAABAQOAgATUCAQBvAgAAAECD4CABMAKEIAIAAEAqAoAAAECBYCABJwJBgDsCAEAhAkAAAEBCICABLQJCQHMCQAAAQEKgIAE+AkLAeAJAAABARKAgATwChMA2AoAAAEBFICABKALFQCICwAADAAAAAAAAAABAAAAAAAAAAEAAAApAAAAcAAAAAIAAAARAAAAFAEAAAMAAAAFAAAAWAEAAAUAAAAfAAAAlAEAAAYAAAALAAAAjAIAAAEgAAAWAAAA7AMAAAMgAAAQAAAATAYAAAEQAAADAAAAjAYAAAIgAAApAAAApAYAAAAgAAALAAAAigkAAAAQAAABAAAALAoAAA==";
+      const packageName = "frooky.test.rule";
+      const shortName = (text: string) => text.replaceAll(`${packageName}.`, "");
+      let objects: Record<string, Java.Wrapper>;
+
+      function loadDex(): Java.ClassFactory {
+        const bytes = Java.use("java.nio.ByteBuffer").wrap(Java.use("android.util.Base64").decode(dex, 0));
+        const { loader } = Java.classFactory;
+        return Java.ClassFactory.get(Java.use("dalvik.system.InMemoryDexClassLoader").$new(bytes, loader));
+      }
+
+      beforeAll(() => {
+        const factory = loadDex();
+        const create = (name: string) => [name, factory.use(`${packageName}.${name}`).$new()];
+        objects = Object.fromEntries(["Top", "Mid", "Low", "CallingLow", "Car", "Circle", "SmallCircle", "Square"].map(create));
       });
-      const InheritingClient = registerChildTestClass(BaseClient, {
-        name: `frooky.test.InheritingClient${suffix}`,
-        superClass: BaseClient,
-        methods: { otherHelper: spec("int", [], () => 1) },
+
+      // The events of each object: the class, the superclass that has the code, the class of the object if it is another one, and the
+      // returned text.
+      async function recordedBy(
+        javaClass: string,
+        method: string,
+        { call = method, includeSubclasses = false } = {},
+      ): Promise<Record<string, string[]>> {
+        const { events, manager } = setupSubclasses();
+        try {
+          const declaration = { ...javaHook(`${packageName}.${javaClass}`, method), ...(includeSubclasses && { includeSubclasses }) };
+          const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
+          manager.registerHooks(hooks!);
+          const recorded: Record<string, string[]> = {};
+          for (const [name, object] of Object.entries(objects)) {
+            if (!object[call]) continue;
+            object[call]();
+            const calls = events.splice(0).map(({ javaClass, declaringClass, objectClass, returnValue }) => {
+              const [inherited, object] = [declaringClass && `from ${declaringClass}`, objectClass && `on ${objectClass}`];
+              return shortName([javaClass, inherited, object, "=", returnValue?.value].filter(Boolean).join(" "));
+            });
+            if (calls.length > 0) recorded[name] = calls;
+          }
+          return recorded;
+        } finally {
+          await manager.prepareDetach();
+        }
+      }
+
+      const everyPrint = { Top: ["Top = top"], Mid: ["Top on Mid = top"], Low: ["Low = low"], CallingLow: ["CallingLow = low+top"] };
+
+      it("every call is recorded that runs the code of the named class, its own or the closest one that it inherits", async () => {
+        expect(await recordedBy("Top", "print")).toEqual({
+          Top: ["Top = top"],
+          Mid: ["Top on Mid = top"],
+          // The call of `super`.
+          CallingLow: ["Top on CallingLow = top"],
+        });
+        const ofMid = { Mid: ["Mid from Top = top"], CallingLow: ["Mid from Top on CallingLow = top"] };
+        expect(await recordedBy("Mid", "print")).toEqual(ofMid);
+        expect(await recordedBy("Mid", "*", { call: "print" })).toEqual(ofMid);
+        expect(await recordedBy("Low", "print")).toEqual({ Low: ["Low = low"] });
+        expect(await recordedBy("CallingLow", "print")).toEqual({ CallingLow: ["CallingLow = low+top"] });
+        expect(await recordedBy("Car", "print")).toEqual({ Car: ["Car = car"] });
       });
-      const ReplacingClient = registerChildTestClass(BaseClient, {
-        name: `frooky.test.ReplacingClient${suffix}`,
-        superClass: BaseClient,
-        methods: { handleUrl: spec("java.lang.String", ["java.lang.String"], (url: string) => `replaced:${url}`) },
+
+      it("the calls that the class makes itself are recorded on every object, also of a private method", async () => {
+        const secret = (await recordedBy("Top", "secret", { call: "open" })).Mid;
+        const print = (await recordedBy("Top", "print", { call: "open" })).Mid;
+
+        expect([secret, print]).toEqual([["Top on Mid = secret"], ["Top on Mid = top"]]);
       });
-      const SuperCallingClient = registerChildTestClass(BaseClient, {
-        name: `frooky.test.SuperCallingClient${suffix}`,
-        superClass: BaseClient,
-        methods: {
-          handleUrl: spec("java.lang.String", ["java.lang.String"], function (this: Java.Wrapper, url: string) {
-            return `super+${this.$super.handleUrl(url)}`;
-          }),
-        },
+
+      it("the versions of the subclasses are hooked too with includeSubclasses, and a call of super isn't recorded again", async () => {
+        const included = { includeSubclasses: true };
+
+        expect(await recordedBy("Top", "print", included)).toEqual(everyPrint);
+        expect(await recordedBy("Top", "pr*", { ...included, call: "print" })).toEqual(everyPrint);
+        expect(await recordedBy("Mid", "print", included)).toEqual({
+          Mid: ["Mid from Top = top"],
+          Low: ["Low = low"],
+          CallingLow: ["CallingLow = low+top"],
+        });
+        expect(await recordedBy("Low", "print", included)).toEqual({ Low: ["Low = low"] });
       });
+
+      it("the version of a subclass that loads later is hooked too with includeSubclasses, also if another class loader has a class of this name", async () => {
+        const { events, manager } = setupSubclasses();
+        const later = removableLaterHooks();
+        try {
+          const declaration = { ...javaHook("android.webkit.WebViewClient", "onPageFinished"), includeSubclasses: true };
+          await resultsOf(await manager.resolveHooks([declaration], undefined, later));
+
+          loadDex().use(`${packageName}.Client`).$new().onPageFinished(null, "https://example.org/");
+
+          expect(events.map(({ javaClass, argsIn }) => [shortName(javaClass), argsIn![1].value])).toEqual([["Client", "https://example.org/"]]);
+        } finally {
+          await manager.prepareDetach();
+        }
+      });
+
+      it("every implementation of an interface is hooked, also one that the class inherits", async () => {
+        const recorded = {
+          Mid: ["Printable from Top on Mid = top"],
+          Low: ["Low = low"],
+          CallingLow: ["CallingLow = low+top"],
+          Car: ["Car = car"],
+        };
+
+        expect(await recordedBy("Printable", "print")).toEqual(recorded);
+        expect(await recordedBy("Printable", "*", { call: "print" })).toEqual(recorded);
+        expect(await recordedBy("Printable", "print", { includeSubclasses: true })).toEqual(recorded);
+      });
+
+      it("every class below an abstract one is hooked, for its abstract and its other methods", async () => {
+        const drawn = { Circle: ["Circle = circle"], SmallCircle: ["SmallCircle = small"], Square: ["Square = square"] };
+        const moved = { Circle: ["Circle = circle"], SmallCircle: ["Circle on SmallCircle = circle"], Square: ["Shape on Square = shape"] };
+
+        expect(await recordedBy("Shape", "draw")).toEqual(drawn);
+        expect(await recordedBy("Shape", "move")).toEqual(moved);
+        expect(await recordedBy("Shape", "*", { call: "draw" })).toEqual(drawn);
+        expect(await recordedBy("Shape", "*", { call: "move" })).toEqual(moved);
+        expect(await recordedBy("Circle", "draw")).toEqual({ Circle: ["Circle = circle"] });
+        expect(await recordedBy("Square", "move")).toEqual({ Square: ["Square from Shape = shape"] });
+      });
+
+      it("a class pattern hooks each class that it matches, and a call once", async () => {
+        const everyClass = { ...everyPrint, Mid: ["Top on Mid = top"], Car: ["Car = car"] };
+
+        expect(await recordedBy("*", "print")).toEqual(everyClass);
+      });
+    });
+
+    it("are hooked for an abstract method", async () => {
       const { events, manager } = setupSubclasses();
-      const declarations = [javaHook("android.net.Uri", "getHost"), javaHook(BaseClient.$className, "handleUrl")];
-
       try {
-        const resolved = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((h) => h ?? []);
-        expect(manager.registerHooks(resolved)).toBe(resolved.length);
+        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("android.net.Uri", "getHost")]));
+        manager.registerHooks(hooks!);
 
-        const parsedUri = Java.use("android.net.Uri").parse("https://sub.example.org/path");
-        expect(parsedUri.getHost()).toBe("sub.example.org");
-        expect(InheritingClient.$new().handleUrl("one")).toBe("base:one");
-        expect(ReplacingClient.$new().handleUrl("two")).toBe("replaced:two");
-        expect(SuperCallingClient.$new().handleUrl("three")).toBe("super+base:three");
+        const uri = Java.use("android.net.Uri").parse("https://sub.example.org/path");
+        expect(uri.getHost()).toBe("sub.example.org");
 
-        const hostEvents = events.filter((e) => e.method === "getHost" && e.objectId === formatHashCode(identityHashCode(parsedUri)));
-        expect(hostEvents).toHaveLength(1);
-        expect(hostEvents[0].javaClass).toContain("android.net.Uri$");
-        expect(hostEvents[0].returnValue?.value).toBe("sub.example.org");
-
-        const urlEvents = events.filter((e) => e.method === "handleUrl").map((e) => [e.javaClass, e.argsIn?.[0]?.value, e.returnValue?.value]);
-        expect(urlEvents).toEqual([
-          [BaseClient.$className, "one", "base:one"],
-          [ReplacingClient.$className, "two", "replaced:two"],
-          [SuperCallingClient.$className, "three", "super+base:three"],
-        ]);
+        const own = events.filter(({ objectId }) => objectId === formatHashCode(identityHashCode(uri)));
+        expect(own.map(({ returnValue }) => returnValue?.value)).toEqual(["sub.example.org"]);
+        expect(own[0].javaClass).toContain("android.net.Uri$");
       } finally {
         await manager.prepareDetach();
       }
@@ -1987,12 +2097,17 @@ describe("JavaHookManager", () => {
       }
     });
 
-    it("are hooked at targetReady, and a class that is known before at once", async () => {
-      const base = "java.util.Observable";
-      const Sub = registerTestClass({
-        name: `frooky.test.Observable${Date.now()}`,
+    it("are hooked at targetReady, and the overloads that the class has code for at once", async () => {
+      const base = "java.util.TimeZone";
+      const sixInts = Array(6).fill("int");
+      const Zone = registerTestClass({
+        name: `frooky.test.Zone${Date.now()}`,
         superClass: Java.use(base),
-        methods: { countObservers: spec("int", [], () => 7) },
+        methods: {
+          getOffset: spec("int", sixInts, () => 7),
+          getRawOffset: spec("int", [], () => 5),
+          inDaylightTime: spec("boolean", ["java.util.Date"], () => false),
+        },
       });
       let markReady: () => void = () => {};
       const events: JavaHookEvent[] = [];
@@ -2002,22 +2117,26 @@ describe("JavaHookManager", () => {
       } as unknown as FrookyAgent;
       const manager = createTestHookManager(stackTrace, agent);
       const later = removableLaterHooks();
-      const recorded = () => events.splice(0).map(({ javaClass, returnValue }) => [javaClass, returnValue?.value]);
-      const callBoth = () => [Java.use(base).$new(), Sub.$new()].forEach((object) => object.countObservers());
+      const zone = Zone.$new();
+      const recordedCalls = () => {
+        events.length = 0;
+        const { getOffset } = Java.use(base);
+        expect(getOffset.overload("long").call(zone, 0)).toBe(5);
+        expect(getOffset.overload(...sixInts).call(zone, 1, 2020, 0, 1, 1, 0)).toBe(7);
+        return events.map(({ javaClass, returnValue }) => [javaClass, returnValue?.value]);
+      };
       try {
-        const [resolution] = await manager.resolveHooks([javaHook(base, "countObservers")], undefined, later);
+        const [resolution] = await manager.resolveHooks([javaHook(base, "getOffset")], undefined, later);
         const pending = Promise.resolve(resolution);
         expect(await isPending(pending)).toBe(true);
         expect(later.added.map(([index, hooks]) => [index, holders(hooks)])).toEqual([[0, [base]]]);
-        callBoth();
-        expect(recorded()).toEqual([[base, 0]]);
+        expect(recordedCalls()).toEqual([[base, 5]]);
 
         markReady();
-        expect(holders(await eventually(pending))).toEqual([Sub.$className]);
-        callBoth();
-        expect(recorded()).toEqual([
-          [base, 0],
-          [Sub.$className, 7],
+        expect(holders(await eventually(pending))).toContain(Zone.$className);
+        expect(recordedCalls()).toEqual([
+          [base, 5],
+          [Zone.$className, 7],
         ]);
       } finally {
         await manager.prepareDetach();

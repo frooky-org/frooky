@@ -66,25 +66,31 @@ It finds classes and methods with [frida-objc-bridge](https://github.com/frida/f
 ```mermaid
 flowchart LR
     name(["a class name"]) --> known{"does the runtime<br/>have the class?"}
-    pattern(["a pattern, or<br/>includeSubclasses"]) --> match{"does a loaded<br/>class match?"}
+    pattern(["a pattern"]) --> match{"does a loaded<br/>class match?"}
     known -->|yes| method{"does the class<br/>have the method?"}
     match -->|yes| method
     known -->|no| waiting(["waiting"])
     match -->|no| waiting
     waiting -->|"a module with<br/>such a class loads"| method
-    method -->|yes| hooked(["hooked"])
-    method -->|no| notFound(["not found"])
+    method -->|yes| abstract{"abstract class or<br/>includeSubclasses?"}
+    abstract -->|no| hooked(["hooked"])
+    abstract -->|yes| subclasses(["hooked, also in each<br/>subclass that has it"])
+    method -->|no| declared{"does a subclass?"}
+    declared -->|yes| subclasses
+    declared -->|no| notFound(["not found"])
 ```
 
 ### Resolve the Class
 
 The class of a hook may only load later. So frooky looks right away, and [again](./README.md#resolutions-right-away-or-later) each time the runtime has [registered the classes](./README.md#ios-no-targetready) of a new module, i.e. of a framework or another library.
 
-For a name such as `NSUserDefaults`, frooky asks the runtime for this one class. For a pattern such as `MyApp*Controller` and for `includeSubclasses: true`, it has to go through all classes:
+For a name such as `NSUserDefaults`, frooky asks the runtime for this one class. For a pattern such as `MyApp*Controller`, and for the subclasses of an [abstract class](../hook-declaration.md#interfaces-and-abstract-classes) such as `NSArray` or with [`includeSubclasses`](../hook-declaration.md#includesubclasses), it has to go through all classes:
 
 - **The names of all classes** come from the runtime itself (`objc_getClassList()`). `ObjC.enumerateLoadedClasses()` of the bridge leaves out many classes of iOS: it looks for the module of a class by the address of its name, and skips a class without one. In the dyld shared cache, which has all libraries of iOS, many names are in a part that belongs to no module (`__OBJC_RO`).
-- **The names in a new module** come from the runtime too, by the path of the module (`objc_copyClassNamesForImage()`). In the Simulator, the runtime and Frida have different paths for the same library of iOS, so frooky also compares how the paths end.
-- **Subclasses:** frooky reads the superclass of every class, and builds an index for the other direction, from a class to its subclasses. [C code](./runtime.md#compiled-c-code) does this if possible.
+- **The names in a new module** come from the runtime too, by the address of the module (`objc_copyClassNamesForImageHeader()`). `objc_copyClassNamesForImage()` takes a path instead, and first looks up the paths of all modules, which takes up to 54 ms in the Simulator.
+- **Subclasses:** frooky reads the superclass of every class, and builds an index for the other direction, from a class to its subclasses. [C code](./runtime.md#compiled-c-code) does this if possible. In a new module, frooky only looks at the superclasses of its own classes: 158 modules with about 11,000 classes, which an app loads with PassKit, take less than 50 ms on an iPhone.
+- **Abstract classes are a list in frooky** ([`objcAbstractClasses.ts`](../../frooky/agent/src/ios/objc/objcAbstractClasses.ts)). The runtime can't tell: `NSArray` has code for `-objectAtIndex:`, which only throws an exception. Neither the names of the subclasses nor an own `+allocWithZone:` separates these classes from others, e.g. `CALayer`. An agent test creates an object of each class in the list, and checks that it belongs to a subclass.
+- **The subclasses aren't initialized.** The runtime calls `+initialize` before a class gets its first message, and `class_getInstanceMethod()` sends one if a class doesn't have the method. So frooky only asks a subclass in this way for a method that it inherits, and otherwise reads the list of its methods.
 - **The classes of observed objects are left out.** If the app observes an object of the class `Session` (Key-Value Observing), iOS creates the subclass `NSKVONotifying_Session` for it. All such classes share the same setters, so a hook on them would also record the calls of other classes. They call the setters of `Session`, where a hook records these calls anyway.
 
 **Sources:**
@@ -117,17 +123,17 @@ hooks:
 
 - **A declared type only says how a value is decoded, not where it is.** If a hook file has an `int` for a `double`, frooky still reads the floating-point register, as the type encoding says. It decodes the bits as an `int`, and warns.
 - **frooky parses the encoding itself.** The parser of the bridge is private, and only gives the types that Frida needs for a call. frooky also needs the names of classes and structs, and the offsets of fields. And it has to recognize the types that it [can't pass on](#when-frooky-swizzles).
-- **An inherited method** has its code in a superclass. If the hook file names a class that only inherits it, frooky hooks this code, and checks the class of the object in every call, see [Inherited Methods](../hook-declaration.md#inherited-methods). It doesn't do so for the matches of a pattern or for subclasses, as each of them would hook the same code again.
+- **An inherited method** has its code in a superclass. If the hook file names a class that only inherits it, frooky hooks this code, and checks the class of the object in every call, see [Inherited Methods](../hook-declaration.md#inherited-methods). If several classes of a pattern inherit it, they share one hook.
+- **A subclass that has the method itself** runs its own code, so a hook on the named class doesn't see these calls. Only for an [abstract class](../hook-declaration.md#interfaces-and-abstract-classes) and with `includeSubclasses`, the subclass gets a hook too. If its method calls `super`, both hooks see the call, and only the outer one records it.
+- **A method that only subclasses have:** a class can declare a method in its header and leave the code to its subclasses. The runtime doesn't know of it, so if the named class doesn't have the method, frooky looks for the exact name in the subclasses.
 
-**Two warnings come after the installation of the hooks,** as the checks take longer than the installation. Listing the subclasses, for example, takes about 100 ms on an iPhone without a jailbreak. The warnings are about calls that a hook misses or records in addition:
-
-- **Subclasses that [override the method](../hook-declaration.md#subclasses-and-interfaces):** calls on their objects run other code, so the hook misses them.
-- **Methods of the class with [the same code](../hook-declaration.md#limits-of-objective-c-hooks):** the Interceptor changes this code, so the hook records the calls of all of them. A swizzled method doesn't have this problem. frooky doesn't look for such methods in other classes.
+**A warning comes after the installation of the hooks,** if several methods of a class have [the same code](../hook-declaration.md#limits-of-objective-c-hooks). The Interceptor changes this code, so the hook of one of them records the calls of all. A swizzled method doesn't have this problem. frooky doesn't look for such methods in other classes.
 
 **Sources:**
 
-- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`resolveMethods()`), [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (the parser)
-- [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`objcMethodImplementations.ts`](../../frooky/agent/src/ios/objc/objcMethodImplementations.ts) (the two warnings)
+- [`objcMethodResolver.ts`](../../frooky/agent/src/ios/objc/hook/objcMethodResolver.ts) (which methods a hook covers), [`objcClassMethods.ts`](../../frooky/agent/src/ios/objc/objcClassMethods.ts) (those of a class)
+- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`createHook()`), [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (the parser)
+- [`objcMethodImplementations.ts`](../../frooky/agent/src/ios/objc/objcMethodImplementations.ts) (the warning)
 
 ### Install the Hook
 

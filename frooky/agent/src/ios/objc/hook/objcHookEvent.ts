@@ -15,9 +15,13 @@ export class ObjcHookEvent extends HookEvent {
     returnValue?: DecodedValue,
     stackTrace?: HookStackTrace,
     exception?: DecodedException,
+    // Of the classes that the pattern of the hook file matches, the one of the object.
+    private readonly matchedClass?: string,
+    objectClass?: string,
   ) {
     super(decodedArgs, returnValue, stackTrace, exception, objectId);
     this.hook = hook;
+    this.objectClass = objectClass;
   }
 
   get kind() {
@@ -25,7 +29,11 @@ export class ObjcHookEvent extends HookEvent {
   }
 
   get objcClass(): string {
-    return this.hook.objcClass;
+    return this.matchedClass ?? this.hook.objcClass;
+  }
+
+  protected override targetVariant(): string | undefined {
+    return this.matchedClass;
   }
 
   get declaringClass(): string | undefined {

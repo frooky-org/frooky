@@ -21,7 +21,8 @@ function modifiersOf(type: Java.Wrapper): number {
 }
 
 export const isInterface = (type: Java.Wrapper): boolean => (modifiersOf(type) & ACC_INTERFACE) !== 0;
-const isAbstract = (type: Java.Wrapper): boolean => (modifiersOf(type) & ACC_ABSTRACT) !== 0;
+// Also an interface.
+export const isAbstractType = (type: Java.Wrapper): boolean => (modifiersOf(type) & ACC_ABSTRACT) !== 0;
 export const isFinalClass = (type: Java.Wrapper): boolean => (modifiersOf(type) & ACC_FINAL) !== 0;
 export const isObjectClass = (type: Java.Wrapper): boolean => String(type.$className) === JAVA_OBJECT;
 
@@ -99,7 +100,7 @@ export function membersNamed(type: Java.Wrapper, name: string): Java.Method[] {
   };
   for (const owner of [type, ...superclassesOf(type)]) add(owner);
   // An abstract class doesn't have to repeat the methods of its interfaces.
-  if (isAbstract(type) || members.size === 0) interfacesOf(type).forEach(add);
+  if (isAbstractType(type) || members.size === 0) interfacesOf(type).forEach(add);
   if (isInterface(type) && members.size === 0) add(Java.use(JAVA_OBJECT));
   if (members.size === 0 && error !== undefined) throw error;
   return [...members.values()];

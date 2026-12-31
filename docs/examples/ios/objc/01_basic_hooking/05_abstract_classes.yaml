@@ -1,0 +1,23 @@
+metadata:
+  name: "Basic Hooking (iOS, Objective-C): Abstract Classes"
+  description: |
+    An app never gets an object of the class NSData itself, only one of a private subclass such as __NSCFData. So
+    frooky also hooks the subclasses that have the method.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/05_abstract_classes.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/05_abstract_classes.yaml      (iOS Simulator)
+# See:    docs/hook-declaration.md#interfaces-and-abstract-classes
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/nsdata/write(tofile:atomically:)?language=objc
+  - objcClass: NSData
+    hooks:
+      - "-writeToFile:atomically:"
+
+# Expected events:
+#   -writeToFile:atomically: objcClass NSData, objectClass a private subclass, e.g. _NSInlineData,
+#                            path ".../tmp/frooky.txt" (cut at 1000 chars if longer), returnValue true

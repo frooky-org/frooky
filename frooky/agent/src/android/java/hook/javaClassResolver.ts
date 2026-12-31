@@ -30,12 +30,12 @@ export type FoundClasses = {
 export type ClassLookup = {
   javaClass: string;
   classLoader?: string;
-  // Its class if it is found already: then only the subclasses are missing.
+  // Its class if it is found already: then only the implementations are missing.
   knownType?: Java.Wrapper;
   // The names or patterns of the hooked methods.
   methodNames: readonly string[];
-  // Whether a subclass can have code of its own for one of them.
-  hasSubtypes: (type: Java.Wrapper) => boolean;
+  // Whether the code of one of them is in the subclasses or implementations.
+  needsSubtypes: (type: Java.Wrapper) => boolean;
 };
 
 type Lookup = ClassLookup & {
@@ -196,7 +196,7 @@ export class JavaClassResolver {
   private recordType(lookup: Lookup, type: Java.Wrapper): boolean {
     if (!this.isNew(lookup, type)) return false;
     lookup.types.push(type);
-    if (!lookup.hasSubtypes(type)) return true;
+    if (!lookup.needsSubtypes(type)) return true;
     const isBoot = runAsHookCode(() => String(classObjectOf(type).getClassLoader()?.$className) === "java.lang.BootClassLoader");
     lookup.knownTypes.set(classNameToDescriptor(String(type.$className)), isBoot);
     return true;

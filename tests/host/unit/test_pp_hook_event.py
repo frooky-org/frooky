@@ -150,8 +150,11 @@ class TestFormatHookEvent:
         }
 
         lines = _plain(format_hook_event(hook))
+        of_a_subclass = _plain(format_hook_event({**hook, "objectClass": "org.owasp.mastestapp.MastgChild"}))
 
         assert lines[3:5] == ["│ method:       receiveString()", "│ objectId:     c437358"]
+        assert "objectClass:" not in "\n".join(lines)
+        assert of_a_subclass[4:6] == ["│ objectId:     c437358", "│ objectClass:  org.owasp.mastestapp.MastgChild"]
 
     def test_inherited_method_prints_the_declaring_class_below_the_hooked_class(self):
         hook = {

@@ -1,12 +1,12 @@
 import ObjC from "frida-objc-bridge";
 
 // Keyed by stripped (PAC-free) implementation address.
-export function ownMethodsByImplementation(objcClass: ObjC.Object): Map<string, string[]> {
+export function ownMethodsByImplementation(objcClass: NativePointer): Map<string, string[]> {
   const api = ObjC.api;
   const byImplementation = new Map<string, string[]>();
   const kinds: [string, NativePointer][] = [
-    ["-", objcClass.handle],
-    ["+", api.object_getClass(objcClass.handle)],
+    ["-", objcClass],
+    ["+", api.object_getClass(objcClass)],
   ];
   for (const [kind, cls] of kinds) {
     const count = Memory.alloc(4);

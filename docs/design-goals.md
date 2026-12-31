@@ -10,6 +10,7 @@ What frooky is used for, what it is intended to be, and how it should get there.
   - [Structured Input and Output](#structured-input-and-output)
   - [Handle Known Quirks and Pitfalls](#handle-known-quirks-and-pitfalls)
   - [Readable Hook Files](#readable-hook-files)
+  - [Get What You Expect](#get-what-you-expect)
   - [Reusable Hook Files](#reusable-hook-files)
   - [Simple by Default, Detailed When Needed](#simple-by-default-detailed-when-needed)
   - [Use the Standards of the Platform](#use-the-standards-of-the-platform)
@@ -93,6 +94,15 @@ How:
 
 - Types and names are written as in the documentation of the platform, e.g. `byte[]`, `const char *` or `-setObject:forKey:`.
 - A hook file says what to record. How to install the hook and read the values is left to frooky.
+
+### Get What You Expect
+
+A hook should record the calls that a developer expects from reading it: every call that runs the method in the hook file, and no others.
+
+How:
+
+- A hook file names a class and a method. Finding the class that has the code, e.g. a superclass or a private class of the platform, [is left to frooky](./hook-declaration.md#which-calls-a-hook-records).
+- What the names don't say has to be written, e.g. [`includeSubclasses`](./hook-declaration.md#includesubclasses). frooky also leaves out no calls on its own, e.g. those that Android makes itself: whoever writes the hook file chooses the [filter](./event-filters.md).
 
 ### Reusable Hook Files
 

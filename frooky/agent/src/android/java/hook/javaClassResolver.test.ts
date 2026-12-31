@@ -95,7 +95,7 @@ describe("JavaClassResolver", () => {
           for (const key of Object.keys(found) as (keyof FoundClasses)[])
             found[key].push(...classes[key].map(({ $className }) => String($className)));
         };
-        resolver.watch({ methodNames: ["*"], hasSubtypes: () => true, ...lookup }, { onFound, markWaiting });
+        resolver.watch({ methodNames: ["*"], needsSubtypes: () => true, ...lookup }, { onFound, markWaiting });
       });
       return found;
     }
@@ -128,7 +128,7 @@ describe("JavaClassResolver", () => {
     });
 
     it("aren't looked for if none can have code of its own", async () => {
-      expect(await find({ javaClass: "java.lang.Objec*", hasSubtypes: () => false })).toEqual({
+      expect(await find({ javaClass: "java.lang.Objec*", needsSubtypes: () => false })).toEqual({
         types: ["java.lang.Object"],
         subtypes: [],
         allTypes: ["java.lang.Object"],

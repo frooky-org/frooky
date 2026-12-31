@@ -1,0 +1,24 @@
+metadata:
+  name: "Basic Hooking (Android): includeSubclasses"
+  description: |
+    An app often overrides a method of Android, so the call runs its own version. `includeSubclasses: true` also hooks
+    the versions of all subclasses, without their names, which an obfuscated app changes.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/10_include_subclasses.yaml
+# See:    docs/hook-declaration.md#includesubclasses
+
+hookCollections:
+  # AppWebViewClient of the app overrides the method. Without includeSubclasses, this hook records nothing here
+  # Docs: https://developer.android.com/reference/android/webkit/WebViewClient#shouldOverrideUrlLoading(android.webkit.WebView,%20java.lang.String)
+  - javaClass: android.webkit.WebViewClient
+    includeSubclasses: true
+    hooks:
+      - shouldOverrideUrlLoading
+
+# Expected events:
+#   shouldOverrideUrlLoading: javaClass "org.owasp.mastestapp.AppWebViewClient", url "https://mas.owasp.org/",
+#                             returnValue false

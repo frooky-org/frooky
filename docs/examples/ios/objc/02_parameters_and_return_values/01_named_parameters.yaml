@@ -29,7 +29,6 @@ hookCollections:
 
   # Docs: https://developer.apple.com/documentation/foundation/nsurl/initwithstring:?language=objc
   - objcClass: NSURL
-    includeSubclasses: true
     settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:

@@ -12,6 +12,7 @@ import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { HookManager } from "../../../shared/hook/hookManager";
 import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import { warnAboutManyHooks } from "../../../shared/hook/manyHooks";
 import { watchLookup } from "../../../shared/hook/watchLookup";
 import { logger } from "../../../shared/logger";
 import { logTypeName, logTypeNames } from "../../../shared/logTypeName";
@@ -32,12 +33,12 @@ import {
   resolveClassMembers,
   RetiredReplacements,
 } from "../javaBridgeWorkarounds";
-import { classReferenceOf } from "../javaTypes";
+import { classReferenceOf, isFinalClass } from "../javaTypes";
 import { isInstanceOf, isSameObject, RuntimeClassName } from "../jni";
 import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
 import type { JavaHook } from "./javaHook";
 import { hookedClassName } from "./javaHook";
-import { canBeOverridden, resolveMethodHooks } from "./javaMethodResolver";
+import { needsSubtypes, resolveMethodHooks } from "./javaMethodResolver";
 import type { FoundClasses, MethodObserver } from "./javaClassResolver";
 import { JavaClassResolver } from "./javaClassResolver";
 import { JavaHookEvent } from "./javaHookEvent";
@@ -54,6 +55,9 @@ type ReturnedReceiver = { decoder: ResolvedDecoder<Java.Wrapper>; appliesTo: (ob
 type InstalledJavaHook = {
   hook: JavaHook;
   target: string;
+  className: string;
+  // Whether the object can have another class than `className`.
+  namesReceiver: boolean;
   inArgDecoders: ParamDecoder<Java.Wrapper>[];
   outArgDecoders: ParamDecoder<Java.Wrapper>[];
   retTypeDecoder?: ResolvedDecoder<Java.Wrapper>;
@@ -104,11 +108,6 @@ type JavaHookCall = {
   activeSameHook?: ActiveSameHookCall<JavaHook, NativePointer>;
 };
 
-type HookCount = { hooks: number; inherited: number; overriding: number };
-
-// Of one declaration, from which frooky warns that the app can get slow.
-const MANY_HOOKS = 100;
-
 // The bridge gives a text or an array as a value of JavaScript.
 const isSameReference = (instance: Java.Wrapper, value: any): boolean => value?.$h instanceof NativePointer && isSameObject(instance.$h, value.$h);
 
@@ -126,10 +125,13 @@ const classOfThrown = new RuntimeClassName();
 const classOfReceiver = new RuntimeClassName();
 
 // The name that the pattern of the hook file matches: the object can also belong to a subclass that it doesn't match.
-function matchedClassOf({ hook, receiverClasses = [], matchedClasses }: InstalledJavaHook, instance: Java.Wrapper): string | undefined {
+function matchedClassOf(
+  { hook, receiverClasses = [], matchedClasses }: InstalledJavaHook,
+  instance: Java.Wrapper,
+  className: string,
+): string | undefined {
   const { classPattern, inheritedBy = [] } = hook;
   if (!classPattern) return undefined;
-  const className = classOfReceiver.of(instance.$h);
   let matched = matchedClasses.get(className);
   if (matched === undefined) {
     matched = compileClassPattern(classPattern).test(className)
@@ -161,7 +163,6 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   // Keyed by ArtMethod handle. frida-java-bridge allows one replacement per Method wrapper, so one dispatcher per
   // overload fans out to all hooks, observers, and barriers and reverts through the same wrapper.
   private readonly hookedOverloads = new Map<string, HookedOverload>();
-  private readonly hookCounts = new WeakMap<JavaHookDeclaration, HookCount>();
   private detaching = false;
 
   protected resolveDecoder(decodable: Decodable): ResolvedDecoder<Java.Wrapper> {
@@ -192,14 +193,14 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       const searched: number[] = [];
       for (const i of hookIndices) {
         const hooks = knownType ? this.hooksFor(declarations[i], { types: [knownType], subtypes: [], allTypes: [knownType] }, source) : null;
-        if (knownType && !canBeOverridden(knownType, declarations[i])) {
+        if (knownType && !needsSubtypes(knownType, declarations[i])) {
           results[i] = hooks;
           continue;
         }
         searched.push(i);
         if (!hooks) continue;
         ownHooks.set(i, hooks);
-        // Now, as Android can call them before the app is loaded, and with it the subclasses.
+        // Now, as Android can call them before the app is loaded, and with it the implementations of the other overloads.
         laterHooks?.installed(i, hooks, install(hooks));
       }
       if (searched.length === 0) continue;
@@ -207,7 +208,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       const unimplemented = new Set<number>();
       const resolutions = watchLookup<FoundClasses, JavaHook>({
         indices: searched,
-        keepMatching: true,
+        keepMatching: () => true,
         findNow: () => null,
         hooksFor: (i, found) => {
           const hooks = this.hooksFor(declarations[i], found, source);
@@ -215,7 +216,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
           return own ? [...own, ...(hooks ?? [])] : hooks;
         },
         keepWaiting: (i, { allTypes }) => {
-          if (ownHooks.has(i) || !allTypes.some((type) => canBeOverridden(type, declarations[i]))) return false;
+          if (ownHooks.has(i) || !allTypes.some((type) => needsSubtypes(type, declarations[i]))) return false;
           unimplemented.add(i);
           return true;
         },
@@ -230,7 +231,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
               classLoader,
               knownType,
               methodNames: searched.map((i) => declarations[i].method),
-              hasSubtypes: (type) => searched.some((i) => canBeOverridden(type, declarations[i])),
+              needsSubtypes: (type) => searched.some((i) => needsSubtypes(type, declarations[i])),
             },
             handlers,
           ),
@@ -249,27 +250,15 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   }
 
   private countHooks(declaration: JavaHookDeclaration, { allTypes }: FoundClasses, hooks: readonly JavaHook[], source?: string): void {
-    const count = this.hookCounts.get(declaration) ?? { hooks: 0, inherited: 0, overriding: 0 };
-    this.hookCounts.set(declaration, count);
-    const wasReported = count.hooks > MANY_HOOKS;
     const typeNames = new Set(allTypes.map(({ $className }) => String($className)));
-    count.hooks += hooks.length;
-    for (const { inheritedBy, method } of hooks) {
-      if (inheritedBy) count.inherited++;
-      else if (!typeNames.has(String(method.holder.$className))) count.overriding++;
-    }
-    if (wasReported || count.hooks <= MANY_HOOKS) return;
-    const { javaClass, method } = declaration;
-    const parts = [
-      ...(count.inherited > 0 ? [`${count.inherited} of them inherited`] : []),
-      ...(count.overriding > 0 ? [`${count.overriding} of them in subclasses or implementations`] : []),
-    ];
-    const advice =
-      count.overriding > count.inherited
-        ? `to hook only the classes of the app, name its package, e.g. 'javaClass: com.example.**'`
-        : "name the methods that you need";
-    logger.warn(
-      `'${logTypeName(javaClass)}.${method}' hooks ${count.hooks} methods${parts.map((part) => `, ${part}`).join("")}. That many can slow the app down: ${advice}${fromSource(source)}`,
+    const inherited = hooks.filter(({ inheritedBy }) => inheritedBy).length;
+    const own = hooks.filter(({ inheritedBy, method }) => !inheritedBy && typeNames.has(String(method.holder.$className))).length;
+    warnAboutManyHooks(
+      declaration,
+      `${logTypeName(declaration.javaClass)}.${declaration.method}`,
+      { hooks: hooks.length, inherited, overriding: hooks.length - inherited - own },
+      "to hook only the classes of the app, name its package, e.g. 'javaClass: com.example.**'",
+      source,
     );
   }
 
@@ -477,6 +466,8 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     return {
       hook,
       target,
+      className: hookedClassName(hook),
+      namesReceiver: hook.methodType === "instance" && (hook.inheritedBy !== undefined || !isFinalClass(hook.method.holder)),
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
@@ -685,10 +676,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
         return undefined;
       }
-      const objectId = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
-      const matchedClass = matchedClassOf(call.installedHook, instance);
-      const event = new JavaHookEvent(hook, objectId, decodedArgs, undefined, call.stackTrace, exception, matchedClass);
-      this.frookyAgent.addEventToLog(event, hook);
+      this.addEvent(call, instance, undefined, exception);
       return undefined;
     }
     // Before the 'out' parameters, as its filter can drop the call.
@@ -724,9 +712,22 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       }
     }
 
-    const objectId = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
-    const matchedClass = matchedClassOf(call.installedHook, instance);
-    this.frookyAgent.addEventToLog(new JavaHookEvent(hook, objectId, decodedArgs, decodedRetValue, call.stackTrace, undefined, matchedClass), hook);
+    this.addEvent(call, instance, decodedRetValue);
     return setReturnValue;
+  }
+
+  private addEvent(
+    { installedHook, decodedArgs, stackTrace }: JavaHookCall,
+    instance: Java.Wrapper,
+    returnValue?: DecodedValue,
+    exception?: DecodedException,
+  ): void {
+    const { hook, className, namesReceiver } = installedHook;
+    const objectId = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
+    const receiverClass = namesReceiver ? classOfReceiver.of(instance.$h) : undefined;
+    const matchedClass = receiverClass === undefined ? undefined : matchedClassOf(installedHook, instance, receiverClass);
+    const objectClass = receiverClass === (matchedClass ?? className) ? undefined : receiverClass;
+    const event = new JavaHookEvent(hook, objectId, decodedArgs, returnValue, stackTrace, exception, matchedClass, objectClass);
+    this.frookyAgent.addEventToLog(event, hook);
   }
 }

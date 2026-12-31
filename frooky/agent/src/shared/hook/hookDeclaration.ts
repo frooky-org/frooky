@@ -9,6 +9,7 @@ export type { SwiftTypeKind };
 export interface JavaHookDeclaration {
   javaClass: string;
   classLoader?: string;
+  includeSubclasses?: boolean;
   method: string;
   // Without `params`, all overloads are hooked.
   params?: Param[];

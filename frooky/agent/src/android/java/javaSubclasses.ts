@@ -420,7 +420,8 @@ function searchTogether(queries: readonly SubtypeQuery[], dexFiles: readonly Dex
     else into.set(descriptor, { mask, isBoot });
   };
   queries.forEach(({ types }, q) => types.forEach((isBoot, descriptor) => mark(marks, descriptor, 1 << q, isBoot)));
-  const known = new Map([...marks].map(([descriptor, { mask }]) => [descriptor, mask]));
+  // Without the searched types, as another class loader can have a second class with the name of a known subclass.
+  const known = new Map<string, number>();
 
   const states = new Map<DexFile, { dex: NativePointer; defMasks: NativePointer; foundDefs: NativePointer; kept: NativePointer[] }>();
   const stateOf = (dexFile: DexFile) => {

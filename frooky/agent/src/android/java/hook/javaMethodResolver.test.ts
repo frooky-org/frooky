@@ -5,7 +5,7 @@ import { toFridaTypeName } from "../../../shared/input/inputJavaNames";
 import { logger } from "../../../shared/logger";
 import { setFridaTypesInLogs } from "../../../shared/logTypeName";
 import type { JavaHook } from "./javaHook";
-import { canBeOverridden, resolveMethodHooks } from "./javaMethodResolver";
+import { needsSubtypes, resolveMethodHooks } from "./javaMethodResolver";
 
 // Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
 function registerTestClass(spec: Java.ClassSpec): Java.Wrapper {
@@ -530,51 +530,86 @@ describe("resolveMethodHooks()", () => {
       expect(hooks![0].classPattern).toBe("java.util.*");
     });
 
-    it("can't be hooked for a default method that no class overrides, which a warning says once", () => {
-      const warnSpy = spyOn(logger, "warn");
-      const declaration = javaHook("forEachRemaining", { javaClass: "java.util.Iterator" });
+    // Of these, only AbstractMap is abstract. LinkedHashMap has a get() of its own, and inherits size().
+    const [abstract, normal, child] = ["AbstractMap", "HashMap", "LinkedHashMap"].map((name) => `java.util.${name}`);
+    const below = { [abstract]: [normal, child], [normal]: [child], [child]: [] };
+    const resolveMap = (javaClass: string, method: string, includeSubclasses?: boolean) =>
+      targetsOf(resolveTypes([use(javaClass)], javaHook(method, { javaClass, includeSubclasses }), below[javaClass].map(use)));
 
-      const hooks = [declaration, declaration].map((hook) => resolveTypes([use("java.util.Iterator")], hook));
-      const messages = warnSpy.mock.calls.map(([message]) => message as string);
-      warnSpy.mockRestore();
+    it("isn't hooked for a class that isn't abstract, only its own code or the closest one that it inherits", () => {
+      expect(resolveMap(normal, "get")).toEqual([[`${normal}.get`, undefined]]);
+      expect(resolveMap(child, "get")).toEqual([[`${child}.get`, undefined]]);
+      expect(resolveMap(child, "size")).toEqual([[`${normal}.size`, [child]]]);
+    });
 
-      expect(hooks).toEqual([null, null]);
-      expect(messages).toEqual([
-        "'forEachRemaining' is a default method of the interface 'java.util.Iterator', which frooky can't hook. Only the calls on classes that override it are recorded.",
+    it("is hooked with includeSubclasses, next to the code of the class", () => {
+      expect(resolveMap(normal, "get", true)).toEqual([
+        [`${normal}.get`, undefined],
+        [`${child}.get`, undefined],
+      ]);
+      expect(resolveMap(normal, "size", true)).toEqual([[`${normal}.size`, undefined]]);
+    });
+
+    it("is hooked for every method of an abstract class, also one that has code there", () => {
+      expect(resolveMap(abstract, "get")).toEqual([
+        [`${abstract}.get`, undefined],
+        [`${normal}.get`, undefined],
+        [`${child}.get`, undefined],
+      ]);
+      expect(resolveMap(abstract, "entrySet")).toEqual([
+        [`${normal}.entrySet`, undefined],
+        [`${child}.entrySet`, undefined],
       ]);
     });
 
-    it("isn't hooked for java.lang.Object, which a warning says", () => {
+    it("can't be hooked for a default method that no class overrides, which a warning says once", () => {
       const warnSpy = spyOn(logger, "warn");
-      const hooks = resolveTypes([use("java.lang.Object")], javaHook("toString", { javaClass: "java.lang.Object" }));
+      const [iterator, scanner] = ["java.util.Iterator", "java.util.Scanner"].map((javaClass) => javaHook("forEachRemaining", { javaClass }));
+
+      const hooks = [iterator, iterator, scanner].map((hook) => resolveTypes([use(hook.javaClass)], hook));
       const messages = warnSpy.mock.calls.map(([message]) => message as string);
       warnSpy.mockRestore();
 
-      expect(targetsOf(hooks)).toEqual([["java.lang.Object.toString", undefined]]);
-      expect(messages).toEqual([
-        "Every class extends 'java.lang.Object', so its subclasses aren't hooked: 'toString' is only recorded for objects whose class doesn't override it. Name a class or an interface instead.",
-      ]);
+      expect(hooks).toEqual([null, null, null]);
+      const reason = "'forEachRemaining' is a default method of the interface 'java.util.Iterator', which frooky can't hook.";
+      expect(messages).toEqual([`${reason} Only the calls on classes that override it are recorded.`, reason]);
     });
   });
 });
 
-describe("canBeOverridden()", () => {
-  for (const [javaClass, method, expected] of [
-    ["java.util.Stack", "push", true],
-    ["java.util.Stack", "addElement", true],
-    ["java.util.Stack", "add*", true],
+describe("needsSubtypes()", () => {
+  for (const [javaClass, method, expected, includeSubclasses] of [
+    ["java.util.AbstractList", "get", true],
+    ["java.util.AbstractList", "*", true],
+    // Declared by its superclass, or by an interface of its superclass.
+    ["java.util.AbstractList", "size", true],
+    ["android.text.method.BaseKeyListener", "getInputType", true],
+    // With code in the class or in a superclass.
+    ["java.util.AbstractList", "add*", true],
+    ["java.util.AbstractList", "toString", true],
+    ["java.util.AbstractList", "missing", false],
+    ["java.util.AbstractList", "$init", false],
+    ["java.util.Stack", "push", false],
+    ["java.util.Stack", "*", false],
+    ["java.util.Stack", "push", true, true],
+    ["java.util.Stack", "size", true, true],
+    ["java.util.Stack", "$init", false, true],
+    // No class can override a method that is final, static or private, or extend a final class.
+    ["java.lang.Thread", "join", false, true],
+    ["java.lang.Thread", "currentThread", false, true],
+    ["java.lang.Thread", "exit", false, true],
+    ["java.lang.Thread", "run", true, true],
+    ["java.lang.String", "length", false, true],
     ["javax.net.ssl.X509TrustManager", "checkServerTrusted", true],
     ["javax.net.ssl.X509TrustManager", "$init", false],
-    ["java.util.Stack", "$init", false],
-    ["java.util.Stack", "missing", false],
-    // Final, or static.
-    ["java.lang.Thread", "isAlive", false],
-    ["java.lang.Thread", "currentThread", false],
-    ["java.lang.String", "length", false],
+    // A default method, of an interface and of a class that inherits it.
+    ["java.util.Iterator", "forEachRemaining", true],
+    ["java.util.Scanner", "forEachRemaining", false],
     ["java.lang.Object", "toString", false],
+    ["java.lang.Object", "toString", false, true],
   ] as const) {
-    it(`is ${expected} for ${method} of ${javaClass}`, () => {
-      expect(canBeOverridden(Java.use(javaClass), javaHook(method, { javaClass }))).toBe(expected);
+    it(`is ${expected} for ${method} of ${javaClass}${includeSubclasses ? " with includeSubclasses" : ""}`, () => {
+      expect(needsSubtypes(Java.use(javaClass), javaHook(method, { javaClass, includeSubclasses }))).toBe(expected);
     });
   }
 });

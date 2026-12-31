@@ -5,7 +5,8 @@ import { loadedClasses } from "./loadedClasses";
 
 export type TypeLookup<TType, THook> = {
   indices: number[];
-  isPattern: boolean;
+  // Whether later modules can have more types that match.
+  keepMatching: () => boolean;
   find: (addedModules?: readonly Module[]) => Map<string, TType>;
   hooksFor: (index: number, types: TType[]) => THook[];
   warnNoHooks: (index: number, types: TType[]) => void;
@@ -16,7 +17,7 @@ export type TypeLookup<TType, THook> = {
 
 // Unloaded types stay Waiting until a module load brings them; patterns keep matching later loads via laterHooks.
 export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Resolution<THook[] | null>[] {
-  const { indices, isPattern, find, hooksFor, warnNoHooks, install, laterHooks, afterModuleLoad } = lookup;
+  const { indices, keepMatching, find, hooksFor, warnNoHooks, install, laterHooks, afterModuleLoad } = lookup;
   const seen = new Set<string>();
   const takeNewTypes = (addedModules?: readonly Module[]): TType[] => {
     const types: TType[] = [];
@@ -31,7 +32,7 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
 
   return watchLookup<TType[], THook>({
     indices,
-    keepMatching: isPattern,
+    keepMatching,
     findNow: () => {
       moduleRegistry.ensureObserved();
       const first = takeNewTypes();

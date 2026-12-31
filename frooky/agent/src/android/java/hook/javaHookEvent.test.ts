@@ -44,6 +44,14 @@ describe("JavaHookEvent.toJsonText()", () => {
     expect(returnValue).toEqual({ type: "[Ljava.lang.String;", value: null });
   });
 
+  it("writes the class of the object next to its id, like the types", () => {
+    const ofObject = new JavaHookEvent(hook, "c437358", undefined, undefined, undefined, undefined, undefined, "a.Outer$Inner");
+
+    expect(ofObject.toJsonText()).toContain('"objectId":"c437358","objectClass":"a.Outer.Inner"');
+    expect(ofObject.toJsonText(false, true)).toContain('"objectId":"c437358","objectClass":"a.Outer$Inner"');
+    expect(event.toJsonText(true)).not.toContain("objectClass");
+  });
+
   it("writes the class of an object with an objectId like the types, but not its text", () => {
     const decoded = decodedValueOf("java.lang.Object", undefined, new ObjectId("a.Outer$Inner", "c437358", true));
     const nested = decodedValueOf("java.lang.Object", undefined, withType("[I", new ObjectId("[I", "1f2e3d4", true)));

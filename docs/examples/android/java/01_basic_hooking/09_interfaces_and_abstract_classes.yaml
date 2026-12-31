@@ -1,0 +1,30 @@
+metadata:
+  name: "Basic Hooking (Android): Interfaces and Abstract Classes"
+  description: |
+    An interface and an `abstract` class have no objects of their own, so frooky hooks every class below them. The app
+    often gets an object of a private class of Android, which the documentation doesn't name.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/09_interfaces_and_abstract_classes.yaml
+# See:    docs/hook-declaration.md#interfaces-and-abstract-classes
+
+hookCollections:
+  # An interface: hooks the classes that implement X509TrustManager, in the app and in Android
+  # Docs: https://developer.android.com/reference/javax/net/ssl/X509TrustManager#checkServerTrusted(java.security.cert.X509Certificate[],%20java.lang.String)
+  - javaClass: javax.net.ssl.X509TrustManager
+    hooks:
+      - checkServerTrusted
+
+  # An abstract class: the subclasses of android.net.Uri implement getHost()
+  # Docs: https://developer.android.com/reference/android/net/Uri#getHost()
+  - javaClass: android.net.Uri
+    hooks:
+      - getHost
+
+# Expected events:
+#   getHost:            javaClass "android.net.Uri.AbstractHierarchicalUri", objectClass "android.net.Uri.StringUri",
+#                       returnValue "mas.owasp.org"
+#   checkServerTrusted: javaClass "org.owasp.mastestapp.AppTrustManager", authType "ECDHE_ECDSA"

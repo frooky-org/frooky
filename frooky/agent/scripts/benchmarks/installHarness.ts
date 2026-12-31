@@ -124,7 +124,7 @@ function findModules({ module: name }: Record<string, unknown>, matchesNothing: 
 function lookupSizeOf({ hookCollections, matchesNothing = false }: InstallCase, findTypes: FindTypes): LookupSize {
   const collection = hookCollections[0] as Record<string, unknown> & { hooks: unknown[] };
   const scope = collection.module ?? collection.javaClass ?? collection.objcClass ?? collection.swiftType;
-  const hasTypePattern = String(scope).includes("*") || collection.includeSubclasses === true;
+  const hasTypePattern = String(scope).includes("*");
   const hasMemberPattern = String(collection.hooks[0]).includes("*");
   if (!hasTypePattern && !hasMemberPattern) return {};
   const types = (collection.module ? findModules : findTypes)(collection, matchesNothing);

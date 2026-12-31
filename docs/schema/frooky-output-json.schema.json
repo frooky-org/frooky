@@ -505,7 +505,7 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Objective-C class (or pattern if not yet resolved)."
+          "description": "Hooked Objective-C class (or pattern if not yet resolved, or if several classes inherit the method)."
         },
         "declaringClass": {
           "type": "string",
@@ -674,7 +674,7 @@
       "properties": {
         "javaClass": {
           "type": "string",
-          "description": "Java or Kotlin class whose code ran, e.g. a subclass of the one in the hook file. For an inherited method the class in the hook file, or with a pattern the class of the object."
+          "description": "Java or Kotlin class whose code ran, e.g. one that implements the interface in the hook file. For an inherited method the class in the hook file, or with a pattern the class of the object."
         },
         "declaringClass": {
           "type": "string",
@@ -742,6 +742,10 @@
         "objectId": {
           "type": "string",
           "description": "The object that the method was called on, by its identity hash code in hex. Not for a static method."
+        },
+        "objectClass": {
+          "type": "string",
+          "description": "The class of the object, only if it isn't `javaClass`, e.g. a subclass that inherits the method."
         }
       },
       "required": [
@@ -1038,7 +1042,7 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Objective-C class of the hooked method."
+          "description": "Objective-C class whose code ran, e.g. a private subclass of `NSData`. For an inherited method the class in the hook file, or with a pattern the class of the object."
         },
         "declaringClass": {
           "type": "string",
@@ -1102,6 +1106,10 @@
         "objectId": {
           "type": "string",
           "description": "The object that the method was called on, by its address. Not for a class method."
+        },
+        "objectClass": {
+          "type": "string",
+          "description": "The class of the object, only if it isn't `objcClass`, e.g. a subclass that inherits the method."
         }
       },
       "required": [
@@ -1441,7 +1449,7 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Objective-C class (or pattern if not yet resolved)."
+          "description": "Hooked Objective-C class (or pattern if not yet resolved, or if several classes inherit the method)."
         },
         "declaringClass": {
           "type": "string",

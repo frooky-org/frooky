@@ -7,7 +7,8 @@ export type LookupHandlers<TFound> = {
 
 export type WatchLookup<TFound, THook> = {
   indices: readonly number[];
-  keepMatching: boolean;
+  // Asked once something is found.
+  keepMatching: () => boolean;
   findNow: () => TFound | null;
   hooksFor: (index: number, found: TFound) => THook[] | null;
   keepWaiting?: (index: number, found: TFound) => boolean;
@@ -42,7 +43,7 @@ export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): 
   const first = findNow();
   if (first !== null) {
     const initial = indices.map((index) => (wanted(index) ? hooksFor(index, first) : null));
-    if (keepMatching && laterHooks) {
+    if (keepMatching() && laterHooks) {
       let stopped = false;
       let stop: () => void = () => {};
       const stopOnce = () => {
@@ -133,7 +134,7 @@ export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): 
           reject?.(e);
         }
       });
-      if (settledSlots.size === slots.length && (!keepMatching || !laterHooks)) stopOnce();
+      if (settledSlots.size === slots.length && (!keepMatching() || !laterHooks)) stopOnce();
     },
     markWaiting,
   });

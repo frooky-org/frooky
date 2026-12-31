@@ -102,6 +102,7 @@ These rules hold for `docs/examples/`, the YAML in the pages of `docs/`, and the
 - **A decoder in an example is needed.** frooky should decode as much as possible from an official declaration alone ([design goals](../../../docs/design-goals.md#use-the-standards-of-the-platform)), so an example of a decoder needs a function whose real type doesn't say enough, e.g. the `const void *` of `sqlite3_bind_text16` for `utf16`.
 - **A decoder fits every value of the hooked function,** not only the one that the target app passes: no decoder for a certificate on a function that decodes any base64 text.
 - **Public APIs of the platform,** e.g. `java.io.File` or `android.net.Uri`, which readers know. Use a class or method of a target app only to show how values of a type are decoded, or for what no platform API shows, e.g. an own class loader or a map of the app. The target app calls the platform API, so that the example has events.
+- **To explain a concept, show all its cases with one method,** e.g. `save()` as an implementation, inherited and in an interface: in a class diagram, and in a table of which call gives which event. Invented classes have the names of a real app, e.g. `TokenStore` and `SecureCache`, and not `Top`, `Foo` or `Car`.
 - **Quotes in YAML only where YAML needs them:** `[const char *, path]` and `[NSString *, name]`, but `"byte[]"`, `"char *const []"`, `"String?"`, `"-setObject:forKey:"` and a value that starts with `*`, e.g. `"*_MODE"`.
 
 For the files in `docs/examples/<platform>/<kind>/<topic>/`:

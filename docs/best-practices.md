@@ -52,7 +52,8 @@ hookCollections:
 ## Copy the Official Declaration
 
 - **Take names and types from the documentation or the header,** e.g. `const struct sockaddr *` and not `void *`, and don't guess. With a wrong name, frooky doesn't find the method or function, and a wrong C type gives a wrong value.
-- **Hook the public class or interface, also if private classes implement it.** In Java, frooky [hooks these too](./hook-declaration.md#subclasses-and-interfaces), e.g. for `HostnameVerifier`. In Objective-C, `includeSubclasses: true` includes them for a class cluster, e.g. `NSData`.
+- **Hook the interface or the abstract class, also if private classes implement it.** frooky [hooks each of them](./hook-declaration.md#interfaces-and-abstract-classes), e.g. for the interface `HostnameVerifier` in Java and the abstract class `NSData` in Objective-C.
+- **Add [`includeSubclasses: true`](./hook-declaration.md#includesubclasses) for a method that apps override,** e.g. `onReceivedSslError` of a `WebViewClient`. The code of `WebViewClient` doesn't run then, but the version of the app.
 - **Check the overloads of a Java or Swift method.** `params` selects one of them, and the name alone hooks all.
 - **For a [known C function](./known-functions.md), use only the name.** frooky knows its parameters and the lengths of its buffers.
 - **Declare `params` and `returns` of every other C function,** as frooky otherwise only records that it was called. Type names and structs of a library go into [`types`](./decoders/README.md#types-decode-all-values-of-a-type).

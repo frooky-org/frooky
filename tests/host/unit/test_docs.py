@@ -627,7 +627,7 @@ HOOK_DECLARATION = "docs/hook-declaration.md"
         (record_problems, OUTPUT_PAGE, r"^\| `state` .*`loaded`", "`reloaded`", "`failed`, `reloaded`", "`state` has no value `failed`"),
         (record_problems, OUTPUT_PAGE, r"^\| \[`hook`\]", "`hooked`", "`installed`", "`installed` is no field or value of hook"),
         (record_problems, OUTPUT_PAGE, r"^\| \[`hook`\]", "`waiting`, ", "", "the description lacks the value `waiting` of `state`"),
-        (record_problems, OUTPUT_PAGE, r"^\| `objectId` +\| None", "`objectId`", "`timestamp`", "`timestamp` isn't a field of the minimal output"),
+        (record_problems, OUTPUT_PAGE, r"^\| `objectId`.*\| None", "`objectId`", "`timestamp`", "`timestamp` isn't a field of the minimal output"),
         (skill_output_problems, SKILL_RUN, r"^\| `hookFiles` ", "`hookFiles`", "`files`", "an event has no field `files`"),
         (skill_output_problems, SKILL_RUN, r"^\| `type`, `kind`", "`objc`", "`objectivec`", "`objectivec` is no field or value of type, kind"),
         (skill_output_problems, SKILL_RUN, r"^\| `hook` ", "`hooked`", "`installed`", "`installed` is no field or value of hook"),

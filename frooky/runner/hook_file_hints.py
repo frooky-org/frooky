@@ -75,24 +75,24 @@ def _platform_hints(config: Any, collection: dict[str, Any], err) -> list[str]:
     return [hint for key, hint in unusable.items() if key in err.instance]
 
 
+def _misplaced_include_subclasses(config: Any, path: list[Any]) -> str:
+    in_collection = path[:1] == ["hookCollections"] and len(path) > 1
+    if in_collection and len(path) == 2:
+        return "'includeSubclasses' is only for 'javaClass' and 'objcClass' collections"
+    collection = config["hookCollections"][path[1]] if in_collection else {}
+    if key := next((key for key in ("javaClass", "objcClass") if key in collection), None):
+        return f"'includeSubclasses' belongs on the hook collection, next to '{key}', not here"
+    where = "in 'settings'" if "settings" in path else "here"
+    return f"'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not {where}"
+
+
 def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:
     """Where the settings belong that the schema only calls unexpected."""
-    if err.validator not in ("additionalProperties", "not") or not isinstance(err.instance, dict):
-        return []
-    path = list(err.absolute_path)
-    collection = config["hookCollections"][path[1]] if path[:1] == ["hookCollections"] and len(path) > 1 and isinstance(config["hookCollections"][path[1]], dict) else {}
-    if "includeSubclasses" in err.instance:
-        if "javaClass" in collection:
-            return ["remove 'includeSubclasses', as a Java hook always includes the subclasses and implementations with code of their own"]
-        if len(path) == 2 and path[0] == "hookCollections":
-            return ["'includeSubclasses' is only for 'objcClass' collections"]
-        if "objcClass" in collection:
-            return ["'includeSubclasses' belongs on the hook collection, next to 'objcClass', not here"]
-        where = "in 'settings'" if "settings" in path else "here"
-        return [f"'includeSubclasses' belongs on an 'objcClass' hook collection, not {where}"]
-    if err.validator != "additionalProperties":
+    if err.validator != "additionalProperties" or not isinstance(err.instance, dict):
         return []
     allowed = err.schema["properties"]
+    if "includeSubclasses" in err.instance and "includeSubclasses" not in allowed:
+        return [_misplaced_include_subclasses(config, list(err.absolute_path))]
     hook_settings = resolve_ref(schema, schema["properties"]["settings"])["properties"]
     own_settings = resolve_ref(schema, allowed.get("settings", {})).get("properties", {})
     hints = []

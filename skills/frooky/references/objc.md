@@ -6,7 +6,6 @@ An `objcClass` collection hooks methods of one Objective-C class, or of every cl
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/userdefaults/set(_:forkey:)-8ab6d?language=objc
   - objcClass: NSUserDefaults
-    includeSubclasses: true
     settings:
       callerFilter: { startsWith: MyApp }
     hooks:
@@ -25,10 +24,12 @@ hookCollections:
 ## Classes and Methods
 
 - **A method is its selector as in Apple's documentation, in quotes:** `"-setObject:forKey:"` for an instance method, `"+URLWithString:"` for a class method. Without `-` or `+`, frooky hooks both if the class implements both, and an inherited instance method before a class method. Use the Objective-C page of Apple's documentation (`?language=objc`), also for an app written in Swift.
-- **A `*` in `objcClass` or in the selector matches any characters**, e.g. `NSURLSession*` with `"-dataTask*"`. A selector pattern only matches the methods a class implements itself.
-- **An inherited method is found by its selector too.** frooky then records only the calls on the named class and its subclasses.
-- **A subclass that implements the method again isn't hooked.**
-- **Class clusters need `includeSubclasses: true`.** For `NSData`, `NSString`, `NSArray` or `NSURLSession`, the public class is a facade, and the objects an app uses are private subclasses (e.g. `__NSCFData`) that implement most methods themselves. frooky warns if loaded subclasses implement a hooked method and the setting is missing. Don't use it for a class with many subclasses, e.g. `NSObject`.
+- **A hook is on the closest code of the method:** that of the named class, or of the next superclass that has it. It records every call that runs this code, also on objects of a subclass that inherits it: `objectClass` in the event is then the class of the object.
+- **A subclass that overrides the method** isn't hooked, unless `includeSubclasses: true` is next to `objcClass`, e.g. for `"-viewDidLoad"` of `UIViewController`. If you know the names of the app's classes, use a pattern instead, e.g. `objcClass: "*MyApp*"`.
+- **A `*` in `objcClass` or in the selector matches any characters**, e.g. `NSURLSession*` with `"-dataTask*"`, also in inherited methods. It leaves out the methods of `NSObject` and the private ones (`_...`) of superclasses: use their exact selector.
+- **An inherited method** is only recorded for the named class and its subclasses.
+- **The abstract classes of Apple are hooked with all their subclasses,** e.g. `NSData`, `NSString`, `NSArray`, `NSURLSession` or `UIPasteboard`, as their objects are always of a private subclass, e.g. `__NSCFData`. So name the public class. They don't need `includeSubclasses`.
+- **Each method with code of its own needs a hook,** and frooky warns above 100 for one line. Avoid `"*"` on a class with many methods, e.g. `UIView`.
 - **A Swift class derived from `NSObject` is an Objective-C class too**, named `<Module>.<Class>`, e.g. `MyApp.Session`, with its `@objc` methods. This also works in a stripped app. Only calls through the Objective-C runtime are recorded, e.g. from `NotificationCenter` or a selector: Swift code calls the Swift implementation directly, unless the method is `@objc dynamic`.
 
 ## Parameters and Return Values

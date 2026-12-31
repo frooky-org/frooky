@@ -799,6 +799,11 @@ def output_file_path(tmp_path):
     return tmp_path / FROOKY_OUTPUT_NAME
 
 
+# Gadget on the network only accepts connections with its credentials.
+def _frooky_env():
+    return {**os.environ, **(gadget_credentials(IOS_FRIDA_HOST).env() if IOS_FRIDA_HOST else {})}
+
+
 def _start_frooky(args, cwd):
     # Drain stdout/stderr continuously so the pipe never fills and blocks frooky; use read1() because TUI updates use \r.
     process = subprocess.Popen(
@@ -807,7 +812,7 @@ def _start_frooky(args, cwd):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         # Force unbuffered stdout since it is a pipe, otherwise ready output sits buffered past FROOKY_READY_TIMEOUT.
-        env={**os.environ, **(gadget_credentials(IOS_FRIDA_HOST).env() if IOS_FRIDA_HOST else {}), "PYTHONUNBUFFERED": "1"},
+        env={**_frooky_env(), "PYTHONUNBUFFERED": "1"},
     )
     chunks = []
     stdout = process.stdout
@@ -894,6 +899,14 @@ def run_frooky_until_ready(tmp_path):
         _stop_frooky(process)
         pump.join(timeout=FROOKY_STOP_TIMEOUT)
         return "".join(chunks), process.returncode
+
+    return _run
+
+
+@pytest.fixture
+def run_frooky_until_it_ends(tmp_path):
+    def _run(args):
+        return subprocess.run(["frooky", *args], cwd=tmp_path, env=_frooky_env(), capture_output=True, text=True, timeout=60, check=False).stdout
 
     return _run
 

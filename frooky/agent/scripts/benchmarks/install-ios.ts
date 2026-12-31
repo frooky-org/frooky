@@ -1,25 +1,24 @@
-import type ObjC from "frida-objc-bridge";
-import { loadedClassesMatching } from "../../src/ios/objc/hook/objcHookManager";
-import { loadedObjcClassNames } from "../../src/ios/objc/objcBridgeWorkarounds";
-import { loadedSubclasses } from "../../src/ios/objc/objcSubclasses";
+import { isAbstractClass } from "../../src/ios/objc/objcAbstractClasses";
+import { ClassLookup, LoadedClassLists } from "../../src/ios/objc/objcClasses";
+import { ownMethodsOf } from "../../src/ios/objc/objcClassMethods";
 import { iosPlatform } from "../../src/ios/platform";
 import { findTypeMethods } from "../../src/ios/swift/swiftMethodSymbols";
 import { findSwiftTypes } from "../../src/ios/swift/swiftRuntimeTypes";
-import { compileNamePattern } from "../../src/shared/namePattern";
 import type { FindTypes, InstallCase } from "./installHarness";
 import { casesOf, createInstallExports, functionCases } from "./installHarness";
 import { IOS_FUNCTIONS, OBJC_METHODS, SWIFT_METHODS } from "./installTargets";
 
-function findTypes({ objcClass, includeSubclasses, swiftType }: Record<string, unknown>, matchesNothing: boolean): ReturnType<FindTypes> {
+function findTypes({ objcClass, swiftType }: Record<string, unknown>, matchesNothing: boolean): ReturnType<FindTypes> {
   if (swiftType) {
     const types = findSwiftTypes(matchesNothing ? "*" : (swiftType as string));
     if (matchesNothing) return types.size;
     return [...types.values()].map(({ module, qualifiedName }) => ({ countMembers: () => findTypeMethods(module, qualifiedName).length }));
   }
-  if (matchesNothing) return loadedObjcClassNames().length;
-  const classes = loadedClassesMatching(compileNamePattern(objcClass as string));
-  if (includeSubclasses) for (const base of [...classes.values()]) for (const [name, subclass] of loadedSubclasses(base)) classes.set(name, subclass);
-  return [...classes.values()].map((objcClass: ObjC.Object) => ({ countMembers: () => objcClass.$ownMethods.length }));
+  const lists = new LoadedClassLists();
+  if (matchesNothing) return lists.names.length;
+  const lookup = new ClassLookup(objcClass as string, isAbstractClass);
+  lookup.findLoaded(lists);
+  return lookup.classes.map((handle) => ({ countMembers: () => ownMethodsOf(handle).size }));
 }
 
 const cases: InstallCase[] = [
@@ -39,7 +38,7 @@ const cases: InstallCase[] = [
   { name: "objc: class pattern without a match", hookCollections: [{ objcClass: "FrookyMissing*", hooks: ["-*"] }], matchesNothing: true },
   {
     name: "objc: 1 method of NSData and its subclasses",
-    hookCollections: [{ objcClass: "NSData", includeSubclasses: true, hooks: ["-writeToFile:atomically:"] }],
+    hookCollections: [{ objcClass: "NSData", hooks: ["-writeToFile:atomically:"] }],
   },
   { name: "swift: 1 method in Foundation.URL*", hookCollections: [{ swiftType: "Foundation.URL*", hooks: ["hash(into:)"] }] },
   { name: "swift: * in Foundation.URL*", hookCollections: [{ swiftType: "Foundation.URL*", hooks: ["*"] }] },

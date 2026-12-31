@@ -82,7 +82,8 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       }));
       const resolved = await manager.resolveHooks(declarations);
       hooks = resolved.flat() as ObjcHook[];
-      expect(manager.registerHooks(hooks)).toBe(methods.length);
+      expect(resolved).not.toContain(null);
+      expect(manager.registerHooks(hooks)).toBe(hooks.length);
       // A new hook only takes effect once no thread runs a JavaScript callback.
       await sleepMilliseconds(100);
     }

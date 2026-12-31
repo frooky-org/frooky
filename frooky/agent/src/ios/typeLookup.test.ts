@@ -47,7 +47,7 @@ function lookupOf(
 ): TypeLookup<string, string> & { finds: number; installed: string[][]; withoutHooks: number[] } {
   const lookup = {
     indices: [0, 1],
-    isPattern: false,
+    keepMatching: () => false,
     finds: 0,
     installed: [] as string[][],
     withoutHooks: [] as number[],
@@ -104,7 +104,7 @@ describe("lookUpTypes()", () => {
     "doesn't warn if a type of a later module has no hooks, but an earlier one has",
     async () => {
       const types = new Map([["NSData", "NSData"]]);
-      const lookup = lookupOf(types, { isPattern: true });
+      const lookup = lookupOf(types, { keepMatching: () => true });
       const later = collectingLaterHooks();
 
       void lookUpTypes({ ...lookup, laterHooks: later });
@@ -144,7 +144,7 @@ describe("lookUpTypes()", () => {
     "hooks the types a pattern matches in modules that load later, and passes them to LaterHooks",
     async () => {
       const types = new Map([["MyApp.FirstViewModel", "FirstViewModel"]]);
-      const lookup = lookupOf(types, { isPattern: true });
+      const lookup = lookupOf(types, { keepMatching: () => true });
       const later = collectingLaterHooks();
 
       const resolutions = lookUpTypes({ ...lookup, laterHooks: later });
@@ -169,7 +169,7 @@ describe("lookUpTypes()", () => {
       const types = new Map([["MyApp.FirstViewModel", "FirstViewModel"]]);
       const later = collectingLaterHooks();
       let afterLoads = 0;
-      const lookup = lookupOf(types, { isPattern: true, afterModuleLoad: () => afterLoads++ });
+      const lookup = lookupOf(types, { keepMatching: () => true, afterModuleLoad: () => afterLoads++ });
 
       void lookUpTypes({ ...lookup, laterHooks: later });
       loadAnotherModule();
@@ -189,7 +189,7 @@ describe("lookUpTypes()", () => {
     "stops looking once every declaration of a pattern is removed",
     async () => {
       const types = new Map<string, string>();
-      const lookup = lookupOf(types, { isPattern: true });
+      const lookup = lookupOf(types, { keepMatching: () => true });
       const later = collectingLaterHooks();
 
       const resolutions = lookUpTypes({ ...lookup, laterHooks: later });

@@ -14,6 +14,7 @@ _KEPT_FIELDS = (
     "symbol",
     "offset",
     "objectId",
+    "objectClass",
     "argsIn",
     "argsOut",
     "returnValue",

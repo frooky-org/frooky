@@ -21,9 +21,11 @@ export class JavaHookEvent extends HookEvent {
     exception?: DecodedException,
     // Of the classes that the pattern of the hook file matches, the one of the object.
     private readonly matchedClass?: string,
+    objectClass?: string,
   ) {
     super(decodedArgs, returnValue, stackTrace, exception, objectId);
     this.hook = hook;
+    this.objectClass = objectClass;
   }
 
   get kind() {
@@ -48,6 +50,10 @@ export class JavaHookEvent extends HookEvent {
 
   get methodType(): MethodType {
     return this.hook.methodType;
+  }
+
+  protected override outputObjectClass(fridaTypes: boolean): string | undefined {
+    return fridaTypes || this.objectClass === undefined ? this.objectClass : toJavaTypeName(this.objectClass);
   }
 
   protected override outputValues(fridaTypes: boolean): Pick<HookEvent, "argsIn" | "argsOut" | "returnValue"> {

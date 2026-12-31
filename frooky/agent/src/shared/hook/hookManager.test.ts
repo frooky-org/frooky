@@ -77,7 +77,9 @@ class TestHookManager extends HookManager<unknown, Hook, TestValue> {
     return [];
   }
 
-  protected installHooks(): number {
+  // Each fails with the reason that is its hook file here.
+  protected installHooks(hooks: Hook[]): number {
+    hooks.forEach((hook, i) => this.reportFailure(hook, `method${i}`, new Error(hook.hookFile)));
     return 0;
   }
 
@@ -135,6 +137,28 @@ function makeParam(overrides: Partial<Param> = {}): Param {
 }
 
 describe("HookManager", () => {
+  describe("registerHooks()", () => {
+    it("reports a reason once for all hooks that fail with it, in each call again", () => {
+      const failing = (hookFile: string): Hook => ({ hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, hookFile });
+      const manager = createManager();
+      const warnSpy = spyOn(logger, "warn");
+      const hooks = ["no code", "no value", "no code", "no code"].map(failing);
+
+      manager.registerHooks(hooks);
+      manager.registerHooks([failing("no code")]);
+      const messages = warnSpy.mock.calls.map(([message]) => message as string);
+      warnSpy.mockRestore();
+
+      expect(messages).toEqual([
+        "Failed to hook method0: Error: no code",
+        "Failed to hook method1: Error: no value",
+        "Failed to hook 2 more methods or functions for the same reason",
+        "Failed to hook method0: Error: no code",
+      ]);
+      expect(hooks.map((hook) => manager.failedHook(hook, false)?.reason)).toEqual(["no code", "no value", "no code", "no code"]);
+    });
+  });
+
   describe("reportHookError()", () => {
     let errorSpy: Mock;
 

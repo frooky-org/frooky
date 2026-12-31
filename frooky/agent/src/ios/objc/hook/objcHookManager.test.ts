@@ -7,11 +7,10 @@ import { isWaiting } from "../../../shared/hook/hookManager";
 import type { InputParam } from "../../../shared/input/inputDecodableTypes";
 import { normalizeInputParams } from "../../../shared/input/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
-import { compileNamePattern } from "../../../shared/namePattern";
 import { sleepMilliseconds } from "../../../shared/utils";
 import type { ObjcHook } from "./objcHook";
 import type { ObjcHookOptions } from "./objcHookManager";
-import { loadedClassesMatching, ObjcHookManager } from "./objcHookManager";
+import { ObjcHookManager } from "./objcHookManager";
 import { moduleRegistry } from "../../../shared/gum/moduleRegistry";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import { unwoundCalls } from "../../../shared/hook/unwoundCalls";
@@ -251,12 +250,12 @@ describe("ObjcHookManager", () => {
       expect(bothHooks!.map((hook) => hook.methodType)).toEqual(["class"]);
     });
 
-    it("matches a selector pattern against the methods the class implements", async () => {
+    it("matches a selector pattern against the methods of the class", async () => {
       const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
 
       const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-*:")]));
 
-      const selectors = hooks!.map((hook) => hook.selector);
+      const selectors = hooks!.filter((hook) => hook.objcClass === CLASS_NAME).map((hook) => hook.selector);
       for (const selector of ["add:to:", "scale:", "echo:", "fill:"]) expect(selectors).toContain(selector);
       for (const hook of hooks!) expect(hook.methodType).toBe("instance");
     });
@@ -316,26 +315,6 @@ describe("ObjcHookManager", () => {
       expect(messages.filter((message) => message.startsWith("Param"))).toEqual([]);
     });
 
-    for (const [name, options] of [["the Interceptor", undefined] as const, ["a swizzle", SWIZZLE] as const]) {
-      it(`tells after the installation with ${name} which subclasses implement a method themselves, not which inherit it`, async () => {
-        expect(InheritingClass.$superClass?.$className).toBe(CLASS_NAME);
-        const manager = new ObjcHookManager(stackTrace, {} as AgentContext, options);
-        const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:"), objcHook("-scale:")]));
-        const [otherHooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:")]));
-        try {
-          const messages = await warningsAfter(() => {
-            manager.registerHooks([...hooks!, ...otherHooks!]);
-            manager.unregisterHooks(otherHooks!);
-          });
-          expect(messages).toEqual([
-            `1 loaded subclass of ${CLASS_NAME} implements -[${CLASS_NAME} add:to:] themselves (${OVERRIDING_NAME}), so their calls aren't recorded: set 'includeSubclasses: true' on the collection to hook them too`,
-          ]);
-        } finally {
-          manager.unregisterHooks(hooks!);
-        }
-      });
-    }
-
     // Without C code, i.e. on an iPhone without a jailbreak, frooky swizzles these methods.
     itWithCModule(
       "tells after the installation which methods share the implementation of a hooked one, whose calls the hook records too",
@@ -389,19 +368,72 @@ describe("ObjcHookManager", () => {
       }
     });
 
-    it("with includeSubclasses, also hooks the subclasses that implement the method themselves", async () => {
+    it("goes up to the closest code of the class, and never down to a subclass that has its own", async () => {
+      expect(InheritingClass.$superClass?.$className).toBe(CLASS_NAME);
       const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
-      const warnSpy = spyOn(logger, "warn");
+      const hooksOf = async (objcClass: string) => {
+        const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("-add:to:", { objcClass })]);
+        expect(messages).toEqual([]);
+        return hooks.map((hook) => [hook.objcClass, hook.declaringClass]);
+      };
 
-      const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:", { includeSubclasses: true })]));
-      const messages = warnSpy.mock.calls.map(([message]) => message as string);
-      warnSpy.mockRestore();
+      expect(await hooksOf(CLASS_NAME)).toEqual([[CLASS_NAME, undefined]]);
+      expect(await hooksOf(INHERITING_NAME)).toEqual([[INHERITING_NAME, CLASS_NAME]]);
+      expect(await hooksOf(OVERRIDING_NAME)).toEqual([[OVERRIDING_NAME, undefined]]);
+    });
 
-      expect(hooks!.map((hook) => hook.objcClass).sort()).toEqual([CLASS_NAME, OVERRIDING_NAME]);
-      expect(hooks!.find((hook) => hook.objcClass === OVERRIDING_NAME)!.address.toString()).toBe(
-        OverridingClass["- add:to:"].implementation.toString(),
-      );
-      expect(messages).toEqual([]);
+    it("doesn't run the +initialize of a subclass in which it finds the code, as the app does when it uses the class first", async () => {
+      let initialized = 0;
+      const name = `${CLASS_NAME}Lazy${Date.now()}`;
+      const Lazy = ObjC.registerClass({
+        name,
+        super: ObjC.classes.NSUUID,
+        methods: {
+          "- UUIDString": { retType: "object", argTypes: [], implementation: () => nsString("lazy") },
+          "+ initialize": { retType: "void", argTypes: [], implementation: () => void initialized++ },
+        },
+      });
+      expect(initialized).toBe(0);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+      const declarations = ["-UUIDString", "-UUIDS*"].map((method) => objcHook(method, { objcClass: "NSUUID" }));
+      const [byName, byPattern] = (await resultsOf(await manager.resolveHooks(declarations))) as ObjcHook[][];
+      try {
+        expect(byName.map((hook) => hook.objcClass)).toContain(name);
+        expect(byPattern.map((hook) => hook.objcClass)).toContain(name);
+        expect(manager.registerHooks([...byName, ...byPattern])).toBe(byName.length + byPattern.length);
+        expect(initialized).toBe(0);
+      } finally {
+        manager.unregisterHooks([...byName, ...byPattern]);
+      }
+      Lazy.alloc().init().release();
+      expect(initialized).toBe(1);
+    });
+
+    it("reports a mistake in the hook file once, and not for each implementation", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+      const hookWith = (...types: string[]) =>
+        objcHook("-member:", { objcClass: "NSSet", params: normalizeInputParams(types, DEFAULT_DECODER_SETTINGS) });
+
+      const [, tooMany] = await resolveWithWarnings(manager, [hookWith("id", "int")]);
+      const [hooks, wrongType] = await resolveWithWarnings(manager, [hookWith("double")]);
+
+      expect(tooMany.filter((message) => message.startsWith("Skipping hook"))).toHaveLength(1);
+      expect(hooks.length).toBeGreaterThan(1);
+      expect(wrongType).toHaveLength(1);
+    });
+
+    it("warns once about a declaration with many hooks, with their number", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+
+      const [hooks, messages] = await resolveWithWarnings(manager, [
+        objcHook("-*", { objcClass: "NSSet" }),
+        objcHook("-count", { objcClass: "NSSet" }),
+      ]);
+      const overriding = hooks.filter((hook) => hook.objcClass !== "NSSet").length;
+
+      expect(hooks.length).toBeGreaterThan(100);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain(`'-[NSSet *]' hooks ${hooks.length} methods, ${overriding} of them in subclasses or implementations. `);
     });
 
     it("leaves out the class that the runtime creates for an observed object, whose setters call those of its own class", async () => {
@@ -410,13 +442,12 @@ describe("ObjcHookManager", () => {
       try {
         expect(observed.$className).toBe(`NSKVONotifying_${OBSERVED_NAME}`);
         const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
-        const withSubclasses = { objcClass: OBSERVED_NAME, includeSubclasses: true };
-        for (const declaration of [{ objcClass: OBSERVED_NAME }, withSubclasses, { objcClass: `*${OBSERVED_NAME}` }]) {
+        for (const declaration of [{ objcClass: OBSERVED_NAME }, { objcClass: `*${OBSERVED_NAME}` }]) {
           const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("-setToken:", declaration)]);
           expect([hooks.map((hook) => hook.objcClass), messages]).toEqual([[OBSERVED_NAME], []]);
         }
-        const events = await eventsOf(objcHook("-setToken:", withSubclasses), () => observed.setToken_(nsString("new")));
-        expect(events.map((event) => event.objcClass)).toEqual([OBSERVED_NAME]);
+        const events = await eventsOf(objcHook("-setToken:", { objcClass: OBSERVED_NAME }), () => observed.setToken_(nsString("new")));
+        expect(events.map((event) => [event.objcClass, event.objectClass])).toEqual([[OBSERVED_NAME, undefined]]);
       } finally {
         observed.removeObserver_forKeyPath_(observer, nsString("token"));
       }
@@ -503,12 +534,6 @@ describe("ObjcHookManager", () => {
       },
       FRAMEWORK_TIMEOUT_MS,
     );
-
-    it("falls back to a fresh runtime class scan when a module load brings many Objective-C images", () => {
-      const matched = loadedClassesMatching(compileNamePattern("NSStrin*"), [], Process.enumerateModules());
-
-      expect([...matched.keys()]).toContain("NSString");
-    });
   });
 
   describe("crashHookLookup()", () => {
@@ -634,13 +659,13 @@ describe("ObjcHookManager", () => {
   it("skips a hook with a returnFilter on a method that returns nothing", async () => {
     const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
     const returns = { ...DEFAULT_DECODER_SETTINGS, returnFilter: { equals: 1 } };
-    const declaration = { ...objcHook("-removeAllObjects", { returns }), objcClass: "NSMutableArray" };
+    const declaration = { ...objcHook("-setToken:", { returns }), objcClass: OBSERVED_NAME };
     const hooks = (await resultsOf(await manager.resolveHooks([declaration]))).flat() as ObjcHook[];
     const warnSpy = spyOn(logger, "warn");
     try {
       expect(manager.registerHooks(hooks)).toBe(0);
       expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
-        "Failed to hook -[NSMutableArray removeAllObjects]: Error: it has a 'returnFilter', but returns no value",
+        `Failed to hook -[${OBSERVED_NAME} setToken:]: Error: it has a 'returnFilter', but returns no value`,
       ]);
     } finally {
       warnSpy.mockRestore();
@@ -712,19 +737,17 @@ describe("ObjcHookManager", () => {
       expect(events[0].returnValue!.value).toBe(true);
     });
 
-    it("records the calls of a subclass with includeSubclasses, by the class that implements the method", async () => {
+    it("records the calls on a subclass that inherits the method, but not on one that has its own", async () => {
       const overriding = OverridingClass.alloc().init();
       const inheriting = InheritingClass.alloc().init();
       try {
-        const events = await eventsOf(objcHook("-add:to:", { includeSubclasses: true }), () => {
+        const events = await eventsOf(objcHook("-add:to:"), () => {
           overriding.add_to_(1, 2);
           inheriting.add_to_(3, 4);
         });
 
-        const calls = events.map((event) => [event.objcClass, event.returnValue?.value]);
-        expect(calls).toContainEqual([OVERRIDING_NAME, 103]);
-        // the inheriting subclass runs TestClass's implementation
-        expect(calls).toContainEqual([CLASS_NAME, 7]);
+        const calls = events.map((event) => [event.objcClass, event.returnValue?.value].join());
+        expect([...new Set(calls)]).toEqual([`${CLASS_NAME},7`]);
       } finally {
         overriding.release();
         inheriting.release();
@@ -744,6 +767,25 @@ describe("ObjcHookManager", () => {
         expect(new Set(calls.map(String))).toEqual(new Set([[inheriting.$className, CLASS_NAME, 7].join()]));
       } finally {
         inheriting.release();
+      }
+    });
+
+    it("names the class of the object if a pattern of classes inherits the method", async () => {
+      const inheriting = InheritingClass.alloc().init();
+      const swift = SwiftClass.alloc().init();
+      try {
+        const declarations = [`${CLASS_NAME}Inherit*`, "*FrookyTestApp*"].map((objcClass) => objcHook("-scale:", { objcClass }));
+        const events = await eventsOf(declarations, () => {
+          instance.scale_(1);
+          inheriting.scale_(2);
+          swift.scale_(3);
+        });
+
+        const calls = events.map((event) => [event.objcClass, event.declaringClass, event.returnValue?.value].join());
+        expect([...new Set(calls)].sort()).toEqual([`${INHERITING_NAME},${CLASS_NAME},4`, `${SwiftClass.$className},${CLASS_NAME},6`].sort());
+      } finally {
+        inheriting.release();
+        swift.release();
       }
     });
 
@@ -979,45 +1021,95 @@ describe("ObjcHookManager", () => {
       expect([events[0].objcClass, ...valuesOf(events)]).toEqual(["MastgObjcChild", ["child"], { type: "NSString", value: "CHILD" }]);
     });
 
-    it("suppresses super delegation on the same instance under includeSubclasses: true", async () => {
+    describe("of classes that extend each other", () => {
       const suffix = Date.now();
-      const SuperBase = ObjC.registerClass({
-        name: `FrookySuperBase${suffix}`,
-        super: ObjC.classes.NSObject,
-        methods: {
-          "- step:": {
-            retType: "int",
-            argTypes: ["int"],
-            implementation: (x: number) => x + 1,
-          },
-        },
-      });
-      const SuperChild = ObjC.registerClass({
-        name: `FrookySuperChild${suffix}`,
-        super: SuperBase,
-        methods: {
-          "- step:": {
-            retType: "int",
-            argTypes: ["int"],
-            implementation: function (this: { super: ObjC.Object }, x: number) {
+      const nameOf = (name: string) => `Frooky${name}${suffix}`;
+      const shortName = (name?: string) => name?.replace(/^Frooky|\d+$/g, "");
+      type Self = { super: ObjC.Object };
+      const step = (implementation: (this: Self, x: number) => number) =>
+        ({ "- step:": { retType: "int", argTypes: ["int"], implementation } }) as Record<string, ObjC.MethodSpec<any>>;
+      const register = (name: string, superclass: ObjC.Object, methods: Record<string, ObjC.MethodSpec<any>> = {}) =>
+        ObjC.registerClass({ name: nameOf(name), super: superclass, methods });
+      let objects: Record<string, ObjC.Object>;
+
+      beforeAll(() => {
+        // `Root` leaves `-step:` to its subclasses, and `Mid` inherits it.
+        const Root = register("Root", ObjC.classes.NSObject);
+        const Top = register(
+          "Top",
+          Root,
+          step((x) => x + 1),
+        );
+        const Mid = register("Mid", Top);
+        const classes = {
+          Top,
+          Mid,
+          Low: register(
+            "Low",
+            Mid,
+            step((x) => x + 2),
+          ),
+          CallingLow: register(
+            "CallingLow",
+            Mid,
+            step(function (x) {
               return (this.super.step_(x) as number) * 10;
-            },
-          },
-        },
+            }),
+          ),
+        };
+        objects = Object.fromEntries(Object.entries(classes).map(([name, objcClass]) => [name, objcClass.alloc().init()]));
       });
 
-      const child = SuperChild.alloc().init();
-      const base = SuperBase.alloc().init();
-      const declaration = objcHook("-step:", { objcClass: SuperBase.$className, includeSubclasses: true });
-      const events = await eventsOf(declaration, () => {
-        expect(child.step_(4)).toBe(50);
-        expect(base.step_(2)).toBe(3);
+      // The events of one call on each object: the class, the superclass that has the code, the class of the object if it is another
+      // one, and the returned number.
+      async function recordedBy(objcClass: string, method = "-step:", includeSubclasses = false): Promise<string[]> {
+        const calls = Object.entries(objects).map(([name, object]) => [name, object.step_(1)]);
+        expect(calls).toEqual([
+          ["Top", 2],
+          ["Mid", 2],
+          ["Low", 3],
+          ["CallingLow", 20],
+        ]);
+        const names = new Map(Object.entries(objects).map(([name, object]) => [object.handle.toString(), name]));
+        const events = await eventsOf(objcHook(method, { objcClass: nameOf(objcClass), includeSubclasses }), () => {
+          for (const object of Object.values(objects)) object.step_(1);
+        });
+        const recorded = events.map(({ objectId, objcClass, declaringClass, objectClass, returnValue }) => {
+          const [inherited, other] = [declaringClass, objectClass].map(shortName);
+          const parts = [shortName(objcClass), inherited && `from ${inherited}`, other && `on ${other}`, `= ${returnValue?.value}`];
+          return `${names.get(objectId!)}: ${parts.filter(Boolean).join(" ")}`;
+        });
+        return [...new Set(recorded)].sort();
+      }
+
+      it("are all that run the code of the named class, its own or the closest one that it inherits", async () => {
+        // The first one is the call of `super`.
+        expect(await recordedBy("Top")).toEqual(["CallingLow: Top on CallingLow = 2", "Mid: Top on Mid = 2", "Top: Top = 2"]);
+        expect(await recordedBy("Mid")).toEqual(["CallingLow: Mid from Top on CallingLow = 2", "Mid: Mid from Top = 2"]);
+        expect(await recordedBy("Low")).toEqual(["Low: Low = 3"]);
+        expect(await recordedBy("CallingLow")).toEqual(["CallingLow: CallingLow = 20"]);
       });
 
-      expect(events.map((e) => [e.objcClass, e.argsIn?.[0]?.value, e.returnValue?.value])).toEqual([
-        [SuperChild.$className, 4, 50],
-        [SuperBase.$className, 2, 3],
-      ]);
+      it("are also those of the subclasses' own versions with includeSubclasses, and a call of super isn't recorded again", async () => {
+        const below = ["CallingLow: CallingLow = 20", "Low: Low = 3"];
+
+        expect(await recordedBy("Top", "-step:", true)).toEqual([...below, "Mid: Top on Mid = 2", "Top: Top = 2"]);
+        expect(await recordedBy("Top", "-st*", true)).toEqual([...below, "Mid: Top on Mid = 2", "Top: Top = 2"]);
+        expect(await recordedBy("Mid", "-step:", true)).toEqual([...below, "Mid: Mid from Top = 2"]);
+        expect(await recordedBy("Low", "-step:", true)).toEqual(["Low: Low = 3"]);
+      });
+
+      it("are those of every subclass for a method that the named class leaves to them, each once", async () => {
+        expect(await recordedBy("Root")).toEqual(["CallingLow: CallingLow = 20", "Low: Low = 3", "Mid: Top on Mid = 2", "Top: Top = 2"]);
+      });
+    });
+
+    it("of an initializer have the class of the object that it was called on, also if it returns another one", async () => {
+      const events = await eventsOf(objcHook("-initWithUTF8String:", { objcClass: "NSString" }), () =>
+        ObjC.classes.NSString.alloc().initWithUTF8String_(Memory.allocUtf8String("frooky-initializer-text")),
+      );
+
+      expect([events[0].objcClass, events[0].objectClass].filter(Boolean).at(-1)).toBe("NSPlaceholderString");
     });
   });
 
@@ -1383,9 +1475,10 @@ describe("ObjcHookManager", () => {
         (method: ObjC.ObjectMethod) => moduleRegistry.findByAddress(method.implementation.strip())?.name,
       );
       expect(modules[1]).toBe(modules[0]);
-      expect(swizzled).toEqual([true, true]);
-      expect(attached).toHaveLength(1);
-      expect(debug).toEqual([
+      expect(swizzled).toEqual(swizzled.map(() => true));
+      const modulesOfAttempts = attached.map((address) => moduleRegistry.findByAddress(ptr(address))?.name);
+      expect(modulesOfAttempts).toEqual([...new Set(modulesOfAttempts)]);
+      expect(debug.filter((message) => message.startsWith("+[NSString "))).toEqual([
         "+[NSString stringWithUTF8String:]: swizzled, as the Interceptor can't patch its implementation: unable to intercept function",
         `+[NSString stringWithString:]: swizzled, as the Interceptor failed to patch an implementation in ${modules[0]}`,
       ]);

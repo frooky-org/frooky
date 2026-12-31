@@ -327,6 +327,8 @@ def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
         _add_field(out, "address", hook["address"])
     if "objectId" in hook:
         _add_field(out, "objectId", hook["objectId"])
+    if "objectClass" in hook:
+        _add_field(out, "objectClass", hook["objectClass"])
 
     if args_in:
         _add_arguments(out, _LABEL_ARGS_IN, args_in, styles_in, is_swift=is_swift)

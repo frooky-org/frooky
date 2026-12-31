@@ -14,7 +14,7 @@ import { decoderName } from "../decoders/framework/decoderChoice";
 import { logger } from "../logger";
 import { describeTypedValue, logTypeName } from "../logTypeName";
 import type { PlatformStackTrace } from "../platformStackTrace";
-import { errorMessage, FilterMismatchError, previewValue } from "../utils";
+import { errorMessage, FilterMismatchError, plural, previewValue } from "../utils";
 import type { ArgMatcher } from "./argFilter";
 import { compileArgFilter } from "./argFilter";
 import type { Hook } from "./hook";
@@ -63,6 +63,8 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   private callCount = 0;
   // Why hooks couldn't be installed. Another try wouldn't work either.
   private readonly failures = new WeakMap<THook, string>();
+  // Of the hooks that are being installed: how many failed for the same reason.
+  private readonly failuresByReason = new Map<string, number>();
 
   constructor(
     protected readonly stackTrace: PlatformStackTrace,
@@ -83,7 +85,13 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   public registerHooks(hooks: THook[], source?: string): number {
     // Before the first of them can record a call, also when a lookup installs them on a thread of the app.
     this.frookyAgent.tagHooks?.(hooks, source);
-    return this.installHooks(hooks, source);
+    const installed = this.installHooks(hooks, source);
+    // E.g. for all subclasses of a class.
+    for (const count of this.failuresByReason.values()) {
+      if (count > 1) logger.warn(`Failed to hook ${plural(count - 1, "more method or function", "more methods or functions")} for the same reason`);
+    }
+    this.failuresByReason.clear();
+    return installed;
   }
   protected abstract installHooks(hooks: THook[], source?: string): number;
   public abstract unregisterHooks(hooks: THook[]): void;
@@ -102,8 +110,11 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     return this.failures.has(hook);
   }
   protected reportFailure(hook: THook, target: string, error: unknown): void {
-    this.failures.set(hook, errorMessage(error));
-    logger.warn(`Failed to hook ${target}: ${error}`);
+    const reason = errorMessage(error);
+    this.failures.set(hook, reason);
+    const count = this.failuresByReason.get(reason) ?? 0;
+    this.failuresByReason.set(reason, count + 1);
+    (count === 0 ? logger.warn : logger.debug)(`Failed to hook ${target}: ${error}`);
   }
   protected forgetFailure(hook: THook): void {
     this.failures.delete(hook);

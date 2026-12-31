@@ -1,0 +1,159 @@
+import ObjC from "frida-objc-bridge";
+import { logger } from "../../../shared/logger";
+import { nameOfClass } from "../decoders/helpers/objcClassInfo";
+import type { ResolvedMethod } from "./objcMethodResolver";
+import { needsSubclasses, resolveObjcMethods } from "./objcMethodResolver";
+
+const BASE = "FrookyResolverBase";
+const method = { retType: "void", argTypes: [], implementation: () => {} } as ObjC.MethodSpec<any>;
+const register = (name: string, superclass: ObjC.Object, ...methods: string[]): ObjC.Object =>
+  ObjC.classes[name] ?? ObjC.registerClass({ name, super: superclass, methods: Object.fromEntries(methods.map((each) => [each, method])) });
+
+const Base = register(BASE, ObjC.classes.NSObject, "- load", "- save", "- _hidden", "+ shared", "- description");
+const Child = register(`${BASE}Child`, Base, "- save", "- own", "- _own");
+const Sibling = register(`${BASE}Sibling`, Base, "- other");
+const Grandchild = register(`${BASE}Grandchild`, Child, "- load", "- own", "- extra", "+ shared");
+
+function resolve(objcClass: string, methodName: string, classes: ObjC.Object[], subclasses: ObjC.Object[] = [], includeSubclasses = false): string[] {
+  const handles = classes.map(({ handle }) => handle);
+  const found = { classes: handles, subclasses: subclasses.map(({ handle }) => handle), allClasses: handles };
+  return resolveObjcMethods(found, { objcClass, method: methodName, includeSubclasses }).map(describe_).sort();
+}
+
+const shortName = (name: string) => name.replace(BASE, "Base").replace("BaseC", "C").replace("BaseS", "S").replace("BaseG", "G");
+const describe_ = ({ name, holder, inheritedBy }: ResolvedMethod): string =>
+  `${name} of ${shortName(nameOfClass(holder))}${inheritedBy ? ` for ${inheritedBy.map(shortName).join(", ")}` : ""}`;
+
+describe("resolveObjcMethods()", () => {
+  describe("a selector", () => {
+    it("is the method that the class has itself, or the one that it inherits", () => {
+      expect(resolve("Child", "-save", [Child])).toEqual(["- save of Child"]);
+      expect(resolve("Child", "-load", [Child])).toEqual(["- load of Base for Child"]);
+      expect(resolve("Child", "+shared", [Child])).toEqual(["+ shared of Base for Child"]);
+      expect(resolve("Child", "-_hidden", [Child])).toEqual(["- _hidden of Base for Child"]);
+      expect(resolve("Child", "-missing", [Child])).toEqual([]);
+    });
+
+    it("can be one of the root class", () => {
+      expect(resolve("Child", "-hash", [Child])).toEqual(["- hash of NSObject for Child"]);
+    });
+
+    it("without `-` or `+` is both methods of the class itself, but only one that it inherits", () => {
+      expect(resolve("Base", "shared", [Base])).toEqual(["+ shared of Base"]);
+      expect(resolve("Child", "description", [Child])).toEqual(["- description of Base for Child"]);
+    });
+
+    it("isn't the method of a subclass, unless the class leaves it to its subclasses", () => {
+      expect(resolve("Base", "-load", [Base], [Child, Sibling, Grandchild])).toEqual(["- load of Base"]);
+      expect(resolve("Child", "-load", [Child], [Grandchild])).toEqual(["- load of Base for Child"]);
+      expect(resolve("Base", "+shared", [Base], [Child, Grandchild])).toEqual(["+ shared of Base"]);
+      expect(resolve("Base", "-extra", [Base], [Child, Grandchild])).toEqual(["- extra of Grandchild"]);
+      expect(resolve("Base", "-own", [Base], [Child, Grandchild])).toEqual(["- own of Child", "- own of Grandchild"]);
+    });
+
+    it("is also that of each subclass that overrides it, with includeSubclasses", () => {
+      expect(resolve("Base", "-load", [Base], [Child, Sibling, Grandchild], true)).toEqual(["- load of Base", "- load of Grandchild"]);
+      expect(resolve("Child", "-load", [Child], [Grandchild], true)).toEqual(["- load of Base for Child", "- load of Grandchild"]);
+      expect(resolve("Base", "+shared", [Base], [Child, Grandchild], true)).toEqual(["+ shared of Base", "+ shared of Grandchild"]);
+      expect(resolve("Child", "-*", [Child], [Grandchild], true)).toEqual([
+        "- _own of Child",
+        "- description of Base for Child",
+        "- load of Base for Child",
+        "- load of Grandchild",
+        "- own of Child",
+        "- own of Grandchild",
+        "- save of Child",
+      ]);
+    });
+
+    it("is that of each subclass with code for an abstract class of Apple", () => {
+      const { NSUUID } = ObjC.classes;
+      const Concrete = register("FrookyConcreteUUID", NSUUID, "- UUIDString", "- extra");
+      const Inheriting = register("FrookyInheritingUUID", Concrete);
+
+      const hooked = [
+        resolve("NSUUID", "-UUIDString", [NSUUID], [Concrete, Inheriting]),
+        resolve("NSUUID", "-UUIDS*", [NSUUID], [Concrete, Inheriting]),
+      ];
+
+      expect(hooked).toEqual(Array(2).fill(["- UUIDString of FrookyConcreteUUID", "- UUIDString of NSUUID"]));
+      expect(resolve("FrookyConcreteUUID", "-UUIDString", [Concrete])).toEqual(["- UUIDString of FrookyConcreteUUID"]);
+    });
+  });
+
+  describe("a pattern", () => {
+    it("matches the methods of the class and those that it inherits, without private ones and those of the root class", () => {
+      expect(resolve("Child", "-*", [Child])).toEqual([
+        "- _own of Child",
+        "- description of Base for Child",
+        "- load of Base for Child",
+        "- own of Child",
+        "- save of Child",
+      ]);
+      expect(resolve("Child", "*", [Child]).filter((name) => name.startsWith("+"))).toEqual(["+ shared of Base for Child"]);
+      expect(resolve("Base", "-*o*", [Base])).toEqual(["- description of Base", "- load of Base"]);
+    });
+
+    it("matches nothing in a subclass, and for an abstract class of Apple only what this one has too", () => {
+      const { NSUUID } = ObjC.classes;
+      const Concrete = register("FrookyConcreteUUID", NSUUID, "- UUIDString", "- extra");
+
+      expect(resolve("Child", "*", [Child], [Grandchild])).toEqual(resolve("Child", "*", [Child]));
+      expect(resolve("NSUUID", "*", [NSUUID], [Concrete]).filter((name) => name.endsWith("FrookyConcreteUUID"))).toEqual([
+        "- UUIDString of FrookyConcreteUUID",
+      ]);
+    });
+  });
+
+  describe("a pattern of classes", () => {
+    it("hooks a method once for all classes that inherit it", () => {
+      expect(resolve("*Base*", "-load", [Child, Sibling])).toEqual(["- load of Base for Child, Sibling"]);
+    });
+
+    it("hooks it only in the superclass if this one matches too", () => {
+      expect(resolve("*Base*", "-load", [Child, Base, Sibling])).toEqual(["- load of Base"]);
+      expect(resolve("*Base*", "-load", [Grandchild, Child])).toEqual(["- load of Base for Child", "- load of Grandchild"]);
+    });
+  });
+
+  it("says from which superclass a class inherits the methods", () => {
+    const infoSpy = spyOn(logger, "info");
+    resolve("Child", "-load", [Child]);
+    resolve("Child", "-*", [Child]);
+    resolve("*Base*", "-load", [Child, Sibling]);
+    const messages = infoSpy.mock.calls.map(([message]) => message as string);
+    infoSpy.mockRestore();
+
+    expect(messages).toEqual([
+      `'Child' inherits '-load' from '${BASE}'. Only the calls on 'Child' and its subclasses are recorded.`,
+      `'Child' inherits 2 methods that match '-*' from '${BASE}'. Only the calls on 'Child' and its subclasses are recorded.`,
+      `Classes that match '*Base*' inherit '-load' from '${BASE}'. Only the calls on these classes and their subclasses are recorded.`,
+    ]);
+  });
+});
+
+describe("needsSubclasses()", () => {
+  for (const [objcClass, method, expected, declared, includeSubclasses] of [
+    [BASE, "-load", false],
+    [`${BASE}Child`, "-load", false],
+    // Only its subclass Grandchild implements it.
+    [BASE, "-extra", true],
+    [BASE, "extra", true],
+    [BASE, "-ex*", false],
+    [BASE, "-extra", false, "FrookyResolver*"],
+    ["NSObject", "-extra", false],
+    ["NSArray", "-count", true],
+    ["NSArray", "-*", true],
+    ["NSMutableArray", "-count", true, "NS*Array"],
+    ["NSURL", "-absoluteString", false],
+    ["NSURL", "-absoluteString", true, undefined, true],
+    ["NSURL", "-*", true, "NSUR*", true],
+    ["NSObject", "-description", false, undefined, true],
+  ] as const) {
+    const by = `${declared ? ` by the pattern ${declared}` : ""}${includeSubclasses ? " with includeSubclasses" : ""}`;
+    it(`is ${expected} for ${method} of ${objcClass}${by}`, () => {
+      const declaration = { objcClass: declared ?? objcClass, method, includeSubclasses };
+      expect(needsSubclasses(ObjC.classes[objcClass].handle, declaration)).toBe(expected);
+    });
+  }
+});

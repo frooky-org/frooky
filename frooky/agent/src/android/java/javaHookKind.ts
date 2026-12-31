@@ -21,7 +21,7 @@ export function javaHookKind(): HookKindDefinition {
     },
     normalizeCollection: (collection, settings, types) =>
       collection.hooks
-        .map((hook) => normalizeJavaHook(collection.javaClass, hook, settings, collection.classLoader))
+        .map((hook) => normalizeJavaHook(collection.javaClass, hook, settings, collection.classLoader, collection.includeSubclasses))
         .map((hook) => (Object.keys(types.settings).length > 0 ? { ...hook, settingsByType: types.settings } : hook))
         .map(filterBlockedMethods)
         .filter((hook) => hook !== null),

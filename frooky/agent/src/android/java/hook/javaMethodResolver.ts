@@ -15,6 +15,7 @@ import { superclassesOf, withClassHandle } from "../javaBridgeWorkarounds";
 import {
   interfacesOf,
   isAbstractMethod,
+  isAbstractType,
   isBridgeMethod,
   isFinalClass,
   isHookable,
@@ -33,9 +34,9 @@ import { findBlockedMethod, warnBlockedMethod } from "./javaBlockedMethods";
 import type { FoundClasses } from "./javaClassResolver";
 import type { JavaHook } from "./javaHook";
 
-// What a hook records are the calls on objects of a type. The type says which methods there are: its own, and those that it inherits.
-// The object says which code runs: that of the type, of one of its superclasses, or of a subclass that overrides the method. So a hook
-// can be on any of these.
+// A hook is on the code that the type of the hook file runs: its own, or the closest one that it inherits. An interface or an abstract
+// class has no objects of its own, so it stands for all classes below it, and their versions of the method are hooked too. With
+// `includeSubclasses`, every class does.
 export function resolveMethodHooks(found: FoundClasses, declaration: JavaHookDeclaration): JavaHook[] | null {
   return runAsHookCode(() => {
     const resolution = new MethodResolution(found, declaration);
@@ -45,9 +46,9 @@ export function resolveMethodHooks(found: FoundClasses, declaration: JavaHookDec
   });
 }
 
-// Whether a subclass, also one that isn't loaded yet, can have code of its own for a hooked method.
-export function canBeOverridden(type: Java.Wrapper, declaration: JavaHookDeclaration): boolean {
-  if (isFinalClass(type) || isObjectClass(type)) return false;
+// Whether the classes below can have versions of a hooked method that are hooked too, also classes that aren't loaded yet.
+export function needsSubtypes(type: Java.Wrapper, declaration: JavaHookDeclaration): boolean {
+  if (!standsForSubtypes(type, declaration)) return false;
   const hasOverridable = (name: string) => {
     try {
       return name !== CONSTRUCTOR && overridableMembers(type, name, declaration).length > 0;
@@ -57,6 +58,9 @@ export function canBeOverridden(type: Java.Wrapper, declaration: JavaHookDeclara
   };
   return runAsHookCode(() => [...methodNamesFor(type, declaration)].some(hasOverridable));
 }
+
+const standsForSubtypes = (type: Java.Wrapper, { includeSubclasses = false }: JavaHookDeclaration): boolean =>
+  !isObjectClass(type) && !isFinalClass(type) && (includeSubclasses || isAbstractType(type));
 
 const CONSTRUCTOR = "$init";
 
@@ -121,14 +125,14 @@ class MethodResolution {
     });
   }
 
-  // The code of a subclass or an implementation that runs for a method of the type.
+  // The version of a class below for the methods of the type.
   hookSubtype(subtype: Java.Wrapper): void {
     this.reportErrors(subtype, this.declaration.method, logger.debug, () => {
       for (const type of this.typesOf(subtype)) {
         const names = this.namesOf(type);
         // The code for an interface can also be in a superclass.
         const withCode = isInterface(type) || !this.pattern ? names : ownMethodNames(subtype).filter((name) => names.has(name));
-        for (const name of withCode) this.reportErrors(subtype, name, logger.debug, () => this.hookOverrides(type, subtype, name));
+        for (const name of withCode) this.reportErrors(subtype, name, logger.debug, () => this.hookImplementation(type, subtype, name));
       }
     });
   }
@@ -139,17 +143,12 @@ class MethodResolution {
     const log = this.hooks.size === 0 && !this.hasClassPattern ? logger.warn : logger.debug;
     for (const message of this.errors) log(message);
     for (const [superclassName, count] of this.inheritedCounts) this.noteInherited(superclassName, count);
-    if (this.hooks.size > 0 && !this.hasClassPattern && this.found.types.some(isObjectClass)) {
-      warnOnce(
-        this.declaration,
-        `Every class extends '${javaClass}', so its subclasses aren't hooked: '${method}' is only recorded for objects whose class doesn't override it. Name a class or an interface instead.`,
-      );
-    }
     if (this.defaultMethod) {
       const { holder } = this.defaultMethod;
+      const overriding = this.found.allTypes.some(isInterface) ? " Only the calls on classes that override it are recorded." : "";
       warnOnce(
         this.declaration,
-        `'${method}' is a default method of the interface '${logTypeName(String(holder.$className))}', which frooky can't hook. Only the calls on classes that override it are recorded.`,
+        `'${method}' is a default method of the interface '${logTypeName(String(holder.$className))}', which frooky can't hook.${overriding}`,
       );
     }
     if (!this.hasMember && !this.isExact && this.found.types.length > 0) {
@@ -216,18 +215,18 @@ class MethodResolution {
     this.inheritedCounts.set(holder, (this.inheritedCounts.get(holder) ?? 0) + 1);
   }
 
-  private hookOverrides(type: Java.Wrapper, subtype: Java.Wrapper, name: string): void {
+  private hookImplementation(type: Java.Wrapper, subtype: Java.Wrapper, name: string): void {
     const wanted = this.overridableMembersOf(type, name);
     if (wanted.length === 0) return;
     const className = String(subtype.$className);
-    const overrides = overridesIn(subtype, name, wanted);
-    for (const method of overrides) this.add(method, name, this.hasClassPattern ? className : String(type.$className));
-    if (overrides.length > 0 || !isInterface(type)) return;
+    const own = implementationsIn(subtype, name, wanted);
+    for (const method of own) this.add(method, name, this.hasClassPattern ? className : String(type.$className));
+    if (own.length > 0 || !isInterface(type)) return;
 
     // The first class to implement the interface can inherit the code from a superclass that doesn't implement it.
     for (const superclass of superclassesOf(subtype)) {
       if ((this.pattern && isObjectClass(superclass)) || isSubclassOf(superclass, type)) return;
-      const inherited = overridesIn(superclass, name, wanted);
+      const inherited = implementationsIn(superclass, name, wanted);
       for (const method of inherited) this.addInherited(method, name, type);
       if (inherited.length > 0) return;
     }
@@ -331,9 +330,11 @@ function constructorsOf(type: Java.Wrapper): Java.Method[] {
   return type.$init.overloads;
 }
 
-// The methods of a type that a subclass can override, with the declared parameters.
-function overridableMembers(type: Java.Wrapper, name: string, { params }: JavaHookDeclaration): Java.Method[] {
+// The methods of a type whose versions in the classes below are hooked too, with the declared parameters.
+function overridableMembers(type: Java.Wrapper, name: string, declaration: JavaHookDeclaration): Java.Method[] {
+  if (!standsForSubtypes(type, declaration)) return [];
   const members = membersNamed(type, name).filter(isOverridableMethod);
+  const { params } = declaration;
   if (!params) return members;
   return findOverloads(
     members,
@@ -341,18 +342,18 @@ function overridableMembers(type: Java.Wrapper, name: string, { params }: JavaHo
   );
 }
 
-function overridesIn(subtype: Java.Wrapper, name: string, wanted: readonly Java.Method[]): Java.Method[] {
+function implementationsIn(subtype: Java.Wrapper, name: string, wanted: readonly Java.Method[]): Java.Method[] {
   const signatures = new Set(wanted.map((method) => parameterTypesOf(method).join()));
   const own = ownOverloads(subtype, name).filter((method) => isHookable(method) && !isStaticMethod(method));
   const fits = (method: Java.Method) => signatures.has(parameterTypesOf(method).join());
   const bridges = own.filter((method) => isBridgeMethod(method) && fits(method));
-  const overrides = own.filter(
+  const implementations = own.filter(
     (method) =>
       !isBridgeMethod(method) &&
       // `compareTo(Uri)` implements `compareTo(Object)` of Comparable through a bridge method.
       (fits(method) || bridges.some((bridge) => bridge.argumentTypes.length === method.argumentTypes.length)),
   );
-  return overrides.length > 0 ? overrides : bridges;
+  return implementations.length > 0 ? implementations : bridges;
 }
 
 function isSubclassOf(javaClass: Java.Wrapper, type: Java.Wrapper): boolean {

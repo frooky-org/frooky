@@ -131,10 +131,10 @@ In `ios/`, Swift code imports Objective-C code, as Swift values bridge to Object
 
 A hook misses every call before it is installed. So frooky installs each hook as early as the platform allows:
 
-| Platform                        | Installed right away                                                                                            | Installed at `targetReady`                                                                                                                   |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Android](#android-targetready) | Java hooks that name a class of Android, e.g. `javax.crypto.Cipher`, and native hooks with `installEarly: true` | Java hooks on classes of the app, on subclasses and implementations, or with a class wildcard or a `classLoader`, and all other native hooks |
-| [iOS](#ios-no-targetready)      | All hooks                                                                                                       | -                                                                                                                                            |
+| Platform                        | Installed right away                                                                                            | Installed at `targetReady`                                                                                                                  |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Android](#android-targetready) | Java hooks that name a class of Android, e.g. `javax.crypto.Cipher`, and native hooks with `installEarly: true` | Java hooks on classes of the app, on the classes below another one, or with a class wildcard or a `classLoader`, and all other native hooks |
+| [iOS](#ios-no-targetready)      | All hooks                                                                                                       | -                                                                                                                                           |
 
 What this means for a hook file is in [Hook Installation Timing](../hook-installation-timing.md).
 
@@ -283,7 +283,7 @@ Some classes and libraries are there when the app starts, others load minutes la
 - **frooky doesn't search again and again.** Frida reports each new library, and frooky notices a new class loader by hooking the constructors of Android's class loaders. Then it only looks at what is new. Only on iOS, it asks the runtime for a short time [after a library has loaded](#ios-no-targetready).
 - **The thread that loads something also installs the hooks,** before it goes on, so the app can't use the new code before. The exception is a framework that an iOS app loads without `NSBundle`.
 - **Declarations that name the same class, type or module** share one lookup, if they are in the same hook file.
-- **A wildcard in the name of the class, type or module** is compared with everything that loads, for the rest of the session. The same applies to the subclasses of a class in Java hooks, and to `includeSubclasses: true` in Objective-C.
+- **A wildcard in the name of the class, type or module** is compared with everything that loads, for the rest of the session. The same applies to the classes below an [interface or an abstract class](../hook-declaration.md#interfaces-and-abstract-classes), and with [`includeSubclasses`](../hook-declaration.md#includesubclasses).
 
 **Sources:** [`watchLookup.ts`](../../frooky/agent/src/shared/hook/watchLookup.ts) (looking up a class or type now and later), [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (the same on iOS, after a library has loaded)
 

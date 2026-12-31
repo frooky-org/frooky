@@ -6,13 +6,26 @@ import { isAppClass } from "./objcAppCode";
 
 // Cached per runtime class because Foundation class clusters expose private subclasses (e.g. __NSCFString).
 // `ancestors` are the class and its superclasses, the nearest first, and `type` is the one of its objects, see OBJECT_OF_CLASS.
-export type ClassInfo = { handle: NativePointer; className: string; type: string; publicName: string; ancestors: readonly string[] };
+// `names` are those of the class itself, the readable one last. The class that the runtime creates for an observed object has those of
+// the object's own class.
+export type ClassInfo = {
+  handle: NativePointer;
+  className: string;
+  names: readonly string[];
+  type: string;
+  publicName: string;
+  ancestors: readonly string[];
+};
 const infoByAddress = new Map<string, ClassInfo>();
 const infoByName = new Map<string, ClassInfo>();
 
 // Private subclasses, e.g. __NSCFString, NSTaggedPointerString, NSPathStore2 or NSConcreteNotification, and those that the
 // runtime creates for an observed object, e.g. NSKVONotifying_Session.
 const isPrivateClassName = (name: string): boolean => /^(_|NSTagged|NSPath|NSConcrete|NSKVONotifying_)/.test(name);
+
+// The class that the runtime creates for an observed object. Its setters are functions of Foundation, which all these classes
+// share, and call the ones of the object's own class.
+export const isObservedClass = (name: string): boolean => name.startsWith("NSKVONotifying_");
 
 let classMask: NativePointer | undefined;
 
@@ -78,7 +91,8 @@ export function infoOfClass(objcClass: NativePointer): ClassInfo {
     for (let cls = objcClass; !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) ancestors.push(...namesOfClass(cls));
     const className = nameOfClass(objcClass);
     const publicName = ancestors.find((name) => !isPrivateClassName(name)) ?? className;
-    info = { handle: objcClass, className, type: typeOf(className), publicName, ancestors };
+    const names = isObservedClass(className) ? infoOfClass(ObjC.api.class_getSuperclass(objcClass)).names : namesOfClass(objcClass);
+    info = { handle: objcClass, className, names, type: typeOf(className), publicName, ancestors };
     infoByAddress.set(key, info);
     infoByName.set(className, info);
   }

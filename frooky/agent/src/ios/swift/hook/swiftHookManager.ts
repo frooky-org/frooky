@@ -305,7 +305,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         }
         const resolutions = lookUpTypes<TypeEntry, SwiftHook>({
           indices,
-          isPattern: swiftType.includes("*"),
+          keepMatching: () => swiftType.includes("*"),
           find: (addedModules) => {
             const found = findSwiftTypes(swiftType, addedModules);
             if (!addedModules && found.size === 0) {

@@ -71,10 +71,17 @@ export function warnBlockedMethod(javaClass: string, method: string, blocked: Bl
   });
 }
 
+const OBJECT_SUBCLASSES_REASON =
+  "every Java class extends it, so 'includeSubclasses: true' would hook the whole VM and stall or crash the app: name a class below it";
+
 export function filterBlockedMethods(hook: JavaHookDeclaration): JavaHookDeclaration | null {
-  const paramTypes = hook.params?.map((param) => param.type);
-  const blocked = findBlockedMethod(hook.javaClass, hook.method, paramTypes);
+  const { javaClass, method, params, includeSubclasses } = hook;
+  const paramTypes = params?.map((param) => param.type);
+  const blocked =
+    includeSubclasses && javaClass === "java.lang.Object"
+      ? { javaClass, method, params: paramTypes, reason: OBJECT_SUBCLASSES_REASON }
+      : findBlockedMethod(javaClass, method, paramTypes);
   if (!blocked) return hook;
-  warnBlockedMethod(hook.javaClass, hook.method, blocked, paramTypes);
+  warnBlockedMethod(javaClass, method, blocked, paramTypes);
   return null;
 }

@@ -774,7 +774,7 @@ describe("FrookyAgent", () => {
       rawManager.resolveHooks.mockImplementationOnce(async (declarations: unknown[], source: string, laterHooks: LaterHooks<Hook[]>) =>
         watchLookup<string, Hook>({
           indices: declarations.map((_, i) => i),
-          keepMatching: false,
+          keepMatching: () => false,
           findNow: () => null,
           hooksFor: (_i, name) => [fakeHook({ returns: { type: name } as Hook["returns"] })],
           install: (hooks) => rawManager.registerHooks(hooks, source) as number,
@@ -809,7 +809,7 @@ describe("FrookyAgent", () => {
       rawManager.resolveHooks.mockImplementationOnce(async (declarations: unknown[], source: string, laterHooks: LaterHooks<Hook[]>) =>
         watchLookup<string, Hook>({
           indices: declarations.map((_, i) => i),
-          keepMatching: true,
+          keepMatching: () => true,
           findNow: () => "First",
           hooksFor: (_i, name) => [fakeHook({ returns: { type: name } as Hook["returns"] })],
           install: (hooks) => rawManager.registerHooks(hooks, source) as number,

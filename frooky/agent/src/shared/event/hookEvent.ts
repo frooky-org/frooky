@@ -7,6 +7,8 @@ import { BaseEvent } from "./baseEvent";
 export abstract class HookEvent extends BaseEvent {
   declare stackTrace?: HookStackTrace;
   declare objectId?: string;
+  // The class of the object, if it isn't the one that the event names anyway.
+  declare objectClass?: string;
   declare argsIn?: DecodedValue[];
   declare argsOut?: DecodedValue[];
   declare returnValue?: DecodedReturnValue;
@@ -37,6 +39,10 @@ export abstract class HookEvent extends BaseEvent {
 
   protected abstract targetFields(fridaTypes: boolean): CallTarget;
   public abstract describeTarget(): string;
+
+  protected outputObjectClass(_fridaTypes: boolean): string | undefined {
+    return this.objectClass;
+  }
 
   // Values as shown in events; hook kinds override it to write types in their own syntax.
   protected outputValues(_fridaTypes: boolean): Pick<HookEvent, "argsIn" | "argsOut" | "returnValue"> {
@@ -93,6 +99,7 @@ export abstract class HookEvent extends BaseEvent {
     return (
       this.targetText(fridaTypes) +
       jsonField("objectId", this.objectId) +
+      jsonField("objectClass", this.outputObjectClass(fridaTypes)) +
       values +
       jsonField("exception", this.exception) +
       jsonField("stackTrace", keepEmptyFields ? this.stackTrace : compactStackTrace(this.stackTrace))

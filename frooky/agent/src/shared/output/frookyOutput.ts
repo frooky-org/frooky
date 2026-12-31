@@ -272,8 +272,8 @@ export interface HookFileRecord extends OutputRecordBase {
  */
 export interface JavaCallTarget {
   /**
-   * Java or Kotlin class whose code ran, e.g. a subclass of the one in the hook file. For an inherited method the class
-   * in the hook file, or with a pattern the class of the object.
+   * Java or Kotlin class whose code ran, e.g. one that implements the interface in the hook file. For an inherited method
+   * the class in the hook file, or with a pattern the class of the object.
    */
   javaClass: string;
 
@@ -353,7 +353,10 @@ export interface NativeHookTarget {
  * @public
  */
 export interface ObjcCallTarget {
-  /** Objective-C class of the hooked method. */
+  /**
+   * Objective-C class whose code ran, e.g. a private subclass of `NSData`. For an inherited method the class in the hook
+   * file, or with a pattern the class of the object.
+   */
   objcClass: string;
 
   /** Superclass that implements the method, only when hooked as an inherited method on a subclass. */
@@ -369,7 +372,7 @@ export interface ObjcCallTarget {
  * @public
  */
 export interface ObjcHookTarget {
-  /** Objective-C class (or pattern if not yet resolved). */
+  /** Hooked Objective-C class (or pattern if not yet resolved, or if several classes inherit the method). */
   objcClass: string;
 
   /** Superclass that implements the method, only when hooked as an inherited method on a subclass. */
@@ -562,6 +565,9 @@ export interface JavaCallRecord extends CallRecordBase, JavaCallTarget {
 
   /** The object that the method was called on, by its identity hash code in hex. Not for a static method. */
   objectId?: string;
+
+  /** The class of the object, only if it isn't `javaClass`, e.g. a subclass that inherits the method. */
+  objectClass?: string;
 }
 
 /**
@@ -585,6 +591,9 @@ export interface ObjcCallRecord extends CallRecordBase, ObjcCallTarget {
 
   /** The object that the method was called on, by its address. Not for a class method. */
   objectId?: string;
+
+  /** The class of the object, only if it isn't `objcClass`, e.g. a subclass that inherits the method. */
+  objectClass?: string;
 }
 
 /**
