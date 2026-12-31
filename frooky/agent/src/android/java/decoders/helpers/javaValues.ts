@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { utf8EncodeLimited } from "../../../../shared/bytes";
+import { textOfBytes, utf8BytesOf, utf8EncodeLimited } from "../../../../shared/bytes";
 import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
 import { cutText, exactInteger, formatHashCode } from "../../../../shared/utils";
 import { borrowAs, wrapPrimitiveArray } from "../../javaBridgeWorkarounds";
@@ -87,6 +87,8 @@ type Read<TName extends "list" | "map" | "text" | "bytes"> = NonNullable<ValueRe
 
 export const toText: Read<"text"> = (value, limit) => cutText(javaText(handleOf(value), limit), limit);
 
+export const textBytes: Read<"bytes"> = (value, limit) => utf8BytesOf(toText(value, limit)!, limit);
+
 const name = new JavaField("java.lang.Enum", "_name"); // The bridge adds the `_`, as there is also a method name().
 export const enumName: Read<"text"> = (value) => [readJavaString(name.read(handleOf(value)), Infinity), false];
 
@@ -122,6 +124,11 @@ export const remainingBytes: Read<"bytes"> = (value, limit) => {
     return [readByteArray(bytes, length)[0], remaining > length];
   });
 };
+
+// Not its toString(), which only has the position and the limit.
+export const remainingText: Read<"text"> = (value, limit) => textOfBytes(...remainingBytes(value, limit));
+
+export const digits = (value: any): string => javaText(handleOf(value), Infinity);
 
 const toByteArray = new JavaMethod("java.math.BigInteger", "toByteArray", "()[B");
 export const unsignedBytes: Read<"bytes"> = (value, limit) =>

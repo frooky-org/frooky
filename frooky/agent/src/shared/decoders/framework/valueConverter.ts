@@ -1,4 +1,4 @@
-import { textOfBytes } from "../../bytes";
+import { textOfBytes, utf8BytesOf } from "../../bytes";
 import { logTypeName } from "../../logTypeName";
 import type { DecodingLimits } from "../../frookySettings";
 import type { SliceCounts } from "./decoderArgs";
@@ -94,8 +94,10 @@ export abstract class BaseValueConverter<T> {
     const bytes = this.reader("bytes", "text and no bytes")(value, settings.maxLength, settings.slice);
     return textOfBytes(bytes[0], bytes[1]);
   }
+  // Also of a text, as UTF-8.
   toBytes(value: T, settings: ReadSettings): Cut<Uint8Array> {
     if (this.bytes) return this.bytes(value, settings.maxLength, settings.slice);
+    if (this.text && this.readers.isText) return utf8BytesOf(this.text(value, settings.maxLength, settings.slice) ?? ["", false], settings.maxLength);
     return this.reader("bytes", "bytes")(value, settings.maxLength, settings.slice);
   }
   toNumber(value: T): unknown {

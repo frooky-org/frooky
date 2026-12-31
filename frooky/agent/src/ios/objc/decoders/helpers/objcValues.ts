@@ -66,6 +66,8 @@ export function isoTimeOf(seconds: number): string {
 export const isoTime: Read<"text"> = (date) => [isoTimeOf(objcMessages.timeIntervalSinceReferenceDate(date)), false];
 
 export const booleanOf = (number: NativePointer): boolean => Boolean(objcMessages.boolValue(number));
+// Its `-description` is `1` or `0`.
+export const booleanText: Read<"text"> = (number) => [String(booleanOf(number)), false];
 const typeOfNumber = (number: NativePointer): string => objcMessages.objCType(number).readUtf8String() ?? "?";
 
 export function numberOf(number: NativePointer): boolean | number | string {

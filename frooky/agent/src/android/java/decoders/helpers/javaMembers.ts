@@ -16,11 +16,6 @@ function propertyName(getter: string): string {
   return name === getter || /^[A-Z][A-Z]/.test(name) ? name : name[0].toLowerCase() + name.slice(1);
 }
 
-// What a wildcard can call: getAndIncrement() counts, hasNext() can wait for input, the get() of a buffer moves its position,
-// and `is*` would also find issueToken().
-const isGetter = (name: string) =>
-  /^(get|is|has)(?![a-z])/.test(name) && !/^(getAnd|getClass$|hasNext|get(Char|Short|Int|Long|Float|Double)?$)/.test(name);
-
 const JNI_TYPES: Record<string, JniReturnType> = {
   boolean: "uint8",
   byte: "int8",
@@ -72,7 +67,7 @@ const methodMember: MemberFactory = (classRef, id) => {
   const name = readJavaString(methodOf.name.call(method), Infinity);
   const isPublic = (modifiers & PUBLIC) !== 0;
   const call = callerOf(method, JNI_TYPES[type] ?? "pointer");
-  return { name, label: propertyName(name), type, onlyByFullName: !isPublic || !isGetter(name), read: (object) => fromJni(call(object), type) };
+  return { name, label: propertyName(name), type, onlyByFullName: !isPublic, read: (object) => fromJni(call(object), type) };
 };
 
 function memberOf(classRef: NativePointer, id: NativePointer, create: MemberFactory): Member<NativePointer> | undefined {

@@ -47,6 +47,10 @@ describe("decoding a ByteBuffer", () => {
     expect(valueOf("java.nio.ByteBuffer", buffer).value.remaining).toBe("hi");
     expect(valueOf("java.nio.ByteBuffer", buffer, { byteFormat: "hex" }).value.remaining).toBe("0x6869");
     expect(valueOf("java.nio.ByteBuffer", buffer, { decoder: "hex" })).toBe("0x6869");
-    expect(valueOf("java.nio.ByteBuffer", buffer, { decoder: "string" })).toMatch(/^java\.nio\.HeapByteBuffer\[pos=0/);
+    expect(valueOf("java.nio.ByteBuffer", buffer, { decoder: "string" })).toBe("hi");
+    expect(valueOf("java.nio.ByteBuffer", buffer, { decoder: "string", maxLength: 1 })).toBe("h...");
+    buffer.get();
+    expect(valueOf("java.nio.ByteBuffer", buffer, { decoder: "string" })).toBe("i");
+    expect(valueOf("java.nio.ByteBuffer", buffer).value.position).toBe(1);
   });
 });

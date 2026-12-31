@@ -1034,6 +1034,8 @@ describe("ObjcDecoderResolver", () => {
       const data = ObjC.classes.NSData.dataWithBytes_length_(bytes, 6);
       expect(decode("NSData *", data, { decoder: "string" })).toBe("frooky");
       expect(decode("NSNumber *", nsNumber(42), { decoder: "string" })).toBe("42");
+      const booleans = [true, false].map((value) => ObjC.classes.NSNumber.numberWithBool_(value));
+      expect(booleans.map((value) => decode("NSNumber *", value, { decoder: "string" }))).toEqual(["true", "false"]);
     });
 
     it("hex decodes at most maxLength bytes", () => {

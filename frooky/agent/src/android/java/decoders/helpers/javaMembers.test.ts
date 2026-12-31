@@ -115,26 +115,20 @@ describe("the methods of a Java object", () => {
     expect(valueOf("java.nio.ByteBuffer", buffer, { decoder: { call: ["array"] } })).toEqual({ array: "hi" });
   });
 
-  it("are only selected by a wildcard if they return what the object holds", () => {
-    expect(wildcardNames("java.nio.ByteBuffer").filter((name) => /^get(Char|Short|Int|Long|Float|Double)?$/.test(name))).toEqual([]);
-    expect(wildcardNames("java.nio.ByteBuffer")).toContain("isDirect");
-    expect(wildcardNames("java.util.concurrent.atomic.AtomicInteger").filter((name) => name.startsWith("getAnd"))).toEqual([]);
-    expect(wildcardNames("java.io.File").filter((name) => /delete|mkdir|createNew|list|length/.test(name))).toEqual([]);
-    expect(wildcardNames("java.util.Scanner").filter((name) => name.startsWith("hasNext"))).toEqual([]);
+  it("are selected by a wildcard if they are public and their name matches", () => {
+    for (const name of ["getName", "isDirectory", "exists", "length", "delete"]) expect(wildcardNames("java.io.File")).toContain(name);
+    // Private, with a parameter, and without a return value.
+    for (const name of ["isInvalid", "setReadable", "deleteOnExit"]) expect(wildcardNames("java.io.File")).not.toContain(name);
     expect(wildcardNames("java.util.ArrayList")).not.toContain("getClass");
   });
 
-  it("run code of the object and leave its state as it was", () => {
-    const file = Java.use("java.io.File").createTempFile("frooky", ".tmp");
-    const buffer = Java.use("java.nio.ByteBuffer").allocate(16);
+  it("run code of the object", () => {
+    const bits = Java.use("java.util.BitSet").$new();
+    bits.set(2);
+    const call = (pattern: string) => valueOf("java.util.BitSet", bits, { decoder: { call: pattern } });
 
-    const decoded = valueOf("java.io.File", file, { decoder: { call: ["*"] } });
-    valueOf("java.nio.ByteBuffer", buffer, { decoder: { call: ["*"] } });
-
-    expect(decoded.getName).toMatch(/^frooky.*\.tmp$/);
-    expect(file.exists()).toBe(true);
-    expect(Java.cast(buffer, Java.use("java.nio.Buffer")).position()).toBe(0);
-    file.delete();
+    expect(call("*")).toMatchObject({ cardinality: 1, isEmpty: false, length: 3, toString: "{2}" });
+    expect(call("is*")).toEqual({ isEmpty: false });
   });
 });
 

@@ -5,13 +5,16 @@ import { bundleEntries } from "../helpers/javaBundle";
 import {
   BOXED,
   contentValues,
+  digits,
   elements,
   enumName,
   isoTime,
   mapEntries,
   numberReaders,
   remainingBytes,
+  remainingText,
   stringReaders,
+  textBytes,
   unsignedBytes,
 } from "../helpers/javaValues";
 import { CertificateDecoder } from "../javaCertificateDecoder";
@@ -33,9 +36,9 @@ export const JAVA_REGISTRY: Readonly<Record<string, KnownType<any>>> = withDecod
     ...Object.fromEntries(
       Object.entries(BOXED).map(([name, { primitive, unbox }]) => [name, { decoder: "primitive", ...numberReaders(primitive, unbox) }]),
     ),
-    "java.lang.CharSequence": { isText: true },
-    "java.math.BigInteger": { bytes: unsignedBytes },
-    "java.nio.ByteBuffer": { bytes: remainingBytes },
+    "java.lang.CharSequence": { isText: true, bytes: textBytes },
+    "java.math.BigInteger": { number: digits, bytes: unsignedBytes },
+    "java.nio.ByteBuffer": { bytes: remainingBytes, text: remainingText },
     "java.lang.Enum": { decoder: "string", text: enumName },
     "java.util.Date": { decoder: "string", text: isoTime },
     "java.lang.Iterable": { decoder: "elements", list: elements },
@@ -207,7 +210,7 @@ export const JAVA_REGISTRY: Readonly<Record<string, KnownType<any>>> = withDecod
         ],
       },
     },
-    "android.webkit.WebResourceRequest": { decoder: { call: ["get*", "is*", "has*"] } },
+    "android.webkit.WebResourceRequest": { decoder: { call: ["get*", "is*", "hasGesture"] } },
     "android.app.SharedPreferencesImpl": {
       decoder: {
         fields: [

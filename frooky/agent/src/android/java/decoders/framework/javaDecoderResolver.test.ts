@@ -160,6 +160,19 @@ describe("the named decoders on Java values", () => {
     expect(["255", "0", "128"].map((value) => valueOf("java.math.BigInteger", n(value), { decoder: "hex" }))).toEqual(["0xff", "0x00", "0x80"]);
   });
 
+  it("hex and sha256: show the UTF-8 bytes of a StringBuilder", () => {
+    const builder = Java.use("java.lang.StringBuilder").$new("hé");
+
+    expect(valueOf("java.lang.StringBuilder", builder, { decoder: "hex" })).toBe("0x68c3a9");
+    expect([1, 2, 3].map((maxLength) => valueOf("java.lang.StringBuilder", builder, { decoder: "hex", maxLength }))).toEqual([
+      "0x68...",
+      "0x68...",
+      "0x68c3a9",
+    ]);
+    expect(valueOf("java.lang.StringBuilder", builder, { decoder: "sha256" })).toBe(valueOf("java.lang.String", "hé", { decoder: "sha256" }));
+    expect(warnings()).toEqual([]);
+  });
+
   it("base64: decodes the text of a value", () => {
     expect(valueOf("java.lang.String", "aGVsbG8=", { decoder: "base64" })).toBe("hello");
     expect(valueOf("[B", text("aGVsbG8="), { decoder: "base64" })).toBe("hello");
@@ -180,13 +193,22 @@ describe("the named decoders on Java values", () => {
 
   it("base64: doesn't fit a number", () => {
     expect(valueOf("int", 255, { decoder: "base64" })).toBe(255);
-    expect(warnings()[0]).toContain("base64");
+    // Its bytes are the text "SGk=".
+    const integer = Java.use("java.math.BigInteger").$new("1397189437");
+    expect(valueOf("java.math.BigInteger", integer, { decoder: "base64" })).toBe("1397189437");
+    expect(warnings()).toEqual(["int", "java.math.BigInteger"].map((type) => `Decoder 'base64' doesn't fit ${type}`));
   });
 
   it("sha256: shows the hash of all bytes", () => {
     const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     expect(valueOf("[B", text("abc"), { decoder: "sha256", maxLength: 1 })).toBe(hash);
     expect(valueOf("java.lang.String", javaString("abc"), { decoder: "sha256", maxLength: 1 })).toBe(hash);
+    const chars = Java.array("char", ["a", "b", "c"]);
+    expect(valueOf("[C", chars, { decoder: "sha256", maxLength: 1 })).toBe(hash);
+    expect(valueOf("[C", Java.array("char", ["x", "a", "b", "c"]), { decoder: "sha256" }, { offset: 1 })).toBe(hash);
+    expect(warnings()).toEqual([]);
+    expect(valueOf("[C", chars, { decoder: "sha256", maxBytesRead: 2 })).toBe("abc");
+    expect(warnings()).toHaveLength(1);
   });
 
   it("objectId: shows an object as its class and its identity hash code", () => {

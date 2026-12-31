@@ -6,6 +6,7 @@ import {
   bitCountOfNumber,
   bitsOfNumber,
   booleanOf,
+  booleanText,
   dataBytes,
   dataText,
   elementsByIndex,
@@ -29,7 +30,7 @@ export const OBJC_REGISTRY: Readonly<Record<string, KnownType<NativePointer>>> =
     NSData: { decoder: "bytes", bytes: dataBytes, text: dataText },
     NSNumber: { decoder: "primitive", number: numberOf, bits: bitsOfNumber, bitCount: bitCountOfNumber },
     // The class of YES and NO.
-    __NSCFBoolean: { decoder: "primitive", number: booleanOf },
+    __NSCFBoolean: { decoder: "primitive", number: booleanOf, text: booleanText },
     // Its text keeps the digits that a double can't hold.
     NSDecimalNumber: { decoder: "string" },
     NSURL: { decoder: "string", text: absoluteString },

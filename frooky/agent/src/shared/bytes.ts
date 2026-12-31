@@ -239,6 +239,12 @@ export function decodeBase64Value(encoded: string, maxLength: number, inputTrunc
   return formatBytes(shown, "auto", truncated);
 }
 
+// Of a text that is cut after at least `limit` characters, as each one has at least one byte.
+export function utf8BytesOf([text, isCut]: readonly [text: string, isCut: boolean], limit: number): [bytes: Uint8Array, truncated: boolean] {
+  const [bytes, truncated] = utf8EncodeLimited(text, limit);
+  return [bytes, isCut || truncated];
+}
+
 export function utf8EncodeLimited(text: string, limit: number): [bytes: Uint8Array, truncated: boolean] {
   const out: number[] = [];
   let truncated = false;

@@ -184,7 +184,7 @@ export interface InputJavaMembersDecoder {
    * Calls these methods of the object and shows what they return, e.g. `[getName, isAdmin]`. Only methods without
    * arguments can be called. **Use it with care:** it runs code of the app, which can change what the app does. If a field
    * has the value too, use `fields`. A pattern such as
-   * `"get*"` only selects public methods whose name starts with `get`, `is` or `has`.
+   * `"get*"` selects the public methods whose name matches, and `"*"` all of them, also e.g. `delete()`.
    *
    * @minItems 1
    */
