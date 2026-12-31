@@ -156,6 +156,8 @@ A hook on `save` records the calls on objects of these classes:
 | `TokenStore`                           | [Interface](#interfaces-and-abstract-classes), no code         |   ❌    |      ✅      |      ✅       |     ✅      |
 | `Cache` with `includeSubclasses: true` | Implementation, [also those of subclasses](#includesubclasses) |   ✅    |      ✅      |      ✅       |     ❌      |
 
+In Objective-C, this is the same, e.g. with `objcClass: MyAppCache` and the method `"-save"`. Only its kind of interface, a protocol, [can't be hooked](#interfaces).
+
 **The normal case is a class with its own implementation.** A hook on `Cache` gives these events:
 
 | Call                 | Event                                            |
