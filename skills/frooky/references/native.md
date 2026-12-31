@@ -115,6 +115,7 @@ frooky knows the parameters and return values of common C functions: the C libra
         returns: ssize_t
   ```
 
+- **`hex` and `sha256` need this length too:** without it, they only decode a `char *`, a UTF-16 text or a known struct. On a `void *` or a `uint8_t *`, frooky logs a warning and shows the address or the first number.
 - **Arrays:** `"int[4]"` is an array of 4 elements. A decoder applies to each of them, e.g. `["int[2]", pipefd, { direction: out, decoder: fd }]` for `pipe`.
 - **Native decoders:** `fd` (an `int` as its file or socket), `utf16` and `nullTerminatedArray`. A `struct sockaddr *` is shown as its address without one.
 - **Constants of system calls by name:** `{ bitmask: openFlags }`, also with `mmapProt`, `mmapFlags`, `dlopenFlags` and `socketType`, and `{ constant: socketDomain }`.

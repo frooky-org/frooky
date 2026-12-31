@@ -133,13 +133,15 @@ let getsockname: SocketFunction | null = null;
 let getpeername: SocketFunction | null = null;
 let getsockopt: NativeFunction<number, [number, number, number, NativePointer, NativePointer]> | null = null;
 
-function socketAddress(get: SocketFunction, fd: number, p: FdPlatform): { family: number; address: string | number | null } | null {
+function socketAddress(get: SocketFunction, fd: number, p: FdPlatform): { family: number; address: string | null } | null {
   const address = Memory.alloc(SOCKADDR_SIZE);
   const length = Memory.alloc(4);
   length.writeU32(SOCKADDR_SIZE);
   if (get(fd, address, length) !== 0) return null;
   const actualLength = Math.min(length.readU32(), SOCKADDR_SIZE);
-  return { family: actualLength >= 2 ? p.readFamily(address) : 0, address: formatSockaddr(address, actualLength) };
+  const shown = formatSockaddr(address, actualLength);
+  // The number of another family, e.g. AF_NETLINK, is no address, and `family` has it already.
+  return { family: actualLength >= 2 ? p.readFamily(address) : 0, address: typeof shown === "string" ? shown : null };
 }
 
 type DecodedFd = {
@@ -147,8 +149,8 @@ type DecodedFd = {
   path: string | null;
   family?: string | number;
   socketType?: string | number;
-  local?: string | number | null;
-  peer?: string | number | null;
+  local?: string | null;
+  peer?: string | null;
 };
 
 export function decodeFd(fd: number, constants?: SystemConstants): DecodedFd {

@@ -8,6 +8,7 @@ export class StringDecoder extends BaseDecoder {
   override readonly returnsEventValue = true;
 
   override fits(): boolean {
+    if (!this.converter.can("text")) this.converter.requireLength();
     return this.converter.can("text", "bytes");
   }
 

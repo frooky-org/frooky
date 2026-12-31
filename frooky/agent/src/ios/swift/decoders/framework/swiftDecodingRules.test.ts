@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { logger } from "../../../../shared/logger";
 import type { SwiftObject, SwiftValue } from "frida-swift-bridge";
 import Swift from "frida-swift-bridge";
 import type { Metadata } from "frida-swift-bridge/abi";
@@ -458,6 +459,19 @@ describe("ruleFor()", () => {
         const optional = "Swift.Optional<Swift.UnsafeMutablePointer<Swift.Double>>";
         expect(decoderFor(optional, { slice }).decode(doubles, { length: 2 }).value).toEqual([1.5, -2]);
         expect(decoderFor(optional, { slice }).decode(NULL, { length: 2 }).value).toBeNull();
+      });
+
+      it("is needed to decode more than the address", () => {
+        const warn = spyOn(logger, "warn");
+        try {
+          for (const type of ["Swift.UnsafeRawPointer", "Swift.UnsafePointer<Swift.UInt8>"])
+            for (const decoder of ["string", "base64", "hex", "sha256", "elements"])
+              expect([type, decoder, decoderFor(type, { decoder }).decode(bytes).value]).toEqual([type, decoder, bytes.toString()]);
+          expect(warn).toHaveBeenCalledTimes(10);
+          expect(String(warn.mock.calls[0][0])).toContain("it needs a 'slice' with a 'length'");
+        } finally {
+          warn.mockRestore();
+        }
       });
 
       it("only works on a pointer whose elements have a size", () => {

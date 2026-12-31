@@ -16,9 +16,22 @@ export const listOf = (choices: MemberChoices): readonly MemberChoice[] => (type
 const MAX_NAMES_IN_MESSAGE = 20;
 
 export function matching(members: Member<any>[], name: string): Member<any>[] {
-  if (!name.includes("*")) return members.filter((member) => member.name === name);
+  if (!name.includes("*")) return members.filter((member) => member.name === name || member.hiddenName === name);
   const pattern = compileNamePattern(name);
-  return members.filter((member) => !member.onlyByFullName && pattern.test(member.name));
+  return members.filter((member) => !member.onlyByFullName && pattern.test(member.hiddenName ?? member.name));
+}
+
+type Named = { name: string; hiddenName?: string };
+
+// A class can declare a field that a superclass has too, which is common in an obfuscated app. The object has both. The fields of
+// each class, those of the object itself first.
+export function withClassOfHiddenFields<TField extends Named>(classes: [className: string, fields: TField[]][]): TField[][] {
+  const names = new Set<string>();
+  return classes.map(([className, fields]) => {
+    const shown = fields.map((field) => (names.has(field.name) ? { ...field, name: `${className}.${field.name}`, hiddenName: field.name } : field));
+    for (const { name } of fields) names.add(name);
+    return shown;
+  });
 }
 
 export function describeMissing(kind: string, name: string, members: Member<any>[]): string {

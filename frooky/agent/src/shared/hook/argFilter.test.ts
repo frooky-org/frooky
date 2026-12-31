@@ -19,6 +19,29 @@ describe("compileArgFilter()", () => {
     expect(matches({ equals: false }, true)).toBe(false);
   });
 
+  it("takes the name of a constant as its number, also if the event has no name for it", () => {
+    const matchesNamed = (equals: string, value: unknown) =>
+      compileArgFilter(
+        { equals },
+        { ENCRYPT_MODE: 1, PUBLIC_KEY: 1, FOREGROUND: 0x10000000, TOP: 0x80000000, NONE: 0, LARGE: "9223372036854775807" },
+      )(value);
+
+    // Several constants have the value, so `constant` shows the number, or the first name in a table of frooky.
+    expect([1, "ENCRYPT_MODE"].map((value) => matchesNamed("PUBLIC_KEY", value))).toEqual([true, true]);
+    expect([2, "FOREGROUND", "1x"].map((value) => matchesNamed("PUBLIC_KEY", value))).toEqual([false, false, false]);
+    expect(matchesNamed("TOP", -0x80000000)).toBe(true);
+    expect(matchesNamed("LARGE", "9223372036854775807")).toBe(true);
+    // `bitmask` shows the bits without a name together.
+    expect([["READ", "0x10000000"], ["0x30000000"], ["READ", "0x20000000"], []].map((value) => matchesNamed("FOREGROUND", value))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(matchesNamed("NONE", ["0x4"])).toBe(false);
+    expect(compileArgFilter({ not: { equals: "PUBLIC_KEY" } }, { ENCRYPT_MODE: 1, PUBLIC_KEY: 1 })(1)).toBe(false);
+  });
+
   it("compares integers beyond 2^53, which decoders return as text, exactly with equals", () => {
     expect(matches({ equals: 200 }, "200")).toBe(true);
     expect(matches({ equals: "9223372036854775807" }, "9223372036854775807")).toBe(true);

@@ -157,7 +157,8 @@ export class SwiftDecoderResolver extends BaseDecoderResolver<SwiftHookValue> {
     if (objcObjects.isType(type)) return objcObjects.ruleFor(type);
     const name = baseTypeOf(type);
     const rule = ruleFor(name) ?? REFERENCE;
-    if (!slice || !isMemoryPointer(name)) return rule;
+    if (!isMemoryPointer(name)) return rule;
+    if (!slice) return { ...REFERENCE, needsLength: true };
     if (slice.length === undefined) throw new Error(`the 'slice' of a pointer of Swift needs a 'length'`);
     return { ...rule, decoder: slicedPointerDecoder(name) };
   }
@@ -188,7 +189,12 @@ export class SwiftDecoderResolver extends BaseDecoderResolver<SwiftHookValue> {
         .map((field) => ({ resolver: this.objc, ...field }));
     const name = baseTypeOf(type);
     if (!hasFields(name)) return [];
-    return storedFieldsOf(name).map((field) => ({ name: field.name, type: field.type, read: (value) => valueOfField(field, value) }));
+    return storedFieldsOf(name).map((field) => ({
+      name: field.name,
+      hiddenName: field.hiddenName,
+      type: field.type,
+      read: (value) => valueOfField(field, value),
+    }));
   }
 
   private methodsOf(type: string): Member<unknown>[] {
@@ -240,11 +246,12 @@ export function swiftFieldsOf(objcClass: NativePointer, decodable: Decodable): M
   try {
     const resolver = new SwiftDecoderResolver(decodable);
     return storedFieldsOfClass(objcClass).map((field) => {
-      const { name, type } = field;
+      const { name, hiddenName, type } = field;
       const read = (object: NativePointer) => valueOfField(field, object) as NativePointer | Placeholder | null;
-      if (!isObjectType(type)) return { name, type, resolver, read };
+      if (!isObjectType(type)) return { name, hiddenName, type, resolver, read };
       return {
         name,
+        hiddenName,
         type: "id",
         read: (object) => {
           const value = read(object);

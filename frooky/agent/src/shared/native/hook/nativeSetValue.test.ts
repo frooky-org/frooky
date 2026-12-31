@@ -217,7 +217,7 @@ describeWithCModule("NativeHookManager with 'set'", () => {
 
   it("points an argument at bytes of frooky's own", async () => {
     const { events, hookAt, cleanup } = await setup();
-    hookAt("first_two", [["const unsigned char *", "buf", { set: { hex: "0x0f23" }, decoder: "hex" }]], "int");
+    hookAt("first_two", [["const unsigned char *", "buf", { set: { hex: "0x0f23" }, decoder: "hex", slice: { length: 2 } }]], "int");
     try {
       const buffer = Memory.alloc(8);
       buffer.writeByteArray([1, 2, 3, 4]);
@@ -225,7 +225,7 @@ describeWithCModule("NativeHookManager with 'set'", () => {
       expect(firstTwo(buffer)).toBe(0x0f23);
       // The caller's own buffer stays as it was.
       expect(buffer.readByteArray(4)).toEqual(new Uint8Array([1, 2, 3, 4]).buffer);
-      expect(events[0].argsIn?.[0].originalValue).toBe("0x01020304");
+      expect(events[0].argsIn?.[0].originalValue).toBe("0x0102");
       expect(events[0].argsIn?.[0].value).toBe("0x0f23");
     } finally {
       cleanup();
@@ -247,7 +247,11 @@ describeWithCModule("NativeHookManager with 'set'", () => {
 
   it("writes into the buffer the caller passed with 'direction: inout'", async () => {
     const { events, hookAt, cleanup } = await setup();
-    hookAt("first_two", [["const unsigned char *", "buf", { direction: "inout", set: { hex: "0x0f23" }, decoder: "hex" }]], "int");
+    hookAt(
+      "first_two",
+      [["const unsigned char *", "buf", { direction: "inout", set: { hex: "0x0f23" }, decoder: "hex", slice: { length: 4 } }]],
+      "int",
+    );
     try {
       const buffer = Memory.alloc(8);
       buffer.writeByteArray([1, 2, 3, 4]);

@@ -9,6 +9,7 @@ export class HexDecoder extends BaseDecoder {
   private readonly hasBytes = this.converter.can("bytes");
 
   override fits(): boolean {
+    if (!this.hasBytes) this.converter.requireLength();
     return this.converter.can("bytes", "bits");
   }
 

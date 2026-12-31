@@ -160,7 +160,16 @@ export function bytesToString(bytes: Uint8Array): string {
   const text = latin1BytesToString(bytes);
   if (!NON_PRINTABLE_ASCII.test(text)) return text;
   const hasMultiByteChars = bytes.some((byte) => byte >= 0x80);
-  return (hasMultiByteChars ? decodeUtf8(bytes) : null) ?? toAscii(bytes);
+  return (hasMultiByteChars ? (decodeUtf8(bytes) ?? decodeCutUtf8(bytes)) : null) ?? toAscii(bytes);
+}
+
+// A part of a text, e.g. what one read() returns, can start and end in a character. Null if only these bytes aren't ASCII.
+function decodeCutUtf8(bytes: Uint8Array): string | null {
+  let start = 0;
+  while (start < 3 && (bytes[start] & 0xc0) === 0x80) start++;
+  const whole = trimIncompleteUtf8Tail(bytes.subarray(start));
+  const text = whole.some((byte) => byte >= 0x80) ? decodeUtf8(whole) : null;
+  return text === null ? null : ".".repeat(start) + text + ".".repeat(bytes.length - start - whole.length);
 }
 
 const BASE64_LOOKUP = new Int8Array(128).fill(-1);

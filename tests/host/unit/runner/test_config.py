@@ -897,6 +897,13 @@ class TestForms:
         assert {"hex", "utf16", "constant", "bitmask"} <= names
         assert [name for name in names if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name)] == []
 
+    @pytest.mark.parametrize("decoder", [{"call": "getName"}, {"fields": ["a"], "call": ["getName"]}])
+    def test_says_that_a_native_hook_has_no_methods_to_call(self, decoder):
+        hook = {"symbol": "f", "params": [["struct point *", "p", {"decoder": decoder}]]}
+        with pytest.raises(ValueError) as error:
+            validate_hook_config({"hookCollections": [{"module": "libapp.so", "hooks": [hook]}]})
+        assert str(error.value).endswith("params[0][2].decoder: 'call' is only for objects, and a value of C has no methods. Use 'fields' for the fields of a struct")
+
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
     def test_needs_the_constants_of_a_decoder_in_native_hooks(self, decoder):
         for hook in ({"params": [["int", "x", {"decoder": decoder}]]}, {"returns": ["int", {"decoder": decoder}]}):

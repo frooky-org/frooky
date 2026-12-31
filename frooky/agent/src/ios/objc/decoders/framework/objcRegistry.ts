@@ -3,6 +3,7 @@ import type { KnownType } from "../../../../shared/decoders/framework/decoderTyp
 import { CERTIFICATE, certificateBytes } from "../helpers/certificates";
 import {
   absoluteString,
+  bitCountOfNumber,
   bitsOfNumber,
   booleanOf,
   dataBytes,
@@ -24,9 +25,9 @@ import { OBJC_DECODERS } from "./decoders.generated";
 // each function on its own.
 export const OBJC_REGISTRY: Readonly<Record<string, KnownType<NativePointer>>> = withDecoders(
   {
-    NSString: { decoder: "string", text: readString, bytes: utf8Bytes },
+    NSString: { decoder: "string", isText: true, text: readString, bytes: utf8Bytes },
     NSData: { decoder: "bytes", bytes: dataBytes, text: dataText },
-    NSNumber: { decoder: "primitive", number: numberOf, bits: bitsOfNumber },
+    NSNumber: { decoder: "primitive", number: numberOf, bits: bitsOfNumber, bitCount: bitCountOfNumber },
     // The class of YES and NO.
     __NSCFBoolean: { decoder: "primitive", number: booleanOf },
     // Its text keeps the digits that a double can't hold.

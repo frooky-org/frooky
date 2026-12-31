@@ -1,7 +1,9 @@
 import ObjC from "frida-objc-bridge";
+import { withClassOfHiddenFields } from "../../../../shared/decoders/framework/memberChoice";
+import { nameOfClass } from "./objcClassInfo";
 
 // `encoding` is empty for a field that is declared in Swift, see swiftFieldsOf().
-export type ObjcField = { name: string; encoding: string; offset: number };
+export type ObjcField = { name: string; hiddenName?: string; encoding: string; offset: number };
 
 const textAt = (text: NativePointer): string => (text.isNull() ? "" : text.readUtf8String()!);
 
@@ -23,10 +25,10 @@ export function ownFieldsOf(objcClass: NativePointer): ObjcField[] {
 
 // Those of the class, then those of its superclasses. A root class, e.g. NSObject, only has the pointer to the class.
 export function fieldsOfClass(objcClass: NativePointer): ObjcField[] {
-  const fields: ObjcField[] = [];
+  const classes: [string, ObjcField[]][] = [];
   const superclassOf = (current: NativePointer): NativePointer => ObjC.api.class_getSuperclass(current);
   for (let current = objcClass; !superclassOf(current).isNull(); current = superclassOf(current)) {
-    for (const field of ownFieldsOf(current)) if (!fields.some(({ name }) => name === field.name)) fields.push(field);
+    classes.push([nameOfClass(current), ownFieldsOf(current)]);
   }
-  return fields;
+  return withClassOfHiddenFields(classes).flat();
 }

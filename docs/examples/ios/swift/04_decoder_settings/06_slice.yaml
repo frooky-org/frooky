@@ -21,6 +21,6 @@ hookCollections:
           - [UnsafeRawPointer, bytes, { slice: { length: count } }]
           - [Int, count]
 
-# Expected events, for a buffer with "GET /login HTTP/1.1":
+# Expected events, for a buffer with `GET /login HTTP/1.1`:
 #   send: argsIn [{type: Swift.UnsafeRawPointer, name: bytes, value: "GET /login"}, {type: Swift.Int, name: count, value: 10}],
 #         returnValue {type: Swift.Int, value: 10}

@@ -85,6 +85,7 @@ export function openedValue(value: SwiftHookValue): SwiftHookValue {
 type Read<TName extends "list" | "map" | "text" | "bytes" | "numbers"> = NonNullable<ValueReaders<unknown>[TName]>;
 
 const textReaders = (textOf: (value: unknown) => string): ValueReaders<unknown> => ({
+  isText: true,
   text: (value, limit) => cutText(textOf(value), limit),
   bytes: (value, limit) => utf8EncodeLimited(textOf(value), limit),
 });

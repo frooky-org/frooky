@@ -317,10 +317,10 @@ describe("values of C", () => {
   });
 
   describe("decoders of all languages", () => {
-    it("string, hex, base64 and sha256 read the memory of any pointer", () => {
+    it("string, hex, base64 and sha256 read the memory of a pointer", () => {
       expect(decode("void *", text("hello"), { decoder: "string" })).toEqual({ type: "void *", value: "hello" });
       expect(valueOf("uint8_t[16]", text("hello"), { decoder: "string" })).toBe("hello");
-      expect(valueOf("const void *", bytesAt(0x48, 0x69, 0x00, 0x21), { decoder: "hex" })).toBe("0x4869");
+      expect(valueOf("const char *", bytesAt(0x48, 0x69, 0x00, 0x21), { decoder: "hex" })).toBe("0x4869");
       expect(valueOf("char *", bytesAt(0x48, 0x00, 0x69, 0xff), { decoder: "hex" }, { length: 4 })).toBe("0x480069ff");
       expect(valueOf("SSL *", bytesAt(1, 2, 3, 4), { decoder: "hex", maxLength: 2 }, { length: 4 })).toBe("0x0102...");
       expect(valueOf("int *", intsAt(1, 2), { decoder: "hex" })).toBe("0x01000000");

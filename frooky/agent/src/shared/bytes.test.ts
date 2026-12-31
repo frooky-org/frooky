@@ -77,6 +77,18 @@ describe("bytesToString()", () => {
     expect(bytesToString(bytes.subarray(0, length))).toBe(text);
   });
 
+  it("shows a dot for each byte of a character that is cut at the start or the end, and the rest as it is", () => {
+    const text = [0xc3, 0xa4, 0x62]; // "äb"
+    expect(bytesToString(new Uint8Array([...text, 0xc3]))).toBe("äb.");
+    expect(bytesToString(new Uint8Array([...text, 0xf0, 0x9f, 0x99]))).toBe("äb...");
+    expect(bytesToString(new Uint8Array([0x9f, 0x99, 0x82, ...text]))).toBe("...äb");
+    expect(bytesToString(new Uint8Array([0xbc, ...text, 0xe2, 0x82]))).toBe(".äb..");
+    // Not UTF-8 in the middle, and control characters without any other character.
+    expect(bytesToString(new Uint8Array([...text, 0xe9, 0x62, 0xc3]))).toBe("..b.b.");
+    expect(bytesToString(new Uint8Array([0x01, 0x61, 0xc3]))).toBe(".a.");
+    expect(tryUtf8Text(new Uint8Array([...text, 0xc3]))).toBeNull();
+  });
+
   it("rejects overlong encodings, surrogates, too large code points and cut characters", () => {
     for (const bytes of [
       [0xc0, 0xaf],

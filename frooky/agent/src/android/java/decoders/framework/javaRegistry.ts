@@ -33,6 +33,7 @@ export const JAVA_REGISTRY: Readonly<Record<string, KnownType<any>>> = withDecod
     ...Object.fromEntries(
       Object.entries(BOXED).map(([name, { primitive, unbox }]) => [name, { decoder: "primitive", ...numberReaders(primitive, unbox) }]),
     ),
+    "java.lang.CharSequence": { isText: true },
     "java.math.BigInteger": { bytes: unsignedBytes },
     "java.nio.ByteBuffer": { bytes: remainingBytes },
     "java.lang.Enum": { decoder: "string", text: enumName },

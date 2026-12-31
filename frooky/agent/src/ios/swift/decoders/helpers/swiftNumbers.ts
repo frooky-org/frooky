@@ -49,10 +49,10 @@ export function cTypeOfNumber(type: string): FridaFundamentalType | undefined {
 
 // Undefined for a type that is no number.
 export function numberRule(type: string): TypeRule<unknown> | undefined {
-  if (type === "Swift.Int128" || type === "Swift.UInt128") return { decoder: "primitive", number: exact, text: asText };
+  if (type === "Swift.Int128" || type === "Swift.UInt128") return { decoder: "primitive", number: exact, text: asText, bitCount: 128 };
   const cType = cTypeOfNumber(type);
   if (!cType) return undefined;
-  if (cType === "bool") return { decoder: "primitive", number: (value) => value, text: asText, bits: (value) => uint64(Number(value)) };
+  if (cType === "bool") return { decoder: "primitive", number: (value) => value, text: asText, bits: (value) => uint64(Number(value)), bitCount: 8 };
   const size = FUNDAMENTAL_TYPE_SIZES[cType];
   if (cType !== "float" && cType !== "double") {
     return {
@@ -60,7 +60,7 @@ export function numberRule(type: string): TypeRule<unknown> | undefined {
       number: size === 8 ? exact : (value) => value,
       text: asText,
       bits: (value) => bitsOfInteger(value, size),
-      ...(size < 4 && { bitCount: size * 8 }),
+      bitCount: size * 8,
     };
   }
   return {

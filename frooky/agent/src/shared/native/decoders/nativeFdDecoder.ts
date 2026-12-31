@@ -10,10 +10,12 @@ export class FdDecoder extends NativeDecoder {
   private readonly constants: SystemConstants | undefined = (this.context.resolver as NativeDecoderResolver).types.registry.constants;
 
   override fits(): boolean {
-    return this.converter.can("number");
+    return this.converter.can("bitCount");
   }
 
   decode(fd: NativePointer): unknown {
+    // Throws for an NSNumber that is no integer.
+    this.converter.bitCountOf(fd);
     // A `uintptr_t` can be text.
     return decodeFd(Number(this.converter.toNumber(fd)), this.constants);
   }

@@ -49,7 +49,7 @@ class OptionDecoder extends BaseDecoder {
 }
 
 function ruleFor(type: string): TypeRule<any> {
-  if (type === "int") return { decoder: "primitive", number: (value) => value, bits: (value) => uint64(value) };
+  if (type === "int") return { decoder: "primitive", number: (value) => value, bits: (value) => uint64(value), bitCount: 64 };
   if (type === "text") return { decoder: "string", text: (value, limit) => [value.slice(0, limit), false], reference: () => "a text" };
   if (type === "list" || type === "int[]") {
     return {

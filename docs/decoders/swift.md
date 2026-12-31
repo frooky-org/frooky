@@ -97,7 +97,7 @@ params:
 ```
 
 - **`slice` works on** `UnsafePointer`, `UnsafeRawPointer` and their mutable forms, but not on an `OpaquePointer`. An `UnsafeBufferPointer` is a struct, so you see its address and size, but not the data.
-- **A decoder needs it too:** `hex` on a pointer without a `length` gives `null`, with a warning.
+- **A decoder needs it too:** `hex` on a pointer without a `length` only shows the address, with a warning.
 - **In some methods, e.g. an `async` or a generic one,** the address of a typed pointer, e.g. an `UnsafePointer<Int>`, can be missing. You then see `"unknown address"`.
 
 ## Option Sets

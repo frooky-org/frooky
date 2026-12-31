@@ -5,7 +5,7 @@ import { BaseValueConverter } from "../../../../shared/decoders/framework/valueC
 import { cached } from "../../../../shared/utils";
 import { toJavaTypeName } from "../../../../shared/input/inputJavaNames";
 import { typeNames } from "../helpers/javaAppCode";
-import { javaFields, javaMethods } from "../helpers/javaMembers";
+import { inheritedFromObject, javaFields, javaMethods } from "../helpers/javaMembers";
 import { handleOf } from "../helpers/javaValues";
 import { isObject, ruleFor } from "./javaDecodingRules";
 import { knownType } from "./javaRegistry";
@@ -17,8 +17,8 @@ const readersOf = cached((type): ValueReaders<any> => {
   return Object.assign({}, byRule, ...names.map((name) => readersIn(knownType(name))).reverse());
 });
 
-const membersOf = (type: string, list: (type: string) => Member<any>[]): Member<any>[] =>
-  isObject(type) ? list(type).map((member) => ({ ...member, read: (object) => member.read(handleOf(object)) })) : [];
+const ofWrapper = (member: Member<any>): Member<any> => ({ ...member, read: (object) => member.read(handleOf(object)) });
+const membersOf = (type: string, list: (type: string) => Member<any>[]): Member<any>[] => (isObject(type) ? list(type).map(ofWrapper) : []);
 const fieldsOf = cached((type) => membersOf(type, javaFields));
 const methodsOf = cached((type) => membersOf(type, javaMethods));
 
@@ -35,5 +35,10 @@ export class JavaValueConverter extends BaseValueConverter<any> {
 
   override methods(): Member<any>[] {
     return methodsOf(this.type);
+  }
+
+  override methodNamed(name: string): Member<any> | undefined {
+    const method = isObject(this.type) ? inheritedFromObject(name) : undefined;
+    return method && ofWrapper(method);
   }
 }

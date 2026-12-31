@@ -1,6 +1,7 @@
 import type Java from "frida-java-bridge";
 import { BaseDecoderResolver } from "../../../../shared/decoders/framework/baseDecoderResolver";
 import type { Constants } from "../../../../shared/decoders/framework/constantNames";
+import { unambiguousConstants } from "../../../../shared/decoders/framework/constantNames";
 import { settingsIn } from "../../../../shared/decoders/framework/decoderChoice";
 import type { Decodable } from "../../../../shared/decoders/framework/decodable";
 import { logTypeName } from "../../../../shared/logTypeName";
@@ -12,7 +13,7 @@ import { arrayReference, borrowAs } from "../../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../../jni";
 import { runsAppCode, typeNames } from "../helpers/javaAppCode";
 import { javaBits } from "../helpers/javaBits";
-import { classConstants, unambiguousConstants } from "../helpers/javaConstants";
+import { classConstants } from "../helpers/javaConstants";
 import { hasFixedType, isArray, isObject, ruleFor } from "./javaDecodingRules";
 import { JAVA_DECODERS } from "./decoders.generated";
 import { knownType } from "./javaRegistry";
@@ -110,7 +111,7 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
           `'${logTypeName(className)}' have the same value. Choose ${names === undefined ? "the" : "fewer"} constants with 'names'`,
       );
     }
-    if (!asBits || !primitive) return constants as Constants;
+    if ((!asBits && primitive !== "char") || !primitive) return constants as Constants;
     return Object.fromEntries(Object.entries(constants).map(([name, value]) => [name, exactInteger(javaBits(value, primitive)!.toString())]));
   }
 

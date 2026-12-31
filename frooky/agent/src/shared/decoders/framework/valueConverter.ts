@@ -2,6 +2,7 @@ import { textOfBytes } from "../../bytes";
 import { logTypeName } from "../../logTypeName";
 import type { DecodingLimits } from "../../frookySettings";
 import type { SliceCounts } from "./decoderArgs";
+import { MissingLengthError } from "./decoderArgs";
 import type { Member, Placeholder } from "./decoderTypes";
 
 type HasMore = boolean;
@@ -19,8 +20,12 @@ export type VisitEntry<T> = (key: T | string, element: T | Placeholder, type?: s
 export interface ValueReaders<T> {
   // Of all elements or of the pointee, if only the declaration says it.
   elementType?: string;
-  // How many bits a number with less than 32 has.
-  bitCount?: number;
+  // How many bits an integer has, or undefined for another number. Only an object says it at runtime.
+  bitCount?: number | ((value: T) => number | undefined);
+  // The text is the value itself, e.g. of a String, and not only a description of it.
+  isText?: true;
+  // Only a `slice` says how much a pointer points to. `bytes` are then those of one element, if it has any.
+  needsLength?: true;
   text?: (value: T, limit: number, slice?: SliceCounts) => Cut<string> | null | undefined;
   bytes?: (value: T, limit: number, slice?: SliceCounts) => Cut<Uint8Array>;
   number?: (value: T) => unknown;
@@ -71,8 +76,16 @@ export abstract class BaseValueConverter<T> {
   get elementType(): string | undefined {
     return this.readers.elementType;
   }
-  get bitCount(): number | undefined {
-    return this.readers.bitCount;
+  bitCountOf(value: T): number {
+    const { bitCount } = this.readers;
+    const count = typeof bitCount === "function" ? bitCount(value) : bitCount;
+    if (count === undefined) throw new Error("it is no integer");
+    return count;
+  }
+
+  // For a decoder that would only show a part of the data without a length.
+  requireLength(): void {
+    if (this.readers.needsLength) throw new MissingLengthError("it needs a 'slice' with a 'length', as a pointer doesn't say how much it points to");
   }
 
   // Also of bytes.

@@ -24,6 +24,17 @@ function findEnum(name, onlyApples = false) {
   return undefined;
 }
 
+// The first constant of each value, see `_constants()` in sdk_enums.py.
+function constantsOf(name) {
+  const known = new Set();
+  return Object.fromEntries(
+    Object.entries(table.enums[name]).filter(([, value]) => {
+      const key = String(value.$integer ?? value);
+      return !known.has(key) && known.add(key);
+    }),
+  );
+}
+
 const typeOf = (param) => (typeof param === "string" ? param : Array.isArray(param) ? param[0] : param.type);
 
 function settingsOf(value) {
@@ -45,14 +56,14 @@ function resolveDecoder(settings, type, isOfIos = true) {
   const found = findEnum(wanted);
   if (!found && isBare && !isOfIos) return;
   if (!found) throw new Error(`'${wanted}' is no enum of Apple's, write its names and values instead, e.g. { ${name}: { NAME: 1 } }`);
-  settings.decoder = { [name]: table.enums[found] };
+  settings.decoder = { [name]: constantsOf(found) };
 }
 
 function withDefaultDecoder(param, types) {
   const found = findEnum(typeOf(param), true);
   if (!found || "decoder" in settingsOf(param)) return param;
   if (Object.hasOwn(types, typeOf(param)) || Object.keys(types).some((name) => findEnum(name, true) === found)) return param;
-  const decoder = { [table.options.includes(found) ? "bitmask" : "constant"]: table.enums[found] };
+  const decoder = { [table.options.includes(found) ? "bitmask" : "constant"]: constantsOf(found) };
   const settings = { ...settingsOf(param), decoder };
   if (typeof param === "string") return [param, settings];
   return Array.isArray(param) ? [...param.filter((item) => typeof item === "string"), settings] : { ...param, settings };

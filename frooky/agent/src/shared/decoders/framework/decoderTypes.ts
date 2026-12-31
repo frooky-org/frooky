@@ -68,6 +68,8 @@ export class Placeholder {
 export interface Member<T> {
   name: string;
   type: string;
+  // Of a field that one of a subclass hides: its name without the class, which `name` has too, e.g. `com.example.Base.token`.
+  hiddenName?: string;
   // What a registry shows it as, e.g. `name` for getName().
   label?: string;
   // A wildcard doesn't select it.

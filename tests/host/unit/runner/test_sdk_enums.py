@@ -234,6 +234,13 @@ def test_a_value_that_constants_with_different_meanings_have_stays_a_number() ->
     assert named("__C.LAError", -8) == "LAErrorTouchIDLockout"
 
 
+def test_a_hook_file_gets_one_name_for_each_value() -> None:
+    [resolved] = resolve_enums(config_of({"objcClass": "A"}, {"method": "-f:", "params": [["LAError", "code"]]}))["hookCollections"][0]["hooks"]
+    constants = resolved["params"][0][2]["decoder"]["constant"]
+    assert len(set(constants.values())) == len(constants)
+    assert "LAErrorTouchIDLockout" in constants and "LAErrorBiometryLockout" not in constants
+
+
 def test_events_name_the_values_of_apples_enums() -> None:
     assert named("__C.NSURLRequestCachePolicy", 1) == CACHE_POLICY
     assert named("Swift.Optional<__C.NSURLRequestCachePolicy>", 1) == CACHE_POLICY
@@ -294,3 +301,6 @@ def test_flag_names_follow_the_rules_of_the_agent() -> None:
     assert [_flag_names(bits, {"TOP": -(2**31), "TWO": 3 << 30}) for bits in (1 << 31, 3 << 30)] == [["TOP"], ["TWO"]]
     assert _constant_name(2**32 - 1, {"MINUS": -1}) == "MINUS"
     assert _constant_name(1, {"ONE": 1, "UNO": 1}) == "ONE"
+    # The lower 32 bits of a larger number aren't enough.
+    assert [_constant_name(2**32 + value, {"NONE": 0, "TWO": 2}) for value in (0, 2)] == [None, None]
+    assert _constant_name(2**64 - 1, {"MINUS": -1}) == "MINUS"

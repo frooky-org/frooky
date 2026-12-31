@@ -153,6 +153,8 @@ def _decoder_hints(err) -> list[str]:
         return [f"{renamed}'call' needs the methods to call, e.g. {{ call: [getName, isAdmin] }}"]
     if path[-1] == "decoder" and err.validator == "additionalProperties" and "getters" in value:
         return ["'getters' is called 'call', e.g. { call: [getName, isAdmin] }"]
+    if path[-1] == "decoder" and err.validator == "additionalProperties" and "call" in value and "call" not in err.schema["properties"]:
+        return ["'call' is only for objects, and a value of C has no methods. Use 'fields' for the fields of a struct"]
     if path[-1] == "decoder" and err.validator == "additionalProperties" and len(value) > 1:
         return [f"a value has one decoder, not {' and '.join(f"'{name}'" for name in value)}. Only 'fields' and 'call' can be combined"]
     if path[-2:-1] == ["decoder"] and path[-1] in _CONSTANTS_EXAMPLES and err.validator == "additionalProperties" and "fields" in value:

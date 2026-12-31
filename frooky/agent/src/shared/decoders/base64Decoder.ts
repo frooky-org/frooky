@@ -5,10 +5,11 @@ import type { DecodeSettings } from "./framework/decoderTypes";
 export class Base64Decoder extends BaseDecoder {
   static override readonly decoderName = "base64";
   override readonly returnsEventValue = true;
-  private readonly readsText = this.converter.can("text") && (this.context.defaultDecoder() === "string" || !this.converter.can("bytes"));
+  private readonly readsText = this.converter.can("isText");
 
   override fits(): boolean {
-    return !this.converter.can("number") && this.converter.can("text", "bytes");
+    if (!this.readsText) this.converter.requireLength();
+    return !this.converter.can("number") && this.converter.can("isText", "bytes");
   }
 
   decode(value: unknown, settings: DecodeSettings): string {

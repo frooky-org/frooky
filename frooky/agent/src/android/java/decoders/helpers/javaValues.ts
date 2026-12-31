@@ -127,6 +127,7 @@ const toByteArray = new JavaMethod("java.math.BigInteger", "toByteArray", "()[B"
 export const unsignedBytes: Read<"bytes"> = (value, limit) =>
   inLocalFrame(() => {
     const [bytes, hasMore] = readByteArray(toByteArray.call(handleOf(value)), limit === Infinity ? limit : limit + 1);
+    if (bytes[0] >= 0x80) throw new Error("it is negative, and its bytes are also those of a positive number");
     // A 0 is in front if the highest bit of the number is set, as it would be negative otherwise.
     const start = bytes[0] === 0 && bytes.length > 1 ? 1 : 0;
     return [bytes.slice(start, start + limit), hasMore || bytes.length - start > limit];
@@ -135,6 +136,7 @@ export const unsignedBytes: Read<"bytes"> = (value, limit) =>
 const stringText = (value: any, limit: number): string => (typeof value === "string" ? value : readJavaString(handleOf(value), limit));
 
 export const stringReaders: ValueReaders<any> = {
+  isText: true,
   text: (value, limit) => cutText(stringText(value, limit), limit),
   bytes: (value, limit) => utf8EncodeLimited(stringText(value, limit), limit),
 };
@@ -145,7 +147,7 @@ const finiteOrText = (value: number): number | string => (Number.isFinite(value)
 // The primitives with a value that JSON doesn't have.
 export const TO_JSON: Record<string, (value: any) => number | string> = { long: exactInteger, float: finiteOrText, double: finiteOrText };
 
-const BIT_COUNTS: Record<string, number> = { byte: 8, short: 16, char: 16 };
+const BIT_COUNTS: Record<string, number> = { boolean: 8, byte: 8, short: 16, char: 16, int: 32, long: 64 };
 
 export function numberReaders(type: string, read = (value: any): any => value): ValueReaders<any> {
   const bitsOf = type === "float" || type === "double" ? javaFloatBits : javaBits;

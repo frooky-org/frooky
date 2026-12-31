@@ -51,6 +51,38 @@ describe("the fields of a Java object", () => {
     expect(names).not.toContain("FLAG_ACTIVITY_NEW_TASK");
   });
 
+  it("are also the ones that a field of a subclass hides, with the name of their class", () => {
+    const { loader } = Java.classFactory;
+    Java.classFactory.cacheDir = `/data/data/${Java.use("android.app.ActivityThread").currentPackageName()}/cache`;
+    const suffix = Date.now();
+    const [base, sub] = [`frooky.test.Base${suffix}`, `frooky.test.Sub${suffix}`];
+    try {
+      const fields = { a: "java.lang.String", url: "java.lang.String" };
+      const Base = Java.registerClass({ name: base, fields });
+      const Sub = Java.registerClass({ name: sub, superClass: Base, fields: { a: "java.lang.String" } });
+      const object = Sub.$new();
+      const set = (declaring: Java.Wrapper, name: string, value: string) => {
+        const field = Java.cast(declaring.class, Java.use("java.lang.Class")).getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(object, Java.use("java.lang.String").$new(value));
+      };
+      set(Sub, "a", "of Sub");
+      set(Base, "a", "of Base");
+      set(Base, "url", "https://example.org");
+      const decode = (decoder: DecoderChoice) => valueOf(sub, object, { decoder });
+
+      const both = { a: "of Sub", [`${base}.a`]: "of Base" };
+      expect(decode("fields")).toEqual({ ...both, url: "https://example.org" });
+      expect(decode({ fields: "a" })).toEqual(both);
+      expect(decode({ fields: [["a", "token"]] })).toEqual({ token: "of Sub", [`${base}.a`]: "of Base" });
+      expect(decode({ fields: [[`${base}.a`, "inherited"]] })).toEqual({ inherited: "of Base" });
+      // The pattern is for the name, not for the class.
+      expect(decode({ fields: ["u*", "f*"] })).toEqual({ url: "https://example.org" });
+    } finally {
+      (Java.classFactory as { loader: Java.Wrapper | null }).loader = loader;
+    }
+  });
+
   it("have the types that the class declares", () => {
     const types = new Map(javaFields("android.content.Intent").map(({ name, type }) => [name, type]));
 
@@ -193,6 +225,22 @@ describe("decoder: fields and call", () => {
     expect(decode({ call: "getHost" })).toEqual({ getHost: "example.org" });
     expect(decode({ fields: "host", call: [["getHost", "host"]] })).toEqual({ host: "example.org" });
     expect(decode({ fields: [["host", "field"]], call: "getHost" })).toEqual({ field: "example.org", getHost: "example.org" });
+  });
+
+  it("calls toString() and hashCode() also if the class only inherits them, but not with a wildcard", () => {
+    const warn = spyOn(logger, "warn");
+    try {
+      const object = Java.use("java.lang.Object").$new();
+      const { toString, hashCode } = valueOf("java.lang.Object", object, { decoder: { call: ["toString", "hashCode"] } });
+
+      expect(toString).toBe(object.toString());
+      expect(hashCode).toBe(object.hashCode());
+      expect(valueOf("java.net.URI", uri(), { decoder: { call: "getClass" } })).toEqual({ getClass: "class java.net.URI" });
+      expect(warn).not.toHaveBeenCalled();
+      expect(wildcardNames("java.net.URI")).not.toContain("getClass");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("warns about a method that is missing or needs arguments, and names the others", () => {

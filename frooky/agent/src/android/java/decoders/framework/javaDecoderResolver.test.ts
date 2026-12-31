@@ -152,12 +152,30 @@ describe("the named decoders on Java values", () => {
     expect(valueOf("java.lang.String", "hello", { decoder: "hex", maxLength: 2 })).toBe("0x6865...");
   });
 
+  it("hex and sha256: don't fit a negative BigInteger, whose bytes are those of another number", () => {
+    const n = (value: string) => Java.use("java.math.BigInteger").$new(value);
+
+    for (const decoder of ["hex", "sha256"]) expect(valueOf("java.math.BigInteger", n("-1"), { decoder })).toBe("-1");
+    expect(warnings()[0]).toContain("Decoder 'hex' failed on java.math.BigInteger: Error: it is negative");
+    expect(["255", "0", "128"].map((value) => valueOf("java.math.BigInteger", n(value), { decoder: "hex" }))).toEqual(["0xff", "0x00", "0x80"]);
+  });
+
   it("base64: decodes the text of a value", () => {
     expect(valueOf("java.lang.String", "aGVsbG8=", { decoder: "base64" })).toBe("hello");
     expect(valueOf("[B", text("aGVsbG8="), { decoder: "base64" })).toBe("hello");
     expect(valueOf("[C", Java.array("char", "AP8=".split("")), { decoder: "base64" })).toBe("0x00ff");
     expect(valueOf("java.lang.StringBuilder", Java.use("java.lang.StringBuilder").$new("aGVsbG8="), { decoder: "base64" })).toBe("hello");
     expect(valueOf("java.lang.String", "aGVsbG8=", { decoder: "base64", maxLength: 2 })).toBe("he...");
+  });
+
+  it("base64: takes the elements of a list, but not the description of another object", () => {
+    expect(valueOf("java.util.List", javaList(javaString("aGk=")), { decoder: "base64" })).toEqual([typedString("hi")]);
+    expect(warnings()).toEqual([]);
+
+    // Both texts are valid base64.
+    expect(valueOf("java.io.File", Java.use("java.io.File").$new("/tmp/abc"), { decoder: "base64" })).toBe("/tmp/abc");
+    expect(valueOf("java.util.concurrent.TimeUnit", Java.use("java.util.concurrent.TimeUnit").SECONDS.value, { decoder: "base64" })).toBe("SECONDS");
+    expect(warnings()).toEqual(["java.io.File", "java.util.concurrent.TimeUnit"].map((type) => `Decoder 'base64' doesn't fit ${type}`));
   });
 
   it("base64: doesn't fit a number", () => {
@@ -321,6 +339,29 @@ describe("constant and bitmask on Java values", () => {
     );
     expect(ofBitmask).toMatch(/^Decoder 'bitmask' can't name some values of int: /);
     expect(others).toEqual([]);
+  });
+
+  it("compare a char by its code, and not as text", () => {
+    const decoder = { constant: { ONE: 1, DIGIT_ONE: 0x31, LETTER_A: 65, LAST: -1 } };
+
+    expect(["1", "A", "B", "\uffff"].map((value) => valueOf("char", value, { decoder }))).toEqual(["DIGIT_ONE", "LETTER_A", "B", "LAST"]);
+    expect(valueOf("[C", Java.array("char", ["A", "B"]), { decoder })).toEqual(["LETTER_A", "B"]);
+    // The constants of a class are characters.
+    const ofClass = { decoder: { constant: { names: "separatorChar" } }, declaringClass: "java.io.File" };
+    expect(["/", "a"].map((value) => valueOf("char", value, ofClass))).toEqual(["separatorChar", "a"]);
+  });
+
+  it("don't fit a double", () => {
+    const decoders = [{ constant: { ONE: 1 } }, { bitmask: { ONE: 1 } }];
+
+    expect(decoders.map((decoder) => valueOf("double", 1, { decoder }))).toEqual([1, 1]);
+    expect(warnings()).toEqual(["Decoder 'constant' doesn't fit double", "Decoder 'bitmask' doesn't fit double"]);
+  });
+
+  it("are compared with all bits of a long", () => {
+    const decoder = { constant: { NONE: 0, TWO: 2, ERROR: -1 } };
+
+    expect(["4294967296", "4294967298", "-1"].map((value) => valueOf("long", int64(value), { decoder }))).toEqual([2 ** 32, 2 ** 32 + 2, "ERROR"]);
   });
 
   it("are all known to a filter, also those with the same value", () => {

@@ -157,6 +157,13 @@ describe("decoder: fd", () => {
     expect((decoded as Record<string, unknown>).socketType).toBe("SOCK_DGRAM");
   });
 
+  itOnAndroid("decodes a socket of another family without addresses", () => {
+    const [AF_NETLINK, SOCK_RAW] = [16, 3];
+    const fd = track(socket(AF_NETLINK, SOCK_RAW, 0));
+
+    expect(decodeFd(fd).value).toMatchObject({ fd, family: AF_NETLINK, local: null, peer: null });
+  });
+
   it("decodes an unnamed AF_UNIX socket without addresses", () => {
     const fd = track(socket(1, 1, 0));
 

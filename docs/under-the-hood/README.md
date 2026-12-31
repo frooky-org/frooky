@@ -385,7 +385,7 @@ hooks:
 2. Otherwise, frooky decodes `flags` and records the stack trace.
 3. `open()` returns, and frooky decodes the return value. If the call has failed, it is dropped now, although nearly all of the work is done.
 
-- **The filter is prepared once,** when the hook is installed. frooky also looks up the numbers of named constants then. So `{ equals: 1 }` matches a value that the event shows as `ENCRYPT_MODE`.
+- **The filter is prepared once,** when the hook is installed. frooky also looks up the numbers of named constants then. So `{ equals: 1 }` matches a value that the event shows as `ENCRYPT_MODE`, and `{ equals: ENCRYPT_MODE }` one that it shows as `1`.
 - **With a `callerFilter` too,** the caller is checked first, as this takes less time. Only if JavaScript has to check the callers of a Java hook, the `argFilter` comes first, as reading the Java stack takes longer.
 - **A call without a return value never matches a `returnFilter`.** That is a call that throws, but also one whose end frooky can't observe, e.g. of some [`async` Swift methods](../ios.md#missing-events), or of an Objective-C method that [has caught an exception itself](./objc.md#exceptions).
 - **The filter of an `out` parameter** compares the value after the call or, if it throws, at the time of the exception. If frooky hasn't seen a native function or an Objective-C method return, it doesn't know the value, and drops the call.

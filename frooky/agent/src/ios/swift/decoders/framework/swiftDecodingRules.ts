@@ -152,8 +152,8 @@ function structRule(type: string): TypeRule<unknown> {
   const rawValueOf = (value: unknown) => (isSwiftBridgeObject(value) ? fields[0].readAt(value.$handle) : (value as { rawValue: unknown }).rawValue);
   return {
     decoder: "fields",
-    ...(number && { number: (value) => number(rawValueOf(value)) }),
-    ...(bits && { bits: (value) => bits(rawValueOf(value)), bitCount }),
+    ...(number && { number: (value) => number(rawValueOf(value)), bitCount }),
+    ...(bits && { bits: (value) => bits(rawValueOf(value)) }),
   };
 }
 

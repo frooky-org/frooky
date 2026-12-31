@@ -6,7 +6,7 @@ import type { Constants, ConstantSet } from "./constantNames";
 import type { Decodable } from "./decodable";
 import { ObjectId, withType } from "./decodedValue";
 import type { DecoderArgValues } from "./decoderArgs";
-import { CallSlice, MissingCountError, SliceError } from "./decoderArgs";
+import { CallSlice, MissingCountError, MissingLengthError, SliceError } from "./decoderArgs";
 import { decoderName, decoderParts } from "./decoderChoice";
 import { SHARED_DECODERS } from "./decoders.generated";
 import type {
@@ -320,6 +320,7 @@ export abstract class BaseDecoderResolver<T> {
       const decoder = new Decoder({ ...context, options });
       if (decoder.fits()) return { decode: decodeOf(decoder) };
     } catch (e) {
+      if (e instanceof MissingLengthError) return { problem: e };
       problem = e;
     }
     // The elements of a class of the app, which is decoded by its fields, need code of the app.

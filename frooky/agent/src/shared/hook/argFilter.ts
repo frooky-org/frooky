@@ -37,9 +37,14 @@ export function compileCondition(condition: ScalarCondition, constants: Constant
   if ("equals" in condition) {
     const { equals } = condition;
     const expected = String(equals);
-    const names = new Set<Scalar>(Object.keys(constants).filter((name) => isSameConstant(constants[name], equals)));
-    if (typeof equals !== "number") return (value) => String(value) === expected || names.has(value);
-    return (value) => String(value) === expected || names.has(value) || isSameNumber(hexOrNumber(value), equals);
+    // The name of a constant stands for its number, as the event only has a name that no other constant shares.
+    const named = typeof equals === "string" && Object.hasOwn(constants, equals) ? constants[equals] : undefined;
+    const wanted = named ?? equals;
+    const names = new Set<Scalar>(Object.keys(constants).filter((name) => isSameConstant(constants[name], wanted)));
+    const isWanted = (value: Scalar) => String(value) === expected || names.has(value);
+    if (named !== undefined) return (value) => isWanted(value) || isSameConstant(value, named) || hasFlag(value, named);
+    if (typeof equals !== "number") return isWanted;
+    return (value) => isWanted(value) || isSameNumber(hexOrNumber(value), equals);
   }
   if ("startsWith" in condition) {
     return (value) => String(value).startsWith(condition.startsWith);
@@ -58,6 +63,14 @@ export function compileCondition(condition: ScalarCondition, constants: Constant
     const number = asNumber(named(value));
     return (number >= min || isFloatOf(number, min)) && (number <= max || isFloatOf(number, max));
   };
+}
+
+// `bitmask` shows the bits without a name together, as one hex text.
+function hasFlag(value: Scalar, flag: Scalar): boolean {
+  if (typeof value !== "string" || !HEX_NUMBER.test(value) || typeof flag === "boolean" || !/^-?\d+$/.test(String(flag))) return false;
+  const rest = BigInt(value);
+  const bits = BigInt.asUintN(rest < 2n ** 32n ? 32 : 64, BigInt(flag));
+  return bits !== 0n && (rest & bits) === bits;
 }
 
 function hexOrNumber(value: Scalar): number {

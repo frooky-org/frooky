@@ -176,7 +176,7 @@ describe("the constants of Android", () => {
   });
 
   it("differ between the architectures", () => {
-    const flags = (arch: string, bits: number) => decodeBitmask(uint64(bits), LINUX_CONSTANTS[arch].presets.openFlags);
+    const flags = (arch: string, bits: number) => decodeBitmask(uint64(bits), LINUX_CONSTANTS[arch].presets.openFlags, 32);
     expect(flags("arm64", 0x4000)).toEqual(["O_RDONLY", "O_DIRECTORY"]);
     expect(flags("x64", 0x10000)).toEqual(["O_RDONLY", "O_DIRECTORY"]);
   });

@@ -10,6 +10,7 @@ import {
   MetadataKind,
   resolveFieldType,
 } from "frida-swift-bridge/abi";
+import { withClassOfHiddenFields } from "../../../../shared/decoders/framework/memberChoice";
 import { nameOfClass } from "../../../objc/decoders/helpers/objcClassInfo";
 import { fieldsOfSwiftClass, resolveSwiftType, weakValueAt } from "../../swiftBridgeWorkarounds";
 import { GENERIC_PARAMETER, parseSwiftType, withoutOptionalLayers } from "../../swiftTypeNames";
@@ -78,6 +79,7 @@ export const classNamesOf = (metadata: Metadata): string[] =>
 
 export interface StoredField {
   name: string;
+  hiddenName?: string;
   type: string;
   // From the address of the struct or the class instance.
   readAt: (address: NativePointer) => unknown;
@@ -100,13 +102,12 @@ function structFieldsOf(metadata: Metadata): StoredField[] {
 }
 
 function classFieldsOf(metadata: Metadata): StoredField[] {
-  return classChainOf(metadata)
+  const classes = classChainOf(metadata)
     .filter((cls) => cls.isTypeMetadata)
-    .reverse()
-    .flatMap((cls) => {
+    .map((cls): [string, StoredField[]] => {
       const { description } = cls;
       const genericArguments = description.isGeneric ? cls.genericArguments : null;
-      return fieldsOfSwiftClass(cls).map(({ field, offset }): StoredField => {
+      const fields = fieldsOfSwiftClass(cls).map(({ field, offset }): StoredField => {
         const { name } = field;
         const type = resolveFieldType(field, description, genericArguments);
         return {
@@ -119,7 +120,9 @@ function classFieldsOf(metadata: Metadata): StoredField[] {
           },
         };
       });
+      return [nameOfType(new Metadata(cls.handle)), fields];
     });
+  return withClassOfHiddenFields(classes).reverse().flat();
 }
 
 // Of a class that the Objective-C runtime gives, which can also be one of Objective-C, with superclasses of Swift or without.

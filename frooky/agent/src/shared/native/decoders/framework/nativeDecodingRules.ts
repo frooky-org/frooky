@@ -18,6 +18,7 @@ export interface NativeReaders extends ValueReaders<NativePointer> {
 
 type NativeRule = NativeReaders & TypeRule<NativePointer>;
 
+const NO_INTEGERS = new Set<FridaFundamentalType>(["void", "float", "double"]);
 const BUFFER_TYPES = new Set<FridaFundamentalType>(["void", "uchar", "int8", "uint8"]);
 
 const addressText = (value: NativePointer): string => value.toString();
@@ -27,7 +28,7 @@ const numberRule = (type: FridaFundamentalType): TypeRule<NativePointer> => ({
   number: (value) => numberInRegister(value, type),
   text: (value) => [String(numberInRegister(value, type)), false],
   bits: (value) => bitsInRegister(value, type),
-  ...(FUNDAMENTAL_TYPE_SIZES[type] < 4 && { bitCount: FUNDAMENTAL_TYPE_SIZES[type] * 8 }),
+  ...(!NO_INTEGERS.has(type) && { bitCount: FUNDAMENTAL_TYPE_SIZES[type] * 8 }),
 });
 
 const isUnknown = (shape: TypeShape): boolean => shape.kind === "unknown" || (shape.kind === "value" && shape.type === "void");
@@ -49,6 +50,12 @@ function memoryRule(memory: CMemory, element: string, count: number | undefined,
   const size = memory.layouts.sizeOf(element);
   const hasLength = count !== undefined || ownSlice?.length !== undefined;
   const readElement = memory.readerOf(element);
+  const numberType = shape.kind === "value" ? shape.type : undefined;
+  const decoder = decoderOfMemory(memory, element, hasLength);
+  // Without a length, only a text says where it ends. An `unsigned char *` is shown as one, but most are buffers.
+  const isText = !hasLength && decoder === "string";
+  const isBuffer = !hasLength && (isUnknown(shape) || BUFFER_TYPES.has(numberType!));
+  const isNumber = !hasLength && numberType !== undefined && !isText && !isBuffer;
 
   const partOf = (address: NativePointer, slice: SliceCounts | undefined, elementSize = size ?? 1) => {
     const offset = slice?.offset ?? 0;
@@ -57,8 +64,9 @@ function memoryRule(memory: CMemory, element: string, count: number | undefined,
     return { start: address.add(offset * elementSize), length, byteLength: length === undefined ? undefined : length * elementSize };
   };
   const bytes: NativeRead<"bytes"> = (address, limit, slice) => {
-    const { start, byteLength = size ?? 1 } = partOf(address, slice);
-    return !hasLength && (size ?? 1) === 1 ? readUpToZero(start, limit) : readBytes(start, byteLength, limit);
+    const { start, byteLength = size! } = partOf(address, slice);
+    if (!isText) return readBytes(start, byteLength, limit);
+    return readUpToZero(start, Math.floor(limit / size!), { unitSize: size as 1 | 2 });
   };
   const utf8: NativeRead<"text"> = (address, limit, slice) => {
     const { start, byteLength } = partOf(address, slice);
@@ -77,7 +85,6 @@ function memoryRule(memory: CMemory, element: string, count: number | undefined,
     for (let i = 0; i < Math.min(length!, limit); i++) visit(readElement(start.add(i * size!)), element);
     return length! > limit;
   };
-  const numberType = shape.kind === "value" ? shape.type : undefined;
   const numbers: NativeRead<"numbers"> = (address, limit, slice) => {
     const { start, length } = partOf(address, slice);
     return [readNumbers(start, Math.min(length!, limit), numberType!), length! > limit];
@@ -96,10 +103,16 @@ function memoryRule(memory: CMemory, element: string, count: number | undefined,
   // Nobody wants to see the bytes of a pointer, so a decoder for bytes or text is used for what the pointers point to.
   const isPointer = shape.kind === "object" || shape.kind === "pointer";
   return {
-    decoder: decoderOfMemory(memory, element, hasLength),
+    decoder,
     reference: addressText,
-    ...(!isPointer && { bytes, text: isUtf16(memory, element) ? utf16 : utf8, utf16 }),
-    ...(!isUnknown(shape) && { elementType: element, ...(hasLength ? { list, ...(numberType && { numbers }) } : { pointee }) }),
+    ...(!isPointer && {
+      utf16,
+      ...(!isBuffer && { bytes }),
+      ...(!isNumber && { text: isUtf16(memory, element) ? utf16 : utf8 }),
+      ...(!isNumber && (!hasLength || decoder === "string") && { isText: true }),
+      ...((isBuffer || isNumber) && { needsLength: true }),
+    }),
+    ...(!isUnknown(shape) && !isText && { elementType: element, ...(hasLength ? { list, ...(numberType && { numbers }) } : { pointee }) }),
     ...(shape.kind === "pointer" && { listUpToNull }),
   };
 }

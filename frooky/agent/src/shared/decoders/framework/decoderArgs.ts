@@ -39,6 +39,9 @@ function countOf(value: unknown, role: DecoderArgRole): number {
   return count;
 }
 
+// The hook file has no `slice` for a pointer that needs one. A decoder for its elements would only show the first one.
+export class MissingLengthError extends Error {}
+
 // The numbers of one call. Checked when a decoder reads them, as not every decoder uses the slice.
 export class CallSlice implements SliceCounts {
   constructor(private readonly values: DecoderArgValues) {}

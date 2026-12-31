@@ -15,6 +15,7 @@ const address = (value: NativePointer): string => value.toString();
 const CONTENT: Record<string, TypeRule<NativePointer>> = {
   jstring: {
     decoder: "string",
+    isText: true,
     text: (value, limit) => cutText(readJavaString(value, limit), limit),
     bytes: (value, limit) => utf8EncodeLimited(readJavaString(value, limit), limit),
   },
@@ -44,9 +45,10 @@ function checked<A extends unknown[], R>(type: string, read: (value: NativePoint
 // A reference differs from call to call, so its object is identified as in the events of Java hooks.
 function ruleFor(type: string): ReturnType<NativeObjects["ruleFor"]> {
   const className = new RuntimeClassName();
-  const { decoder = "reference", text, bytes } = CONTENT[type] ?? {};
+  const { decoder = "reference", isText, text, bytes } = CONTENT[type] ?? {};
   return {
     decoder,
+    isText,
     ...(text && { text: checked(type, text) }),
     ...(bytes && { bytes: checked(type, bytes) }),
     reference: address,

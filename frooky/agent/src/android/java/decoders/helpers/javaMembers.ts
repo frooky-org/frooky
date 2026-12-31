@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
 import type { Member } from "../../../../shared/decoders/framework/decoderTypes";
+import { withClassOfHiddenFields } from "../../../../shared/decoders/framework/memberChoice";
 import { cached } from "../../../../shared/utils";
 import { classObjectOf, declaredMembersOf } from "../../javaBridgeWorkarounds";
 import type { JniReturnType } from "../../jni";
@@ -111,13 +112,27 @@ function declaringClassesOf(className: string): Java.Wrapper[] {
   return [...classes.values()];
 }
 
-function membersOf(className: string, ofMethods: boolean, create: MemberFactory): Member<any>[] {
-  const byName = new Map<string, Member<any>>();
-  for (const member of declaringClassesOf(className).flatMap((javaClass) => instanceMembers(javaClass, ofMethods, create))) {
-    if (!byName.has(member.name)) byName.set(member.name, member);
-  }
-  return [...byName.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
-}
+const byName = (members: Member<any>[]) => members.sort((a, b) => (a.name < b.name ? -1 : 1));
 
-export const javaFields = cached((className) => membersOf(className, false, fieldMember));
-export const javaMethods = cached((className) => membersOf(className, true, methodMember));
+export const javaFields = cached((className) =>
+  byName(
+    withClassOfHiddenFields(
+      declaringClassesOf(className).map((javaClass) => [javaClass.$className, instanceMembers(javaClass, false, fieldMember)]),
+    ).flat(),
+  ),
+);
+
+// An inherited method that a subclass overrides is the one of the subclass.
+export const javaMethods = cached((className) => {
+  const methods = new Map<string, Member<any>>();
+  for (const method of declaringClassesOf(className).flatMap((javaClass) => instanceMembers(javaClass, true, methodMember))) {
+    if (!methods.has(method.name)) methods.set(method.name, method);
+  }
+  return byName([...methods.values()]);
+});
+
+// What every object has. Not in the list above, as it says nothing about a class.
+const methodsOfObject = cached(() => instanceMembers(useJavaClass(JAVA_OBJECT), true, methodMember));
+
+export const inheritedFromObject = (name: string): Member<any> | undefined =>
+  ["getClass", "hashCode", "toString"].includes(name) ? methodsOfObject("").find((method) => method.name === name) : undefined;

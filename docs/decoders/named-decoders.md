@@ -60,9 +60,18 @@ frooky uses most of them itself too, e.g. `call` for a `KeySpec`, and `fd` for [
 | [`nullTerminatedArray`](#nullterminatedarray-decode-an-array-that-ends-with-null) |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer                  |
 | [`fd`](#fd-decode-a-file-descriptor)                                              |  ❌  |     ✅     | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to              |
 
-**On a list, a map or an array,** a decoder applies to each element, unless it fits the whole value. In Java and Objective-C, `string` and `base64` take the text of a whole list or map. To decode each text in it, use `types`, e.g. `java.lang.String: { decoder: base64 }`.
+**On a list, a map or an array,** a decoder applies to each element, unless it fits the whole value. In Java and Objective-C, `string` takes the text of a whole list or map. To decode each text in it, use `types`, e.g. `java.lang.String: { decoder: string }`.
 
-**In C,** `string`, `base64`, `hex` and `sha256` read a whole [array](./native.md#pointers-and-arrays) as one buffer, except an array of pointers, where they decode each element. Behind a pointer to bytes, e.g. a `void *`, they stop at the first NUL byte, unless a [`slice`](./settings.md#slice-decode-only-the-part-with-the-data) gives the `length`. `string` does the same in an array, e.g. a `char[16]`.
+**In C,** `string`, `base64`, `hex` and `sha256` read a whole [array](./native.md#pointers-and-arrays) as one buffer, except an array of pointers, where they decode each element. `string` stops at the first NUL byte, also in an array, e.g. a `char[16]`. A pointer doesn't say how much it points to, so without a `length` in a [`slice`](./settings.md#slice-decode-only-the-part-with-the-data), it depends on its type:
+
+| Pointer without a `length`                         | `string`, `base64`  | `hex`               | `sha256`            |
+| -------------------------------------------------- | ------------------- | ------------------- | ------------------- |
+| `char *`, or UTF-16, e.g. `char16_t *`             | Up to the NUL       | Up to the NUL       | Up to the NUL       |
+| A [known struct](./native.md#known-structs)        | Up to the NUL       | The whole struct    | The whole struct    |
+| `void *`, `uint8_t *`, `unsigned char *`, `FILE *` | Up to the NUL       | ❌ needs a `length` | ❌ needs a `length` |
+| A number, e.g. `int *` or `double *`               | ❌ needs a `length` | This number         | ❌ needs a `length` |
+
+**If a decoder doesn't fit a value,** frooky logs a warning, and the next [level](./README.md#how-frooky-chooses-a-decoder) decides, e.g. the event shows the address of the `void *`. It doesn't show a part of a buffer as if it were all of it.
 
 **On a return value,** every named decoder works too, e.g. `returns: { decoder: base64 }`. A [native hook](../hook-declaration.md#parameters-and-return-values) also needs the type.
 
@@ -72,7 +81,7 @@ The name of a decoder has only letters and digits, e.g. `hex` or `utf16`. A name
 
 **Fits:** bytes, numbers, and any object by its text, e.g. its `toString()`.
 
-Decodes bytes as UTF-8. Bytes that aren't valid UTF-8, and ASCII text with control characters, e.g. a NUL byte, are shown as ASCII with `.` for each byte that isn't printable, except tabs and line breaks. A number or a boolean is shown as text, e.g. `"255"` or `"true"`.
+Decodes bytes as UTF-8. Bytes that aren't valid UTF-8, and ASCII text with control characters, e.g. a NUL byte, are shown as ASCII with `.` for each byte that isn't printable, except tabs and line breaks. If only the first or the last character is cut, e.g. in a part of a stream, only its bytes are shown as `.`. A number or a boolean is shown as text, e.g. `"255"` or `"true"`.
 
 ```yaml
 module: libreceiveFundamentalReference.so
@@ -87,9 +96,11 @@ This decodes `buf` as `"Hello frooky"`.
 
 ## `base64`: Decode Base64 Text
 
-**Fits:** text, bytes, and any object by its text, but not a number.
+**Fits:** text and bytes. In Java, also a `StringBuilder` and any other `CharSequence`. It doesn't fit a number or the text that describes an object, e.g. the name of an enum or the path of a `File`.
 
 Decodes standard and URL-safe base64, with or without padding. Whitespace is ignored. The result is shown as text if it is printable UTF-8, otherwise as hex. If a text isn't base64, frooky logs a warning and the next [level](./README.md#how-frooky-chooses-a-decoder) decides.
+
+**Only use it where you know that the text is base64:** frooky can't tell, as many words are valid base64 too. For example, `"password"` is decoded as `"0xa5ab2cc28add"`. So name it at one parameter, not for every `String` in `types`.
 
 ```yaml
 javaClass: android.util.Base64
@@ -104,9 +115,9 @@ This decodes `"SGVsbG8gZnJvb2t5"` as `"Hello frooky"`, and the base64 of binary 
 
 ## `hex`: Decode Bytes and Numbers as Hex
 
-**Fits:** bytes, text, numbers, and in C everything that a pointer points to, e.g. a whole struct.
+**Fits:** bytes, text and numbers, and in C the memory behind a pointer if its size is known, e.g. a whole struct, see [Overview](#overview).
 
-Decodes bytes as one hex string, e.g. `"0x48656c6c6f"`, and a number by the bits of its type: `-1` is `"0xffffffff"` as an `int` and `"0xff"` as a `byte`. A `float` or `double` is shown as its IEEE 754 bits, e.g. `1.5` as a `float` is `"0x3fc00000"`. `true` is `"0x1"`.
+Decodes bytes as one hex string, e.g. `"0x48656c6c6f"`, and a number by the bits of its type: `-1` is `"0xffffffff"` as an `int` and `"0xff"` as a `byte`. A `float` or `double` is shown as its IEEE 754 bits, e.g. `1.5` as a `float` is `"0x3fc00000"`. `true` is `"0x1"`. A negative `BigInteger` stays a number, as its bytes are also those of a positive one.
 
 ```yaml
 javaClass: java.io.FileOutputStream
@@ -127,6 +138,7 @@ Examples for `string`, `base64` and `hex`: [Java](../examples/android/java/03_de
 Decodes bytes as a checksum: the SHA-256 of all bytes of a text or a buffer, also of those after `maxLength`. frooky calculates it, not the app, and the bytes can't be restored from it. Use it to find a known key or file, which you hash with `sha256sum` on your computer, or to compare large buffers.
 
 - If the data comes in several calls, each event has the checksum of its part.
+- In C, a buffer needs its length, e.g. `{ slice: { length: len } }`, see [Overview](#overview).
 - If the buffer is larger than its data, add a [`slice`](./settings.md#slice-decode-only-the-part-with-the-data), or the bytes after the data count too.
 - A value of more than [`maxBytesRead`](./settings.md#maxbytesread-limit-what-sha256-reads) gets no checksum, as the one of a part would be wrong.
 - A `java.security.Key` is an object and not bytes, so `sha256` doesn't fit it, and the event shows the key itself. Hash what its getter returns: `{ decoder: { call: [[getEncoded, sha256, { decoder: sha256 }]] } }`.
@@ -213,6 +225,7 @@ hooks:
 - **`decoder: fields`** decodes all of them.
 - **A field that is `null`** is shown if the hook file chooses the fields. Where frooky chooses them, e.g. for an `Intent`, it leaves such a field out.
 - **A field that is named twice** is shown once, as the first one says: `[[key, { decoder: hex }], "*"]` shows all fields, and `key` as hex.
+- **If a subclass declares a field that a superclass has too,** the object has both, which is common in an obfuscated app. `fields: a` shows both, the one of the superclass with its class: `{ "a": 1, "com.example.Base.a": 2 }`. To choose only that one, write the full name.
 - **A field that doesn't exist** is left out with a warning, which lists the fields of the value. So a wrong name tells you the right ones.
 - **Which fields a value has:** see [Java](./java.md#objects-and-fields), [Objective-C](./objc.md#objects-and-fields), [Swift](./swift.md#objects-and-fields), and [structs](./native.md#structs) of C.
 - **With `call`:** on an object, `fields` can be combined with [`call`](#call-call-methods-of-an-object), e.g. `{ fields: [path], call: [exists] }`.
@@ -268,10 +281,11 @@ hooks:
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Java            | Every method without arguments that returns something, also a private one                                                                                                                                                                          | Public methods that start with `get`, `is` or `has`. frooky only leaves out a few that can change the object or wait, e.g. `getAndIncrement()`, `get()` and `hasNext()`: others can still change it |
 | Native          | Nothing, as a struct has no methods                                                                                                                                                                                                                | -                                                                                                                                                                                                   |
-| Objective-C     | Every method without arguments that returns something, e.g. `HTTPMethod` of an `NSURLRequest`, except those that manage memory, e.g. `release`                                                                                                     | The properties of the class                                                                                                                                                                         |
+| Objective-C     | Every method without arguments that returns something, e.g. `HTTPMethod` of an `NSURLRequest`, except those that manage memory, e.g. `release`, or return an object that the caller has to free, e.g. `copyItems` or `newItem`                     | The properties of the class                                                                                                                                                                         |
 | Swift (preview) | What Objective-C can call too: the methods of a type that is a class there, e.g. `host` of a `URL`, but not of a `Data` or a `String`, and those marked with `@objc`. Others would need new code in the app, which iOS forbids without a jailbreak | The properties of the class in Objective-C                                                                                                                                                          |
 
 - **The name in the event** is the one that you write: `getHost`, not `host`.
+- **`toString`, `hashCode` and `getClass`** can be called on every object in a Java hook, also if its class only inherits them.
 - **A property of Kotlin** has a method in Java: `val token` is `getToken`, and `val isAdmin` is `isAdmin`. A private one only has the field.
 - **A method that doesn't exist** or needs arguments is left out with a warning, which lists methods that you can call.
 - **A Java method that throws** is shown as `null`. If nothing that you name can be read, frooky logs a warning and the next [level](./README.md#how-frooky-chooses-a-decoder) decides. **An Objective-C method that raises an exception can end the app.**
@@ -335,7 +349,7 @@ See [`02_pointers_and_arrays.yaml`](../examples/android/native/03_decoders/02_po
 
 ## `constant` and `bitmask`: Decode Named Constants
 
-**Fits:** integers, also in an object such as an `Integer` or an `NSNumber`.
+**Fits:** integers, also in an object such as an `Integer` or an `NSNumber`, but no `float` or `double`.
 
 Both decode an integer to the names of constants.
 
@@ -346,6 +360,8 @@ Both decode an integer to the names of constants.
 | ---------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
 | `constant` | The name of the constant with this value, e.g. `"ENCRYPT_MODE"`                            | The value                                           |
 | `bitmask`  | A list of the constants whose bits are set, e.g. `["PERMISSION_READ", "PERMISSION_SHARE"]` | Bits without a name as one hex text, e.g. `"0x100"` |
+
+**If several constants have the value,** frooky can't know which one is meant. It shows the value as if it had no name, and logs a warning when it installs the hook. A [filter](../event-filters.md#how-values-are-compared) with the name of one of them still works, as it compares the number.
 
 In a `bitmask`, a constant with several bits wins over those it includes, and one with the value `0` is only shown if no bit is set.
 
@@ -360,7 +376,7 @@ The names come from one of these sources:
 
 ¹ frooky knows about 2,700 enums, taken automatically from the headers of the iOS SDK.
 
-Swift's own enums are shown by name without a decoder. A list, an array or a pointer to integers is decoded number by number, e.g. the `int` of an `int *`.
+Swift's own enums are shown by name without a decoder. A list, an array or a pointer to integers is decoded number by number, e.g. the `int` of an `int *`. A `char *` is a text, so frooky doesn't take its first character as a number.
 
 ### A Map of Constants
 
@@ -372,7 +388,7 @@ hooks:
       - [unsigned int, permissions, { decoder: { bitmask: { PERMISSION_READ: 0x1, PERMISSION_WRITE: 0x2, PERMISSION_SHARE: 0x4 } } }]
 ```
 
-A 32-bit integer is compared by its bits, so `0x80000000` matches the `int` `-2147483648`. In Java hooks, a map is useful if no class declares the constants, or if the app is obfuscated.
+An integer is compared by the bits of its type, so `0x80000000` matches the `int` `-2147483648`, but not a `long`. If two constants in the map have the same value, leave out the one that isn't meant. In Java hooks, a map is useful if no class declares the constants, or if the app is obfuscated.
 
 See [`04_constants_and_bitmasks.yaml`](../examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
 
@@ -522,7 +538,7 @@ See [`04_constants_and_bitmasks.yaml`](../examples/android/native/03_decoders/04
 
 ## `fd`: Decode a File Descriptor
 
-`decoder: fd` decodes an `int` file descriptor as the file, socket or pipe that it refers to, also each one of an `int[2]`:
+`decoder: fd` decodes an `int` file descriptor as the file, socket or pipe that it refers to, also each one of an `int[2]`. It doesn't fit a `double` or a text:
 
 ```json
 { "fd": 42, "path": "/data/user/0/org.example.app/files/token.txt" }
@@ -541,7 +557,7 @@ Sockets also have their family, type and addresses:
 }
 ```
 
-- `local` and `peer` are `IP:port`, `[IPv6]:port` or the path of a Unix socket, which starts with `@` in Android's abstract namespace. They are `null` without an address, e.g. `peer` before `connect`.
+- `local` and `peer` are `IP:port`, `[IPv6]:port` or the path of a Unix socket, which starts with `@` in Android's abstract namespace. They are `null` without an address, e.g. `peer` before `connect`, and for other families, e.g. `AF_NETLINK`.
 - Other kinds only have a `path`, e.g. `pipe:[678]`.
 - On iOS, the `path` of a socket and a pipe is `null`.
 - `path` is also `null` for a negative or closed descriptor. Decode the one that `close` gets on entry, the default.

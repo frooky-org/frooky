@@ -85,14 +85,16 @@ export function numberOf(number: NativePointer): boolean | number | string {
   return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value)) ? value : text;
 }
 
-const INTEGER_MASKS: Record<string, number> = { c: 0xff, C: 0xff, B: 0xff, s: 0xffff, S: 0xffff, i: 0xffffffff, I: 0xffffffff };
+const BIT_COUNTS: Record<string, number> = { c: 8, C: 8, B: 8, s: 16, S: 16, i: 32, I: 32, l: 64, L: 64, q: 64, Q: 64 };
+
+export const bitCountOfNumber = (number: NativePointer): number | undefined => BIT_COUNTS[typeOfNumber(number)];
 
 export function bitsOfNumber(number: NativePointer): UInt64 {
   const type = typeOfNumber(number);
   if (type === "f") return uint64(Memory.alloc(4).writeFloat(objcMessages.doubleValue(number)).readU32());
   if (type === "d") return Memory.alloc(8).writeDouble(objcMessages.doubleValue(number)).readU64();
   const bits = objcMessages.unsignedLongLongValue(number);
-  return type in INTEGER_MASKS ? bits.and(INTEGER_MASKS[type]) : bits;
+  return BIT_COUNTS[type] < 64 ? bits.and(2 ** BIT_COUNTS[type] - 1) : bits;
 }
 
 export const elementsByIndex: Read<"list"> = (array, limit, visit) => {

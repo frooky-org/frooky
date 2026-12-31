@@ -137,9 +137,21 @@ describe("ObjcDecoderResolver", () => {
       }
     });
 
+    // In a zone of its own, as another thread of the app could get the memory for a new object otherwise.
+    const freedObject = (): NativePointer => {
+      const call = (name: string, returnType: NativeFunctionReturnType, argTypes: NativeFunctionArgumentType[]) =>
+        new NativeFunction(Module.getGlobalExportByName(name), returnType, argTypes) as (...args: any[]) => any;
+      const zone = call("malloc_create_zone", "pointer", ["size_t", "uint"])(0, 0);
+      const memory: NativePointer = call("malloc_zone_calloc", "pointer", ["pointer", "size_t", "size_t"])(zone, 1, 64);
+      const object: NativePointer = call("objc_constructInstance", "pointer", ["pointer", "pointer"])(ObjC.classes.NSObject.handle, memory);
+      expect(decode("NSObject **", pointerTo(object))).toMatchObject({ type: "NSObject" });
+      call("objc_destructInstance", "pointer", ["pointer"])(object);
+      call("malloc_zone_free", "void", ["pointer", "pointer"])(zone, object);
+      return object;
+    };
+
     it("are shown as they are behind a pointer, also of a freed object", () => {
-      const freed = ObjC.classes.NSObject.alloc().init().handle;
-      new NativeFunction(Module.getGlobalExportByName("objc_release"), "void", ["pointer"])(freed);
+      const freed = freedObject();
 
       for (const address of [garbage(), inMalloc(), ptr(0x1000), freed]) {
         expect(decode("NSError **", pointerTo(address))).toBe(address.toString());
@@ -189,6 +201,25 @@ describe("ObjcDecoderResolver", () => {
       expect(callOn(request(), "HTTPMeth*")).toEqual({ HTTPMethod: "POST" });
       const types: InputTypes = { NSURL: { decoder: { call: "host" } } };
       expect(decode("NSURLRequest *", request(), { types, decoder: { call: "URL" } })).toEqual({ URL: { host: "example.org" } });
+    });
+
+    it("calls no method that returns an object for the caller to free, by the names of ARC", () => {
+      const returnsText = { retType: "object" as const, argTypes: [], implementation: () => nsString("text") };
+      const cls = registerClass({
+        name: `FrookyTestOwned${Date.now()}`,
+        super: ObjC.classes.NSObject,
+        methods: {
+          ...Object.fromEntries(["copyToken", "newToken", "_copyToken", "copyright", "newsText"].map((name) => [`- ${name}`, returnsText])),
+        },
+      });
+      const object = cls.alloc().init();
+
+      expect(callOn(object, ["copyright", "newsText"])).toMatchObject({ copyright: { value: "text" }, newsText: { value: "text" } });
+      expect(warnSpy).not.toHaveBeenCalled();
+      for (const name of ["copyToken", "newToken", "_copyToken"]) {
+        callOn(object, name);
+        expect(String(warnSpy.mock.calls.at(-1))).toContain(`no method '${name}' without arguments`);
+      }
     });
 
     it("warns about a method that is missing, needs arguments, returns nothing or manages memory", () => {
@@ -542,6 +573,18 @@ describe("ObjcDecoderResolver", () => {
       });
       expect(decode("id", object, { decoder: "string" })).toMatch(/^<FrookyTestSession: 0x[0-9a-f]+>$/);
       expect(decode("NSArray *", nsArray(object))).toMatchObject([{ type: "FrookyTestSession", value: { _userId: 42 } }]);
+    });
+
+    it("are shown with both fields if a subclass has one of the same name, and the class of the hidden one", () => {
+      const Base = classWithFields("FrookyTestBase", ObjC.classes.NSObject, { _a: "q", _b: "q" });
+      const Sub = classWithFields("FrookyTestSub", Base, { _a: "q" });
+      const object = Sub.alloc().init();
+      object.handle.add(offsetOf(Base, "_a")).writeS64(1).add(8).writeS64(2);
+      fieldOf(object, "_a").writeS64(3);
+
+      expect(decode("FrookyTestSub *", object)).toEqual({ _a: 3, "FrookyTestBase._a": 1, _b: 2 });
+      expect(decode("FrookyTestSub *", object, { decoder: { fields: "_a" } })).toEqual({ _a: 3, "FrookyTestBase._a": 1 });
+      expect(decode("FrookyTestSub *", object, { decoder: { fields: [["FrookyTestBase._a", "a"]] } })).toEqual({ a: 1 });
     });
 
     it("are shown by their class and id after two levels, or without fields", () => {
@@ -1034,6 +1077,37 @@ describe("ObjcDecoderResolver", () => {
         token: { type: "NSData", value: "0x0102" },
       });
       expect(warnings()).toEqual([]);
+    });
+
+    it("constant, bitmask and fd take the size of an NSNumber, and none that is no integer", () => {
+      const warn = spyOn(logger, "warn");
+      const { NSNumber } = ObjC.classes;
+      const constant = { NONE: 0, TWO: 2, MINUS: -1 };
+      try {
+        const named = (number: ObjC.Object) => decode("NSNumber *", number, { decoder: { constant } });
+        expect(named(NSNumber.numberWithInt_(-1))).toBe("MINUS");
+        expect(named(NSNumber.numberWithUnsignedInt_(0xffffffff))).toBe(0xffffffff);
+        expect(named(NSNumber.numberWithLongLong_(int64(String(2 ** 32 + 2))))).toBe(2 ** 32 + 2);
+        expect(warn).not.toHaveBeenCalled();
+
+        const choices: DecoderChoice[] = [{ constant }, { bitmask: { ONE: 1 } }, "fd"];
+        expect(choices.map((decoder) => decode("NSNumber *", NSNumber.numberWithDouble_(1.5), { decoder }))).toEqual([1.5, 1.5, 1.5]);
+        expect(warn).toHaveBeenCalledTimes(3);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("base64 doesn't take the description of an object, a class or a selector", () => {
+      const warn = spyOn(logger, "warn");
+      try {
+        expect(decode("Class", ObjC.classes.NSString, { decoder: "base64" })).toBe("NSString");
+        expect(decode("SEL", ObjC.selector("description"), { decoder: "base64" })).toBe("description");
+        expect(decode("NSArray *", nsArray(nsString("aGk=")), { decoder: "base64" })).toEqual([{ type: "NSString", value: "hi" }]);
+        expect(warn).toHaveBeenCalledTimes(2);
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it("base64 decodes the text in an NSData, binary bytes as hex", () => {

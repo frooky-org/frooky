@@ -35,7 +35,7 @@ function arrayRule(type: string): TypeRule<any> {
     return [toJson ? elements.map(toJson) : elements, hasMore];
   };
   const text: TypeRule<any>["text"] = (value, limit, slice) => cutText(read(value, limit + 1, slice)[0].join(""), limit);
-  return { ...(element === "char" ? { decoder: "string", text } : { decoder: "elements" }), elementType, list, numbers, identity };
+  return { ...(element === "char" ? { decoder: "string", isText: true, text } : { decoder: "elements" }), elementType, list, numbers, identity };
 }
 
 function elementsOfType(type: string): TypeRule<any>["list"] {

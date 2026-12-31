@@ -46,11 +46,11 @@ export class ObjcValueConverter extends NativeValueConverter {
   }
 
   private fieldsOfObject(objcClass: NativePointer): Member<NativePointer>[] {
-    const fields = fieldsOfClass(objcClass).flatMap(({ name, encoding, offset }): Member<NativePointer>[] => {
+    const fields = fieldsOfClass(objcClass).flatMap(({ name, hiddenName, encoding, offset }): Member<NativePointer>[] => {
       const fieldType = this.types.typeOfField(encoding);
       if (fieldType === undefined) return [];
       const read = this.memory.safeReaderOf(fieldType);
-      return [{ name, type: fieldType, read: (object) => read(object.add(offset)) }];
+      return [{ name, hiddenName, type: fieldType, read: (object) => read(object.add(offset)) }];
     });
     const names = new Set(fields.map(({ name }) => name));
     return [...fields, ...swiftFieldsOf(objcClass, this.decodable).filter(({ name }) => !names.has(name))];

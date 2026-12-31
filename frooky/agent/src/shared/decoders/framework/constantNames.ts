@@ -94,21 +94,21 @@ function compileConstantSet(set: ConstantSet): CompiledConstantSet {
   return compiled;
 }
 
-// `bitsOf` gives the bits of the value in the size of its type.
-export function decodeConstant<T extends number | string | boolean>(value: T, constants: Constants, bitsOf?: () => UInt64): T | string {
+// `size` is the one of the type of the value, in bits.
+export function decodeConstant<T extends number | string | boolean>(value: T, constants: Constants, size?: number): T | string {
   let names = nameCache.get(constants);
   if (!names) {
     names = nameByValue(constants);
     nameCache.set(constants, names);
   }
-  return names.get(keyOf(value)) ?? names.get(sameBits(value, bitsOf)) ?? value;
+  return names.get(keyOf(value)) ?? names.get(sameBits(value, size) ?? "") ?? value;
 }
 
 // The same bits read unsigned instead of signed or the other way round: 0x80000000 and -2147483648 are one constant.
-function sameBits(value: Constant, bitsOf?: () => UInt64): string {
-  if (typeof value === "number") return String(value < 0 ? (bitsOf?.() ?? value + TWO_POW_32) : value - TWO_POW_32);
-  // Without `bitsOf`, the value can have more than 64 bits.
-  return (bitsOf && same64Bits(value)) ?? String(value);
+function sameBits(value: Constant, size = 0): string | undefined {
+  if (size === 64) return typeof value === "number" && value < 0 ? String(BigInt.asUintN(64, BigInt(value))) : same64Bits(value);
+  if (typeof value !== "number" || size === 0 || size > 64) return undefined;
+  return String(value < 0 ? value + 2 ** size : value - 2 ** size);
 }
 
 const LARGE_INTEGER = /^-?\d{16,}$/;
@@ -120,9 +120,8 @@ export function same64Bits(value: Constant): string | undefined {
   return String(integer < 0n ? BigInt.asUintN(64, integer) : BigInt.asIntN(64, integer));
 }
 
-// Matches flags with more bits first so composite flags (e.g. O_SYNC) consume their subset flags. `size` is the one of a type
-// with less than 32 bits.
-export function decodeBitmask(bits: UInt64, set: ConstantSet, size?: number): string[] {
+// Matches flags with more bits first so composite flags (e.g. O_SYNC) consume their subset flags.
+export function decodeBitmask(bits: UInt64, set: ConstantSet, size: number): string[] {
   let compiled = setCache.get(set);
   if (!compiled) {
     compiled = compileConstantSet(set);
@@ -130,9 +129,8 @@ export function decodeBitmask(bits: UInt64, set: ConstantSet, size?: number): st
   }
   const names: string[] = [];
   let { lo, hi } = uint64Bits(bits);
-  const flagSize = size ?? (hi === 0 ? 32 : 64);
-  let flags = compiled.flagsBySize.get(flagSize);
-  if (!flags) compiled.flagsBySize.set(flagSize, (flags = compileFlags(set.constants, flagSize)));
+  let flags = compiled.flagsBySize.get(size);
+  if (!flags) compiled.flagsBySize.set(size, (flags = compileFlags(set.constants, size)));
   const { enumMask, enumNames } = compiled;
   if (enumMask && enumNames) {
     const field = ((lo & enumMask.lo) >>> 0) + ((hi & enumMask.hi) >>> 0) * TWO_POW_32;
@@ -164,11 +162,44 @@ export function decodeBitmask(bits: UInt64, set: ConstantSet, size?: number): st
   return names;
 }
 
+// Without the constants that share their value with another one, and the first two of these.
+export function unambiguousConstants<T>(constants: Readonly<Record<string, T>>): {
+  constants: Readonly<Record<string, T>>;
+  sameValue?: [string, string];
+} {
+  const namesOf = new Map<unknown, string[]>();
+  for (const [name, value] of Object.entries(constants)) {
+    const names = namesOf.get(value);
+    if (names) names.push(name);
+    else namesOf.set(value, [name]);
+  }
+  const shared = [...namesOf.values()].find((names) => names.length > 1);
+  if (!shared) return { constants };
+  return {
+    constants: Object.fromEntries(Object.entries(constants).filter(([, value]) => namesOf.get(value)!.length === 1)),
+    sameValue: [shared[0], shared[1]],
+  };
+}
+
+// Of a map in the hook file. frooky's own tables have no value twice.
+function constantsOfMap({ options, origin, resolver, type }: DecoderContext<any>, asBits: boolean): Constants | undefined {
+  const map = constantsWithValues({ constant: options });
+  if (!map || origin !== "hookFile") return map;
+  const { constants, sameValue } = unambiguousConstants(map);
+  if (sameValue) {
+    resolver.warnOnce(
+      `Decoder '${asBits ? "bitmask" : "constant"}' can't name some values of ${resolver.describe(type)}: ${sameValue.join(" and ")} have the ` +
+        "same value. Leave out the one that isn't meant",
+    );
+  }
+  return constants;
+}
+
 // What the hook file or a registry names, e.g. `{ constant: { AF_INET: 2 } }`, or the constants of a class or a system.
 export function constantsOf(context: DecoderContext<any>, asBits: boolean, example: string): ConstantSet {
   const { options, origin, resolver, type } = context;
   if (typeof options === "string") return resolver.systemConstants(options);
-  const constants = constantsWithValues({ constant: options }) ?? resolver.namedConstants(options, type, asBits, origin);
+  const constants = constantsOfMap(context, asBits) ?? resolver.namedConstants(options, type, asBits, origin);
   if (!constants) throw new Error(`it needs its constants, e.g. '${example}'`);
   return { constants };
 }

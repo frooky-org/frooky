@@ -85,7 +85,8 @@ export class FieldsDecoder extends BaseDecoder {
         for (const member of found) {
           const key = `${kind} ${member.name}`;
           // The hook file finds a value under the name that it has written.
-          const shownAs = label ?? (origin === "registry" ? member.label : undefined) ?? member.name;
+          const shownAs =
+            member.hiddenName && name !== member.name ? member.name : (label ?? (origin === "registry" ? member.label : undefined) ?? member.name);
           if (!shown.has(key)) shown.set(key, { label: shownAs, member, read: this.readerOf(member, chosen) });
         }
       }

@@ -44,7 +44,11 @@ def enum_of_type(c_type: str) -> str | None:
 
 
 def _constants(decoder: str, enum: str) -> dict[str, Any]:
-    return {decoder: _table()["enums"][enum]}
+    # Of several constants with one value, frooky shows the first. The agent would show none, as it can't tell them from a map that somebody has written.
+    names: dict[int, str] = {}
+    for name, value in _table()["enums"][enum].items():
+        names.setdefault(value, name)
+    return {decoder: {name: value for value, name in names.items()}}
 
 
 def _default_decoder(enum: str) -> dict[str, Any]:
@@ -129,7 +133,13 @@ def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
 
 def _constant_name(value: int, constants: dict[str, int]) -> str | None:
     # 32 bits are one number signed and another one unsigned, and so are 64 bits, which the table has signed.
-    same = {value, value - 2**32, value + 2**32, value - 2**64}
+    same = {value}
+    if -(2**31) <= value < 0:
+        same.add(value + 2**32)
+    elif 2**31 <= value < 2**32:
+        same.add(value - 2**32)
+    elif value >= 2**63:
+        same.add(value - 2**64)
     return next((name for wanted in sorted(same, key=lambda number: number != value) for name, constant in constants.items() if constant == wanted), None)
 
 

@@ -101,7 +101,7 @@ types:
   MyApp.Session: { decoder: fields } # its fields, although it has a `-description`
 ```
 
-- **The fields are the instance variables,** also those of the superclasses. The one of a `@property` starts with a `_`, so you write `fields: [_token]` in a hook file. One with a union, a bit field or a C++ class is left out.
+- **The fields are the instance variables,** also those of the superclasses. The one of a `@property` starts with a `_`, so you write `fields: [_token]` in a hook file. If a superclass has a field of the same name, it is shown with its class, e.g. `Base._token`. One with a union, a bit field or a C++ class is left out.
 - **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. With `decoder: fields`, the object itself has no such limits, but the objects in it still do.
 - **A class written in Swift** is decoded as in a [Swift hook](./swift.md#objects-and-fields).
 

@@ -14,6 +14,10 @@ export type ObjcMethod = {
 // They would free the object that the app uses, reset it, or leave a copy behind that nobody frees.
 const MANAGES_MEMORY = /^(dealloc|finalize|release|autorelease|retain|init|copy|mutableCopy)$/;
 
+// The names after which the caller owns the object that a method returns, which would never be freed: `copyItems`, but not `copyright`.
+// https://clang.llvm.org/docs/AutomaticReferenceCounting.html#method-families
+const RETURNS_OWNED = /^_*(alloc|copy|init|mutableCopy|new)(?![a-z])/;
+
 function runtimeFunction(name: string, argCount: number): (...args: NativePointer[]) => NativePointer {
   let call: NativeFunction<NativePointer, NativePointer[]> | undefined;
   return (...args) => (call ??= new NativeFunction(Module.getGlobalExportByName(name), "pointer", new Array(argCount).fill("pointer")))(...args);
@@ -160,13 +164,16 @@ function resolveMethodWith(
   const returned = returnEncodingOf(typeEncoding);
   const layout = returned === "v" ? undefined : layoutOfValue(returned);
   if (layout === undefined) return undefined;
+  const declaredType = knownPropertyType ?? declaredTypeOf(objcClass, name) ?? protocolDeclaredType;
+  // The getter of a property never gives its object away.
+  if (declaredType === undefined && RETURNS_OWNED.test(name) && /^[@^]/.test(returned)) return undefined;
   const send = new NativeFunction(Module.getGlobalExportByName("objc_msgSend"), fridaTypeOf(layout) as NativeFunctionReturnType, [
     "pointer",
     "pointer",
   ]);
   return {
     name,
-    encoding: (returned === "@" && (knownPropertyType ?? declaredTypeOf(objcClass, name) ?? protocolDeclaredType)) || returned,
+    encoding: (returned === "@" && declaredType) || returned,
     ...(checkResponds && { isAvailable: (object: NativePointer) => !object.isNull() && objcMessages.respondsToSelector(object, selector) !== 0 }),
     call: (object) => registerBits(send(object, selector), layout),
   };

@@ -339,6 +339,7 @@ For example, the agent gets `[LAPolicy, policy]` with all constants of `LAPolicy
 - [LAPolicy, policy, { decoder: { constant: { LAPolicyDeviceOwnerAuthentication: 2, ... } } }]
 ```
 
+- **A value has one name in what the agent gets:** the first of several constants with this value. The agent shows none of them, as it can't tell an enum of Apple's from a map in the hook file.
 - **The agent has no table,** only the constants of the enums that the hook file uses. An agent that runs without the host gets these when it is built, but nothing does the second step for it. Those events keep the numbers.
 - **`constant` or `bitmask`:** the table marks the enums declared as options, whose values can be combined. They get `bitmask`, the others `constant`. A `decoder` in the hook file overrides this.
 - **A value inside another one** keeps its number if only the event names its enum, e.g. an element of a list. The host only looks at the arguments and the return value themselves.

@@ -148,7 +148,7 @@ describe("the constants of iOS", () => {
 
   it("are the same on both architectures", () => {
     const flags = (arch: string, preset: NativeBitmaskPresetName, bits: number) =>
-      decodeBitmask(uint64(bits), DARWIN_CONSTANTS[arch].presets[preset]);
+      decodeBitmask(uint64(bits), DARWIN_CONSTANTS[arch].presets[preset], 32);
     for (const arch of ["arm64", "x64"]) expect(flags(arch, "openFlags", 0x100000)).toEqual(["O_RDONLY", "O_DIRECTORY"]);
   });
 

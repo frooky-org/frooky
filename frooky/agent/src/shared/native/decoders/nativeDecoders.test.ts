@@ -128,6 +128,31 @@ describe("decoder: constant", () => {
     expect(nameOf("long", { TOP_BIT: 0x80000000 }, negative(-2147483648))).toBe(-2147483648);
   });
 
+  it("compares all bits of a 64-bit value", () => {
+    const decoder = { constant: { ...constant, NONE: 0 } };
+    for (const type of ["long", "uint64_t"])
+      expect([2 ** 32, 2 ** 32 + 2, 0xffffffff].map((value) => valueOf(type, ptr(String(value)), { decoder }))).toEqual([
+        2 ** 32,
+        2 ** 32 + 2,
+        0xffffffff,
+      ]);
+    expect(valueOf("uint8_t", ptr(0xff), { decoder })).toBe("ERROR");
+  });
+
+  it("doesn't choose one of several constants with the same value in a map, with a warning, but does for a table of frooky", () => {
+    const decoder = { constant: { ENCRYPT: 1, PUBLIC: 1, WRAP: 3 } };
+    const warnSpy = spyOn(logger, "warn");
+    try {
+      expect([1, 3].map((value) => valueOf("int", ptr(value), { name: "mode", decoder }))).toEqual([1, "WRAP"]);
+      expect(valueOf("int", ptr(1), { decoder: { bitmask: { READ: 1, OPEN: 1 } } })).toEqual(["0x1"]);
+      expect(warnSpy.mock.calls.map(([message]) => message)[0]).toBe(
+        "Decoder 'constant' can't name some values of int 'mode': ENCRYPT and PUBLIC have the same value. Leave out the one that isn't meant",
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it("without constants is the number, with a warning", () => {
     const warnSpy = spyOn(logger, "warn");
     try {
@@ -169,6 +194,88 @@ describe("decoder: bitmask", () => {
       const names = { LOW: 1, TOP: top, ALL: -1 };
       expect([type, namesOf(names, negative(top), type), namesOf(names, negative(-1), type)]).toEqual([type, ["TOP"], ["ALL"]]);
     }
+  });
+});
+
+describe("a decoder for integers", () => {
+  const MAP = { ONE: 1, TWO: 2 };
+  const CHOICES: DecoderChoice[] = [{ constant: MAP }, { bitmask: MAP }, "fd"];
+  let warnSpy: Mock;
+  beforeEach(() => {
+    warnSpy = spyOn(logger, "warn");
+  });
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+
+  it("doesn't fit a double or a float", () => {
+    expect(CHOICES.map((decoder) => valueOf("double", ptr("0x3ff8000000000000"), { decoder }))).toEqual([1.5, 1.5, 1.5]);
+    expect(CHOICES.map((decoder) => valueOf("float", ptr("0x40000000"), { decoder }))).toEqual([2, 2, 2]);
+    expect(warnSpy).toHaveBeenCalledTimes(6);
+  });
+
+  it("doesn't take the first character of a text", () => {
+    for (const type of ["const char *", "unsigned char *"])
+      expect([...CHOICES, "elements"].map((decoder) => valueOf(type, text("SGk="), { decoder }))).toEqual(["SGk=", "SGk=", "SGk=", "SGk="]);
+    expect(valueOf("const char16_t *", utf16At("hi"), { decoder: { constant: MAP } })).toBe("hi");
+    expect(warnSpy).toHaveBeenCalledTimes(9);
+  });
+
+  it("takes the number that a pointer points to", () => {
+    expect(valueOf("int *", intsAt(1), { decoder: { constant: MAP } })).toBe("ONE");
+    expect(valueOf("uint8_t *", intsAt(3), { decoder: { bitmask: MAP } })).toEqual(["ONE", "TWO"]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("a pointer without a length", () => {
+  const SHA256_OF_1122 = "044e2f819a4a5992c46cbcb5d18f96236da924e27274ecb6a46f93903e272ca6";
+  const NEEDS_LENGTH = "Error: it needs a 'slice' with a 'length', as a pointer doesn't say how much it points to";
+  let warnSpy: Mock;
+  beforeEach(() => {
+    warnSpy = spyOn(logger, "warn");
+  });
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+  const warnings = () => warnSpy.mock.calls.map(([message]) => String(message));
+  const bytesAt = (...bytes: number[]) => alloc(bytes.length + 1).writeByteArray(bytes);
+
+  it("is no use for hex and sha256 if it can be a buffer", () => {
+    const buffer = bytesAt(0x11, 0x22, 0, 0x44);
+    for (const decoder of ["hex", "sha256"]) {
+      expect(valueOf("const void *", buffer, { decoder })).toBe(buffer.toString());
+      expect(valueOf("const uint8_t *", buffer, { decoder })).toBe(0x11);
+      expect(valueOf("unsigned char *", bytesAt(0x41, 0x42, 0), { decoder })).toBe("AB");
+      expect(valueOf("struct opaque *", buffer, { decoder })).toBe(buffer.toString());
+      expect(valueOf("void **", pointersAt(buffer), { decoder })).toBe(buffer.toString());
+    }
+    expect(warnings()).toHaveLength(10);
+    expect(warnings()[0]).toBe(`Decoder 'hex' doesn't fit const void *: ${NEEDS_LENGTH}`);
+
+    warnSpy.mockClear();
+    expect(valueOf("const void *", buffer, { decoder: "hex" }, { length: 4 })).toBe("0x11220044");
+    expect(valueOf("const void *", buffer, { decoder: "sha256" }, { length: 2 })).toBe(SHA256_OF_1122);
+    expect(warnings()).toEqual([]);
+  });
+
+  it("is decoded up to the end of a text, also one of UTF-16", () => {
+    expect(valueOf("const char *", bytesAt(0x11, 0x22, 0), { decoder: "sha256" })).toBe(SHA256_OF_1122);
+    expect(valueOf("const char *", text("Hi"), { decoder: "hex" })).toBe("0x4869");
+    expect(valueOf("const char16_t *", utf16At("hi"), { decoder: "hex" })).toBe("0x68006900");
+    expect(valueOf("const char16_t *", utf16At("hello"), { decoder: "hex", maxLength: 5 })).toBe("0x68006500...");
+    const sha256 = valueOf("const char16_t *", utf16At("hello"), { decoder: "sha256" });
+    expect(sha256).toBe(valueOf("const void *", utf16At("hello"), { decoder: "sha256" }, { length: 10 }));
+    expect(warnings()).toEqual([]);
+  });
+
+  it("has one number for hex, which isn't enough for sha256, and is no text", () => {
+    expect(valueOf("int *", intsAt(1), { decoder: "hex" })).toBe("0x01000000");
+    expect([1, 0].map((value) => valueOf("bool *", bytesAt(value, 7), { decoder: "hex" }))).toEqual(["0x01", "0x00"]);
+    expect(warnings()).toEqual([]);
+
+    expect(["sha256", "string", "base64"].map((decoder) => valueOf("int *", intsAt(0x41414141), { decoder }))).toEqual(Array(3).fill(0x41414141));
+    expect(warnings()).toEqual(["sha256", "string", "base64"].map((decoder) => `Decoder '${decoder}' doesn't fit int *: ${NEEDS_LENGTH}`));
   });
 });
 
