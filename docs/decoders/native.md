@@ -155,7 +155,7 @@ hookCollections:
 ```
 
 - **frooky calculates where each field is,** as a C compiler does. So it needs all fields, or an [`offset`](#structs-with-unknown-fields).
-- **A field can have settings,** e.g. a `decoder` or a `slice`. A name in `slice` is another field of the struct.
+- **A field can have settings,** e.g. a `decoder` or a `slice`. A name in `slice` is another field of the struct, an integer or a pointer to one.
 - **To see only some fields,** add a `decoder` next to `fields`: `decoder: { fields: [version, label] }`.
 - **A list of structs** is a `struct point *` with a `slice`.
 - **Not supported:** unions, bit fields and packed structs. Leave out a union or a bit field, and give the next field an `offset`. In a packed struct, give every field one.

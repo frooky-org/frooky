@@ -40,7 +40,7 @@ import { errorMessage, FilterMismatchError, fromSource, plural } from "../../uti
 import type { NamePattern } from "../../namePattern";
 import { compileNamePattern } from "../../namePattern";
 import { NativeDecoderResolver } from "../decoders/framework/nativeDecoderResolver";
-import { errnoReader } from "../decoders/helpers/nativeErrno";
+import { canReportErrno, errnoReader } from "../decoders/helpers/nativeErrno";
 import type { NativeRegistry } from "../decoders/framework/nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "../decoders/framework/nativeRegistry";
 import { withTypes } from "../hookFileTypes";
@@ -491,6 +491,9 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const retTypeDecoder = returns && !returnsVoid ? this.resolveRetTypeDecoder(returns) : undefined;
     const argSlots = planArgSlots(params);
     const floatRetSlot = planFloatRetTypeSlot(returns);
+    if (returns?.errno && !canReportErrno(cTypeOf(returns))) {
+      logger.warn(`${target}: 'errno' has no effect with 'returns: ${returns.type}', because only a returned -1 or NULL says that a call failed.`);
+    }
     const changes = planValueChanges(target, params, returns, argSlots, floatRetSlot !== undefined, this.registry.objects);
     const plan: NativeCallPlan = {
       hook,

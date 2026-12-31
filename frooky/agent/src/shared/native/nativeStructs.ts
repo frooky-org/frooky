@@ -88,9 +88,11 @@ export class StructLayouts {
     if (!["pointer", "array"].includes(this.types.shapeOf(type).kind))
       throw Error(`The ${where} has a 'slice', which only a pointer or an array can have`);
     for (const [role, value] of Object.entries(slice)) {
-      if (typeof value === "string" && !fields.some((field) => field.name === value)) {
-        throw Error(`'slice.${role}: ${value}' of the ${where} names no field of the struct`);
-      }
+      if (typeof value !== "string") continue;
+      const setting = `'slice.${role}: ${value}' of the ${where}`;
+      const source = fields.find((field) => field.name === value);
+      if (!source) throw Error(`${setting} names no field of the struct`);
+      if (!this.types.countIn(source.type)) throw Error(`${setting} needs an integer, but '${value}' has the type ${source.type}`);
     }
   }
 }

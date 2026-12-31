@@ -10,6 +10,15 @@ export const MAX_ITEMS_PER_VALUE_MARKER = "[max items per value reached]";
 // and exhausting ART's 51,200 JNI global reference limit.
 export const MAX_ITEMS_PER_VALUE = 20_000;
 
+// More than this could end or freeze the app, so a hook file can't raise a limit above it. A level takes up to 4 KB of the stack of
+// the thread, which has 512 KB on iOS. A wrong length of a buffer in C lets frooky read as much as `maxLength` allows.
+export const HIGHEST_LIMITS: Readonly<DecodingLimits> = {
+  maxDepth: 50,
+  maxItems: MAX_ITEMS_PER_VALUE,
+  maxLength: 64 * 1024 * 1024,
+  maxBytesRead: 256 * 1024 * 1024,
+};
+
 let itemsLeft = Infinity;
 
 // Saves and restores the outer budget so re-entrant hooks (e.g. inside toString) get their own.

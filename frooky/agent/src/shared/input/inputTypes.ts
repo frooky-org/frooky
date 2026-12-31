@@ -1,10 +1,25 @@
 import type { SettingsByType, ValueSettings } from "../decoders/framework/decoderTypes";
-import type { Slice } from "../frookySettings";
+import type { DecoderArgCount } from "../frookySettings";
 import type { NativeValueType } from "./inputDecodableTypes";
 import { toJavaTypeName } from "./inputJavaNames";
 import type { InputJavaDecoding, InputNativeDecoding, InputObjcDecoding, InputSwiftDecoding } from "./inputSettings";
 import { assertNoSdkEnum } from "./inputSettings";
 import type { InputCStruct, InputStructType, InputTypeDefinitions } from "./inputStructTypes";
+
+/**
+ * The part of the memory that every value of a type points to, in numbers only, as a type has no parameters to name. At
+ * least one of the two is needed.
+ *
+ * @minProperties 1
+ * @public
+ */
+export interface TypeSlice {
+  /** How many elements the data has. */
+  length?: DecoderArgCount;
+
+  /** How many elements to skip before the data. Default: `0`. */
+  offset?: DecoderArgCount;
+}
 
 /**
  * How all values of a C type are decoded.
@@ -13,7 +28,7 @@ import type { InputCStruct, InputStructType, InputTypeDefinitions } from "./inpu
  */
 export interface InputNativeTypeSettings extends InputNativeDecoding {
   /** The part of the memory a pointer points to that holds the data, in numbers only, e.g. `{ length: 16 }`. */
-  slice?: Slice;
+  slice?: TypeSlice;
 }
 
 /**

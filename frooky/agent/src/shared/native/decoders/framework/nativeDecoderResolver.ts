@@ -1,6 +1,7 @@
 import { BaseDecoderResolver, OBJECT_LIMITS } from "../../../decoders/framework/baseDecoderResolver";
 import type { ConstantSet, SystemConstants } from "../../../decoders/framework/constantNames";
 import type { Decodable } from "../../../decoders/framework/decodable";
+import type { CountIn } from "../../../decoders/framework/decoderChain";
 import { withDecoders } from "../../../decoders/framework/decoderChoice";
 import type { DecoderClasses, SettingsByType, TypeRule, ValueSettings } from "../../../decoders/framework/decoderTypes";
 import type { CTypes } from "../../nativeTypes";
@@ -137,6 +138,10 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
     const shape = this.types.shapeOf(type);
     if (shape.kind === "object") return this.objects?.isSliceable?.(this.types.resolve(type)) === true;
     return shape.kind === "array" || (shape.kind === "pointer" && shape.pointee !== undefined);
+  }
+
+  override countIn(type: string): CountIn | undefined {
+    return this.runtimeType(type) ? "value" : this.types.countIn(type);
   }
 
   override endsAtTerminator(type: string, decoder: string | undefined): boolean {

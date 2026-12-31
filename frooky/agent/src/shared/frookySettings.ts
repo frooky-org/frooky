@@ -50,7 +50,7 @@ export interface HookSettings {
  */
 export interface DecodingLimits {
   /**
-   * Maximum number of nested levels decoded, a whole number. Default: `10`.
+   * Maximum number of nested levels decoded, a whole number up to `50`. Default: `10`.
    *
    * @minimum 1
    * @asType integer
@@ -58,7 +58,7 @@ export interface DecodingLimits {
   maxDepth: number;
 
   /**
-   * Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.
+   * Maximum number of elements decoded per array, list or map. A whole number up to `20000`. Default: `100`.
    *
    * @minimum 1
    * @asType integer
@@ -67,7 +67,7 @@ export interface DecodingLimits {
 
   /**
    * Maximum number of characters decoded per text, or bytes per buffer or `char *`, also for each text or buffer in a
-   * list or map. A whole number. Default: `1000`.
+   * list or map. A whole number up to `67108864` (64 MB). Default: `1000`.
    *
    * @minimum 1
    * @asType integer
@@ -76,7 +76,8 @@ export interface DecodingLimits {
 
   /**
    * Maximum number of bytes that frooky reads of one value for a decoder that needs all of them, e.g. `sha256`. A value
-   * with more is shown as without the decoder, with a warning. A whole number. Default: `1048576` (1 MB).
+   * with more is shown as without the decoder, with a warning. A whole number up to `268435456` (256 MB). Default:
+   * `1048576` (1 MB).
    *
    * @minimum 1
    * @asType integer
@@ -435,6 +436,7 @@ export type DecoderArgName = string;
  * A fixed number of elements as `length` or `offset` of a `slice`: a whole number, not negative.
  *
  * @minimum 0
+ * @maximum 9007199254740991
  * @asType integer
  * @public
  */

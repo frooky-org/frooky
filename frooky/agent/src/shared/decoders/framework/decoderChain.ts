@@ -17,10 +17,15 @@ export interface ResolvedDecoder<T> {
   readonly isSliceable: boolean;
   // Text that ends at a terminator without a length, which C APIs also ask for with a negative length.
   readonly isTerminatedText: boolean;
+  // How the value says the number of elements for the `slice` of another one, or undefined if it can't.
+  readonly countIn: CountIn | undefined;
   // A filter can use the values of these instead of their names.
   readonly filterConstants: Constants | undefined;
   decode(value: T, slice?: DecoderArgValues): DecodedValue;
 }
+
+// Of an integer, or of a pointer to one.
+export type CountIn = "value" | "pointee";
 
 export class DecoderChain<T> implements ResolvedDecoder<T> {
   readonly declaredType: string;
@@ -48,6 +53,10 @@ export class DecoderChain<T> implements ResolvedDecoder<T> {
 
   get isTerminatedText(): boolean {
     return this.resolver.endsAtTerminator(this.declaredType, decoderName(this.chosen));
+  }
+
+  get countIn(): CountIn | undefined {
+    return this.resolver.countIn(this.declaredType);
   }
 
   get filterConstants(): Constants | undefined {

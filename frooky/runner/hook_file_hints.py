@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 from typing import Any
@@ -104,10 +105,50 @@ def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:
             hints.append(f"'{key}' belongs in 'settings', i.e. {{ settings: {{ {key}: ... }} }}")
         elif (other := _OTHER_FILTER.get(key)) in allowed:
             hints.append(f"'{key}' is a setting of {_VALUE_SETTINGS[key]}, use '{other}' here")
+        elif key in ("length", "offset") and "slice" in allowed:
+            hints.append(f"'{key}' belongs in 'slice', i.e. {{ slice: {{ {key}: {_yaml(err.instance[key])} }} }}")
         elif key in _VALUE_SETTINGS:
             hints.append(f"'{key}' is a setting of {_VALUE_SETTINGS[key]}, not possible here")
         elif key in hook_settings:
             hints.append(f"'{key}' is a setting of a hook, a hook collection or the file, not possible here")
+    return hints
+
+
+_LIMITS = ("maxLength", "maxItems", "maxDepth", "maxBytesRead", "byteFormat", "objectId")
+_SLICE_KEYS = {**dict.fromkeys(("len", "size", "count"), "length"), **dict.fromkeys(("start", "from", "begin"), "offset")}
+
+
+def _slice_hints(err) -> list[str]:
+    path, value = list(err.absolute_path), err.instance
+    if path[-1] == "slice":
+        if err.validator == "additionalProperties":
+            unknown = next(key for key in value if key not in err.schema["properties"])
+            if unknown in _VALUE_SETTINGS or unknown in _LIMITS:
+                return [f"'{unknown}' belongs next to 'slice', not in it"]
+            return [f"'{unknown}' is called '{_SLICE_KEYS[unknown]}'" if unknown in _SLICE_KEYS else f"'slice' has no '{unknown}', only an 'offset' and the 'length' from there"]
+        if isinstance(value, list) and len(value) == 2:
+            return [f"'slice' names its values, i.e. slice: {{ offset: {_yaml(value[0])}, length: {_yaml(value[1])} }}"]
+        return [f"'slice' needs a length, an offset or both, e.g. slice: {{ length: {_yaml(value) if type(value) in (str, int) else 'len'} }}"]
+    if path[-2:-1] != ["slice"] or err.validator not in ("type", "pattern"):
+        return []
+    if path[0] == "types" and "fields" not in path:
+        return [f"'{path[-1]}' needs a number here, as a type has no parameters"]
+    if isinstance(value, str) and value.isdecimal():
+        return [f"a number has no quotes, i.e. {path[-1]}: {value}"]
+    calculates = isinstance(value, str) and re.search(r"[-+*/(]", value)
+    return [f"'{path[-1]}' needs the name of a parameter, a whole number or $ret, not {json.dumps(value)}" + (". frooky doesn't calculate with them" if calculates else "")]
+
+
+def _spelling_hints(err) -> list[str]:
+    """For a key that looks like one of those that are possible."""
+    if err.validator != "additionalProperties":
+        return []
+    allowed = err.schema["properties"]
+    by_letters = {name.lower(): name for name in allowed}
+    hints = []
+    for key in err.instance:
+        close = [] if key in allowed else difflib.get_close_matches(re.sub(r"[_-]", "", key).lower(), by_letters, n=1, cutoff=0.75)
+        hints += [f"'{key}' is unknown, did you mean '{by_letters[name]}'?" for name in close]
     return hints
 
 
@@ -144,6 +185,9 @@ def _missing_constants(config: Any, collection: Any, err) -> list[str]:
     return [f"'{err.instance}' needs an enum of Apple's here, as 'returns' has no type, e.g. {enum}, or the names and values, e.g. {names}"]
 
 
+_DECODERS_WITHOUT_OPTIONS = ("string", "base64", "hex", "sha256", "elements", "utf16", "nullTerminatedArray", "fd")
+
+
 def _decoder_hints(err) -> list[str]:
     path, value = list(err.absolute_path), err.instance
     if path[-1] == "decoder" and value in ("hashCode", "objectId"):
@@ -155,6 +199,8 @@ def _decoder_hints(err) -> list[str]:
         return ["'getters' is called 'call', e.g. { call: [getName, isAdmin] }"]
     if path[-1] == "decoder" and err.validator == "additionalProperties" and "call" in value and "call" not in err.schema["properties"]:
         return ["'call' is only for objects, and a value of C has no methods. Use 'fields' for the fields of a struct"]
+    if path[-1] == "decoder" and err.validator == "additionalProperties" and (plain := next((name for name in value if name in _DECODERS_WITHOUT_OPTIONS), None)):
+        return [f"'{plain}' has no options, and settings are next to the decoder, e.g. {{ decoder: {plain}, maxLength: 20 }}"]
     if path[-1] == "decoder" and err.validator == "additionalProperties" and len(value) > 1:
         return [f"a value has one decoder, not {' and '.join(f"'{name}'" for name in value)}. Only 'fields' and 'call' can be combined"]
     if path[-2:-1] == ["decoder"] and path[-1] in _CONSTANTS_EXAMPLES and err.validator == "additionalProperties" and "fields" in value:
@@ -345,10 +391,13 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
         _metadata_hints(err)
         or _split_type_hints(config, err)
         or _filter_hints(err)
+        or _slice_hints(err)
         or _types_hints(err)
         or _decoder_hints(err)
         or (in_collection and (_swift_type_hints(collection, err) or _platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err)))
         or _system_constants_hints(collection, err)
         or _missing_constants(config, collection, err)
         or _misplaced_settings(schema, config, err)
+        or _spelling_hints(err)
+        or ([f"'{path[-1]}' has no value"] if err.instance is None and err.validator == "type" and isinstance(path[-1], str) else [])
     )

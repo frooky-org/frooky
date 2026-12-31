@@ -22,9 +22,9 @@ import type {
   ValueSettings,
 } from "./decoderTypes";
 import { ElementsDecoder } from "../elementsDecoder";
-import { MAX_ITEMS_PER_VALUE } from "./expansionLimit";
+import { HIGHEST_LIMITS } from "./expansionLimit";
 import type { MembersOptions } from "./memberChoice";
-import type { ResolvedDecoder } from "./decoderChain";
+import type { CountIn, ResolvedDecoder } from "./decoderChain";
 import { DecoderChain } from "./decoderChain";
 import type { BaseValueConverter } from "./valueConverter";
 
@@ -43,6 +43,19 @@ function logChoice(message: string): void {
 function onlyReadsFields(decoder: NonNullable<ValueSettings["decoder"]>): boolean {
   const { name, options } = decoderParts(decoder);
   return name === "objectId" || name === "field" || (name === "fields" && !(options as MembersOptions | undefined)?.call);
+}
+
+// The closest source wins, and what none of them says is as for the value around it.
+function settingsFrom(sources: readonly Source[], around: InheritedLimits): InheritedLimits & ValueSettings {
+  const settings: InheritedLimits & ValueSettings = Object.assign({}, around, ...sources.map((source) => source.settings).reverse());
+  const { levelsLeft = HIGHEST_LIMITS.maxDepth, countedDepths = [] } = around;
+  const withDepth = sources.map((source) => source.settings).filter(({ maxDepth }) => maxDepth !== undefined);
+  // A type can contain itself, e.g. a node of a list. Its `maxDepth` counts from the first one, or it would never end.
+  if (countedDepths.includes(withDepth[0])) settings.maxDepth = around.maxDepth;
+  settings.countedDepths = [...new Set([...countedDepths, ...withDepth])];
+  settings.maxDepth = Math.min(settings.maxDepth, levelsLeft);
+  for (const limit of ["maxItems", "maxLength", "maxBytesRead"] as const) settings[limit] = Math.min(settings[limit], HIGHEST_LIMITS[limit]);
+  return settings;
 }
 
 // The decoders of all languages need nothing around decode(), which matters for the elements of a list.
@@ -194,10 +207,9 @@ export abstract class BaseDecoderResolver<T> {
 
   private decoderOfType(type: string, declared: string | undefined, own: OwnSettings, around: InheritedLimits): Decode<T> {
     const sources = this.sourcesOf(type, declared, own);
-    const settings: InheritedLimits & ValueSettings = Object.assign({}, around, ...sources.map((source) => source.settings).reverse());
-    settings.maxItems = Math.min(settings.maxItems, MAX_ITEMS_PER_VALUE);
+    const settings = settingsFrom(sources, around);
     const { slice: ownSlice, ...limits } = settings;
-    const context = this.contextOf(type, settings, declared);
+    const context = { ...this.contextOf(type, settings, declared), own: own.hookFile };
     // Not one generator for all calls: to create a decoder can let another thread run that needs the same one.
     const createDecoder = (index: number) => nth(this.decodersThatFit(context, declared, sources), index)!;
     const withId = settings.objectId ? this.idAdder(context, own.hookFile?.objectId === true) : undefined;
@@ -406,6 +418,10 @@ export abstract class BaseDecoderResolver<T> {
   }
   isSliceable(_type: string): boolean {
     return false;
+  }
+  // If only the value says its type, the call shows whether it is an integer.
+  countIn(type: string): CountIn | undefined {
+    return this.runtimeType(type) || this.converterOf(type, {}).can("bitCount") ? "value" : undefined;
   }
   endsAtTerminator(_type: string, _decoder: string | undefined): boolean {
     return false;

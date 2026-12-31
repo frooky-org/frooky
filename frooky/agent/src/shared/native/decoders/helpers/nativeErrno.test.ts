@@ -1,6 +1,6 @@
 import type { SystemConstants } from "../../../decoders/framework/constantNames";
 import { CURRENT_PLATFORM } from "../../../platform";
-import { errnoReader } from "./nativeErrno";
+import { canReportErrno, errnoReader } from "./nativeErrno";
 
 const ENOENT = { number: 2, name: "ENOENT", message: "No such file or directory" };
 const MINUS_ONE = ptr("0xffffffffffffffff");
@@ -26,6 +26,7 @@ describe("errnoReader()", () => {
 
   it("reads no errno for types whose value isn't in the return register", () => {
     expect(["float", "double", "void"].map((type) => readerOf(type)(MINUS_ONE, 2))).toEqual([null, null, null]);
+    expect(["float", "double", "void", "int", "FILE *"].filter(canReportErrno)).toEqual(["int", "FILE *"]);
   });
 
   it("reads the errno of a pointer of NULL or MAP_FAILED", () => {

@@ -387,9 +387,9 @@ class TestLoadHookConfigs:
 
 class TestSliceNames:
     @staticmethod
-    def load(tmp_path: Path, params: str) -> dict:
+    def load(tmp_path: Path, params: str, *, collection: str = "module: libapp.so", name: str = "symbol", types: str = "{}") -> dict:
         path = tmp_path / "hooks.yaml"
-        path.write_text(f"hookCollections: [{{ module: libapp.so, hooks: [open, {{ symbol: copy, params: {params} }}] }}]")
+        path.write_text(f"types: {types}\nhookCollections: [{{ {collection}, hooks: [open, {{ {name}: copy, params: {params} }}] }}]")
         return load_hook_config(path)
 
     @pytest.mark.parametrize(
@@ -414,6 +414,43 @@ class TestSliceNames:
     )
     def test_accepts_a_repeated_name_that_no_slice_uses(self, tmp_path, params):
         self.load(tmp_path, params)
+
+    @pytest.mark.parametrize(
+        ("params", "problem"),
+        [
+            ("[[void *, src, { slice: { length: Len } }], [size_t, len]]", "'slice.length: Len' names none of the parameters of the hook, only src, len"),
+            ("[[void *, src, { slice: { offset: off, length: 4 } }], size_t]", "'slice.offset: off' names none of the parameters of the hook, only src"),
+            ("[[void *, { slice: { length: len } }], size_t]", "'slice.length: len' names none of the parameters of the hook"),
+            ("[[void *, src, { slice: { length: $ret } }]]", "'slice.length: $ret' needs 'direction: out', as the return value only exists after the call"),
+            ("[[void *, src, { direction: inout, slice: { length: $ret } }]]", "'slice.length: $ret' needs 'direction: out', as the return value only exists after the call"),
+        ],
+    )
+    def test_rejects_a_slice_whose_value_the_hook_does_not_have(self, tmp_path, params, problem):
+        with pytest.raises(ValueError) as error:
+            self.load(tmp_path, params)
+        assert str(error.value) == f"Invalid hook file hooks.yaml: hookCollections[0].hooks[1].params[0]: {problem}"
+
+    def test_leaves_the_names_in_the_symbol_of_a_swift_method_to_the_agent(self, tmp_path):
+        swift = {"collection": "swiftType: App.Api", "name": "method"}
+        self.load(tmp_path, "[[UnsafeRawPointer, bytes, { slice: { length: count } }], Int]", **swift)
+        with pytest.raises(ValueError, match=re.escape("'slice.length: count' names none of the parameters of the hook, only bytes, n")):
+            self.load(tmp_path, "[[UnsafeRawPointer, bytes, { slice: { length: count } }], [Int, n]]", **swift)
+        with pytest.raises(ValueError, match=re.escape("'slice.length: n' names 2 parameters of the hook")):
+            self.load(tmp_path, "[[UnsafeRawPointer, bytes, { slice: { length: n } }], [Int, n], [Int, n], Int]", **swift)
+
+    @pytest.mark.parametrize(
+        ("fields", "problem"),
+        [
+            ("[[void *, data, { slice: { length: size } }], [int, len]]", "types.struct s.fields[0]: 'slice.length: size' names none of the fields of the struct, only data, len"),
+            ("[[void *, data, { slice: { length: $ret } }], [int, len]]", "types.struct s.fields[0]: 'slice.length: $ret' names none of the fields of the struct, only data, len"),
+            ("[[int, len], { type: int, name: len }]", "types.struct s: 2 fields are called 'len'. Give each one its own name"),
+        ],
+    )
+    def test_checks_the_fields_of_a_struct_in_the_same_way(self, tmp_path, fields, problem):
+        self.load(tmp_path, "[int]", types="{ struct s: { fields: [[void *, data, { slice: { length: len } }], [int, len]] }, a.B: { decoder: { fields: [a, a] } } }")
+        with pytest.raises(ValueError) as error:
+            self.load(tmp_path, "[int]", types=f"{{ struct s: {{ fields: {fields} }} }}")
+        assert str(error.value) == f"Invalid hook file hooks.yaml: {problem}"
 
 
 class TestCompileUserScript:
@@ -731,6 +768,40 @@ class TestForms:
             self.validate(getattr(self, collection), hook)
         assert str(error.value) == f"hookCollections[0].hooks[0]{message}"
 
+    @pytest.mark.parametrize(
+        ("settings", "message"),
+        [
+            ({"max_length": 5}, ": 'max_length' is unknown, did you mean 'maxLength'?"),
+            ({"maxItem": 5, "objectID": True}, ": 'maxItem' is unknown, did you mean 'maxItems'?; hookCollections[0].hooks[0].params[0][2]: 'objectID' is unknown, did you mean 'objectId'?"),
+            ({"maxLength": None}, ".maxLength: 'maxLength' has no value"),
+            ({"length": "len"}, ": 'length' belongs in 'slice', i.e. { slice: { length: len } }"),
+            ({"decoder": {"hex": {"maxLength": 5}}}, ".decoder: 'hex' has no options, and settings are next to the decoder, e.g. { decoder: hex, maxLength: 20 }"),
+            ({"slice": {}}, ".slice: 'slice' needs a length, an offset or both, e.g. slice: { length: len }"),
+            ({"slice": 16}, ".slice: 'slice' needs a length, an offset or both, e.g. slice: { length: 16 }"),
+            ({"slice": [0, "len"]}, ".slice: 'slice' names its values, i.e. slice: { offset: 0, length: len }"),
+            ({"slice": {"size": 5}}, ".slice: 'size' is called 'length'"),
+            ({"slice": {"offset": 1, "end": 5}}, ".slice: 'slice' has no 'end', only an 'offset' and the 'length' from there"),
+            ({"slice": {"length": 5, "maxItems": 5}}, ".slice: 'maxItems' belongs next to 'slice', not in it"),
+            ({"slice": {"length": "16"}}, ".slice.length: a number has no quotes, i.e. length: 16"),
+            ({"slice": {"length": "len - 1"}}, ".slice.length: 'length' needs the name of a parameter, a whole number or $ret, not \"len - 1\". frooky doesn't calculate with them"),
+            ({"slice": {"offset": 1.5}}, ".slice.offset: 'offset' needs the name of a parameter, a whole number or $ret, not 1.5"),
+            ({"slice": {"length": 2**53}}, ".slice.length: 9007199254740992 is greater than the maximum of 9007199254740991"),
+        ],
+    )
+    def test_says_what_to_write_instead_of_a_wrong_decoder_setting(self, settings, message):
+        with pytest.raises(ValueError) as error:
+            self.validate(self.NATIVE, {"symbol": "f", "params": [["void *", "buf", settings]]})
+        assert str(error.value) == f"hookCollections[0].hooks[0].params[0][2]{message}"
+
+    @pytest.mark.parametrize("length", ["len", "$ret"])
+    def test_takes_only_numbers_in_the_slice_of_a_type(self, length):
+        def config(slice_length):
+            return {"types": {"uuid_t": ["unsigned char *", {"slice": {"length": slice_length}}]}, "hookCollections": [{"module": "Foo", "hooks": ["f"]}]}
+
+        validate_hook_config(config(16))
+        with pytest.raises(ValueError, match=r"^types\.uuid_t\[1\]\.slice\.length: 'length' needs a number here, as a type has no parameters$"):
+            validate_hook_config(config(length))
+
     @pytest.mark.parametrize("keys", [["javaClass", "module"], ["module", "objcClass", "swiftType"], ["module"]])
     def test_accepts_native_hooks_with_those_of_either_platform(self, keys):
         validate_hook_config({"hookCollections": [{key: "Foo", "hooks": ["f"]} for key in keys]})
@@ -974,7 +1045,7 @@ class TestForms:
     def test_a_wrong_name_in_a_java_hook_is_no_problem_of_its_class(self):
         with pytest.raises(ValueError) as error:
             self.validate(self.JAVA, {"method": "f", "returns": {"decoder": {"constant": {"class": "a.B", "name": "A_*"}}}})
-        assert "'name' was unexpected" in str(error.value)
+        assert "'name' is unknown, did you mean 'names'?" in str(error.value)
         assert "only for Java hooks" not in str(error.value)
 
     def test_the_fields_of_decoders_filters_and_structs_keep_their_name(self):

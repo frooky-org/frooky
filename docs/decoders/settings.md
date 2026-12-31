@@ -90,7 +90,7 @@ Often only a part of a buffer or an array holds data, and another value of the c
 
 Both count elements, e.g. the bytes of a `byte[]` or a `void *`, and the numbers of an `int[]` or an `int *`. Each of them is one of:
 
-- **The name of another parameter,** which has to be unique in the hook. If that parameter is a pointer, frooky takes the number that it points to.
+- **The name of another parameter,** which has to be unique in the hook. It is an integer or, in C, a pointer to one, of which frooky takes the number that it points to.
 - **`$ret`, the return value.** Only for a parameter with `direction: out`. No parameter can have this name. A native hook also needs a `returns`, unless frooky [knows the function](../hook-declaration.md#known-functions).
 - **A number** without quotes, e.g. `32`.
 
@@ -110,11 +110,20 @@ hooks:
 ```
 
 - **It works with every decoder,** and together with the limits: `{ slice: { length: len }, maxLength: 256 }` shows at most 256 of the `len` bytes.
-- **It needs a value with parts,** i.e. an array or a pointer, in Swift only a [pointer](./swift.md#pointers). On an `int`, a `String` or a `List`, and if it names a parameter that the hook doesn't declare, frooky skips the hook with a warning.
-- **If several parameters have the name,** frooky rejects the hook file, as it can't tell which one is meant.
-- **If the length or the offset is negative,** e.g. the `-1` of a failed `read`, the value is `null`. Only for a text that the caller passes, a negative `length` means "up to the end", as in many C functions.
+- **It needs a value with parts,** i.e. an array or a pointer, in Swift only a [pointer](./swift.md#pointers).
+- **An array ends where its type says,** e.g. a `uint8_t[16]` after 16 bytes, also if the `length` is larger. A `void *` without a `length` stays an address, whatever its `offset` is.
+- **For a text that the caller passes,** a negative `length` means "up to the end", as in many C functions.
 - **On a return value,** it isn't allowed. For a returned buffer of a fixed length, see [Return Values](./native.md#return-values) in native hooks.
 - **[`nullTerminatedArray`](./named-decoders.md#nullterminatedarray-decode-an-array-that-ends-with-null)** finds the end itself, so it only takes an `offset`, e.g. to skip `argv[0]`.
+
+What frooky does if a `slice` can't be used:
+
+| The length or the offset                                                                                                                       | What happens                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Names no parameter or several ones, is `$ret` without `direction: out`, or is no name and no whole number                                      | frooky rejects the hook file         |
+| Is a value of another type, e.g. a `double` or a `String`, or is for a value without parts, e.g. an `int` or a `List`                          | frooky skips the hook with a warning |
+| Is only known after the call, e.g. an `int *` with `direction: out`, but the buffer is decoded on entry: the buffer needs `direction: out` too | frooky skips the hook with a warning |
+| Is negative in a call, e.g. the `-1` of a failed `read`, or behind a pointer that is `NULL`                                                    | The value is `null`                  |
 
 Examples: [Java](../examples/android/java/04_decoder_settings/04_slice.yaml), [native](../examples/android/native/03_decoders/01_strings_and_buffers.yaml), [Swift](../examples/ios/swift/04_decoder_settings/06_slice.yaml)
 
@@ -122,11 +131,11 @@ Examples: [Java](../examples/android/java/04_decoder_settings/04_slice.yaml), [n
 
 Hooks run inside the app on every call, so frooky limits how much of a value it decodes:
 
-| Setting     | Limits                                                                                                                                                      | Marker for what is left out                                              |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `maxItems`  | The elements of one array or list, or the entries of one map                                                                                                | `"[truncated at N]"` as the last element, in a map under the key `"..."` |
-| `maxLength` | The characters of a text or the bytes of a buffer, also of each one inside another value. In C, the bytes of a `char *` and the code units of a UTF-16 text | `...` at the end                                                         |
-| `maxDepth`  | How deep [nested values](./README.md#nested-values) are decoded. The value itself is at depth 1, and each array, list, map, object or struct in it adds 1   | `"[max depth reached]"`                                                  |
+| Setting     | Highest value | Limits                                                                                                                                                      | Marker for what is left out                                              |
+| ----------- | ------------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `maxItems`  |         20000 | The elements of one array or list, or the entries of one map                                                                                                | `"[truncated at N]"` as the last element, in a map under the key `"..."` |
+| `maxLength` |      67108864 | The characters of a text or the bytes of a buffer, also of each one inside another value. In C, the bytes of a `char *` and the code units of a UTF-16 text | `...` at the end                                                         |
+| `maxDepth`  |            50 | How deep [nested values](./README.md#nested-values) are decoded. The value itself is at depth 1, and each array, list, map, object or struct in it adds 1   | `"[max depth reached]"`                                                  |
 
 ```yaml
 javaClass: android.content.Intent
@@ -137,6 +146,10 @@ hooks:
 ```
 
 For example, `{ maxItems: 5, maxLength: 500 }` on a `List<String>` shows at most 5 elements with at most 500 characters each. The fields of objects also have [limits of their own](./java.md#objects-and-fields).
+
+- **The highest value** also counts if a hook file has a larger one, as more could freeze or end the app.
+- **A type that contains itself,** e.g. a `struct node` with a `struct node *next`: a `maxDepth` in `types` counts from the first one.
+- **Names are never cut** by `maxLength`, e.g. the one of a constant or of a value of an enum.
 
 In addition, frooky decodes at most 20,000 elements of one value in total. Each array, list, map, object or struct in it counts as `maxItems` elements, also if it has fewer. So with `maxItems: 100`, frooky decodes 200 of them, and replaces each further one by `"[max items per value reached]"`. This keeps a list that contains itself from hanging or crashing the app.
 
@@ -155,6 +168,7 @@ hooks:
 
 - **The app waits** while frooky reads and hashes the value: about 2 ms per MB on an iPhone, and 4 to 7 ms on an Android emulator. The copy also takes memory of the app.
 - **A larger value** gets no checksum: frooky logs a warning, and the next [level](./README.md#how-frooky-chooses-a-decoder) decides.
+- **The highest value** is 268435456 (256 MB), also if a hook file has a larger one.
 - **It also limits certificates,** which are far smaller. Everything else that frooky shows only reads what [`maxLength`](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) allows.
 
 ## `byteFormat`: Choose How Byte Buffers Are Decoded
@@ -251,7 +265,7 @@ The two events, without their other fields and arguments:
 - **In the settings of the file, a hook collection or a hook,** it applies to every parameter and return value that is an object. It is off by default, as asking Java for an id takes time.
 - **It is about the value itself,** not about the objects in it. A field, a method in `call` or a type in `types` can have the setting too, e.g. `types: { java.security.PrivateKey: { objectId: true } }`. The event then has e.g. `{ "value": ..., "objectId": "75da55a" }` for the field.
 - **An object that frooky otherwise only shows by its address, or by its class and id,** e.g. a `jobject` of JNI, is shown by its class. The address of a `jobject` is another one in each call.
-- **Values without an identity** have none: Java primitives and arrays of objects such as `String[]`, Swift structs and enums, native pointers such as `SSL *`, whose address is their `value` and enough to compare, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`. frooky logs a warning if the setting is on such a parameter or return value itself.
+- **Values without an identity** have none: Java primitives, a `String` or a number such as an `Integer`, arrays of objects such as `String[]`, Swift structs and enums, native pointers such as `SSL *`, whose address is their `value` and enough to compare, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`. frooky logs a warning if the setting is on such a parameter or return value itself.
 - **Objects [without data of their own](./java.md#objects-and-fields),** e.g. a `WebView`, have one without the setting, as you only see their class.
 - **A Java method that returns the object it was called on,** e.g. of a builder: its return value has one without the setting too, and you only see its class. The arguments already show what such a call changed. `returns: { decoder: fields }` shows the object. A returned object with a text or elements, e.g. a `StringBuilder`, is decoded as usual.
 - **[`--minimal`](../output.md#minimal-output)** keeps it.
@@ -289,7 +303,7 @@ An app that looks for other installed apps in `/data/app` isn't allowed to read 
 }
 ```
 
-- It is only added if the call failed, i.e. returned `-1`, `NULL` or `MAP_FAILED`. A `float` or `double` never has one.
+- It is only added if the call failed, i.e. returned `-1`, `NULL` or `MAP_FAILED`. On a `void`, `float` or `double`, it has no effect, and frooky logs a warning.
 - `name` is `null` for a number that frooky has no name for.
 - It is a setting and not a decoder, as it doesn't change how the value itself is decoded. So it can be combined with a `decoder`, e.g. `returns: [int, { decoder: fd, errno: true }]`. [Known functions](../hook-declaration.md#known-functions) of libc have it without a declaration.
 - Functions that return the error number, e.g. `pthread_create`, don't set `errno`. Name the numbers with a map, on Android e.g. `{ decoder: { constant: { OK: 0, EAGAIN: 11, EINVAL: 22 } } }`. On iOS, `EAGAIN` is 35.

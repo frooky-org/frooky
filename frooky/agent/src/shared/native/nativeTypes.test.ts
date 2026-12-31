@@ -74,6 +74,13 @@ describe("CTypes", () => {
     ];
     for (const [type, shape] of shapes) expect([type, types.shapeOf(type)]).toEqual([type, shape]);
   });
+
+  it("knows which types say a number of elements", () => {
+    for (const type of ["int", "uint8_t", "size_t", "GLenum", "LAPolicy"]) expect([type, types.countIn(type)]).toEqual([type, "value"]);
+    for (const type of ["int *", "uint8_t *", "size_t **", "GLenum *"]) expect([type, types.countIn(type)]).toEqual([type, "pointee"]);
+    const others = ["double", "float", "bool", "void", "void *", "char *", "unsigned char *", "double *", "int[2]", "struct point", "struct point *"];
+    for (const type of [...others, "CFStringRef", "void (*)(int)", "mode_t"]) expect([type, types.countIn(type)]).toEqual([type, undefined]);
+  });
 });
 
 describe("cTypesOf()", () => {

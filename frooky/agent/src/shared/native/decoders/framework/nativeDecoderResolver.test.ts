@@ -1,7 +1,7 @@
 import type { DecoderArgValues } from "../../../decoders/framework/decoderArgs";
 import type { DecodeSettings } from "../../../decoders/framework/decoderTypes";
 import { MAX_DEPTH_MARKER } from "../../../decoders/framework/expansionLimit";
-import type { InputStructType } from "../../../input/inputStructTypes";
+import type { InputStructField, InputStructType } from "../../../input/inputStructTypes";
 import type { InputTypes } from "../../../input/inputTypes";
 import { readTypes } from "../../../input/inputTypes";
 import { logger } from "../../../logger";
@@ -166,7 +166,7 @@ describe("values of C", () => {
   describe("arrays", () => {
     it("have the elements of a slice, or those of their type", () => {
       expect(valueOf("int *", intsAt(3, 1, 4, 1), {}, { length: 3 })).toEqual([3, 1, 4]);
-      expect(valueOf("int *", intsAt(3, 1, 4, 1), {}, { length: "2", offset: 1 })).toEqual([1, 4]);
+      expect(valueOf("int *", intsAt(3, 1, 4, 1), {}, { length: 2, offset: 1 })).toEqual([1, 4]);
       expect(valueOf("int *", intsAt(3, 1, 4, 1), {}, { offset: 2 })).toBe(4);
       expect(valueOf("int[3]", intsAt(3, 1, 4, 1))).toEqual([3, 1, 4]);
       expect(valueOf("int[4]", intsAt(3, 1, 4, 1), {}, { offset: 3 })).toEqual([1]);
@@ -214,6 +214,26 @@ describe("values of C", () => {
       expect(warnings()[0]).toContain(
         "The 'slice' of void * 'buf' can't be used: Error: 'slice.length' must be a non-negative integer, but it is: \"many\"",
       );
+    });
+
+    it("ends where an array ends", () => {
+      const bytes = bytesAt(0x68, 0x69, 0x21, 0x3f);
+      const slices = [{ length: 9 }, { offset: 1, length: 9 }, { offset: 1 }, { offset: 2, length: 1 }, { offset: 9, length: 1 }, { offset: 9 }];
+
+      expect(slices.map((slice) => valueOf("uint8_t[2]", bytes, {}, slice))).toEqual(["hi", "i", "i", "", "", ""]);
+      expect(slices.map((slice) => valueOf("char[2]", bytes, {}, slice))).toEqual(["hi", "i", "i", "", "", ""]);
+      expect(slices.map((slice) => valueOf("int[2]", intsAt(1, 2, 3, 4), {}, slice))).toEqual([[1, 2], [2], [2], [], [], []]);
+      expect(warnings()).toEqual([]);
+    });
+
+    it("without a length has no effect on an address, with a warning", () => {
+      const buffer = text("-text");
+
+      expect(valueOf("void *", buffer, { name: "buf" }, { offset: 1 })).toBe(buffer.toString());
+      expect(warnings()).toEqual(["The 'slice' of void * 'buf' has no effect without a 'length', as its type doesn't say how much it points to"]);
+      expect(valueOf("void *", buffer, { decoder: "string" }, { offset: 1 })).toBe("text");
+      expect(valueOf("char *", buffer, {}, { offset: 1 })).toBe("text");
+      expect(warnings()).toHaveLength(1);
     });
 
     it("is only possible for memory", () => {
@@ -523,6 +543,47 @@ struct point *get_points(void) { return points; }
       const memory = bytesAt(0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x00, 0x67, 0x68, 0x69, 0x6a, 0x6b);
       expect(valueOf("name_t *", memory, { types })).toEqual({ short: "abcd", long: "ef" });
       expect(valueOf("name_t *", memory, { types, maxLength: 2 })).toEqual({ short: "ab...", long: "ef" });
+    });
+
+    it("that contain each other are decoded as deep as maxDepth says, also in types or for a field", () => {
+      const node = Memory.alloc(16);
+      node.writePointer(node).add(8).writeS32(7);
+      const typesWith = (ofType: object, ofField: object): InputTypes => ({
+        "struct node": {
+          fields: [
+            ["struct node *", "next", ofField],
+            ["int", "id"],
+          ],
+          ...ofType,
+        },
+      });
+      const levelsOf = (types: InputTypes, settings: TestSettings = {}): number => {
+        let levels = 0;
+        for (let shown = valueOf("struct node *", node, { types, ...settings }); typeof shown === "object"; shown = shown.next) levels++;
+        return levels;
+      };
+
+      expect(levelsOf(typesWith({}, {}), { maxDepth: 3 })).toBe(3);
+      expect(levelsOf(typesWith({ maxDepth: 3 }, {}))).toBe(3);
+      // The field is in the second level.
+      expect(levelsOf(typesWith({}, { maxDepth: 3 }))).toBe(4);
+      expect(levelsOf(typesWith({ maxDepth: 1000, maxItems: 1 }, {}))).toBe(50);
+      expect(levelsOf(typesWith({}, {}), { maxDepth: 1000, maxItems: 1 })).toBe(50);
+    });
+
+    it("have the limits of the pointer to them before those in types", () => {
+      const session = Memory.alloc(16).writePointer(text("abcdefgh"));
+      session.add(8).writeByteArray([0x61, 0x62, 0x63, 0x64]);
+      const fields: InputStructField[] = [
+        ["const char *", "name"],
+        ["uint8_t[4]", "id"],
+      ];
+      const types: InputTypes = { "struct session": { fields, maxLength: 2, byteFormat: "hex" } };
+
+      expect(valueOf("struct session *", session, { types })).toEqual({ name: "ab...", id: "0x6162..." });
+      expect(valueOf("struct session *", session, { types, maxLength: 3 })).toEqual({ name: "abc...", id: "0x616263..." });
+      expect(valueOf("struct session *", session, { types, byteFormat: "string" })).toEqual({ name: "ab...", id: "ab..." });
+      expect(valueOf("struct session **", pointersAt(session), { types, maxLength: 3 })).toEqual({ name: "abc...", id: "0x616263..." });
     });
 
     it("read the count of a slice from another field, also behind a pointer", () => {

@@ -78,5 +78,11 @@ void layout(int *out) {
     expect(errorOf(["char *", "a", { slice: { length: "len" } }])).toContain(
       "'slice.length: len' of the field 'a' of 'struct s' names no field of the struct",
     );
+    for (const type of ["double", "char *", "void *"]) {
+      expect(errorOf(["char *", "a", { slice: { length: "len" } }], [type, "len"])).toBe(
+        `'slice.length: len' of the field 'a' of 'struct s' needs an integer, but 'len' has the type ${type}`,
+      );
+    }
+    for (const type of ["uint8_t", "size_t *"]) expect(errorOf(["char *", "a", { slice: { length: "len" } }], [type, "len"])).toBeUndefined();
   });
 });

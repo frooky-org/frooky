@@ -339,6 +339,13 @@ describe("decoder: nullTerminatedArray", () => {
     expect(valuesOf("FILE **", pointersAt(ptr(0x1000), NULL))).toEqual(["0x1000"]);
   });
 
+  it("ends at the NULL pointer also if the offset is behind it, and where an array ends", () => {
+    for (const offset of [2, 3, 4]) expect([offset, valuesOf("char **", argv, {}, { offset })]).toEqual([offset, []]);
+    expect(valuesOf("char *[1]", argv)).toEqual(["ls"]);
+    expect(valuesOf("char *[1]", argv, { maxItems: 1 })).toEqual(["ls"]);
+    expect(valuesOf("char **", argv, { maxItems: 1 }, { offset: 1 })).toEqual(["-l"]);
+  });
+
   it("ends after maxItems elements", () => {
     expect(valuesOf("char **", argv, { maxItems: 1 })).toEqual(["ls", "[truncated at 1]"]);
     expect(valuesOf("char **", argv, { maxItems: 2 })).toEqual(["ls", "-l"]);

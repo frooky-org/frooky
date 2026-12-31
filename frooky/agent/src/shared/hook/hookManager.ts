@@ -3,12 +3,13 @@ import type { AgentContext } from "./agentContext";
 import type { ResolvedDecoder } from "../decoders/framework/decoderChain";
 import type { Decodable, Direction, Param, RetType } from "../decoders/framework/decodable";
 import type { DecodedValue } from "../decoders/framework/decodedValue";
+import { TypedValue } from "../decoders/framework/decodedValue";
 import { decodeWithItemBudget } from "../decoders/framework/expansionLimit";
 import type { HookTarget } from "../output/frookyOutput";
 import type { DecoderSettings } from "../frookySettings";
 import type { CrashHookLookup } from "../crashReporter";
 import type { DecoderArgRole, DecoderArgValues } from "../decoders/framework/decoderArgs";
-import { decoderArgsOf, RETURN_VALUE_DECODER_ARG } from "../decoders/framework/decoderArgs";
+import { decoderArgsOf, isNegativeCount, RETURN_VALUE_DECODER_ARG } from "../decoders/framework/decoderArgs";
 import { decoderName } from "../decoders/framework/decoderChoice";
 import { logger } from "../logger";
 import { describeTypedValue, logTypeName } from "../logTypeName";
@@ -174,22 +175,28 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
       } else if (value === RETURN_VALUE_DECODER_ARG) {
         if (param.direction !== "out") throw Error(`${setting} needs 'direction: out', as the return value only exists after the call`);
         if (!returns || returns.type === "void") throw Error(`${setting} needs a return value, which a native hook declares with 'returns'`);
-        sources[role] = { name: value, decoder: this.countDecoder(returns) };
+        sources[role] = { name: value, decoder: this.countDecoder(returns, setting, "the return value") };
       } else {
         const index = params.findIndex((p) => p.name === value);
         if (index === -1) throw Error(`${setting} names no parameter of the hook`);
         if (params.some((p, i) => i > index && p.name === value)) throw Error(`${setting} names several parameters of the hook`);
+        const countDecoder = this.countDecoder(params[index], setting, `'${value}'`);
+        if (countDecoder.countIn === "pointee" && params[index].direction === "out" && param.direction !== "out") {
+          throw Error(`${setting} needs 'direction: out' too, as only the call fills what '${value}' points to`);
+        }
         // The caller of a C API passes e.g. -1 for text up to its terminator. A negative length from the callee is an error.
         const negativeMeansTerminated = role === "length" && param.direction === "in" && decoder.isTerminatedText;
-        sources[role] = { name: value, index, decoder: this.countDecoder(params[index]), negativeMeansTerminated };
+        sources[role] = { name: value, index, decoder: countDecoder, negativeMeansTerminated };
       }
     }
     return sources;
   }
 
-  // Without the decoders that the value and `types` name, which can show the number as text.
-  private countDecoder({ type, types, settings }: Decodable): ResolvedDecoder<TValue> {
-    return this.resolveDecoder({ type, types, settings: { ...settings, decoder: undefined } });
+  // Without the decoders that the value and `types` name, which can show the number as text, and without a `slice` of its own.
+  private countDecoder({ type, types, settings }: Decodable, setting: string, what: string): ResolvedDecoder<TValue> {
+    const decoder = this.resolveDecoder({ type, types, settings: { ...settings, decoder: undefined, slice: undefined } });
+    if (!decoder.countIn) throw Error(`${setting} needs an integer, but ${what} has the type ${logTypeName(type)}`);
+    return decoder;
   }
 
   protected resolveRetTypeDecoder(returns: RetType): ResolvedDecoder<TValue> {
@@ -319,8 +326,10 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
       const { name, index, decoder, negativeMeansTerminated } = source;
       const count = index === undefined ? returnValue : args[index];
       const what = logger.isEnabled("debug") ? `'slice.${role}: ${name}' of ${param}` : param;
-      const value = count === undefined ? undefined : this.decodeValue(decoder, count, what).value;
-      if (!(negativeMeansTerminated && Number(value) < 0)) values[role] = value;
+      const decoded = count === undefined ? undefined : this.decodeValue(decoder, count, what).value;
+      // E.g. of an Integer in an Object.
+      const value = decoded instanceof TypedValue ? decoded.value : decoded;
+      if (!(negativeMeansTerminated && isNegativeCount(value))) values[role] = value;
     }
     return values;
   }

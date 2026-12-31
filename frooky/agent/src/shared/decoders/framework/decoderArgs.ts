@@ -26,17 +26,17 @@ export class SliceError extends Error {}
 // The call gives no count, e.g. as read() returned -1.
 export class MissingCountError extends SliceError {}
 
-// Accepts decimal text, as which an integer beyond 2^53 is decoded.
+// How a call says that there is no count: with a negative number. As a `size_t`, that is an integer beyond 2^53, which is decoded as text.
+export const isNegativeCount = (value: unknown): boolean =>
+  typeof value === "number" ? value < 0 : typeof value === "string" && /^(-\d+|\d{16,})$/.test(value);
+
 function countOf(value: unknown, role: DecoderArgRole): number {
   if (value === null) throw new MissingCountError(`'slice.${role}' is NULL`);
-  const count = typeof value === "number" ? value : typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : NaN;
-  if (!Number.isInteger(count)) {
+  if (isNegativeCount(value)) throw new MissingCountError(`'slice.${role}' is negative: ${JSON.stringify(value)}`);
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
     throw new SliceError(`'slice.${role}' must be a non-negative integer, but it is: ${JSON.stringify(value)}`);
   }
-  if (count < 0) {
-    throw new MissingCountError(`'slice.${role}' is negative: ${JSON.stringify(value)}`);
-  }
-  return count;
+  return value;
 }
 
 // The hook file has no `slice` for a pointer that needs one. A decoder for its elements would only show the first one.

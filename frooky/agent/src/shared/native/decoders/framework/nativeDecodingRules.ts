@@ -1,5 +1,6 @@
 import { textOfBytes } from "../../../bytes";
 import type { SliceCounts } from "../../../decoders/framework/decoderArgs";
+import { sliceBounds } from "../../../decoders/framework/decoderArgs";
 import type { TypeRule, ValueSettings } from "../../../decoders/framework/decoderTypes";
 import type { ValueReaders } from "../../../decoders/framework/valueConverter";
 import type { TypeShape } from "../../nativeTypes";
@@ -58,9 +59,10 @@ function memoryRule(memory: CMemory, element: string, count: number | undefined,
   const isNumber = !hasLength && numberType !== undefined && !isText && !isBuffer;
 
   const partOf = (address: NativePointer, slice: SliceCounts | undefined, elementSize = size ?? 1) => {
-    const offset = slice?.offset ?? 0;
-    const rest = count === undefined ? undefined : Math.max(count - offset, 0);
-    const length = slice?.length ?? rest;
+    // An array ends where its type says, also if the slice is longer.
+    const inArray = count === undefined ? undefined : sliceBounds(slice, count);
+    const offset = inArray?.start ?? slice?.offset ?? 0;
+    const length = inArray ? inArray.end - inArray.start : slice?.length;
     return { start: address.add(offset * elementSize), length, byteLength: length === undefined ? undefined : length * elementSize };
   };
   const bytes: NativeRead<"bytes"> = (address, limit, slice) => {
@@ -90,13 +92,15 @@ function memoryRule(memory: CMemory, element: string, count: number | undefined,
     return [readNumbers(start, Math.min(length!, limit), numberType!), length! > limit];
   };
   const listUpToNull: NativeRead<"list"> = (address, limit, visit, slice) => {
-    const { start } = partOf(address, slice);
-    for (let i = 0; ; i++) {
-      const pointer = start.add(i * Process.pointerSize).readPointer();
+    const offset = slice?.offset ?? 0;
+    // The NULL can come before the offset, e.g. of an `argv` without arguments.
+    for (let i = 0; i !== count; i++) {
+      const pointer = address.add(i * Process.pointerSize).readPointer();
       if (pointer.isNull()) return false;
-      if (i === limit) return true;
-      visit(pointer, element);
+      if (i === offset + limit) return true;
+      if (i >= offset) visit(pointer, element);
     }
+    return false;
   };
   const readPointee = memory.safeReaderOf(element);
   const pointee: ValueReaders<NativePointer>["pointee"] = (pointer, slice) => readPointee(partOf(pointer, slice).start);

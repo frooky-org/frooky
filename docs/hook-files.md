@@ -164,7 +164,7 @@ The last four columns say where you can write a setting:
 
 - **frooky rejects a setting in a place where it can't work,** and says where it belongs. A hook collection or a hook also can't have a setting that its kind of hook doesn't know, e.g. `installEarly` in Java hooks.
 - **The `settings` of the file** can have settings for all kinds of hooks. Each hook uses those that it knows.
-- **Some mistakes only show at runtime,** as they depend on the type of the value. frooky then logs a warning: it skips a hook with a `slice` on a value without parts, and ignores a `set` that it can't write.
+- **Some mistakes only show at runtime,** as they depend on the type of the value. frooky then logs a warning: it skips a hook with a [`slice`](./decoders/settings.md#slice-decode-only-the-part-with-the-data) that can't be used, and ignores a `set` that it can't write.
 
 ### Settings Precedence
 
@@ -203,7 +203,7 @@ hookCollections:
 An event of `decode` has up to 3 Java stack frames: `maxStackFrames` comes from the hook, `javaStackTrace` from the file. The argument has up to 25 characters, the return value up to 30.
 
 - **Each setting is looked up on its own.** A parameter with only `{ maxLength: 20 }` keeps the decoder that `types`, a known type or a rule gives it, see [How frooky Chooses a Decoder](./decoders/README.md#how-frooky-chooses-a-decoder).
-- **Nested values:** `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat` of a value also apply to the values in it. An entry in `types` for the type of such a nested value is closer, so it wins. All other settings of a value are only for the value itself, except a `decoder` that only fits the elements: it is used for them, see [Nested Values](./decoders/README.md#nested-values).
+- **Nested values:** `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat` of a value also apply to the values in it. An entry in `types` for the type of such a nested value is closer, so it wins. What a pointer of C points to isn't nested: the settings of a `struct point *` are those of the struct. All other settings of a value are only for the value itself, except a `decoder` that only fits the elements: it is used for them, see [Nested Values](./decoders/README.md#nested-values).
 - **One hook file at a time:** `settings` and `types` don't change what another hook file records in the [same run](./cli.md#several-hook-files). Two hook files can decode the same type differently, see [Multiple Hooks on the Same Method or Function](./multiple-hooks.md).
 
 Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./examples/android/native/06_settings_precedence/), [Objective-C](./examples/ios/objc/06_settings_precedence/), [Swift](./examples/ios/swift/06_settings_precedence/)

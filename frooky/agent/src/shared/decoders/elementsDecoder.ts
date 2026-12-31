@@ -3,7 +3,7 @@ import { addEntry } from "../utils";
 import { BaseDecoder } from "./baseDecoder";
 import { countText } from "./framework/decodedText";
 import { TypedValue } from "./framework/decodedValue";
-import type { Decode, DecodeSettings, DecoderContext, OwnSettings } from "./framework/decoderTypes";
+import type { Decode, DecodeSettings, DecoderContext, OwnSettings, ValueSettings } from "./framework/decoderTypes";
 import { Placeholder } from "./framework/decoderTypes";
 import { expansionLimit, MAX_DEPTH_MARKER } from "./framework/expansionLimit";
 import { InnerValues, innerLimits } from "./framework/innerValue";
@@ -85,18 +85,31 @@ export class MapDecoder extends BaseDecoder {
   }
 }
 
+const limitsOfPointers = new WeakMap<ValueSettings, ValueSettings>();
+
+// What the hook file says about a pointer is meant for what it points to. Always the same object, as `countedDepths` compares it.
+function limitsOfPointer(own: ValueSettings): ValueSettings {
+  let known = limitsOfPointers.get(own);
+  if (!known) {
+    const { decoder, slice, objectId, ...limits } = own;
+    limitsOfPointers.set(own, (known = limits));
+  }
+  return known;
+}
+
 // What a pointer points to.
 export class PointeeDecoder extends BaseDecoder {
   override readonly returnsEventValue = true;
+  private readonly elementSettings: OwnSettings;
   private readonly canBeNull: boolean;
   // Created with the first pointer that isn't NULL, as a struct can point to one of its own type.
   private decodePointee?: Decode<any>;
 
-  constructor(
-    context: DecoderContext<any>,
-    private readonly elementSettings: OwnSettings = {},
-  ) {
+  constructor(context: DecoderContext<any>, elementSettings: OwnSettings = {}) {
     super(context);
+    const limits = context.own && limitsOfPointer(context.own);
+    const { hookFile } = elementSettings;
+    this.elementSettings = { ...elementSettings, hookFile: hookFile ? { ...limits, ...hookFile } : limits };
     const { elementType } = context.converter;
     this.canBeNull = elementType === undefined || context.resolver.canBeNull(elementType);
   }
@@ -110,7 +123,7 @@ export class PointeeDecoder extends BaseDecoder {
     const value = this.converter.toPointee(pointer, settings);
     if (value instanceof Placeholder) return value.text;
     if (this.canBeNull && resolver.isNull(value)) return null;
-    this.decodePointee ??= resolver.decoderOf(this.converter.elementType, this.elementSettings, { ...innerLimits(own), maxDepth: own.maxDepth });
+    this.decodePointee ??= resolver.decoderOf(this.converter.elementType, this.elementSettings, innerLimits(own, 0));
     return this.decodePointee(value);
   }
 }

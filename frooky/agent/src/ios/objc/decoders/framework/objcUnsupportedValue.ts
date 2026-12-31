@@ -7,6 +7,7 @@ export class ObjcUnsupportedValue implements ResolvedDecoder<NativePointer> {
   readonly decoderName = "unsupported";
   readonly isSliceable = false;
   readonly isTerminatedText = false;
+  readonly countIn = undefined;
   readonly filterConstants = undefined;
 
   constructor(private readonly decodable: Decodable) {}

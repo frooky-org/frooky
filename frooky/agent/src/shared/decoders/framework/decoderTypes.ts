@@ -19,6 +19,10 @@ export type OwnSettings = Readonly<Partial<Record<SettingsOrigin, ValueSettings>
 
 export interface InheritedLimits extends BaseDecoderSettings {
   objectLevelsLeft?: number;
+  // Until the highest `maxDepth`, also if a value in this one has a `maxDepth` of its own.
+  levelsLeft?: number;
+  // The settings of the hook file whose `maxDepth` counts already.
+  countedDepths?: readonly ValueSettings[];
 }
 
 // The settings of one call. Its `slice` has the numbers of this call.
@@ -34,6 +38,8 @@ export interface DecoderContext<T> {
   forType: string;
   options?: any;
   settings: InheritedLimits & ValueSettings;
+  // What the hook file says about this one value.
+  own?: ValueSettings;
   converter: BaseValueConverter<T>;
   // The name of the decoder that the rules of the language choose for the type.
   defaultDecoder: () => string | undefined;

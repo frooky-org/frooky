@@ -102,7 +102,7 @@ More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-
 | `set`              |     -     | Give the app this fixed value instead. In Swift numbers, `Bool`, `String`      |           ❌           |    ✅     |      ✅      |
 
 - **`direction`:** an argument decoded on entry is in `argsIn` of the event, one decoded on return in `argsOut`. Use `out` for a buffer or an `NSError **` that the callee fills, and `inout` only if it changes the value, as frooky then decodes it twice.
-- **`slice: { offset, length }`:** each is the name of another parameter (unique in the hook), a number, or `$ret` (the return value, only with `direction: out`). It only works on arrays, buffers and pointers: on an `int`, a `String` or a `List`, frooky skips the hook.
+- **`slice: { offset, length }`:** each is the name of another parameter (unique in the hook, an integer or in C a pointer to one), a number, or `$ret` (the return value, only with `direction: out`). frooky rejects a name that the hook doesn't have. It only works on arrays, buffers and pointers: on an `int`, a `String` or a `List`, frooky skips the hook, as with a length that is no integer. If only the call fills the length, e.g. an `int *` with `direction: out`, the buffer needs `direction: out` too.
 - **`slice` says which part is the data, `maxLength` how much of it to show:** `{ slice: { length: len }, maxLength: 256 }`.
 
 ## Decoders

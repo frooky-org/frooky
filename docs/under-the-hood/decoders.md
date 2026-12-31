@@ -288,7 +288,7 @@ export class Sha256Decoder extends BaseDecoder {
   override readonly returnsEventValue = true;
 
   override fits(): boolean {
-    return this.converter.can("bytes");
+    return this.converter.can("bytes", "isText");
   }
 
   decode(value: unknown, settings: DecodeSettings): string {

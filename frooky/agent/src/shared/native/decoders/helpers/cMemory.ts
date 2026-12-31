@@ -7,12 +7,19 @@ import { numberInRegister, readBits } from "./nativeMemory";
 // Reads values of C from memory by their type. A number is the bits of its register, and a struct or an array its address.
 export class CMemory {
   readonly layouts: StructLayouts;
+  private readonly fields = new Map<string, Member<NativePointer>[]>();
 
   constructor(readonly types: CTypes) {
     this.layouts = new StructLayouts(types);
   }
 
   fieldsOf(type: string): Member<NativePointer>[] {
+    let fields = this.fields.get(type);
+    if (!fields) this.fields.set(type, (fields = this.findFields(type)));
+    return fields;
+  }
+
+  private findFields(type: string): Member<NativePointer>[] {
     const shape = this.types.shapeOf(type);
     if (shape.kind !== "struct") return [];
     const { fields } = this.layouts.layoutOf(shape.name, shape.definition);

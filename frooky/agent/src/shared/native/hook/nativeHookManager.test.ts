@@ -820,6 +820,24 @@ describe("NativeHookManager", () => {
       }
     });
 
+    it("warns about errno for a function that can't say that it failed, and installs the hook", async () => {
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const withErrno = (returns: InputReturn) => ({ ...nativeHook(LIBC, "atoi"), returns: normalizeInputReturn(returns, DEFAULT_DECODER_SETTINGS) });
+      const [hooks, others] = (await resultsOf(
+        await manager.resolveHooks([withErrno(["void", { errno: true }]), withErrno(["int", { errno: true }])]),
+      )) as NativeHook[][];
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        expect([manager.registerHooks(hooks), manager.registerHooks(others)]).toEqual([1, 1]);
+        expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+          `${LIBC}!atoi: 'errno' has no effect with 'returns: void', because only a returned -1 or NULL says that a call failed.`,
+        ]);
+      } finally {
+        warnSpy.mockRestore();
+        manager.unregisterHooks([...hooks, ...others]);
+      }
+    });
+
     it("lists the other hooks installed on the same function", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const [[first], [second], [other]] = (await resultsOf(

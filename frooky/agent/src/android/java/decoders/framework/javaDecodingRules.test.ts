@@ -206,7 +206,7 @@ describe("Java arrays", () => {
     const ints = array("int", [1, 2, 3, 4]);
 
     expect(valueOf("[I", ints, {}, { offset: 1, length: 2 })).toEqual([2, 3]);
-    expect(valueOf("[I", ints, {}, { offset: "3", length: 10 })).toEqual([4]);
+    expect(valueOf("[I", ints, {}, { offset: 3, length: 10 })).toEqual([4]);
     expect(valueOf("[I", ints, { maxItems: 1 }, { offset: 1 })).toEqual([2, "[truncated at 1]"]);
     expect(valueOf("[B", javaBytes(0x2d, 0x68, 0x69, 0x2d), {}, { offset: 1, length: 2 })).toBe("hi");
     expect(valueOf("[C", array("char", "xxpwxx".split("")), {}, { offset: 2, length: 2 })).toBe("pw");
@@ -216,6 +216,11 @@ describe("Java arrays", () => {
   it("shows null for a slice with a negative length, e.g. of a read() at the end of a stream", () => {
     expect(valueOf("[B", javaBytes(1), {}, { length: -1 })).toBeNull();
     expect(valueOf("[I", array("int", [1]), {}, { length: -1 })).toBeNull();
+  });
+
+  it("takes only an integer as the length of a slice", () => {
+    for (const type of ["int", "long", "java.lang.Integer", "java.lang.Object"]) expect([type, decoderOf(type, {}).countIn]).toEqual([type, "value"]);
+    for (const type of ["double", "java.lang.String", "[B"]) expect([type, decoderOf(type, {}).countIn]).toEqual([type, undefined]);
   });
 
   it("lets only arrays be sliced", () => {

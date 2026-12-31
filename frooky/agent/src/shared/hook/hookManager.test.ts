@@ -1,7 +1,8 @@
 import type { FrookyAgent } from "../../FrookyAgent";
-import type { ResolvedDecoder } from "../decoders/framework/decoderChain";
+import type { CountIn, ResolvedDecoder } from "../decoders/framework/decoderChain";
 import type { Decodable, Direction, Param, RetType } from "../decoders/framework/decodable";
 import type { DecodedValue } from "../decoders/framework/decodedValue";
+import { TypedValue } from "../decoders/framework/decodedValue";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import type { HookEvent } from "../event/hookEvent";
 import { logger } from "../logger";
@@ -23,6 +24,7 @@ class FakeDecoder implements ResolvedDecoder<TestValue> {
   readonly decoderName = "FakeDecoder";
   readonly isSliceable: boolean = true;
   readonly isTerminatedText: boolean = false;
+  readonly countIn: CountIn | undefined = "value";
   readonly filterConstants = undefined;
   readonly declaredType: string;
 
@@ -290,6 +292,49 @@ describe("HookManager", () => {
       );
     });
 
+    it("rejects a role whose parameter or return value is no integer", () => {
+      const settings = { ...DEFAULT_DECODER_SETTINGS, slice: { length: "size" } };
+      class NoCountDecoder extends FakeDecoder {
+        override readonly countIn = undefined;
+      }
+      const resolver = new FakeDecoderResolver((decodable) => new (decodable.type === "double" ? NoCountDecoder : FakeDecoder)(decodable));
+      const resolve = (type: string, length: string) => () =>
+        createManager(resolver).exposedResolveParamDecoders(
+          [
+            makeParam({ name: "buffer", type: "pointer", direction: "out", settings: { ...settings, slice: { length } } }),
+            makeParam({ name: "size", type }),
+          ],
+          { type, settings: DEFAULT_DECODER_SETTINGS },
+        );
+
+      expect(resolve("double", "size")).toThrow("'slice.length: size' of param 'buffer' needs an integer, but 'size' has the type double");
+      expect(resolve("double", "$ret")).toThrow("'slice.length: $ret' of param 'buffer' needs an integer, but the return value has the type double");
+      for (const length of ["size", "$ret"]) expect(resolve("int", length)).not.toThrow();
+    });
+
+    it("rejects a role that only the call fills on a param decoded before it", () => {
+      class PointerDecoder extends FakeDecoder {
+        override readonly countIn = "pointee";
+      }
+      const resolver = new FakeDecoderResolver((decodable) => new (decodable.type === "size_t *" ? PointerDecoder : FakeDecoder)(decodable));
+      const resolve =
+        (direction: Direction, sizeDirection: Direction, type = "size_t *") =>
+        () =>
+          createManager(resolver).exposedResolveParamDecoders([
+            makeParam({ name: "buffer", type: "pointer", direction, settings: { ...DEFAULT_DECODER_SETTINGS, slice: { length: "size" } } }),
+            makeParam({ name: "size", type, direction: sizeDirection }),
+          ]);
+
+      for (const direction of ["in", "inout"] as const) {
+        expect(resolve(direction, "out")).toThrow(
+          "'slice.length: size' of param 'buffer' needs 'direction: out' too, as only the call fills what 'size' points to",
+        );
+        for (const sizeDirection of ["in", "inout"] as const) expect(resolve(direction, sizeDirection)).not.toThrow();
+        expect(resolve(direction, "out", "size_t")).not.toThrow();
+      }
+      expect(resolve("out", "out")).not.toThrow();
+    });
+
     it("rejects $ret on a param decoded before the return and in a hook without a return value", () => {
       const settings = { ...DEFAULT_DECODER_SETTINGS, slice: { length: "$ret" } };
       const returns = { type: "int", settings: DEFAULT_DECODER_SETTINGS };
@@ -446,6 +491,33 @@ describe("HookManager", () => {
       paramDecoders[1].decoderArgs = { length: { name: "$ret", decoder: lengthDecoder } };
       manager.exposedDecodeArgs(["4", "buf-ptr"], paramDecoders, "hook", "3");
       expect(receivedArgs).toEqual({ length: 3 });
+    });
+
+    it("takes the number in a value that names its type, and no length for a text up to its end", () => {
+      const settings = DEFAULT_DECODER_SETTINGS;
+      const lengthsOf = (value: unknown, negativeMeansTerminated = false) => {
+        let receivedArgs: unknown;
+        const length = {
+          name: "length",
+          index: 0,
+          decoder: new FakeDecoder({ type: "any", settings }, () => ({ type: "any", value })),
+          negativeMeansTerminated,
+        };
+        const decoder = new FakeDecoder({ type: "pointer", settings }, (text, args) => {
+          receivedArgs = args;
+          return { type: "pointer", value: text };
+        });
+        createManager().exposedDecodeArgs(["n", "text"], [{ decoder, argIndex: 1, direction: "in", decoderArgs: { length } }]);
+        return receivedArgs;
+      };
+
+      expect(lengthsOf(new TypedValue("java.lang.Integer", 5))).toEqual({ length: 5 });
+      // -1 as an int and as a size_t.
+      for (const value of [-1, "18446744073709551615"]) {
+        expect(lengthsOf(value)).toEqual({ length: value });
+        expect(lengthsOf(value, true)).toEqual({});
+      }
+      expect(lengthsOf(5, true)).toEqual({ length: 5 });
     });
   });
 });

@@ -7,11 +7,16 @@ import type { DecoderArgValues, SliceCounts } from "./decoderArgs";
 import { CallSlice } from "./decoderArgs";
 import type { Decode, DecoderContext, InheritedLimits, Member, OwnSettings } from "./decoderTypes";
 import { Placeholder } from "./decoderTypes";
-import { expansionLimit, MAX_DEPTH_MARKER } from "./expansionLimit";
+import { expansionLimit, HIGHEST_LIMITS, MAX_DEPTH_MARKER } from "./expansionLimit";
 import type { BaseValueConverter } from "./valueConverter";
 
-export function innerLimits({ maxDepth, maxItems, maxLength, maxBytesRead, byteFormat, objectLevelsLeft }: InheritedLimits): InheritedLimits {
-  return { maxDepth: maxDepth - 1, maxItems, maxLength, maxBytesRead, byteFormat, objectId: false, objectLevelsLeft };
+// Of the values in a value. What a pointer points to is no level of its own.
+export function innerLimits(
+  { maxDepth, maxItems, maxLength, maxBytesRead, byteFormat, objectLevelsLeft, levelsLeft = HIGHEST_LIMITS.maxDepth, countedDepths }: InheritedLimits,
+  levels = 1,
+): InheritedLimits {
+  const limits = { maxItems, maxLength, maxBytesRead, byteFormat, objectId: false, objectLevelsLeft, countedDepths };
+  return { ...limits, maxDepth: maxDepth - levels, levelsLeft: levelsLeft - levels };
 }
 
 // The visit of an element, after which Java frees the references to it and to what was read from it.
@@ -108,7 +113,7 @@ export class InnerValues {
     private readonly elementSettings: OwnSettings = {},
   ) {
     const { settings } = context;
-    this.limits = [{ ...innerLimits(settings), maxDepth: settings.maxDepth }];
+    this.limits = [innerLimits(settings, 0)];
   }
 
   // Of a value that is in `depth` objects and lists.

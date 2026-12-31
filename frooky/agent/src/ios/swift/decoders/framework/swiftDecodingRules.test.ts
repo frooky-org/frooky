@@ -480,6 +480,13 @@ describe("ruleFor()", () => {
         for (const type of ["Swift.Int", "Swift.String", "Foundation.Data", "Swift.Array<Swift.UInt8>", "Swift.OpaquePointer"])
           expect([type, decoderFor(type).isSliceable]).toEqual([type, false]);
       });
+
+      it("takes only an integer as its length", () => {
+        for (const type of ["Swift.Int", "Swift.UInt8", "Swift.Optional<Swift.Int>"])
+          expect([type, decoderFor(type).countIn]).toEqual([type, "value"]);
+        for (const type of ["Swift.Double", "Swift.String", "Swift.UnsafeRawPointer", "Swift.UnsafePointer<Swift.Int>"])
+          expect([type, decoderFor(type).countIn]).toEqual([type, undefined]);
+      });
     });
 
     it("decodes a pointer that is nil as null, and a buffer by its address and its length", () => {

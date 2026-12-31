@@ -9,7 +9,7 @@ import { ObjectId } from "./decodedValue";
 import { BaseDecoder } from "../baseDecoder";
 import { sliceBounds } from "./decoderArgs";
 import { MapDecoder } from "../elementsDecoder";
-import { decodeWithItemBudget, MAX_ITEMS_PER_VALUE } from "./expansionLimit";
+import { decodeWithItemBudget, HIGHEST_LIMITS, MAX_ITEMS_PER_VALUE } from "./expansionLimit";
 import type { DecodeSettings, Member, SettingsByType, SettingsOrigin, TypeRule } from "./decoderTypes";
 import { BaseValueConverter } from "./valueConverter";
 
@@ -446,6 +446,40 @@ describe("the decoder of a value", () => {
     it("is one that only hooks of another language have", () => {
       expect(valueOf("int", 3, { name: "count", types: { int: { decoder: "nope" } } })).toBe(3);
       expect(warnings()).toEqual(["Decoder 'nope' doesn't fit int 'count': hooks of this language don't have it"]);
+    });
+  });
+
+  describe("with a maxDepth", () => {
+    // Lists in lists, and dogs that own each other.
+    const list: unknown[] = [];
+    list.push(list);
+    const [first, second] = ["a", "b"].map((name) => new Thing("Dog", { name, age: 1 }));
+    first.fields.owner = second;
+    second.fields.owner = first;
+    const depthOf = (type: string, value: unknown, settings: Settings): number => {
+      let depth = 0;
+      for (let shown = valueOf(type, value, settings); typeof shown === "object"; shown = (type === "list" ? shown[0] : shown.owner).value) depth++;
+      return depth;
+    };
+
+    it("counts from the first value of a type that contains itself", () => {
+      expect(depthOf("list", list, { types: { list: { maxDepth: 3 } } })).toBe(3);
+      expect(depthOf("list", list, { types: { list: { maxDepth: 3 } }, maxDepth: 5 })).toBe(5);
+      const decoder: DecoderChoice = { fields: [["owner", { maxDepth: 2 }]] };
+      expect(depthOf("Dog", first, { types: { Dog: { decoder } } })).toBe(3);
+      expect(depthOf("Dog", first, { types: { Dog: { decoder: "fields", maxDepth: 4 } } })).toBe(4);
+    });
+
+    it("counts anew in a value of another type", () => {
+      const types: SettingsByType = { list: { maxDepth: 1 }, map: { maxDepth: 2 } };
+      expect(valueOf("list", [new Map([["a", [1]]])], { types })).toEqual([
+        { type: "map", value: { a: { type: "list", value: [{ type: "int", value: 1 }] } } },
+      ]);
+    });
+
+    it("ends at the highest one, which the stack of a thread has space for", () => {
+      for (const settings of [{ maxDepth: 1000 }, { maxDepth: 1000, maxItems: 1 }, { types: { list: { maxDepth: 1000, maxItems: 1 } } }])
+        expect(depthOf("list", list, settings)).toBe(HIGHEST_LIMITS.maxDepth);
     });
   });
 

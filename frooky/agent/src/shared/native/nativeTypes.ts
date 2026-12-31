@@ -1,3 +1,4 @@
+import type { CountIn } from "../decoders/framework/decoderChain";
 import type { SettingsOrigin } from "../decoders/framework/decoderTypes";
 import type { InputTypeDefinitions } from "../input/inputStructTypes";
 import { cached } from "../utils";
@@ -44,6 +45,8 @@ function shapeOfDeclarator(name: string, declarator: string): TypeShape {
   return count === "" ? { kind: "pointer", pointee: element } : { kind: "array", element, count: Number(count) };
 }
 
+const NO_COUNTS = new Set<FridaFundamentalType>(["void", "bool", "float", "double"]);
+
 export class CTypes {
   private readonly names = new Map<string, readonly string[]>();
   private readonly shapes = new Map<string, TypeShape>();
@@ -84,6 +87,16 @@ export class CTypes {
     let shape = this.shapes.get(type);
     if (!shape) this.shapes.set(type, (shape = this.findShape(type)));
     return shape;
+  }
+
+  // How a value says the number of elements for a `slice`: as an integer, or behind a pointer to one. A `char *` is a text.
+  countIn(type: string): CountIn | undefined {
+    const shape = this.shapeOf(type);
+    if (shape.kind === "value") return NO_COUNTS.has(shape.type) ? undefined : "value";
+    if (shape.kind !== "pointer" || shape.pointee === undefined) return undefined;
+    const pointee = this.shapeOf(shape.pointee);
+    const isText = pointee.kind === "value" && ["char", "uchar"].includes(pointee.type);
+    return !isText && this.countIn(shape.pointee) ? "pointee" : undefined;
   }
 
   // A name of the hook file wins over one of the registry.

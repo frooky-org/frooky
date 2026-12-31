@@ -102,7 +102,8 @@ export class FieldsDecoder extends BaseDecoder {
 
   private readerOf(member: Member<any>, chosen: ValueSettings | undefined): (object: unknown) => unknown {
     const { origin, resolver } = this.context;
-    const own = chosen ? { ...member.settings, [origin]: { ...member.settings?.[origin], ...chosen } } : (member.settings ?? {});
+    const known = member.settings?.[origin];
+    const own = chosen ? { ...member.settings, [origin]: known ? { ...known, ...chosen } : chosen } : (member.settings ?? {});
     const isItself = resolver.isItself(this.type, member.type);
     let decode: Decode<any> | undefined;
     return (object) => {
