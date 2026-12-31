@@ -87,6 +87,30 @@ class MastgSession: NSObject {
     @objc func didLogIn(_ notification: Notification) { logins += 1 }
 }
 
+// An object that iOS calls through an Objective-C protocol. A hook on NSURLSessionDataDelegate finds this class without its name, also in
+// a stripped build: -URLSession:dataTask:didReceiveData: gets what a data task loads.
+final class MastgDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let finished = DispatchSemaphore(value: 0)
+    private var received = Data()
+
+    func load(_ url: URL) -> Data {
+        let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+        session.dataTask(with: url).resume()
+        _ = finished.wait(timeout: .now() + 5)
+        session.finishTasksAndInvalidate()
+        return received
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { received.append(data) }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) { finished.signal() }
+}
+
+// A subclass of a Swift class of Foundation with its own version of a method, as an app has for the answers of its server. It calls the
+// version of Foundation.
+class MastgApiDecoder: JSONDecoder, @unchecked Sendable {
+    override func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T { try super.decode(type, from: data) }
+}
+
 // A function of the app for frooky's native hooks by offset: in a stripped build its machine code has no symbol.
 // @inline(never) and @_optimize(none) keep it a function of its own that takes the Int in x0 and returns the Bool in w0.
 enum MastgLicense {
@@ -386,6 +410,16 @@ enum MastgSwiftApis {
     static func callExtension() -> Int { URL(string: "https://mas.owasp.org/MASTG/")!.mastgSigned(with: "abc").count }
     // MastgSafe.Entry.isSame(_:) of a nested class with another instance of it; returns 0
     static func callNestedClass() -> Int { MastgSafe.Entry().isSame(MastgSafe.Entry()) ? 1 : 0 }
+    // CryptoKit.SHA256.hash(data:) of "frooky", whose code is in an extension of the protocol HashFunction; returns the first byte of the
+    // digest, 231 (0xE7)
+    static func callSHA256() -> Int { Int(Array(SHA256.hash(data: Data("frooky".utf8)))[0]) }
+    // MastgDownload.load(_:) of the URL "data:text/plain,frooky", which needs no network; returns the count of its bytes, 6
+    static func callDownload() -> Int { MastgDownload().load(URL(string: "data:text/plain,frooky")!).count }
+    // MastgApiDecoder.decode(_:from:) of {"token":"s3cr3t"} as [String: String]; returns the length of the token, 6
+    static func callApiDecoder() -> Int {
+        let answer = Data("{\"token\":\"s3cr3t\"}".utf8)
+        return (try? MastgApiDecoder().decode([String: String].self, from: answer))?["token"]?.count ?? 0
+    }
 
     static func run() -> [String] {
         [
@@ -394,6 +428,7 @@ enum MastgSwiftApis {
             callURLRequest(), callAppendPath(), callReadFile(), callBase64(), callUUID(), callAESGCMOpen(), callBase64Encode(),
             callAppendDirectory(), callBase64Data(), callReadMissingFile(), callJSONEncoder(), callSession(), callAnalytics(),
             callTokenVault(), callLicense(), callPrivateMethod(), callPrivateType(), callExtension(), callNestedClass(),
+            callSHA256(), callDownload(), callApiDecoder(),
         ].map { String($0) }
     }
 }
@@ -913,6 +948,79 @@ class MastgSecureStore: MastgBaseStore {
 }
 class MastgNumberStore: MastgBaseStore {
     func save(_ number: Int) -> Int { number }
+}
+
+// A protocol with code of its own in an extension, and all that can implement it: a class that inherits save(_:) from one that isn't a
+// token store, its subclass with its own version, a struct with its own version of refresh(_:), a generic struct, an enum through another
+// protocol, and a type of Foundation.
+protocol MastgTokenStore {
+    func save(_ token: String) -> Int
+    func refresh(_ token: String) -> Int
+    static func limit(_ count: Int) -> Int
+}
+extension MastgTokenStore {
+    func refresh(_ token: String) -> Int { save("new " + token) }
+    static func limit(_ count: Int) -> Int { count }
+    // The protocol doesn't declare these two: one takes and returns a value of the type that implements it, and one is async.
+    func merged(with other: Self) -> Self { other }
+    func upload(_ token: String) async -> Int {
+        try? await Task.sleep(nanoseconds: 1_000_000)
+        return token.count
+    }
+}
+class MastgCache {
+    func save(_ token: String) -> Int { token.count }
+}
+class MastgTokenCache: MastgCache, MastgTokenStore {}
+class MastgSecureCache: MastgTokenCache {
+    override func save(_ token: String) -> Int { token.count * 2 }
+}
+struct MastgTokenFile: MastgTokenStore {
+    let path: String
+    func save(_ token: String) -> Int { path.count + token.count }
+    func refresh(_ token: String) -> Int { path.count }
+}
+struct MastgTokenList<Element>: MastgTokenStore {
+    let first: Element
+    func save(_ token: String) -> Int { token.count + 100 }
+}
+protocol MastgLocalStore: MastgTokenStore {}
+enum MastgTokenKind: MastgLocalStore {
+    case short, long
+    func save(_ token: String) -> Int { self == .short ? 1 : 2 }
+}
+extension URL: MastgTokenStore {
+    func save(_ token: String) -> Int { absoluteString.count }
+}
+// Only a class can implement it, so Swift passes the object itself as `self`, and not the address of a value.
+protocol MastgTokenOwner: AnyObject {}
+extension MastgTokenOwner {
+    func revoke(_ token: String) -> Int { token.count }
+}
+extension MastgTokenCache: MastgTokenOwner {}
+
+// The first three call the method on a store of every type through the protocol, and return the sum of the results. callSave() also calls
+// it on a MastgCache. The others call it on the types in their code; callUpload() returns at once.
+enum MastgTokenStores {
+    static func all() -> [any MastgTokenStore] {
+        [
+            MastgTokenCache(), MastgSecureCache(), MastgTokenFile(path: "tokens"), MastgTokenList(first: 1), MastgTokenKind.long,
+            URL(string: "https://mas.owasp.org/")!,
+        ]
+    }
+    static func callSave() -> Int { MastgCache().save("plain") + all().reduce(0) { $0 + $1.save("token") } }
+    static func callRefresh() -> Int { all().reduce(0) { $0 + $1.refresh("token") } }
+    static func callLimit() -> Int { all().reduce(0) { $0 + type(of: $1).limit(3) } }
+    static func callMerged() -> Int {
+        let file = MastgTokenFile(path: "tokens").merged(with: MastgTokenFile(path: "keys"))
+        let cache = MastgTokenCache().merged(with: MastgSecureCache())
+        return file.path.count + cache.save("token")
+    }
+    static func callUpload() -> Int {
+        Task { _ = await MastgTokenFile(path: "tokens").upload("token") }
+        return 1
+    }
+    static func callRevoke() -> Int { MastgSecureCache().revoke("token") }
 }
 #endif
 
