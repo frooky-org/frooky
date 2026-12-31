@@ -44,7 +44,7 @@ import { hasMethodInHierarchy, resolveMethodHooks } from "./javaMethodResolver";
 import type { MethodObserver } from "./javaClassResolver";
 import { JavaClassResolver } from "./javaClassResolver";
 import { JavaHookEvent } from "./javaHookEvent";
-import { JavaNativeCallerFilter } from "./javaNativeCallerFilter";
+import { JavaNativeFilter } from "./javaNativeFilter";
 import { javaSetValue } from "./javaSetValue";
 import { describeSetError, warnValueNotSet } from "../../../shared/hook/setValue";
 import type { CallCounts } from "../../../shared/hook/retiredCalls";
@@ -79,14 +79,14 @@ type HookedOverload = CallCounts & {
   hooks: InstalledJavaHook[];
   observers: MethodObserver[];
   barriers: (() => void)[];
-  callerFilter?: JavaNativeCallerFilter;
+  nativeFilter?: JavaNativeFilter;
   // Also earlier ones, as a call can still be in their code.
-  callerFilters: JavaNativeCallerFilter[];
+  nativeFilters: JavaNativeFilter[];
 };
 
 // Those that JavaScript sees and those that C code drops.
 function allCallsOf(overload: HookedOverload): CallCounts {
-  const sum = (count: keyof CallCounts) => overload.callerFilters.reduce((total, filter) => total + filter[count], overload[count]);
+  const sum = (count: keyof CallCounts) => overload.nativeFilters.reduce((total, filter) => total + filter[count], overload[count]);
   return {
     get inFlight() {
       return sum("inFlight");
@@ -290,18 +290,18 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   observe(method: Java.Method, methodName: string, observer: MethodObserver): void {
     const overload = this.hookedOverload(method, `${logTypeName(method.holder.$className)}.${methodName}`);
     overload.observers = [...overload.observers, observer];
-    this.updateCallerFilter(overload);
+    this.updateNativeFilter(overload);
   }
 
   holdBack(method: Java.Method, methodName: string, wait: () => void): () => void {
     const key = method.handle.toString();
     const overload = this.hookedOverload(method, `${logTypeName(method.holder.$className)}.${methodName}`);
     overload.barriers = [...overload.barriers, wait];
-    this.updateCallerFilter(overload);
+    this.updateNativeFilter(overload);
     return () => {
       if (this.hookedOverloads.get(key) !== overload) return;
       overload.barriers = overload.barriers.filter((barrier) => barrier !== wait);
-      this.updateCallerFilter(overload);
+      this.updateNativeFilter(overload);
       this.revertUnused(new Set([key]));
     };
   }
@@ -314,7 +314,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       this.prepareFactory(method.holder);
       awaitGcInstrumentation();
       initializeClass(method);
-      const newOverload: HookedOverload = { method, target, hooks: [], observers: [], barriers: [], callerFilters: [], inFlight: 0, finished: 0 };
+      const newOverload: HookedOverload = { method, target, hooks: [], observers: [], barriers: [], nativeFilters: [], inFlight: 0, finished: 0 };
       if (newOverload.method.implementation !== null) {
         logger.warn(`${target} is already hooked (e.g. by a -l script): frooky's hook replaces the existing one, which no longer runs`);
       }
@@ -339,6 +339,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
 
   protected installHooks(hooks: JavaHook[], source?: string): number {
     let countSuccessfulHooks = 0;
+    const changedOverloads = new Set<HookedOverload>();
 
     for (const hook of hooks) {
       if (this.installedHook(hook)) {
@@ -356,9 +357,11 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         this.reportFailure(hook, target, e);
         continue;
       }
+      // Until all hooks are installed, as a filter would drop the calls for a hook that it doesn't know.
+      this.removeNativeFilter(overload);
+      changedOverloads.add(overload);
       // Copy-on-write so an in-flight call finishes with the hooks it started with.
       overload.hooks = [...overload.hooks, installedHook];
-      this.updateCallerFilter(overload);
       hook.sameHookCalls?.addHook();
       logger.info(`Hooked ${target}(${logTypeNames(hook.method.argumentTypes.map((t) => t.className ?? t.name))})${fromSource(source)}`);
       const { callerFilter } = hook.hookSettings;
@@ -368,46 +371,46 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       this.checkLater(hook, source);
       countSuccessfulHooks++;
     }
+    for (const overload of changedOverloads) this.updateNativeFilter(overload);
     return countSuccessfulHooks;
   }
 
-  // Lets C code drop the calls that no hook records, if this only depends on the callers.
-  private updateCallerFilter(overload: HookedOverload): void {
-    this.removeCallerFilter(overload);
+  // Lets C code drop the calls that no hook records, if this only depends on the object and the callers.
+  private updateNativeFilter(overload: HookedOverload): void {
+    this.removeNativeFilter(overload);
     const { hooks, observers, barriers } = overload;
     if (hooks.length === 0 || observers.length > 0 || barriers.length > 0) return;
-    const filters = hooks.flatMap(({ hook, receiverClass }) =>
-      hook.hookSettings.callerFilter && !receiverClass ? [hook.hookSettings.callerFilter] : [],
-    );
-    if (filters.length !== hooks.length) return;
     try {
-      const callerFilter = JavaNativeCallerFilter.create(overload.method, filters);
-      if (!callerFilter) return;
+      const nativeFilter = JavaNativeFilter.create(
+        overload.method,
+        hooks.map(({ hook, receiverClass }) => ({ callerFilter: hook.hookSettings.callerFilter, receiverClass: receiverClass?.$h })),
+      );
+      if (!nativeFilter) return;
       // Its JNI calls let other threads run JavaScript, and one of them may have changed the hooks and called this too.
-      if (overload.hooks !== hooks || overload.observers !== observers || overload.barriers !== barriers || overload.callerFilter) {
-        callerFilter.release();
+      if (overload.hooks !== hooks || overload.observers !== observers || overload.barriers !== barriers || overload.nativeFilter) {
+        nativeFilter.release();
         return;
       }
-      callerFilter.attach();
-      overload.callerFilter = callerFilter;
-      overload.callerFilters.push(callerFilter);
+      nativeFilter.attach();
+      overload.nativeFilter = nativeFilter;
+      overload.nativeFilters.push(nativeFilter);
       for (const { hook } of hooks) {
         // Calls can still be in the code of the earlier one.
         const earlierCalls = hook.nativeFilteredCalls;
-        hook.nativeFilteredCalls = () => (earlierCalls?.() ?? 0) + callerFilter.filteredCalls;
+        hook.nativeFilteredCalls = () => (earlierCalls?.() ?? 0) + nativeFilter.filteredCalls;
       }
-      logger.debug(`Caller filter on ${overload.target}: checked in native code`);
+      logger.debug(`Calls of ${overload.target} are filtered in native code`);
     } catch (e) {
-      logger.debug(`Caller filter on ${overload.target}: checked in JS, as the native one failed: ${e}`);
+      logger.debug(`Calls of ${overload.target} are filtered in JS, as the native filter failed: ${e}`);
     }
   }
 
-  private removeCallerFilter(overload: HookedOverload): void {
-    const { callerFilter } = overload;
-    if (!callerFilter) return;
-    callerFilter.detach();
-    overload.callerFilter = undefined;
-    this.retiredReplacements.releaseWhenIdle(callerFilter, () => callerFilter.release());
+  private removeNativeFilter(overload: HookedOverload): void {
+    const { nativeFilter } = overload;
+    if (!nativeFilter) return;
+    nativeFilter.detach();
+    overload.nativeFilter = undefined;
+    this.retiredReplacements.releaseWhenIdle(nativeFilter, () => nativeFilter.release());
   }
 
   describeInstalledHook(hook: JavaHook): string | undefined {
@@ -429,6 +432,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
 
   unregisterHooks(hooks: JavaHook[]): void {
     const toRevert = new Set<string>();
+    const changedOverloads = new Set<HookedOverload>();
     for (const hook of hooks) {
       this.forgetFailure(hook);
       const key = hook.method.handle.toString();
@@ -437,11 +441,12 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       if (!overload || !installedHook) continue;
 
       overload.hooks = overload.hooks.filter((installed) => installed !== installedHook);
-      this.updateCallerFilter(overload);
+      changedOverloads.add(overload);
       installedHook.hook.sameHookCalls?.removeHook();
       this.releaseReceiverClass(overload, installedHook);
       toRevert.add(key);
     }
+    for (const overload of changedOverloads) this.updateNativeFilter(overload);
     this.revertUnused(toRevert);
   }
 
@@ -472,7 +477,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     this.uncheckedHooks.length = 0;
     // Revert in LIFO order so shared ART trampolines unwind cleanly.
     for (const overload of [...this.hookedOverloads.values()].reverse()) {
-      this.removeCallerFilter(overload);
+      this.removeNativeFilter(overload);
       try {
         this.retiredReplacements.revert(overload.method, allCallsOf(overload));
       } catch (e) {

@@ -7,7 +7,6 @@ import {
   compileFaultInRange,
   countCalls,
   descriptorToClassName,
-  dispatchersOfSuperclasses,
   enumerateLoadedClassNames,
   inRunnableThread,
   installJavaHook,
@@ -18,6 +17,7 @@ import {
   resolveArtMethod,
   RetiredReplacements,
   revertJavaHook,
+  superclassesOf,
   waitForRunningGc,
   withInterpreterFunctions,
 } from "./javaBridgeWorkarounds";
@@ -691,15 +691,17 @@ describe("classObjectOf()", () => {
   });
 });
 
-describe("dispatchersOfSuperclasses()", () => {
-  it("gives the methods of a name in each superclass that has it, the nearest first", () => {
+describe("superclassesOf()", () => {
+  it("gives the superclasses, the nearest first, each with its own overloads", () => {
     const stream = Java.use("java.io.BufferedInputStream");
 
-    const [nearest, next] = [...dispatchersOfSuperclasses(stream, "read")];
+    const superclasses = superclassesOf(stream);
 
+    expect(superclasses.map(({ $className }) => $className)).toEqual(["java.io.FilterInputStream", "java.io.InputStream", "java.lang.Object"]);
     expect(() => stream.read.overload("[B")).toThrow();
-    expect([nearest, next].map((dispatcher) => dispatcher.holder.$className)).toEqual(["java.io.FilterInputStream", "java.io.InputStream"]);
-    expect(nearest.overload("[B").argumentTypes.map((type) => type.className)).toEqual(["[B"]);
+    expect(superclasses[0].read.overload("[B").holder.$className).toBe("java.io.FilterInputStream");
+    expect(superclassesOf(stream)).toBe(superclasses);
+    expect(superclassesOf(Java.use("java.lang.Object"))).toEqual([]);
   });
 });
 

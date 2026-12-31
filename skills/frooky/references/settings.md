@@ -177,6 +177,7 @@ Text is compared case-sensitively. For several names, use `matches`. Inline flag
 
 - **Specific fields of an object, map or struct:** `{ argFilter: { fields: { forMainFrame: { equals: true } } } }` checks only the named fields (also nested), by their names in the event: `isForMainFrame()` of a `WebResourceRequest` is `forMainFrame`. Missing fields never match, even with `not` inside `fields`, also those that frooky leaves out because they are `null`, e.g. of an `Intent`.
 - **Internal overload or `super` delegation:** when a hooked method delegates to another overload of itself or `super` on the same object, frooky records only the outer call, if one hook matches both. With a hook for each of them, both have an event.
+- **Limits come before filters:** a filter only compares what `maxLength`, `maxItems` and `maxDepth` leave of a value, also with their defaults. For a match after the limit, `{ contains: "token=" }` drops the call, and `{ not: { contains: "token=" } }` records it. Raise the limit on this value only if the match can be further back.
 - A list matches if one element matches, e.g. `{ equals: O_CREAT }` with `decoder: { bitmask: openFlags }`.
 - `null` matches no condition, so it is only recorded with `not`. `{ not: { matches: "." } }` records only `null`.
 - To record a call if one of two filters matches, declare the hook once for each filter.

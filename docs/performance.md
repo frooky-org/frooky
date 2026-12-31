@@ -331,28 +331,35 @@ hookCollections:
           callerFilter: { startsWith: com.example. }
 ```
 
-| One call                                     | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
-| -------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
-| Native: recorded                             |               10.2 |                9.7 |              14.8 |              15.1 |        10.4 |               13.1 |
-| Native: dropped by an `argFilter`            |                4.7 |                4.5 |               7.1 |               7.2 |         4.4 |                5.7 |
-| Native: dropped by a `callerFilter`          |                0.2 |                0.2 |               0.3 |               0.3 |         0.8 |                0.2 |
-| Java: recorded                               |               43.8 |               42.4 |              68.1 |              71.0 |           - |                  - |
-| Java: dropped by an `argFilter` ¹            |               26.2 |               25.6 |              46.0 |              45.1 |           - |                  - |
-| Java: dropped by a `callerFilter`            |                3.1 |                3.2 |               2.8 |               3.0 |           - |                  - |
-| Objective-C: recorded                        |                  - |                  - |                 - |                 - |        17.9 |               23.5 |
-| Objective-C: dropped by an `argFilter`       |                  - |                  - |                 - |                 - |         7.5 |                8.2 |
-| Objective-C: dropped by a `callerFilter`     |                  - |                  - |                 - |                 - |         2.7 |                0.2 |
-| Swift (preview): recorded                    |                  - |                  - |                 - |                 - |        21.1 |               24.6 |
-| Swift (preview): dropped by an `argFilter`   |                  - |                  - |                 - |                 - |         9.1 |               10.2 |
-| Swift (preview): dropped by a `callerFilter` |                  - |                  - |                 - |                 - |         1.1 |                1.8 |
+| One call                                              | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
+| ----------------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native: recorded                                      |               10.2 |                9.7 |              14.8 |              15.1 |        10.4 |               13.1 |
+| Native: dropped by an `argFilter`                     |                4.7 |                4.5 |               7.1 |               7.2 |         4.4 |                5.7 |
+| Native: dropped by a `callerFilter`                   |                0.2 |                0.2 |               0.3 |               0.3 |         0.8 |                0.2 |
+| Java: recorded                                        |               43.8 |               42.4 |              68.1 |              71.0 |           - |                  - |
+| Java: dropped by an `argFilter` ¹                     |               26.2 |               25.6 |              46.0 |              45.1 |           - |                  - |
+| Java: dropped by a `callerFilter`                     |                3.1 |                3.2 |               2.8 |               3.0 |           - |                  - |
+| Java: dropped by the class of the object ²            |                0.7 |                0.7 |               0.7 |               0.7 |           - |                  - |
+| Objective-C: recorded                                 |                  - |                  - |                 - |                 - |        17.9 |               23.5 |
+| Objective-C: dropped by an `argFilter`                |                  - |                  - |                 - |                 - |         7.5 |                8.2 |
+| Objective-C: dropped by a `callerFilter`              |                  - |                  - |                 - |                 - |         2.7 |                0.2 |
+| Objective-C: dropped by the class of the object ²     |                  - |                  - |                 - |                 - |         3.6 |                2.7 |
+| Swift (preview): recorded                             |                  - |                  - |                 - |                 - |        21.1 |               24.6 |
+| Swift (preview): dropped by an `argFilter`            |                  - |                  - |                 - |                 - |         9.1 |               10.2 |
+| Swift (preview): dropped by a `callerFilter`          |                  - |                  - |                 - |                 - |         1.1 |                1.8 |
+| Swift (preview): dropped by the class of the object ² |                  - |                  - |                 - |                 - |         1.5 |                2.2 |
 
 <sub>The values are medians of 5 runs. `-` means that the case doesn't exist on this platform.</sub>
 
 <sub>¹ More than half of this time is Frida's. It replaces a Java method with a JavaScript function: for every call, also a dropped one, it creates JavaScript objects for the object and its arguments, and calls the original method from JavaScript. The rest is frooky's, about half of it for decoding the argument that the filter compares. In the other languages, Frida only passes numbers and addresses to the hook, which takes about 1 µs.</sub>
 
-A `callerFilter` drops a call the fastest, as C code of frooky checks it before the call gets into JavaScript. In a Java hook, this takes a bit longer, as Android's runtime has to capture the whole Java stack, while the other hooks only compare the address of the direct caller.
+<sub>² Only for an [inherited method](./hook-declaration.md#inherited-methods). Its code is in the superclass, so the hook also gets the calls on objects of other classes. The Java row hooks `equals()` of `java.util.TreeSet` and calls it on a `HashSet`: both inherit it from `AbstractSet`.</sub>
 
-JavaScript checks the filter instead, which takes longer, in Swift hooks and on an iPhone without a jailbreak. The same holds for native and Objective-C hooks with `nativeStackTrace` or `set`, for Java hooks on an inherited method, and if another hook on the same method or function has no `callerFilter`. In a Java hook, the filter then hardly saves time. The C code is compiled once, only if a hook has such a filter, so installing the hooks then takes a bit longer.
+A `callerFilter` is the fastest filter, as C code of frooky checks it before the call gets into JavaScript. In a Java hook, this takes a bit longer, as Android's runtime has to capture the whole Java stack, while the other hooks only compare the address of the direct caller.
+
+JavaScript checks the filter instead, which takes longer, in Swift hooks and on an iPhone without a jailbreak. The same holds for native and Objective-C hooks with `nativeStackTrace` or `set`, and if another hook on the same method or function has no `callerFilter`. In a Java hook, the filter then hardly saves time. The C code is compiled once, only if a hook has such a filter or, in Java, is on an [inherited method](./hook-declaration.md#inherited-methods), so installing the hooks then takes a bit longer.
+
+In a Java hook, frooky checks the class of the object before every filter. C code does this too, and faster than for a `callerFilter`, as it doesn't need the stack. In Objective-C and Swift hooks, JavaScript checks it, after the `callerFilter`.
 
 ## Event Throughput
 

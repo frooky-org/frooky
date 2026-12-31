@@ -12,26 +12,34 @@ import { JavaHookManager } from "./javaHookManager";
 const FROM_LIST: CallerFilter = { startsWith: "java.util.ArrayList." };
 const FROM_ELSEWHERE: CallerFilter = { startsWith: "com.example." };
 
-// Hooks `method` with one hook per filter, and passes `run` how many calls each one recorded and dropped so far.
-async function withHooks(
-  method: Java.Method,
-  filters: CallerFilter[],
-  run: (counts: () => { recorded: number[]; dropped: number[] }, manager: JavaHookManager, hooks: JavaHook[]) => void,
-): Promise<void> {
+type RunWithHooks = (counts: () => { recorded: number[]; dropped: number[] }, manager: JavaHookManager, hooks: JavaHook[]) => void;
+type RecordedCalls = { callerFilter?: CallerFilter; inheritedBy?: Java.Wrapper };
+
+const withHooks = (method: Java.Method, filters: CallerFilter[], run: RunWithHooks): Promise<void> =>
+  withHooksOn(
+    method,
+    filters.map((callerFilter) => ({ callerFilter })),
+    run,
+  );
+
+function hookOf(method: Java.Method, { callerFilter, inheritedBy }: RecordedCalls): JavaHook {
+  return {
+    method,
+    methodName: method.methodName,
+    methodType: method.type === Java.MethodType.Static ? "static" : "instance",
+    inheritedBy,
+    params: [],
+    hookSettings: { ...DEFAULT_HOOK_SETTINGS, ...(callerFilter && { callerFilter }) },
+    decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
+  } as unknown as JavaHook;
+}
+
+// Hooks `method` with each of the hooks, and passes `run` how many calls each one recorded and dropped so far.
+async function withHooksOn(method: Java.Method, recordedCalls: RecordedCalls[], run: RunWithHooks): Promise<void> {
   const recorded = new Map<Hook, number>();
   const agent = { addEventToLog: (_event: unknown, hook: Hook) => recorded.set(hook, (recorded.get(hook) ?? 0) + 1) } as unknown as AgentContext;
   const manager = new JavaHookManager(AndroidStackTrace, agent);
-  const hooks = filters.map(
-    (callerFilter): JavaHook =>
-      ({
-        method,
-        methodName: method.methodName,
-        methodType: method.type === Java.MethodType.Static ? "static" : "instance",
-        params: [],
-        hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter },
-        decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
-      }) as unknown as JavaHook,
-  );
+  const hooks = recordedCalls.map((calls) => hookOf(method, calls));
   try {
     expect(manager.registerHooks(hooks)).toBe(hooks.length);
     run(() => ({ recorded: hooks.map((hook) => recorded.get(hook) ?? 0), dropped: hooks.map(filteredCallCount) }), manager, hooks);
@@ -66,7 +74,7 @@ function onNewThread(run: () => void): Promise<void> {
   });
 }
 
-describe("JavaNativeCallerFilter", () => {
+describe("JavaNativeFilter", () => {
   const point = () => Java.use("android.graphics.Point").$new(1, 2);
   const equalsOfPoint = () => Java.use("android.graphics.Point").equals.overload("java.lang.Object") as Java.Method;
   // ArrayList.indexOf() calls equals() for each element.
@@ -91,42 +99,73 @@ describe("JavaNativeCallerFilter", () => {
     });
   });
 
-  it("counts each call of several threads once, while garbage is collected and hooks come and go", async () => {
-    const [THREADS, SEARCHES, LENGTH] = [4, 40, 200];
-    const runtime = Java.use("java.lang.Runtime").getRuntime();
-    const recorded = { count: 0 };
-    const manager = new JavaHookManager(AndroidStackTrace, { addEventToLog: () => recorded.count++ } as unknown as AgentContext);
-    const hookOf = (callerFilter: CallerFilter) =>
-      ({
-        method: equalsOfPoint(),
-        methodName: "equals",
-        methodType: "instance",
-        params: [],
-        hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter },
-        decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
-      }) as unknown as JavaHook;
-    const [dropping, recording] = [hookOf(FROM_ELSEWHERE), hookOf(FROM_LIST)];
-    try {
-      manager.registerHooks([dropping]);
-      let running = THREADS;
-      const threads = Array.from({ length: THREADS }, () =>
-        onNewThread(() => {
-          const [list, object] = [listOf(LENGTH), point()];
-          for (let i = 0; i < SEARCHES; i++) list.indexOf(object);
-        }).finally(() => running--),
-      );
-      for (let i = 0; running > 0; i++) {
-        if (i % 2 === 0) manager.registerHooks([recording]);
-        else manager.unregisterHooks([recording]);
-        runtime.gc();
-        await sleepMilliseconds(5);
-      }
-      await Promise.all(threads);
-      expect(filteredCallCount(dropping)).toBe(THREADS * SEARCHES * LENGTH);
-    } finally {
-      await manager.prepareDetach();
-    }
+  // HashSet, LinkedHashSet and TreeSet inherit it from AbstractSet.
+  const equalsOfSets = () => Java.use("java.util.AbstractSet").equals.overload("java.lang.Object") as Java.Method;
+  const [hashSet, linkedHashSet, treeSet] = ["HashSet", "LinkedHashSet", "TreeSet"].map((name) => () => Java.use(`java.util.${name}`));
+
+  it("needs no JavaScript for a call on an object of another class, also not for the first one", async () => {
+    const [list, hashes, tree] = [listOf(50), hashSet().$new(), treeSet().$new()];
+    await withHooksOn(equalsOfSets(), [{ inheritedBy: treeSet() }], (counts, _manager, [hook]) => {
+      expect([list.indexOf(hashes), hashes.equals(hashes)]).toEqual([-1, true]);
+      expect([hook.nativeFilteredCalls!(), counts()]).toEqual([51, { recorded: [0], dropped: [51] }]);
+      expect([tree.equals(tree), tree.equals(hashes), hashes.equals(tree)]).toEqual([true, true, true]);
+      expect([hook.nativeFilteredCalls!(), counts()]).toEqual([52, { recorded: [2], dropped: [52] }]);
+    });
   });
+
+  it("checks the object and the callers for each hook", async () => {
+    const list = listOf(20);
+    const searched = [hashSet(), linkedHashSet(), treeSet()].map((set) => set.$new());
+    const hooks: RecordedCalls[] = [
+      { inheritedBy: treeSet() },
+      { inheritedBy: hashSet(), callerFilter: FROM_LIST },
+      { inheritedBy: linkedHashSet(), callerFilter: { not: FROM_LIST } },
+      { inheritedBy: hashSet(), callerFilter: FROM_ELSEWHERE },
+    ];
+    await withHooksOn(equalsOfSets(), hooks, (counts) => {
+      for (const set of searched) {
+        list.indexOf(set);
+        set.equals(set);
+      }
+      const recorded = [21, 40, 1, 0];
+      expect(counts()).toEqual({ recorded, dropped: recorded.map((count) => 63 - count) });
+    });
+  });
+
+  const threadCases = [
+    ["callers", () => [equalsOfPoint(), { callerFilter: FROM_ELSEWHERE }, { callerFilter: FROM_LIST }, point] as const],
+    ["objects", () => [equalsOfSets(), { inheritedBy: treeSet() }, { inheritedBy: hashSet() }, () => hashSet().$new()] as const],
+  ] as const;
+  for (const [what, setup] of threadCases) {
+    it(`counts each call of several threads once by its ${what}, while garbage is collected and hooks come and go`, async () => {
+      const [THREADS, SEARCHES, LENGTH] = [4, 40, 200];
+      const [method, dropped, matching, newObject] = setup();
+      const runtime = Java.use("java.lang.Runtime").getRuntime();
+      const recorded = { count: 0 };
+      const manager = new JavaHookManager(AndroidStackTrace, { addEventToLog: () => recorded.count++ } as unknown as AgentContext);
+      const [dropping, recording] = [hookOf(method, dropped), hookOf(method, matching)];
+      try {
+        manager.registerHooks([dropping]);
+        let running = THREADS;
+        const threads = Array.from({ length: THREADS }, () =>
+          onNewThread(() => {
+            const [list, object] = [listOf(LENGTH), newObject()];
+            for (let i = 0; i < SEARCHES; i++) list.indexOf(object);
+          }).finally(() => running--),
+        );
+        for (let i = 0; running > 0; i++) {
+          if (i % 2 === 0) manager.registerHooks([recording]);
+          else manager.unregisterHooks([recording]);
+          runtime.gc();
+          await sleepMilliseconds(5);
+        }
+        await Promise.all(threads);
+        expect(filteredCallCount(dropping)).toBe(THREADS * SEARCHES * LENGTH);
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+  }
 
   it("records the calls of a matching caller, also after dropped ones", async () => {
     const [list, object] = [listOf(20), point()];

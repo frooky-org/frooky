@@ -9,8 +9,9 @@ import { nativeEntryOf, setNativeEntry } from "../javaBridgeWorkarounds";
 import { onMethodNamesChanged } from "../javaCallerFilter";
 import { throwableIds } from "../jni";
 
-// Checks the callerFilters of a hooked Java method in C, before the bridge wraps the object and its arguments for JavaScript. A call
-// that all hooks drop goes right on to the original method, without the JavaScript lock.
+// Checks in C whether a hook records the call of a Java method, before the bridge wraps the object and its arguments for JavaScript.
+// First by the object, as an inherited method also runs for other classes, then by the callerFilter, which needs the stack. A call that
+// all hooks drop goes right on to the original method, without the JavaScript lock.
 //
 // ART calls the replacement of a hooked method through its JNI entry. An entry of frooky's own (writeEntry()) saves the registers with
 // the arguments and calls enter(). It returns the entry of the bridge for a call that JavaScript has to see, also if a method on the
@@ -33,8 +34,10 @@ typedef struct {
   gpointer holder;
   const gchar * shorty; /* the return type, then those of the parameters */
   guint64 hooks; /* a bit for each hook */
+  guint64 filtered_hooks; /* those with a callerFilter, which have the lowest bits */
   guint64 negated;
   Table ** table; /* shared by the methods with the same filters */
+  gpointer * receivers; /* for each hook the class whose objects it records, or NULL for all, or NULL if no hook has one */
   gint64 filtered;
   gint in_flight;
   gint finished;
@@ -107,8 +110,21 @@ static gboolean find_hooks (Table * t, guint64 method, guint64 * hooks) {
   return FALSE;
 }
 
-/* Whether no hook records the call. FALSE also if that isn't known. */
-static gboolean is_dropped (Method * m, gpointer env) {
+/* The hooks that record calls on this object. */
+static guint64 hooks_of_object (Method * m, gpointer env, gpointer object) {
+  guint64 hooks = m->hooks;
+  if (m->receivers == NULL)
+    return hooks;
+  for (guint i = 0; (hooks >> i) != 0; i++) {
+    gpointer receiver = m->receivers[i];
+    if (receiver != NULL && !((guint8 (*) (gpointer, gpointer, gpointer)) JNI (env, 32)) (env, object, receiver))
+      hooks &= ~((guint64) 1 << i);
+  }
+  return hooks;
+}
+
+/* Whether the callers are of interest to none of these hooks. FALSE also if that isn't known. */
+static gboolean is_dropped_by_callers (Method * m, gpointer env, guint64 wanted) {
   Table * t = *(Table * volatile *) m->table;
   gpointer throwable, backtrace = NULL, methods = NULL;
   guint64 hooks = 0;
@@ -143,7 +159,13 @@ static gboolean is_dropped (Method * m, gpointer env) {
   if (throwable != NULL) ((void (*) (gpointer, gpointer)) JNI (env, 23)) (env, throwable);
   barrier ();
   /* Another table: an address in the one above may belong to another method by now. */
-  return known && ((hooks ^ m->negated) & m->hooks) == 0 && t == *(Table * volatile *) m->table;
+  return known && ((hooks ^ m->negated) & wanted) == 0 && t == *(Table * volatile *) m->table;
+}
+
+/* Whether no hook records the call. FALSE also if that isn't known. */
+static gboolean is_dropped (Method * m, gpointer env, gpointer object) {
+  guint64 hooks = hooks_of_object (m, env, object);
+  return hooks == 0 || ((hooks & ~m->filtered_hooks) == 0 && is_dropped_by_callers (m, env, hooks));
 }
 
 static void call_original (Method * m, Registers * r, Value * stack) {
@@ -188,7 +210,7 @@ gpointer enter (Method * m, Registers * r, Value * stack) {
   gboolean is_own_call = gum_tls_key_get_value (capturing) != NULL;
 
   g_atomic_int_add (&m->in_flight, 1);
-  if (!is_own_call && !is_dropped (m, env)) {
+  if (!is_own_call && !is_dropped (m, env, r->gpr[1].l)) {
     g_atomic_int_add (&m->in_flight, -1);
     g_atomic_int_add (&m->finished, 1);
     return m->js_entry;
@@ -208,9 +230,12 @@ const TABLE_HEADER_SIZE = 8;
 const ENTRY_SIZE = 256;
 export const MAX_FILTERED_HOOKS = 32;
 
-const [JS_ENTRY, METHOD, HOLDER, SHORTY, HOOKS, NEGATED, TABLE, FILTERED, IN_FLIGHT, FINISHED, IS_STATIC, METHOD_SIZE] = [
-  0, 8, 16, 24, 32, 40, 48, 56, 64, 68, 72, 80,
+const [JS_ENTRY, METHOD, HOLDER, SHORTY, HOOKS, FILTERED_HOOKS, NEGATED, TABLE, RECEIVERS, FILTERED, IN_FLIGHT, FINISHED, IS_STATIC, METHOD_SIZE] = [
+  0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 84, 88, 96,
 ];
+
+// What a hook of the method records. Without both, it records every call, which JavaScript has to see then.
+export type NativeCheck = { callerFilter: CallerFilter | null; receiverClass?: NativePointer };
 
 type Compiled = {
   cm: CModule;
@@ -257,7 +282,7 @@ function compile(): Compiled | undefined {
       setTable: new NativeFunction(cm.set_table, "void", ["pointer", "pointer"], KEEP_LOCK),
     };
   } catch (e) {
-    logger.debug(`The callerFilter of Java hooks is checked in JavaScript: ${e}`);
+    logger.debug(`The calls of Java hooks are filtered in JavaScript: ${e}`);
   }
   return compiled ?? undefined;
 }
@@ -303,14 +328,15 @@ function writeArm64Entry(writer: Arm64Writer, method: NativePointer, enter: Nati
 function writeX64Entry(writer: X86Writer, method: NativePointer, enter: NativePointer): void {
   const gprs: X86Register[] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
   const FPR_COUNT = 8;
-  // movsd [rsp + offset], xmm<n> or movsd xmm<n>, [rsp + offset]
-  const moveFpr = (opcode: number, n: number) => writer.putBytes([0xf2, 0x0f, opcode, 0x44 | (n << 3), 0x24, (gprs.length + n) * 8]);
+  // movsd [rsp + offset], xmm<n> or movsd xmm<n>, [rsp + offset]. All at once, as putBytes() takes much longer than the other calls.
+  const moveFprs = (opcode: number, count: number) =>
+    writer.putBytes(Array.from({ length: count }, (_, n) => [0xf2, 0x0f, opcode, 0x44 | (n << 3), 0x24, (gprs.length + n) * 8]).flat());
   const [STORE, LOAD] = [0x11, 0x10];
   writer.putPushReg("rbp");
   writer.putMovRegReg("rbp", "rsp");
   writer.putSubRegImm("rsp", (gprs.length + FPR_COUNT) * 8);
   gprs.forEach((register, i) => writer.putMovRegOffsetPtrReg("rsp", i * 8, register));
-  for (let n = 0; n < FPR_COUNT; n++) moveFpr(STORE, n);
+  moveFprs(STORE, FPR_COUNT);
   writer.putMovRegAddress("rdi", method);
   writer.putMovRegReg("rsi", "rsp");
   writer.putLeaRegRegOffset("rdx", "rbp", 16);
@@ -320,12 +346,12 @@ function writeX64Entry(writer: X86Writer, method: NativePointer, enter: NativePo
   writer.putJccShortLabel("je", "done", "no-hint");
   writer.putMovRegReg("r11", "rax");
   gprs.forEach((register, i) => writer.putMovRegRegOffsetPtr(register, "rsp", i * 8));
-  for (let n = 0; n < FPR_COUNT; n++) moveFpr(LOAD, n);
+  moveFprs(LOAD, FPR_COUNT);
   writer.putLeave();
   writer.putJmpReg("r11");
   writer.putLabel("done");
   writer.putMovRegRegOffsetPtr("rax", "rsp", 0);
-  moveFpr(LOAD, 0);
+  moveFprs(LOAD, 1);
   writer.putLeave();
   writer.putRet();
   writer.flush();
@@ -414,25 +440,28 @@ class MethodTable {
   }
 }
 
-export class JavaNativeCallerFilter implements CallCounts {
+export class JavaNativeFilter implements CallCounts {
   private readonly entry: Entry;
   private readonly holder: NativePointer;
   private readonly bridgeEntry: NativePointer;
-  private readonly table: MethodTable;
+  private readonly table?: MethodTable;
+  // Of its own, as a call can still be in C when a removed hook releases its class.
+  private readonly receivers: NativePointer[] = [];
+  private readonly receiverTable?: NativePointer;
 
   // Undefined if the calls of this method can't be checked in C.
-  static create(method: Java.Method, filters: readonly CallerFilter[]): JavaNativeCallerFilter | undefined {
-    if (filters.length > MAX_FILTERED_HOOKS) return undefined;
+  static create(method: Java.Method, checks: readonly NativeCheck[]): JavaNativeFilter | undefined {
+    if (checks.length > MAX_FILTERED_HOOKS || !checks.every(({ callerFilter, receiverClass }) => callerFilter || receiverClass)) return undefined;
     const module = compile();
     const bridgeEntry = module && nativeEntryOf(method);
-    return bridgeEntry && new JavaNativeCallerFilter(module, method, bridgeEntry, filters);
+    return bridgeEntry && new JavaNativeFilter(module, method, bridgeEntry, checks);
   }
 
   private constructor(
     module: Compiled,
     private readonly method: Java.Method,
     bridgeEntry: NativePointer,
-    filters: readonly CallerFilter[],
+    checks: readonly NativeCheck[],
   ) {
     this.entry = takeEntry(module);
     const { data } = this.entry;
@@ -441,15 +470,29 @@ export class JavaNativeCallerFilter implements CallCounts {
     const shorty = types.join("");
     if (!shorties.has(shorty)) shorties.set(shorty, Memory.allocUtf8String(shorty));
     this.holder = Java.vm.getEnv().newGlobalRef(method.holder.class.$h);
-    this.table = MethodTable.of(module, filters);
-    const { matchers } = this.table;
+    const filters = checks.flatMap(({ callerFilter }) => callerFilter ?? []);
+    if (filters.length > 0) this.table = MethodTable.of(module, filters);
+    const matchers = this.table?.matchers ?? [];
+    // In the order of the bits: a hook with a callerFilter has the one of its filter.
+    const receivers = [...checks.filter(({ callerFilter }) => callerFilter), ...checks.filter(({ callerFilter }) => !callerFilter)];
+    if (receivers.some(({ receiverClass }) => receiverClass)) {
+      this.receiverTable = Memory.alloc(receivers.length * Process.pointerSize);
+      for (const [i, { receiverClass }] of receivers.entries()) {
+        if (!receiverClass) continue;
+        const reference = Java.vm.getEnv().newGlobalRef(receiverClass);
+        this.receivers.push(reference);
+        this.receiverTable.add(i * Process.pointerSize).writePointer(reference);
+      }
+    }
     data.add(JS_ENTRY).writePointer(bridgeEntry);
     data.add(METHOD).writePointer(method.handle);
     data.add(HOLDER).writePointer(this.holder);
     data.add(SHORTY).writePointer(shorties.get(shorty)!);
-    data.add(HOOKS).writeU64(uint64(2 ** matchers.length - 1));
+    data.add(HOOKS).writeU64(uint64(2 ** checks.length - 1));
+    data.add(FILTERED_HOOKS).writeU64(uint64(2 ** matchers.length - 1));
     data.add(NEGATED).writeU64(uint64(matchers.reduce((bits, { negated }, i) => (negated ? bits + 2 ** i : bits), 0)));
-    data.add(TABLE).writePointer(this.table.pointer);
+    data.add(TABLE).writePointer(this.table?.pointer ?? NULL);
+    data.add(RECEIVERS).writePointer(this.receiverTable ?? NULL);
     data.add(IS_STATIC).writeU32(method.type === Java.MethodType.Static ? 1 : 0);
   }
 
@@ -475,7 +518,9 @@ export class JavaNativeCallerFilter implements CallCounts {
   }
 
   release(): void {
-    this.table.release();
-    Java.vm.perform(() => Java.vm.getEnv().deleteGlobalRef(this.holder));
+    this.table?.release();
+    Java.vm.perform(() => {
+      for (const reference of [this.holder, ...this.receivers]) Java.vm.getEnv().deleteGlobalRef(reference);
+    });
   }
 }

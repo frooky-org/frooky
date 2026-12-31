@@ -4,6 +4,7 @@ import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { toFridaTypeName } from "../../../shared/input/inputJavaNames";
 import { logger } from "../../../shared/logger";
 import { setFridaTypesInLogs } from "../../../shared/logTypeName";
+import type { JavaHook } from "./javaHook";
 import { resolveMethodHooks } from "./javaMethodResolver";
 
 // Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
@@ -313,6 +314,89 @@ describe("resolveMethodHooks()", () => {
       expect(hooks).toHaveLength(1);
       expect(hooks[0].inheritedBy!.$className).toBe("java.util.Stack");
       expect(hooks[0].params![0]).toEqual({ ...params[0], declaringClass: "java.util.Stack" });
+    });
+
+    const overloadsOf = (hooks: JavaHook[] | null) =>
+      (hooks ?? [])
+        .map(({ method, inheritedBy }) => {
+          const types = method.argumentTypes.map((type) => type.className).join(", ");
+          return [`${method.holder.$className}.${method.methodName}(${types})`, inheritedBy?.$className];
+        })
+        .sort(([a], [b]) => String(a).localeCompare(String(b)));
+
+    it("is found next to the overloads that the class has itself, but not what the class overrides", () => {
+      const [stream, filterStream] = ["java.io.BufferedInputStream", "java.io.FilterInputStream"];
+
+      const hooks = resolveMethodHooks([use(stream)], declaration(stream, "read"));
+
+      // InputStream declares read() and read(byte[]) too.
+      expect(overloadsOf(hooks)).toEqual([
+        [`${stream}.read()`, undefined],
+        [`${stream}.read([B, int, int)`, undefined],
+        [`${filterStream}.read([B)`, stream],
+      ]);
+      const inherited = hooks!.find(({ inheritedBy }) => inheritedBy)!;
+      expect([inherited.params![0].declaringClass, inherited.returns!.declaringClass]).toEqual([stream, stream]);
+    });
+
+    it("isn't found if it is private in the superclass", () => {
+      const [editText, textView] = ["android.widget.EditText", "android.widget.TextView"];
+      const privateOverload = ["java.lang.CharSequence", "android.widget.TextView$BufferType", "boolean", "int"];
+      expect(use(textView).setText.overload(...privateOverload)).toBeDefined();
+
+      const hooks = resolveMethodHooks([use(editText)], declaration(editText, "setText"));
+
+      expect(overloadsOf(hooks)).toEqual([
+        [`${editText}.setText(java.lang.CharSequence, ${textView}$BufferType)`, undefined],
+        [`${textView}.setText([C, int, int)`, editText],
+        [`${textView}.setText(int)`, editText],
+        [`${textView}.setText(int, ${textView}$BufferType)`, editText],
+        [`${textView}.setText(java.lang.CharSequence)`, editText],
+      ]);
+    });
+
+    it("skips only the static overloads of a superclass, naming the class to hook", () => {
+      const warnSpy = spyOn(logger, "warn");
+      const stub = "android.view.ViewStub";
+      const hooks = resolveMethodHooks([use(stub)], declaration(stub, "inflate"));
+      const messages = warnSpy.mock.calls.map(([message]) => message as string);
+      warnSpy.mockRestore();
+
+      expect(overloadsOf(hooks)).toEqual([[`${stub}.inflate()`, undefined]]);
+      expect(messages).toEqual([
+        "Skipping hook for 'inflate(android.content.Context, int, android.view.ViewGroup)'. 'android.view.ViewStub' inherits this static method from 'android.view.View': hook it there with 'javaClass: android.view.View'.",
+      ]);
+    });
+
+    it("is hooked next to a static overload of the same superclass, by its name and by its params", () => {
+      // Vector has elementAt(int), and for itself a static elementAt(Object[], int).
+      const [stack, vector] = ["java.util.Stack", "java.util.Vector"];
+      const params = [{ type: "int", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }];
+      expect(
+        use(vector)
+          .elementAt.overloads.map(({ type }: Java.Method) => type === Java.MethodType.Static)
+          .sort(),
+      ).toEqual([false, true]);
+      const warnSpy = spyOn(logger, "warn");
+
+      const byName = resolveMethodHooks([use(stack)], declaration(stack, "elementAt"));
+      const byParams = resolveMethodHooks([use(stack)], { ...declaration(stack, "elementAt"), params });
+      const messages = warnSpy.mock.calls.map(([message]) => message as string);
+      warnSpy.mockRestore();
+
+      expect([byName, byParams].map(overloadsOf)).toEqual(Array(2).fill([[`${vector}.elementAt(int)`, stack]]));
+      expect(messages).toEqual([
+        "Skipping hook for 'elementAt(java.lang.Object[], int)'. 'java.util.Stack' inherits this static method from 'java.util.Vector': hook it there with 'javaClass: java.util.Vector'.",
+      ]);
+    });
+
+    it("is only hooked in the superclass if a class pattern matches this one too", () => {
+      const classes = ["java.io.BufferedInputStream", "java.io.FilterInputStream"];
+
+      const hooks = resolveMethodHooks(classes.map(use), declaration("java.io.*InputStream", "read"));
+
+      expect(overloadsOf(hooks).filter(([, inheritedBy]) => inheritedBy)).toEqual([]);
+      expect(hooks!.map(({ method }) => method.holder.$className)).toContain("java.io.FilterInputStream");
     });
 
     it("has no `inheritedBy` if the class declares or overrides the method", () => {

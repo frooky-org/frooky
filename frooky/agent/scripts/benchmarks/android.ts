@@ -83,12 +83,12 @@ function runOnAttachedThread<T>(fn: () => T): Promise<T> {
 
 const CLASS = "android.graphics.Point";
 
-// ArrayList.indexOf() calls `point.equals(element)` for each element, here until the end, as no element is a Point.
-function indexOfElement(element: Java.Wrapper | null): PrepareCalls {
-  const point = Java.retain(Java.use(CLASS).$new(1, 2));
+// ArrayList.indexOf() calls `object.equals(element)` for each element, here until the end, as no element is equal to it.
+function indexOfElement(element: Java.Wrapper | null, object: Java.Wrapper = Java.use(CLASS).$new(1, 2)): PrepareCalls {
+  const searched = Java.retain(object);
   return (count) => {
     const list = listOf(element, count);
-    return { call: () => list.indexOf(point), dispose: () => list.$dispose() };
+    return { call: () => list.indexOf(searched), dispose: () => list.$dispose() };
   };
 }
 
@@ -366,6 +366,13 @@ function javaCases(): BenchmarkCase[] {
       { name: "callerFilter matches", calls: "recorded", prepareCalls, ...hook(matching) },
       { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hook(notMatching) },
       { name: "callerFilter drops, deep stack", calls: "dropped", prepareCalls: callDeep, ...hook(notMatching) },
+      {
+        // Both sets inherit it from AbstractSet.
+        name: "inherited method of another class drops",
+        calls: "dropped",
+        prepareCalls: indexOfElement(string(16), Java.use("java.util.HashSet").$new()),
+        config: { hookCollections: [{ javaClass: "java.util.TreeSet", hooks: ["equals"] }] },
+      },
     ] as BenchmarkCase[]
   ).map((benchmarkCase) => ({
     ...benchmarkCase,

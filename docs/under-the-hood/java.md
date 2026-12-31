@@ -248,14 +248,14 @@ flowchart TD
 
 For example, a library calls `Cipher.init` 500 times on a thread of its own, always from the same place. JavaScript gets the first call, and learns which methods are on this stack. The filter matches none of them, so the C code drops the other 499.
 
-- **JavaScript checks every call** if another hook on the method has no `callerFilter`, for [inherited methods](#inherited-methods), for a method in which frooky [runs code of its own](#install-the-hook), and for more than 32 hooks on one method.
+- **JavaScript checks every call** if another hook on the method has no `callerFilter`, for a method in which frooky [runs code of its own](#install-the-hook), and for more than 32 hooks on one method.
 - **A hook on the constructor of `Throwable`** doesn't call itself: while a thread creates a `Throwable` for the check, its calls go straight to the original method.
 - **When a hook is removed,** the old address is written back. The instructions are never used for another method, as a thread can be about to jump to them.
 
 **Sources:**
 
 - [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts) (remembers the names of methods), [`jni.ts`](../../frooky/agent/src/android/java/jni.ts) (`stackMethods()` reads the addresses)
-- [`javaNativeCallerFilter.ts`](../../frooky/agent/src/android/java/hook/javaNativeCallerFilter.ts) (the check in C)
+- [`javaNativeFilter.ts`](../../frooky/agent/src/android/java/hook/javaNativeFilter.ts) (the check in C)
 - [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (compiles a filter), [`inputJavaNames.ts`](../../frooky/agent/src/shared/input/inputJavaNames.ts) (the names in a filter)
 
 ### Inherited Methods
@@ -263,6 +263,10 @@ For example, a library calls `Cipher.init` 500 times on a thread of its own, alw
 A class that inherits a method has no `ArtMethod` of its own for it. For example, `com.example.Headers` extends `java.util.HashMap` and doesn't override `put`. frooky can only hook the `put` of `HashMap`, which runs for every `HashMap` in the app.
 
 So in each call, frooky first asks ART whether the object is a `Headers`. If it isn't, frooky drops the call before it decodes anything, and counts it as filtered.
+
+**This check is in C,** in the same code that [checks the callers](#checking-callers-in-c), and comes before it. An app can have thousands of `HashMap` objects and only one `Headers`, so nearly all calls are dropped. In C, a dropped call doesn't enter JavaScript, where Frida would create objects for it. If the hook has a `callerFilter` too, C code only looks at the stack for a call on a `Headers`.
+
+**A class can have overloads of its own and inherit others.** Java keeps each method in the class that declares it, so the bridge finds only the overloads of the nearest class. frooky looks through all superclasses. It leaves out what a class below overrides, which is an overload with the same parameters.
 
 - **If a pattern matches both classes,** only the superclass is hooked, as this hook already records the calls on its subclasses.
 - **A static method** has no object that frooky could check, so an inherited one is [skipped](../hook-declaration.md#inherited-methods).

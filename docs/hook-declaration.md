@@ -138,12 +138,23 @@ hooks:
 
 Such a method exists only once, in the superclass. frooky hooks it there, and records only the calls on objects of the named class and its subclasses. Here, that leaves out the calls on a `Service`, which inherits the same method.
 
+**In Java and Swift, a name stands for all overloads that you can call on an object of the class.** These are its own ones, and those of each superclass that no class below it overrides:
+
+```yaml
+javaClass: android.widget.EditText
+hooks:
+  - setText   # one overload of EditText, and four that it inherits from TextView, e.g. setText(CharSequence)
+```
+
+A call of `setText(CharSequence)` on a plain `TextView`, e.g. a label, isn't recorded.
+
 - **In the event,** `javaClass`, `objcClass` or `swiftType` is the class that you named, here `android.app.Activity`, also for an object of a subclass. `declaringClass` is the superclass.
-- **The hook still runs for every call.** The others count as filtered in the [hook statistics](./cli.md#hook-statistics), but take time too. A hook on a method of `java.lang.Object` or `NSObject`, e.g. `hashCode` or `-init`, slows the app down.
+- **The hook still runs for every call.** The others count as filtered in the [hook statistics](./cli.md#hook-statistics). frooky drops them before it decodes anything, but on a method that the whole app uses, this adds up. So a hook on a method of `java.lang.Object` or `NSObject`, e.g. `hashCode` or `-init`, slows the app down. With `params`, frooky only hooks the overload that you need.
 - **To record the calls on all objects,** hook the method on the superclass.
-- **A static method has no object** by which frooky could tell the calls apart. In Java and Swift, it skips an inherited one, in Swift also a `class` method, with a warning that names the superclass: hook it there. An inherited class method of Objective-C works.
+- **A static method has no object** by which frooky could tell the calls apart. In Java and Swift, it skips an inherited one, in Swift also a `class` method, with a warning that names the superclass: hook it there. The other overloads are still hooked. An inherited class method of Objective-C works.
 - **A class or type with a wildcard** finds no inherited methods in Objective-C and Swift, as a [method with one](#wildcards) never does.
-- **In Java and Swift, overloads can come from several superclasses.** Without `params`, frooky hooks those of the nearest class that has the method, and with `params` also one that only a class further up has. Write the types as the superclass declares them, e.g. `java.lang.Object` twice for the `put` of a class that extends `java.util.HashMap`.
+- **With `params`,** write the types as the class declares them that has the overload, e.g. `java.lang.Object` twice for the `put` of a class that extends `java.util.HashMap`.
+- **Private methods of a superclass** aren't hooked, as only the superclass can call them: name the superclass for them.
 
 See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
 

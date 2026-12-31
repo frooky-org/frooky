@@ -29,6 +29,7 @@ export const classModifiers = (javaClass: Java.Wrapper): number => withClassHand
 export const isInterface = (javaClass: Java.Wrapper): boolean => (classModifiers(javaClass) & ACC_INTERFACE) !== 0;
 export const isFinalClass = (javaClass: Java.Wrapper): boolean => (classModifiers(javaClass) & ACC_FINAL) !== 0;
 export const isBridgeMethod = (method: Java.Method): boolean => (methodAccessFlags(method) & ACC_BRIDGE) !== 0;
+export const isPrivateMethod = (method: Java.Method): boolean => (methodAccessFlags(method) & ACC_PRIVATE) !== 0;
 export const isAbstractMethod = (method: Java.Method): boolean => (methodAccessFlags(method) & ACC_ABSTRACT) !== 0;
 export const isOverridableMethod = (method: Java.Method): boolean =>
   method.type === Java.MethodType.Instance && (methodAccessFlags(method) & (ACC_PRIVATE | ACC_FINAL)) === 0;

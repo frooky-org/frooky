@@ -8,8 +8,8 @@ import { logger } from "../../../shared/logger";
 import { logTypeName, logTypeNames } from "../../../shared/logTypeName";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { errorMessage } from "../../../shared/utils";
-import { dispatchersOfSuperclasses, withClassHandle } from "../javaBridgeWorkarounds";
-import { isAbstractMethod, isBridgeMethod, isFinalClass, isInterface } from "../javaSubclasses";
+import { superclassesOf, withClassHandle } from "../javaBridgeWorkarounds";
+import { isAbstractMethod, isBridgeMethod, isFinalClass, isInterface, isPrivateMethod } from "../javaSubclasses";
 import { arrayLength, deleteGlobalRef, inLocalFrame, isSameObject, JavaMethod, newGlobalRef, readJavaString, visitArray } from "../jni";
 import { SameHookCalls, sameHookCallsOf } from "../../../shared/hook/sameHookCalls";
 import { findBlockedMethod, warnBlockedMethod } from "./javaBlockedMethods";
@@ -28,7 +28,7 @@ export function hasMethodInHierarchy(javaClass: Java.Wrapper, declaration: JavaH
   if (declaration.method === "$init" || declaration.method.includes("*")) return true;
   const dispatcher: Java.MethodDispatcher | undefined = javaClass[declaration.method];
   if (!dispatcher) {
-    return !dispatchersOfSuperclasses(javaClass, declaration.method).next().done;
+    return superclassesOf(javaClass).some((superclass) => superclass[declaration.method]);
   }
   if (!declaration.params) return true;
   const declaredTypes = declaration.params.map((param) => param.type);
@@ -71,6 +71,9 @@ export function resolveMethodHooks(
         const inheritedBy = isSubtype ? undefined : iface ? undefined : inheritingClass(javaClass, method, declaration, classNames);
         if (inheritedBy !== null) {
           hooks.push(...resolveOverloads(method, declaration, isSubtype, javaClass, inheritedBy, declaration, declaredOnly, baseClassName));
+        }
+        if (!isSubtype && !declaration.params && declaration.method !== "$init") {
+          hooks.push(...resolveInheritedOverloads(javaClass, method, declaration, classNames));
         }
         continue;
       }
@@ -136,6 +139,8 @@ function warnNoMethodMatches(declaration: JavaHookDeclaration): void {
   );
 }
 
+const isStaticMethod = (method: Java.Method): boolean => method.type === Java.MethodType.Static;
+
 const hasOwnImplementation = (method: Java.Method): boolean =>
   !isAbstractMethod(method) && (method.type === Java.MethodType.Static || !isInterface(method.holder));
 
@@ -161,7 +166,7 @@ function inheritingClass(
     logger.debug(`'${logTypeName(className)}' inherits '${declaration.method}' from '${logTypeName(declaringClass)}', which is hooked too.`);
     return null;
   }
-  if (method.overloads.some((overload) => overload.type === Java.MethodType.Static)) {
+  if (method.overloads.every(isStaticMethod)) {
     warnInheritedStatic(className, declaration.method, declaringClass);
     return null;
   }
@@ -204,11 +209,55 @@ function findOverloads(dispatcher: Java.MethodDispatcher, paramTypes: string[]):
 
 // Of the nearest superclass that has one with these types.
 function findInheritedOverloads(javaClass: Java.Wrapper, methodName: string, paramTypes: string[]): Java.Method[] {
-  for (const dispatcher of dispatchersOfSuperclasses(javaClass, methodName)) {
-    const overloads = findOverloads(dispatcher, paramTypes);
+  for (const superclass of superclassesOf(javaClass)) {
+    const dispatcher: Java.MethodDispatcher | undefined = superclass[methodName];
+    const overloads = dispatcher ? findOverloads(dispatcher, paramTypes) : [];
     if (overloads.length > 0) return overloads;
   }
   return [];
+}
+
+// `nearest` has the overloads of the first class with the method. An object also has those of the superclasses above it that no
+// class below them overrides.
+function resolveInheritedOverloads(
+  javaClass: Java.Wrapper,
+  nearest: Java.MethodDispatcher,
+  declaration: JavaHookDeclaration,
+  classNames: ReadonlySet<string>,
+): JavaHook[] {
+  const { method: methodName } = declaration;
+  const className = String(javaClass.$className);
+  const typesOf = (overload: Java.Method) => argumentTypeNames(overload.argumentTypes);
+  const known = new Set(nearest.overloads.map((overload) => typesOf(overload).join()));
+  const hooks: JavaHook[] = [];
+  for (const superclass of superclassesOf(javaClass)) {
+    const superclassName = String(superclass.$className);
+    // Its hooks record the calls on this class too, also those of the methods that it inherits.
+    if (classNames.has(superclassName)) break;
+    const dispatcher: Java.MethodDispatcher | undefined = superclass[methodName];
+    // A superclass that only inherits the method has the dispatcher of the one that declares it, which comes later.
+    if (!dispatcher || String(dispatcher.holder.$className) !== superclassName) continue;
+    const added = dispatcher.overloads.filter((overload) => !known.has(typesOf(overload).join()));
+    for (const overload of added) known.add(typesOf(overload).join());
+    const inherited = withoutBridgeMethods(added.filter((overload) => hasOwnImplementation(overload) && !isPrivateMethod(overload)));
+    const instanceMethods = withoutInheritedStatics(inherited, className, methodName);
+    if (instanceMethods.length === 0) continue;
+    noteInherited(className, methodName, superclassName);
+    hooks.push(...hooksOf(instanceMethods, declaration, declaration, className, javaClass));
+  }
+  return hooks;
+}
+
+function withoutInheritedStatics(overloads: Java.Method[], className: string, methodName: string): Java.Method[] {
+  for (const { argumentTypes, holder } of overloads.filter(isStaticMethod)) {
+    warnInheritedStatic(className, `${methodName}(${logTypeNames(argumentTypeNames(argumentTypes))})`, String(holder.$className));
+  }
+  return overloads.filter((overload) => !isStaticMethod(overload));
+}
+
+function withoutBridgeMethods(overloads: Java.Method[]): Java.Method[] {
+  const nonBridgeOverloads = overloads.filter((javaMethod) => !isBridgeMethod(javaMethod));
+  return nonBridgeOverloads.length > 0 ? nonBridgeOverloads : overloads;
 }
 
 // Classes without constructors (interfaces, Kotlin file facades) cause Frida to fall back to Object.<init>.
@@ -322,22 +371,37 @@ function resolveOverloads(
     );
     return hook ? [hook] : [];
   }
-  const { method: methodName, hookSettings, decoderSettings } = declaration;
   const scopedOverloads = declaredOnlyClass
     ? method.overloads.filter((javaMethod) => String(javaMethod.holder.$className) === declaredOnlyClass)
     : method.overloads;
   const concreteOverloads = scopedOverloads.filter(hasOwnImplementation);
   if (concreteOverloads.length === 0) {
     if (scopedOverloads.length > 0 && !declaration.includeSubclasses && !matched) {
-      warnNoOwnImplementation(String(javaClass.$className), methodName, isInterface(javaClass));
+      warnNoOwnImplementation(String(javaClass.$className), declaration.method, isInterface(javaClass));
     }
     return [];
   }
-  const nonBridgeOverloads = concreteOverloads.filter((javaMethod) => !isBridgeMethod(javaMethod));
-  const overloadsToHook = nonBridgeOverloads.length > 0 ? nonBridgeOverloads : concreteOverloads;
   const declaringClass = declaringClassOf(groupDeclaration, declaredOnlyClass, inheritedBy ?? method.holder, baseClassName);
+  const overloads = withoutBridgeMethods(concreteOverloads);
+  return hooksOf(
+    inheritedBy ? withoutInheritedStatics(overloads, String(javaClass.$className), declaration.method) : overloads,
+    declaration,
+    groupDeclaration,
+    declaringClass,
+    declaredOnlyClass ? undefined : inheritedBy,
+  );
+}
+
+function hooksOf(
+  overloads: Java.Method[],
+  declaration: JavaHookDeclaration,
+  groupDeclaration: JavaHookDeclaration,
+  declaringClass: string,
+  inheritedBy: Java.Wrapper | undefined,
+): JavaHook[] {
+  const { method: methodName, hookSettings, decoderSettings } = declaration;
   const result: JavaHook[] = [];
-  for (const javaMethod of overloadsToHook) {
+  for (const javaMethod of overloads) {
     const methodHolder = String(javaMethod.holder.$className);
     const paramTypes = argumentTypeNames(javaMethod.argumentTypes);
     const blocked = findBlockedMethod(methodHolder, methodName, paramTypes);
@@ -351,7 +415,7 @@ function resolveOverloads(
       methodName,
       methodType,
       method: javaMethod,
-      inheritedBy: declaredOnlyClass ? undefined : inheritedBy,
+      inheritedBy,
       sameHookCalls: javaSameHookCalls(groupDeclaration, methodType, methodName),
       params: buildParamsFromArgumentTypes(javaMethod.argumentTypes, declaration, declaringClass),
       ...(returns && { returns }),
@@ -421,13 +485,11 @@ function resolveDeclaredOverload(
     return undefined;
   }
   const inherited = !declaredOnlyClass && overloadClass !== className;
-  if (inherited && overloadClass !== method.holder.$className) {
-    if (overload.type === Java.MethodType.Static) {
-      warnInheritedStatic(className, signature, overloadClass);
-      return undefined;
-    }
-    noteInherited(className, signature, overloadClass);
+  if (inherited && isStaticMethod(overload)) {
+    warnInheritedStatic(className, signature, overloadClass);
+    return undefined;
   }
+  if (inherited && overloadClass !== method.holder.$className) noteInherited(className, signature, overloadClass);
   const declaringClass = declaringClassOf(
     groupDeclaration,
     declaredOnlyClass,

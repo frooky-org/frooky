@@ -355,7 +355,7 @@ A call that the C code lets through goes on to JavaScript, where each hook of th
 - if another hook of the function has no `callerFilter`
 - if a hook needs more than the C code can pass on, e.g. for a native stack trace or `set`, see [Which Listener a Function Gets](./native.md#which-listener-a-function-gets)
 - in a [Swift hook](./swift.md#filters) (preview), but before it reads the arguments, which takes most of the time
-- for a [swizzled](./objc.md#swizzling) Objective-C method and an [inherited](./java.md#inherited-methods) Java method
+- for a [swizzled](./objc.md#swizzling) Objective-C method
 - on an iPhone without a jailbreak, where [C code can't be compiled](./runtime.md#compiled-c-code)
 
 [Dropped Calls](../performance.md#dropped-calls) has the times.
@@ -363,7 +363,7 @@ A call that the C code lets through goes on to JavaScript, where each hook of th
 **Sources:**
 
 - [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (the addresses of the modules), [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (the check in C), [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (which functions get the C code)
-- [`javaNativeCallerFilter.ts`](../../frooky/agent/src/android/java/hook/javaNativeCallerFilter.ts) (the check in C for Java hooks), [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (the condition of a filter)
+- [`javaNativeFilter.ts`](../../frooky/agent/src/android/java/hook/javaNativeFilter.ts) (the check in C for Java hooks), [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (the condition of a filter)
 
 ### Argument and Return Filters
 

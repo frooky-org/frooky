@@ -12,6 +12,7 @@ Filters decide which calls frooky records: by their arguments, their return valu
 - [Filter by Decoded Value](#filter-by-decoded-value)
   - [Argument Filters](#argument-filters)
   - [Return Filters](#return-filters)
+  - [Limits Come Before Filters](#limits-come-before-filters)
   - [How Values Are Compared](#how-values-are-compared)
 - [Filter by Caller](#filter-by-caller)
   - [Java Hooks](#java-hooks)
@@ -56,7 +57,7 @@ Text is compared case-sensitively. To ignore the case of a letter, write both fo
 
 ## Filter by Decoded Value
 
-An `argFilter` and a `returnFilter` compare the decoded value, so the decoder decides what a condition sees, see [How Values Are Compared](#how-values-are-compared).
+An `argFilter` and a `returnFilter` compare the decoded value, so the decoder decides what a condition sees, see [How Values Are Compared](#how-values-are-compared). They only see the part that frooky decodes, see [Limits Come Before Filters](#limits-come-before-filters).
 
 ### Argument Filters
 
@@ -130,6 +131,28 @@ A native hook declares the type of the return value with it. The other hooks onl
 
 Examples: [Java](./examples/android/java/04_decoder_settings/06_return_filter.yaml), [native](./examples/android/native/04_decoder_settings/04_return_filter.yaml), [Objective-C](./examples/ios/objc/04_decoder_settings/05_return_filter.yaml), [Swift](./examples/ios/swift/04_decoder_settings/05_return_filter.yaml)
 
+### Limits Come Before Filters
+
+frooky decodes a value up to [`maxLength`, `maxItems` and `maxDepth`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values), and an `argFilter` or a `returnFilter` only compares this part. This is intended: the limits keep a hook fast, also for the calls that the filter drops.
+
+```yaml
+javaClass: java.net.URL
+hooks:
+  - method: $init
+    params:
+      - [java.lang.String, spec, { maxLength: 100, argFilter: { contains: "token=" } }]
+```
+
+| `token=` is in the URL              | `{ contains: "token=" }` | `{ not: { contains: "token=" } }` |
+| ----------------------------------- | ------------------------ | --------------------------------- |
+| Within the first 100 characters     | Recorded                 | Dropped                           |
+| Only after the first 100 characters | Dropped                  | Recorded                          |
+| Not at all                          | Dropped                  | Recorded                          |
+
+- **The same applies** to the elements of a list and the entries of a map after `maxItems`, and to the fields of a nested value below `maxDepth`.
+- **The defaults** apply too, if the hook file sets no limit, see [All Settings](./hook-files.md#all-settings).
+- **To compare more of a value,** raise the limit on this parameter or return value only. frooky then decodes more on every call.
+
 ### How Values Are Compared
 
 This applies to an `argFilter` and a `returnFilter`:
@@ -145,7 +168,7 @@ This applies to an `argFilter` and a `returnFilter`:
 | A `float`                                                                               | By the decimal number, e.g. `{ equals: 3.14 }`, although the event shows `3.140000104904175`                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | An integer beyond 2^53                                                                  | Write it in quotes: `{ equals: "9223372036854775807" }`. `min` and `max` can't be beyond 2^53                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | NaN and infinity                                                                        | `min` and `max` compare infinity. NaN is in no range, but matches its text: `{ equals: "NaN" }` in Java, `{ equals: "nan" }` otherwise                                                                                                                                                                                                                                                                                                                                                                                                              |
-| A cut text                                                                              | As the event shows it: cut at [`maxLength`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values), with `...` at the end. So `equals` with the full text doesn't match, and `contains` and `matches` find nothing after the cut: use `startsWith`, or raise `maxLength`                                                                                                                                                                                                                                             |
+| A value cut by a [limit](#limits-come-before-filters)                                   | As the event shows it, with its marker: a text with `...` at the end, and a list or map with `"[truncated at 100]"` as one more element. So `equals` with the full text doesn't match: use `startsWith`, or raise `maxLength`                                                                                                                                                                                                                                                                                                                       |
 
 ## Filter by Caller
 
@@ -188,7 +211,7 @@ The [conditions](#conditions) compare the name of each method on the stack, `<cl
 - **Indirect calls count.** If the app calls OkHttp and that calls `Cipher.init`, a filter on the app's package records the call. A call on a framework thread without any method of the app on its stack is dropped.
 - **With `not`, no method on the stack may match.** `{ not: { startsWith: com.sdk. } }` drops the calls an SDK causes, but `{ not: { startsWith: android. } }` drops nearly all calls, as the framework is at the bottom of most stacks.
 - **Calls whose stack can't be read** are dropped, see [Skipped Stack Traces](./stack-traces.md#skipped-stack-traces).
-- **With an `argFilter` too,** the `callerFilter` is checked first. If another hook of the method has no `callerFilter`, or if the method is [inherited](./hook-declaration.md#inherited-methods), frooky decodes and checks the arguments with an `argFilter` before that. The first calls from a new place in the app take longest, as frooky then reads the names of the methods on the stack.
+- **With an `argFilter` too,** the `callerFilter` is checked first. If another hook of the method has no `callerFilter`, frooky decodes and checks the arguments with an `argFilter` before that. The first calls from a new place in the app take longest, as frooky then reads the names of the methods on the stack.
 
 ### Native, Objective-C and Swift Hooks
 

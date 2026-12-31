@@ -1129,7 +1129,7 @@ describe("JavaHookManager", () => {
       expect(keys).toEqual(order.filter((key) => keys.includes(key)));
       expect(keys).toContain("declaringClass");
       // the call on the Vector
-      expect(hooks[0].filteredCalls).toBeGreaterThan(0);
+      expect(filteredCallCount(hooks[0])).toBeGreaterThan(0);
       // both ran the original method
       expect(vector.size()).toBe(1);
       expect(stack.size()).toBe(1);
@@ -1461,7 +1461,7 @@ describe("JavaHookManager", () => {
         manager.unregisterHooks([reverse, addElement]);
       }
 
-      expect([addElement.unrecordedCalls, addElement.filteredCalls]).toEqual([undefined, 1]);
+      expect([addElement.unrecordedCalls, filteredCallCount(addElement)]).toEqual([undefined, 1]);
     });
 
     it("records the hooked methods that the original method calls", async () => {
@@ -1908,6 +1908,60 @@ describe("JavaHookManager", () => {
           [ReplacingClient.$className, "two", "replaced:two"],
           [SuperCallingClient.$className, "three", "super+base:three"],
         ]);
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("records every overload that an object of the class has, also inherited ones, but none of the calls on other classes", async () => {
+      const suffix = Date.now();
+      const text = "java.lang.String";
+      const BaseStore = registerTestClass({
+        name: `frooky.test.BaseStore${suffix}`,
+        methods: {
+          save: [
+            spec(text, [text, text], function (this: Java.Wrapper, key: string, value: string) {
+              return `base:${key}=${value}`;
+            }),
+            spec(text, ["boolean"], () => "base:boolean"),
+          ],
+        },
+      });
+      const store = (name: string, save: Java.MethodSpec | Java.MethodSpec[]) =>
+        registerChildTestClass(BaseStore, { name: `frooky.test.${name}${suffix}`, superClass: BaseStore, methods: { save } });
+      const SecureStore = store("SecureStore", [
+        spec(text, [text], (value: string) => `secure:${value}`),
+        spec(text, ["boolean"], function (this: Java.Wrapper, flag: boolean) {
+          return `secure+${this.$super.save(flag)}`;
+        }),
+      ]);
+      const NumberStore = store(
+        "NumberStore",
+        spec(text, ["int"], (value: number) => `number:${value}`),
+      );
+      const { events, manager } = setupSubclasses();
+      const [secure, numbers] = [SecureStore.$new(), NumberStore.$new()];
+      const saveIn = (object: Java.Wrapper, declaredIn: Java.Wrapper, types: string[], ...args: unknown[]) =>
+        declaredIn.save.overload(...types).call(object, ...args);
+
+      try {
+        const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook(SecureStore.$className, "save")]))) as JavaHook[][];
+        expect(manager.registerHooks(hooks)).toBe(3);
+
+        expect(saveIn(secure, SecureStore, [text], "text")).toBe("secure:text");
+        expect(saveIn(secure, BaseStore, [text, text], "key", "value")).toBe("base:key=value");
+        expect(saveIn(secure, SecureStore, ["boolean"], true)).toBe("secure+base:boolean");
+        expect(saveIn(numbers, BaseStore, [text, text], "key", "value")).toBe("base:key=value");
+        expect(saveIn(numbers, BaseStore, ["boolean"], true)).toBe("base:boolean");
+        expect(saveIn(numbers, NumberStore, ["int"], 5)).toBe("number:5");
+
+        const [secureClass, baseClass] = [SecureStore.$className, BaseStore.$className];
+        expect(events.map((event) => [event.javaClass, event.declaringClass, event.argsIn!.map(({ value }) => value)])).toEqual([
+          [secureClass, undefined, ["text"]],
+          [secureClass, baseClass, ["key", "value"]],
+          [secureClass, undefined, [true]],
+        ]);
+        expect(hooks.map(filteredCallCount).reduce((a, b) => a + b)).toBe(1);
       } finally {
         await manager.prepareDetach();
       }

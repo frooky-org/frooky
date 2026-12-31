@@ -126,6 +126,8 @@ DROPPED_CALLS: Rows = {
         (f"{language}: recorded", recorded),
         (f"{language}: dropped by an `argFilter`{note}", f"{kind}: argFilter drops"),
         (f"{language}: dropped by a `callerFilter`", f"{kind}: callerFilter drops"),
+        # C functions have no objects.
+        *([(f"{language}: dropped by the class of the object ²", f"{kind}: inherited method of another class drops")] if kind != "native" else []),
     )
 }
 

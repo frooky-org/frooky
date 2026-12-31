@@ -734,15 +734,26 @@ export class RetiredReplacements extends RetiredCalls<RetiredReplacement> {
 //     `BufferedInputStream.read(byte[])`, which `FilterInputStream` declares.
 //   Today: a member is looked up by its name in the model of the class, then in that of the superclass, and so on. The search
 //     ends at the first class that declares the name, with the overloads of this class only. The others are in `$super`.
-//   Workaround: `dispatchersOfSuperclasses()` gives the methods of the name in each superclass, the nearest first.
+//   Workaround: `superclassesOf()` gives the superclasses, the nearest first, each of which has its own overloads.
 //   Upstream PR: Add the overloads of the superclasses whose parameters differ to the dispatcher.
-export function* dispatchersOfSuperclasses(javaClass: Java.Wrapper, methodName: string): Generator<Java.MethodDispatcher> {
-  for (let superclass = javaClass.class.getSuperclass(); superclass !== null; superclass = superclass.getSuperclass()) {
-    try {
-      const dispatcher: Java.MethodDispatcher | undefined = classFactoryOf(superclass.getClassLoader()).use(superclass.getName())[methodName];
-      if (dispatcher) yield dispatcher;
-    } catch (_) {}
+const knownSuperclasses = new WeakMap<Java.Wrapper, readonly Java.Wrapper[]>();
+
+export function superclassesOf(javaClass: Java.Wrapper): readonly Java.Wrapper[] {
+  let superclasses = knownSuperclasses.get(javaClass);
+  if (!superclasses) knownSuperclasses.set(javaClass, (superclasses = findSuperclasses(javaClass.class)));
+  return superclasses;
+}
+
+function findSuperclasses(classObject: Java.Wrapper): Java.Wrapper[] {
+  const superclass: Java.Wrapper | null = classObject.getSuperclass();
+  if (superclass === null) return [];
+  let wrapper: Java.Wrapper;
+  try {
+    wrapper = classFactoryOf(superclass.getClassLoader()).use(superclass.getName());
+  } catch (_) {
+    return findSuperclasses(superclass);
   }
+  return [wrapper, ...superclassesOf(wrapper)];
 }
 
 // Issue 14 (frida-java-bridge `lib/class-factory.js`: `Symbol.for('class')` of `Wrapper`):

@@ -150,6 +150,7 @@ For example, `{ maxItems: 5, maxLength: 500 }` on a `List<String>` shows at most
 - **The highest value** also counts if a hook file has a larger one, as more could freeze or end the app.
 - **A type that contains itself,** e.g. a `struct node` with a `struct node *next`: a `maxDepth` in `types` counts from the first one.
 - **Names are never cut** by `maxLength`, e.g. the one of a constant or of a value of an enum.
+- **Filters only see what the limits leave.** An `argFilter` finds nothing after `maxLength`, see [Limits Come Before Filters](../event-filters.md#limits-come-before-filters).
 
 In addition, frooky decodes at most 20,000 elements of one value in total. Each array, list, map, object or struct in it counts as `maxItems` elements, also if it has fewer. So with `maxItems: 100`, frooky decodes 200 of them, and replaces each further one by `"[max items per value reached]"`. This keeps a list that contains itself from hanging or crashing the app.
 
