@@ -61,7 +61,7 @@ Settled with the maintainer. Don't propose the opposite again without a new reas
 ### Hook files and output
 
 - **`set` stays slim.** Overwriting arguments and return values isn't frooky's main feature (`docs/design-goals.md`, "Complex instrumentation"). It builds only what YAML has a form for, and logs a warning for everything else, leaving the call unchanged. Don't add a conversion for a single class (`NSURL`, `Uri`): point to a `-l` script.
-- **A hook records every call that runs the method of the named class,** its own or the closest inherited one. An interface or an abstract class (`objcAbstractClasses.ts`) stands for all classes below it, any other only with `includeSubclasses`. No default filter.
+- **A hook records every call that runs the method of the named class,** its own or the closest inherited one. An interface or an abstract class stands for all classes below it, any other only with `includeSubclasses`. On iOS, a class with its own `alloc` is abstract: no list of names. No default filter.
 - **The output links every record to its hook file,** see `docs/output.md`. `hookFiles` of a call is always an array of `metadata.id`, or of the path as given if the file has none.
 - **Hooks that record a call with the same content share one record:** merging goes by content, never by "same declaration".
 - **There is no `callId`,** no id on a single hook and no flag to turn the records on: `--minimal` leaves them out.

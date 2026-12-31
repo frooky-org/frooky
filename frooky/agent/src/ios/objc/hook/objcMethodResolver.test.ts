@@ -145,9 +145,12 @@ describe("needsSubclasses()", () => {
     ["NSArray", "-count", true],
     ["NSArray", "-*", true],
     ["NSMutableArray", "-count", true, "NS*Array"],
-    ["NSURL", "-absoluteString", false],
-    ["NSURL", "-absoluteString", true, undefined, true],
-    ["NSURL", "-*", true, "NSUR*", true],
+    // iOS has no own alloc for it, although its objects are of a private subclass.
+    ["UIPasteboard", "-setString:", false],
+    ["UIPasteboard", "-setString:", true, undefined, true],
+    ["NSURLRequest", "-URL", false],
+    ["NSURLRequest", "-URL", true, undefined, true],
+    ["NSURLRequest", "-*", true, "NSUR*", true],
     ["NSObject", "-description", false, undefined, true],
   ] as const) {
     const by = `${declared ? ` by the pattern ${declared}` : ""}${includeSubclasses ? " with includeSubclasses" : ""}`;

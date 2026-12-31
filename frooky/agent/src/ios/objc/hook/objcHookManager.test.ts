@@ -1028,8 +1028,13 @@ describe("ObjcHookManager", () => {
       type Self = { super: ObjC.Object };
       const step = (implementation: (this: Self, x: number) => number) =>
         ({ "- step:": { retType: "int", argTypes: ["int"], implementation } }) as Record<string, ObjC.MethodSpec<any>>;
-      const register = (name: string, superclass: ObjC.Object, methods: Record<string, ObjC.MethodSpec<any>> = {}) =>
-        ObjC.registerClass({ name: nameOf(name), super: superclass, methods });
+      // The bridge deletes a registered class once nothing refers to it any more.
+      const registered: ObjC.Object[] = [];
+      const register = (name: string, superclass: ObjC.Object, methods: Record<string, ObjC.MethodSpec<any>> = {}) => {
+        const objcClass = ObjC.registerClass({ name: nameOf(name), super: superclass, methods });
+        registered.push(objcClass);
+        return objcClass;
+      };
       let objects: Record<string, ObjC.Object>;
 
       beforeAll(() => {
@@ -1102,6 +1107,20 @@ describe("ObjcHookManager", () => {
       it("are those of every subclass for a method that the named class leaves to them, each once", async () => {
         expect(await recordedBy("Root")).toEqual(["CallingLow: CallingLow = 20", "Low: Low = 3", "Mid: Top on Mid = 2", "Top: Top = 2"]);
       });
+    });
+
+    it("of a class of iOS whose objects are of a private subclass: by itself if it has its own alloc, else with includeSubclasses", async () => {
+      const { NSUUID, UIPasteboard } = ObjC.classes;
+      const uuid = NSUUID.UUID();
+      const pasteboard = UIPasteboard.pasteboardWithUniqueName();
+      const recorded = async (method: string, objcClass: string, object: ObjC.Object, call: () => void, includeSubclasses?: boolean) =>
+        (await eventsOf(objcHook(method, { objcClass, includeSubclasses }), call))
+          .filter(({ objectId }) => objectId === object.handle.toString())
+          .map((event) => event.objcClass);
+      const copy = () => pasteboard.setString_(nsString("secret"));
+
+      expect(await recorded("-UUIDString", "NSUUID", uuid, () => uuid.UUIDString())).toEqual(["__NSConcreteUUID"]);
+      expect(await recorded("-setString:", "UIPasteboard", pasteboard, copy, true)).toEqual(["_UIConcretePasteboard"]);
     });
 
     it("of an initializer have the class of the object that it was called on, also if it returns another one", async () => {

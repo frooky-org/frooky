@@ -1,50 +1,29 @@
-import { nameOfClass } from "./decoders/helpers/objcClassInfo";
+import ObjC from "frida-objc-bridge";
+import { isAppClass } from "./decoders/helpers/objcAppCode";
 
-// Apple's class clusters: the app never gets an object of the class itself, only one of a private subclass that has the code, e.g.
-// `__NSArrayI`. Objective-C has no `abstract`, and at runtime nothing tells them from other classes.
-export const ABSTRACT_CLASSES: ReadonlySet<string> = new Set([
-  "NSArray",
-  "NSAttributedString",
-  "NSCalendar",
-  "NSCharacterSet",
-  "NSData",
-  "NSDate",
-  "NSDictionary",
-  "NSFileHandle",
-  "NSHashTable",
-  "NSInputStream",
-  "NSLocale",
-  "NSMapTable",
-  "NSMutableArray",
-  "NSMutableAttributedString",
-  "NSMutableCharacterSet",
-  "NSMutableData",
-  "NSMutableDictionary",
-  "NSMutableOrderedSet",
-  "NSMutableSet",
-  "NSMutableString",
-  "NSNotification",
-  "NSNumber",
-  "NSOrderedSet",
-  "NSOutputStream",
-  "NSPipe",
-  "NSPointerArray",
-  "NSProcessInfo",
-  "NSScanner",
-  "NSSet",
-  "NSStream",
-  "NSString",
-  "NSTimeZone",
-  "NSTimer",
-  "NSURLComponents",
-  "NSURLQueryItem",
-  "NSURLSession",
-  "NSURLSessionTask",
-  "NSUUID",
-  "NSValue",
-  "UIColor",
-  "UIFont",
-  "UIPasteboard",
-]);
+// Objective-C has no `abstract`. But if a class of iOS has its own `alloc`, the app mostly gets an object of a private subclass that has the
+// code, e.g. `__NSArrayM`. To call it would be exact, but ends the app where it raises an exception, e.g. for NSJSONSerialization.
+export function isAbstractClass(objcClass: NativePointer): boolean {
+  const key = objcClass.toString();
+  let isAbstract = knownClasses.get(key);
+  // An app has its own `alloc` for other reasons, e.g. for a singleton.
+  if (isAbstract === undefined) knownClasses.set(key, (isAbstract = hasOwnAlloc(objcClass) && !isAppClass(objcClass)));
+  return isAbstract;
+}
 
-export const isAbstractClass = (objcClass: NativePointer): boolean => ABSTRACT_CLASSES.has(nameOfClass(objcClass));
+const knownClasses = new Map<string, boolean>();
+
+let allocSelectors: NativePointer[] | undefined;
+
+function allocMethodsOf(objcClass: NativePointer): NativePointer[] {
+  allocSelectors ??= ["alloc", "allocWithZone:"].map((name) => ObjC.selector(name));
+  return allocSelectors.map((selector) => ObjC.api.class_getClassMethod(objcClass, selector));
+}
+
+// Another one than that of the root class, e.g. of NSObject.
+function hasOwnAlloc(objcClass: NativePointer): boolean {
+  let root = objcClass;
+  for (let cls = root; !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) root = cls;
+  const inherited = allocMethodsOf(root);
+  return allocMethodsOf(objcClass).some((method, i) => !method.equals(inherited[i]));
+}

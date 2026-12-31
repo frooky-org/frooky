@@ -327,9 +327,17 @@ classDiagram
 | `-length`                  | `[data length]`                          | ✅ `objcClass: _NSInlineData`                        |
 | `-writeToFile:atomically:` | `[data writeToFile:path atomically:YES]` | ✅ `objcClass: NSData`, `objectClass: _NSInlineData` |
 
-frooky knows these classes, e.g. `NSString`, `NSArray`, `NSDictionary`, `NSNumber`, `NSDate`, `NSFileHandle`, `NSInputStream`, `NSURLSession`, `NSURLSessionTask`, `UIColor` and `UIPasteboard`. All are in [`objcAbstractClasses.ts`](../frooky/agent/src/ios/objc/objcAbstractClasses.ts). If a hook on another class of iOS records nothing, its objects can be of a private subclass too: add [`includeSubclasses: true`](#includesubclasses).
+frooky recognizes these classes by itself, e.g. `NSString`, `NSArray`, `NSDictionary`, `NSNumber`, `NSDate`, `NSFileHandle`, `NSInputStream` and `UIColor`. For a few others, you need [`includeSubclasses: true`](#includesubclasses). **So add it if a hook on a class of iOS records nothing,** e.g. for `UIPasteboard`, whose objects are of the private class `_UIConcretePasteboard`:
 
-- **A method that a class only declares,** and leaves to its subclasses, counts as abstract too. frooky finds it there by its exact name.
+```yaml
+objcClass: UIPasteboard
+includeSubclasses: true
+hooks:
+  - "-setString:"
+```
+
+- **Classes that only Apple's documentation calls abstract,** e.g. `NSCoder`, `NSOperation` and `NSURLProtocol`, are normal ones for iOS. To hook what their subclasses do, add `includeSubclasses: true` too.
+- **A method that a class only declares,** and leaves to its subclasses, needs no option. frooky finds it there by its exact name.
 - **The tasks of an `NSURLSession`** are objects of `NSURLSessionTask`, but not of `NSURLSessionDataTask`, although Apple's documentation says so. So hook `-resume` on `NSURLSessionTask`.
 
 ### `includeSubclasses`

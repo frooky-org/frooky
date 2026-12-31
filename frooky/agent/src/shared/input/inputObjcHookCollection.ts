@@ -69,7 +69,8 @@ export interface InputObjcHookCollection {
   /**
    * Also hook the versions of subclasses that override a method, also of those that load later, e.g. the own
    * `-viewDidLoad` of every view controller of an app, with `UIViewController`. Changes nothing for an abstract class of
-   * Apple, as frooky hooks all classes below it anyway. Default: `false`.
+   * Apple that frooky recognizes, e.g. `NSData`. Others need it, e.g. `UIPasteboard`, whose objects are of a private
+   * subclass. Default: `false`.
    */
   includeSubclasses?: boolean;
 
