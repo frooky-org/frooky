@@ -53,7 +53,7 @@ frooky -U -f com.example.app hooks/*.yaml
 
 ## Validate
 
-`--validate` checks hook files against the format and exits. It needs no device and no app:
+`--validate` checks hook files against the format and exits. It needs no device and no app. It also finds what can never work, e.g. `min: 5, max: 1`, an invalid regular expression, or a `set` that doesn't fit the type:
 
 ```bash
 frooky --validate hooks.yaml crypto.yaml
@@ -66,7 +66,7 @@ Invalid hook file crypto.yaml: hookCollections[0].settings: Additional propertie
 
 It exits with `1` if a file is invalid. Every run does the same check before it connects to the device. Validate after every change, before you run.
 
-A valid file can still name a class, method or symbol that doesn't exist. That only shows in the app, see below.
+A valid file can still name a class, method, symbol or C type that doesn't exist. That only shows in the app, see below.
 
 For autocompletion in an editor, e.g. VS Code with the YAML extension, make this the first line of the hook file:
 

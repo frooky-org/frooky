@@ -212,7 +212,18 @@ Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./ex
 
 frooky checks a hook file against its [JSON schema](./schema/frooky-config.schema.json) before it connects to the device. It rejects a file with an unknown key, e.g. a misspelled `callerFilters`, or an invalid value, and the message names the field. Fields of your own only go into [`metadata.custom`](#metadata).
 
-`--validate` only does this check, without a device and an app:
+It also rejects what can never work, although each value alone is allowed:
+
+| Mistake                                                                   | Example                                                                                     |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| A filter that no value can match                                          | `{ min: 5, max: 1 }`                                                                        |
+| A regular expression that JavaScript doesn't know                         | `{ matches: "(?i)token" }` or `{ matches: "*.db" }`                                         |
+| A `set` that doesn't fit the type                                         | `[boolean, enabled, { set: "true" }]` or `{ hex: "abc" }`                                   |
+| A setting for a return value that doesn't exist                           | `returns: [void, { returnFilter: { equals: 1 } }]`, or a filter for the constructor `$init` |
+| Another number of `params` than the Objective-C method has                | One for `-setObject:forKey:`, which takes two, one for each colon                           |
+| A `slice` without a needed `length`, or with a name that no parameter has | `[void *, data, { slice: { offset: 4 } }]`                                                  |
+
+`--validate` only does these checks, without a device and an app:
 
 ```bash
 frooky --validate hooks.yaml crypto.yaml
@@ -223,7 +234,7 @@ Valid hook file hooks.yaml
 Invalid hook file crypto.yaml: hookCollections[0].settings: Additional properties are not allowed ('callerFilters' was unexpected)
 ```
 
-It exits with `1` if a file is invalid. A valid file can still name a class, method or symbol that the app doesn't have: frooky reports those as [`not found` or `waiting`](./cli.md#if-nothing-is-recorded) when it runs. A C type that frooky doesn't know, an invalid regular expression, and a `slice` with a name that no parameter has are valid too: frooky then skips the hook with a warning.
+It exits with `1` if a file is invalid. A valid file can still name a class, method or symbol that the app doesn't have: frooky reports those as [`not found` or `waiting`](./cli.md#if-nothing-is-recorded) when it runs. The same is true for what only the agent knows, e.g. whether a C type exists or what a Java method returns: frooky then skips the hook or the setting with a warning.
 
 Editors can use the schema for autocompletion, e.g. VS Code with the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) and this first line in the hook file:
 

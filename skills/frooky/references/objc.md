@@ -34,7 +34,7 @@ hookCollections:
 
 ## Parameters and Return Values
 
-- **`params` only names the arguments and sets their settings.** It selects nothing, so names cost no overloads. There must be one per argument, without `self` and `_cmd`; otherwise frooky skips the method with a warning.
+- **`params` only names the arguments and sets their settings.** It selects nothing, so names cost no overloads. There must be one per argument, i.e. one for each colon of the selector; otherwise frooky rejects the hook file.
 - **Write the method's own types**: `[NSString *, path]`, `[BOOL, atomically]`, `[NSError **, error, { direction: out }]`. A block is declared as in the header, in quotes, or as `block`, e.g. `[block, reply]`: what is passed to it when it is called isn't recorded.
 - **`returns` only takes settings**, e.g. `returns: { decoder: string }`.
 - **Objects are decoded by their runtime class:** `NSString` as text, `NSData` as text or hex, `NSNumber` as a number, `NSArray` and `NSDictionary` with their elements, `NSURL` as its absolute string, `NSDate` in ISO 8601, any other object as its `-description` or, if its class has none of its own, by its fields, e.g. `_token`. This includes the fields of a class written in Swift, decoded as in a Swift hook.

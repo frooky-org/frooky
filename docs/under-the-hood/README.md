@@ -211,10 +211,10 @@ The agent works on all hook files at the same time, each on its own. Two terms a
 
 A hook file can say the same thing in several ways, e.g. only name a method, or describe each of its parameters. The code that hooks and decodes should only have to know one form, and a mistake should show before the app starts. So a hook file goes through four steps:
 
-1. **The host checks it** against a JSON schema, before it connects to the device. An unknown key or an invalid value rejects the whole file. The schema is generated from the TypeScript types of the agent, so both agree on the format.
+1. **The host checks it** against a JSON schema, before it connects to the device. An unknown key or an invalid value rejects the whole file. The schema is generated from the TypeScript types of the agent, so both agree on the format. What a schema can't say, e.g. that `min` has to be smaller than `max`, is in [`hook_file_checks.py`](../../frooky/runner/hook_file_checks.py).
 2. **The host adds what the agent can't do itself.** It replaces the names of [Apple's enums](./decoders.md#names-of-apples-enums) by their constants, as only the host has a table of them. In constants and in `set`, it sends whole numbers beyond 2^53 as text, as JavaScript would round them.
 3. **The agent normalizes it:** each hook becomes a complete declaration, see the example.
-4. **The agent skips single hooks that can't work,** and keeps the others. The reason is e.g. a [Java method](./java.md#danger-zone-blocked-java-methods) or a [native function](./native.md#danger-zone-blocked-native-functions) that breaks the app however it is hooked, an invalid regular expression in a filter, or an unknown C type.
+4. **The agent skips single hooks that can't work,** and keeps the others. The reason is e.g. a [Java method](./java.md#danger-zone-blocked-java-methods) or a [native function](./native.md#danger-zone-blocked-native-functions) that breaks the app however it is hooked, or an unknown C type. It also repeats the checks of the host, as the [standalone agent](../../frooky/agent/README.md) runs without it.
 
 For example, this hook collection:
 
