@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/05_abstract_classes.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/05_abstract_classes.yaml      (iOS Simulator)
-# See:    docs/hook-declaration.md#interfaces-and-abstract-classes
+# See:    docs/hook-declaration.md#abstract-classes-of-apple
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/nsdata/write(tofile:atomically:)?language=objc

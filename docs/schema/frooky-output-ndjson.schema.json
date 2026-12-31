@@ -502,7 +502,7 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Hooked Objective-C class (or pattern if not yet resolved, or if several classes inherit the method)."
+          "description": "Hooked Objective-C class (or pattern or protocol if not yet resolved, or if several classes inherit the method)."
         },
         "declaringClass": {
           "type": "string",
@@ -564,15 +564,15 @@
       "properties": {
         "swiftType": {
           "type": "string",
-          "description": "Swift type name (or pattern if not yet resolved)."
+          "description": "Swift type name (or pattern if not yet resolved, or if several classes inherit the method)."
         },
         "declaringClass": {
           "type": "string",
-          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+          "description": "Superclass or protocol that has the code of the method, only when hooked on a type that inherits it."
         },
         "swiftKind": {
           "$ref": "#/definitions/SwiftTypeKind",
-          "description": "Whether the Swift type is a `class`, `struct` or `enum` (present once installed)."
+          "description": "Whether the Swift type is a `class`, `struct`, `enum` or `protocol` (present once installed)."
         },
         "method": {
           "type": "string",
@@ -645,7 +645,8 @@
       "enum": [
         "class",
         "struct",
-        "enum"
+        "enum",
+        "protocol"
       ],
       "description": "Kind of Swift nominal type (iOS, preview)."
     },
@@ -1039,7 +1040,7 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Objective-C class whose code ran, e.g. a private subclass of `NSData`. For an inherited method the class in the hook file, or with a pattern the class of the object."
+          "description": "Objective-C class whose code ran, e.g. a private subclass of `NSData` or one that implements the protocol in the hook file. For an inherited method the class or the protocol in the hook file, or with a pattern the class of the object."
         },
         "declaringClass": {
           "type": "string",
@@ -1131,15 +1132,15 @@
       "properties": {
         "swiftType": {
           "type": "string",
-          "description": "Module-qualified Swift type name, including concrete generic arguments of the call."
+          "description": "Module-qualified name of the Swift type whose code ran, including concrete generic arguments of the call. For an inherited method the type or the protocol in the hook file, or with a pattern the class of the object."
         },
         "declaringClass": {
           "type": "string",
-          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+          "description": "Superclass or protocol that has the code of the method, only when hooked on a type that inherits it."
         },
         "swiftKind": {
           "$ref": "#/definitions/SwiftTypeKind",
-          "description": "Whether the Swift type is a `class`, `struct` or `enum`."
+          "description": "Whether the Swift type is a `class`, `struct`, `enum` or `protocol`."
         },
         "method": {
           "type": "string",
@@ -1207,6 +1208,10 @@
         "objectId": {
           "type": "string",
           "description": "The instance of a class that the method was called on, by its address. Not for a static method, a struct or an enum."
+        },
+        "objectClass": {
+          "type": "string",
+          "description": "The class of the object, or the type that uses the code of a protocol, only if it isn't `swiftType`, e.g. a subclass that inherits the method."
         }
       },
       "required": [
@@ -1446,7 +1451,7 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Hooked Objective-C class (or pattern if not yet resolved, or if several classes inherit the method)."
+          "description": "Hooked Objective-C class (or pattern or protocol if not yet resolved, or if several classes inherit the method)."
         },
         "declaringClass": {
           "type": "string",
@@ -1506,15 +1511,15 @@
       "properties": {
         "swiftType": {
           "type": "string",
-          "description": "Swift type name (or pattern if not yet resolved)."
+          "description": "Swift type name (or pattern if not yet resolved, or if several classes inherit the method)."
         },
         "declaringClass": {
           "type": "string",
-          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+          "description": "Superclass or protocol that has the code of the method, only when hooked on a type that inherits it."
         },
         "swiftKind": {
           "$ref": "#/definitions/SwiftTypeKind",
-          "description": "Whether the Swift type is a `class`, `struct` or `enum` (present once installed)."
+          "description": "Whether the Swift type is a `class`, `struct`, `enum` or `protocol` (present once installed)."
         },
         "method": {
           "type": "string",

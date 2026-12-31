@@ -10,9 +10,8 @@ STRIPPED_APP = "value-passing-release"
 # Its offset fits one build of the app only (update-native-offsets skill).
 BUILD_SPECIFIC = {"04_offsets.yaml"}
 
-# Examples that intentionally demonstrate skipped declarations with wrong parameter counts.
+# An example that intentionally demonstrates a skipped declaration with a wrong parameter count.
 EXPECTED_SKIPPED = {
-    ("objc/02_parameters_and_return_values/01_named_parameters.yaml", "-[MastgObjcTest receiveURL:]"),
     ("swift/02_parameters_and_return_values/01_named_parameters.yaml", "Foundation.TimeZone.init(identifier:)"),
 }
 

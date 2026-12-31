@@ -19,7 +19,7 @@ export function swiftHookKind(): HookKindDefinition {
     },
     normalizeCollection: (collection, settings, types) =>
       collection.hooks
-        .map((hook) => normalizeSwiftHook(collection.swiftType, hook, settings))
+        .map((hook) => normalizeSwiftHook(collection.swiftType, hook, settings, collection.includeSubclasses))
         .map((hook) => (Object.keys(types.settings).length > 0 ? { ...hook, settingsByType: types.settings } : hook)),
     createManager: (frookyAgent) => new SwiftHookManager(IosStackTrace, frookyAgent),
     describeTarget: (hook) => describeSwiftTarget(hook.swiftType, hook.method),

@@ -52,6 +52,9 @@ export const tupleElementsOf = cachedByType((typeName) => {
 
 export const isFunctionType = (typeName: string): boolean => parseSwiftType(typeName)?.kind === "function";
 
+// Of a type that is passed as a value, e.g. the `[Int].self` of `decode([Int].self, from: data)`.
+export const isMetatype = (typeName: string): boolean => parseSwiftType(typeName)?.kind === "metatype";
+
 export const isObjcClassName = cachedByType((typeName) => typeName.startsWith("__C.") && ObjC.available && typeName.slice(4) in ObjC.classes);
 
 const resolvedMetadata = cachedByType((typeName) => (GENERIC_PARAMETER.test(typeName.split(".")[0]) ? null : resolveSwiftType(typeName)));

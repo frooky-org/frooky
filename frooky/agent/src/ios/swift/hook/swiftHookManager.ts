@@ -1,4 +1,4 @@
-import ObjC from "frida-objc-bridge";
+import type { Metadata } from "frida-swift-bridge/abi";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import type { FunctionHook } from "../../../shared/gum/functionListeners";
 import { FunctionListeners } from "../../../shared/gum/functionListeners";
@@ -13,7 +13,8 @@ import type { SwiftHookTarget } from "../../../shared/output/frookyOutput";
 import type { ArgMatcher } from "../../../shared/hook/argFilter";
 import { countFilteredCall, countUnrecordedCall } from "../../../shared/hook/hook";
 import { enterHookCode, guardHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
-import type { SwiftHookDeclaration, SwiftParamDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { SwiftHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import { warnAboutManyHooks } from "../../../shared/hook/manyHooks";
 import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
 import { SameHookCalls, sameHookCallsOf } from "../../../shared/hook/sameHookCalls";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
@@ -22,59 +23,66 @@ import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { logger } from "../../../shared/logger";
 import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
-import { fromSource, plural } from "../../../shared/utils";
+import { describeSwiftTarget } from "../../../shared/input/inputSwiftHookCollection";
+import { errorMessage, fromSource, plural } from "../../../shared/utils";
+import { isInApp } from "../../appBundle";
+import { classNamed } from "../../objc/objcClasses";
+import { protocolNamed } from "../../objc/objcProtocols";
 import { lookUpTypes } from "../../typeLookup";
-import { infoOfClass } from "../../objc/decoders/helpers/objcClassInfo";
 import { SwiftDecoderResolver } from "../decoders/framework/swiftDecoderResolver";
 import type { SwiftHookValue } from "../decoders/helpers/swiftValues";
-import { isSwiftBridgeObject, UNOBSERVABLE_RESULT, unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
+import { nameOfType } from "../decoders/helpers/swiftMetadata";
+import { associatedTypeOf, isSwiftBridgeObject, protocolCodeOf, UNOBSERVABLE_RESULT, unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
 import type { SwiftGenericShape } from "../swiftGenerics";
 import {
+  associatedTypesIn,
   buildGenericSpecialization,
+  genericParamName,
   mentionsGenericSwiftParam,
   readRuntimeTypeArguments,
   resolveSwiftGenericShape,
   substituteGenericSwiftParams,
+  typeParamCountOf,
 } from "../swiftGenerics";
-import type { SwiftMethodSignature } from "../swiftMethodDeclaration";
-import {
-  isInout,
-  isMangledSwiftSymbol,
-  matchesSwiftMethodDeclaration,
-  matchesSwiftMethodName,
-  returnsVoid,
-  takesSameValues,
-  withoutInout,
-} from "../swiftMethodDeclaration";
-import type { SwiftMethodDetails } from "../swiftMethodSymbols";
-import {
-  ambiguousTypeOf,
-  clearSymbolCaches,
-  findMethodBySymbol,
-  findTypeMethods,
-  hasSwiftSymbols,
-  releaseSymbolCaches,
-  retainSymbolCaches,
-  signatureOf,
-} from "../swiftMethodSymbols";
+import { isInout, isMangledSwiftSymbol, returnsVoid, takesSameValues, withoutInout } from "../swiftMethodDeclaration";
+import { clearSymbolCaches, hasSwiftSymbols, releaseSymbolCaches, retainSymbolCaches } from "../swiftMethodSymbols";
 import type { TypeEntry } from "../swiftRuntimeTypes";
-import { findSwiftTypes, objcNameOf, superclassOf } from "../swiftRuntimeTypes";
-import { matchesSwiftType } from "../swiftTypeNames";
+import type { FoundType } from "../swiftTypeLookup";
+import { SwiftTypeLookup } from "../swiftTypeLookup";
 import type { SwiftHook } from "./swiftHook";
-import { attachSwiftHook, describeSwiftHook, formatSwiftMethodSelector } from "./swiftHook";
+import { attachSwiftHook, describeSwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
+import type { ResolvedSwiftMethod } from "./swiftMethodResolver";
+import { resolveSwiftMethods } from "./swiftMethodResolver";
+import { classOf, isClass, nameOfReceiver, SwiftReceivers } from "./swiftReceivers";
 import type { SwiftValueChanges } from "./swiftSetValue";
 import { addressesOf, planSwiftValueChanges, writeMemory, writeRegisters, writeResult } from "./swiftSetValue";
 
-const selfOf = (context: CpuContext): NativePointer | undefined => (context as unknown as Record<string, NativePointer | undefined>).x20;
+// The type of the value that a call runs for, and the object if it is one.
+type Receiver = { type: NativePointer; object?: NativePointer };
 
-const isInstanceOf = (object: NativePointer | undefined, className: string): boolean =>
-  object !== undefined && !object.isNull() && infoOfClass(ObjC.api.object_getClass(object)).ancestors.includes(className);
+// Only the code of a protocol gets the type too, as it can run for a struct or an enum.
+function receiverOf({ protocolCode, hasObject, methodType }: SwiftHook, context: CpuContext): Receiver | undefined {
+  const registers = context as unknown as Record<string, NativePointer>;
+  const self = registers.x20;
+  if (protocolCode) {
+    const type = registers[protocolCode.typeRegister];
+    if (methodType === "static" || !isClass(type)) return { type };
+    const object = protocolCode.isClassOnly ? self : self.readPointer();
+    return { type: classOf(object), object };
+  }
+  return hasObject && !self.isNull() ? { type: classOf(self), object: self } : undefined;
+}
 
-// What an overriding method has in common with the one that it overrides.
-const overloadKey = ({ methodName, argLabels, argTypeNames }: SwiftMethodSignature): string => JSON.stringify([methodName, argLabels, argTypeNames]);
+// The name of the type, if an event names another one.
+function otherType(type: NativePointer, swiftType: string): string | undefined {
+  const name = nameOfReceiver(type);
+  return name === swiftType ? undefined : name;
+}
 
 const YIELD_AFTER_MS = 15;
+// From which the search takes seconds, in which the app waits.
+const MANY_TYPES = 1000;
 
 function groupPriority(declarations: SwiftHookDeclaration[], indices: number[]): number {
   const { swiftType } = declarations[indices[0]];
@@ -83,26 +91,21 @@ function groupPriority(declarations: SwiftHookDeclaration[], indices: number[]):
   return 1;
 }
 
-function paramMismatch(params: SwiftParamDeclaration[], signature: SwiftMethodSignature): string | undefined {
-  if (params.length !== signature.argTypeNames.length) {
-    return `${plural(params.length, "param")} declared, but the method takes ${signature.argTypeNames.length} (without self)`;
-  }
-  for (const [i, param] of params.entries()) {
-    const symbolType = signature.argTypeNames[i];
-    if (isInout(param.type) !== isInout(symbolType) || !matchesSwiftType(withoutInout(param.type), withoutInout(symbolType))) {
-      return `param ${i + 1}${param.name ? ` '${param.name}'` : ""} is declared as '${param.type}', but the method takes '${symbolType}'`;
-    }
-  }
-  return undefined;
+function strippedReason(entries: readonly TypeEntry[]): string {
+  const modules = new Map(entries.map(({ module }) => [module.path, module]));
+  const stripped = [...modules.values()].filter((module) => !hasSwiftSymbols(module)).map(({ name }) => name);
+  if (stripped.length === 0) return "";
+  return `: ${stripped.join(", ")} has no Swift symbols, as a build for release strips them, so frooky finds no methods of its structs, enums and classes`;
 }
 
-function strippedReason(entries: TypeEntry[]): string {
-  const stripped = new Set<string>();
-  for (const entry of entries) {
-    if (!hasSwiftSymbols(entry.module)) stripped.add(entry.module.name);
+// Apple's documentation of Swift names a class or a protocol of Objective-C like one of Swift, e.g. `URLSessionDelegate`.
+function objcHint(swiftType: string): string {
+  const name = swiftType.split(".").at(-1)!;
+  for (const objcName of [name, `NS${name}`]) {
+    const kind = protocolNamed(objcName) ? "protocol" : classNamed(objcName) ? "class" : undefined;
+    if (kind) return ` '${objcName}' is a ${kind} of Objective-C: hook it with 'objcClass: ${objcName}'.`;
   }
-  if (stripped.size === 0) return "";
-  return `: ${[...stripped].join(", ")} has no Swift symbols, as a build for release strips them, so frooky finds no methods of its structs, enums and classes`;
+  return "";
 }
 
 let swiftAvailable: boolean | undefined;
@@ -118,7 +121,7 @@ async function ensureSwiftAvailable(): Promise<boolean> {
 type SwiftLeaveResult = { retval: unknown; thrown?: DecodedException };
 
 type SpecializedSwiftCall = {
-  swiftType: string;
+  swiftType?: string;
   thrownTypeName?: string;
   inArgDecoders: ParamDecoder<SwiftHookValue>[];
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
@@ -183,6 +186,7 @@ type SwiftHookCall = {
   args: unknown[];
   argsIn: DecodedValue[];
   inArgDecoders: ParamDecoder<SwiftHookValue>[];
+  objectClass?: string;
   // Of the parameters that `set` changes after the call.
   outAddresses: NativePointer[];
   // What the function itself returned, until `set` has changed it.
@@ -190,8 +194,26 @@ type SwiftHookCall = {
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
   retTypeDecoder?: ResolvedDecoder<SwiftHookValue>;
   stackTrace: HookStackTrace;
-  activeSameHook?: ActiveSameHookCall<SwiftHook, NativePointer>;
+  activeSameHook?: ActiveSameHookCall<SwiftHook, string>;
 };
+
+type Specialization = { swiftType?: string; typeMap: ReadonlyMap<string, string> };
+
+// `A` is the type that implements the protocol, and `A1` the first type parameter of the method.
+function specializeProtocolCode(
+  { protocolCode, signature }: SwiftHook,
+  typeArguments: readonly string[],
+  context: InvocationContext,
+): Specialization {
+  const [self, ...own] = typeArguments;
+  const typeMap = new Map([["A", self], ...own.map((name, i): [string, string] => [genericParamName(1, i), name])]);
+  const [type] = (context as InvocationContext & { generics: readonly Metadata[] }).generics;
+  for (const name of associatedTypesIn([...signature.argTypeNames, signature.retTypeName].join())) {
+    const associated = associatedTypeOf(type, protocolCode!.protocol, name.slice("A.".length));
+    if (associated) typeMap.set(name, nameOfType(associated));
+  }
+  return { typeMap };
+}
 
 function createGenericSpecializer(
   hook: SwiftHook,
@@ -217,10 +239,12 @@ function createGenericSpecializer(
     const cacheKey = typeArguments.join("|");
     let specialized = cache.get(cacheKey);
     if (!specialized) {
-      const built = buildGenericSpecialization(hook.swiftType, shape, typeArguments);
+      const built = hook.protocolCode
+        ? specializeProtocolCode(hook, typeArguments, context)
+        : buildGenericSpecialization(hook.codeType, shape, typeArguments);
       if (!built) return undefined;
       specialized = {
-        swiftType: built.swiftType,
+        swiftType: hook.receivers ? undefined : built.swiftType,
         ...(thrownTypeName &&
           mentionsGenericSwiftParam(thrownTypeName) && { thrownTypeName: substituteGenericSwiftParams(thrownTypeName, built.typeMap) }),
         inArgDecoders: specializeParamDecoders(inArgDecoders, built.typeMap),
@@ -239,7 +263,7 @@ function createGenericSpecializer(
 export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, SwiftHookValue> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
   private readonly hookIndex = new HookedCodeIndex<SwiftHook>("swift");
-  private readonly sameHookGroups = new WeakMap<SwiftHookDeclaration, Map<string, SameHookCalls<SwiftHook, NativePointer>>>();
+  private readonly sameHookGroups = new WeakMap<SwiftHookDeclaration, Map<string, SameHookCalls<SwiftHook, string>>>();
   private readonly listeners = new FunctionListeners<unknown[], SwiftLeaveResult, InstalledSwiftHook>((address, callbacks, installedHook, hooks) =>
     attachSwiftHook(
       address,
@@ -253,7 +277,11 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             }
           : undefined,
       },
-      { isGeneric: installedHook.specialize !== undefined, dropsCall: (context) => dropsCallForAll(hooks(), context) },
+      {
+        isGeneric: installedHook.specialize !== undefined,
+        protocolCode: installedHook.hook.protocolCode,
+        dropsCall: (context) => dropsCallForAll(hooks(), context),
+      },
     ),
   );
 
@@ -303,25 +331,34 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           await new Promise<void>((resolve) => setTimeoutOnJsThread(resolve, 0));
           sliceStart = Date.now();
         }
-        const resolutions = lookUpTypes<TypeEntry, SwiftHook>({
+        const lookup = new SwiftTypeLookup(
+          swiftType,
+          indices.some((index) => declarations[index].includeSubclasses === true),
+        );
+        const resolutions = lookUpTypes<FoundType, SwiftHook>({
           indices,
-          keepMatching: () => swiftType.includes("*"),
+          keepMatching: () => lookup.isOpen,
           find: (addedModules) => {
-            const found = findSwiftTypes(swiftType, addedModules);
+            const found = lookup.find(addedModules);
             if (!addedModules && found.size === 0) {
+              const hint = objcHint(swiftType) || " Check its name if the app has loaded it already.";
               logger.warn(
-                `No loaded Swift type matches '${swiftType}'${fromSource(source)}: its hooks wait until a module that has it loads. Check its name if the app has loaded it already.`,
+                `No loaded Swift type matches '${swiftType}'${fromSource(source)}: its hooks wait until a module that has it loads.${hint}`,
               );
             }
             return found;
           },
-          hooksFor: (index, entries) => entries.flatMap((entry) => this.resolveMethodHooks(entry, declarations[index])),
-          warnNoHooks: (index, entries) => {
+          hooksFor: (index, found) => this.hooksFor(declarations[index], lookup, found, source),
+          warnNoHooks: (index, found) => {
             const { method } = declarations[index];
+            const isProtocol = lookup.protocols.length > 0;
+            // Hundreds of modules of iOS can have types that implement a protocol.
+            const entries = found.map(({ entry }) => entry).filter(({ module }) => !isProtocol || isInApp(module.base));
             const reason = isMangledSwiftSymbol(method)
               ? ": the symbol isn't loaded, is no method of it or is one of an extension with a `where` clause"
               : strippedReason(entries);
-            logger.warn(`No hookable method of Swift type '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
+            const types = isProtocol ? `the protocol '${swiftType}' and the types that implement it` : `Swift type '${swiftType}'`;
+            logger.warn(`No hookable method of ${types} matches ${method}${reason}${fromSource(source)}`);
           },
           install: (hooks) => this.registerHooks(hooks, source),
           laterHooks,
@@ -347,92 +384,53 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     return results;
   }
 
-  private candidateMethods(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftMethodDetails[] {
-    if (isMangledSwiftSymbol(declaration.method)) {
-      const method = findMethodBySymbol(entry.module, entry.qualifiedName, declaration.method);
-      return method ? [method] : [];
+  private hooksFor(declaration: SwiftHookDeclaration, lookup: SwiftTypeLookup, found: readonly FoundType[], source?: string): SwiftHook[] {
+    if (found.length > MANY_TYPES) {
+      const target = describeSwiftTarget(declaration.swiftType, declaration.method);
+      logger.info(`Searching ${found.length} types for '${target}': this can take a while${fromSource(source)}`);
     }
-    return findTypeMethods(entry.module, entry.qualifiedName);
-  }
-
-  private resolveMethodHooks(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftHook[] {
-    const { swiftType, method } = declaration;
-    const mismatches: string[] = [];
-    const hooks = this.resolveMethods(entry, declaration, mismatches);
-    // Like in Java, a pattern only matches the methods that the class has itself. An initializer isn't inherited.
-    const isInheritable = !`${swiftType}${method}`.includes("*") && !isMangledSwiftSymbol(method) && !/^\s*init\b/.test(method);
-    if (entry.kind === "class" && isInheritable) {
-      hooks.push(...this.resolveInheritedMethods(entry, declaration, hooks, mismatches));
-    }
-    // Like in Java, a pattern only hooks the declared overload of the methods that have it.
-    const log = method.includes("*") ? logger.debug : logger.warn;
-    if (hooks.length === 0) mismatches.forEach((message) => log(message));
-    return hooks;
-  }
-
-  // Those of all superclasses that no class below them overrides. Only the superclass itself can call a private one.
-  private resolveInheritedMethods(entry: TypeEntry, declaration: SwiftHookDeclaration, own: readonly SwiftHook[], mismatches: string[]): SwiftHook[] {
-    const className = entry.qualifiedName;
-    const known = new Set(own.map(({ signature }) => overloadKey(signature)));
-    const hooks: SwiftHook[] = [];
-    for (let superclass = superclassOf(entry); superclass; superclass = superclassOf(superclass)) {
-      const declaringClass = superclass.qualifiedName;
-      const inherited = this.resolveMethods(superclass, declaration, mismatches, (method) => !method.isPrivate).filter(
-        ({ signature }) => !known.has(overloadKey(signature)),
-      );
-      for (const { signature } of inherited) known.add(overloadKey(signature));
-      for (const hook of inherited.filter(({ methodType }) => methodType === "static")) {
-        const selector = formatSwiftMethodSelector(hook.methodName, hook.argLabels);
-        logger.warn(`Skipping '${selector}': '${className}' inherits this static method from '${declaringClass}': hook it there.`);
+    const methods = resolveSwiftMethods(found, lookup, declaration);
+    const isProtocol = lookup.protocols.length > 0;
+    const named = new Set(lookup.types.map(({ descriptor }) => descriptor.toString()));
+    warnAboutManyHooks(
+      declaration,
+      describeSwiftTarget(declaration.swiftType, declaration.method),
+      {
+        hooks: methods.length,
+        inherited: methods.filter(({ inheritedBy }) => inheritedBy).length,
+        overriding: methods.filter(({ owner, inheritedBy }) => !inheritedBy && (isProtocol || !named.has(owner.descriptor.toString()))).length,
+      },
+      `to hook only the types of the app, name them with a pattern, e.g. 'swiftType: "MyApp.*"'`,
+      source,
+    );
+    if (isProtocol) this.warnAboutStrippedTypes(declaration, found, source);
+    return methods.flatMap((resolved) => {
+      try {
+        return [this.createHook(resolved, declaration)];
+      } catch (e) {
+        logger.warn(`Skipping '${resolved.method.name}': ${errorMessage(e)}`);
+        return [];
       }
-      const instanceMethods = inherited.filter(({ methodType }) => methodType === "instance");
-      if (instanceMethods.length === 0) continue;
-      logger.info(
-        `'${className}' inherits '${declaration.method}' from '${declaringClass}'. Only the calls on instances of '${className}' are recorded.`,
-      );
-      const inheritedFrom = { declaringClass, receiverClass: objcNameOf(entry) };
-      hooks.push(...instanceMethods.map((hook) => ({ ...hook, swiftType: className, inheritedFrom })));
-    }
-    return hooks;
+    });
   }
 
-  private resolveMethods(
-    entry: TypeEntry,
+  // Next to the types of Apple, those of the app would be missing without a word.
+  private warnAboutStrippedTypes({ swiftType, method }: SwiftHookDeclaration, found: readonly FoundType[], source?: string): void {
+    const types = found.filter(({ entry, by }) => by === "protocol" && isInApp(entry.module.base) && !hasSwiftSymbols(entry.module));
+    if (types.length === 0) return;
+    const names = types.map(({ entry }) => entry.qualifiedName);
+    const examples = names.slice(0, 5).join(", ") + (names.length > 5 ? ", ..." : "");
+    logger.warn(
+      `frooky can't hook ${method} of ${plural(types.length, "type")} of the app that ${types.length === 1 ? "implements" : "implement"} '${swiftType}' (${examples})${strippedReason(types.map(({ entry }) => entry))}${fromSource(source)}`,
+    );
+  }
+
+  private createHook(
+    { method, signature, owner, swiftType, swiftKind, inheritedBy }: ResolvedSwiftMethod,
     declaration: SwiftHookDeclaration,
-    mismatches: string[],
-    isCandidate: (method: SwiftMethodDetails) => boolean = () => true,
-  ): SwiftHook[] {
-    const hooks: SwiftHook[] = [];
-    const bySymbol = isMangledSwiftSymbol(declaration.method);
-    for (const method of this.candidateMethods(entry, declaration).filter(isCandidate)) {
-      const signature = signatureOf(method);
-      if (!signature) {
-        if (bySymbol || matchesSwiftMethodName(method.name, declaration.method)) {
-          logger.warn(`Skipping '${method.name}': frooky can't parse its demangled symbol`);
-        }
-        continue;
-      }
-      if (!bySymbol && !matchesSwiftMethodDeclaration(signature, declaration.method)) continue;
-
-      const mismatch = declaration.params && paramMismatch(declaration.params, signature);
-      if (mismatch) {
-        const declaredTypes = declaration.params!.map((param) => param.type).join(", ");
-        mismatches.push(`Skipping '${method.name}' for the overload (${declaredTypes}): ${mismatch}`);
-        continue;
-      }
-      const ambiguousType = ambiguousTypeOf(method);
-      if (ambiguousType) {
-        logger.warn(`Skipping '${method.name}': several types are named '${ambiguousType}', and frooky can't tell them apart`);
-        continue;
-      }
-      hooks.push(this.swiftHook(entry, declaration, method, signature));
-    }
-    return hooks;
-  }
-
-  private swiftHook(entry: TypeEntry, declaration: SwiftHookDeclaration, method: SwiftMethodDetails, signature: SwiftMethodSignature): SwiftHook {
-    const typeName = entry.qualifiedName;
+  ): SwiftHook {
     const { decoderSettings, settingsByType } = declaration;
+    const codeType = owner.qualifiedName;
     const params: Param[] = signature.argTypeNames.map((argTypeName, i) => {
       const declared = declaration.params?.[i];
       const name = declared?.name ?? signature.argLabels[i];
@@ -440,20 +438,27 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         type: withoutInout(argTypeName),
         ...(name && { name }),
         direction: declared?.direction ?? (isInout(argTypeName) ? "inout" : "in"),
-        declaringClass: typeName,
+        declaringClass: codeType,
         ...(settingsByType && { settingsByType }),
         settings: declared?.settings ?? decoderSettings,
       };
     });
     const methodType = method.isStatic ? "static" : "instance";
-    const hasInstanceSelf =
-      entry.kind === "class" && methodType === "instance" && signature.methodName !== "init" && signature.methodName !== "__allocating_init";
-    const sameHookCalls = sameHookCallsOf(this.sameHookGroups, declaration, `${methodType}:${signature.methodName}`, () =>
-      hasInstanceSelf ? new SameHookCalls((a, b) => a.equals(b)) : new SameHookCalls(),
+    const isInit = signature.methodName === "init" || signature.methodName === "__allocating_init";
+    const sameHookCalls = sameHookCallsOf(
+      this.sameHookGroups,
+      declaration,
+      `${methodType}:${signature.methodName}`,
+      () => new SameHookCalls((a, b) => a === b),
     );
     return {
-      swiftType: typeName,
-      swiftKind: entry.kind,
+      swiftType,
+      swiftKind,
+      codeType,
+      hasObject: owner.kind === "class" && methodType === "instance" && !isInit,
+      ...(inheritedBy && { receivers: new SwiftReceivers(inheritedBy) }),
+      ...(inheritedBy && declaration.swiftType.includes("*") && { isTypePattern: true }),
+      ...(owner.kind === "protocol" && { protocolCode: protocolCodeOf(owner.descriptor, signature, typeParamCountOf(method.name)) }),
       methodName: signature.methodName,
       methodType,
       sameHookCalls,
@@ -468,7 +473,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       ...((!returnsVoid(signature) || declaration.returns?.returnFilter) && {
         returns: {
           type: signature.retTypeName,
-          declaringClass: typeName,
+          declaringClass: codeType,
           ...(settingsByType && { settingsByType }),
           settings: declaration.returns ?? decoderSettings,
         },
@@ -499,7 +504,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       if (folded) {
         logger.warn(`${target} is the same function as ${describeSwiftHook(folded)} (${hook.address}): each call is recorded once per hook.`);
       }
-      logger.info(`Hooked ${target}${fromSource(source)}`);
+      const throughProtocol = hook.protocolCode && !hook.receivers && hook.swiftKind !== "protocol" ? ` for calls through ${hook.codeType}` : "";
+      logger.info(`Hooked ${target}${throughProtocol}${fromSource(source)}`);
       countSuccessfulHooks++;
     }
     return countSuccessfulHooks;
@@ -550,7 +556,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, retTypeDecoder, returnsVoid(hook.signature));
-    const genericShape = resolveSwiftGenericShape(hook.swiftType, hook.methodSymbol, hook.signature.argTypeNames, hook.signature.retTypeName);
+    const genericShape = resolveSwiftGenericShape(hook.codeType, hook.methodSymbol, hook.signature.argTypeNames, hook.signature.retTypeName);
     const { callerFilter } = hook.hookSettings;
     const installedHook = this.createCallbacks({
       hook,
@@ -627,10 +633,23 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     // either inline `init` or delegate to it; suppress the delegated `init` entry on the same thread.
     const pendingInnerInit = hook.allocatingAddress ? new Set<number>() : undefined;
 
+    // Of the types of the hook file, the one that the value belongs to, if this isn't the name of the hook.
+    const namedReceiver = ({ type }: Receiver): string | undefined => {
+      // A struct or an enum has no subclasses, so it is the type itself, here with its generic arguments.
+      if (!isClass(type)) return hook.swiftKind === "protocol" ? undefined : nameOfReceiver(type);
+      return hook.isTypePattern ? hook.receivers?.nameFor(type) : undefined;
+    };
+    // Values of one type are taken for the same one, as they have no identity.
+    const identityOf = (receiver?: Receiver): string => {
+      if (receiver?.object) return String(receiver.object);
+      return receiver ? nameOfReceiver(receiver.type).replace(/<.*>$/, "") : hook.swiftType;
+    };
+
     const buildHooks = (isAllocatingEntry: boolean): Pick<InstalledSwiftHook, "enter" | "leave" | "dropsCall" | "changeArgs" | "changeResult"> => {
       const isFiltered = ({ returnAddress, context }: InvocationContext) =>
         (installedHook.callerFilter !== undefined && !installedHook.callerFilter.matches(returnAddress)) ||
-        (hook.inheritedFrom !== undefined && !isInstanceOf(selfOf(context), hook.inheritedFrom.receiverClass));
+        (hook.receivers !== undefined && !isWanted(receiverOf(hook, context)));
+      const isWanted = (receiver?: Receiver) => receiver !== undefined && hook.receivers!.nameFor(receiver.type) !== undefined;
       // `enter` has to see an `init` that `__allocating_init` called, whoever its caller is.
       const dropsCall = (context: InvocationContext) => isFiltered(context) && (isAllocatingEntry || !pendingInnerInit?.has(context.threadId));
 
@@ -640,11 +659,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           countFilteredCall(hook);
           return undefined;
         }
-        // Class instance methods pass the instance reference in x20 on arm64; class initializers derive objectId from the returned instance.
-        const self = hook.swiftKind === "class" && hook.methodType === "instance" && !classInit ? selfOf(context.context) : undefined;
+        // The initializer of a class returns the object.
+        const receiver = receiverOf(hook, context.context);
         // Most hooks have one method, and reading the thread and the stack pointer takes longer than this check.
         const sameHookCalls = hook.sameHookCalls?.canDelegate ? hook.sameHookCalls : undefined;
-        if (sameHookCalls?.isSuppressed(context.threadId, hook, self, context.context.sp)) {
+        const instance = sameHookCalls && !classInit ? identityOf(receiver) : undefined;
+        if (sameHookCalls?.isSuppressed(context.threadId, hook, instance, context.context.sp)) {
           countFilteredCall(hook);
           return undefined;
         }
@@ -665,12 +685,14 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
                 isJavaHook: false,
               })
             : EMPTY_STACK_TRACE;
-          const activeSameHook = sameHookCalls?.enter(context.threadId, hook, self, context.context.sp);
+          const activeSameHook = sameHookCalls?.enter(context.threadId, hook, instance, context.context.sp);
+          const swiftType = (receiver && namedReceiver(receiver)) ?? specialized?.swiftType ?? hook.swiftType;
           const call: SwiftHookCall = {
             logTarget,
-            swiftType: specialized?.swiftType ?? hook.swiftType,
+            swiftType,
             thrownTypeName: specialized?.thrownTypeName,
-            objectId: self && !self.isNull() ? String(self) : undefined,
+            objectId: receiver?.object && String(receiver.object),
+            objectClass: receiver && otherType(receiver.type, swiftType),
             args,
             argsIn,
             inArgDecoders,
@@ -772,12 +794,15 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     }
     const objectId =
       call.objectId ?? (exception === undefined && isClassInit(hook) ? returnedObjectId(returnValue, retTypeDecoder?.declaredType) : undefined);
+    // Of an initializer.
+    if (objectId !== undefined && call.objectId === undefined) call.objectClass = otherType(classOf(ptr(objectId)), call.swiftType);
     if (waitsForSet) call.result = { objectId, args: decodedArgs, returned: decodedRetValue, returnValue };
     else this.record(hook, call, { objectId, args: decodedArgs, returned: decodedRetValue }, exception);
   }
 
   private record(hook: SwiftHook, call: SwiftHookCall, { objectId, args, returned }: SwiftHookResult, exception?: DecodedException): void {
-    this.frookyAgent.addEventToLog(new SwiftHookEvent(hook, call.swiftType, objectId, args, returned, call.stackTrace, exception), hook);
+    const event = new SwiftHookEvent(hook, call.swiftType, objectId, args, returned, call.stackTrace, exception, call.objectClass);
+    this.frookyAgent.addEventToLog(event, hook);
   }
 
   private changeArgs({ changes }: Pick<InstalledSwiftHook, "changes">, { context }: InvocationContext, _args: unknown[], call: SwiftHookCall): void {

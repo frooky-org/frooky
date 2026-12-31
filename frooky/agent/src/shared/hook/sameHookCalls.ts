@@ -82,10 +82,11 @@ export class SameHookCalls<THook, TInstance = undefined> {
     if (entry.instance !== undefined) this.releaseInstance?.(entry.instance);
   }
 
+  // Optimized code jumps to `super` if this is the last thing that a method does, which doesn't change the stack pointer.
   private evictUnwound(threadId: number, active: ActiveSameHookCall<THook, TInstance>[], sp: NativePointer): void {
     for (let i = active.length - 1; i >= 0; i--) {
       const entrySp = active[i].sp;
-      if (!entrySp || sp.compare(entrySp) < 0) continue;
+      if (!entrySp || sp.compare(entrySp) <= 0) continue;
       const [evicted] = active.splice(i, 1);
       evicted.released = true;
       if (evicted.instance !== undefined) this.releaseInstance?.(evicted.instance);

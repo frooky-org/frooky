@@ -78,12 +78,12 @@ def _platform_hints(config: Any, collection: dict[str, Any], err) -> list[str]:
 def _misplaced_include_subclasses(config: Any, path: list[Any]) -> str:
     in_collection = path[:1] == ["hookCollections"] and len(path) > 1
     if in_collection and len(path) == 2:
-        return "'includeSubclasses' is only for 'javaClass' and 'objcClass' collections"
+        return "'includeSubclasses' is only for 'javaClass', 'objcClass' and 'swiftType' collections"
     collection = config["hookCollections"][path[1]] if in_collection else {}
-    if key := next((key for key in ("javaClass", "objcClass") if key in collection), None):
+    if key := next((key for key in ("javaClass", "objcClass", "swiftType") if key in collection), None):
         return f"'includeSubclasses' belongs on the hook collection, next to '{key}', not here"
     where = "in 'settings'" if "settings" in path else "here"
-    return f"'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not {where}"
+    return f"'includeSubclasses' belongs on a 'javaClass', 'objcClass' or 'swiftType' hook collection, not {where}"
 
 
 def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:

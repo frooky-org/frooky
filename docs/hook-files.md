@@ -123,7 +123,7 @@ The first key tells the kind of the hooks. [Hook Declaration](./hook-declaration
 | `javaClass` | Java and Kotlin methods      | Android      | [`includeSubclasses`](./hook-declaration.md#includesubclasses), [`classLoader`](./hook-declaration.md#class-loaders) | [Java Hooks](./hook-declaration.md#java-hooks)               |
 | `module`    | Native functions (C and C++) | Android, iOS | -                                                                                                                    | [Native Hooks](./hook-declaration.md#native-hooks)           |
 | `objcClass` | Objective-C methods          | iOS          | [`includeSubclasses`](./hook-declaration.md#includesubclasses)                                                       | [Objective-C Hooks](./hook-declaration.md#objective-c-hooks) |
-| `swiftType` | Swift methods (preview)      | iOS          | -                                                                                                                    | [Swift Hooks](./hook-declaration.md#swift-hooks-preview)     |
+| `swiftType` | Swift methods (preview)      | iOS          | [`includeSubclasses`](./hook-declaration.md#includesubclasses)                                                       | [Swift Hooks](./hook-declaration.md#swift-hooks-preview)     |
 
 Several hooks can hook the same method or function, see [Multiple Hooks on the Same Method or Function](./multiple-hooks.md).
 

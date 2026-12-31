@@ -1,0 +1,36 @@
+metadata:
+  name: "Basic Hooking (iOS, Swift, preview): Protocols"
+  description: |
+    `swiftType` can also name a protocol. frooky then hooks every type that implements it, and the code that the protocol
+    has itself, in an extension. To hook this code for one type only, name the type.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/09_protocols.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/09_protocols.yaml      (iOS Simulator)
+# See:    docs/hook-declaration.md#swift-protocols
+
+hookCollections:
+  # Every hash function of CryptoKit, e.g. SHA256 and Insecure.MD5
+  # Docs: https://developer.apple.com/documentation/cryptokit/hashfunction
+  - swiftType: CryptoKit.HashFunction
+    hooks:
+      # func finalize() -> Self.Digest
+      - finalize()
+
+  # The code of this method is in the protocol HashFunction
+  # Docs: https://developer.apple.com/documentation/cryptokit/sha256
+  - swiftType: CryptoKit.SHA256
+    hooks:
+      # static func hash<D>(data: D) -> SHA256.Digest where D : DataProtocol
+      - hash(data:)
+
+# Expected events:
+#   finalize():  swiftType CryptoKit.Insecure.MD5, returnValue {type: CryptoKit.Insecure.MD5Digest,
+#                value: {bytes: ["9534746070555845153", "13605422480877933575"]}};
+#                and three with swiftType CryptoKit.SHA256: two for an HMAC of the app, and one for hash(data:)
+#   hash(data:): swiftType CryptoKit.SHA256, declaringClass CryptoKit.HashFunction,
+#                argsIn [{type: Foundation.Data, name: data, value: frooky}], returnValue {type: CryptoKit.SHA256Digest,
+#                value: {bytes: ["13477517273829019879", "10124832837235522674", "16825904779298277569", "18201897200896575274"]}}

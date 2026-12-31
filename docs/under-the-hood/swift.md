@@ -1,6 +1,6 @@
 # Under the Hood: Swift Hooks (iOS, Preview)
 
-How frooky hooks methods of Swift classes, structs and enums (`swiftType:` collections) on iOS.
+How frooky hooks methods of Swift classes, structs, enums and protocols (`swiftType:` collections) on iOS.
 
 - What all hook kinds share: [Under the Hood](./README.md), [Decoders](./decoders.md), [Events](./events.md) and [Scripts and Runtimes](./runtime.md)
 - How to write Swift hooks, and why they are a preview: [Hook Declaration](../hook-declaration.md#swift-hooks-preview)
@@ -19,6 +19,8 @@ How frooky hooks methods of Swift classes, structs and enums (`swiftType:` colle
     - [Match the Declaration](#match-the-declaration)
     - [Initializers of Classes](#initializers-of-classes)
     - [Inherited Methods](#inherited-methods)
+    - [Code of a Protocol](#code-of-a-protocol)
+    - [Calls Through a Protocol](#calls-through-a-protocol)
   - [Install the Hook](#install-the-hook)
   - [Where Each Value Is](#where-each-value-is)
   - [Timing](#timing)
@@ -51,7 +53,7 @@ hooks:
 
 **Sources:**
 
-- [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (finds, installs and runs the hooks)
+- [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (installs and runs the hooks)
 - [`swiftHookKind.ts`](../../frooky/agent/src/ios/swift/swiftHookKind.ts) (what a Swift hook supports), [`inputSwiftHookCollection.ts`](../../frooky/agent/src/shared/input/inputSwiftHookCollection.ts) (its format in a hook file)
 
 ## Life of a Hook
@@ -85,11 +87,13 @@ For example, a hook names the type `Billing.Invoice`, but the app only loads `Bi
 
 - **Short names and patterns** are compared with every ending of a full name: `MD5` and `Insecure.*` both find `CryptoKit.Insecure.MD5`. Only a full name finds exactly one type.
 - **A type in an extension** has a longer name in the resolver, e.g. `(extension in Foundation):Foundation.URL.FormatStyle`, so frooky searches with more wildcards than the hook file has. If the bridge can't tell which type is extended, the type has no name, and frooky doesn't find it.
+- **Protocols:** if no type has the name, frooky looks for a protocol. The binary has a record for each type that implements one, which the resolver finds too, e.g. nine for `CryptoKit.HashFunction` and about 13,000 for `Swift.Encodable`. There is none for a subclass, so frooky adds the subclasses of these classes.
+- **Subclasses:** the binary has the superclass of each class, from which frooky builds an index once. It can't ask the Objective-C runtime, as [for the classes there](./objc.md#resolve-the-class): Swift only registers a class that extends one of another framework when the app first uses it.
 - **Two types can have the same name:** private types in two files, or types that two modules add to `URL`. frooky could read a value with the fields of the wrong one, so it skips a method with such a type, with a warning.
 
 **Sources:**
 
-- [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (finds the types, start at `findSwiftTypes()`)
+- [`swiftTypeLookup.ts`](../../frooky/agent/src/ios/swift/swiftTypeLookup.ts) (which types a hook means), [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (finds types, protocols and subclasses)
 - [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (waits for a type, also for Objective-C), [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (notices new modules)
 
 ### Resolve the Method
@@ -104,6 +108,7 @@ It can't search for the whole name, as a symbol doesn't repeat a word that it al
 
 - **Symbol table and exports:** frooky reads both. The `internal` and `private` methods of an app are only in its symbol table, and many public methods of Apple's frameworks only in the exports.
 - **Types of the standard library** have a code in a symbol, e.g. `SS` for `Swift.String`. For these, frooky demangles every symbol that starts with such a code.
+- **A pattern or a protocol** can stand for thousands of types, and a search for each would take minutes. If the name of the method has no wildcard, frooky searches each module once for the words in this name, and sorts the methods that it finds by their type.
 - **Extensions:** if an app adds a method to `Foundation.URL`, the symbol is in the app. So frooky only finds it [by its mangled symbol](../hook-declaration.md#swift-hooks-preview), for which it also searches the other modules. If the extension has a `where` clause, frooky skips the method, as the bridge doesn't know which hidden arguments it takes.
 - **Dispatch thunks:** on a device, some methods of Apple's classes have no symbol, e.g. `JSONEncoder.encode(_:)`. But their thunk has one, a small function through which other modules call the method. So frooky hooks the thunk, which gets the arguments in the same registers.
 
@@ -134,10 +139,31 @@ So frooky hooks both, and leaves out an `init` that `__allocating_init` calls. E
 
 A class has no symbol for a method that it only inherits. So frooky also looks in its Swift superclasses, the nearest first, and hooks the overloads there that no class below them overrides. This hook gets the calls on all objects of the superclass. So in each call, frooky first looks at the class of the object in `x20`. If it isn't the named class or a subclass of it, the call is dropped.
 
-This doesn't work for a static method, as its call has no object, see [Inherited Methods](../hook-declaration.md#inherited-methods). For patterns, mangled symbols and initializers, frooky doesn't look in the superclasses.
+This doesn't work for a static method, as its call has no object, see [Inherited Methods](../hook-declaration.md#inherited-methods). For mangled symbols and initializers, frooky doesn't look in the superclasses.
+
+#### Code of a Protocol
+
+The code in an `extension` of a protocol is one function for all types that use it. Its symbol starts with the name of the protocol, e.g. `(extension in CryptoKit):CryptoKit.HashFunction.hash<A where A1: Foundation.DataProtocol>(data: A1) -> A.Digest`.
+
+- **Which type a call is for:** Swift passes the metadata of the type in a register behind the arguments, as for a [generic parameter](#generic-types). In the symbol, it is the letter `A`. If the hook file names a type and not the protocol, frooky compares the two in each call.
+- **An associated type,** here the `A.Digest`, isn't passed. frooky asks the runtime for it: for `SHA256`, it is `SHA256Digest`.
+- **The bridge doesn't know the letter `A` of a protocol.** So frooky gives it the signature of a function that takes the same values and has `A` as its own generic parameter.
+- **A stripped module has no names for its functions,** also if the protocol is one of iOS. If the optimizer sees that no code calls a method through the protocol, it even removes the function.
+- **A type can implement protocols of 70 modules,** e.g. `String`, and to read all of their symbols would take seconds. So for a hook on a type, frooky only searches what they export. If the type has the method itself, it also leaves out the protocols that other libraries of iOS add to it, e.g. those of SwiftUI for `URL`: the documentation of the type doesn't list these overloads either.
+
+#### Calls Through a Protocol
+
+If code only knows that a value implements a protocol, it can't call the method itself. So each type has a small function for each method of the protocol, the _witness_, whose address is in a table. Mostly, a witness only calls the method, and frooky sees the call there.
+
+In an optimized framework, a witness can have a copy of the code instead. For example, `SHA256.hash(data:)` calls `finalize()` through the protocol, and this never runs `SHA256.finalize()`. A hook on it would miss the most common way to create a hash.
+
+So frooky also looks at the witnesses of the methods that it hooks. It reads their addresses from the record that says that the type implements the protocol, and their machine code. If a witness doesn't call the method, frooky hooks it too, and the event looks the same. The log has a second line for it: `Hooked CryptoKit.SHA256.finalize() for calls through CryptoKit.HashFunction`.
+
+This only works for the methods of a framework's protocol that are neither generic nor `async`.
 
 **Sources:**
 
+- [`swiftMethodResolver.ts`](../../frooky/agent/src/ios/swift/hook/swiftMethodResolver.ts) (which methods a hook means), [`swiftWitnesses.ts`](../../frooky/agent/src/ios/swift/swiftWitnesses.ts) (calls through a protocol), [`swiftReceivers.ts`](../../frooky/agent/src/ios/swift/hook/swiftReceivers.ts) (compares the type of a value in a call)
 - [`swiftMethodSymbols.ts`](../../frooky/agent/src/ios/swift/swiftMethodSymbols.ts) (searches the symbols, start at `findTypeMethods()`)
 - [`swiftMethodDeclaration.ts`](../../frooky/agent/src/ios/swift/swiftMethodDeclaration.ts) (names and labels of methods), [`swiftTypeNames.ts`](../../frooky/agent/src/ios/swift/swiftTypeNames.ts) (compares types)
 
@@ -308,6 +334,7 @@ Besides the [shared caches](./README.md#caching):
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | A type that was found by its full name, and each demangled symbol            | For the session                                                     | `frida-swift-bridge`                                               |
 | The types of a module that has loaded later                                  | Until the module unloads                                            | `swiftRuntimeTypes.ts`                                             |
+| The superclass of each class                                                 | Until another module loads                                          | `swiftRuntimeTypes.ts`                                             |
 | The symbols of a module, and those that each search has found                | While hook files are loaded, as those of a framework take megabytes | `swiftMethodSymbols.ts`                                            |
 | Decoders, also those for each combination of types in generic code           | As long as the hook                                                 | `swiftHookManager.ts`                                              |
 | The parsed name of a type, how its values are read, its fields and its cases | For the session                                                     | `swiftTypeNames.ts`, `swiftMemoryReaders.ts`, `swiftValueTypes.ts` |

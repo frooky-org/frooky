@@ -84,23 +84,24 @@ flowchart LR
 
 The class of a hook may only load later. So frooky looks right away, and [again](./README.md#resolutions-right-away-or-later) each time the runtime has [registered the classes](./README.md#ios-no-targetready) of a new module, i.e. of a framework or another library.
 
-For a name such as `NSUserDefaults`, frooky asks the runtime for this one class. For a pattern such as `MyApp*Controller`, and for the subclasses of an [abstract class](../hook-declaration.md#interfaces-and-abstract-classes) such as `NSArray` or with [`includeSubclasses`](../hook-declaration.md#includesubclasses), it has to go through all classes:
+For a name such as `NSUserDefaults`, frooky asks the runtime for this one class. For a pattern such as `MyApp*Controller`, a [protocol](../hook-declaration.md#objective-c-protocols) such as `NSURLSessionDelegate`, and for the subclasses of an [abstract class](../hook-declaration.md#interfaces-and-abstract-classes) such as `NSArray` or with [`includeSubclasses`](../hook-declaration.md#includesubclasses), it has to go through all classes:
 
 - **The names of all classes** come from the runtime itself (`objc_getClassList()`). `ObjC.enumerateLoadedClasses()` of the bridge leaves out many classes of iOS: it looks for the module of a class by the address of its name, and skips a class without one. In the dyld shared cache, which has all libraries of iOS, many names are in a part that belongs to no module (`__OBJC_RO`).
 - **The names in a new module** come from the runtime too, by the address of the module (`objc_copyClassNamesForImageHeader()`). `objc_copyClassNamesForImage()` takes a path instead, and first looks up the paths of all modules, which takes up to 54 ms in the Simulator.
 - **Subclasses:** frooky reads the superclass of every class, and builds an index for the other direction, from a class to its subclasses. [C code](./runtime.md#compiled-c-code) does this if possible. In a new module, frooky only looks at the superclasses of its own classes: 158 modules with about 11,000 classes, which an app loads with PassKit, take less than 50 ms on an iPhone.
+- **Protocols:** a class only says which protocols it declares itself (`class_conformsToProtocol()`). frooky asks each class, which takes about 50 ms for 100,000 classes, and adds the subclasses of those that do. A class can have the name of a protocol, as the runtime keeps them apart. For example, `NSURLSessionDelegate` is also a private class of the framework `NetworkServiceProxy`. So frooky looks for both.
 - **Abstract classes:** the runtime doesn't mark them, and `NSArray` even has code for `-objectAtIndex:`, which only throws an exception. But such a class has its own `+allocWithZone:`, with which iOS gives the app an object of a private subclass. So frooky treats every class of iOS with an own `alloc` as abstract ([`objcAbstractClasses.ts`](../../frooky/agent/src/ios/objc/objcAbstractClasses.ts)). In a class of the app, it is mostly there for a singleton, and doesn't count.
   - **Some classes have it for another reason,** e.g. `CALayer`. A hook on them then also gets what the subclasses override.
   - **Some don't have it,** e.g. `UIPasteboard`, and need `includeSubclasses: true`.
   - **frooky doesn't call `alloc` to be sure.** For some classes, e.g. `NSJSONSerialization`, this throws an exception that ends the app.
   - **A list of names would never be complete.** Apple's documentation alone calls more than 100 other classes abstract.
-- **The subclasses aren't initialized.** The runtime calls `+initialize` before a class gets its first message, and `class_getInstanceMethod()` sends one if a class doesn't have the method. So frooky only asks a subclass in this way for a method that it inherits, and otherwise reads the list of its methods.
+- **The classes aren't initialized.** The runtime calls `+initialize` before a class gets its first message, and `class_getInstanceMethod()` sends one if a class doesn't have the method, so that the class can add it. Some classes of iOS end the app then, e.g. `LPLinkHTMLTextGenerator`. So frooky reads the lists of methods instead. It only asks a class that the hook file names, as e.g. Core Data adds some methods when they are first needed.
 - **The classes of observed objects are left out.** If the app observes an object of the class `Session` (Key-Value Observing), iOS creates the subclass `NSKVONotifying_Session` for it. All such classes share the same setters, so a hook on them would also record the calls of other classes. They call the setters of `Session`, where a hook records these calls anyway.
 
 **Sources:**
 
 - [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (looks right away and later), [`loadedClasses.ts`](../../frooky/agent/src/ios/loadedClasses.ts) (notices new classes)
-- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (the names of all classes), [`objcClasses.ts`](../../frooky/agent/src/ios/objc/objcClasses.ts) (those in a module), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (the index)
+- [`objcBridgeWorkarounds.ts`](../../frooky/agent/src/ios/objc/objcBridgeWorkarounds.ts) (the names of all classes), [`objcClasses.ts`](../../frooky/agent/src/ios/objc/objcClasses.ts) (those in a module), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (the index), [`objcProtocols.ts`](../../frooky/agent/src/ios/objc/objcProtocols.ts) (which classes implement a protocol)
 
 ### Resolve the Method
 

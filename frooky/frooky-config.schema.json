@@ -2421,12 +2421,12 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Name of a class, e.g. `NSUserDefaults`. frooky records every call that runs the code of the class for a method, its own or the closest one that it inherits, but not the own version of a subclass, see `includeSubclasses`. An abstract class of Apple, e.g. `NSData`, whose objects are always of a private subclass, stands for all classes below it. A `*` matches any characters, e.g. `NSURL*` hooks every class whose name starts with `NSURL`, also classes that load later.",
+          "description": "Name of a class, e.g. `NSUserDefaults`. frooky records every call that runs the code of the class for a method, its own or the closest one that it inherits, but not the own version of a subclass, see `includeSubclasses`. A protocol, e.g. `NSURLSessionDelegate`, stands for all classes that implement it, and an abstract class of Apple, e.g. `NSData`, whose objects are always of a private subclass, for all classes below it. A `*` matches any characters, e.g. `NSURL*` hooks every class whose name starts with `NSURL`, also classes that load later, but no protocols.",
           "pattern": "^[A-Za-z_*][A-Za-z0-9_.*]*$"
         },
         "includeSubclasses": {
           "type": "boolean",
-          "description": "Also hook the versions of subclasses that override a method, also of those that load later, e.g. the own `-viewDidLoad` of every view controller of an app, with `UIViewController`. Changes nothing for an abstract class of Apple that frooky recognizes, e.g. `NSData`. Others need it, e.g. `UIPasteboard`, whose objects are of a private subclass. Default: `false`."
+          "description": "Also hook the versions of subclasses that override a method, also of those that load later, e.g. the own `-viewDidLoad` of every view controller of an app, with `UIViewController`. Changes nothing for a protocol and for an abstract class of Apple that frooky recognizes, e.g. `NSData`. Others need it, e.g. `UIPasteboard`, whose objects are of a private subclass. Default: `false`."
         },
         "hooks": {
           "type": "array",
@@ -2445,7 +2445,7 @@
         "hooks"
       ],
       "additionalProperties": false,
-      "description": "Collection of hooks on methods of one Objective-C class."
+      "description": "Collection of hooks on methods of one Objective-C class or protocol."
     },
     "InputObjcHook": {
       "anyOf": [
@@ -2807,7 +2807,11 @@
       "properties": {
         "swiftType": {
           "$ref": "#/definitions/SwiftTypeName",
-          "description": "The class, struct or enum to hook, e.g. `MyApp.LoginViewModel`."
+          "description": "The class, struct or enum to hook, e.g. `MyApp.LoginViewModel`. frooky records every call that runs the code of the type for a method: its own, the closest one that a class inherits, or that of a protocol that it implements, but not the own version of a subclass, see `includeSubclasses`. A protocol, e.g. `CryptoKit.HashFunction`, stands for all types that implement it, and for its own code in an extension."
+        },
+        "includeSubclasses": {
+          "type": "boolean",
+          "description": "Also hook the versions of subclasses that override a method, also of those that load later. Changes nothing for a struct, an enum and a protocol. Default: `false`."
         },
         "hooks": {
           "type": "array",
@@ -2826,7 +2830,7 @@
         "hooks"
       ],
       "additionalProperties": false,
-      "description": "Collection of hooks on methods of one Swift class, struct or enum. frooky finds the methods by their symbols, which the app's own types only have if the app isn't stripped."
+      "description": "Collection of hooks on methods of one Swift class, struct, enum or protocol. frooky finds the methods by their symbols, which the app's own types only have if the app isn't stripped."
     },
     "SwiftTypeName": {
       "type": "string",

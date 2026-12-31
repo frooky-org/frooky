@@ -62,6 +62,7 @@ export interface SwiftParamDeclaration {
 
 export interface SwiftHookDeclaration {
   swiftType: string;
+  includeSubclasses?: boolean;
   method: string;
   // Without `params`, all overloads are hooked.
   params?: SwiftParamDeclaration[];

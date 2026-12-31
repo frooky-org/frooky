@@ -9,16 +9,14 @@ How to declare the methods and functions that frooky hooks. The first chapters a
 
 - [Structure](#structure)
 - [Parameters and Return Values](#parameters-and-return-values)
-- [Which Calls a Hook Records](#which-calls-a-hook-records)
+- [General Rules](#general-rules)
   - [Inherited Methods](#inherited-methods)
   - [Interfaces and Abstract Classes](#interfaces-and-abstract-classes)
-    - [Interfaces](#interfaces)
-    - [Abstract Classes](#abstract-classes)
-    - [Abstract Classes of Apple](#abstract-classes-of-apple)
   - [`includeSubclasses`](#includesubclasses)
 - [Wildcards](#wildcards)
 - [Java Hooks](#java-hooks)
   - [Java Types](#java-types)
+  - [Java Interfaces and Abstract Classes](#java-interfaces-and-abstract-classes)
   - [Class Wildcards](#class-wildcards)
   - [Class Loaders](#class-loaders)
   - [Limits of Java Hooks](#limits-of-java-hooks)
@@ -27,10 +25,13 @@ How to declare the methods and functions that frooky hooks. The first chapters a
   - [C Functions](#c-functions)
   - [Functions That Aren't Exported](#functions-that-arent-exported)
 - [Objective-C Hooks](#objective-c-hooks)
+  - [Objective-C Protocols](#objective-c-protocols)
+  - [Abstract Classes of Apple](#abstract-classes-of-apple)
   - [Swift Classes](#swift-classes)
   - [Limits of Objective-C Hooks](#limits-of-objective-c-hooks)
 - [Swift Hooks (Preview)](#swift-hooks-preview)
   - [Swift Types](#swift-types)
+  - [Swift Protocols](#swift-protocols)
   - [Stripped Apps](#stripped-apps)
   - [Limits of Swift Hooks](#limits-of-swift-hooks)
 
@@ -42,7 +43,7 @@ A hook file lists its hook collections below [`hookCollections`](./hook-files.md
 
 ```yaml
 javaClass: <class name>               # Or `module`, `objcClass` or `swiftType`
-includeSubclasses: true               # Optional. Java and Objective-C, see includeSubclasses
+includeSubclasses: true               # Optional. Not for native hooks, see includeSubclasses
 classLoader: <class name>             # Optional. Java, see Class Loaders
 settings:                             # Optional. Override the file's settings for this collection
   <settings>
@@ -106,9 +107,9 @@ hooks:
 
 Examples: [Java](./examples/android/java/02_parameters_and_return_values/), [native](./examples/android/native/02_parameters_and_return_values/), [Objective-C](./examples/ios/objc/02_parameters_and_return_values/), [Swift](./examples/ios/swift/02_parameters_and_return_values/)
 
-## Which Calls a Hook Records
+## General Rules
 
-frooky records every call that runs the method of the class that you name, also on an object of a subclass that inherits it. A subclass with its own implementation runs other code, so its calls aren't recorded.
+Which calls does a hook record? frooky records every call that runs the method of the class that you name, also on an object of a subclass that inherits it. A subclass with its own implementation runs other code, so its calls aren't recorded.
 
 For example, an app saves its tokens with these classes. A class can implement `save()` or inherit it, and an interface only declares it:
 
@@ -156,7 +157,7 @@ A hook on `save` records the calls on objects of these classes:
 | `TokenStore`                           | [Interface](#interfaces-and-abstract-classes), no code         |   ❌    |      ✅      |      ✅       |     ✅      |
 | `Cache` with `includeSubclasses: true` | Implementation, [also those of subclasses](#includesubclasses) |   ✅    |      ✅      |      ✅       |     ❌      |
 
-In Objective-C, this is the same, e.g. with `objcClass: MyAppCache` and the method `"-save"`. Only its kind of interface, a protocol, [can't be hooked](#interfaces).
+In Objective-C and Swift, this is the same, e.g. with `objcClass: MyAppCache` and the method `"-save"`, or `swiftType: MyApp.Cache` and `save()`. Their kind of interface is a protocol. The chapter of each language says what is special there: [Java](#java-interfaces-and-abstract-classes), [Objective-C](#objective-c-protocols) and [Swift](#swift-protocols).
 
 **The normal case is a class with its own implementation.** A hook on `Cache` gives these events:
 
@@ -166,11 +167,10 @@ In Objective-C, this is the same, e.g. with `objcClass: MyAppCache` and the meth
 | `tokenCache.save()`  | ✅ `javaClass: Cache`, `objectClass: TokenCache` |
 | `secureCache.save()` | ❌ It runs the code of `SecureCache`             |
 
-- **`objectClass` is the class of the object.** It is only in the event if it is another one than `javaClass` or `objcClass`.
+- **`objectClass` is the class of the object.** It is only in the event if it is another one than `javaClass`, `objcClass` or `swiftType`.
 - **The calls that the class makes itself count too,** e.g. `this.save()` in another method of `Cache`, also on an object of `TokenCache`. So do those of a `private` method, which only its own class can call.
 - **If `SecureCache.save()` calls `super.save()`,** a hook on `Cache` records this inner call, as it runs the hooked code.
 - **Each implementation needs a hook.** So a [wildcard](#wildcards), an interface and `includeSubclasses` can make many: on Android 15, `"*"` on an activity about 600, and `run` of `java.lang.Runnable` about 3,500. You decide how many you want, and frooky warns if one line of a hook file makes more than 100.
-- **In Swift,** the same holds for a class and its [inherited methods](#inherited-methods). The events have no `objectClass`, and there is no `includeSubclasses`.
 
 ### Inherited Methods
 
@@ -202,20 +202,18 @@ hooks:
 
 A call of `setText(CharSequence)` on a plain `TextView`, e.g. a label, isn't recorded.
 
-- **In the event,** `javaClass`, `objcClass` or `swiftType` is the class that you named, and `declaringClass` the superclass that has the code. If you named a pattern, `javaClass` or `objcClass` is the class of the object.
+- **In the event,** `javaClass`, `objcClass` or `swiftType` is the class that you named, and `declaringClass` the superclass that has the code. If you named a pattern, the first one is the class of the object.
 - **The hook still runs for every call.** The others count as filtered in the [hook statistics](./cli.md#hook-statistics). frooky drops them before it decodes anything, but on a method that the whole app uses, this adds up. So a hook on a method of `java.lang.Object` or `NSObject`, e.g. `hashCode` or `-init`, slows the app down. With `params`, frooky only hooks the overload that you need.
 - **To record the calls on all objects,** hook the method on the superclass.
-- **A static method has no object** by which frooky could tell the calls apart. In Java and Swift, it skips an inherited one, in Swift also a `class` method, with a warning that names the superclass: hook it there. The other overloads are still hooked. An inherited class method of Objective-C works.
-- **With a wildcard** in the name of the class or the method, frooky finds inherited methods in Java and Objective-C, but not in Swift. To leave them out, filter the output with `jq 'select(.type == "call" and .declaringClass == null)'`.
-- **With `params`,** write the types as the class declares them that has the overload, e.g. `java.lang.Object` twice for the `put` of a class that extends `java.util.HashMap`.
-- **Private methods of a superclass** aren't hooked, as only the superclass can call them: name the superclass for them. Objective-C has none, but by convention their names start with `_`, so a pattern leaves these out. Their exact name finds them.
-- **In Swift,** the class has to inherit the method from another Swift class, and it can't be an initializer.
+- **A static method has no object** by which frooky could tell the calls apart. So it skips an inherited one, with a warning that names the superclass: hook it there. The other overloads are still hooked. Only an inherited class method of Objective-C works.
+- **With a wildcard** in the name of the class or the method, frooky finds inherited methods too. To leave them out, filter the output with `jq 'select(.type == "call" and .declaringClass == null)'`.
+- **Private methods of a superclass** aren't hooked, as only the superclass can call them: name the superclass for them.
 
 See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
 
 ### Interfaces and Abstract Classes
 
-An interface and an `abstract` class have no objects of their own. So frooky goes down: a hook on one of them stands for every class below it, also for those that load later. You don't have to know these classes, which are often private ones of the platform:
+An interface, a protocol and an `abstract` class have no objects of their own. So frooky goes down: a hook on one of them stands for every class below it, also for those that load later. You don't have to know these classes, which are often private ones of the platform:
 
 ```yaml
 javaClass: javax.net.ssl.X509TrustManager
@@ -226,52 +224,15 @@ hooks:
 - **To hook only the classes of the app,** name its package instead of the interface, e.g. `javaClass: org.owasp.mastestapp.**`, or in Objective-C a pattern such as `objcClass: "*MyApp*"`. A [`callerFilter`](./event-filters.md#java-hooks) says where a call comes from, and not which class it reaches.
 - **If no class implements the method yet,** the hook is `waiting` until one loads.
 
-Examples: [Java](./examples/android/java/01_basic_hooking/09_interfaces_and_abstract_classes.yaml), [Objective-C](./examples/ios/objc/01_basic_hooking/05_abstract_classes.yaml)
+A hook on `TokenStore` from the example above gives these events:
 
-#### Interfaces
+| Call                | Event                                                                          |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `tokenFile.save()`  | ✅ `javaClass: TokenFile`                                                      |
+| `tokenCache.save()` | ✅ `javaClass: TokenStore`, `declaringClass: Cache`, `objectClass: TokenCache` |
+| `cache.save()`      | ❌ It runs the same code, but a `Cache` isn't a `TokenStore`                   |
 
-A hook on an interface records the method in each class that implements it: in the app, in its libraries and in the platform. In this example, `TokenStore` also has a `default` method, whose code is in the interface itself:
-
-```mermaid
-classDiagram
-    direction BT
-    class TokenStore {
-        <<interface>>
-        save() no code
-        refresh() default implementation
-    }
-    class Cache {
-        save() implementation
-    }
-    class TokenCache {
-        save() inherited
-        refresh() inherited
-    }
-    class TokenFile {
-        save() implementation
-        refresh() own implementation
-    }
-    TokenCache --|> Cache
-    TokenCache ..|> TokenStore
-    TokenFile ..|> TokenStore
-```
-
-| Hook on `TokenStore` | Call                   | Event                                                                          |
-| -------------------- | ---------------------- | ------------------------------------------------------------------------------ |
-| `save`               | `tokenFile.save()`     | ✅ `javaClass: TokenFile`                                                      |
-|                      | `tokenCache.save()`    | ✅ `javaClass: TokenStore`, `declaringClass: Cache`, `objectClass: TokenCache` |
-|                      | `cache.save()`         | ❌ It runs the same code, but a `Cache` isn't a `TokenStore`                   |
-| `refresh`            | `tokenFile.refresh()`  | ✅ `javaClass: TokenFile`                                                      |
-|                      | `tokenCache.refresh()` | ❌ It runs the `default` implementation, which frooky can't hook               |
-
-- **Interfaces of Android** are e.g. `X509TrustManager`, `HostnameVerifier` and `SharedPreferences`. The classes that implement them often have no documentation, e.g. `android.app.SharedPreferencesImpl`.
-- **For a `default` method,** frooky only hooks the classes with their own implementation, and warns about it. To see the other calls, hook a method that the `default` one calls.
-- **Implementations that an app creates at runtime** with `java.lang.reflect.Proxy`, e.g. for an API interface of Retrofit, are in no file, so frooky doesn't find them. Hook `invoke` of `java.lang.reflect.InvocationHandler` instead: its arguments are the called method and its arguments.
-- **A protocol is the interface of Objective-C,** e.g. `NSURLSessionTaskDelegate`, but not a class at runtime. So a hook on its name stays `waiting`. Hook the method in the classes of the app instead, with a pattern such as `objcClass: "*MyApp*"`. It also matches nested and private Swift classes, whose mangled names contain the name of the app.
-
-#### Abstract Classes
-
-An abstract class can also have methods with code. frooky treats both kinds alike, so every class below it counts:
+**An abstract class can also have methods with code.** frooky treats both kinds alike, so every class below it counts:
 
 ```mermaid
 classDiagram
@@ -302,45 +263,9 @@ classDiagram
 
 In a normal class, the last call would only be recorded with [`includeSubclasses`](#includesubclasses).
 
-- **Abstract classes of Android** are e.g. `MessageDigest`, `WebSettings` and `HttpsURLConnection`. An app gets its `HttpsURLConnection` as an object of the private class `HttpsURLConnectionImpl`. A hook on `setHostnameVerifier` of the public class `javax.net.ssl.HttpsURLConnection` finds it there.
-- **An implementation that calls `super`** has [one event](./event-filters.md#overview), for the outer call. But if an object passes the call on to another one of the same type, each has an event. For example, `getSharedPreferences` of a `Context` has two: an activity passes it on to the `ContextImpl` that it holds. Their `objectId` differs.
+**An implementation that calls `super`** has [one event](./event-filters.md#overview), for the outer call. But if an object passes the call on to another one of the same type, each has an event. For example, `getSharedPreferences` of a `Context` has two: an activity passes it on to the `ContextImpl` that it holds. Their `objectId` differs.
 
-#### Abstract Classes of Apple
-
-Objective-C has no `abstract`, but many classes of Apple work like this. What an app gets as an `NSData`, for example, is always an object of a private subclass such as `_NSInlineData`:
-
-```mermaid
-classDiagram
-    direction BT
-    class NSData {
-        -length abstract
-        -writeToFile:atomically: implementation
-    }
-    class _NSInlineData {
-        <<private>>
-        -length implementation
-        -writeToFile:atomically: inherited
-    }
-    _NSInlineData --|> NSData
-```
-
-| Hook on `NSData`           | Call                                     | Event                                                |
-| -------------------------- | ---------------------------------------- | ---------------------------------------------------- |
-| `-length`                  | `[data length]`                          | ✅ `objcClass: _NSInlineData`                        |
-| `-writeToFile:atomically:` | `[data writeToFile:path atomically:YES]` | ✅ `objcClass: NSData`, `objectClass: _NSInlineData` |
-
-frooky recognizes these classes by itself, e.g. `NSString`, `NSArray`, `NSDictionary`, `NSNumber`, `NSDate`, `NSFileHandle`, `NSInputStream` and `UIColor`. For a few others, you need [`includeSubclasses: true`](#includesubclasses). **So add it if a hook on a class of iOS records nothing,** e.g. for `UIPasteboard`, whose objects are of the private class `_UIConcretePasteboard`:
-
-```yaml
-objcClass: UIPasteboard
-includeSubclasses: true
-hooks:
-  - "-setString:"
-```
-
-- **Classes that only Apple's documentation calls abstract,** e.g. `NSCoder`, `NSOperation` and `NSURLProtocol`, are normal ones for iOS. To hook what their subclasses do, add `includeSubclasses: true` too.
-- **A method that a class only declares,** and leaves to its subclasses, needs no option. frooky finds it there by its exact name.
-- **The tasks of an `NSURLSession`** are objects of `NSURLSessionTask`, but not of `NSURLSessionDataTask`, although Apple's documentation says so. So hook `-resume` on `NSURLSessionTask`.
+Examples: [Java](./examples/android/java/01_basic_hooking/09_interfaces_and_abstract_classes.yaml), [Objective-C](./examples/ios/objc/01_basic_hooking/07_protocols.yaml), [Swift](./examples/ios/swift/01_basic_hooking/09_protocols.yaml)
 
 ### `includeSubclasses`
 
@@ -353,7 +278,7 @@ hooks:
   - onReceivedSslError
 ```
 
-With the classes from [above](#which-calls-a-hook-records), a hook on `Cache` then gives these events:
+With the classes from [above](#general-rules), a hook on `Cache` then gives these events:
 
 | Call                 | Event                                            | Without the option |
 | -------------------- | ------------------------------------------------ | :----------------: |
@@ -361,15 +286,13 @@ With the classes from [above](#which-calls-a-hook-records), a hook on `Cache` th
 | `tokenCache.save()`  | ✅ `javaClass: Cache`, `objectClass: TokenCache` |         ✅         |
 | `secureCache.save()` | ✅ `javaClass: SecureCache`                      |         ❌         |
 
-- **Every class then works like an `abstract` one:** it stands for all classes below it. So the option changes nothing for an interface or an abstract class.
-- **In the event,** `javaClass` or `objcClass` is the class whose code ran. So you learn the name of the app's class, e.g. `a.b.c`.
+- **Every class then works like an `abstract` one:** it stands for all classes below it. So the option changes nothing for an interface, a protocol or an abstract class.
+- **In the event,** `javaClass`, `objcClass` or `swiftType` is the class whose code ran. So you learn the name of the app's class, e.g. `a.b.c`.
 - **An implementation that calls `super`** has [one event](./event-filters.md#overview), for the outer call.
 - **On `java.lang.Object` and `NSObject`,** frooky skips a hook with this option, as nearly every class extends them.
-- **In Java, constructors and `static` and `private` methods** can't be overridden, so the option changes nothing for them.
 - **If you know the class or the package of the app,** name it instead: `javaClass: com.example.**` leaves out the classes of Android and of other libraries.
-- **Swift** has no such option: declare a hook for each subclass.
 
-Examples: [Java](./examples/android/java/01_basic_hooking/10_include_subclasses.yaml), [Objective-C](./examples/ios/objc/01_basic_hooking/06_include_subclasses.yaml)
+Examples: [Java](./examples/android/java/01_basic_hooking/10_include_subclasses.yaml), [Objective-C](./examples/ios/objc/01_basic_hooking/06_include_subclasses.yaml), [Swift](./examples/ios/swift/01_basic_hooking/10_include_subclasses.yaml)
 
 ## Wildcards
 
@@ -388,7 +311,7 @@ hookCollections:
 ```
 
 - **Quotes:** a pattern that starts with a `*` needs them, or YAML rejects the file, e.g. with `found undefined alias`.
-- **Methods:** in Java and Objective-C, a pattern stands for all methods that the class has, also the [inherited](#inherited-methods) ones. So `"*"` is what an IDE lists after `this.` or `self.` in the class. Only the methods of `java.lang.Object` and `NSObject`, e.g. `hashCode` or `-description`, and the constructors of Java are left out: hook them by their name. In Swift, a pattern only matches the methods that a type has itself.
+- **Methods:** a pattern stands for all methods that the class has, also the [inherited](#inherited-methods) ones. So `"*"` is what an IDE lists after `this.` or `self.` in the class. Only the methods of `java.lang.Object` and `NSObject`, e.g. `hashCode` or `-description`, and the constructors of Java are left out: hook them by their name.
 - **Functions:** a pattern only matches exported functions. One that has several names, e.g. `memcpy` and `memmove` in some libraries, is hooked once, under the first one. If a library re-exports a function of another one, e.g. `libSystem.B.dylib` on iOS the `CC_SHA256` of `libcommonCrypto.dylib`, a pattern that matches both hooks it once, in the one that defines it.
 - **Classes, types and modules:** a pattern also matches those that load later. If no matching module exports the function, the hook stays `waiting`, without a warning. The names of Java classes differ: a `*` stands for at least one character and no dot, and classes of Android itself have to be loaded already, see [Class Wildcards](#class-wildcards).
 - **`params` and `returns`** apply to every match. In Java and Swift, frooky then only hooks the methods that have this overload. In native and Objective-C hooks, use them only for functions or methods with the same parameters.
@@ -422,6 +345,47 @@ Write the types in `params` as in Java, e.g. `int`, `String...` or `ClipData.Ite
 - **Types from a Frida script work too:** `"[B"` is `byte[]`, `"[Ljava.lang.String;"` is `String[]`, and `ClipData$Item` is `ClipData.Item`. The [events](./output.md#java-types-in-events) show all of them as in Java, unless you use `--frida-types`.
 
 Examples: [overloads](./examples/android/java/01_basic_hooking/02_select_overloads.yaml), [types of Frida](./examples/android/java/01_basic_hooking/08_frida_syntax.yaml)
+
+### Java Interfaces and Abstract Classes
+
+The [general rules](#interfaces-and-abstract-classes) hold for both, and also for the private classes of Android that implement them:
+
+- **Interfaces of Android** are e.g. `X509TrustManager`, `HostnameVerifier` and `SharedPreferences`. The classes that implement them often have no documentation, e.g. `android.app.SharedPreferencesImpl`.
+- **Abstract classes of Android** are e.g. `MessageDigest`, `WebSettings` and `HttpsURLConnection`. An app gets its `HttpsURLConnection` as an object of the private class `HttpsURLConnectionImpl`. A hook on `setHostnameVerifier` of the public class `javax.net.ssl.HttpsURLConnection` finds it there.
+- **Implementations that an app creates at runtime** with `java.lang.reflect.Proxy`, e.g. for an API interface of Retrofit, are in no file, so frooky doesn't find them. Hook `invoke` of `java.lang.reflect.InvocationHandler` instead: its arguments are the called method and its arguments.
+- **Constructors and `static` and `private` methods** can't be overridden, so [`includeSubclasses`](#includesubclasses) changes nothing for them.
+- **For an overload that a class [inherits](#inherited-methods),** write the types in `params` as the class declares them that has it, e.g. `java.lang.Object` twice for the `put` of a class that extends `java.util.HashMap`.
+
+**A `default` method** has its code in the interface itself, here `refresh()`:
+
+```mermaid
+classDiagram
+    direction BT
+    class TokenStore {
+        <<interface>>
+        save() no code
+        refresh() default implementation
+    }
+    class TokenCache {
+        save() implementation
+        refresh() inherited
+    }
+    class TokenFile {
+        save() implementation
+        refresh() own implementation
+    }
+    TokenCache ..|> TokenStore
+    TokenFile ..|> TokenStore
+```
+
+| Hook on `refresh` of `TokenStore` | Event                                                            |
+| --------------------------------- | ---------------------------------------------------------------- |
+| `tokenFile.refresh()`             | ✅ `javaClass: TokenFile`                                        |
+| `tokenCache.refresh()`            | ❌ It runs the `default` implementation, which frooky can't hook |
+
+frooky warns about it. To see the other calls, hook a method that the `default` one calls.
+
+See [`09_interfaces_and_abstract_classes.yaml`](./examples/android/java/01_basic_hooking/09_interfaces_and_abstract_classes.yaml).
 
 ### Class Wildcards
 
@@ -594,7 +558,68 @@ hooks:
 - **A block** is declared as in the header, in quotes, or as [`block`](./decoders/objc.md#the-class-at-runtime-decides), e.g. `["void (^)(BOOL, NSError *)", reply]` or `[block, reply]`.
 - **A class that the app registers itself,** e.g. with `objc_allocateClassPair`, belongs to no module. frooky finds it if it exists when frooky loads the hook file. A later one is only found by its exact name, when the app next loads a module.
 
+- **A private method** doesn't exist in Objective-C. By convention, its name starts with `_`. So a pattern leaves out those of a superclass, and only their exact name finds them.
+
 See the [examples](./examples/ios/objc/01_basic_hooking/), [Decoders for Objective-C Hooks](./decoders/objc.md) and [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md).
+
+### Objective-C Protocols
+
+A protocol is the interface of Objective-C. A hook on it records the method in [each class that implements it](#interfaces-and-abstract-classes), also in a class of Swift. For example, iOS asks an object of the app whether it trusts a server. You only name the protocol, and not the class of the app:
+
+```yaml
+objcClass: NSURLSessionDelegate
+hooks:
+  - "-URLSession:didReceiveChallenge:completionHandler:"
+```
+
+In the event, `objcClass` is the class whose code ran, e.g. `MyApp.ApiSession`.
+
+- **Use the name of Objective-C,** also if the app is written in Swift, where this protocol is called `URLSessionDelegate`. It also works in a [stripped app](#stripped-apps), as iOS itself needs these names.
+- **An optional method** is hooked in the classes that have it.
+- **A class has to declare the protocol,** or extend one that does. To find a class that only has the method, name the classes of the app with a pattern, e.g. `objcClass: "*MyApp*"`. It also matches nested and private Swift classes, whose mangled names contain the name of the app.
+- **A class and a protocol can have the same name,** and frooky then hooks both. For example, iOS also has a private class `NSURLSessionDelegate`. Only `NSObject` always is the class.
+- **A wildcard** in the name of the class doesn't stand for a protocol. In the name of the method, it stands for those that the protocol declares.
+
+See [`07_protocols.yaml`](./examples/ios/objc/01_basic_hooking/07_protocols.yaml).
+
+### Abstract Classes of Apple
+
+Objective-C has no `abstract`, but many classes of Apple work like an [abstract class](#interfaces-and-abstract-classes). What an app gets as an `NSData`, for example, is always an object of a private subclass such as `_NSInlineData`:
+
+```mermaid
+classDiagram
+    direction BT
+    class NSData {
+        -length abstract
+        -writeToFile:atomically: implementation
+    }
+    class _NSInlineData {
+        <<private>>
+        -length implementation
+        -writeToFile:atomically: inherited
+    }
+    _NSInlineData --|> NSData
+```
+
+| Hook on `NSData`           | Call                                     | Event                                                |
+| -------------------------- | ---------------------------------------- | ---------------------------------------------------- |
+| `-length`                  | `[data length]`                          | ✅ `objcClass: _NSInlineData`                        |
+| `-writeToFile:atomically:` | `[data writeToFile:path atomically:YES]` | ✅ `objcClass: NSData`, `objectClass: _NSInlineData` |
+
+frooky recognizes these classes by itself, e.g. `NSString`, `NSArray`, `NSDictionary`, `NSNumber`, `NSDate`, `NSFileHandle`, `NSInputStream` and `UIColor`. For a few others, you need [`includeSubclasses: true`](#includesubclasses). **So add it if a hook on a class of iOS records nothing,** e.g. for `UIPasteboard`, whose objects are of the private class `_UIConcretePasteboard`:
+
+```yaml
+objcClass: UIPasteboard
+includeSubclasses: true
+hooks:
+  - "-setString:"
+```
+
+- **Classes that only Apple's documentation calls abstract,** e.g. `NSCoder`, `NSOperation` and `NSURLProtocol`, are normal ones for iOS. To hook what their subclasses do, add `includeSubclasses: true` too.
+- **A method that a class only declares,** and leaves to its subclasses, needs no option. frooky finds it there by its exact name.
+- **The tasks of an `NSURLSession`** are objects of `NSURLSessionTask`, but not of `NSURLSessionDataTask`, although Apple's documentation says so. So hook `-resume` on `NSURLSessionTask`.
+
+See [`05_abstract_classes.yaml`](./examples/ios/objc/01_basic_hooking/05_abstract_classes.yaml).
 
 ### Swift Classes
 
@@ -625,7 +650,7 @@ hooks:
   - appendingPathComponent
 ```
 
-`swiftType` is a class, a struct or an enum of Swift. You don't have to know which, the event says it. A class of Objective-C, e.g. `URLSession`, isn't found: hook `NSURLSession` with an [Objective-C hook](#objective-c-hooks).
+`swiftType` is a class, a struct, an enum or a [protocol](#swift-protocols) of Swift. You don't have to know which, the event says it. A class or a protocol of Objective-C, e.g. `URLSession`, isn't found: hook `NSURLSession` with an [Objective-C hook](#objective-c-hooks).
 
 | `swiftType`              | Hooks                                                                      |
 | ------------------------ | -------------------------------------------------------------------------- |
@@ -645,7 +670,8 @@ A method can be an instance, `static`, `class` or `final` method, or an initiali
 
 - **A mangled symbol** comes from a disassembler, or from the `symbol` of an event. It starts with `$s` (Swift 5), `$S` (4.2) or `_T0` (4), and you can leave out the additional `_` that symbol tables put in front of it. `swift demangle '<symbol>'` on a Mac shows its method, which has to be one of the `swiftType`.
 - **A method that another module adds in an extension,** e.g. your app to `URL`, is only found by its mangled symbol. A method in an extension with a `where` clause is never found, whichever module has it.
-- **A method that a type gets from a protocol,** e.g. `hash(data:)` of `SHA256`, which an extension of `HashFunction` declares, isn't found either. Hook the methods of the type itself, e.g. `init()` and `finalize()`.
+- **A struct or an enum** can't extend another one, so a hook on it means its own methods, and those that it gets from a [protocol](#swift-protocols).
+- **A class [inherits](#inherited-methods) methods** from other Swift classes, but no initializers. For a method that it inherits from Objective-C, e.g. from `UIViewController`, declare an [Objective-C hook](#swift-classes).
 - **A property** can't be hooked in Swift. One of an Objective-C class can, with an [Objective-C hook](#objective-c-hooks) on its getter or setter, e.g. `-biometryType` or `-setLocalizedReason:` of `LAContext`.
 - **A type in an extension** has the name of the extended type, e.g. `Foundation.URL.DeepLink` if your app adds `DeepLink` to `URL`.
 - **`private` types** have a name like any other. If several types have the same full name, as private ones in two files can, frooky skips the methods with such a type and warns.
@@ -676,6 +702,63 @@ hooks:
 - **An `async` method** is recorded when it completes.
 
 If no overload fits, the warning lists the types that the methods take.
+
+### Swift Protocols
+
+A protocol of Swift works like an [interface](#interfaces-and-abstract-classes), but a struct or an enum can implement it too, and it can have code itself, in an `extension`. In this example, this is `refresh()`:
+
+```swift
+protocol TokenStore { func save(); func refresh() }
+extension TokenStore { func refresh() { ... } }
+class Cache { func save() { ... } }
+class TokenCache: Cache, TokenStore { }
+struct TokenFile: TokenStore { func save() { ... }; func refresh() { ... } }
+```
+
+```mermaid
+classDiagram
+    direction BT
+    class TokenStore {
+        <<protocol>>
+        save() no code
+        refresh() implementation
+    }
+    class Cache {
+        save() implementation
+    }
+    class TokenCache {
+        save() inherited
+        refresh() inherited
+    }
+    class TokenFile {
+        <<struct>>
+        save() implementation
+        refresh() own implementation
+    }
+    TokenCache --|> Cache
+    TokenCache ..|> TokenStore
+    TokenFile ..|> TokenStore
+```
+
+| Hook                        | Call                   | Event                                                                          |
+| --------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| `save()` of `TokenStore`    | `tokenFile.save()`     | ✅ `swiftType: TokenFile`                                                      |
+|                             | `tokenCache.save()`    | ✅ `swiftType: TokenStore`, `declaringClass: Cache`, `objectClass: TokenCache` |
+|                             | `cache.save()`         | ❌ It runs the same code, but a `Cache` isn't a `TokenStore`                   |
+| `refresh()` of `TokenStore` | `tokenFile.refresh()`  | ✅ `swiftType: TokenFile`                                                      |
+|                             | `tokenCache.refresh()` | ✅ `swiftType: TokenStore`, `objectClass: TokenCache`                          |
+| `refresh()` of `TokenCache` | `tokenCache.refresh()` | ✅ `swiftType: TokenCache`, `declaringClass: TokenStore`                       |
+
+So a hook on `finalize()` of the protocol `CryptoKit.HashFunction` records every hash function of CryptoKit, and one on `hash(data:)` of `CryptoKit.SHA256` works although the code is in this protocol.
+
+- **In a release build,** the compiler can copy the code of a protocol into the app. Then hook the functions that it calls, e.g. `update(bufferPointer:)` and `finalize()` instead of `hash(data:)`.
+- **In a [stripped app](#stripped-apps),** a protocol only stands for the types of iOS and of embedded frameworks. frooky warns about those of the app.
+- **A wildcard** in the name of the type doesn't stand for a protocol, and finds no code of one. In the name of the method, it stands for those that the protocol declares.
+- **Thousands of types implement a protocol such as `Swift.Encodable`.** A hook on its `encode(to:)` becomes about 8,300, and the app waits more than a minute for them. Name the types of the app instead, e.g. `swiftType: "MyApp.*"`.
+- **An initializer** in an extension of a protocol isn't found.
+- **A protocol of Objective-C,** e.g. `URLSessionDelegate`, needs an [Objective-C hook](#objective-c-protocols).
+
+See [`09_protocols.yaml`](./examples/ios/swift/01_basic_hooking/09_protocols.yaml).
 
 ### Stripped Apps
 

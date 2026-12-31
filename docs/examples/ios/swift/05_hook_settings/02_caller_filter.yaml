@@ -35,6 +35,6 @@ hookCollections:
       - init(uuidString:)
 
 # Expected events:
-#   URL init(string:):      only the app's 2 calls, none of the system's
+#   URL init(string:):      only the app's 4 calls, none of the system's
 #   base64EncodedString:    only the app's calls ("ZnJvb2t5" and "ZnJvb2t5IGtleQ==")
 #   UUID init(uuidString:): none

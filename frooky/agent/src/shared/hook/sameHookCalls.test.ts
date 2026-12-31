@@ -53,7 +53,7 @@ describe("SameHookCalls", () => {
     expect(calls.isSuppressed(10, "inner")).toBe(false);
   });
 
-  it("evicts stale native frames whose stack pointer is below or equal to the current stack pointer", () => {
+  it("suppresses a call to which the outer one jumps, but not one for which the stack is already above it", () => {
     const released: string[] = [];
     const calls = new SameHookCalls<string, string>(
       (a, b) => a === b,
@@ -66,7 +66,8 @@ describe("SameHookCalls", () => {
     const outer = calls.enter(10, "outer", "objA", ptr(0x1000))!;
 
     expect(calls.isSuppressed(10, "inner", "objA", ptr(0x0ff0))).toBe(true);
-    expect(calls.isSuppressed(10, "inner", "objA", ptr(0x1000))).toBe(false);
+    expect(calls.isSuppressed(10, "inner", "objA", ptr(0x1000))).toBe(true);
+    expect(calls.isSuppressed(10, "inner", "objA", ptr(0x1010))).toBe(false);
     calls.leave(outer);
     expect(released).toEqual(["objA"]);
   });

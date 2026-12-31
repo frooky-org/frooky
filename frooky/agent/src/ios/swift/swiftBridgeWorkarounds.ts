@@ -5,6 +5,8 @@ import type { ClassMetadata, TypeExpr } from "frida-swift-bridge/abi";
 import {
   asSwiftObject,
   buildGenericMetadata,
+  conformsToProtocol,
+  ContextDescriptor,
   enumerateClassFields,
   enumerateFields,
   enumerateInstanceFields,
@@ -18,6 +20,8 @@ import {
   getUnlabelledTupleTypeMetadata,
   parseTypeExpr,
   projectErrorExistential,
+  Protocol,
+  readRequirementSignature,
   readValue,
   resolveType,
   resolveTypeByMangledName,
@@ -25,6 +29,7 @@ import {
   shouldPassIndirectly,
   typeName,
   ValueInstance,
+  WitnessTable,
   writeValue,
 } from "frida-swift-bridge/abi";
 import { utf8EncodeLimited } from "../../shared/bytes";
@@ -37,12 +42,13 @@ import { plainReaderOf, SwiftData, valueAt, valueInOptionalAt } from "./decoders
 import { classInfo } from "../objc/decoders/helpers/objcClassInfo";
 import { ownFieldsOf } from "../objc/decoders/helpers/objcFields";
 import { isPreparedByGumGraft } from "../appImports";
-import type { SwiftAttachCallbacks } from "./hook/swiftHook";
+import type { SwiftAttachCallbacks, SwiftHookCallbacks } from "./hook/swiftHook";
 import type { ImportedCKind } from "../native/decoders/helpers/importedCTypes";
 import { decodeImportedCMemory, importedCKindOf } from "../native/decoders/helpers/importedCTypes";
+import { genericParamName, mentionsGenericSwiftParam, substituteGenericSwiftParams } from "./swiftGenerics";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
 import { isInout, returnsVoid, withoutInout, withoutOrigin } from "./swiftMethodDeclaration";
-import { unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
+import { parseSwiftType, unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
 
 // Numbered workarounds for what only frida-swift-bridge (4.0.0-preview.1) can really solve, as the basis of pull requests.
 // Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause or
@@ -68,6 +74,7 @@ import { unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
 //   - Issue 15: keep the state of an `async` call until it completes
 //   - Issue 16: check any value for an object of the bridge
 //   - Issue 17: read a weak reference in a field
+//   - Issue 18: hook a method in an extension of a protocol
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -1252,4 +1259,121 @@ export function weakValueAt(type: Metadata, address: NativePointer): unknown {
   } finally {
     release(object);
   }
+}
+
+// Issue 18, no bug (frida-swift-bridge `runtime/interceptor.ts`: `callShape()`, `genericEnvironment()`):
+//   Need: hook a method in an extension of a protocol, e.g. `HashFunction.hash(data:)`, whose code runs for every type that implements it.
+//   Today: `Swift.Interceptor.attach()` throws `Error: could not resolve type: A1`. The bridge knows the type parameters of a generic type
+//     and of the method, but not the first one here, which the demangler calls `A`: the type that implements the protocol. Swift passes it
+//     behind the arguments, before those of the method. It doesn't pass its associated types, e.g. `A.Digest`.
+//   Workaround: The bridge gets the signature of a function that takes the same values, with `A` as a type parameter of its own (see issue
+//     4). It reads an associated type as an address, and frooky the value there, as only the call says which type it is.
+//   Upstream PR: Add the type parameter of a protocol in `genericEnvironment()`, and resolve associated types in `planMetadata()`.
+export type ProtocolCode = {
+  protocol: ContextDescriptor;
+  // Has the type that implements the protocol.
+  typeRegister: string;
+  // Whether `self` is an object, and not the address of a value.
+  isClassOnly: boolean;
+  // Of the method itself.
+  typeParamCount: number;
+};
+
+const SELF = "A";
+
+export function protocolCodeOf(descriptor: NativePointer, signature: SwiftMethodSignature, typeParamCount: number): ProtocolCode {
+  const isResultFirst = signature.isAsync === true && !returnsVoid(signature) && passesByAddress(signature.retTypeName);
+  const index = signature.argTypeNames.reduce((count, type) => count + generalRegistersOf(type), isResultFirst ? 1 : 0);
+  if (index >= ARM64_X.length) throw new Error("it takes so many arguments that the type of the protocol is on the stack");
+  const protocol = new ContextDescriptor(descriptor);
+  return { protocol, typeRegister: ARM64_X[index], isClassOnly: new Protocol(protocol).isClassOnly, typeParamCount };
+}
+
+function passesByAddress(type: string): boolean {
+  const metadata = resolveSwiftType(type);
+  return metadata ? isPassedByAddress(metadata) : mentionsGenericSwiftParam(type);
+}
+
+function generalRegistersOf(type: string): number {
+  if (isInout(type)) return 1;
+  const metadata = resolveSwiftType(type);
+  if (metadata) return isPassedByAddress(metadata) ? 1 : loweredScalarsOf(metadata).filter(({ cls }) => cls === "int").length;
+  // A closure is its function and its context. All others are an address, e.g. of a value whose type is a parameter.
+  return parseSwiftType(type)?.kind === "function" ? 2 : 1;
+}
+
+// `Digest` of `A.Digest`, or undefined for another type.
+function associatedTypeIn(type: string): string | undefined {
+  const parsed = parseSwiftType(withoutInout(type));
+  return parsed?.kind === "member" && parsed.text.startsWith(`${SELF}.`) ? parsed.name : undefined;
+}
+
+const associatedTypes = new Map<string, Metadata | undefined>();
+
+export function associatedTypeOf(type: Metadata, protocol: ContextDescriptor, name: string): Metadata | undefined {
+  const key = `${type.handle} ${protocol.handle} ${name}`;
+  if (!associatedTypes.has(key)) associatedTypes.set(key, findAssociatedType(type, protocol, name));
+  return associatedTypes.get(key);
+}
+
+// Also one that this protocol only gets from another one that it extends.
+function findAssociatedType(type: Metadata, protocol: ContextDescriptor, name: string): Metadata | undefined {
+  const table = conformsToProtocol(type, protocol);
+  if (!table) return undefined;
+  try {
+    return new WitnessTable(table, type).associatedType(name);
+  } catch {
+    const extended = readRequirementSignature(protocol).flatMap((requirement) => requirement.protocol ?? []);
+    return extended.reduce<Metadata | undefined>((found, other) => found ?? associatedTypeOf(type, other, name), undefined);
+  }
+}
+
+// `attach` gets the signature and the callbacks for the bridge.
+export function attachToProtocolCode(
+  address: NativePointer,
+  signature: SwiftMethodSignature,
+  { protocol, typeParamCount }: ProtocolCode,
+  callbacks: SwiftHookCallbacks,
+  attach: (signature: SwiftMethodSignature, callbacks: SwiftHookCallbacks) => InvocationListener,
+): InvocationListener {
+  if (signature.thrownTypeName) throw new Error("frooky can't read the error of a method in a protocol that throws only one type of error");
+  const associatedArgs = signature.argTypeNames.map(associatedTypeIn);
+  const associatedResult = associatedTypeIn(signature.retTypeName);
+  if (associatedResult && signature.isAsync)
+    throw new Error(`frooky can't read the ${signature.retTypeName} that an async method of a protocol returns`);
+  // `A1` of the demangler is the parameter behind `A`, as if both were parameters of the function.
+  const ownParams = Array.from({ length: typeParamCount }, (_, i) => genericParamName(0, i + 1));
+  const renamed = new Map(ownParams.map((name, i) => [genericParamName(1, i), name]));
+  const equal: SwiftMethodSignature = {
+    ...signature,
+    argTypeNames: signature.argTypeNames.map((type, i) => (associatedArgs[i] ? "Swift.UInt" : substituteGenericSwiftParams(type, renamed))),
+    retTypeName: associatedResult ? "()" : substituteGenericSwiftParams(signature.retTypeName, renamed),
+  };
+  const args = equal.argTypeNames.map((type, i) => `${signature.argLabels[i] || "_"}: ${type}`).join(", ");
+  const effects = `${signature.isAsync ? " async" : ""}${signature.throws ? " throws" : ""}`;
+  const text = `Frooky.${signature.methodName}<${[SELF, ...ownParams].join(", ")}>(${args})${effects} -> ${equal.retTypeName}`;
+  if (!associatedResult && !associatedArgs.some(Boolean)) return withSymbolAt(address, symbolOf(text), () => attach(equal, callbacks));
+
+  type Call = InvocationContext & { generics: readonly Metadata[]; resultAddress?: NativePointer };
+  const valueOf = (call: Call, name: string, at: NativePointer): unknown => {
+    const type = associatedTypeOf(call.generics[0], protocol, name);
+    return type ? valueAt(type, at) : at;
+  };
+  const { onEnter, onLeave } = callbacks;
+  const reading: SwiftHookCallbacks = {
+    onEnter(this: InvocationContext, args) {
+      const call = this as Call;
+      if (associatedResult) call.resultAddress = (call.context as unknown as Registers).x8;
+      const read = args.map((arg, i) => (associatedArgs[i] ? valueOf(call, associatedArgs[i], ptr(String(arg))) : arg));
+      onEnter?.call(this, read);
+    },
+    ...(onLeave && {
+      onLeave(this: InvocationContext, returnValue, thrown) {
+        const call = this as Call;
+        const { resultAddress } = call;
+        onLeave.call(this, resultAddress && !thrown ? valueOf(call, associatedResult!, resultAddress) : returnValue, thrown);
+      },
+    }),
+  };
+  return withSymbolAt(address, symbolOf(text), () => attach(equal, reading));
 }

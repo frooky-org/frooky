@@ -20,16 +20,31 @@ export type SwiftMethodDetails = {
   mangledName: string;
   isStatic?: boolean;
   isPrivate?: boolean;
+  // Only calls the method of the object or of the type that implements the protocol.
+  isDispatchThunk?: boolean;
 };
 
 type NamedAddress = { name: string; address: NativePointer };
 // `names` has the name of each symbol on a line, which starts at the offset in `starts`.
-// `byWord` has the symbols that contain a word already searched for.
-type ModuleSymbols = { symbols: NamedAddress[]; names: string; starts: Uint32Array; byWord: Map<string, NamedAddress[]> };
+// `byWord` has the symbols that contain a word already searched for, and `byMethod` those of the methods with a name, by their type.
+type ModuleSymbols = {
+  symbols: NamedAddress[];
+  names: string;
+  starts: Uint32Array;
+  byWord: Map<string, NamedAddress[]>;
+  byMethod: Map<string, Map<string, NamedAddress[]>>;
+};
+
+// Of the protocols of a library: their code in extensions, and by the name of the protocol, the methods that it declares.
+type ProtocolExports = { code: ModuleSymbols; requirements: Map<string, SwiftMethodDetails[]> };
 
 const MAX_CACHED_MODULES = 8;
+// In a symbol: a protocol (`P`) with an extension (`E`) in its own module, which is `s` for the standard library. Its most common protocols
+// have a code of two letters, e.g. `ST` for Sequence.
+const PROTOCOL_EXTENSION = /PAAE|sE/;
 const moduleSymbolsCache = new Map<string, ModuleSymbols>();
 const typeMethodsCache = new Map<string, SwiftMethodDetails[]>();
+const protocolExportsCache = new Map<string, ProtocolExports>();
 const ambiguousTypesCache = new Map<string, boolean>();
 const signatures = new WeakMap<SwiftMethodDetails, { signature: SwiftMethodSignature | undefined }>();
 let activeSymbolLookups = 0;
@@ -38,6 +53,7 @@ let cacheReleaseScheduled = false;
 export function clearSymbolCaches(): void {
   moduleSymbolsCache.clear();
   typeMethodsCache.clear();
+  protocolExportsCache.clear();
   ambiguousTypesCache.clear();
 }
 
@@ -56,18 +72,21 @@ export function releaseSymbolCaches(): void {
   }, 0);
 }
 
+function toModuleSymbols(symbols: NamedAddress[]): ModuleSymbols {
+  const starts = new Uint32Array(symbols.length);
+  let start = 0;
+  for (let i = 0; i < symbols.length; i++) {
+    starts[i] = start;
+    start += symbols[i].name.length + 1;
+  }
+  return { symbols, names: symbols.map(({ name }) => name).join("\n"), starts, byWord: new Map(), byMethod: new Map() };
+}
+
 // Includes function exports because dyld shared cache frameworks omit public methods from their symbol tables.
 function moduleSymbols(module: Module): ModuleSymbols {
   let cached = moduleSymbolsCache.get(module.path);
   if (!cached) {
-    const symbols = [...module.enumerateSymbols(), ...module.enumerateExports().filter(({ type }) => type === "function")];
-    const starts = new Uint32Array(symbols.length);
-    let start = 0;
-    for (let i = 0; i < symbols.length; i++) {
-      starts[i] = start;
-      start += symbols[i].name.length + 1;
-    }
-    cached = { symbols, names: symbols.map(({ name }) => name).join("\n"), starts, byWord: new Map() };
+    cached = toModuleSymbols([...module.enumerateSymbols(), ...module.enumerateExports().filter(({ type }) => type === "function")]);
     if (moduleSymbolsCache.size >= MAX_CACHED_MODULES) {
       const oldest = moduleSymbolsCache.keys().next().value;
       if (oldest !== undefined) moduleSymbolsCache.delete(oldest);
@@ -179,19 +198,46 @@ function candidateSymbols(module: ModuleSymbols, typeName: string): NamedAddress
   return word === undefined ? module.symbols : symbolsContaining(module, word);
 }
 
-function symbolsOfType(module: Module, typeName: string): NamedAddress[] {
-  return definedSymbols(candidateSymbols(moduleSymbols(module), typeName), typeSymbolFilter(typeName));
+const DISPATCH_THUNK_PREFIX = /^dispatch thunk of /;
+const METHOD_PREFIXES = /^(?:dispatch thunk of )?(?:static |class )?/;
+
+// A protocol can have thousands of types, and to search the symbols for each of them takes longer than to search them once for the method.
+function symbolsByType(module: ModuleSymbols, methodName: string, words: readonly string[]): ReadonlyMap<string, NamedAddress[]> {
+  let byType = module.byMethod.get(methodName);
+  if (!byType) {
+    module.byMethod.set(methodName, (byType = new Map()));
+    const candidates = module.byWord.get(words[0]) ?? symbolsContaining(module, words[0]);
+    const methods = definedSymbols(candidates, (symbolName) => words.every((word) => symbolName.includes(word)) && isSwiftSymbol(symbolName));
+    const typeEnd = new RegExp(`\\.${methodName}[(<]`);
+    for (const symbol of methods) {
+      const name = withoutOrigin((Swift.demangle(symbol.name) ?? "").replace(METHOD_PREFIXES, ""));
+      const typeName = name.slice(0, Math.max(0, name.search(typeEnd)));
+      const known = byType.get(typeName);
+      if (known) known.push(symbol);
+      else byType.set(typeName, [symbol]);
+    }
+  }
+  return byType;
 }
 
-const DISPATCH_THUNK_PREFIX = /^dispatch thunk of /;
+// Those of a type of the standard library aren't known by its name, and to demangle all of the 50,000 takes too long. So the callers that
+// need only one method should name it.
+function symbolsOfMethod(symbols: ModuleSymbols, typeName: string, methodName = ""): NamedAddress[] {
+  const words = /^\w+$/.test(methodName) ? subwords(methodName) : [];
+  if (words.some(({ length }) => length >= MIN_SEARCH_WORD_LENGTH)) return symbolsByType(symbols, methodName, words).get(typeName) ?? [];
+  return definedSymbols(candidateSymbols(symbols, typeName), typeSymbolFilter(typeName));
+}
 
 // Scans the symbol table too: the bridge's member index (`enumerateMethods()`) only reads exports and initializers,
-// which misses an app's `internal` and `private` methods.
-export function findTypeMethods(module: Module, typeName: string): SwiftMethodDetails[] {
-  const cacheKey = `${module.path}:${typeName}`;
-  const cached = typeMethodsCache.get(cacheKey);
-  if (cached) return cached;
+// which misses an app's `internal` and `private` methods. With `methodName`, it can leave out other methods.
+export function findTypeMethods(module: Module, typeName: string, methodName?: string): SwiftMethodDetails[] {
+  const cacheKey = `${module.path}:${typeName}:${methodName ?? ""}`;
+  let methods = typeMethodsCache.get(cacheKey);
+  if (!methods) typeMethodsCache.set(cacheKey, (methods = methodsIn(symbolsOfMethod(moduleSymbols(module), typeName, methodName), typeName)));
+  return methods;
+}
 
+function methodsIn(symbols: readonly NamedAddress[], typeName: string): SwiftMethodDetails[] {
   // Exclude nested types and property accessors.
   const methodStart = /^[A-Za-z_]\w*(<.*>)?\(/;
 
@@ -201,7 +247,6 @@ export function findTypeMethods(module: Module, typeName: string): SwiftMethodDe
   const initsBySymbol = new Map<string, SwiftMethodDetails>();
   const allocatingInits: { name: string; address: NativePointer; mangledName: string }[] = [];
   const dispatchThunks: { stripped: string; tail: string; address: NativePointer; mangledName: string; isStatic: boolean }[] = [];
-  const symbols = symbolsOfType(module, typeName);
 
   for (let i = 0; i < symbols.length; i++) {
     const symbol = symbols[i];
@@ -264,17 +309,71 @@ export function findTypeMethods(module: Module, typeName: string): SwiftMethodDe
       address: thunk.address,
       mangledName: thunk.mangledName,
       isStatic: thunk.tail.startsWith("__allocating_init(") ? false : thunk.isStatic,
+      isDispatchThunk: true,
     });
     methodsBySignature.add(normalized);
   }
 
-  const result = methods.map((method) => ({
+  return methods.map((method) => ({
     ...method,
     name: withoutOrigin(method.name),
     ...(isPrivateMethod(method.name) && { isPrivate: true }),
   }));
-  typeMethodsCache.set(cacheKey, result);
-  return result;
+}
+
+// The methods that a protocol has code for itself, in an extension. All other symbols of a protocol are thunks. With `onlyExported`, a
+// library only has those that it exports for its users.
+export function findProtocolCode(module: Module, protocolName: string, methodName?: string, onlyExported = false): SwiftMethodDetails[] {
+  const methods =
+    onlyExported && !isInApp(module.base)
+      ? methodsIn(symbolsOfMethod(protocolExportsOf(module).code, protocolName, methodName), protocolName)
+      : findTypeMethods(module, protocolName, methodName);
+  return methods.filter(({ isDispatchThunk }) => !isDispatchThunk);
+}
+
+// The methods that a protocol declares, at the address of their requirement. A framework exports them for the apps that implement it.
+export const findRequirements = (module: Module, protocolName: string): readonly SwiftMethodDetails[] =>
+  protocolExportsOf(module).requirements.get(protocolName) ?? [];
+
+const REQUIREMENT = /^method descriptor for (static )?((.+?)\.\w+(?:<.*?>)?\(.*)$/;
+
+function protocolExportsOf(module: Module): ProtocolExports {
+  let found = protocolExportsCache.get(module.path);
+  if (!found) {
+    const code: NamedAddress[] = [];
+    const requirements: ProtocolExports["requirements"] = new Map();
+    for (const symbol of module.enumerateExports()) {
+      if (symbol.name.endsWith("Tq")) addRequirement(symbol, requirements);
+      else if (symbol.type === "function" && PROTOCOL_EXTENSION.test(symbol.name)) code.push(symbol);
+    }
+    protocolExportsCache.set(module.path, (found = { code: toModuleSymbols(code), requirements }));
+  }
+  return found;
+}
+
+function addRequirement(symbol: NamedAddress, requirements: ProtocolExports["requirements"]): void {
+  const mangledName = withoutSymbolPrefix(symbol.name);
+  const [, prefix, name, protocol] = REQUIREMENT.exec(withoutOrigin(Swift.demangle(mangledName) ?? "")) ?? [];
+  // That of a property.
+  if (protocol === undefined) return;
+  const requirement = { name, address: symbol.address.strip(), mangledName, isStatic: prefix !== undefined };
+  const known = requirements.get(protocol);
+  if (known) known.push(requirement);
+  else requirements.set(protocol, [requirement]);
+}
+
+const WITNESS = /^protocol witness for (.*) in conformance /;
+
+// The methods that a protocol declares. Only the symbols of its thunks have their names, or in an app those of the types that implement it.
+export function findDeclaredMethods(module: Module, protocolName: string, implementingModules: readonly Module[]): SwiftMethodSignature[] {
+  const names = new Set(findTypeMethods(module, protocolName).map(({ name }) => name));
+  for (const other of implementingModules) {
+    for (const { name } of symbolsOfMethod(moduleSymbols(other), protocolName)) {
+      const declared = name.endsWith("TW") && WITNESS.exec(Swift.demangle(name) ?? "")?.[1];
+      if (declared) names.add(withoutOrigin(withoutStatic(declared)));
+    }
+  }
+  return [...names].flatMap((name) => parseSwiftMethodSignature(name) ?? []);
 }
 
 // Parsed once, as each hook of a type is compared with all methods of the type.

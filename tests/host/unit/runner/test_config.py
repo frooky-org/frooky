@@ -643,8 +643,8 @@ class TestForms:
             ({"symbol": "f", "returns": ["int", {"argFilter": {"equals": 1}}]}, "'argFilter' is a setting of a parameter, use 'returnFilter' here"),
             ({"symbol": "f", "params": [["int", {"returnFilter": {"equals": 1}}]]}, "'returnFilter' is a setting of a return value, use 'argFilter' here"),
             ({"symbol": "f", "settings": {"returnFilter": {"equals": 1}}}, "'returnFilter' is a setting of a return value, not possible here"),
-            ({"symbol": "f", "settings": {"includeSubclasses": True}}, "'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not in 'settings'"),
-            ({"symbol": "f", "includeSubclasses": True}, "'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not here"),
+            ({"symbol": "f", "settings": {"includeSubclasses": True}}, "'includeSubclasses' belongs on a 'javaClass', 'objcClass' or 'swiftType' hook collection, not in 'settings'"),
+            ({"symbol": "f", "includeSubclasses": True}, "'includeSubclasses' belongs on a 'javaClass', 'objcClass' or 'swiftType' hook collection, not here"),
         ],
     )
     def test_says_where_a_misplaced_setting_belongs(self, hook, message):
@@ -652,25 +652,24 @@ class TestForms:
             self.validate(self.NATIVE, hook)
         assert ";" not in str(error.value)
 
-    @pytest.mark.parametrize("key", ["javaClass", "objcClass"])
-    def test_accepts_include_subclasses_on_java_and_objc_collections(self, key):
+    @pytest.mark.parametrize("key", ["javaClass", "objcClass", "swiftType"])
+    def test_accepts_include_subclasses_on_collections_of_a_class(self, key):
         for value in (True, False):
             validate_hook_config({"hookCollections": [{key: "Foo", "includeSubclasses": value, "hooks": ["f"]}]})
         with pytest.raises(ValueError, match=f"belongs on the hook collection, next to '{key}', not here"):
             validate_hook_config({"hookCollections": [{key: "Foo", "hooks": [{"method": "f", "includeSubclasses": True}]}]})
-        with pytest.raises(ValueError, match="'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not in 'settings'"):
+        with pytest.raises(ValueError, match="'includeSubclasses' belongs on a 'javaClass', 'objcClass' or 'swiftType' hook collection, not in 'settings'"):
             validate_hook_config({"settings": {"includeSubclasses": True}, "hookCollections": [{key: "Foo", "hooks": ["f"]}]})
 
-    @pytest.mark.parametrize("key", ["javaClass", "objcClass"])
+    @pytest.mark.parametrize("key", ["javaClass", "objcClass", "swiftType"])
     def test_a_mistake_next_to_include_subclasses_is_not_blamed_on_it(self, key):
         with pytest.raises(ValueError, match="'unknown' was unexpected") as error:
             validate_hook_config({"hookCollections": [{key: "Foo", "includeSubclasses": True, "unknown": 1, "hooks": ["f"]}]})
         assert "is only for" not in str(error.value)
 
-    @pytest.mark.parametrize("key", ["module", "swiftType"])
-    def test_rejects_include_subclasses_on_other_collections(self, key):
-        with pytest.raises(ValueError, match="'includeSubclasses' is only for 'javaClass' and 'objcClass' collections"):
-            validate_hook_config({"hookCollections": [{key: "Foo", "includeSubclasses": True, "hooks": ["f"]}]})
+    def test_rejects_include_subclasses_on_native_collections(self):
+        with pytest.raises(ValueError, match="'includeSubclasses' is only for 'javaClass', 'objcClass' and 'swiftType' collections"):
+            validate_hook_config({"hookCollections": [{"module": "Foo", "includeSubclasses": True, "hooks": ["f"]}]})
 
     @pytest.mark.parametrize(
         ("platform", "keys", "message"),

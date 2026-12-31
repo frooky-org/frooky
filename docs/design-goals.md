@@ -101,7 +101,7 @@ A hook should record the calls that a developer expects from reading it: every c
 
 How:
 
-- A hook file names a class and a method. Finding the class that has the code, e.g. a superclass or a private class of the platform, [is left to frooky](./hook-declaration.md#which-calls-a-hook-records).
+- A hook file names a class and a method. Finding the class that has the code, e.g. a superclass or a private class of the platform, [is left to frooky](./hook-declaration.md#general-rules).
 - What the names don't say has to be written, e.g. [`includeSubclasses`](./hook-declaration.md#includesubclasses). frooky also leaves out no calls on its own, e.g. those that Android makes itself: whoever writes the hook file chooses the [filter](./event-filters.md).
 
 ### Reusable Hook Files

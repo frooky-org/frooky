@@ -22,6 +22,8 @@ import { cModuleUnavailableReason } from "../../../shared/gum/cModule";
 // test takes the next one. Not every version of iOS has all of them.
 // A Simulator that has just booted takes seconds to load a framework, or to use one for the first time.
 const FRAMEWORK_TIMEOUT_MS = 30_000;
+// All loaded classes have 1.5 million methods, and more once other tests have loaded their frameworks.
+const ALL_CLASSES_TIMEOUT_MS = 20_000;
 
 const FRAMEWORKS = [
   ["WatchConnectivity", "WCSession"],
@@ -408,6 +410,25 @@ describe("ObjcHookManager", () => {
       Lazy.alloc().init().release();
       expect(initialized).toBe(1);
     });
+
+    it(
+      "looks for a method in every loaded class, also in those of iOS that end the app if they get a message",
+      async () => {
+        const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+        const selector = "-URLSession:didReceiveChallenge:completionHandler:";
+
+        const [everyClass, implementing] = await Promise.all(
+          ["*", "NSURLSessionDelegate"].map(async (objcClass) => {
+            const [hooks] = await resultsOf(await manager.resolveHooks([objcHook(selector, { objcClass })]));
+            return hooks!.map((hook) => hook.objcClass);
+          }),
+        );
+
+        expect(implementing.length).toBeGreaterThan(5);
+        expect(implementing.filter((objcClass) => !everyClass.includes(objcClass))).toEqual([]);
+      },
+      ALL_CLASSES_TIMEOUT_MS,
+    );
 
     it("reports a mistake in the hook file once, and not for each implementation", async () => {
       const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
@@ -1061,7 +1082,21 @@ describe("ObjcHookManager", () => {
               return (this.super.step_(x) as number) * 10;
             }),
           ),
+          JumpingLow: register(
+            "JumpingLow",
+            Mid,
+            step((x) => x),
+          ),
         };
+        // Optimized code doesn't return from a method that ends with a call of `super`, but jumps there.
+        const code = Memory.alloc(Process.pageSize);
+        Memory.patchCode(code, 32, (target) => {
+          const writer = new Arm64Writer(target, { pc: code });
+          writer.putAddRegRegImm("w2", "w2", 5);
+          writer.putBranchAddress(Top["- step:"].implementation);
+          writer.flush();
+        });
+        classes.JumpingLow["- step:"].implementation = code;
         objects = Object.fromEntries(Object.entries(classes).map(([name, objcClass]) => [name, objcClass.alloc().init()]));
       });
 
@@ -1074,6 +1109,7 @@ describe("ObjcHookManager", () => {
           ["Mid", 2],
           ["Low", 3],
           ["CallingLow", 20],
+          ["JumpingLow", 7],
         ]);
         const names = new Map(Object.entries(objects).map(([name, object]) => [object.handle.toString(), name]));
         const events = await eventsOf(objcHook(method, { objcClass: nameOf(objcClass), includeSubclasses }), () => {
@@ -1089,14 +1125,23 @@ describe("ObjcHookManager", () => {
 
       it("are all that run the code of the named class, its own or the closest one that it inherits", async () => {
         // The first one is the call of `super`.
-        expect(await recordedBy("Top")).toEqual(["CallingLow: Top on CallingLow = 2", "Mid: Top on Mid = 2", "Top: Top = 2"]);
-        expect(await recordedBy("Mid")).toEqual(["CallingLow: Mid from Top on CallingLow = 2", "Mid: Mid from Top = 2"]);
+        expect(await recordedBy("Top")).toEqual([
+          "CallingLow: Top on CallingLow = 2",
+          "JumpingLow: Top on JumpingLow = 7",
+          "Mid: Top on Mid = 2",
+          "Top: Top = 2",
+        ]);
+        expect(await recordedBy("Mid")).toEqual([
+          "CallingLow: Mid from Top on CallingLow = 2",
+          "JumpingLow: Mid from Top on JumpingLow = 7",
+          "Mid: Mid from Top = 2",
+        ]);
         expect(await recordedBy("Low")).toEqual(["Low: Low = 3"]);
         expect(await recordedBy("CallingLow")).toEqual(["CallingLow: CallingLow = 20"]);
       });
 
       it("are also those of the subclasses' own versions with includeSubclasses, and a call of super isn't recorded again", async () => {
-        const below = ["CallingLow: CallingLow = 20", "Low: Low = 3"];
+        const below = ["CallingLow: CallingLow = 20", "JumpingLow: JumpingLow = 7", "Low: Low = 3"];
 
         expect(await recordedBy("Top", "-step:", true)).toEqual([...below, "Mid: Top on Mid = 2", "Top: Top = 2"]);
         expect(await recordedBy("Top", "-st*", true)).toEqual([...below, "Mid: Top on Mid = 2", "Top: Top = 2"]);
@@ -1105,7 +1150,85 @@ describe("ObjcHookManager", () => {
       });
 
       it("are those of every subclass for a method that the named class leaves to them, each once", async () => {
-        expect(await recordedBy("Root")).toEqual(["CallingLow: CallingLow = 20", "Low: Low = 3", "Mid: Top on Mid = 2", "Top: Top = 2"]);
+        expect(await recordedBy("Root")).toEqual([
+          "CallingLow: CallingLow = 20",
+          "JumpingLow: JumpingLow = 7",
+          "Low: Low = 3",
+          "Mid: Top on Mid = 2",
+          "Top: Top = 2",
+        ]);
+      });
+    });
+
+    describe("of the classes that implement a protocol", () => {
+      const suffix = Date.now();
+      const nameOf = (name: string) => `Frooky${name}${suffix}`;
+      const shortName = (name?: string) => name?.replace(/^Frooky|\d+$/g, "");
+      const method = (value: number) => ({ retType: "int", argTypes: [], implementation: () => value }) as ObjC.MethodSpec<any>;
+      const registered: ObjC.Object[] = [];
+      let objects: ObjC.Object[];
+
+      beforeAll(() => {
+        const declared = { retType: "int", argTypes: [] } as ObjC.ProtocolMethodSpec;
+        const store = ObjC.registerProtocol({ name: nameOf("Store"), methods: { "- save": declared, "- refresh": { ...declared, optional: true } } });
+        const register = (name: string, superclass: ObjC.Object, methods: Record<string, ObjC.MethodSpec<any>>, protocols: ObjC.Protocol[] = []) => {
+          const objcClass = ObjC.registerClass({ name: nameOf(name), super: superclass, methods, protocols });
+          registered.push(objcClass);
+          return objcClass;
+        };
+        const { NSObject } = ObjC.classes;
+        const Cache = register("Cache", NSObject, { "- save": method(1) });
+        const TokenCache = register("TokenCache", Cache, {}, [store]);
+        register("SecureCache", TokenCache, { "- save": method(2) });
+        register("TokenFile", NSObject, { "- save": method(3), "- refresh": method(4) }, [store]);
+        // Has the methods, but doesn't declare the protocol.
+        register("OldFile", NSObject, { "- save": method(5), "- refresh": method(6) });
+        objects = registered.map((objcClass) => objcClass.alloc().init());
+      });
+
+      async function recordedBy(objcClass: string, selector: "save" | "refresh"): Promise<string[]> {
+        const events = await eventsOf(objcHook(`-${selector}`, { objcClass }), () => {
+          for (const object of objects) if (object.respondsToSelector_(ObjC.selector(selector))) object[selector]();
+        });
+        const recorded = events.map(({ objcClass, declaringClass, objectClass, returnValue }) => {
+          const [inherited, other] = [declaringClass, objectClass].map(shortName);
+          return [shortName(objcClass), inherited && `from ${inherited}`, other && `on ${other}`, `= ${returnValue?.value}`]
+            .filter(Boolean)
+            .join(" ");
+        });
+        return [...new Set(recorded)].sort();
+      }
+
+      it("are all on their objects, also of an inherited method, but not those of other classes", async () => {
+        expect(await recordedBy(nameOf("Store"), "save")).toEqual(["SecureCache = 2", "Store from Cache on TokenCache = 1", "TokenFile = 3"]);
+        expect(await recordedBy(nameOf("Store"), "refresh")).toEqual(["TokenFile = 4"]);
+        expect(await recordedBy(nameOf("TokenFile"), "save")).toEqual(["TokenFile = 3"]);
+      });
+
+      it("are found by the name of a protocol of iOS, also if iOS has a class of this name", async () => {
+        const selector = "URLSession:didReceiveChallenge:completionHandler:";
+        const Session = ObjC.registerClass({
+          name: nameOf("Session"),
+          protocols: [ObjC.protocols.NSURLSessionDelegate],
+          methods: { [`- ${selector}`]: { retType: "void", argTypes: ["object", "object", "pointer"], implementation: () => {} } },
+        });
+        const session = Session.alloc().init();
+
+        const events = await eventsOf(objcHook(`-${selector}`, { objcClass: "NSURLSessionDelegate" }), () =>
+          session[`- ${selector}`](NULL, NULL, NULL),
+        );
+
+        expect(events.map(({ objcClass, method }) => [objcClass, method])[0]).toEqual([nameOf("Session"), `-${selector}`]);
+      });
+
+      it("say in a warning if no class that implements the protocol has the method", async () => {
+        const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
+        const warnSpy = spyOn(logger, "warn");
+        const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-missing", { objcClass: nameOf("Store") })]));
+        const warnings = warnSpy.mock.calls.map(([message]) => message as string);
+        warnSpy.mockRestore();
+
+        expect([hooks, warnings]).toEqual([null, [`No class that implements the protocol '${nameOf("Store")}' has -missing`]]);
       });
     });
 

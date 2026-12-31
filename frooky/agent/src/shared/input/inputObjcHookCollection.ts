@@ -51,16 +51,17 @@ export interface InputObjcHookDetails {
 export type InputObjcHook = ObjcMethodName | [ObjcMethodName, InputIosHookSettings] | InputObjcHookDetails;
 
 /**
- * Collection of hooks on methods of one Objective-C class.
+ * Collection of hooks on methods of one Objective-C class or protocol.
  *
  * @public
  */
 export interface InputObjcHookCollection {
   /**
    * Name of a class, e.g. `NSUserDefaults`. frooky records every call that runs the code of the class for a method, its
-   * own or the closest one that it inherits, but not the own version of a subclass, see `includeSubclasses`. An abstract
-   * class of Apple, e.g. `NSData`, whose objects are always of a private subclass, stands for all classes below it. A `*`
-   * matches any characters, e.g. `NSURL*` hooks every class whose name starts with `NSURL`, also classes that load later.
+   * own or the closest one that it inherits, but not the own version of a subclass, see `includeSubclasses`. A protocol, e.g.
+   * `NSURLSessionDelegate`, stands for all classes that implement it, and an abstract class of Apple, e.g. `NSData`, whose
+   * objects are always of a private subclass, for all classes below it. A `*` matches any characters, e.g. `NSURL*` hooks
+   * every class whose name starts with `NSURL`, also classes that load later, but no protocols.
    *
    * @pattern ^[A-Za-z_*][A-Za-z0-9_.*]*$
    */
@@ -68,9 +69,9 @@ export interface InputObjcHookCollection {
 
   /**
    * Also hook the versions of subclasses that override a method, also of those that load later, e.g. the own
-   * `-viewDidLoad` of every view controller of an app, with `UIViewController`. Changes nothing for an abstract class of
-   * Apple that frooky recognizes, e.g. `NSData`. Others need it, e.g. `UIPasteboard`, whose objects are of a private
-   * subclass. Default: `false`.
+   * `-viewDidLoad` of every view controller of an app, with `UIViewController`. Changes nothing for a protocol and for an
+   * abstract class of Apple that frooky recognizes, e.g. `NSData`. Others need it, e.g. `UIPasteboard`, whose objects are of
+   * a private subclass. Default: `false`.
    */
   includeSubclasses?: boolean;
 

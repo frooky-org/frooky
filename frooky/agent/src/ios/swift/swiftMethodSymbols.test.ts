@@ -1,5 +1,14 @@
 import type { SwiftMethodDetails } from "./swiftMethodSymbols";
-import { ambiguousTypeOf, clearSymbolCaches, findMethodBySymbol, findTypeMethods, signatureOf, typeSymbolFilter } from "./swiftMethodSymbols";
+import {
+  ambiguousTypeOf,
+  clearSymbolCaches,
+  findDeclaredMethods,
+  findMethodBySymbol,
+  findProtocolCode,
+  findTypeMethods,
+  signatureOf,
+  typeSymbolFilter,
+} from "./swiftMethodSymbols";
 import { enumerateTypes } from "frida-swift-bridge/abi";
 
 describe("typeSymbolFilter()", () => {
@@ -50,6 +59,26 @@ describe("typeSymbolFilter()", () => {
 
 describe("findTypeMethods()", () => {
   afterEach(clearSymbolCaches);
+
+  it("finds the same methods of a type by the name of a method as without it", () => {
+    const app = Process.findModuleByName("MASTestApp.debug.dylib") ?? Process.getModuleByName("MASTestApp");
+    const [foundation, cryptoKit] = ["Foundation", "CryptoKit"].map((name) => Process.getModuleByName(name));
+    // Overloads, a generic method, one of which only its thunk has a symbol on a device, one of a nested type and a private one.
+    const methods: [Module, string, string][] = [
+      [foundation, "Foundation.URL", "appendingPathComponent"],
+      [cryptoKit, "CryptoKit.HMAC", "authenticationCode"],
+      [foundation, "Foundation.JSONEncoder", "encode"],
+      [cryptoKit, "CryptoKit.Insecure.MD5", "finalize"],
+      [app, "MASTestApp.MastgSafe", "unlock"],
+    ];
+
+    for (const [module, type, methodName] of methods) {
+      const all = findTypeMethods(module, type).filter((method) => signatureOf(method)?.methodName === methodName);
+
+      expect(all.length).toBeGreaterThan(0);
+      expect(findTypeMethods(module, type, methodName)).toEqual(all);
+    }
+  });
 
   it("finds the same methods of nested types whichever type was looked up before", () => {
     const foundation = Process.getModuleByName("Foundation");
@@ -227,5 +256,40 @@ describe("findMethodBySymbol()", () => {
 
     expect(findMethodBySymbol(foundation, "Foundation.Data", "$s10Foundation3URLV6stringACSgSSh_tcfC")).toBeUndefined();
     expect(findMethodBySymbol(foundation, "Foundation.PredicateExpressions.Equal", encode)).toBeUndefined();
+  });
+});
+
+describe("findProtocolCode() and findDeclaredMethods()", () => {
+  afterEach(clearSymbolCaches);
+
+  const HASH_FUNCTION = "CryptoKit.HashFunction";
+  const cryptoKit = () => Process.getModuleByName("CryptoKit");
+  const selectorsOf = (methods: SwiftMethodDetails[]) => methods.map(({ name }) => name.slice(HASH_FUNCTION.length + 1).replace(/ ->.*/, "")).sort();
+
+  it("find the methods that a protocol has code for, without the ones that it only declares", () => {
+    const code = ["hash(bufferPointer: Swift.UnsafeRawBufferPointer)", "hash<A where A1: Foundation.DataProtocol>(data: A1)"];
+
+    expect(selectorsOf(findProtocolCode(cryptoKit(), HASH_FUNCTION, "hash"))).toEqual(code);
+    expect(selectorsOf(findProtocolCode(cryptoKit(), HASH_FUNCTION))).toEqual([...code, "update<A where A1: Foundation.DataProtocol>(data: A1)"]);
+    expect(findProtocolCode(cryptoKit(), HASH_FUNCTION, "finalize")).toEqual([]);
+  });
+
+  it("find a method of the standard library without demangling all of its symbols", () => {
+    const start = Date.now();
+
+    const code = findProtocolCode(Process.getModuleByName("libswiftCore.dylib"), "Swift.Sequence", "map");
+
+    expect(code.map(({ name }) => name.split("(")[0])).toContain("Swift.Sequence.map<A>");
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
+
+  it("find what a protocol declares, in an app by the types that implement it", () => {
+    const app = Process.findModuleByName("MASTestApp.debug.dylib") ?? Process.getModuleByName("MASTestApp");
+    const declared = (module: Module, protocol: string) =>
+      findDeclaredMethods(module, protocol, [module]).map(({ methodName, argLabels }) => `${methodName}(${argLabels})`);
+
+    expect(declared(cryptoKit(), HASH_FUNCTION)).toContain("finalize()");
+    expect(declared(cryptoKit(), HASH_FUNCTION)).toContain("update(bufferPointer)");
+    expect(declared(app, "MASTestApp.MastgShape")).toEqual(["area()"]);
   });
 });

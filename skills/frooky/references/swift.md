@@ -26,7 +26,8 @@ hookCollections:
 
 ## Types and Methods
 
-- **`swiftType` names a class, a struct or an enum.** frooky finds out which one it is, and events have it in `swiftKind`.
+- **`swiftType` names a class, a struct, an enum or a protocol.** frooky finds out which one it is, and events have it in `swiftKind`.
+- **A protocol stands for every type that implements it,** and for its own code in an extension, e.g. `CryptoKit.HashFunction` with `finalize()` for all hash functions of CryptoKit. In the event, `swiftType` is the type whose code ran. If this is the protocol, `objectClass` is the type that uses it. A pattern in `swiftType` finds no protocols.
 - **A type is named `<Module>.<Type>`**, e.g. `Foundation.URL` or `MyApp.LoginViewModel`. Without the module, the types of this name in every module are hooked. A nested type is named as in Swift, e.g. `CryptoKit.Insecure.MD5`. A `*` matches any characters.
 - **A method is written as in Swift's documentation:**
 
@@ -39,8 +40,9 @@ hookCollections:
   | `pass*`                        | Every overload of every matching method  |
 
 - **Initializers are `init(...)`**, and instance, `static`, `class` and `final` methods can be hooked.
-- **Not found by name:** a method that another module adds in an extension (use its mangled symbol), one in an extension with a `where` clause, and one that the type gets from a protocol, e.g. `hash(data:)` of `SHA256`. A property can't be hooked: for a class of Objective-C, hook its getter with an `objcClass`.
-- **An inherited instance method of a Swift class is found by its name too,** also next to overloads that the class has itself. frooky then records only the calls on instances of the named class.
+- **Not found by name:** a method that another module adds in an extension (use its mangled symbol) and one in an extension with a `where` clause. A property can't be hooked: for a class of Objective-C, hook its getter with an `objcClass`.
+- **An inherited instance method of a Swift class is found too,** also next to overloads that the class has itself. frooky then records only the calls on instances of the named class. The same holds for a method that a type gets from a protocol, e.g. `hash(data:)` of `CryptoKit.SHA256`, but only by its exact name.
+- **A subclass that overrides the method** isn't hooked, unless `includeSubclasses: true` is next to `swiftType`.
 - **A mangled symbol hooks exactly one method**, e.g. `$s10Foundation3URLV6stringACSgSSh_tcfC`. `swift demangle '<symbol>'` on a Mac shows the method.
 
 ## Parameters and Return Values
@@ -59,8 +61,8 @@ hookCollections:
 
 In a stripped app, e.g. a release build, the app's own Swift methods have no symbols, so frooky can't find them by name. These hooks still work:
 
-- **Swift hooks on Apple's frameworks**, and on the public API of embedded frameworks, e.g. a third-party SDK.
-- **Objective-C hooks** on classes derived from `NSObject` and their `@objc` methods, see [objc.md](./objc.md).
+- **Swift hooks on Apple's frameworks**, and on the public API of embedded frameworks, e.g. a third-party SDK. A Swift protocol then only stands for their types, not for those of the app.
+- **Objective-C hooks** on classes derived from `NSObject` and their `@objc` methods, and on protocols of Objective-C, e.g. `NSURLSessionDelegate`, see [objc.md](./objc.md).
 - **Native hooks by `offset`**, which read the arguments as C values, see [native.md](./native.md).
 
 ## Timing and Filters

@@ -20,10 +20,12 @@ export class SwiftHookEvent extends HookEvent {
     returnValue?: DecodedValue,
     stackTrace?: HookStackTrace,
     exception?: DecodedException,
+    objectClass?: string,
   ) {
     super(decodedArgs, returnValue, stackTrace, exception, objectId);
     this.hook = hook;
     this.swiftType = swiftType;
+    this.objectClass = objectClass;
   }
 
   get kind() {
@@ -35,7 +37,7 @@ export class SwiftHookEvent extends HookEvent {
   }
 
   get declaringClass(): string | undefined {
-    return this.hook.inheritedFrom?.declaringClass;
+    return this.hook.receivers && this.hook.codeType;
   }
 
   get method(): string {

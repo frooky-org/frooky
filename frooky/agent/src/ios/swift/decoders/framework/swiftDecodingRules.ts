@@ -32,6 +32,7 @@ import {
   cachedByType,
   isClassType,
   isFunctionType,
+  isMetatype,
   metadataOfType,
   payloadTypesOf,
   storedFieldsOf,
@@ -225,7 +226,7 @@ function builtInRule(type: string): TypeRule<unknown> {
 export const ruleFor: (type: string) => TypeRule<unknown> | undefined = cachedByType((type) => {
   const elements = tupleElementsOf(type);
   if (elements) return tupleRule(elements);
-  if (isFunctionType(type)) return REFERENCE;
+  if (isFunctionType(type) || isMetatype(type)) return REFERENCE;
   if (isClassType(type)) return instanceRule(type);
   if (isBuiltIn(type)) return builtInRule(type);
   if (isMemoryPointer(type)) return pointerRule(type);

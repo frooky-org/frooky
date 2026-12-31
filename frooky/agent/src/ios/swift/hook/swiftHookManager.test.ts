@@ -365,6 +365,8 @@ describe("SwiftHookManager", () => {
       expect([...(md5Init.hooks ?? []), ...(md5Finalize.hooks ?? [])].map((h) => [describeSwiftHook(h), h.returns?.type])).toEqual([
         ["CryptoKit.Insecure.MD5.init()", "CryptoKit.Insecure.MD5"],
         ["CryptoKit.Insecure.MD5.finalize()", "CryptoKit.Insecure.MD5Digest"],
+        // For the calls through the protocol HashFunction.
+        ["CryptoKit.Insecure.MD5.finalize()", "A.Digest"],
       ]);
       expect(dataWrite.hooks!.map((h) => [describeSwiftHook(h), h.throws])).toEqual([["Foundation.Data.write(to:options:)", true]]);
       expect(targetsOf(hmac.hooks)).toContain("CryptoKit.HMAC.authenticationCode(for:using:)");
@@ -579,7 +581,7 @@ describe("SwiftHookManager", () => {
 
       const events = await eventsOf(swiftHook(secureStore, "save"), callSave, (events) => events.length >= 3);
 
-      const targets = hooks!.map(({ methodSymbol, inheritedFrom }) => [methodSymbol, inheritedFrom?.declaringClass] as const);
+      const targets = hooks!.map(({ methodSymbol, receivers, codeType }) => [methodSymbol, receivers && codeType] as const);
       expect(targets.sort(([a], [b]) => a.localeCompare(b))).toEqual([
         [`${baseStore}.save(_: Swift.String, value: Swift.Int) -> Swift.Int`, baseStore],
         [`${secureStore}.save(Swift.Bool) -> Swift.Int`, undefined],
@@ -591,6 +593,197 @@ describe("SwiftHookManager", () => {
         [secureStore, baseStore, ["key", 2]],
         [secureStore, undefined, [true]],
       ]);
+    });
+
+    // The class or the type of each event, the one that has the code, the class of the object if it is another one, and the first argument.
+    async function recordedBy(swiftType: string, method: string, call: () => void, count: number, includeSubclasses = false): Promise<string[]> {
+      const events = await eventsOf(swiftHook(swiftType, method, { includeSubclasses }), call, (events) => events.length >= count);
+      const short = (name?: string) => name?.replaceAll(/(MASTestApp|CryptoKit|Swift|Foundation)\./g, "");
+      const recorded = events.map(({ swiftType, swiftKind, declaringClass, objectClass, argsIn, objectId }) => {
+        const parts = [
+          `${swiftKind} ${short(swiftType)}`,
+          declaringClass && `from ${short(declaringClass)}`,
+          objectClass && `on ${short(objectClass)}`,
+        ];
+        return `${parts.filter(Boolean).join(" ")}(${JSON.stringify(argsIn?.[0]?.value)})${objectId ? "" : " without object"}`;
+      });
+      return [...new Set(recorded)].sort();
+    }
+
+    describe("of classes that extend each other", () => {
+      const [baseStore, secureStore] = ["MastgBaseStore", "MastgSecureStore"].map((name) => `${TARGET_APP}.${name}`);
+
+      it("name the class of the object, also of one that only inherits the method", async () => {
+        const callSave = await appCaller(secureStore, "callSave");
+
+        // The version of MastgSecureStore calls `super` with `true` too.
+        expect(await recordedBy(baseStore, "save(_:)", callSave, 3)).toEqual([
+          "class MastgBaseStore on MastgNumberStore(true)",
+          "class MastgBaseStore on MastgSecureStore(1.5)",
+          "class MastgBaseStore on MastgSecureStore(true)",
+        ]);
+      });
+
+      it("are also those of the subclasses' versions with includeSubclasses, but only of the methods that they override", async () => {
+        const callSave = await appCaller(secureStore, "callSave");
+        const { hooks } = await resolve(swiftHook(baseStore, "save(_:)", { includeSubclasses: true }));
+
+        expect(hooks!.map(({ swiftType, params }) => `${swiftType} ${params[0].type}`).sort()).toEqual([
+          `${baseStore} Swift.Bool`,
+          `${baseStore} Swift.Double`,
+          `${secureStore} Swift.Bool`,
+        ]);
+        // The call of `super` isn't recorded again.
+        expect(await recordedBy(baseStore, "save(_:)", callSave, 3, true)).toEqual([
+          "class MastgBaseStore on MastgNumberStore(true)",
+          "class MastgBaseStore on MastgSecureStore(1.5)",
+          "class MastgSecureStore(true)",
+        ]);
+      });
+
+      it("name the class of the object for a pattern, which finds inherited methods too", async () => {
+        const callSave = await appCaller(secureStore, "callSave");
+
+        for (const pattern of [`${TARGET_APP}.MastgNumber*`, "MastgNum*Store"]) {
+          expect(await recordedBy(pattern, "save(_:value:)", callSave, 1)).toEqual([`class MastgNumberStore from MastgBaseStore("key")`]);
+        }
+        expect(await recordedBy(`${TARGET_APP}.MastgNumberStore`, "save*", callSave, 3)).toEqual([
+          `class MastgNumberStore from MastgBaseStore("key")`,
+          "class MastgNumberStore from MastgBaseStore(true)",
+          "class MastgNumberStore(4)",
+        ]);
+      });
+
+      it("are recorded once if a pattern matches the superclass too", async () => {
+        const callSave = await appCaller(secureStore, "callSave");
+        const { hooks } = await resolve(swiftHook(`${TARGET_APP}.Mastg*Store`, "save(_:value:)"));
+
+        expect(hooks!.map(({ swiftType, receivers }) => [swiftType, receivers])).toEqual([[baseStore, undefined]]);
+        expect(await recordedBy(`${TARGET_APP}.Mastg*Store`, "save(_:value:)", callSave, 2)).toEqual([
+          `class MastgBaseStore on MastgNumberStore("key")`,
+          `class MastgBaseStore on MastgSecureStore("key")`,
+        ]);
+      });
+    });
+
+    describe("of a protocol", () => {
+      const TOKEN_STORE = `${TARGET_APP}.MastgTokenStore`;
+      const storesCaller = (name: string) => appCaller(`${TARGET_APP}.MastgTokenStores`, name);
+
+      it("are those of every type that implements it, also of an inherited method, but not those of other classes", async () => {
+        const callSave = await storesCaller("callSave");
+
+        const recorded = await recordedBy(TOKEN_STORE, "save(_:)", callSave, 6);
+
+        expect(recorded).toEqual([
+          `class MastgSecureCache("token")`,
+          `enum MastgTokenKind("token") without object`,
+          `protocol MastgTokenStore from MastgCache on MastgTokenCache("token")`,
+          `struct MastgTokenFile("token") without object`,
+          `struct MastgTokenList<Int>("token") without object`,
+          `struct URL("token") without object`,
+        ]);
+        expect(await recordedBy("MastgTokenStore", "sav*", callSave, 6)).toEqual(recorded);
+      });
+
+      it("are also those that run its own code, with the type that uses it", async () => {
+        const [callRefresh, callLimit] = [await storesCaller("callRefresh"), await storesCaller("callLimit")];
+
+        expect(await recordedBy(TOKEN_STORE, "refresh", callRefresh, 6)).toEqual([
+          `protocol MastgTokenStore on MastgSecureCache("token")`,
+          `protocol MastgTokenStore on MastgTokenCache("token")`,
+          `protocol MastgTokenStore on MastgTokenKind("token") without object`,
+          `protocol MastgTokenStore on MastgTokenList<Int>("token") without object`,
+          `protocol MastgTokenStore on URL("token") without object`,
+          `struct MastgTokenFile("token") without object`,
+        ]);
+        expect(await recordedBy(TOKEN_STORE, "limit(_:)", callLimit, 6)).toEqual([
+          "protocol MastgTokenStore on MastgSecureCache(3) without object",
+          "protocol MastgTokenStore on MastgTokenCache(3) without object",
+          "protocol MastgTokenStore on MastgTokenFile(3) without object",
+          "protocol MastgTokenStore on MastgTokenKind(3) without object",
+          "protocol MastgTokenStore on MastgTokenList<Int>(3) without object",
+          "protocol MastgTokenStore on URL(3) without object",
+        ]);
+      });
+
+      it("are those of one type if the hook file names a type that uses the code of its protocol", async () => {
+        const [callRefresh, callLimit, callRevoke] = [
+          await storesCaller("callRefresh"),
+          await storesCaller("callLimit"),
+          await storesCaller("callRevoke"),
+        ];
+
+        expect(await recordedBy(`${TARGET_APP}.MastgTokenCache`, "refresh(_:)", callRefresh, 2)).toEqual([
+          `class MastgTokenCache from MastgTokenStore on MastgSecureCache("token")`,
+          `class MastgTokenCache from MastgTokenStore("token")`,
+        ]);
+        expect(await recordedBy(`${TARGET_APP}.MastgTokenList`, "refresh", callRefresh, 1)).toEqual([
+          `struct MastgTokenList<Int> from MastgTokenStore("token") without object`,
+        ]);
+        expect(await recordedBy(`${TARGET_APP}.MastgTokenFile`, "refresh", callRefresh, 1)).toEqual([
+          `struct MastgTokenFile("token") without object`,
+        ]);
+        expect(await recordedBy(`${TARGET_APP}.MastgTokenKind`, "limit", callLimit, 1)).toEqual([
+          "enum MastgTokenKind from MastgTokenStore(3) without object",
+        ]);
+        // Of a protocol that only a class can implement.
+        expect(await recordedBy(`${TARGET_APP}.MastgTokenCache`, "revoke", callRevoke, 1)).toEqual([
+          `class MastgTokenCache from MastgTokenOwner on MastgSecureCache("token")`,
+        ]);
+      });
+
+      it("have the values of the type that implements it, and the result of an async method", async () => {
+        const [callMerged, callUpload] = [await storesCaller("callMerged"), await storesCaller("callUpload")];
+        const shown = (events: SwiftHookEvent[]) => events.map(({ objectClass, argsIn, returnValue }) => [objectClass, argsIn![0], returnValue]);
+
+        const merged = await eventsOf(swiftHook(TOKEN_STORE, "merged(with:)"), callMerged, (events) => events.length >= 2);
+        const uploaded = await eventsOf(swiftHook(TOKEN_STORE, "upload(_:)"), callUpload);
+
+        const file = { type: `${TARGET_APP}.MastgTokenFile`, value: { path: "keys" } };
+        expect(shown(merged)[0]).toEqual([`${TARGET_APP}.MastgTokenFile`, { ...file, name: "with" }, file]);
+        expect([merged[1].objectClass, merged[1].argsIn![0].name]).toEqual([`${TARGET_APP}.MastgTokenCache`, "with"]);
+        expect(shown(uploaded)[0]).toEqual([
+          `${TARGET_APP}.MastgTokenFile`,
+          { type: "Swift.String", value: "token" },
+          { type: "Swift.Int", value: 5 },
+        ]);
+      });
+    });
+
+    it("records the code that CryptoKit has in a protocol, with the types that only the call knows", async () => {
+      const [callMD5, callSHA256] = [await appCaller(SWIFT_APIS, "callMD5"), await appCaller(SWIFT_APIS, "callSHA256")];
+
+      const [hash] = await eventsOf(swiftHook("CryptoKit.SHA256", "hash(data:)"), callSHA256);
+      const updates = await recordedBy("CryptoKit.Insecure.MD5", "update", callMD5, 1);
+
+      expect([hash.swiftType, hash.declaringClass, hash.methodType]).toEqual(["CryptoKit.SHA256", "CryptoKit.HashFunction", "static"]);
+      expect([hash.argsIn, hash.returnValue]).toEqual([
+        [{ type: "Foundation.Data", name: "data", value: "frooky" }],
+        // The digest e710c5b88dc209bb... as four numbers, as CryptoKit stores it.
+        {
+          type: "CryptoKit.SHA256Digest",
+          value: { bytes: ["13477517273829019879", "10124832837235522674", "16825904779298277569", "18201897200896575274"] },
+        },
+      ]);
+      // The `update(data:)` of the protocol calls the `update(bufferPointer:)` of the type, which isn't recorded again.
+      expect(updates).toEqual([`struct Insecure.MD5 from HashFunction("frooky") without object`]);
+    });
+
+    // SHA256.hash(data:) calls `finalize()` through the protocol, and CryptoKit runs a copy of its code then.
+    it("records the calls through a protocol that don't run the method itself, like the other ones and only once", async () => {
+      const calls = { "CryptoKit.SHA256": "callSHA256", "CryptoKit.Insecure.MD5": "callMD5" };
+
+      for (const [swiftType, caller] of Object.entries(calls)) {
+        const events = await eventsOf(swiftHook(swiftType, "finalize"), await appCaller(SWIFT_APIS, caller));
+        const shown = events.map((event) => [event.swiftType, event.swiftKind, event.declaringClass, event.objectClass, event.returnValue!.type]);
+        expect(shown).toEqual([[swiftType, "struct", undefined, undefined, `${swiftType}Digest`]]);
+      }
+
+      const { hooks } = await resolve(swiftHook("CryptoKit.HashFunction", "finalize"));
+      const [own, throughProtocol] = hooks!.filter(({ swiftType }) => swiftType === "CryptoKit.SHA256");
+      expect([own.codeType, throughProtocol.codeType]).toEqual(["CryptoKit.SHA256", "CryptoKit.HashFunction"]);
+      expect(throughProtocol.mangledSymbol).toBe(own.mangledSymbol);
     });
 
     it("names the types of the parameters in the record of a hook", async () => {

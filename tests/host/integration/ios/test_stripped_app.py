@@ -53,7 +53,7 @@ class TestStrippedApp:
         assert "No hookable method of Swift type 'MastgSwiftService' matches greet: " in output, output
         assert "has no Swift symbols, as a build for release strips them" in output, output
 
-    def test_hooks_of_an_embedded_frameworks_api_and_of_an_objc_method_of_a_swift_class_work(self, run_frooky, find_matched_events):
+    def test_hooks_of_framework_apis_and_of_objc_methods_of_swift_classes_work(self, run_frooky, find_matched_events):
         hook_file = textwrap.dedent("""\
             hookCollections:
               # the framework exports its public API, also when the app is stripped
@@ -65,6 +65,14 @@ class TestStrippedApp:
               - objcClass: _TtC10MASTestApp12MastgSession
                 hooks:
                   - "-didLogIn:"
+              # a method that iOS calls, by the protocol that a Swift class of the app implements
+              - objcClass: NSURLSessionDataDelegate
+                hooks:
+                  - "-URLSession:dataTask:didReceiveData:"
+              # a method of Foundation that a subclass of the app calls
+              - swiftType: Foundation.JSONDecoder
+                hooks:
+                  - decode(_:from:)
             """)
 
         run_frooky(hook_file, TARGET_APP)
@@ -78,3 +86,7 @@ class TestStrippedApp:
         # Only the call through NotificationCenter: Swift code calls the method's Swift implementation directly.
         [login] = find_matched_events({"objcClass": "MASTestApp.MastgSession", "method": "-didLogIn:"})
         assert "MastgSessionDidLogIn" in str(login["argsIn"]), login
+        [received] = find_matched_events({"method": "-URLSession:dataTask:didReceiveData:"})
+        assert (received["objcClass"], received["argsIn"][2]["value"]) == ("MASTestApp.MastgDownload", {"type": "NSData", "value": "frooky"}), received
+        [decoded] = find_matched_events({"swiftType": "Foundation.JSONDecoder", "objectClass": "MASTestApp.MastgApiDecoder"})
+        assert decoded["argsIn"][1]["value"] == '{"token":"s3cr3t"}', decoded

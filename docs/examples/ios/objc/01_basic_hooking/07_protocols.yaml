@@ -1,0 +1,27 @@
+metadata:
+  name: "Basic Hooking (iOS, Objective-C): Protocols"
+  description: |
+    `objcClass` can also name a protocol. frooky then hooks every class that implements it, here the one of the app that
+    gets what an NSURLSession loads. You don't have to know its name.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/07_protocols.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/07_protocols.yaml      (iOS Simulator)
+# See:    docs/hook-declaration.md#objective-c-protocols
+
+hookCollections:
+  # In Swift, it is called URLSessionDataDelegate
+  # Docs: https://developer.apple.com/documentation/foundation/nsurlsessiondatadelegate?language=objc
+  - objcClass: NSURLSessionDataDelegate
+    hooks:
+      - method: "-URLSession:dataTask:didReceiveData:"
+        params:
+          - [NSURLSession *, session]
+          - [NSURLSessionDataTask *, dataTask]
+          - [NSData *, data]
+
+# Expected events:
+#   -URLSession:dataTask:didReceiveData:  objcClass MASTestApp.MastgDownload, data "frooky"

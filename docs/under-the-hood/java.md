@@ -103,7 +103,7 @@ For example, `AppTrustManager` implements `X509TrustManager`, and `PinningTrustM
 
 - **When:** at `targetReady`, and again for each new class loader. The code of the named class doesn't wait for this: if the class is one of Android, frooky hooks it right away.
 - **Without their static initializers:** the bridge initializes each class that it looks at. For an activity of an app that doesn't run yet, this can fail, e.g. as there is no `Application`, and the app then can't use the class any more. frooky leaves this step out for a class that the hook file doesn't name.
-- **Classes that Java creates at runtime,** i.e. with `java.lang.reflect.Proxy`, are in no dex file, so they [aren't found](../hook-declaration.md#interfaces-and-abstract-classes).
+- **Classes that Java creates at runtime,** i.e. with `java.lang.reflect.Proxy`, are in no dex file, so they [aren't found](../hook-declaration.md#java-interfaces-and-abstract-classes).
 
 The C code reads all formats of dex files: the standard one, containers with several dex files (version 041), and CompactDex.
 

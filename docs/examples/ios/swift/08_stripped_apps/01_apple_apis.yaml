@@ -30,5 +30,5 @@ hookCollections:
         returns: { decoder: string }
 
 # Expected events:
-#   URL init(string:):      "https://mas.owasp.org/?token=abc" and "https://mas.owasp.org/MASTG/"
+#   URL init(string:):      "https://mas.owasp.org/?token=abc", "https://mas.owasp.org/MASTG/" and "data:text/plain,frooky"
 #   AES.GCM open(_:using:): returnValue {type: Foundation.Data, value: "frooky secret"}

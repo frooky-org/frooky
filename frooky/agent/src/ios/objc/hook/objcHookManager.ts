@@ -209,8 +209,11 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         indices,
         keepMatching: () => lookup.isOpen,
         find: (addedModules) => (addedModules ? lookup.findInModules(addedModules) : lookup.findLoaded(lists)),
-        hooksFor: (index, found) => this.hooksFor(declarations[index], lookup.classes, found, source),
-        warnNoHooks: (index) => logger.warn(`No class matching '${className}' implements ${declarations[index].method}${fromSource(source)}`),
+        hooksFor: (index, found) => this.hooksFor(declarations[index], lookup, found, source),
+        warnNoHooks: (index) => {
+          const classes = lookup.protocol ? `class that implements the protocol '${className}' has` : `class matching '${className}' implements`;
+          logger.warn(`No ${classes} ${declarations[index].method}${fromSource(source)}`);
+        },
         install: (hooks) => this.registerHooks(hooks, source),
         laterHooks,
       });
@@ -223,13 +226,11 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   private hooksFor(
     declaration: ObjcHookDeclaration,
-    allClasses: readonly NativePointer[],
+    { classes: allClasses, protocol }: ClassLookup,
     found: readonly FoundClass[],
     source?: string,
   ): ObjcHook[] {
-    const handlesOf = (isSubclass: boolean) => found.filter((each) => each.isSubclass === isSubclass).map(({ handle }) => handle);
-    const [classes, subclasses] = [handlesOf(false), handlesOf(true)];
-    const methods = resolveObjcMethods({ classes, subclasses, allClasses }, declaration);
+    const methods = resolveObjcMethods({ found, allClasses, protocol }, declaration);
     const inherited = methods.filter(({ inheritedBy }) => inheritedBy).length;
     const names = new Set(allClasses.map(nameOfClass));
     const overriding = methods.filter(({ inheritedBy, holder }) => !inheritedBy && !names.has(nameOfClass(holder))).length;
@@ -304,14 +305,14 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private createHook(
-    { name: methodName, method, holder, inheritedBy }: ResolvedMethod,
+    { name: methodName, method, holder, inheritedBy, objcClass }: ResolvedMethod,
     declaration: ObjcHookDeclaration,
     report: (mistake: string, message: string) => void,
   ): ObjcHook {
     const signature = parseObjcMethodEncoding(ObjC.api.method_getTypeEncoding(method).readUtf8String());
     const holderName = nameOfClass(holder);
     const isPattern = declaration.objcClass.includes("*");
-    const objcClassName = inheritedBy && !isPattern ? inheritedBy[0] : holderName;
+    const objcClassName = isPattern ? holderName : objcClass;
     const { decoderSettings, types } = declaration;
     // The Interceptor path knows Apple's arm64 registers only.
     const structLayouts = Process.arch === "arm64" ? signature.structLayouts : undefined;
@@ -351,7 +352,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     );
 
     return {
-      objcClass: inheritedBy && isPattern ? declaration.objcClass : objcClassName,
+      objcClass,
       ...(inheritedBy && {
         declaringClass: holderName,
         inheriting: new InheritingClasses(new Set(inheritedBy), isPattern ? compileNamePattern(declaration.objcClass) : undefined),

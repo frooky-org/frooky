@@ -1,17 +1,19 @@
 import Swift from "frida-swift-bridge";
 import {
-  ClassMetadata,
   ContextDescriptor,
   ContextDescriptorKind,
+  enumerateProtocolConformances,
+  enumerateProtocols,
   enumerateTypeContextDescriptors,
   findType,
-  metadataOf,
+  ProtocolConformance,
+  swiftClasses,
   swiftTypes,
 } from "frida-swift-bridge/abi";
 import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import type { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
-import { nameOfClass } from "../objc/decoders/helpers/objcClassInfo";
 import { compileNamePattern } from "../../shared/namePattern";
+import { isInApp } from "../appBundle";
 import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes.generated";
 
 export type TypeEntry = {
@@ -19,10 +21,22 @@ export type TypeEntry = {
   qualifiedName: string;
   names: string[];
   module: Module;
+  // Another one that has methods of it, as an extension there makes it implement a protocol.
+  extensionModule?: Module;
+  // The address of its context descriptor, which no other type has.
+  descriptor: NativePointer;
+};
+
+export type Implementation = {
+  protocol: TypeEntry;
+  // What the binary says about how the type implements it, unless a superclass does.
+  conformance?: ProtocolConformance;
+  // Whether a library of iOS adds it to a type of another one, e.g. SwiftUI to `URL`.
+  isAddedByLibrary?: boolean;
 };
 
 const typeEntriesByModule = new Map<string, TypeEntry[]>();
-let unloadSubscribed = false;
+let modulesTracked = false;
 
 export function typeNameSuffixes(qualifiedName: string): string[] {
   const parts = qualifiedName.split(".");
@@ -37,6 +51,8 @@ function descriptorKind(descriptor: ContextDescriptor): SwiftTypeKind | undefine
       return "struct";
     case ContextDescriptorKind.Enum:
       return "enum";
+    case ContextDescriptorKind.Protocol:
+      return "protocol";
     default:
       return undefined;
   }
@@ -46,7 +62,13 @@ function toTypeEntry(descriptor: ContextDescriptor, kind: SwiftTypeKind, module:
   const qualifiedName = descriptor.fullTypeName;
   if (!qualifiedName) return undefined;
   const names = typeNameSuffixes(qualifiedName);
-  return { kind, qualifiedName, names, module };
+  return { kind, qualifiedName, names, module, descriptor: descriptor.handle.strip() };
+}
+
+function entryOf(descriptor: ContextDescriptor): TypeEntry | undefined {
+  const kind = descriptorKind(descriptor);
+  const module = kind && moduleRegistry.findByAddress(descriptor.handle.strip());
+  return module ? toTypeEntry(descriptor, kind, module) : undefined;
 }
 
 // A binary doesn't record which public structs of a library are `@frozen`, so without this list the bridge passes
@@ -63,16 +85,21 @@ export function seedFrozenSdkTypes(): void {
   }
 }
 
-function ensureUnloadTracked(): void {
-  if (unloadSubscribed) return;
-  unloadSubscribed = true;
-  moduleRegistry.onUnloadSync((module) => typeEntriesByModule.delete(`${module.path}@${module.base}`));
+function ensureModulesTracked(): void {
+  if (modulesTracked) return;
+  modulesTracked = true;
+  moduleRegistry.ensureObserved();
+  moduleRegistry.onLoadSync(() => (loaded = undefined), "ranges");
+  moduleRegistry.onUnloadSync((module) => {
+    loaded = undefined;
+    typeEntriesByModule.delete(`${module.path}@${module.base}`);
+  });
 }
 
 // Reads `__swift5_types` and `__swift5_types2` directly for late-loaded modules so `ApiResolver("swift")` does not
 // re-index every image in the process on each module load.
 function entriesInModule(module: Module): readonly TypeEntry[] {
-  ensureUnloadTracked();
+  ensureModulesTracked();
   const key = `${module.path}@${module.base}`;
   let entries = typeEntriesByModule.get(key);
   if (!entries) {
@@ -108,22 +135,140 @@ export function isAmbiguousTypeName(qualifiedName: string): boolean {
   return new Set(types.map(({ handle }) => handle.toString())).size > 1;
 }
 
-function classMetadataNamed(name: string): ClassMetadata | undefined {
-  const type = Swift.type(name);
-  return type ? new ClassMetadata(metadataOf(type).handle) : undefined;
+const SUPERCLASS_OFFSET = 0x14;
+const DIRECT_REFERENCE = 1;
+const INDIRECT_REFERENCE = 2;
+
+// The descriptor of a superclass that is a Swift class too, or of the generic class that it is a specialization of. It is read from the
+// binary: the runtime only creates a class that extends one of another framework when the app first uses it.
+function superclassDescriptorOf(descriptor: NativePointer): NativePointer | undefined {
+  const field = descriptor.add(SUPERCLASS_OFFSET);
+  const offset = field.readS32();
+  if (offset === 0) return undefined;
+  const mangledName = field.add(offset);
+  const kind = mangledName.readU8();
+  // Text is the name of a class of Objective-C.
+  if (kind !== DIRECT_REFERENCE && kind !== INDIRECT_REFERENCE) return undefined;
+  const reference = mangledName.add(1);
+  const target = reference.add(reference.readS32());
+  return (kind === DIRECT_REFERENCE ? target : target.readPointer()).strip();
 }
 
-// Undefined for a class without a superclass that is a Swift class too.
-export function superclassOf(entry: TypeEntry): TypeEntry | undefined {
-  const superclass = classMetadataNamed(entry.qualifiedName)?.superclass;
-  if (!superclass?.isTypeMetadata) return undefined;
-  const { description } = superclass;
-  const module = moduleRegistry.findByAddress(description.handle.strip());
-  return module ? toTypeEntry(description, "class", module) : undefined;
+export function superclassOf({ kind, descriptor }: TypeEntry): TypeEntry | undefined {
+  const superclass = kind === "class" ? superclassDescriptorOf(descriptor) : undefined;
+  return superclass && entryOf(new ContextDescriptor(superclass));
 }
 
-// By which the Objective-C runtime knows the class.
-export const objcNameOf = ({ qualifiedName }: TypeEntry): string => nameOfClass(classMetadataNamed(qualifiedName)!.handle);
+type LoadedTypes = {
+  resolver: ApiResolver;
+  // By the descriptor of the type.
+  implementations: Map<string, Implementation[]>;
+  // By the descriptor of the class that they extend themselves.
+  directSubclasses?: Map<string, ContextDescriptor[]>;
+};
+
+// Undefined once another module loads, as a resolver only knows those that were loaded when it was created. The bridge has one of its own
+// for types.
+let loaded: LoadedTypes | undefined;
+
+function loadedTypes(): LoadedTypes {
+  ensureModulesTracked();
+  return (loaded ??= { resolver: new ApiResolver("swift"), implementations: new Map() });
+}
+
+const swiftMatches = (query: string): ApiResolverMatch[] => loadedTypes().resolver.enumerateMatches(query);
+
+function subclassIndex(): ReadonlyMap<string, ContextDescriptor[]> {
+  const types = loadedTypes();
+  if (!types.directSubclasses) {
+    const index = new Map<string, ContextDescriptor[]>();
+    for (const descriptor of swiftClasses()) {
+      const superclass = superclassDescriptorOf(descriptor.handle.strip())?.toString();
+      if (superclass === undefined) continue;
+      const subclasses = index.get(superclass);
+      if (subclasses) subclasses.push(descriptor);
+      else index.set(superclass, [descriptor]);
+    }
+    types.directSubclasses = index;
+  }
+  return types.directSubclasses;
+}
+
+// All that extend the class, or only those in the modules.
+export function subclassesOf(entry: TypeEntry, addedModules?: readonly Module[]): TypeEntry[] {
+  if (addedModules) return addedModules.flatMap((module) => entriesInModule(module).filter((each) => isSubclassOf(each, entry)));
+  const index = subclassIndex();
+  const subclasses = [...(index.get(entry.descriptor.toString()) ?? [])];
+  // The list grows by the subclasses of each.
+  for (let i = 0; i < subclasses.length; i++) subclasses.push(...(index.get(subclasses[i].handle.strip().toString()) ?? []));
+  return subclasses.flatMap((descriptor) => entryOf(descriptor) ?? []);
+}
+
+function isSubclassOf({ kind, descriptor }: TypeEntry, superclass: TypeEntry): boolean {
+  if (kind !== "class") return false;
+  for (let each = superclassDescriptorOf(descriptor); each; each = superclassDescriptorOf(each)) if (each.equals(superclass.descriptor)) return true;
+  return false;
+}
+
+// Like findSwiftTypes(), but a pattern stands for no protocol.
+export function findSwiftProtocols(declaredName: string, addedModules?: readonly Module[]): TypeEntry[] {
+  if (declaredName.includes("*")) return [];
+  const descriptors = addedModules
+    ? addedModules.flatMap((module) => [...enumerateProtocols(module)])
+    : [declaredName, `*.${declaredName}`].flatMap((name) => swiftMatches(`protocols:*!${name}`)).map(({ address }) => new ContextDescriptor(address));
+  const protocols = descriptors.flatMap((descriptor) => entryOf(descriptor) ?? []).filter(({ names }) => names.includes(declaredName));
+  const byFullName = protocols.find(({ qualifiedName }) => qualifiedName === declaredName);
+  return byFullName ? [byFullName] : protocols;
+}
+
+// The types that implement the protocol, without the subclasses of a class that does.
+export function typesImplementing(protocol: TypeEntry, addedModules?: readonly Module[]): { entry: TypeEntry; conformance: ProtocolConformance }[] {
+  const conformances = addedModules
+    ? addedModules.flatMap((module) => [...enumerateProtocolConformances(module)])
+    : swiftMatches(`conformances:*!${protocol.qualifiedName}`).map(({ address }) => new ProtocolConformance(address));
+  return conformances.flatMap((conformance) => {
+    const { typeDescriptor } = conformance;
+    if (!typeDescriptor || !conformance.protocol?.handle.strip().equals(protocol.descriptor)) return [];
+    const entry = entryOf(new ContextDescriptor(typeDescriptor));
+    if (!entry) return [];
+    const module = moduleRegistry.findByAddress(conformance.handle.strip());
+    return { entry: module && module.path !== entry.module.path ? { ...entry, extensionModule: module } : entry, conformance };
+  });
+}
+
+// Those that the type implements, also by a superclass. Each search takes milliseconds, and a hook file often has many hooks of a type.
+export function protocolsOf(entry: TypeEntry): readonly Implementation[] {
+  const { implementations } = loadedTypes();
+  const key = entry.descriptor.toString();
+  let found = implementations.get(key);
+  if (!found) implementations.set(key, (found = findProtocolsOf(entry)));
+  return found;
+}
+
+function findProtocolsOf(entry: TypeEntry): Implementation[] {
+  const found = new Map<string, Implementation>();
+  for (let type: TypeEntry | undefined = entry; type; type = superclassOf(type)) {
+    for (const { address } of swiftMatches(`conformances:${nameInResolver(type)}!*`)) {
+      const conformance = new ProtocolConformance(address);
+      const protocol = conformance.typeDescriptor?.strip().equals(type.descriptor) ? conformance.protocol : null;
+      const key = protocol?.handle.strip().toString();
+      const protocolEntry = protocol && !found.has(key!) ? entryOf(protocol) : undefined;
+      if (!protocolEntry) continue;
+      const module = moduleRegistry.findByAddress(address.strip());
+      const isAddedByLibrary = module !== null && module.path !== type.module.path && !isInApp(module.base);
+      found.set(key!, { protocol: protocolEntry, ...(type === entry && { conformance }), ...(isAddedByLibrary && { isAddedByLibrary }) });
+    }
+  }
+  return [...found.values()];
+}
+
+// Its full name, unless it is in an extension of a type of another module: more wildcards take five times as long.
+function nameInResolver({ qualifiedName, descriptor }: TypeEntry): string {
+  for (let context = new ContextDescriptor(descriptor).parent; context; context = context.parent) {
+    if (context.kind === ContextDescriptorKind.Extension) return resolverFilterFor(qualifiedName);
+  }
+  return qualifiedName;
+}
 
 // The type with this full name, or else all whose name ends with it (e.g. MD5 matches CryptoKit.Insecure.MD5).
 export function findSwiftTypes(declaredName: string, addedModules?: readonly Module[]): Map<string, TypeEntry> {
@@ -150,15 +295,10 @@ export function findSwiftTypes(declaredName: string, addedModules?: readonly Mod
   // The bridge remembers a type that it finds by its full name, and needs it again to hook the methods.
   const byFullName = !isPattern && declaredName.includes(".") ? findType(declaredName) : null;
   for (const descriptor of byFullName ? [byFullName] : swiftTypes(resolverFilterFor(declaredName))) {
-    const kind = descriptorKind(descriptor);
-    if (!kind) continue;
     const qualifiedName = descriptor.fullTypeName;
-    if (!qualifiedName || found.has(qualifiedName)) continue;
-    const names = typeNameSuffixes(qualifiedName);
-    if (!matches(names)) continue;
-    const module = moduleRegistry.findByAddress(descriptor.handle.strip());
-    if (!module) continue;
-    found.set(qualifiedName, { kind, qualifiedName, names, module });
+    if (!qualifiedName || found.has(qualifiedName) || !matches(typeNameSuffixes(qualifiedName))) continue;
+    const entry = entryOf(descriptor);
+    if (entry) found.set(qualifiedName, entry);
   }
   return found;
 }

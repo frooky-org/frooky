@@ -43,7 +43,7 @@ export type MethodType = "static" | "instance";
  *
  * @public
  */
-export type SwiftTypeKind = "class" | "struct" | "enum";
+export type SwiftTypeKind = "class" | "struct" | "enum" | "protocol";
 
 /**
  * JavaScript runtime inside Frida.
@@ -354,8 +354,8 @@ export interface NativeHookTarget {
  */
 export interface ObjcCallTarget {
   /**
-   * Objective-C class whose code ran, e.g. a private subclass of `NSData`. For an inherited method the class in the hook
-   * file, or with a pattern the class of the object.
+   * Objective-C class whose code ran, e.g. a private subclass of `NSData` or one that implements the protocol in the hook
+   * file. For an inherited method the class or the protocol in the hook file, or with a pattern the class of the object.
    */
   objcClass: string;
 
@@ -372,7 +372,7 @@ export interface ObjcCallTarget {
  * @public
  */
 export interface ObjcHookTarget {
-  /** Hooked Objective-C class (or pattern if not yet resolved, or if several classes inherit the method). */
+  /** Hooked Objective-C class (or pattern or protocol if not yet resolved, or if several classes inherit the method). */
   objcClass: string;
 
   /** Superclass that implements the method, only when hooked as an inherited method on a subclass. */
@@ -388,13 +388,16 @@ export interface ObjcHookTarget {
  * @public
  */
 export interface SwiftCallTarget {
-  /** Module-qualified Swift type name, including concrete generic arguments of the call. */
+  /**
+   * Module-qualified name of the Swift type whose code ran, including concrete generic arguments of the call. For an
+   * inherited method the type or the protocol in the hook file, or with a pattern the class of the object.
+   */
   swiftType: string;
 
-  /** Superclass that implements the method, only when hooked as an inherited method on a subclass. */
+  /** Superclass or protocol that has the code of the method, only when hooked on a type that inherits it. */
   declaringClass?: string;
 
-  /** Whether the Swift type is a `class`, `struct` or `enum`. */
+  /** Whether the Swift type is a `class`, `struct`, `enum` or `protocol`. */
   swiftKind: SwiftTypeKind;
 
   /** Swift method name with argument labels, e.g. `authenticate(user:password:)` or `init()`. */
@@ -413,13 +416,13 @@ export interface SwiftCallTarget {
  * @public
  */
 export interface SwiftHookTarget {
-  /** Swift type name (or pattern if not yet resolved). */
+  /** Swift type name (or pattern if not yet resolved, or if several classes inherit the method). */
   swiftType: string;
 
-  /** Superclass that implements the method, only when hooked as an inherited method on a subclass. */
+  /** Superclass or protocol that has the code of the method, only when hooked on a type that inherits it. */
   declaringClass?: string;
 
-  /** Whether the Swift type is a `class`, `struct` or `enum` (present once installed). */
+  /** Whether the Swift type is a `class`, `struct`, `enum` or `protocol` (present once installed). */
   swiftKind?: SwiftTypeKind;
 
   /** Swift method name, pattern or mangled symbol. */
@@ -607,6 +610,12 @@ export interface SwiftCallRecord extends CallRecordBase, SwiftCallTarget {
 
   /** The instance of a class that the method was called on, by its address. Not for a static method, a struct or an enum. */
   objectId?: string;
+
+  /**
+   * The class of the object, or the type that uses the code of a protocol, only if it isn't `swiftType`, e.g. a subclass that
+   * inherits the method.
+   */
+  objectClass?: string;
 }
 
 /**

@@ -42,6 +42,6 @@ hookCollections:
       - [init(identifier:), { maxLength: 6 }]
 
 # Expected events:
-#   URL init(string:):  maxLength 6 (collection), 1 stack frame (file): "https:..."
+#   URL init(string:):  maxLength 6 (collection), 1 stack frame (file): "https:..." and "data:t..."
 #   URLQueryItem init:  maxLength 10 (file) and 3 (param), 2 stack frames (hook): "api_key" and "s3c..."
 #   TimeZone init:      maxLength 6 (hook), 1 stack frame (file): "Europe..."

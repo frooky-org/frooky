@@ -1,7 +1,11 @@
 import { findType, parseSwiftSignature } from "frida-swift-bridge/abi";
+// The workarounds name type parameters too, see swiftBridgeWorkarounds.ts.
+// oxlint-disable-next-line import/no-cycle
 import { GENERIC_PARAMETER } from "./swiftTypeNames";
 
 const GENERIC_PARAM_TOKEN = /(?<![.\w])([A-Z]{1,2}\d*)(?!\w)/g;
+// With an associated type of it, e.g. `A.Element`.
+const GENERIC_MEMBER_TOKEN = /(?<![.\w])([A-Z]{1,2}\d*)((?:\.[A-Za-z_]\w*)*)(?!\w)/g;
 const metadataTypeNameCache = new Map<string, string>();
 
 type OuterSegment = {
@@ -53,7 +57,17 @@ export function mentionsGenericSwiftParam(typeName: string): boolean {
 
 export function substituteGenericSwiftParams(typeName: string, typeMap: ReadonlyMap<string, string>): string {
   if (typeMap.size === 0) return typeName;
-  return typeName.replace(GENERIC_PARAM_TOKEN, (token) => typeMap.get(token) ?? token);
+  return typeName.replace(GENERIC_MEMBER_TOKEN, (type, param: string, member: string) => typeMap.get(type) ?? (typeMap.get(param) ?? param) + member);
+}
+
+// The associated types of the first parameter in a type, e.g. `A.Element` in `Swift.Array<A.Element>`.
+export const associatedTypesIn = (typeName: string): string[] =>
+  [...typeName.matchAll(GENERIC_MEMBER_TOKEN)].filter(([, param, member]) => param === "A" && member !== "").map(([type]) => type);
+
+// Of the method itself, without those of its type.
+export function typeParamCountOf(demangledSymbol: string): number {
+  const parsed = parseSwiftSignature(`static ${demangledSymbol}`) ?? parseSwiftSignature(demangledSymbol);
+  return parsed?.kind === "function" ? parsed.genericParams.length : 0;
 }
 
 export function resolveSwiftGenericShape(
@@ -69,8 +83,7 @@ export function resolveSwiftGenericShape(
   // Not from the contexts, as that of a private type has no name and that of an extension is in another module.
   const moduleName = swiftType.split(".").slice(0, -segments.length).join(".");
   const genericDepthCount = segments.filter((s) => s.isGeneric).length;
-  const parsed = parseSwiftSignature(`static ${demangledSymbol}`) ?? parseSwiftSignature(demangledSymbol);
-  const ownParamCount = parsed?.kind === "function" ? parsed.genericParams.length : 0;
+  const ownParamCount = typeParamCountOf(demangledSymbol);
   const mentionsAny = argTypeNames.some(mentionsGenericSwiftParam) || mentionsGenericSwiftParam(retTypeName);
   if (genericDepthCount === 0 && ownParamCount === 0 && !mentionsAny) return undefined;
 

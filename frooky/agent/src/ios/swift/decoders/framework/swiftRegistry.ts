@@ -36,9 +36,9 @@ const SWIFT_TYPES: Readonly<Record<string, KnownType<unknown>>> = {
 
 let registry: Record<string, KnownType<unknown>> | undefined;
 
-// With the generic arguments, or else without them.
+// With the generic arguments, or else without them. They aren't at the end of a type in another one, e.g. `Swift.Array<Swift.Int>.Type`.
 function entryIn(table: Readonly<Record<string, KnownType<unknown>>>, type: string): KnownType<unknown> | undefined {
-  const name = [type, type.replace(/<.*/, "")].find((known) => Object.hasOwn(table, known));
+  const name = [type, type.replace(/<.*>$/, "")].find((known) => Object.hasOwn(table, known));
   return name === undefined ? undefined : table[name];
 }
 

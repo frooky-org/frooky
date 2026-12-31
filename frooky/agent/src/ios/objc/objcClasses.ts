@@ -3,6 +3,7 @@ import type { NamePattern } from "../../shared/namePattern";
 import { compileNamePattern } from "../../shared/namePattern";
 import { isObservedClass, nameOfClass } from "./decoders/helpers/objcClassInfo";
 import { loadedObjcClassNames } from "./objcBridgeWorkarounds";
+import { declaresProtocol, implementsProtocol, protocolNamed } from "./objcProtocols";
 import type { SubclassIndex } from "./objcSubclasses";
 import { loadedSubclassIndex } from "./objcSubclasses";
 
@@ -63,11 +64,14 @@ function classesInModules(modules: readonly Module[]): ClassesOfModules {
   return found;
 }
 
-export type FoundClass = { handle: NativePointer; isSubclass: boolean };
+// How the hook file means a class: by its name or a pattern, as one that implements the protocol of this name, or only as a subclass of
+// such a class.
+export type FoundClass = { handle: NativePointer; by: "name" | "protocol" | "superclass" };
 
 // The lists of all loaded classes, for the lookups of one hook file. To check whether they are outdated takes 2 ms.
 export class LoadedClassLists {
   private loadedNames?: readonly string[];
+  private loadedHandles?: readonly NativePointer[];
   private subclassIndex?: SubclassIndex;
 
   get names(): readonly string[] {
@@ -77,15 +81,33 @@ export class LoadedClassLists {
   subclassesOf(objcClass: NativePointer): NativePointer[] {
     return (this.subclassIndex ??= loadedSubclassIndex())(objcClass);
   }
+
+  implementing(protocol: ObjC.Protocol): NativePointer[] {
+    this.loadedHandles ??= loadedClassHandles();
+    return this.loadedHandles.filter((objcClass) => declaresProtocol(objcClass, protocol)).flatMap((each) => [each, ...this.subclassesOf(each)]);
+  }
 }
 
-// The class with the name or the classes with the pattern of a hook file, and the subclasses of those whose code is there.
+function loadedClassHandles(): NativePointer[] {
+  const { objc_getClassList } = ObjC.api;
+  const size: number = objc_getClassList(NULL, 0);
+  const list = Memory.alloc(Math.max(size, 1) * Process.pointerSize);
+  // Another thread can register a class meanwhile, which has no place in the list.
+  const count = Math.min(size, objc_getClassList(list, size));
+  return Array.from({ length: count }, (_, i) => list.add(i * Process.pointerSize).readPointer());
+}
+
+// The class with the name or the classes with the pattern of a hook file, those that implement the protocol with the name, and the
+// subclasses of those whose code is there. A class and a protocol can have the same name, and both count: iOS has a private class
+// NSURLSessionDelegate.
 export class ClassLookup {
-  // Of the name or the pattern, without subclasses.
+  // By the name, the pattern or the protocol, without subclasses.
   readonly classes: NativePointer[] = [];
+  protocol?: ObjC.Protocol;
   private readonly pattern: NamePattern | undefined;
   private readonly found = new Set<string>();
   private readonly withSubclasses = new Set<string>();
+  private hasNamedClass = false;
 
   constructor(
     private readonly className: string,
@@ -96,7 +118,7 @@ export class ClassLookup {
 
   // Whether a module that loads later can have more of them.
   get isOpen(): boolean {
-    return this.pattern !== undefined || this.withSubclasses.size > 0;
+    return this.pattern !== undefined || this.protocol !== undefined || this.withSubclasses.size > 0;
   }
 
   // All that are loaded. Keyed by the address.
@@ -104,6 +126,8 @@ export class ClassLookup {
     const found = new Map<string, FoundClass>();
     const named = this.pattern ? lists.names.filter((name) => this.matches(name)).flatMap((name) => classNamed(name) ?? []) : this.missingClass();
     for (const objcClass of named) this.addClass(objcClass, found);
+    const protocol = this.findProtocol();
+    if (protocol) for (const objcClass of lists.implementing(protocol)) this.addImplementing(objcClass, found);
     for (const objcClass of this.classes) {
       if (!this.withSubclasses.has(objcClass.toString())) continue;
       for (const subclass of lists.subclassesOf(objcClass)) this.addSubclass(subclass, nameOfClass(subclass), found);
@@ -116,6 +140,8 @@ export class ClassLookup {
     const { classes, bySuperclass } = classesInModules(modules);
     const named = this.pattern ? classes.filter(({ name }) => this.matches(name)).map(({ handle }) => handle) : this.missingClass();
     for (const objcClass of named) this.addClass(objcClass, found);
+    const protocol = this.findProtocol();
+    if (protocol) for (const { handle } of classes) if (implementsProtocol(handle, protocol)) this.addImplementing(handle, found);
     for (const superclass of this.withSubclasses) {
       for (const { name, handle } of bySuperclass.get(superclass) ?? []) this.addSubclass(handle, name, found);
     }
@@ -123,8 +149,14 @@ export class ClassLookup {
   }
 
   private missingClass(): NativePointer[] {
-    const objcClass = this.classes.length === 0 ? classNamed(this.className) : undefined;
+    const objcClass = this.hasNamedClass ? undefined : classNamed(this.className);
+    this.hasNamedClass ||= objcClass !== undefined;
     return objcClass ? [objcClass] : [];
+  }
+
+  // The runtime knows it once a module is loaded that uses it.
+  private findProtocol(): ObjC.Protocol | undefined {
+    return this.pattern ? undefined : (this.protocol ??= protocolNamed(this.className));
   }
 
   private matches(name: string): boolean {
@@ -132,18 +164,24 @@ export class ClassLookup {
   }
 
   private addClass(handle: NativePointer, found: Map<string, FoundClass>): void {
-    const key = handle.toString();
-    if (this.found.has(key)) return;
-    this.found.add(key);
+    if (!this.add({ handle, by: "name" }, found)) return;
     this.classes.push(handle);
-    if (this.needsSubclasses(handle)) this.withSubclasses.add(key);
-    found.set(key, { handle, isSubclass: false });
+    if (this.needsSubclasses(handle)) this.withSubclasses.add(handle.toString());
+  }
+
+  private addImplementing(handle: NativePointer, found: Map<string, FoundClass>): void {
+    if (!isObservedClass(nameOfClass(handle)) && this.add({ handle, by: "protocol" }, found)) this.classes.push(handle);
   }
 
   private addSubclass(handle: NativePointer, name: string, found: Map<string, FoundClass>): void {
-    const key = handle.toString();
-    if (this.found.has(key) || isObservedClass(name)) return;
+    if (!isObservedClass(name)) this.add({ handle, by: "superclass" }, found);
+  }
+
+  private add(objcClass: FoundClass, found: Map<string, FoundClass>): boolean {
+    const key = objcClass.handle.toString();
+    if (this.found.has(key)) return false;
     this.found.add(key);
-    found.set(key, { handle, isSubclass: true });
+    found.set(key, objcClass);
+    return true;
   }
 }

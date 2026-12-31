@@ -612,7 +612,7 @@ HOOK_DECLARATION = "docs/hook-declaration.md"
         (option_problems, SKILL_RUN, r"^\| `--format", "json", "xml", "`--format` takes json, ndjson, not xml"),
         (option_problems, SKILL_RUN, r"^\| `-m`", "-m", "-x", "no option `-x`"),
         (event_problems, OUTPUT_PAGE, r"^\| `swiftKind`", "`enum`", "`actor`", "the description of `swiftKind` lacks the value `enum`"),
-        (event_problems, OUTPUT_PAGE, r"^\| `swiftKind`", "or `enum`", "`enum` or `actor`", "`swiftKind` has no value `actor`"),
+        (event_problems, OUTPUT_PAGE, r"^\| `swiftKind`", "or `protocol`", "`protocol` or `actor`", "`swiftKind` has no value `actor`"),
         (event_problems, OUTPUT_PAGE, r"^\| `methodType` .*`static`", "or `static`", "`class` or `static`", "`methodType` has no value `class`"),
         (event_problems, OUTPUT_PAGE, r"^\| `stackTrace` ", "`skipped`", "`reason`", "`stackTrace` has no field `reason`"),
         (event_problems, OUTPUT_PAGE, r"^\| `argsOut` ", "`argsOut`", "`argsBack`", "`argsBack` isn't a field of all events"),

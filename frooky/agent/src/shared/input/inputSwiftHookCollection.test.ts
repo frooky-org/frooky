@@ -30,6 +30,13 @@ describe("inputSwiftHookCollection", () => {
       });
     });
 
+    it("keeps includeSubclasses on every form, and leaves it out when false", () => {
+      for (const form of ["save", ["save", {}], { method: "save" }]) {
+        expect(normalizeSwiftHook(type, form as never, settings, true).includeSubclasses).toBe(true);
+        expect("includeSubclasses" in normalizeSwiftHook(type, form as never, settings, false)).toBe(false);
+      }
+    });
+
     it("writes a mangled symbol without its Mach-O `_` prefix", () => {
       const prefixed = normalizeSwiftHook(type, "_$s10MASTestApp9MastgTestV10passStringyS2SFZ", settings);
 

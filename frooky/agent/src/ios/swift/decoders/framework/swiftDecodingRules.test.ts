@@ -410,6 +410,12 @@ describe("ruleFor()", () => {
       expect(decoderFor("(Swift.Int) -> Swift.Int").decode({ function: ptr("0x1234"), context: NULL }).value).toBe("0x1234");
     });
 
+    it("decodes a type that is passed as a value by its name, also that of a collection", () => {
+      for (const type of ["MASTestApp.MastgBox", "Swift.Array<Swift.Int>", "Swift.Dictionary<Swift.String, Swift.String>"]) {
+        expect(decoderFor(`${type}.Type`).decode(type).value).toBe(type);
+      }
+    });
+
     it("decodes pointers, closures and Core Foundation objects in another value as their address", () => {
       const elementsOf = (element: Metadata): unknown => {
         const array = arrayOf(element, (address) => address.writePointer(ptr("0x1234")));

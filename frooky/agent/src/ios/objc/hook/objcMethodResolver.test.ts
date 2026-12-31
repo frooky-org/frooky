@@ -1,13 +1,20 @@
 import ObjC from "frida-objc-bridge";
 import { logger } from "../../../shared/logger";
 import { nameOfClass } from "../decoders/helpers/objcClassInfo";
+import type { FoundClass } from "../objcClasses";
 import type { ResolvedMethod } from "./objcMethodResolver";
 import { needsSubclasses, resolveObjcMethods } from "./objcMethodResolver";
 
 const BASE = "FrookyResolverBase";
 const method = { retType: "void", argTypes: [], implementation: () => {} } as ObjC.MethodSpec<any>;
-const register = (name: string, superclass: ObjC.Object, ...methods: string[]): ObjC.Object =>
-  ObjC.classes[name] ?? ObjC.registerClass({ name, super: superclass, methods: Object.fromEntries(methods.map((each) => [each, method])) });
+// The bridge deletes a registered class once nothing refers to it any more.
+const registered: ObjC.Object[] = [];
+function register(name: string, superclass: ObjC.Object, ...methods: string[]): ObjC.Object {
+  const objcClass: ObjC.Object =
+    ObjC.classes[name] ?? ObjC.registerClass({ name, super: superclass, methods: Object.fromEntries(methods.map((each) => [each, method])) });
+  registered.push(objcClass);
+  return objcClass;
+}
 
 const Base = register(BASE, ObjC.classes.NSObject, "- load", "- save", "- _hidden", "+ shared", "- description");
 const Child = register(`${BASE}Child`, Base, "- save", "- own", "- _own");
@@ -15,10 +22,12 @@ const Sibling = register(`${BASE}Sibling`, Base, "- other");
 const Grandchild = register(`${BASE}Grandchild`, Child, "- load", "- own", "- extra", "+ shared");
 
 function resolve(objcClass: string, methodName: string, classes: ObjC.Object[], subclasses: ObjC.Object[] = [], includeSubclasses = false): string[] {
-  const handles = classes.map(({ handle }) => handle);
-  const found = { classes: handles, subclasses: subclasses.map(({ handle }) => handle), allClasses: handles };
-  return resolveObjcMethods(found, { objcClass, method: methodName, includeSubclasses }).map(describe_).sort();
+  const found = [...foundBy("name", classes), ...foundBy("superclass", subclasses)];
+  const allClasses = classes.map(({ handle }) => handle);
+  return resolveObjcMethods({ found, allClasses }, { objcClass, method: methodName, includeSubclasses }).map(describe_).sort();
 }
+
+const foundBy = (by: FoundClass["by"], classes: ObjC.Object[]): FoundClass[] => classes.map(({ handle }) => ({ handle, by }));
 
 const shortName = (name: string) => name.replace(BASE, "Base").replace("BaseC", "C").replace("BaseS", "S").replace("BaseG", "G");
 const describe_ = ({ name, holder, inheritedBy }: ResolvedMethod): string =>
@@ -114,6 +123,78 @@ describe("resolveObjcMethods()", () => {
       expect(resolve("*Base*", "-load", [Child, Base, Sibling])).toEqual(["- load of Base"]);
       expect(resolve("*Base*", "-load", [Grandchild, Child])).toEqual(["- load of Base for Child", "- load of Grandchild"]);
     });
+  });
+
+  describe("a protocol", () => {
+    const NAME = "FrookyResolverStore";
+    const spec = { retType: "void", argTypes: [] } as ObjC.ProtocolMethodSpec;
+    const methods = { "- save": spec, "- refresh": { ...spec, optional: true }, "+ shared": spec } as Record<string, ObjC.ProtocolMethodSpec>;
+    const protocol: ObjC.Protocol = ObjC.protocols[NAME] ?? ObjC.registerProtocol({ name: NAME, methods });
+    const Cache = register(`${NAME}Cache`, ObjC.classes.NSObject, "- save");
+    const TokenCache = register(`${NAME}TokenCache`, Cache);
+    const SecureCache = register(`${NAME}SecureCache`, TokenCache, "- save", "- encrypt");
+    const TokenFile = register(`${NAME}TokenFile`, ObjC.classes.NSObject, "- save", "- refresh", "- path", "+ shared");
+    const implementing = [TokenCache, SecureCache, TokenFile];
+
+    // The method, the class that has it, those that inherit it, and the class of the event.
+    function resolveAll(methodName: string, named: ObjC.Object[] = [], classes = implementing): string[] {
+      const found = [...foundBy("name", named), ...foundBy("protocol", classes)];
+      const allClasses = found.map(({ handle }) => handle);
+      return resolveObjcMethods({ found, allClasses, protocol }, { objcClass: NAME, method: methodName })
+        .map((resolved) => `${describe_(resolved)} as ${resolved.objcClass}`.replaceAll(new RegExp(`${NAME}(?=[A-Z])`, "g"), ""))
+        .sort();
+    }
+
+    it("is the method of every class that implements it, also an inherited one", () => {
+      expect(resolveAll("-save")).toEqual([
+        `- save of Cache for TokenCache as ${NAME}`,
+        "- save of SecureCache as SecureCache",
+        "- save of TokenFile as TokenFile",
+      ]);
+      expect(resolveAll("+shared")).toEqual(["+ shared of TokenFile as TokenFile"]);
+    });
+
+    it("is nothing in a class without an optional method", () => {
+      expect(resolveAll("-refresh")).toEqual(["- refresh of TokenFile as TokenFile"]);
+      expect(resolveAll("-refresh", [], [TokenCache, SecureCache])).toEqual([]);
+    });
+
+    it("can be a method that only the classes have, but a pattern only matches what the protocol declares", () => {
+      expect(resolveAll("-encrypt")).toEqual(["- encrypt of SecureCache as SecureCache"]);
+      expect(resolveAll("*")).toEqual([
+        "+ shared of TokenFile as TokenFile",
+        "- refresh of TokenFile as TokenFile",
+        `- save of Cache for TokenCache as ${NAME}`,
+        "- save of SecureCache as SecureCache",
+        "- save of TokenFile as TokenFile",
+      ]);
+      expect(resolveAll("-re*")).toEqual(["- refresh of TokenFile as TokenFile"]);
+    });
+
+    it("is also the method of the class with the same name", () => {
+      const Named = register(NAME, ObjC.classes.NSObject, "- save", "- path");
+
+      expect(resolveAll("-save", [Named], [TokenFile])).toEqual([`- save of ${NAME} as ${NAME}`, "- save of TokenFile as TokenFile"]);
+      expect(resolveAll("-*", [Named], [TokenFile])).toEqual([
+        "- path of FrookyResolverStore as FrookyResolverStore",
+        "- refresh of TokenFile as TokenFile",
+        "- save of FrookyResolverStore as FrookyResolverStore",
+        "- save of TokenFile as TokenFile",
+      ]);
+    });
+  });
+
+  it("sends no message to a class that only a pattern or a protocol finds, as this would run its +initialize", () => {
+    let initialized = 0;
+    const Lazy = ObjC.registerClass({
+      name: `FrookyResolverLazy${Date.now()}`,
+      methods: { "+ initialize": { retType: "void", argTypes: [], implementation: () => void initialized++ } },
+    });
+    const allClasses = [Lazy.handle];
+    const declaration = { objcClass: "FrookyResolverLazy*", method: "missing" };
+
+    for (const by of ["name", "protocol"] as const) expect(resolveObjcMethods({ found: foundBy(by, [Lazy]), allClasses }, declaration)).toEqual([]);
+    expect(initialized).toBe(0);
   });
 
   it("says from which superclass a class inherits the methods", () => {

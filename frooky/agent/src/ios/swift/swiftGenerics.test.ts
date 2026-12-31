@@ -1,5 +1,6 @@
 import type { SwiftGenericShape } from "./swiftGenerics";
 import {
+  associatedTypesIn,
   buildGenericSpecialization,
   genericParamName,
   mentionsGenericSwiftParam,
@@ -40,6 +41,23 @@ describe("swiftGenerics", () => {
       substituteGenericSwiftParams("CryptoKit.HashedAuthenticationCode<A>", map),
       substituteGenericSwiftParams("CryptoKit.AES.GCM", map),
     ]).toEqual(["Foundation.Data", "Swift.Optional<Foundation.Data>", "CryptoKit.HashedAuthenticationCode<CryptoKit.SHA256>", "CryptoKit.AES.GCM"]);
+  });
+
+  it("substitutes the associated types of a protocol, or only the parameter if it knows no more", () => {
+    const map = new Map([
+      ["A", "CryptoKit.SHA256"],
+      ["A.Digest", "CryptoKit.SHA256Digest"],
+      ["A1", "Foundation.Data"],
+    ]);
+    const types = ["A.Digest", "Swift.Optional<A.Digest>", "A1.Element", "A"];
+
+    expect(types.map((type) => substituteGenericSwiftParams(type, map))).toEqual([
+      "CryptoKit.SHA256Digest",
+      "Swift.Optional<CryptoKit.SHA256Digest>",
+      "Foundation.Data.Element",
+      "CryptoKit.SHA256",
+    ]);
+    expect(types.map(associatedTypesIn)).toEqual([["A.Digest"], ["A.Digest"], [], []]);
   });
 
   it("names a generic type in an extension after the extended type, and reads no name from the context of a private type", () => {

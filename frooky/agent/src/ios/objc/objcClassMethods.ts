@@ -10,21 +10,62 @@ const holderOf = (objcClass: NativePointer, kind: MethodKind): NativePointer => 
 
 const selectorOf = (name: string): NativePointer => ObjC.api.sel_registerName(Memory.allocUtf8String(name.slice(2)));
 
-// Of a class or, if it doesn't have it itself, of its nearest superclass that does.
-export function findMethod(objcClass: NativePointer, name: string, selector = selectorOf(name)): ClassMethod | undefined {
-  const { class_getInstanceMethod, class_getSuperclass } = ObjC.api;
-  const cls = holderOf(objcClass, name[0] as MethodKind);
-  const method: NativePointer = class_getInstanceMethod(cls, selector);
-  if (method.isNull()) return undefined;
-  let holder = cls;
-  for (;;) {
-    const superclass: NativePointer = class_getSuperclass(holder);
-    if (superclass.isNull() || !method.equals(class_getInstanceMethod(superclass, selector))) return { method, holder, isOwn: holder.equals(cls) };
-    holder = superclass;
+// Finds the method that a class runs for a name: its own, or that of its nearest superclass. It keeps what it finds, so it is only for one
+// lookup, before the app can add a method.
+export class MethodFinder {
+  private readonly selector: NativePointer;
+  private readonly nearest = new Map<string, Omit<ClassMethod, "isOwn"> | undefined>();
+
+  constructor(private readonly name: string) {
+    this.selector = selectorOf(name);
+  }
+
+  // Never sends a message to the class, unlike class_getInstanceMethod(), which asks a class without the method to add it. That runs its
+  // `+initialize`, and some classes of iOS end the app then, e.g. LPLinkHTMLTextGenerator.
+  find(objcClass: NativePointer): ClassMethod | undefined {
+    const cls = this.ownerOf(objcClass);
+    const found = this.findNearest(cls);
+    return found && { ...found, isOwn: found.holder.equals(cls) };
+  }
+
+  // Only for a class that the hook file names: some add a method when it is first needed, e.g. those of Core Data the accessors of a property.
+  findOrAsk(objcClass: NativePointer): ClassMethod | undefined {
+    const found = this.find(objcClass);
+    if (found || ObjC.api.class_getInstanceMethod(this.ownerOf(objcClass), this.selector).isNull()) return found;
+    this.nearest.clear();
+    return this.find(objcClass);
+  }
+
+  private ownerOf(objcClass: NativePointer): NativePointer {
+    return holderOf(objcClass, this.name[0] as MethodKind);
+  }
+
+  private findNearest(cls: NativePointer): Omit<ClassMethod, "isOwn"> | undefined {
+    const key = cls.toString();
+    if (this.nearest.has(key)) return this.nearest.get(key);
+    const { class_getSuperclass, method_getName } = ObjC.api;
+    const method = methodListOf(cls).find((each) => method_getName(each).equals(this.selector));
+    const superclass: NativePointer = class_getSuperclass(cls);
+    const found = method ? { method, holder: cls } : superclass.isNull() ? undefined : this.findNearest(superclass);
+    this.nearest.set(key, found);
+    return found;
   }
 }
 
-// Whether the class has a method itself that it also inherits, in fewer calls than findMethod().
+// The runtime calls the first one of a selector, e.g. that of a category.
+function methodListOf(cls: NativePointer): NativePointer[] {
+  const { class_copyMethodList, free } = ObjC.api;
+  const count = Memory.alloc(4);
+  const list: NativePointer = class_copyMethodList(cls, count);
+  if (list.isNull()) return [];
+  try {
+    return Array.from({ length: count.readU32() }, (_, i) => list.add(i * Process.pointerSize).readPointer());
+  } finally {
+    free(list);
+  }
+}
+
+// Whether the class has a method itself that it also inherits, in fewer calls than a MethodFinder.
 export function overrideOf(objcClass: NativePointer, name: string): NativePointer | undefined {
   const { class_getInstanceMethod, class_getSuperclass } = ObjC.api;
   const cls = holderOf(objcClass, name[0] as MethodKind);
@@ -41,24 +82,14 @@ function registeredSelector(name: string): NativePointer {
   return selector;
 }
 
-// The methods that the class has itself. Unlike class_getInstanceMethod(), this never sends a message to the class, which would
-// run its `+initialize`.
+// The methods that the class has itself.
 export function ownMethodsOf(objcClass: NativePointer): Map<string, NativePointer> {
-  const { class_copyMethodList, free, method_getName, sel_getName } = ObjC.api;
+  const { method_getName, sel_getName } = ObjC.api;
   const methods = new Map<string, NativePointer>();
-  const count = Memory.alloc(4);
   for (const kind of ["-", "+"] as const) {
-    const list: NativePointer = class_copyMethodList(holderOf(objcClass, kind), count);
-    if (list.isNull()) continue;
-    try {
-      for (let i = 0; i < count.readU32(); i++) {
-        const method = list.add(i * Process.pointerSize).readPointer();
-        const name = `${kind} ${sel_getName(method_getName(method)).readUtf8String()}`;
-        // The runtime calls the first one of a selector, e.g. that of a category.
-        if (!methods.has(name)) methods.set(name, method);
-      }
-    } finally {
-      free(list);
+    for (const method of methodListOf(holderOf(objcClass, kind))) {
+      const name = `${kind} ${sel_getName(method_getName(method)).readUtf8String()}`;
+      if (!methods.has(name)) methods.set(name, method);
     }
   }
   return methods;

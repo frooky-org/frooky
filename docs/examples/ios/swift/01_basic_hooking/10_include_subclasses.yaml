@@ -1,0 +1,29 @@
+metadata:
+  name: "Basic Hooking (iOS, Swift, preview): includeSubclasses"
+  description: |
+    A subclass that overrides a method runs its own version. `includeSubclasses: true` also hooks the versions of all
+    subclasses, here the one of the app, whose name you don't have to know.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/10_include_subclasses.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/10_include_subclasses.yaml      (iOS Simulator)
+# See:    docs/hook-declaration.md#includesubclasses
+
+hookCollections:
+  # The app decodes an answer with its subclass MastgApiDecoder, and its own results with a JSONDecoder
+  # Docs: https://developer.apple.com/documentation/foundation/jsondecoder
+  - swiftType: Foundation.JSONDecoder
+    includeSubclasses: true
+    hooks:
+      # func decode<T>(_ type: T.Type, from data: Data) throws -> T where T : Decodable
+      # Docs: https://developer.apple.com/documentation/foundation/jsondecoder/decode(_:from:)
+      - decode(_:from:)
+
+# Expected events:
+#   decode(_:from:): swiftType MASTestApp.MastgApiDecoder, argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>.Type",
+#                    value: "Swift.Dictionary<Swift.String, Swift.String>"}, {type: Foundation.Data, name: from,
+#                    value: '{"token":"s3cr3t"}'}], returnValue {type: "Swift.Dictionary<Swift.String, Swift.String>", value: {token: s3cr3t}};
+#                    and one with swiftType Foundation.JSONDecoder, for the results of the app

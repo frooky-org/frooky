@@ -231,7 +231,7 @@ jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0)' outpu
 - **While the app runs,** use `tail -f output.ndjson | jq ...`.
 - **With `--format json`,** start with `.[] |`, e.g. `jq '.[] | select(.type == "call")' output.json`.
 - **With `--minimal`,** the events have no `type` and no `hookFiles`, so leave these conditions out.
-- **An event names the class whose code ran,** and not always the name in the hook file: with a wildcard, for an [interface or an abstract class](./hook-declaration.md#interfaces-and-abstract-classes), and with [`includeSubclasses`](./hook-declaration.md#includesubclasses). The class of the object is in `objectClass`, if it is another one.
+- **An event names the class whose code ran,** and not always the name in the hook file: with a wildcard, for an [interface, a protocol or an abstract class](./hook-declaration.md#interfaces-and-abstract-classes), and with [`includeSubclasses`](./hook-declaration.md#includesubclasses). The class of the object is in `objectClass`, if it is another one.
 
 ## Understand the Values
 
@@ -270,20 +270,20 @@ The rest of this page is for looking something up.
 
 Every record has an `id`, a `timestamp` and a `type`. The fields of an event always have this order. The fields that name the hooked method or function come after `hookFiles`, and depend on the kind of hook.
 
-| Field         |       Type       | Description                                                                                                                                                                                              |
-| ------------- | :--------------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          |     `string`     | Unique identifier (UUID)                                                                                                                                                                                 |
-| `timestamp`   |     `string`     | When the call returned, threw or completed, in ISO 8601 UTC. ¹                                                                                                                                           |
-| `type`        |     `string`     | `call`                                                                                                                                                                                                   |
-| `kind`        |     `string`     | The kind of hook: `java`, `native`, `objc` or `swift`                                                                                                                                                    |
-| `hookFiles`   |    `string[]`    | The hook files whose hooks recorded the call, see [below](#hookfiles)                                                                                                                                    |
-| `objectId`    |     `string`     | The object that the method was called on, see [below](#objectid). Not for native hooks                                                                                                                   |
-| `objectClass` |     `string`     | The class of this object, only if it isn't `javaClass` or `objcClass`, e.g. a [subclass that inherits the method](./hook-declaration.md#which-calls-a-hook-records). Only for Java and Objective-C hooks |
-| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in` or `inout`)                                                                                                                                                  |
-| `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                                                                                                                |
-| `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./hook-declaration.md#parameters-and-return-values) or for a known function                                                                 |
-| `exception`   |     `object`     | Only if the method threw: the `type` and the `value` of what it threw, instead of a `returnValue`, see [below](#exceptions)                                                                              |
-| `stackTrace`  |     `object`     | `java`, `native` and `skipped`, if [enabled](./stack-traces.md)                                                                                                                                          |
+| Field         |       Type       | Description                                                                                                                                                                                                                                                                      |
+| ------------- | :--------------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          |     `string`     | Unique identifier (UUID)                                                                                                                                                                                                                                                         |
+| `timestamp`   |     `string`     | When the call returned, threw or completed, in ISO 8601 UTC. ¹                                                                                                                                                                                                                   |
+| `type`        |     `string`     | `call`                                                                                                                                                                                                                                                                           |
+| `kind`        |     `string`     | The kind of hook: `java`, `native`, `objc` or `swift`                                                                                                                                                                                                                            |
+| `hookFiles`   |    `string[]`    | The hook files whose hooks recorded the call, see [below](#hookfiles)                                                                                                                                                                                                            |
+| `objectId`    |     `string`     | The object that the method was called on, see [below](#objectid). Not for native hooks                                                                                                                                                                                           |
+| `objectClass` |     `string`     | The class of this object, only if it isn't `javaClass`, `objcClass` or `swiftType`, e.g. a [subclass that inherits the method](./hook-declaration.md#general-rules). In Swift also a struct or an enum that uses the code of a [protocol](./hook-declaration.md#swift-protocols) |
+| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in` or `inout`)                                                                                                                                                                                                                          |
+| `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                                                                                                                                                                                        |
+| `returnValue` |  `DecodedValue`  | The return value. Native hooks only have it with [`returns`](./hook-declaration.md#parameters-and-return-values) or for a known function                                                                                                                                         |
+| `exception`   |     `object`     | Only if the method threw: the `type` and the `value` of what it threw, instead of a `returnValue`, see [below](#exceptions)                                                                                                                                                      |
+| `stackTrace`  |     `object`     | `java`, `native` and `skipped`, if [enabled](./stack-traces.md)                                                                                                                                                                                                                  |
 
 ¹ A native hook that has neither a return value nor `out` or `inout` parameters records the call on entry. So does a Swift hook, if its method also isn't `async` and doesn't throw.
 
@@ -506,11 +506,11 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and texts in decoded val
 
 ## Objective-C Events (iOS)
 
-| Field            | Description                                                                                                                                                    |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `objcClass`      | The class whose code ran, e.g. a private subclass of `NSData`. For an inherited method, the class in the hook file, or with a wildcard the class of the object |
-| `declaringClass` | The superclass that implements the method. Only for an [inherited method](./hook-declaration.md#inherited-methods)                                             |
-| `method`         | The method as in a hook file, e.g. `-setObject:forKey:`: `-` for an instance method, `+` for a class method                                                    |
+| Field            | Description                                                                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `objcClass`      | The class whose code ran, e.g. a private subclass of `NSData`. For an inherited method, the class or the [protocol](./hook-declaration.md#objective-c-protocols) in the hook file, or with a wildcard the class of the object |
+| `declaringClass` | The superclass that implements the method. Only for an [inherited method](./hook-declaration.md#inherited-methods)                                                                                                            |
+| `method`         | The method as in a hook file, e.g. `-setObject:forKey:`: `-` for an instance method, `+` for a class method                                                                                                                   |
 
 ```json
 {
@@ -531,14 +531,14 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and texts in decoded val
 
 ## Swift Events (iOS, Preview)
 
-| Field            | Description                                                                                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `swiftType`      | The full name of the type, e.g. `CryptoKit.Insecure.MD5`, with the type arguments of the call, e.g. `CryptoKit.HMAC<CryptoKit.SHA256>`                  |
-| `declaringClass` | The superclass that implements the method. Only for an [inherited method](./hook-declaration.md#inherited-methods)                                      |
-| `swiftKind`      | `class`, `struct` or `enum`                                                                                                                             |
-| `method`         | The method with its argument labels, e.g. `authenticate(user:password:)` or `init()`                                                                    |
-| `methodType`     | `instance`, or `static` for `static` and `class` methods                                                                                                |
-| `symbol`         | The mangled symbol without its leading `_`, which can [declare a hook](./hook-declaration.md#swift-hooks-preview). Only if the binary's symbols name it |
+| Field            | Description                                                                                                                                                                                                                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `swiftType`      | The full name of the type whose code ran, e.g. `CryptoKit.Insecure.MD5`, with the type arguments of the call, e.g. `CryptoKit.HMAC<CryptoKit.SHA256>`. For an inherited method, the type or the [protocol](./hook-declaration.md#swift-protocols) in the hook file, or with a wildcard the class of the object |
+| `declaringClass` | The superclass or the protocol that has the code of the method. Only for an [inherited method](./hook-declaration.md#inherited-methods)                                                                                                                                                                        |
+| `swiftKind`      | `class`, `struct`, `enum` or `protocol`                                                                                                                                                                                                                                                                        |
+| `method`         | The method with its argument labels, e.g. `authenticate(user:password:)` or `init()`                                                                                                                                                                                                                           |
+| `methodType`     | `instance`, or `static` for `static` and `class` methods                                                                                                                                                                                                                                                       |
+| `symbol`         | The mangled symbol without its leading `_`, which can [declare a hook](./hook-declaration.md#swift-hooks-preview). Only if the binary's symbols name it                                                                                                                                                        |
 
 Arguments without a name in `params` are named by their label, and generic parameters have the concrete type of the call.
 

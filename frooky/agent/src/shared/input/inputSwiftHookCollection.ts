@@ -65,14 +65,25 @@ export interface InputSwiftHookDetails {
 export type InputSwiftHook = SwiftMethodName | [SwiftMethodName, InputIosHookSettings] | InputSwiftHookDetails;
 
 /**
- * Collection of hooks on methods of one Swift class, struct or enum. frooky finds the methods by their symbols, which
- * the app's own types only have if the app isn't stripped.
+ * Collection of hooks on methods of one Swift class, struct, enum or protocol. frooky finds the methods by their symbols,
+ * which the app's own types only have if the app isn't stripped.
  *
  * @public
  */
 export interface InputSwiftHookCollection {
-  /** The class, struct or enum to hook, e.g. `MyApp.LoginViewModel`. */
+  /**
+   * The class, struct or enum to hook, e.g. `MyApp.LoginViewModel`. frooky records every call that runs the code of the type
+   * for a method: its own, the closest one that a class inherits, or that of a protocol that it implements, but not the own
+   * version of a subclass, see `includeSubclasses`. A protocol, e.g. `CryptoKit.HashFunction`, stands for all types that
+   * implement it, and for its own code in an extension.
+   */
   swiftType: SwiftTypeName;
+
+  /**
+   * Also hook the versions of subclasses that override a method, also of those that load later. Changes nothing for a
+   * struct, an enum and a protocol. Default: `false`.
+   */
+  includeSubclasses?: boolean;
 
   /** Methods to hook. */
   hooks: InputSwiftHook[];
@@ -108,11 +119,18 @@ function normalizeSwiftMethod(method: string): string {
   return trimmed.startsWith("_$") ? trimmed.slice(1) : trimmed;
 }
 
-export function normalizeSwiftHook(swiftType: string, inputHook: InputSwiftHook, inheritedSettings: FrookySettings): SwiftHookDeclaration {
+export function normalizeSwiftHook(
+  swiftType: string,
+  inputHook: InputSwiftHook,
+  inheritedSettings: FrookySettings,
+  includeSubclasses = false,
+): SwiftHookDeclaration {
   const { method, params, returns, settings } = toHookDetails<InputSwiftHookDetails>(inputHook, (method) => ({ method }));
   const { hookSettings, decoderSettings } = mergeSettings(inheritedSettings, settings);
   return {
     swiftType,
+    // Omit when false so declarations without includeSubclasses keep the same fingerprint.
+    ...(includeSubclasses && { includeSubclasses: true }),
     method: normalizeSwiftMethod(method),
     ...(params && { params: normalizeInputSwiftParams(params, decoderSettings) }),
     ...(returns && { returns: normalizeInputMethodReturn(returns, decoderSettings) }),

@@ -5,11 +5,13 @@ import type { Param } from "../../../shared/decoders/framework/decodable";
 import type { Hook, MethodType } from "../../../shared/hook/hook";
 import type { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import type { SameHookCalls } from "../../../shared/hook/sameHookCalls";
+import type { ProtocolCode } from "../swiftBridgeWorkarounds";
 import {
   attachAsyncWithOneContext,
   attachAsyncWithoutNewCode,
   attachToMethod,
   attachToPlainFunction,
+  attachToProtocolCode,
   attachWithImportedCFallback,
   attachWithoutDroppedCalls,
   errorValueAt,
@@ -19,12 +21,21 @@ import type { SwiftMethodSignature } from "../swiftMethodDeclaration";
 import { withoutOrigin } from "../swiftMethodDeclaration";
 import { nameOfType } from "../decoders/helpers/swiftMetadata";
 import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
+import type { SwiftReceivers } from "./swiftReceivers";
 
 export interface SwiftHook extends Hook {
+  // For a method that several types only inherit, the pattern or the protocol of the hook file.
   swiftType: string;
-  // The superclass that implements the method, if `swiftType` only inherits it, and `swiftType` as Objective-C names it.
-  inheritedFrom?: { declaringClass: string; receiverClass: string };
   swiftKind: SwiftTypeKind;
+  // The type that has the code: `swiftType`, or a superclass or a protocol of it.
+  codeType: string;
+  // Whether it runs on an object, which is in x20.
+  hasObject: boolean;
+  // The types of the hook file, if they only inherit the code.
+  receivers?: SwiftReceivers;
+  // Whether the events name the one of `receivers` that the object belongs to.
+  isTypePattern?: boolean;
+  protocolCode?: ProtocolCode;
   methodName: string;
   methodType: MethodType;
   methodSymbol: string;
@@ -37,7 +48,8 @@ export interface SwiftHook extends Hook {
   params: Param[];
   throws?: boolean;
   isAsync?: boolean;
-  sameHookCalls?: SameHookCalls<SwiftHook, NativePointer>;
+  // By the address of the object or, without one, the name of the type.
+  sameHookCalls?: SameHookCalls<SwiftHook, string>;
 }
 
 export function formatSwiftMethodSelector(methodName: string, argLabels: readonly string[]): string {
@@ -107,11 +119,13 @@ export function attachSwiftHook(
   mangledSymbol: string,
   signature: SwiftMethodSignature,
   callbacks: SwiftHookCallbacks,
-  { isGeneric, dropsCall }: { isGeneric: boolean; dropsCall: (context: InvocationContext) => boolean },
+  { isGeneric, protocolCode, dropsCall }: { isGeneric: boolean; protocolCode?: ProtocolCode; dropsCall: (context: InvocationContext) => boolean },
 ): InvocationListener {
   seedFrozenSdkTypes();
   return attachWithoutDroppedCalls(dropsCall, () =>
-    attachToMethod(address, mangledSymbol, () => attachToFunction(address, signature, callbacks, isGeneric)),
+    protocolCode
+      ? attachToProtocolCode(address, signature, protocolCode, callbacks, (equal, reading) => attachToFunction(address, equal, reading, isGeneric))
+      : attachToMethod(address, mangledSymbol, () => attachToFunction(address, signature, callbacks, isGeneric)),
   );
 }
 

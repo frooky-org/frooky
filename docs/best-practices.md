@@ -52,7 +52,7 @@ hookCollections:
 ## Copy the Official Declaration
 
 - **Take names and types from the documentation or the header,** e.g. `const struct sockaddr *` and not `void *`, and don't guess. With a wrong name, frooky doesn't find the method or function, and a wrong C type gives a wrong value.
-- **Hook the interface or the abstract class, also if private classes implement it.** frooky [hooks each of them](./hook-declaration.md#interfaces-and-abstract-classes), e.g. for the interface `HostnameVerifier` in Java and the abstract class `NSData` in Objective-C.
+- **Hook the interface, the protocol or the abstract class, also if private classes implement it.** frooky [hooks each of them](./hook-declaration.md#interfaces-and-abstract-classes), e.g. for the interface `HostnameVerifier` in Java, and the protocol `NSURLSessionDelegate` and the abstract class `NSData` in Objective-C.
 - **Add [`includeSubclasses: true`](./hook-declaration.md#includesubclasses) for a method that apps override,** e.g. `onReceivedSslError` of a `WebViewClient`. The code of `WebViewClient` doesn't run then, but the version of the app.
 - **Check the overloads of a Java or Swift method.** `params` selects one of them, and the name alone hooks all.
 - **For a [known C function](./known-functions.md), use only the name.** frooky knows its parameters and the lengths of its buffers.
@@ -162,7 +162,7 @@ hookCollections:
 | **Lower [`maxLength` and `maxItems`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)** if the start of a large value is enough, or show only some of its `fields`                           | 0.61-0.91 ms for a Java list with 100 texts, 1.6-8.5 µs for a short text                                                                                              |
 
 - **A `callerFilter` only saves this much** if every hook on the method or function has one, also those in other hook files.
-- **Thousands of hooks,** e.g. of a pattern or of an interface such as `Runnable`, make an Android app start later, as it [waits for them](./hook-installation-timing.md#targetready). frooky warns if a hook in the file makes [more than 100](./hook-declaration.md#which-calls-a-hook-records).
+- **Thousands of hooks,** e.g. of a pattern or of an interface such as `Runnable`, make an Android app start later, as it [waits for them](./hook-installation-timing.md#targetready). frooky warns if a hook in the file makes [more than 100](./hook-declaration.md#general-rules).
 - **Some functions are risky to hook,** e.g. `open`, `read` or `malloc`. frooky doesn't block them, but a hook on them can crash or freeze the app, see [Low-Level Functions](./app-stability.md#low-level-functions).
 
 Each range in the table covers all devices that were measured, and the kinds of hooks that the rule is about. [Performance](./performance.md) describes the devices and has more times.
