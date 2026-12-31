@@ -52,6 +52,7 @@ export class HookRegistry {
         if (entry.state === "installed") {
           hooked += entry.hookedCount ?? 0;
           skipped += failedCount(entry);
+          if (entry.isSearching) resolvingLookups.add(entry.lookup);
         } else if (entry.state === "resolving") resolvingLookups.add(entry.lookup);
         else if (entry.state === "waiting") waitingLookups.add(entry.lookup);
         else if (entry.state === "notFound") notFound++;

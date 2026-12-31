@@ -35,14 +35,14 @@ export type ParamDecoder<TValue> = {
 // A number, or the parameter that holds it. Without `index`, the call returns it.
 export type DecoderArgSource<TValue> = number | { name: string; index?: number; decoder: ResolvedDecoder<TValue>; negativeMeansTerminated?: boolean };
 
-export type Waiting<T> = { waiting: Promise<T> };
+export type Waiting<T> = { waiting: Promise<T>; waitsFor?: string };
 
 // Sync result if resolved immediately, else a promise settling at targetReady with the result or Waiting.
 export type Resolution<T> = T | Promise<T | Waiting<T>>;
 
-// Records hooks a manager installed after Resolution settled (e.g. late-loaded modules or class loaders), indexed by
-// resolveHooks() declaration. `onRemoved` registers a cleanup callback invoked when the declaration is removed (or right
-// away if already removed).
+// Records the hooks that a manager installed itself: before the Resolution settles, which then is null if no more follow, or after
+// it (e.g. of late-loaded modules or class loaders). Indexed by the declarations of resolveHooks(). `onRemoved` registers a cleanup
+// callback invoked when the declaration is removed (or right away if already removed).
 export type LaterHooks<T extends readonly unknown[]> = {
   wanted: (index: number) => boolean;
   installed: (index: number, hooks: T, hookedCount?: number) => void;
@@ -72,8 +72,8 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   protected abstract resolveDecoder(decodable: Decodable): ResolvedDecoder<TValue>;
 
   // Returns one Resolution per declaration (index-aligned). Immediate results are uninstalled and registered by the
-  // caller; deferred lookups may install synchronously on the loading/app thread before settling, and report matches
-  // found after settling via `laterHooks.installed()` without the caller registering them again.
+  // caller; deferred lookups may install synchronously on the loading/app thread before settling, and report other
+  // matches via `laterHooks.installed()` without the caller registering them again. Without `laterHooks`, nothing is installed.
   public abstract resolveHooks(
     declarations: TDeclaration[],
     source?: string,

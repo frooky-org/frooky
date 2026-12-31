@@ -326,7 +326,7 @@
       "properties": {
         "javaClass": {
           "type": "string",
-          "description": "Hooked Java or Kotlin class (or pattern if not yet resolved)."
+          "description": "Hooked Java or Kotlin class (or pattern if not yet resolved, or if several classes inherit the method)."
         },
         "declaringClass": {
           "type": "string",
@@ -370,7 +370,7 @@
         },
         "waitsFor": {
           "type": "string",
-          "description": "Class or module not yet loaded, when `state` is `\"waiting\"`."
+          "description": "Class, module or implementation of a method not yet loaded, when `state` is `\"waiting\"`."
         },
         "reason": {
           "type": "string",
@@ -465,7 +465,7 @@
         },
         "waitsFor": {
           "type": "string",
-          "description": "Class or module not yet loaded, when `state` is `\"waiting\"`."
+          "description": "Class, module or implementation of a method not yet loaded, when `state` is `\"waiting\"`."
         },
         "reason": {
           "type": "string",
@@ -538,7 +538,7 @@
         },
         "waitsFor": {
           "type": "string",
-          "description": "Class or module not yet loaded, when `state` is `\"waiting\"`."
+          "description": "Class, module or implementation of a method not yet loaded, when `state` is `\"waiting\"`."
         },
         "reason": {
           "type": "string",
@@ -619,7 +619,7 @@
         },
         "waitsFor": {
           "type": "string",
-          "description": "Class or module not yet loaded, when `state` is `\"waiting\"`."
+          "description": "Class, module or implementation of a method not yet loaded, when `state` is `\"waiting\"`."
         },
         "reason": {
           "type": "string",
@@ -674,7 +674,7 @@
       "properties": {
         "javaClass": {
           "type": "string",
-          "description": "Hooked Java or Kotlin class."
+          "description": "Java or Kotlin class whose code ran, e.g. a subclass of the one in the hook file. For an inherited method the class in the hook file, or with a pattern the class of the object."
         },
         "declaringClass": {
           "type": "string",
@@ -1290,7 +1290,7 @@
       "properties": {
         "javaClass": {
           "type": "string",
-          "description": "Hooked Java or Kotlin class (or pattern if not yet resolved)."
+          "description": "Hooked Java or Kotlin class (or pattern if not yet resolved, or if several classes inherit the method)."
         },
         "declaringClass": {
           "type": "string",
@@ -1333,7 +1333,7 @@
         },
         "waitsFor": {
           "type": "string",
-          "description": "Class or module still not loaded when the session ended, if `state` is `\"waiting\"`."
+          "description": "Class, module or implementation of a method still not loaded when the session ended, if `state` is `\"waiting\"`."
         },
         "reason": {
           "type": "string",
@@ -1402,7 +1402,7 @@
         },
         "waitsFor": {
           "type": "string",
-          "description": "Class or module still not loaded when the session ended, if `state` is `\"waiting\"`."
+          "description": "Class, module or implementation of a method still not loaded when the session ended, if `state` is `\"waiting\"`."
         },
         "reason": {
           "type": "string",
@@ -1473,7 +1473,7 @@
         },
         "waitsFor": {
           "type": "string",
-          "description": "Class or module still not loaded when the session ended, if `state` is `\"waiting\"`."
+          "description": "Class, module or implementation of a method still not loaded when the session ended, if `state` is `\"waiting\"`."
         },
         "reason": {
           "type": "string",
@@ -1552,7 +1552,7 @@
         },
         "waitsFor": {
           "type": "string",
-          "description": "Class or module still not loaded when the session ended, if `state` is `\"waiting\"`."
+          "description": "Class, module or implementation of a method still not loaded when the session ended, if `state` is `\"waiting\"`."
         },
         "reason": {
           "type": "string",

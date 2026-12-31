@@ -23,8 +23,8 @@ export type JavaMethodName = string;
  */
 export interface InputJavaHookDetails {
   /**
-   * Method name. Use `$init` for constructors. A `*` or `**` matches any characters, e.g. `get*` hooks every method of
-   * the class whose name starts with `get`, but no inherited method and no constructor.
+   * Method name. Use `$init` for constructors. A `*` or `**` matches any characters, e.g. `get*` hooks every method
+   * whose name starts with `get`, also the inherited ones, but no constructor and no method of `java.lang.Object`.
    */
   method: JavaMethodName;
 
@@ -52,15 +52,17 @@ export interface InputJavaHookDetails {
 export type InputJavaHook = JavaMethodName | [JavaMethodName, InputJavaHookSettings] | InputJavaHookDetails;
 
 /**
- * Collection of hooks on methods of one Java class.
+ * Collection of hooks on methods of one Java class or interface.
  *
  * @public
  */
 export interface InputJavaHookCollection {
   /**
-   * Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package
-   * segment, while `**` matches across package segments (e.g. `android.**` hooks the loaded classes in `android`
-   * and its subpackages). A nested class is written with `.` or `$`, e.g. `android.content.ClipData.Item`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.
+   * Fully qualified name of a class or an interface, e.g. `android.content.Intent`. The calls on all its objects are
+   * recorded, also if the method is inherited, or if the object belongs to a subclass or an implementation with code of
+   * its own. A `*` matches within a single package segment, while `**` matches across package segments (e.g.
+   * `com.example.**` hooks the classes in `com.example` and its subpackages). A nested class is written with `.` or `$`,
+   * e.g. `android.content.ClipData.Item`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.
    *
    * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */
@@ -75,14 +77,6 @@ export interface InputJavaHookCollection {
    * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */
   classLoader?: string;
-
-  /**
-   * Also hook the subclasses and interface implementations that declare or override a method themselves, also those
-   * loaded later. Meant for interfaces (e.g. `javax.net.ssl.X509TrustManager`), `abstract` classes (e.g.
-   * `android.webkit.WebSettings`), and base classes whose methods apps override (e.g. `android.webkit.WebViewClient`).
-   * Default: `false`.
-   */
-  includeSubclasses?: boolean;
 
   /** Methods to hook. */
   hooks: InputJavaHook[];
@@ -100,7 +94,6 @@ export function normalizeJavaHook(
   inputHook: InputJavaHook,
   inheritedSettings: FrookySettings,
   classLoader?: string,
-  includeSubclasses = false,
 ): JavaHookDeclaration {
   const { method, params, returns, settings } = toHookDetails<InputJavaHookDetails>(inputHook, (method) => ({ method }));
   const { hookSettings, decoderSettings } = mergeSettings(inheritedSettings, settings);
@@ -108,8 +101,6 @@ export function normalizeJavaHook(
   return {
     javaClass,
     ...(classLoader !== undefined && { classLoader }),
-    // Omit when false so declarations without includeSubclasses keep the same fingerprint.
-    ...(includeSubclasses && { includeSubclasses: true }),
     method,
     ...(params && {
       params: normalizeInputParams(params, decoderSettings).map((param) => ({ ...param, type: toFridaTypeName(param.type) })),

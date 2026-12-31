@@ -231,7 +231,7 @@ jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0)' outpu
 - **While the app runs,** use `tail -f output.ndjson | jq ...`.
 - **With `--format json`,** start with `.[] |`, e.g. `jq '.[] | select(.type == "call")' output.json`.
 - **With `--minimal`,** the events have no `type` and no `hookFiles`, so leave these conditions out.
-- **With `includeSubclasses` or a wildcard,** an event names the class whose code ran, and not the name in the hook file.
+- **An event names the class whose code ran,** and not always the name in the hook file: with a wildcard, for a [subclass](./hook-declaration.md#subclasses-and-interfaces), and for an interface.
 
 ## Understand the Values
 
@@ -420,12 +420,12 @@ A field of a 64-bit type, e.g. a `long`, a `size_t` or a Swift `Int`, can theref
 
 ## Java Events
 
-| Field            | Description                                                                                                      |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `javaClass`      | The hooked class                                                                                                 |
-| `declaringClass` | The superclass that declares the method. Only for an [inherited method](./hook-declaration.md#inherited-methods) |
-| `method`         | The method, `$init` for constructors                                                                             |
-| `methodType`     | `instance` or `static`                                                                                           |
+| Field            | Description                                                                                                                                                            |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `javaClass`      | The class whose code ran, e.g. a subclass of the one in the hook file. For an inherited method, the class in the hook file, or with a wildcard the class of the object |
+| `declaringClass` | The superclass that declares the method. Only for an [inherited method](./hook-declaration.md#inherited-methods)                                                       |
+| `method`         | The method, `$init` for constructors                                                                                                                                   |
+| `methodType`     | `instance` or `static`                                                                                                                                                 |
 
 ```json
 {
@@ -640,13 +640,13 @@ One record for each hook, whenever its state changes. A hook is named by the sam
 | `state`    | See below                                                                                |
 | `hookFile` | The hook file of the hook, named as in [`hookFiles`](#hookfiles)                         |
 | `kind`     | `java`, `native`, `objc` or `swift`                                                      |
-| `waitsFor` | For `waiting`: the class or module that isn't loaded yet                                 |
+| `waitsFor` | For `waiting`: the class, module or implementation of a method that isn't loaded yet     |
 | `reason`   | For `skipped`, and for `notFound` if frooky can say more than that the hook wasn't found |
 
 | `state`    | Meaning                                                                                                                                                                        |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `hooked`   | Installed: calls from here on are recorded. One record per overload or matched method                                                                                          |
-| `waiting`  | Its class or module isn't loaded yet. When it loads, `hooked` follows, or `notFound` if it has no such method or function                                                      |
+| `waiting`  | Its class or module, or a class that implements the method, isn't loaded yet. When it loads, `hooked` follows, or `notFound` if it has no such method or function              |
 | `notFound` | The class has no such method, or none with the declared `params`, or the module has no such function. A warning in the log says why                                            |
 | `skipped`  | frooky doesn't install it, e.g. a [blocked function](./app-stability.md#blocked-functions), or a hook with a filter or a `slice` that doesn't fit the value. `reason` says why |
 | `removed`  | The hook file no longer declares it, see [watch mode](./cli.md#watch-mode)                                                                                                     |

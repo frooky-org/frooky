@@ -718,6 +718,55 @@ describe("FrookyAgent", () => {
       expect(agent.hookProgress().hooked).toBe(0);
     });
 
+    for (const [what, more] of [
+      ["with more hooks", [fakeHook()]],
+      ["without more hooks", null],
+    ] as const) {
+      it(`counts a declaration as resolving until the hooks that a manager installs first are followed by a result ${what}`, async () => {
+        const rawManager = fakeResolvingHookManager();
+        const first = fakeHook();
+        let settle: (hooks: readonly Hook[] | null) => void = () => {};
+        rawManager.resolveHooks.mockImplementationOnce(async (_declarations: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
+          laterHooks.installed(0, [first], 1);
+          return [new Promise((resolve) => (settle = resolve))];
+        });
+        const normalizeCollection = fakeNormalizeCollection([hookA1]);
+        const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>);
+        const loaded = agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+        await waitUntil(() => agent.hookProgress().hooked > 0);
+        expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 1, waiting: 0, notFound: 0, skipped: 0 });
+
+        settle(more);
+        await loaded;
+        expect(agent.hookProgress()).toEqual({ hooked: more ? 2 : 1, resolving: 0, waiting: 0, notFound: 0, skipped: 0 });
+
+        normalizeCollection.mockReturnValueOnce([]);
+        await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+        expect(rawManager.unregisterHooks.mock.calls.flatMap(([hooks]) => hooks as Hook[])).toEqual([first, ...(more ?? [])]);
+      });
+    }
+
+    it("says what a hook waits for if it isn't the class of the hook file", async () => {
+      const rawManager = fakeResolvingHookManager();
+      rawManager.resolveHooks.mockImplementationOnce(async () => [
+        Promise.resolve({ waiting: new Promise(() => {}), waitsFor: "An implementation of 'com.example.A.one'" }),
+      ]);
+      const infoSpy = spyOn(logger, "info");
+      try {
+        const { agent } = createAgent(fakeNormalizeCollection([hookA1]), rawManager as unknown as HookManager<any, any, any>);
+        await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+
+        expect(infoSpy.mock.calls.map(([message]) => String(message))).toContain(
+          "An implementation of 'com.example.A.one' isn't loaded yet. Its hooks are installed when it loads.",
+        );
+        expect(agent.hookSummary().map(({ state, waitsFor }) => [state, waitsFor])).toEqual([
+          ["waiting", "An implementation of 'com.example.A.one'"],
+        ]);
+      } finally {
+        infoSpy.mockRestore();
+      }
+    });
+
     it("cancels a watchLookup subscription when its declaration is removed while waiting", async () => {
       const rawManager = fakeResolvingHookManager();
       let handlers!: LookupHandlers<string>;

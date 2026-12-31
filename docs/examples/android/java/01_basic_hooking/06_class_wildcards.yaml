@@ -24,6 +24,12 @@ hookCollections:
     hooks:
       - upload
 
+  # A method of an interface only in the classes of the app, here AppTrustManager, and not in those of Android
+  # Docs: https://developer.android.com/reference/javax/net/ssl/X509TrustManager#checkServerTrusted(java.security.cert.X509Certificate[],%20java.lang.String)
+  - javaClass: org.owasp.mastestapp.**
+    hooks:
+      - checkServerTrusted
+
   # Nested classes: KeyGenParameterSpec.Builder
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder
   - javaClass: android.security.keystore.KeyGenParameterSpec.*
@@ -48,6 +54,7 @@ hookCollections:
 #   MastgTest.receiveByte:   argsIn [{type: byte, value: 127}]
 #   CloudBackup.upload:      argsIn [{type: java.lang.String, value: notes}], returnValue "cloud:notes"
 #   LocalBackup.upload:      argsIn [{type: java.lang.String, value: notes}], returnValue "local:notes"
+#   AppTrustManager.checkServerTrusted: authType "ECDHE_ECDSA"
 #   KeyGenParameterSpec.Builder.setKeySize: argsIn [{type: int, value: 2048}]
 #   SecretKeySpec.$init:     argsIn [{type: "byte[]", value: "0x000102..."}, {type: java.lang.String, value: "AES"}], and others
 #   PBEKeySpec.$init:        argsIn "s3cr3t" (a char[]), "0x0a0b", 1000 and 256

@@ -100,10 +100,6 @@ function identityHashCode(object: Java.Wrapper): number {
   return Java.use("java.lang.System").identityHashCode(object);
 }
 
-async function waitUntil(condition: () => boolean): Promise<void> {
-  while (!condition()) await sleepMilliseconds(5);
-}
-
 describe("JavaHookManager", () => {
   describe("resolveHooks()", () => {
     it("resolves an exact javaClass and hooks all overloads of the method", async () => {
@@ -145,7 +141,7 @@ describe("JavaHookManager", () => {
       const registerHooks = spyOn(manager, "registerHooks");
       const javaClass = `com.frooky.test.LateClass${Date.now()}`;
       try {
-        const [result] = await manager.resolveHooks([javaHook(javaClass, "greet")]);
+        const [result] = await manager.resolveHooks([javaHook(javaClass, "greet")], undefined, removableLaterHooks());
         expect(registerHooks).not.toHaveBeenCalled();
         // in a new DexClassLoader, which Java.use() doesn't search
         registerTestClass({ name: javaClass, methods: { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } } });
@@ -166,7 +162,7 @@ describe("JavaHookManager", () => {
       const registerHooks = spyOn(manager, "registerHooks");
       const javaPackage = `com.frooky.test.late${Date.now()}`;
       try {
-        const [result] = await manager.resolveHooks([javaHook(`${javaPackage}.*`, "greet")]);
+        const [result] = await manager.resolveHooks([javaHook(`${javaPackage}.*`, "greet")], undefined, removableLaterHooks());
         expect(registerHooks).not.toHaveBeenCalled();
         registerTestClass({
           name: `${javaPackage}.LateClass`,
@@ -206,7 +202,8 @@ describe("JavaHookManager", () => {
         },
       });
       try {
-        const [result] = await manager.resolveHooks([{ ...javaHook(target.$className, "greet"), classLoader: pluginLoader.$className }]);
+        const declaration = { ...javaHook(target.$className, "greet"), classLoader: pluginLoader.$className };
+        const [result] = await manager.resolveHooks([declaration], undefined, removableLaterHooks());
         // the class exists in its own class loader, but no instance of the custom class loader loaded it yet
         const { waiting } = await waitingOf(result);
         expect(await isPending(waiting)).toBe(true);
@@ -429,16 +426,23 @@ describe("JavaHookManager", () => {
   // These hook java.lang.Integer.reverse(int), which only the test calls, and revert their hooks.
   describe("registerHooks() / unregisterHooks()", () => {
     // The bridge frees those of its wrappers only once the JS thread is idle, and Android ends an app with more than 51,200.
-    it("creates fewer global references than hooks, so that thousands can be installed at once", async () => {
+    it("creates hardly more global references for more hooks, so that thousands can be installed at once", async () => {
       const manager = createTestHookManager(stackTrace, frookyAgent);
       const env = Object.getPrototypeOf(Java.vm.getEnv()) as { newGlobalRef: (object: NativePointer) => NativePointer };
       const newGlobalRefSpy = spyOn(env, "newGlobalRef");
+      const hook = async (method: string) => {
+        newGlobalRefSpy.mockClear();
+        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("java.util.Calendar", method)]));
+        return { hooked: manager.registerHooks(hooks!), references: newGlobalRefSpy.mock.calls.length };
+      };
       try {
-        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("java.util.Calendar", "*")]));
-        const hooked = manager.registerHooks(hooks!);
+        // The first lookup reads the class loaders.
+        await hook("getTime");
+        const one = await hook("getTimeInMillis");
+        const all = await hook("*");
 
-        expect(hooked).toBeGreaterThan(50);
-        expect(newGlobalRefSpy.mock.calls.length).toBeLessThan(hooked / 2);
+        expect(all.hooked - one.hooked).toBeGreaterThan(50);
+        expect(all.references - one.references).toBeLessThan((all.hooked - one.hooked) / 2);
       } finally {
         newGlobalRefSpy.mockRestore();
         await manager.prepareDetach();
@@ -1181,30 +1185,6 @@ describe("JavaHookManager", () => {
       expect(equalsEvents.map((event) => [event.javaClass, event.declaringClass])).toEqual([["java.util.Stack", "java.util.Vector"]]);
     });
 
-    it("releases the class it checks the instances with once the hook is unregistered and no call is in it", async () => {
-      const { manager, resolve, events, stack } = setup();
-      const hooks = await resolve("java.util.Stack");
-      const retain = spyOn(Java, "retain");
-      let receiverClass: Java.Wrapper | undefined;
-      try {
-        manager.registerHooks(hooks);
-        // a class loader retained for a ClassFactory that exists already is released right away
-        receiverClass = retain.mock.results
-          .map(({ value }) => value as Java.Wrapper)
-          .find((retained) => retained.$h !== undefined && retained.$className === "java.lang.Class");
-      } finally {
-        retain.mockRestore();
-      }
-      expect(receiverClass).toBeDefined();
-      stack.addElement("in a stack");
-      expect(events()).toHaveLength(1);
-
-      manager.unregisterHooks(hooks);
-      expect(hooks[0].method.implementation).toBeNull();
-      expect(receiverClass!.$h).toBeDefined();
-      await waitUntil(() => receiverClass!.$h === undefined);
-    });
-
     it("has no declaringClass in the events of a method the class declares itself", async () => {
       const { manager, resolve, events, vector } = setup();
       const hooks = await resolve("java.util.Vector");
@@ -1752,13 +1732,12 @@ describe("JavaHookManager", () => {
     });
   });
 
-  describe("includeSubclasses", () => {
+  describe("the subclasses and implementations of the hooked class", () => {
     const spec = (returnType: string, argumentTypes: string[], implementation: Java.MethodImplementation) => ({
       returnType,
       argumentTypes,
       implementation,
     });
-    const subclassHook = (javaClass: string, method: string): JavaHookDeclaration => ({ ...javaHook(javaClass, method), includeSubclasses: true });
     const setupSubclasses = () => {
       const events: JavaHookEvent[] = [];
       const agent = { addEventToLog: (event: JavaHookEvent) => events.push(event), targetReady: Promise.resolve() } as unknown as FrookyAgent;
@@ -1789,7 +1768,7 @@ describe("JavaHookManager", () => {
       });
       const { events, manager } = setupSubclasses();
       // android.net.Uri implements Comparable<Uri> with compareTo(Uri) and a synthetic bridge compareTo(Object).
-      const declarations = [subclassHook("javax.net.ssl.X509TrustManager", "checkServerTrusted"), subclassHook("android.net.Uri", "compareTo")];
+      const declarations = [javaHook("javax.net.ssl.X509TrustManager", "checkServerTrusted"), javaHook("android.net.Uri", "compareTo")];
 
       try {
         const resolved = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((h) => h ?? []);
@@ -1817,11 +1796,11 @@ describe("JavaHookManager", () => {
       const warnSpy = spyOn(logger, "warn");
       const declarations: JavaHookDeclaration[] = [
         {
-          ...subclassHook("android.content.pm.PackageManager", "getPackageInfo"),
+          ...javaHook("android.content.pm.PackageManager", "getPackageInfo"),
           params: normalizeInputParams(["java.lang.String", ["int", "flags", { decoder: { bitmask: { names: "GET_META_*" } } }]]),
         },
         {
-          ...subclassHook("android.database.Cursor", "getType"),
+          ...javaHook("android.database.Cursor", "getType"),
           returns: { ...DEFAULT_DECODER_SETTINGS, decoder: { constant: { names: "FIELD_TYPE_*" } } },
         },
       ];
@@ -1885,7 +1864,7 @@ describe("JavaHookManager", () => {
         },
       });
       const { events, manager } = setupSubclasses();
-      const declarations = [subclassHook("android.net.Uri", "getHost"), subclassHook(BaseClient.$className, "handleUrl")];
+      const declarations = [javaHook("android.net.Uri", "getHost"), javaHook(BaseClient.$className, "handleUrl")];
 
       try {
         const resolved = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((h) => h ?? []);
@@ -1967,76 +1946,167 @@ describe("JavaHookManager", () => {
       }
     });
 
-    it("warns on java.lang.Object with includeSubclasses, overriding subclasses when false, and >50 fan-out", async () => {
-      const suffix = Date.now();
-      const Base = registerTestClass({ name: `frooky.test.WarnBase${suffix}`, methods: { act: spec("int", [], () => 1) } });
-      const Sub = registerChildTestClass(Base, {
-        name: `frooky.test.WarnSub${suffix}`,
-        superClass: Base,
-        methods: { act: spec("int", [], () => 2) },
-      });
-      Sub.$new();
-
+    it("warns once about a declaration with many hooks, with their number", async () => {
       const { manager } = setupSubclasses();
       const warnSpy = spyOn(logger, "warn");
       try {
-        const [objectResult, baseHooks] = await resultsOf(
-          await manager.resolveHooks([subclassHook("java.lang.Object", "toString"), javaHook(Base.$className, "act")]),
+        const [listed, few] = await resultsOf(
+          await manager.resolveHooks([javaHook("java.util.Iterator", "next"), javaHook("java.util.AbstractList", "get")], "hooks.yaml"),
         );
-        expect(objectResult).toBeNull();
-        expect(baseHooks).toHaveLength(1);
-        await resultsOf(await manager.resolveHooks([subclassHook("java.util.Iterator", "next")]));
 
-        const messages = () => warnSpy.mock.calls.map(([msg]) => String(msg));
-        const isAboutOverriding = (message: string) => message.includes("overrides");
-        manager.registerHooks(baseHooks!, "hooks.yaml");
-        expect(messages().filter(isAboutOverriding)).toEqual([]);
-        await waitUntil(() => messages().some(isAboutOverriding));
-        const warnings = messages();
-        expect(warnings.some((w) => w.includes("from class 'java.lang.Object'") && w.includes("includeSubclasses: true"))).toBe(true);
-        expect(
-          warnings.some(
-            (w) =>
-              w.includes(`1 loaded subclass of ${Base.$className} overrides`) &&
-              w.includes(Sub.$className) &&
-              w.includes("includeSubclasses: true") &&
-              w.endsWith("(hooks.yaml)"),
-          ),
-        ).toBe(true);
-        expect(
-          warnings.some((w) => w.includes("'java.util.Iterator.next' with 'includeSubclasses: true' matched") && w.includes("slow the app down")),
-        ).toBe(true);
+        expect(listed!.length).toBeGreaterThan(100);
+        expect(few!.length).toBeLessThan(100);
+        expect(warnSpy.mock.calls.map(([message]) => String(message))).toEqual([
+          `'java.util.Iterator.next' hooks ${listed!.length} methods, ${listed!.length} of them in subclasses or implementations. That many can slow the app down: to hook only the classes of the app, name its package, e.g. 'javaClass: com.example.**' (hooks.yaml)`,
+        ]);
       } finally {
         warnSpy.mockRestore();
         await manager.prepareDetach();
       }
     });
 
-    it("warns about no subclasses for a constructor, which they can't override", async () => {
-      const { manager } = setupSubclasses();
-      const warnSpy = spyOn(logger, "warn");
+    it("are looked for without recording the calls that this makes", async () => {
+      const recorded: string[] = [];
+      const testThread = Process.getCurrentThreadId();
+      const agent = {
+        addEventToLog: ({ method }: JavaHookEvent) => Process.getCurrentThreadId() === testThread && recorded.push(method),
+      } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const methods = ["getInterfaces", "getSuperclass", "getClassLoader", "isInstance"];
       try {
-        // Conscrypt's subclasses override methods whose numbers in ART are those of the constructors.
-        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("java.net.Socket", "$init")]));
-        expect(manager.registerHooks(hooks!)).toBeGreaterThan(5);
-        await sleepMilliseconds(300);
+        const hooks = await resultsOf(await manager.resolveHooks(methods.map((method) => javaHook("java.lang.Class", method))));
+        for (const each of hooks) manager.registerHooks(each!);
+        Java.use("java.lang.Runnable").class.getInterfaces();
+        expect(recorded.splice(0)).toEqual(["getInterfaces"]);
 
-        expect(warnSpy.mock.calls.map(([message]) => String(message))).toEqual([]);
+        const [found] = await resultsOf(await manager.resolveHooks([javaHook("android.text.method.BaseKeyListener", "getInputType")]));
+        expect(holders(found)).toContain("android.text.method.TextKeyListener");
+        expect(recorded).toEqual([]);
       } finally {
-        warnSpy.mockRestore();
         await manager.prepareDetach();
       }
     });
 
-    it("doesn't take the methods it calls itself to find overriding subclasses for calls of the app", async () => {
-      const { manager } = setupSubclasses();
+    it("are hooked at targetReady, and a class that is known before at once", async () => {
+      const base = "java.util.Observable";
+      const Sub = registerTestClass({
+        name: `frooky.test.Observable${Date.now()}`,
+        superClass: Java.use(base),
+        methods: { countObservers: spec("int", [], () => 7) },
+      });
+      let markReady: () => void = () => {};
+      const events: JavaHookEvent[] = [];
+      const agent = {
+        addEventToLog: (event: JavaHookEvent) => events.push(event),
+        targetReady: new Promise<void>((resolve) => (markReady = resolve)),
+      } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const later = removableLaterHooks();
+      const recorded = () => events.splice(0).map(({ javaClass, returnValue }) => [javaClass, returnValue?.value]);
+      const callBoth = () => [Java.use(base).$new(), Sub.$new()].forEach((object) => object.countObservers());
       try {
-        const [[getModifiers], size] = (await resultsOf(
-          await manager.resolveHooks([javaHook("java.lang.Class", "getModifiers"), javaHook("java.util.AbstractMap", "size")]),
-        )) as JavaHook[][];
-        manager.registerHooks([getModifiers, ...size]);
+        const [resolution] = await manager.resolveHooks([javaHook(base, "countObservers")], undefined, later);
+        const pending = Promise.resolve(resolution);
+        expect(await isPending(pending)).toBe(true);
+        expect(later.added.map(([index, hooks]) => [index, holders(hooks)])).toEqual([[0, [base]]]);
+        callBoth();
+        expect(recorded()).toEqual([[base, 0]]);
 
-        await waitUntil(() => (getModifiers.unrecordedCalls ?? 0) > 0);
+        markReady();
+        expect(holders(await eventually(pending))).toEqual([Sub.$className]);
+        callBoth();
+        expect(recorded()).toEqual([
+          [base, 0],
+          [Sub.$className, 7],
+        ]);
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("are waited for if an interface has no implementation yet", async () => {
+      const listener = "java.util.prefs.NodeChangeListener";
+      const { events, manager } = setupSubclasses();
+      try {
+        const [resolution] = await manager.resolveHooks([javaHook(listener, "childAdded")], undefined, removableLaterHooks());
+        const { waitsFor, waiting } = await waitingOf(resolution);
+        expect(waitsFor).toBe(`An implementation of '${listener}.childAdded'`);
+
+        const method = spec("void", ["java.util.prefs.NodeChangeEvent"], () => {});
+        const Listener = registerTestClass({
+          name: `frooky.test.Listener${Date.now()}`,
+          implements: [Java.use(listener)],
+          methods: { childAdded: method, childRemoved: method },
+        });
+        expect(holders(await waiting)).toEqual([Listener.$className]);
+        Listener.$new().childAdded(null);
+        expect(events.map(({ javaClass }) => javaClass)).toEqual([Listener.$className]);
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("are initialized by the app and not by the hook, except on Android 12 and 13", async () => {
+      // public class LateListener implements PreferenceChangeListener {
+      //     static { System.setProperty("frooky.initialized", "true"); }
+      //     public void preferenceChange(PreferenceChangeEvent event) {}
+      // }
+      const dex =
+        "ZGV4CjAzNQDEu0bQwxLMLxaBI+KKKuF05R8Uc4rIoUEYBAAAcAAAAHhWNBIAAAAAAAAAAHgDAAARAAAAcAAAAAcAAAC0AAAAAwAAANAAAAAAAAAAAAAAAAUAAAD0AAAAAQAAABwBAADcAgAAPAEAAKYBAACwAQAAuAEAAL0BAADQAQAA7AEAAAACAAAUAgAAKAIAAFECAAB9AgAAgAIAAIQCAACYAgAAqgIAALcCAAC9AgAABAAAAAUAAAAGAAAABwAAAAgAAAAJAAAACgAAAAIAAAACAAAAmAEAAAoAAAAGAAAAAAAAAAsAAAAGAAAAoAEAAAAAAQAAAAAAAAABAAEAAAAAAAIADQAAAAEAAQABAAAAAwAAAA4AAAAAAAAAAQAAAAEAAACQAQAAAwAAAAAAAABeAwAAAAAAAAIAAAACAAAAhgEAAAgAAAAaAAwAGgEPAHEgBAAQAA4AAQABAAEAAACKAQAABAAAAHAQAwAAAA4AAgACAAAAAAAAAAAAAQAAAA4ABAAOAAMADgAAAAEAAAAFAAAAAgAAAAIAAgABAAAABAAIPGNsaW5pdD4ABjxpbml0PgADTExMABFMYXRlTGlzdGVuZXIuamF2YQAaTGZyb29reS90ZXN0L0xhdGVMaXN0ZW5lcjsAEkxqYXZhL2xhbmcvT2JqZWN0OwASTGphdmEvbGFuZy9TdHJpbmc7ABJMamF2YS9sYW5nL1N5c3RlbTsAJ0xqYXZhL3V0aWwvcHJlZnMvUHJlZmVyZW5jZUNoYW5nZUV2ZW50OwAqTGphdmEvdXRpbC9wcmVmcy9QcmVmZXJlbmNlQ2hhbmdlTGlzdGVuZXI7AAFWAAJWTAASZnJvb2t5LmluaXRpYWxpemVkABBwcmVmZXJlbmNlQ2hhbmdlAAtzZXRQcm9wZXJ0eQAEdHJ1ZQCeAX5+RDh7ImJhY2tlbmQiOiJkZXgiLCJjb21waWxhdGlvbi1tb2RlIjoicmVsZWFzZSIsImhhcy1jaGVja3N1bXMiOmZhbHNlLCJtaW4tYXBpIjoxLCJzaGEtMSI6ImE3YWQxOGE3MDQ2MGI3OTlkMDQ4MmU0OTdjMTA5YTc1YmY3ZjkxZGUiLCJ2ZXJzaW9uIjoiOC4xMC45LWRldiJ9AAAAAgEAiIAEvAIBgYAE3AICAfQCAAAAAAAADQAAAAAAAAABAAAAAAAAAAEAAAARAAAAcAAAAAIAAAAHAAAAtAAAAAMAAAADAAAA0AAAAAUAAAAFAAAA9AAAAAYAAAABAAAAHAEAAAEgAAADAAAAPAEAAAMgAAACAAAAhgEAAAEQAAADAAAAkAEAAAIgAAARAAAApgEAAAAgAAABAAAAXgMAAAMQAAABAAAAdAMAAAAQAAABAAAAeAMAAA==";
+      const [listener, className] = ["java.util.prefs.PreferenceChangeListener", "frooky.test.LateListener"];
+      const System = Java.use("java.lang.System");
+      const isInitialized = () => System.getProperty("frooky.initialized") === "true";
+      System.clearProperty("frooky.initialized");
+      const dexBytes = Java.use("java.nio.ByteBuffer").wrap(Java.use("android.util.Base64").decode(dex, 0));
+      // Android only lists class loaders that have loaded a class.
+      const listenerClass = Java.use("dalvik.system.InMemoryDexClassLoader").$new(dexBytes, null).loadClass(className);
+      const { events, manager } = setupSubclasses();
+      try {
+        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook(listener, "preferenceChange")]));
+        manager.registerHooks(hooks!);
+        const apiLevel = Java.use("android.os.Build$VERSION").SDK_INT.value as number;
+        expect(holders(hooks)).toEqual([className]);
+        expect(isInitialized()).toBe(apiLevel >= 31 && apiLevel <= 33);
+
+        const object = listenerClass.getDeclaredConstructor([]).newInstance([]);
+        expect(isInitialized()).toBe(true);
+        Java.cast(object, Java.use(listener)).preferenceChange(null);
+        expect(events.map(({ javaClass }) => javaClass)).toEqual([className]);
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("are hooked once per inherited method for a class pattern, whose events name the class of the object", async () => {
+      const suffix = Date.now();
+      const text = "java.lang.String";
+      const Base = registerTestClass({
+        name: `frooky.base.Store${suffix}`,
+        methods: { load: spec(text, [text], (key: string) => `base:${key}`) },
+      });
+      const child = (name: string, methods: Record<string, Java.MethodSpec>, superClass = Base) =>
+        registerChildTestClass(superClass, { name, superClass, methods });
+      const [First, Second] = ["First", "Second"].map((name) => child(`frooky.app${suffix}.${name}`, { own: spec("int", [], () => 1) }));
+      const Own = child(`frooky.app${suffix}.Own`, { load: spec(text, [text], (key: string) => `own:${key}`) });
+      const Outside = child(`frooky.other${suffix}.OfFirst`, { own: spec("int", [], () => 2) }, First);
+      const Unrelated = child(`frooky.other${suffix}.OfBase`, { own: spec("int", [], () => 3) });
+      const { events, manager } = setupSubclasses();
+      const pattern = `frooky.app${suffix}.**`;
+      try {
+        const hooks: JavaHook[] = [];
+        const later = removableLaterHooks();
+        const [first] = await resultsOf(await manager.resolveHooks([javaHook(pattern, "load")], undefined, later));
+        hooks.push(...first!, ...later.added.flatMap(([, added]) => added));
+        manager.registerHooks(hooks);
+        for (const [i, type] of [First, Second, Own, Outside, Unrelated, Base].entries()) Base.load.call(type.$new(), `${i}`);
+
+        expect(holders(hooks).sort()).toEqual([Own.$className, Base.$className].sort());
+        expect(events.map((event) => [event.javaClass, event.declaringClass, event.returnValue?.value])).toEqual([
+          [First.$className, Base.$className, "base:0"],
+          [Second.$className, Base.$className, "base:1"],
+          [Own.$className, undefined, "own:2"],
+          [First.$className, Base.$className, "base:3"],
+        ]);
       } finally {
         await manager.prepareDetach();
       }
@@ -2058,11 +2128,7 @@ describe("JavaHookManager", () => {
 
       try {
         const [initialVerifier] = await resultsOf(
-          await manager.resolveHooks(
-            [{ ...javaHook("javax.net.ssl.HostnameVerifier", "verify"), includeSubclasses: true }],
-            undefined,
-            laterVerifier,
-          ),
+          await manager.resolveHooks([javaHook("javax.net.ssl.HostnameVerifier", "verify")], undefined, laterVerifier),
         );
         if (initialVerifier) manager.registerHooks(initialVerifier);
 

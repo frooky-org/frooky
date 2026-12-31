@@ -5,6 +5,7 @@ import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import type { Resolution } from "../../../shared/hook/hookManager";
 import { isWaiting } from "../../../shared/hook/hookManager";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import type { ClassLookup, FoundClasses } from "./javaClassResolver";
 import { JavaClassResolver } from "./javaClassResolver";
 import { JavaHookManager } from "./javaHookManager";
 
@@ -82,19 +83,57 @@ describe("JavaClassResolver", () => {
     }
   });
 
-  it("finds java.lang.Object by a pattern with includeSubclasses, but not all its subclasses", async () => {
-    const found: string[] = [];
-    const resolver = new JavaClassResolver(
-      () => {},
-      () => Promise.resolve(),
-    );
+  describe("the subclasses of a class", () => {
+    async function find(lookup: Partial<ClassLookup> & { javaClass: string }): Promise<Record<keyof FoundClasses, string[]>> {
+      const found: Record<keyof FoundClasses, string[]> = { types: [], subtypes: [], allTypes: [] };
+      const resolver = new JavaClassResolver(
+        () => {},
+        () => Promise.resolve(),
+      );
+      await new Promise<void>((markWaiting) => {
+        const onFound = (classes: FoundClasses) => {
+          for (const key of Object.keys(found) as (keyof FoundClasses)[])
+            found[key].push(...classes[key].map(({ $className }) => String($className)));
+        };
+        resolver.watch({ methodNames: ["*"], hasSubtypes: () => true, ...lookup }, { onFound, markWaiting });
+      });
+      return found;
+    }
 
-    await new Promise<void>((markWaiting) => {
-      const onFound = (classes: Java.Wrapper[]) => found.push(...classes.map((javaClass) => String(javaClass.$className)));
-      resolver.watch("java.lang.Objec*", undefined, { onFound, markWaiting }, { includeSubclasses: true });
+    it("are found next to the class, of one class or of a pattern", async () => {
+      const verifiers = await find({ javaClass: "javax.net.ssl.X509TrustManager" });
+      const clients = await find({ javaClass: "android.webkit.Web*Client", methodNames: ["on*"] });
+
+      expect(verifiers.types).toEqual(["javax.net.ssl.X509TrustManager"]);
+      expect(verifiers.subtypes).toContain("com.android.org.conscrypt.TrustManagerImpl");
+      expect(verifiers.subtypes).not.toContain("javax.net.ssl.X509TrustManager");
+      expect(clients.types).toContain("android.webkit.WebViewClient");
+      expect(clients.subtypes).not.toContain("android.webkit.WebViewClient");
     });
 
-    expect(found.slice(0, 5)).toEqual(["java.lang.Object"]);
+    it("are only those that can have code for one of the methods", async () => {
+      const { subtypes } = await find({ javaClass: "javax.net.ssl.X509TrustManager", methodNames: ["methodThatNoClassHas"] });
+
+      expect(subtypes).toEqual([]);
+    });
+
+    it("are looked for without the class itself if this one is known already", async () => {
+      const knownType = Java.use("java.util.AbstractList");
+
+      const { types, subtypes, allTypes } = await find({ javaClass: "java.util.AbstractList", knownType, methodNames: ["get"] });
+
+      expect(types).toEqual([]);
+      expect(allTypes).toEqual(["java.util.AbstractList"]);
+      expect(subtypes).toContain("java.util.ArrayList");
+    });
+
+    it("aren't looked for if none can have code of its own", async () => {
+      expect(await find({ javaClass: "java.lang.Objec*", hasSubtypes: () => false })).toEqual({
+        types: ["java.lang.Object"],
+        subtypes: [],
+        allTypes: ["java.lang.Object"],
+      });
+    });
   });
 
   it("finds a nested class and class loader written with '.' once the class loader loads the class", async () => {

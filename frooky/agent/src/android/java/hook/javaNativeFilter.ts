@@ -7,6 +7,7 @@ import type { CallCounts } from "../../../shared/hook/retiredCalls";
 import { logger } from "../../../shared/logger";
 import { nativeEntryOf, setNativeEntry } from "../javaBridgeWorkarounds";
 import { onMethodNamesChanged } from "../javaCallerFilter";
+import { classReferenceOf } from "../javaTypes";
 import { throwableIds } from "../jni";
 
 // Checks in C whether a hook records the call of a Java method, before the bridge wraps the object and its arguments for JavaScript.
@@ -37,7 +38,7 @@ typedef struct {
   guint64 filtered_hooks; /* those with a callerFilter, which have the lowest bits */
   guint64 negated;
   Table ** table; /* shared by the methods with the same filters */
-  gpointer * receivers; /* for each hook the class whose objects it records, or NULL for all, or NULL if no hook has one */
+  gpointer ** receivers; /* for each hook the classes whose objects it records, up to a NULL, or NULL for all; NULL if no hook has any */
   gint64 filtered;
   gint in_flight;
   gint finished;
@@ -116,8 +117,12 @@ static guint64 hooks_of_object (Method * m, gpointer env, gpointer object) {
   if (m->receivers == NULL)
     return hooks;
   for (guint i = 0; (hooks >> i) != 0; i++) {
-    gpointer receiver = m->receivers[i];
-    if (receiver != NULL && !((guint8 (*) (gpointer, gpointer, gpointer)) JNI (env, 32)) (env, object, receiver))
+    gpointer * receiver = m->receivers[i];
+    if (receiver == NULL)
+      continue;
+    while (*receiver != NULL && !((guint8 (*) (gpointer, gpointer, gpointer)) JNI (env, 32)) (env, object, *receiver))
+      receiver++;
+    if (*receiver == NULL)
       hooks &= ~((guint64) 1 << i);
   }
   return hooks;
@@ -235,7 +240,7 @@ const [JS_ENTRY, METHOD, HOLDER, SHORTY, HOOKS, FILTERED_HOOKS, NEGATED, TABLE, 
 ];
 
 // What a hook of the method records. Without both, it records every call, which JavaScript has to see then.
-export type NativeCheck = { callerFilter: CallerFilter | null; receiverClass?: NativePointer };
+export type NativeCheck = { callerFilter: CallerFilter | null; receiverClasses?: readonly NativePointer[] };
 
 type Compiled = {
   cm: CModule;
@@ -440,18 +445,21 @@ class MethodTable {
   }
 }
 
+function pointerArray(pointers: readonly NativePointer[]): NativePointer {
+  const array = Memory.alloc(pointers.length * Process.pointerSize);
+  pointers.forEach((pointer, i) => array.add(i * Process.pointerSize).writePointer(pointer));
+  return array;
+}
+
 export class JavaNativeFilter implements CallCounts {
   private readonly entry: Entry;
-  private readonly holder: NativePointer;
   private readonly bridgeEntry: NativePointer;
   private readonly table?: MethodTable;
-  // Of its own, as a call can still be in C when a removed hook releases its class.
-  private readonly receivers: NativePointer[] = [];
-  private readonly receiverTable?: NativePointer;
+  private readonly receivers: NativePointer[];
 
   // Undefined if the calls of this method can't be checked in C.
   static create(method: Java.Method, checks: readonly NativeCheck[]): JavaNativeFilter | undefined {
-    if (checks.length > MAX_FILTERED_HOOKS || !checks.every(({ callerFilter, receiverClass }) => callerFilter || receiverClass)) return undefined;
+    if (checks.length > MAX_FILTERED_HOOKS || !checks.every(({ callerFilter, receiverClasses }) => callerFilter || receiverClasses)) return undefined;
     const module = compile();
     const bridgeEntry = module && nativeEntryOf(method);
     return bridgeEntry && new JavaNativeFilter(module, method, bridgeEntry, checks);
@@ -469,30 +477,22 @@ export class JavaNativeFilter implements CallCounts {
     this.bridgeEntry = bridgeEntry;
     const shorty = types.join("");
     if (!shorties.has(shorty)) shorties.set(shorty, Memory.allocUtf8String(shorty));
-    this.holder = Java.vm.getEnv().newGlobalRef(method.holder.class.$h);
     const filters = checks.flatMap(({ callerFilter }) => callerFilter ?? []);
     if (filters.length > 0) this.table = MethodTable.of(module, filters);
     const matchers = this.table?.matchers ?? [];
     // In the order of the bits: a hook with a callerFilter has the one of its filter.
-    const receivers = [...checks.filter(({ callerFilter }) => callerFilter), ...checks.filter(({ callerFilter }) => !callerFilter)];
-    if (receivers.some(({ receiverClass }) => receiverClass)) {
-      this.receiverTable = Memory.alloc(receivers.length * Process.pointerSize);
-      for (const [i, { receiverClass }] of receivers.entries()) {
-        if (!receiverClass) continue;
-        const reference = Java.vm.getEnv().newGlobalRef(receiverClass);
-        this.receivers.push(reference);
-        this.receiverTable.add(i * Process.pointerSize).writePointer(reference);
-      }
-    }
+    const inOrder = [...checks.filter(({ callerFilter }) => callerFilter), ...checks.filter(({ callerFilter }) => !callerFilter)];
+    const lists = inOrder.map(({ receiverClasses }) => (receiverClasses ? pointerArray([...receiverClasses, NULL]) : NULL));
+    this.receivers = inOrder.some(({ receiverClasses }) => receiverClasses) ? [pointerArray(lists), ...lists] : [];
     data.add(JS_ENTRY).writePointer(bridgeEntry);
     data.add(METHOD).writePointer(method.handle);
-    data.add(HOLDER).writePointer(this.holder);
+    data.add(HOLDER).writePointer(classReferenceOf(method.holder));
     data.add(SHORTY).writePointer(shorties.get(shorty)!);
     data.add(HOOKS).writeU64(uint64(2 ** checks.length - 1));
     data.add(FILTERED_HOOKS).writeU64(uint64(2 ** matchers.length - 1));
     data.add(NEGATED).writeU64(uint64(matchers.reduce((bits, { negated }, i) => (negated ? bits + 2 ** i : bits), 0)));
     data.add(TABLE).writePointer(this.table?.pointer ?? NULL);
-    data.add(RECEIVERS).writePointer(this.receiverTable ?? NULL);
+    data.add(RECEIVERS).writePointer(this.receivers[0] ?? NULL);
     data.add(IS_STATIC).writeU32(method.type === Java.MethodType.Static ? 1 : 0);
   }
 
@@ -519,8 +519,5 @@ export class JavaNativeFilter implements CallCounts {
 
   release(): void {
     this.table?.release();
-    Java.vm.perform(() => {
-      for (const reference of [this.holder, ...this.receivers]) Java.vm.getEnv().deleteGlobalRef(reference);
-    });
   }
 }

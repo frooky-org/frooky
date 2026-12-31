@@ -3,7 +3,7 @@ import type { InputJavaHookCollection } from "../../../shared/input/inputJavaHoo
 import { normalizeJavaHook } from "../../../shared/input/inputJavaHookCollection";
 import { collectSkippedHooks } from "../../../shared/hook/skippedHooks";
 import { logger } from "../../../shared/logger";
-import { filterBlockedMethods } from "./javaBlockedMethods";
+import { filterBlockedMethods, warnBlockedMethod } from "./javaBlockedMethods";
 
 describe("filterBlockedMethods()", () => {
   let warnSpy: Mock;
@@ -81,23 +81,12 @@ describe("filterBlockedMethods()", () => {
     expect(warnings()).toEqual([]);
   });
 
-  it("skips java.lang.Object with includeSubclasses: true and warns", () => {
-    const hooked = filterBlockedMethods(normalizeJavaHook("java.lang.Object", "toString", DEFAULT_FROOKY_SETTINGS, undefined, true));
-
-    expect(hooked).toBeNull();
-    expect(warnings()).toHaveLength(1);
-    expect(warnings()[0]).toContain("includeSubclasses: true");
-    expect(warnings()[0]).toContain("java.lang.Object");
-  });
-
   it("names the types of a skipped overload as in Java", () => {
-    const declaration = { method: "update", params: ["byte[]", "java.lang.String..."] };
-    const { skipped } = collectSkippedHooks(() =>
-      filterBlockedMethods(normalizeJavaHook("java.lang.Object", declaration, DEFAULT_FROOKY_SETTINGS, undefined, true)),
-    );
+    const params = ["[B", "[Ljava.lang.String;"];
+    const blocked = { javaClass: "a.Foo", method: "update", params, reason: "it crashes" };
 
-    expect(skipped.map(({ target }) => target)).toEqual([
-      { javaClass: "java.lang.Object", method: "update", params: ["byte[]", "java.lang.String[]"] },
-    ]);
+    const { skipped } = collectSkippedHooks(() => warnBlockedMethod("a.Foo", "update", blocked, params));
+
+    expect(skipped.map(({ target }) => target)).toEqual([{ javaClass: "a.Foo", method: "update", params: ["byte[]", "java.lang.String[]"] }]);
   });
 });

@@ -82,14 +82,14 @@ def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:
     path = list(err.absolute_path)
     collection = config["hookCollections"][path[1]] if path[:1] == ["hookCollections"] and len(path) > 1 and isinstance(config["hookCollections"][path[1]], dict) else {}
     if "includeSubclasses" in err.instance:
-        if len(path) == 2 and path[0] == "hookCollections":
-            return ["'includeSubclasses' is only for 'javaClass' and 'objcClass' collections"]
         if "javaClass" in collection:
-            return ["'includeSubclasses' belongs on the hook collection, next to 'javaClass', not here"]
+            return ["remove 'includeSubclasses', as a Java hook always includes the subclasses and implementations with code of their own"]
+        if len(path) == 2 and path[0] == "hookCollections":
+            return ["'includeSubclasses' is only for 'objcClass' collections"]
         if "objcClass" in collection:
             return ["'includeSubclasses' belongs on the hook collection, next to 'objcClass', not here"]
         where = "in 'settings'" if "settings" in path else "here"
-        return [f"'includeSubclasses' belongs on a 'javaClass' or 'objcClass' hook collection, not {where}"]
+        return [f"'includeSubclasses' belongs on an 'objcClass' hook collection, not {where}"]
     if err.validator != "additionalProperties":
         return []
     allowed = err.schema["properties"]

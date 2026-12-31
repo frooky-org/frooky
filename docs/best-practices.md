@@ -35,7 +35,6 @@ hookCollections:
 
   # 2. With parameters: one overload, with names in the events
   - javaClass: android.content.SharedPreferences.Editor
-    includeSubclasses: true
     hooks:
       - method: putString
         params:
@@ -44,7 +43,6 @@ hookCollections:
 
   # 3. With settings: the name of the constant and not its number
   - javaClass: android.webkit.WebSettings
-    includeSubclasses: true
     hooks:
       - method: setMixedContentMode
         params:
@@ -54,7 +52,7 @@ hookCollections:
 ## Copy the Official Declaration
 
 - **Take names and types from the documentation or the header,** e.g. `const struct sockaddr *` and not `void *`, and don't guess. With a wrong name, frooky doesn't find the method or function, and a wrong C type gives a wrong value.
-- **Hook the public class, also if private classes implement it.** [`includeSubclasses: true`](./hook-declaration.md#subclasses-and-interfaces) includes them: for an interface or an `abstract` class in Java, e.g. `HostnameVerifier`, and for a class cluster in Objective-C, e.g. `NSData`.
+- **Hook the public class or interface, also if private classes implement it.** In Java, frooky [hooks these too](./hook-declaration.md#subclasses-and-interfaces), e.g. for `HostnameVerifier`. In Objective-C, `includeSubclasses: true` includes them for a class cluster, e.g. `NSData`.
 - **Check the overloads of a Java or Swift method.** `params` selects one of them, and the name alone hooks all.
 - **For a [known C function](./known-functions.md), use only the name.** frooky knows its parameters and the lengths of its buffers.
 - **Declare `params` and `returns` of every other C function,** as frooky otherwise only records that it was called. Type names and structs of a library go into [`types`](./decoders/README.md#types-decode-all-values-of-a-type).
@@ -163,7 +161,7 @@ hookCollections:
 | **Lower [`maxLength` and `maxItems`](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)** if the start of a large value is enough, or show only some of its `fields`                           | 0.61-0.91 ms for a Java list with 100 texts, 1.6-8.5 µs for a short text                                                                                              |
 
 - **A `callerFilter` only saves this much** if every hook on the method or function has one, also those in other hook files.
-- **Thousands of hooks,** e.g. of a pattern, make an Android app start later, as it [waits for them](./hook-installation-timing.md#targetready).
+- **Thousands of hooks,** e.g. of a pattern or of an interface such as `Runnable`, make an Android app start later, as it [waits for them](./hook-installation-timing.md#targetready). frooky warns if a hook in the file makes [more than 100](./hook-declaration.md#which-calls-a-hook-records).
 - **Some functions are risky to hook,** e.g. `open`, `read` or `malloc`. frooky doesn't block them, but a hook on them can crash or freeze the app, see [Low-Level Functions](./app-stability.md#low-level-functions).
 
 Each range in the table covers all devices that were measured, and the kinds of hooks that the rule is about. [Performance](./performance.md) describes the devices and has more times.

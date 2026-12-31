@@ -6,11 +6,14 @@ export interface JavaHook extends Hook {
   method: Java.Method;
   methodName: string;
   methodType: MethodType;
-  // Set for an inherited instance method: the subclass named in the hook file, while `method` belongs to the superclass.
-  inheritedBy?: Java.Wrapper;
+  // The classes and interfaces of the hook file whose objects run `method`, although it belongs to another class. Only the calls on
+  // these objects are recorded.
+  inheritedBy?: readonly Java.Wrapper[];
+  // The pattern of the hook file that `inheritedBy` matches.
+  classPattern?: string;
   sameHookCalls?: SameHookCalls<JavaHook, NativePointer>;
 }
 
-export function hookedClassName(hook: JavaHook): string {
-  return String((hook.inheritedBy ?? hook.method.holder).$className);
+export function hookedClassName({ inheritedBy, classPattern, method }: JavaHook): string {
+  return classPattern ?? String((inheritedBy?.[0] ?? method.holder).$className);
 }

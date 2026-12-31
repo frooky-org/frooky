@@ -19,6 +19,8 @@ export class JavaHookEvent extends HookEvent {
     returnValue?: DecodedValue,
     stackTrace?: HookStackTrace,
     exception?: DecodedException,
+    // Of the classes that the pattern of the hook file matches, the one of the object.
+    private readonly matchedClass?: string,
   ) {
     super(decodedArgs, returnValue, stackTrace, exception, objectId);
     this.hook = hook;
@@ -29,7 +31,11 @@ export class JavaHookEvent extends HookEvent {
   }
 
   get javaClass(): string {
-    return hookedClassName(this.hook);
+    return this.matchedClass ?? hookedClassName(this.hook);
+  }
+
+  protected override targetVariant(): string | undefined {
+    return this.matchedClass;
   }
 
   get declaringClass(): string | undefined {

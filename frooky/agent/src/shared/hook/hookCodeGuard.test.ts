@@ -1,4 +1,4 @@
-import { enterHookCode, guardHookCode, leaveHookCode } from "./hookCodeGuard";
+import { enterHookCode, guardHookCode, leaveHookCode, runAsHookCode } from "./hookCodeGuard";
 
 describe("hookCodeGuard", () => {
   it("lets a thread enter hook code once until it leaves", () => {
@@ -13,6 +13,22 @@ describe("hookCodeGuard", () => {
     const again = enterHookCode();
     expect(again).toBe(Process.getCurrentThreadId());
     leaveHookCode(again!);
+  });
+
+  it("runs code as hook code, also inside of hook code and if it throws", () => {
+    const isInHookCode = () => {
+      const tid = enterHookCode();
+      if (tid !== undefined) leaveHookCode(tid);
+      return tid === undefined;
+    };
+
+    expect(runAsHookCode(() => [isInHookCode(), runAsHookCode(isInHookCode), isInHookCode()])).toEqual([true, true, true]);
+    expect(isInHookCode()).toBe(false);
+    const fail = () => {
+      throw new Error("lookup failed");
+    };
+    expect(() => runAsHookCode(fail)).toThrow("lookup failed");
+    expect(isInHookCode()).toBe(false);
   });
 
   it("passes the arguments on and returns the result", () => {

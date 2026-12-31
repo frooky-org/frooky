@@ -42,7 +42,7 @@ hookCollections:
 
   # A regular expression: only the preferences whose key matches
   # Docs: https://developer.android.com/reference/android/content/SharedPreferences#getString(java.lang.String,%20java.lang.String)
-  - javaClass: android.app.SharedPreferencesImpl
+  - javaClass: android.content.SharedPreferences
     hooks:
       - method: getString
         params:

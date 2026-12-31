@@ -12,6 +12,7 @@ type JniFunctions = {
   pushLocalFrame: NativeFunction<number, [NativePointer, number]>;
   popLocalFrame: NativeFunction<NativePointer, [NativePointer, NativePointer]>;
   deleteLocalRef: NativeFunction<void, [NativePointer, NativePointer]>;
+  isAssignableFrom: NativeFunction<number, [NativePointer, NativePointer, NativePointer]>;
   isSameObject: NativeFunction<number, [NativePointer, NativePointer, NativePointer]>;
   getObjectClass: NativeFunction<NativePointer, [NativePointer, NativePointer]>;
   isInstanceOf: NativeFunction<number, [NativePointer, NativePointer, NativePointer]>;
@@ -58,6 +59,7 @@ export function jniFunctions(env: JniEnv): JniFunctions {
   const jniFunction = (index: number, returnType: NativeFunctionReturnType, argTypes: NativeFunctionArgumentType[]) =>
     new NativeFunction(table.add(index * Process.pointerSize).readPointer(), returnType, argTypes, { exceptions: "propagate" });
   return (functions = {
+    isAssignableFrom: jniFunction(11, "uint8", ["pointer", "pointer", "pointer"]),
     pushLocalFrame: jniFunction(19, "int32", ["pointer", "int32"]),
     popLocalFrame: jniFunction(20, "pointer", ["pointer", "pointer"]),
     deleteLocalRef: jniFunction(23, "void", ["pointer", "pointer"]),
@@ -270,6 +272,11 @@ export function deleteGlobalRef(reference: NativePointer): void {
 export function isInstanceOf(object: NativePointer, classRef: NativePointer): boolean {
   const env: JniEnv = Java.vm.getEnv();
   return jniFunctions(env).isInstanceOf(env.handle, object, classRef) !== 0;
+}
+
+export function isAssignableFrom(subclassRef: NativePointer, classRef: NativePointer): boolean {
+  const env: JniEnv = Java.vm.getEnv();
+  return jniFunctions(env).isAssignableFrom(env.handle, subclassRef, classRef) !== 0;
 }
 
 // An instance method of a framework class or interface. Objects that it returns are local references.

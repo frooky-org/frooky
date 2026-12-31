@@ -126,14 +126,14 @@ class ThirdPartySdk {
         fun flush(test: MastgTest): String = test.trackEvent("sdk_flush")
 }
 
-// Implements X509TrustManager, for hooks on interfaces with `includeSubclasses: true`.
+// Implements X509TrustManager, for hooks on interfaces.
 class AppTrustManager : X509TrustManager {
         override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
         override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
         override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
 }
 
-// Overrides WebViewClient.shouldOverrideUrlLoading, for hooks on base classes with `includeSubclasses: true`.
+// Overrides WebViewClient.shouldOverrideUrlLoading, for hooks on base classes.
 class AppWebViewClient : WebViewClient() {
         @Suppress("OVERRIDE_DEPRECATION")
         override fun shouldOverrideUrlLoading(view: WebView?, url: String): Boolean = !url.startsWith("https://")

@@ -13,6 +13,16 @@ export function leaveHookCode(tid: number): void {
   threadsInHookCode.delete(tid);
 }
 
+// So that no hook records the calls that `run` makes, e.g. of Class.getInterfaces() while it looks for classes.
+export function runAsHookCode<T>(run: () => T): T {
+  const tid = enterHookCode();
+  try {
+    return run();
+  } finally {
+    if (tid !== undefined) leaveHookCode(tid);
+  }
+}
+
 // `run`, skipped on a thread that is in hook code already. Wrapped once per hook and with plain parameters, as `run` takes
 // at most four, so that a call allocates nothing.
 export function guardHookCode<F extends (...args: any[]) => unknown>(

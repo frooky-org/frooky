@@ -2,7 +2,7 @@ metadata:
   name: "Basic Hooking (Android): Method Wildcards"
   description: |
     A `*` in a method name matches any characters, also none. frooky hooks every overload of each
-    method of the class whose name matches, but no inherited method and no constructor.
+    method whose name matches, also inherited ones, but no constructor and no method of java.lang.Object.
   version: 1
   author: frooky dev
   platform: Android
@@ -17,15 +17,24 @@ hookCollections:
       # receiveBoolean(Boolean) and receiveBooleanArray(BooleanArray)
       - receiveBoolean*
 
-  # putString, putInt, putBoolean, ... of the class that implements the interface
+  # putString, putInt, putBoolean, ... in the class of Android that implements the interface
   # Docs: https://developer.android.com/reference/android/content/SharedPreferences.Editor
-  - javaClass: android.app.SharedPreferencesImpl$EditorImpl
+  - javaClass: android.content.SharedPreferences.Editor
     hooks:
       - put*
+
+  # Also putString, which a Bundle inherits from android.os.BaseBundle
+  # Docs: https://developer.android.com/reference/android/os/Bundle
+  - javaClass: android.os.Bundle
+    hooks:
+      - putStr*
 
 # Expected events:
 #   receiveBoolean:      argsIn [{type: boolean, value: true}]
 #   receiveBooleanArray: argsIn [{type: "boolean[]", value: [true, false]}]
-#   putString:           argsIn "token" and "abc123", returnValue is the Editor, by its class and objectId
+#   putString:           javaClass "android.app.SharedPreferencesImpl.EditorImpl", argsIn "token" and "abc123",
+#                        returnValue is the Editor, by its class and objectId
 #   putInt:              argsIn "logins" and 3
 #   putStringSet:        argsIn "roles" and a java.util.LinkedHashSet with "admin", "dev" and "user"
+#   Bundle.putString:      declaringClass "android.os.BaseBundle", argsIn "host" and "mas.owasp.org" (and "user", "alice")
+#   Bundle.putStringArray: declaringClass "android.os.BaseBundle", argsIn "roles" and ["admin", "dev"]

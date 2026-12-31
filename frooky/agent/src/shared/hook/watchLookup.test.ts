@@ -89,33 +89,59 @@ describe("watchLookup()", () => {
     expect(subscribed).toBe(false);
   });
 
-  it("settles directly when onFound fires before markWaiting, and installs when installFirstLate is true", async () => {
-    const installed: string[][] = [];
-    let handlers!: LookupHandlers<string>;
+  for (const laterHooks of [fakeLaterHooks(), undefined]) {
+    it(`settles directly when onFound fires before markWaiting, and installs ${laterHooks ? "when installFirstLate is true" : "nothing without LaterHooks"}`, async () => {
+      const installed: string[][] = [];
+      let handlers!: LookupHandlers<string>;
 
+      const resolutions = watchLookup<string, string>({
+        indices: [0, 1],
+        keepMatching: false,
+        findNow: () => null,
+        hooksFor: (index, found) => (index === 0 ? [`${index}:${found}`] : null),
+        install: (hooks) => {
+          installed.push(hooks);
+          return hooks.length;
+        },
+        installFirstLate: true,
+        laterHooks,
+        subscribe: (registered) => {
+          handlers = registered;
+          return () => {};
+        },
+      });
+
+      handlers.onFound("AtTargetReady");
+      handlers.markWaiting();
+
+      // A resolution is a value or a promise.
+      // oxlint-disable-next-line typescript/await-thenable
+      expect(await Promise.all(resolutions)).toEqual([["0:AtTargetReady"], null]);
+      expect(installed).toEqual(laterHooks ? [["0:AtTargetReady"]] : []);
+    });
+  }
+
+  it("says what each waiting declaration waits for, if it isn't what the hook file names", async () => {
+    let handlers!: LookupHandlers<string>;
     const resolutions = watchLookup<string, string>({
-      indices: [0, 1],
+      indices: [3, 7],
       keepMatching: false,
       findNow: () => null,
-      hooksFor: (index, found) => (index === 0 ? [`${index}:${found}`] : null),
-      install: (hooks) => {
-        installed.push(hooks);
-        return hooks.length;
-      },
-      installFirstLate: true,
+      hooksFor: () => null,
+      keepWaiting: () => true,
+      waitsFor: (index) => (index === 7 ? "An implementation" : undefined),
+      install: () => 0,
       subscribe: (registered) => {
         handlers = registered;
         return () => {};
       },
     });
 
-    handlers.onFound("AtTargetReady");
+    handlers.onFound("Interface");
     handlers.markWaiting();
 
-    // A resolution is a value or a promise.
-    // oxlint-disable-next-line typescript/await-thenable
-    expect(await Promise.all(resolutions)).toEqual([["0:AtTargetReady"], null]);
-    expect(installed).toEqual([["0:AtTargetReady"]]);
+    const waiting = await Promise.all(resolutions.map(waitingOf));
+    expect(waiting.map(({ waitsFor }) => waitsFor)).toEqual([undefined, "An implementation"]);
   });
 
   it("transitions to Waiting on markWaiting, settles on the first late match, and passes later pattern matches to LaterHooks.installed", async () => {

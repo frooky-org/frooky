@@ -271,7 +271,10 @@ export interface HookFileRecord extends OutputRecordBase {
  * @public
  */
 export interface JavaCallTarget {
-  /** Hooked Java or Kotlin class. */
+  /**
+   * Java or Kotlin class whose code ran, e.g. a subclass of the one in the hook file. For an inherited method the class
+   * in the hook file, or with a pattern the class of the object.
+   */
   javaClass: string;
 
   /** Superclass that declares the method, only when hooked as an inherited method on a subclass. */
@@ -290,7 +293,7 @@ export interface JavaCallTarget {
  * @public
  */
 export interface JavaHookTarget {
-  /** Hooked Java or Kotlin class (or pattern if not yet resolved). */
+  /** Hooked Java or Kotlin class (or pattern if not yet resolved, or if several classes inherit the method). */
   javaClass: string;
 
   /** Superclass that declares the method, only when hooked as an inherited method on a subclass. */
@@ -452,7 +455,7 @@ interface HookRecordBase extends OutputRecordBase {
   /** Identifier of the hook file that owns this hook. */
   hookFile?: string;
 
-  /** Class or module not yet loaded, when `state` is `"waiting"`. */
+  /** Class, module or implementation of a method not yet loaded, when `state` is `"waiting"`. */
   waitsFor?: string;
 
   /** Why the hook was skipped or could not be found, when known. */
@@ -626,7 +629,7 @@ interface HookSummaryBase {
    */
   unrecorded?: NonNegativeInteger;
 
-  /** Class or module still not loaded when the session ended, if `state` is `"waiting"`. */
+  /** Class, module or implementation of a method still not loaded when the session ended, if `state` is `"waiting"`. */
   waitsFor?: string;
 
   /** Why the hook was skipped or not found, when known. */

@@ -1,4 +1,5 @@
 import Java from "frida-java-bridge";
+import { runAsHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { LookupHandlers } from "../../../shared/hook/watchLookup";
 import { classNameCandidates } from "../../../shared/input/inputJavaNames";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
@@ -8,31 +9,42 @@ import type { NamePattern } from "../../../shared/namePattern";
 import { compileClassPattern } from "../../../shared/namePattern";
 import { plural } from "../../../shared/utils";
 import { useJavaClass } from "../decoders/helpers/javaValues";
-import { enumerateLoadedClassNames, withClassHandle } from "../javaBridgeWorkarounds";
+import { classObjectOf, enumerateLoadedClassNames, useUninitialized, withClassHandle } from "../javaBridgeWorkarounds";
 import { classFactoryOf, useDeclaredClass } from "../javaClassFactories";
-import { classNameToDescriptor, dexSubtypesInLoaders, loadedSubtypesOf } from "../javaSubclasses";
-import { dexClassNames, identityHashCode, isSameObject, JAVA_OBJECT } from "../jni";
+import type { DexFile } from "../javaSubclasses";
+import { bootDexFiles, classNameToDescriptor, dexFilesOf, findSubtypes } from "../javaSubclasses";
+import { dexClassNames, identityHashCode, isAssignableFrom } from "../jni";
 
 export type MethodObserver = (instance: Java.Wrapper, args: any[], returnValue: any) => void;
 export type ObserveMethod = (method: Java.Method, methodName: string, observer: MethodObserver) => void;
 
-export type WatchClassOptions = {
-  includeSubclasses?: boolean;
-  methodMatcher?: (dexMethodName: string) => boolean;
-  baseClassNames?: Set<string>;
+export type FoundClasses = {
+  // The classes and interfaces with the name or the pattern of the hook file.
+  types: readonly Java.Wrapper[];
+  // Other classes that extend or implement one of `allTypes`.
+  subtypes: readonly Java.Wrapper[];
+  // Also those that were found before.
+  allTypes: readonly Java.Wrapper[];
 };
 
-type Lookup = {
+export type ClassLookup = {
   javaClass: string;
+  classLoader?: string;
+  // Its class if it is found already: then only the subclasses are missing.
+  knownType?: Java.Wrapper;
+  // The names or patterns of the hooked methods.
+  methodNames: readonly string[];
+  // Whether a subclass can have code of its own for one of them.
+  hasSubtypes: (type: Java.Wrapper) => boolean;
+};
+
+type Lookup = ClassLookup & {
   names: string[];
   pattern?: NamePattern;
-  classLoader?: string;
-  includeSubclasses: boolean;
-  methodMatcher?: (dexMethodName: string) => boolean;
-  baseClassNames?: Set<string>;
-  baseClasses: Java.Wrapper[];
-  knownDescriptors: Set<string>;
-  onFound: (classes: Java.Wrapper[]) => void;
+  types: Java.Wrapper[];
+  // The types whose subclasses are hooked and all their subclasses, as the DEX files name them, and whether they belong to Android.
+  knownTypes: Map<string, boolean>;
+  onFound: (found: FoundClasses) => void;
   matched: Set<string>;
 };
 
@@ -70,32 +82,23 @@ export class JavaClassResolver {
     return javaClassWrapper;
   }
 
-  watch(
-    javaClass: string,
-    classLoader: string | undefined,
-    { onFound, markWaiting }: LookupHandlers<Java.Wrapper[]>,
-    options?: WatchClassOptions,
-  ): () => void {
-    const pattern = javaClass.includes("*") ? compileClassPattern(javaClass) : undefined;
+  watch(classLookup: ClassLookup, { onFound, markWaiting }: LookupHandlers<FoundClasses>): () => void {
+    const { javaClass, classLoader, knownType } = classLookup;
     let matchedOnce = false;
     const lookup: Lookup = {
-      javaClass,
+      ...classLookup,
       names: classNameCandidates(javaClass),
-      pattern,
-      classLoader,
-      includeSubclasses: Boolean(options?.includeSubclasses),
-      methodMatcher: options?.methodMatcher,
-      baseClassNames: options?.baseClassNames,
-      baseClasses: [],
-      knownDescriptors: new Set(),
+      pattern: javaClass.includes("*") ? compileClassPattern(javaClass) : undefined,
+      types: [],
+      knownTypes: new Map(),
       matched: new Set(),
-      onFound: (classes) => {
+      onFound: (found) => {
         matchedOnce = true;
-        onFound(classes);
+        onFound(found);
       },
     };
-
-    logger.debug(`Waiting for Java class '${logTypeName(javaClass)}'${classLoader ? ` from class loader '${logTypeName(classLoader)}'` : ""}.`);
+    if (knownType) this.recordType(lookup, knownType);
+    else logger.debug(`Waiting for Java class '${logTypeName(javaClass)}'${classLoader ? ` from class loader '${logTypeName(classLoader)}'` : ""}.`);
     this.lookups.add(lookup);
     this.lookUpAtTargetReady({ lookup, done: markWaiting });
     return () => {
@@ -125,19 +128,12 @@ export class JavaClassResolver {
       if (classLoader) this.watchLoaderClass(classLoader, existingLoaders);
     }
 
-    const patterns: TargetReadyLookup[] = [];
-    for (const targetReadyLookup of batch) {
-      const { lookup, done } = targetReadyLookup;
-      if (lookup.pattern && !lookup.classLoader && this.lookups.has(lookup)) {
-        patterns.push(targetReadyLookup);
-        continue;
-      }
-      if (!lookup.pattern && this.lookups.has(lookup)) {
-        if (lookup.includeSubclasses) this.findWithSubclasses(lookup, existingLoaders());
-        else this.findInLoaders(lookup, existingLoaders());
-      }
-      done();
-    }
+    this.matchNames(
+      active.map(({ lookup }) => lookup).filter(({ pattern }) => !pattern),
+      existingLoaders,
+    );
+    const patterns = active.filter(({ lookup }) => lookup.pattern && !lookup.classLoader && this.lookups.has(lookup));
+    for (const targetReadyLookup of batch) if (!patterns.includes(targetReadyLookup)) targetReadyLookup.done();
     if (patterns.length === 0) return;
     // Defer off the app thread that reached targetReady because pattern matching scans all class names.
     setTimeoutOnJsThread(() => {
@@ -152,10 +148,19 @@ export class JavaClassResolver {
   }
 
   private use(javaClass: string, loader: Java.Wrapper | null = null): Java.Wrapper | null {
+    return this.resolve(() => useDeclaredClass(classFactoryOf(loader), javaClass));
+  }
+
+  // The hook file doesn't name it, so its static initializer doesn't run before the app uses the class.
+  private useSubtype(className: string, loader: Java.Wrapper | null): Java.Wrapper | null {
+    return this.resolve(() => useUninitialized(classFactoryOf(loader), className));
+  }
+
+  private resolve(use: () => Java.Wrapper): Java.Wrapper | null {
     const tid = Process.getCurrentThreadId();
     this.resolvingDepth.set(tid, (this.resolvingDepth.get(tid) ?? 0) + 1);
     try {
-      return useDeclaredClass(classFactoryOf(loader), javaClass);
+      return use();
     } catch (_) {
       return null;
     } finally {
@@ -179,17 +184,25 @@ export class JavaClassResolver {
     return !!loaderClass && loaderClass.class.isInstance(loader);
   }
 
-  private recordBaseClass(lookup: Lookup, wrapper: Java.Wrapper): void {
-    const className = String(wrapper.$className);
-    lookup.baseClassNames?.add(className);
-    // Every class is a subclass of it.
-    if (className === JAVA_OBJECT) return;
-    const isRecorded = withClassHandle(wrapper, (b) => lookup.baseClasses.some((existing) => withClassHandle(existing, (a) => isSameObject(a, b))));
-    if (!isRecorded) lookup.baseClasses.push(wrapper);
-    lookup.knownDescriptors.add(classNameToDescriptor(className));
+  private isNew({ matched }: Lookup, javaClass: Java.Wrapper): boolean {
+    // Two class loaders can each have a class of this name.
+    const key = `${javaClass.$className}@${withClassHandle(javaClass, identityHashCode)}`;
+    if (matched.has(key)) return false;
+    matched.add(key);
+    return true;
   }
 
-  private firstInLoaders(lookup: Lookup, loaders: Java.Wrapper[]): Java.Wrapper | null {
+  // Whether the type is new.
+  private recordType(lookup: Lookup, type: Java.Wrapper): boolean {
+    if (!this.isNew(lookup, type)) return false;
+    lookup.types.push(type);
+    if (!lookup.hasSubtypes(type)) return true;
+    const isBoot = runAsHookCode(() => String(classObjectOf(type).getClassLoader()?.$className) === "java.lang.BootClassLoader");
+    lookup.knownTypes.set(classNameToDescriptor(String(type.$className)), isBoot);
+    return true;
+  }
+
+  private useInLoaders(lookup: Lookup, loaders: Java.Wrapper[]): Java.Wrapper | null {
     for (const loader of loaders) {
       if (lookup.classLoader && !this.isInstanceOf(loader, lookup.classLoader)) continue;
       const javaClassWrapper = this.use(lookup.javaClass, loader);
@@ -201,54 +214,68 @@ export class JavaClassResolver {
     return null;
   }
 
-  private findInLoaders(lookup: Lookup, loaders: Java.Wrapper[]): void {
-    const javaClassWrapper = this.firstInLoaders(lookup, loaders);
-    if (javaClassWrapper) lookup.onFound([javaClassWrapper]);
+  // The classes that the hook files name, and then the subclasses of all of them in one search.
+  private matchNames(lookups: Lookup[], existingLoaders: () => Java.Wrapper[]): void {
+    const types = new Map<Lookup, Java.Wrapper[]>();
+    for (const lookup of lookups) {
+      if (lookup.types.length > 0) continue;
+      const type = (lookup.classLoader ? null : this.use(lookup.javaClass)) ?? this.useInLoaders(lookup, existingLoaders());
+      if (type && this.recordType(lookup, type)) types.set(lookup, [type]);
+    }
+    const subtypes = this.subtypesOf(lookups, existingLoaders);
+    for (const lookup of lookups) {
+      // A known type is reported in any case: its hooks wait for the subclasses.
+      this.report(lookup, types.get(lookup) ?? [], subtypes.get(lookup) ?? [], lookup.knownType !== undefined);
+    }
   }
 
-  private findWithSubclasses(lookup: Lookup, loaders: Java.Wrapper[]): void {
-    const baseWrapper = (!lookup.classLoader ? this.use(lookup.javaClass) : null) ?? this.firstInLoaders(lookup, loaders);
-    if (!baseWrapper) return;
-    this.recordBaseClass(lookup, baseWrapper);
-    this.foundMatches(lookup, [baseWrapper, ...this.resolveSubtypes(lookup, loaders, true)]);
-  }
-
-  private resolveSubtypes(lookup: Lookup, loaders: Java.Wrapper[], includeLoaded: boolean): Java.Wrapper[] {
-    if (lookup.knownDescriptors.size === 0) return [];
-    const { classLoader } = lookup;
-    const targetLoaders = classLoader ? loaders.filter((loader) => this.isInstanceOf(loader, classLoader)) : loaders;
-    const candidates = new Map<string, Java.Wrapper | null>();
-
-    if (includeLoaded && lookup.baseClasses.length > 0) {
-      for (const loaded of loadedSubtypesOf(lookup.baseClasses)) {
-        if (lookup.classLoader && (!loaded.loader || !this.isInstanceOf(loaded.loader, lookup.classLoader))) continue;
-        lookup.knownDescriptors.add(loaded.descriptor);
-        if (!candidates.has(loaded.className)) candidates.set(loaded.className, loaded.loader);
+  // Of the types that each lookup has found so far. `loaders` are the ones to search, with Android's own classes for existing loaders.
+  private subtypesOf(lookups: readonly Lookup[], loaders: () => readonly Java.Wrapper[], areExisting = true): Map<Lookup, Java.Wrapper[]> {
+    const found = new Map<Lookup, Java.Wrapper[]>();
+    const searched = lookups.filter(({ knownTypes }) => knownTypes.size > 0);
+    for (const classLoader of new Set(searched.map((lookup) => lookup.classLoader))) {
+      const together = searched.filter((lookup) => lookup.classLoader === classLoader);
+      const dexFilesToSearch = (): DexFile[] =>
+        classLoader
+          ? loaders()
+              .filter((loader) => this.isInstanceOf(loader, classLoader))
+              .flatMap(dexFilesOf)
+          : [...(areExisting ? bootDexFiles() : []), ...loaders().flatMap(dexFilesOf)];
+      try {
+        runAsHookCode(() => this.searchTogether(together, dexFilesToSearch(), found));
+      } catch (e) {
+        logger.warn(`Couldn't search for subclasses and implementations, so hooks on them can be missing: ${e}`);
       }
     }
-
-    const dexScan = dexSubtypesInLoaders(targetLoaders, lookup.knownDescriptors, lookup.methodMatcher);
-    for (const descriptor of dexScan.allDescriptors) lookup.knownDescriptors.add(descriptor);
-    for (const subtype of dexScan.matching) {
-      if (!candidates.has(subtype.className)) candidates.set(subtype.className, subtype.loader);
-    }
-
-    const resolved: Java.Wrapper[] = [];
-    for (const [name, loader] of candidates) {
-      const wrapper = this.use(name, loader);
-      if (wrapper) resolved.push(wrapper);
-    }
-    return resolved;
+    return found;
   }
 
-  private foundMatches(lookup: Lookup, classes: Java.Wrapper[]): void {
-    const newClasses = classes.filter((javaClass) => {
-      const key = `${javaClass.$className}@${withClassHandle(javaClass, identityHashCode)}`;
-      if (lookup.matched.has(key)) return false;
-      lookup.matched.add(key);
-      return true;
-    });
-    if (newClasses.length > 0) lookup.onFound(newClasses);
+  private searchTogether(lookups: readonly Lookup[], dexFiles: readonly DexFile[], found: Map<Lookup, Java.Wrapper[]>): void {
+    const queries = lookups.map(({ knownTypes, methodNames }) => ({ types: knownTypes, methodNames }));
+    for (const [i, { types, candidates }] of findSubtypes(queries, dexFiles).entries()) {
+      const lookup = lookups[i];
+      for (const [descriptor, isBoot] of types) lookup.knownTypes.set(descriptor, isBoot);
+      const typeNames = new Set(lookup.types.map(({ $className }) => String($className)));
+      const subtypes = candidates.flatMap(({ className, loader }) => {
+        if (typeNames.has(className)) return [];
+        const subtype = this.useSubtype(className, loader);
+        return subtype && this.extendsType(lookup, subtype) && this.isNew(lookup, subtype) ? [subtype] : [];
+      });
+      found.set(lookup, subtypes);
+    }
+  }
+
+  // Another class loader can have an unrelated class with the name of the type.
+  private extendsType({ types }: Lookup, subtype: Java.Wrapper): boolean {
+    return withClassHandle(subtype, (subclassRef) =>
+      types.some((type) => withClassHandle(type, (classRef) => isAssignableFrom(subclassRef, classRef))),
+    );
+  }
+
+  private report(lookup: Lookup, types: Java.Wrapper[], subtypes: Java.Wrapper[], always = false): void {
+    // The hooks of another lookup can run code of the app that removes this one.
+    if (!this.lookups.has(lookup)) return;
+    if (always || types.length > 0 || subtypes.length > 0) lookup.onFound({ types, subtypes, allTypes: lookup.types });
   }
 
   private watchNewLoaders(): void {
@@ -283,31 +310,26 @@ export class JavaClassResolver {
   private onNewLoader(loader: Java.Wrapper): void {
     if (this.isResolving() || this.lookups.size === 0 || this.seenBefore(loader)) return;
 
-    const patternLookups: Lookup[] = [];
-    for (const lookup of [...this.lookups]) {
-      if (lookup.classLoader) continue;
-      if (lookup.pattern) {
-        patternLookups.push(lookup);
-        continue;
-      }
-      if (lookup.includeSubclasses) {
-        const classes: Java.Wrapper[] = [];
-        if (lookup.baseClasses.length === 0) {
-          const baseWrapper = this.use(lookup.javaClass, loader);
-          if (baseWrapper) {
-            this.recordBaseClass(lookup, baseWrapper);
-            classes.push(baseWrapper);
-          }
-        }
-        if (lookup.knownDescriptors.size > 0) {
-          classes.push(...this.resolveSubtypes(lookup, [loader], false));
-        }
-        if (classes.length > 0) this.foundMatches(lookup, classes);
-        continue;
-      }
-      this.findInLoaders(lookup, [loader]);
+    const lookups = [...this.lookups].filter(({ classLoader }) => !classLoader);
+    this.matchNamesInNewLoader(
+      lookups.filter(({ pattern }) => !pattern),
+      loader,
+    );
+    this.matchPatterns(
+      lookups.filter(({ pattern }) => pattern),
+      [loader],
+      false,
+    );
+  }
+
+  private matchNamesInNewLoader(lookups: Lookup[], loader: Java.Wrapper): void {
+    const types = new Map<Lookup, Java.Wrapper[]>();
+    for (const lookup of lookups) {
+      const type = lookup.types.length === 0 ? this.use(lookup.javaClass, loader) : null;
+      if (type && this.recordType(lookup, type)) types.set(lookup, [type]);
     }
-    this.matchPatterns(patternLookups, [loader], false);
+    const subtypes = this.subtypesOf(lookups, () => [loader], false);
+    for (const lookup of lookups) this.report(lookup, types.get(lookup) ?? [], subtypes.get(lookup) ?? []);
   }
 
   // Not Java.enumerateMethods(): it only lists loaded classes, and its `*` also matches dots. The dex files also name the
@@ -327,27 +349,22 @@ export class JavaClassResolver {
       }
     }
 
+    const types = new Map<Lookup, Java.Wrapper[]>();
     for (const lookup of patternLookups) {
-      // An earlier lookup's hook installation can run app code and cancel or finish this lookup.
-      if (!this.lookups.has(lookup)) continue;
-      const classes: Java.Wrapper[] = [];
+      const matched: Java.Wrapper[] = [];
       for (const [name, loader] of candidates) {
         if (!lookup.pattern!.test(name)) continue;
-        const javaClassWrapper = this.use(name, loader);
-        if (javaClassWrapper) {
-          classes.push(javaClassWrapper);
-          if (lookup.includeSubclasses) this.recordBaseClass(lookup, javaClassWrapper);
-        } else {
-          logger.debug(`Failed to resolve matched Java class '${logTypeName(name)}'.`);
-        }
+        const type = this.use(name, loader);
+        if (!type) logger.debug(`Failed to resolve matched Java class '${logTypeName(name)}'.`);
+        else if (this.recordType(lookup, type)) matched.push(type);
       }
-      if (lookup.includeSubclasses && lookup.knownDescriptors.size > 0) {
-        classes.push(...this.resolveSubtypes(lookup, loaders, includeLoaded));
+      types.set(lookup, matched);
+      if (matched.length > 0) {
+        logger.debug(`${plural(matched.length, "Java class", "Java classes")} matching wildcard pattern '${lookup.javaClass}' resolved.`);
       }
-      if (classes.length === 0) continue;
-      logger.debug(`${plural(classes.length, "Java class", "Java classes")} matching wildcard pattern '${lookup.javaClass}' resolved.`);
-      this.foundMatches(lookup, classes);
     }
+    const subtypes = this.subtypesOf(patternLookups, () => loaders, includeLoaded);
+    for (const lookup of patternLookups) this.report(lookup, types.get(lookup)!, subtypes.get(lookup) ?? []);
   }
 
   private classNamesOf(loader: Java.Wrapper): string[] {
@@ -410,19 +427,18 @@ export class JavaClassResolver {
   private onLoadClass(classLoader: string, loader: Java.Wrapper, args: any[], loadedClass: Java.Wrapper | null): void {
     if (this.isResolving() || loadedClass === null || !this.isInstanceOf(loader, classLoader)) return;
     const name = String(args[0]);
-    let javaClassWrapper: Java.Wrapper | null | undefined;
     for (const lookup of [...this.lookups]) {
       if (lookup.classLoader !== classLoader) continue;
-      const matchesBase = lookup.pattern ? lookup.pattern.test(name) : lookup.names.includes(name);
-      const matchesSub =
-        !matchesBase && lookup.includeSubclasses && lookup.baseClasses.some((base) => Boolean(base.class.isAssignableFrom(loadedClass)));
-      if (!matchesBase && !matchesSub) continue;
-      javaClassWrapper ??= this.use(loadedClass.getName(), loadedClass.getClassLoader());
+      const isType = lookup.pattern ? lookup.pattern.test(name) : lookup.names.includes(name);
+      if (!isType && !(lookup.knownTypes.size > 0 && lookup.types.some((type) => Boolean(classObjectOf(type).isAssignableFrom(loadedClass)))))
+        continue;
+      const [className, definingLoader] = [loadedClass.getName(), loadedClass.getClassLoader()];
+      const javaClassWrapper = isType ? this.use(className, definingLoader) : this.useSubtype(className, definingLoader);
       if (!javaClassWrapper) return;
-      if (matchesBase && lookup.includeSubclasses) this.recordBaseClass(lookup, javaClassWrapper);
       logger.debug(`Java class '${logTypeName(name)}' loaded by class loader '${logTypeName(classLoader)}'.`);
-      if (lookup.pattern || lookup.includeSubclasses) this.foundMatches(lookup, [javaClassWrapper]);
-      else lookup.onFound([javaClassWrapper]);
+      if (isType ? this.recordType(lookup, javaClassWrapper) : this.isNew(lookup, javaClassWrapper)) {
+        this.report(lookup, isType ? [javaClassWrapper] : [], isType ? [] : [javaClassWrapper]);
+      }
     }
   }
 }

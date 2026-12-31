@@ -61,11 +61,11 @@ sequenceDiagram
     R->>A: Start the first Activity
 ```
 
-- **Java hooks on classes of the app** can't be installed before, as only the app's class loader finds these classes. The same holds for hooks that search all classes: with a [class wildcard](./hook-declaration.md#class-wildcards), a `classLoader` or `includeSubclasses: true`.
+- **Java hooks on classes of the app** can't be installed before, as only the app's class loader finds these classes. The same holds for hooks that search all classes: with a [class wildcard](./hook-declaration.md#class-wildcards) or a `classLoader`, and for [subclasses and implementations](./hook-declaration.md#subclasses-and-interfaces).
 - **Native hooks** could be installed before, but a hook on a function like `read` or `close` can deadlock the runtime while it starts.
 - **Java frames in the stack traces of native hooks** are left out before, as reading them can crash the app.
 
-Of the Java hooks, only those that name a class of the framework exactly, e.g. `javax.crypto.Cipher`, don't wait: frooky installs them before the app starts.
+Of the Java hooks, only those that name a class of the framework exactly, e.g. `javax.crypto.Cipher`, don't wait: frooky installs them before the app starts. The subclasses that override the method follow at `targetReady`.
 
 **The app waits at `targetReady`** until the hooks that wait for it are installed, but for 10 seconds at most, as Android ends an app that takes longer than 15 seconds to start. After that, the app goes on, frooky installs the other hooks meanwhile and logs a warning. This only happens with thousands of hooks, e.g. for `android.**`.
 

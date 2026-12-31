@@ -9,6 +9,7 @@ How to declare the methods and functions that frooky hooks. The first chapters a
 
 - [Structure](#structure)
 - [Parameters and Return Values](#parameters-and-return-values)
+- [Which Calls a Hook Records](#which-calls-a-hook-records)
 - [Wildcards](#wildcards)
 - [Inherited Methods](#inherited-methods)
 - [Subclasses and Interfaces](#subclasses-and-interfaces)
@@ -37,7 +38,6 @@ A hook file lists its hook collections below [`hookCollections`](./hook-files.md
 
 ```yaml
 javaClass: <class name>               # Or `module`, `objcClass` or `swiftType`
-includeSubclasses: true               # Optional. Java and Objective-C, see Subclasses and Interfaces
 classLoader: <class name>             # Optional. Java, see Class Loaders
 settings:                             # Optional. Override the file's settings for this collection
   <settings>
@@ -101,6 +101,52 @@ hooks:
 
 Examples: [Java](./examples/android/java/02_parameters_and_return_values/), [native](./examples/android/native/02_parameters_and_return_values/), [Objective-C](./examples/ios/objc/02_parameters_and_return_values/), [Swift](./examples/ios/swift/02_parameters_and_return_values/)
 
+## Which Calls a Hook Records
+
+The first key, e.g. `javaClass`, says **which objects**: all that are of this type. `hooks` says **which of their methods**. In Java, frooky records every such call, wherever the code is: in the class itself, in a superclass or in a subclass. For example, an app has these classes:
+
+```java
+class BaseStore {
+    void save(String key, String value) { ... }
+}
+class SecureStore extends BaseStore {
+    void save(String text) { ... }
+}
+class CloudStore extends SecureStore {
+    @Override void save(String text) { ... }
+}
+class NumberStore extends BaseStore {
+    void save(int number) { ... }
+}
+```
+
+```yaml
+javaClass: com.example.SecureStore
+hooks:
+  - save
+```
+
+| Call                                     | Recorded | Reason                                                                                      |
+| ---------------------------------------- | :------: | ------------------------------------------------------------------------------------------- |
+| `new SecureStore().save("text")`         |    ✅    | `SecureStore` declares the method                                                           |
+| `new SecureStore().save("key", "value")` |    ✅    | `SecureStore` [inherits](#inherited-methods) it from `BaseStore`                            |
+| `new CloudStore().save("text")`          |    ✅    | A `CloudStore` is a `SecureStore`, with [code of its own](#subclasses-and-interfaces)       |
+| `new NumberStore().save("key", "value")` |    ❌    | A `NumberStore` isn't a `SecureStore`, although it runs the same code as in the second call |
+
+This holds for every kind of name in a Java hook:
+
+| `javaClass`                                                  | `hooks`              | frooky hooks                                                                                                              |
+| ------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| A class, e.g. `android.os.Bundle`                            | `getString`          | All overloads that a `Bundle` has, also inherited ones                                                                    |
+|                                                              | `get*`               | All methods of a `Bundle` whose name starts with `get`, also inherited ones                                               |
+|                                                              | `"*"`                | All methods of a `Bundle`, i.e. what an IDE lists after `this.` in the class                                              |
+| An interface or an `abstract` class, e.g. `X509TrustManager` | `checkServerTrusted` | The method in each class that implements it: in the app, in its libraries and in Android                                  |
+| The classes of a package, e.g. `org.owasp.mastestapp.**`     | `checkServerTrusted` | The method in each of these classes that has it. So for `X509TrustManager`, only the app's own implementations are hooked |
+
+- **A pattern leaves out the methods of `java.lang.Object`,** e.g. `hashCode`, as every object has them. Hook them by their name. A hook on `java.lang.Object` itself leaves out the subclasses, as these are all classes.
+- **You decide how many hooks this makes,** as each method with code of its own needs one. On Android 15, `"*"` on an activity makes about 600, and `run` of `java.lang.Runnable` about 3,500. frooky warns if one line of a hook file makes more than 100.
+- **Objective-C and Swift differ:** a pattern only finds the methods that a class has itself. A subclass with code of its own needs [`includeSubclasses: true`](#subclasses-and-interfaces) in Objective-C, and a hook of its own in Swift.
+
 ## Wildcards
 
 A name with a `*` is a pattern. The `*` matches any characters, also none, in the name of a method, a function, a class, a type or a module:
@@ -118,7 +164,7 @@ hookCollections:
 ```
 
 - **Quotes:** a pattern that starts with a `*` needs them, or YAML rejects the file, e.g. with `found undefined alias`.
-- **Methods:** a pattern only matches the methods that a class has itself, no [inherited](#inherited-methods) ones, and in Java no constructors.
+- **Methods:** in Java, a pattern also matches the [inherited](#inherited-methods) ones, except those of `java.lang.Object`, and no constructors. In Objective-C and Swift, it only matches the methods that a class has itself.
 - **Functions:** a pattern only matches exported functions. One that has several names, e.g. `memcpy` and `memmove` in some libraries, is hooked once, under the first one. If a library re-exports a function of another one, e.g. `libSystem.B.dylib` on iOS the `CC_SHA256` of `libcommonCrypto.dylib`, a pattern that matches both hooks it once, in the one that defines it.
 - **Classes, types and modules:** a pattern also matches those that load later. If no matching module exports the function, the hook stays `waiting`, without a warning. The names of Java classes differ: a `*` stands for at least one character and no dot, and classes of Android itself have to be loaded already, see [Class Wildcards](#class-wildcards).
 - **`params` and `returns`** apply to every match. In Java and Swift, frooky then only hooks the methods that have this overload. In native and Objective-C hooks, use them only for functions or methods with the same parameters.
@@ -148,11 +194,11 @@ hooks:
 
 A call of `setText(CharSequence)` on a plain `TextView`, e.g. a label, isn't recorded.
 
-- **In the event,** `javaClass`, `objcClass` or `swiftType` is the class that you named, here `android.app.Activity`, also for an object of a subclass. `declaringClass` is the superclass.
+- **In the event,** `javaClass`, `objcClass` or `swiftType` is the class that you named, here `android.app.Activity`, also for an object of a subclass. With a [class wildcard](#class-wildcards) in Java, it is the class of the object. `declaringClass` is the superclass.
 - **The hook still runs for every call.** The others count as filtered in the [hook statistics](./cli.md#hook-statistics). frooky drops them before it decodes anything, but on a method that the whole app uses, this adds up. So a hook on a method of `java.lang.Object` or `NSObject`, e.g. `hashCode` or `-init`, slows the app down. With `params`, frooky only hooks the overload that you need.
 - **To record the calls on all objects,** hook the method on the superclass.
 - **A static method has no object** by which frooky could tell the calls apart. In Java and Swift, it skips an inherited one, in Swift also a `class` method, with a warning that names the superclass: hook it there. The other overloads are still hooked. An inherited class method of Objective-C works.
-- **A class or type with a wildcard** finds no inherited methods in Objective-C and Swift, as a [method with one](#wildcards) never does.
+- **With a wildcard** in the name of the class or the method, frooky only finds inherited methods in Java. To leave them out there, filter the output with `jq 'select(.type == "call" and .declaringClass == null)'`.
 - **With `params`,** write the types as the class declares them that has the overload, e.g. `java.lang.Object` twice for the `put` of a class that extends `java.util.HashMap`.
 - **Private methods of a superclass** aren't hooked, as only the superclass can call them: name the superclass for them.
 
@@ -160,29 +206,39 @@ See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_in
 
 ## Subclasses and Interfaces
 
-A subclass that overrides a hooked method runs its own code, so its calls are only recorded if it calls `super`. In Java and Objective-C, `includeSubclasses: true` hooks these subclasses too, also those that load later:
+A subclass that overrides a method runs its own code, and an interface has no code at all. So in Java, frooky also hooks the classes that override or implement a hooked method, also those that load later:
 
 ```yaml
 javaClass: javax.net.ssl.X509TrustManager
-includeSubclasses: true
 hooks:
   - checkServerTrusted
 ```
 
-| Use it for                                   | E.g.                                            | Without it                                                                                                                                              |
-| -------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An interface or an `abstract` method in Java | `X509TrustManager`, `WebSettings`               | Nothing is recorded, as they have no code of their own. frooky warns                                                                                    |
-| A class whose methods apps override          | `WebViewClient`                                 | The calls of the subclasses are missing, unless they call `super`. frooky only warns about subclasses that are already loaded when it installs the hook |
-| A class cluster in Objective-C               | `NSData`, `NSString`, `NSArray`, `NSURLSession` | Most calls are missing, as the objects are of private subclasses, e.g. `__NSCFData`. frooky warns                                                       |
+| Hook a method of         | E.g.                                    | frooky hooks it in                                                                                                                 |
+| ------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| An interface             | `X509TrustManager`, `SharedPreferences` | Each class that implements it. In Android, these are often classes without documentation, e.g. `android.app.SharedPreferencesImpl` |
+| An `abstract` class      | `WebSettings`, `android.net.Uri`        | Each subclass that implements the method                                                                                           |
+| A class that apps extend | `WebViewClient`, `Activity`             | The class itself, and each subclass that overrides the method                                                                      |
+
+**In Objective-C,** this needs `includeSubclasses: true`. Use it for a class cluster, e.g. `NSData`, `NSString`, `NSArray` or `NSURLSession`: its objects are of private subclasses, e.g. `__NSCFData`. Without it, most calls are missing, and frooky warns:
+
+```yaml
+objcClass: NSData
+includeSubclasses: true
+hooks:
+  - "-writeToFile:atomically:"
+```
 
 - **In the event,** `javaClass` or `objcClass` is the class whose code ran, e.g. `org.owasp.mastestapp.AppTrustManager`.
-- **An override that calls `super`** has [one event](./event-filters.md#overview), for the outer call.
-- **Java subclasses in Android itself** are only hooked if they are loaded at [`targetReady`](./hook-installation-timing.md#targetready), or when frooky attaches. Hook another one by its exact name.
-- **With a wildcard in the class,** frooky doesn't warn about subclasses that override the method.
-- **Each subclass that overrides the method gets a hook,** which can slow the app down if there are many. In Java, frooky warns if one hook matches more than 50 classes, and skips a hook on `java.lang.Object` with this setting. In Objective-C, it does neither, so don't use it for `NSObject`.
-- **A `default` method of a Java interface** is only hooked in the classes that override it.
+- **An override that calls `super`** has [one event](./event-filters.md#overview), for the outer call. But if an object passes the call on to another one of the same type, each has an event. For example, `getSharedPreferences` of a `Context` has two: an activity passes it on to the `ContextImpl` that it holds. Their `objectId` differs.
+- **To hook only the classes of the app,** name its package instead of the interface, e.g. `javaClass: org.owasp.mastestapp.**`. A [`callerFilter`](./event-filters.md#java-hooks) says where a call comes from, and not which class it reaches.
+- **If no class implements the method yet,** the hook is `waiting` until one loads.
+- **Implementations that an app creates at runtime** with `java.lang.reflect.Proxy`, e.g. for an API interface of Retrofit, are in no file, so frooky doesn't find them. Hook `invoke` of `java.lang.reflect.InvocationHandler` instead: its arguments are the called method and its arguments.
+- **A `default` method of a Java interface** is only hooked in the classes that override it. frooky warns about it.
+- **Constructors, `static` and `private` methods** can't be overridden, so frooky only hooks those of the named class.
+- **In Objective-C, frooky doesn't warn about a high number of hooks.** So don't use `includeSubclasses` for a class with many subclasses, e.g. `NSObject`.
 - **A protocol of Objective-C,** e.g. `NSURLSessionDelegate`, isn't a class, so a hook on its name stays `waiting`. Hook the method in the classes of the app instead, with a pattern such as `objcClass: "*MyApp*"`. It also matches nested and private Swift classes, whose mangled names contain the name of the app.
-- **Swift** has no such setting: declare a hook for each subclass.
+- **In Swift,** declare a hook for each subclass.
 
 Examples: [Java](./examples/android/java/01_basic_hooking/09_subclasses.yaml), [Objective-C](./examples/ios/objc/01_basic_hooking/05_subclasses.yaml)
 
@@ -247,7 +303,7 @@ See [`04_custom_class_loaders.yaml`](./examples/android/java/01_basic_hooking/04
 
 - **Deep recursion:** a hooked method that is called near the end of a thread's stack can crash the app, where the call without a hook would still fit. Don't hook a method that the app calls recursively and very deeply.
 - **Very large arrays of objects:** a call that passes more than about 50,000 objects in an array, e.g. an `Object[]`, to a hooked method ends the app. Frida's Java bridge makes a reference to each of them, and Android allows 51,200.
-- **Static initializers:** a hook runs the static initializer of its class when it is installed, which can be earlier than the app would. A class wildcard runs those of all classes that it matches.
+- **Static initializers:** a hook runs the static initializer of its class when it is installed, which can be earlier than the app would. A class wildcard runs those of all classes that it matches. Those of [subclasses and implementations](#subclasses-and-interfaces) only run early on Android 12 and 13.
 
 ## Native Hooks
 

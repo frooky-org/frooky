@@ -11,6 +11,8 @@ export type WatchLookup<TFound, THook> = {
   findNow: () => TFound | null;
   hooksFor: (index: number, found: TFound) => THook[] | null;
   keepWaiting?: (index: number, found: TFound) => boolean;
+  // What a waiting declaration waits for, if not for what the hook file names.
+  waitsFor?: (index: number) => string | undefined;
   install: (hooks: THook[]) => number;
   installFirstLate?: boolean;
   laterHooks?: LaterHooks<THook[]>;
@@ -28,7 +30,7 @@ export function cancelWhenAllRemoved(indices: readonly number[], laterHooks: Lat
 }
 
 export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): Resolution<THook[] | null>[] {
-  const { indices, keepMatching, findNow, hooksFor, keepWaiting, install, installFirstLate = false, laterHooks, subscribe } = lookup;
+  const { indices, keepMatching, findNow, hooksFor, keepWaiting, waitsFor, install, installFirstLate = false, laterHooks, subscribe } = lookup;
   const wanted = (index: number) => !laterHooks || laterHooks.wanted(index);
   const installLater = (index: number, found: TFound) => {
     const hooks = hooksFor(index, found);
@@ -99,7 +101,7 @@ export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): 
         slot.resolveWaiting = resolve;
         slot.reject = reject;
       });
-      resolveOuter({ waiting });
+      resolveOuter({ waiting, waitsFor: waitsFor?.(indices[i]) });
     }
   };
   stop = subscribe({
@@ -121,7 +123,8 @@ export function watchLookup<TFound, THook>(lookup: WatchLookup<TFound, THook>): 
           settledSlots.add(i);
           const resolve = slot.resolveInitial ?? slot.resolveWaiting;
           slot.resolveInitial = slot.resolveWaiting = slot.reject = undefined;
-          if (hooks && installFirstLate) install(hooks);
+          // Without `laterHooks`, the hooks are only looked up.
+          if (hooks && installFirstLate && laterHooks) install(hooks);
           resolve?.(hooks);
         } catch (e) {
           settledSlots.add(i);

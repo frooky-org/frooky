@@ -23,8 +23,12 @@ hookCollections:
 - **A nested class is written with `.`**, as in the API reference: `android.security.keystore.KeyGenParameterSpec.Builder`. Classes nested in one whose name starts with a lowercase letter (apps minified with R8, e.g. `a.b$c`), and anonymous classes (`MastgTest$1`), need the `$`.
 - **A constructor is `$init`.**
 - **Kotlin code has the names and types that it has in Java:** a function outside a class in `Utils.kt` is in the class `UtilsKt`, one of a `companion object` in `Api.Companion`, and a property `token` is `getToken`. A `suspend` function has a `kotlin.coroutines.Continuation` as its last parameter.
-- **An inherited method is found by its name too.** Without `params`, a name stands for every overload that an object of the class has: its own ones and those that it inherits, e.g. `setText(CharSequence)` of `TextView` for `android.widget.EditText`. frooky then records only the calls on instances of the hooked class and its subclasses. The hook still runs for every call of the method in the process, so declare `params` if the superclass is used everywhere, e.g. `java.util.HashMap`.
-- **Interfaces, `abstract` classes and overridden base classes need `includeSubclasses: true`** next to `javaClass`, e.g. for `javax.net.ssl.X509TrustManager`, `android.webkit.WebSettings` or `android.webkit.WebViewClient`. frooky hooks every concrete implementation or override (also in class loaders created later) and names the concrete class in `javaClass` of the event. Without it, frooky skips interfaces and `abstract` methods with a warning, and warns if loaded subclasses override a concrete method. Don't set it on a type with many implementations (and `java.lang.Object` is blocked).
+- **`javaClass` says which objects, `hooks` which of their methods.** frooky records every such call, wherever the code is. Think of a variable of the type `javaClass`: `hooks` selects what can be called on it.
+- **An inherited method is found by its name or a pattern too.** Without `params`, a name stands for every overload that an object of the class has: its own ones and those that it inherits, e.g. `setText(CharSequence)` of `TextView` for `android.widget.EditText`. frooky then records only the calls on instances of the hooked class and its subclasses. The hook still runs for every call of the method in the process, so declare `params` if the superclass is used everywhere, e.g. `java.util.HashMap`.
+- **Subclasses and implementations with code of their own are hooked too,** also those that load later. So name the public interface, `abstract` class or base class, e.g. `javax.net.ssl.X509TrustManager`, `android.webkit.WebSettings`, `android.webkit.WebViewClient` or `android.content.SharedPreferences`, and not the private class that implements it. `javaClass` of the event is the class whose code ran. There is no setting for this: frooky rejects `includeSubclasses` in a Java collection.
+- **Each method with code of its own needs a hook,** and frooky warns above 100 for one line. Avoid `"*"` on a class with many inherited methods, e.g. an activity, and interfaces that everything implements, e.g. `java.lang.Runnable`.
+- **To hook only the classes of the app,** name its package, e.g. `javaClass: org.owasp.mastestapp.**` with `checkServerTrusted`. A `callerFilter` says where a call comes from, and not which class it reaches.
+- **Not hooked:** a `default` method in classes that don't override it, and implementations that the app creates with `java.lang.reflect.Proxy`, e.g. an API interface of Retrofit. For these, hook `invoke` of `java.lang.reflect.InvocationHandler`.
 - **A class of a custom class loader** needs `classLoader: <fully qualified ClassLoader class>` next to `javaClass`.
 
 ## Overloads and Types
@@ -37,11 +41,11 @@ hookCollections:
 
 ## Wildcards
 
-| Pattern              | Matches                                                                                            |
-| -------------------- | -------------------------------------------------------------------------------------------------- |
-| `*` in `javaClass`   | One package segment or part of one, e.g. `org.owasp.*.HttpClient`. Never across a `.` of a package |
-| `**` in `javaClass`  | Across package segments, e.g. `org.owasp.**.HttpClient`, also `org.owasp.HttpClient`               |
-| `*` in a method name | Any characters, e.g. `get*` or `"*Final"`. Only methods the class declares, no constructors        |
+| Pattern              | Matches                                                                                                               |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `*` in `javaClass`   | One package segment or part of one, e.g. `org.owasp.*.HttpClient`. Never across a `.` of a package                    |
+| `**` in `javaClass`  | Across package segments, e.g. `org.owasp.**.HttpClient`, also `org.owasp.HttpClient`                                  |
+| `*` in a method name | Any characters, e.g. `get*` or `"*Final"`, also inherited methods, but none of `java.lang.Object` and no constructors |
 
 Quote a value that starts with `*`. A pattern hooks every overload of every matching method, which can be many: use it to explore, and name the methods in the final file.
 
@@ -49,7 +53,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 
 - **A buffer the method fills** needs `direction: out`, e.g. the `output` of `Cipher.doFinal(byte[] output, int outputOffset)`. One that it changes in place needs `inout`.
 - **A part of an array** (`byte[] b, int off, int len`) needs `{ slice: { offset: off, length: len } }`, with the names of the other parameters.
-- **A number with names:** `constant` and `bitmask` read the `static final` fields of the hooked class (or the collection's `javaClass` with `includeSubclasses: true`) and its superclasses and interfaces, or of a `class`. `names` is a pattern for the constants to use:
+- **A number with names:** `constant` and `bitmask` read the `static final` fields of the collection's `javaClass` and its superclasses and interfaces, or of a `class`. `names` is a pattern for the constants to use:
 
   ```yaml
   - javaClass: javax.crypto.Cipher

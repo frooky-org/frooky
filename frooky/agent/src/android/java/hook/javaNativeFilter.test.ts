@@ -13,7 +13,7 @@ const FROM_LIST: CallerFilter = { startsWith: "java.util.ArrayList." };
 const FROM_ELSEWHERE: CallerFilter = { startsWith: "com.example." };
 
 type RunWithHooks = (counts: () => { recorded: number[]; dropped: number[] }, manager: JavaHookManager, hooks: JavaHook[]) => void;
-type RecordedCalls = { callerFilter?: CallerFilter; inheritedBy?: Java.Wrapper };
+type RecordedCalls = { callerFilter?: CallerFilter; inheritedBy?: readonly Java.Wrapper[] };
 
 const withHooks = (method: Java.Method, filters: CallerFilter[], run: RunWithHooks): Promise<void> =>
   withHooksOn(
@@ -105,7 +105,7 @@ describe("JavaNativeFilter", () => {
 
   it("needs no JavaScript for a call on an object of another class, also not for the first one", async () => {
     const [list, hashes, tree] = [listOf(50), hashSet().$new(), treeSet().$new()];
-    await withHooksOn(equalsOfSets(), [{ inheritedBy: treeSet() }], (counts, _manager, [hook]) => {
+    await withHooksOn(equalsOfSets(), [{ inheritedBy: [treeSet()] }], (counts, _manager, [hook]) => {
       expect([list.indexOf(hashes), hashes.equals(hashes)]).toEqual([-1, true]);
       expect([hook.nativeFilteredCalls!(), counts()]).toEqual([51, { recorded: [0], dropped: [51] }]);
       expect([tree.equals(tree), tree.equals(hashes), hashes.equals(tree)]).toEqual([true, true, true]);
@@ -117,10 +117,10 @@ describe("JavaNativeFilter", () => {
     const list = listOf(20);
     const searched = [hashSet(), linkedHashSet(), treeSet()].map((set) => set.$new());
     const hooks: RecordedCalls[] = [
-      { inheritedBy: treeSet() },
-      { inheritedBy: hashSet(), callerFilter: FROM_LIST },
-      { inheritedBy: linkedHashSet(), callerFilter: { not: FROM_LIST } },
-      { inheritedBy: hashSet(), callerFilter: FROM_ELSEWHERE },
+      { inheritedBy: [treeSet()] },
+      { inheritedBy: [hashSet()], callerFilter: FROM_LIST },
+      { inheritedBy: [linkedHashSet()], callerFilter: { not: FROM_LIST } },
+      { inheritedBy: [hashSet()], callerFilter: FROM_ELSEWHERE },
     ];
     await withHooksOn(equalsOfSets(), hooks, (counts) => {
       for (const set of searched) {
@@ -134,7 +134,7 @@ describe("JavaNativeFilter", () => {
 
   const threadCases = [
     ["callers", () => [equalsOfPoint(), { callerFilter: FROM_ELSEWHERE }, { callerFilter: FROM_LIST }, point] as const],
-    ["objects", () => [equalsOfSets(), { inheritedBy: treeSet() }, { inheritedBy: hashSet() }, () => hashSet().$new()] as const],
+    ["objects", () => [equalsOfSets(), { inheritedBy: [treeSet()] }, { inheritedBy: [hashSet()] }, () => hashSet().$new()] as const],
   ] as const;
   for (const [what, setup] of threadCases) {
     it(`counts each call of several threads once by its ${what}, while garbage is collected and hooks come and go`, async () => {

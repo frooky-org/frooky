@@ -61,11 +61,11 @@ flowchart LR
     name(["name of a class"]) --> now{"in the default<br/>class loader?"}
     now -->|yes| method{"does it have<br/>the method?"}
     now -->|no| ready{"at targetReady: in<br/>any class loader?"}
-    pattern(["wildcard, classLoader or<br/>includeSubclasses"]) --> ready
+    pattern(["wildcard or<br/>classLoader"]) --> ready
     ready -->|yes| method
     ready -->|no| waiting(["waiting"])
     waiting -->|"a new class loader<br/>has it"| method
-    method -->|yes| hooked(["one hook per overload"])
+    method -->|yes| hooked(["one hook per overload, and<br/>one for each subclass<br/>that overrides it"])
     method -->|no| missing(["not found"])
 ```
 
@@ -93,12 +93,16 @@ A dex file, however, has the names of all its classes. So frooky compares the pa
 
 #### Subclasses and Implementations
 
-An interface such as `X509TrustManager` has no code that frooky could hook. With `includeSubclasses: true`, it hooks the classes that implement the interface. To load all classes of the app and ask each one for its interfaces would take long, and could run their static initializers. So C code looks where this is already known:
+An interface such as `X509TrustManager` has no code that frooky could hook, and a class that overrides a method has another `ArtMethod` for it. So frooky has to find all classes that extend or implement the named one. To load all classes and ask each one for its interfaces would take long. So C code reads the dex files, which have the names of the superclass, the interfaces and the methods of each class, also of one that isn't loaded yet:
 
-- **In the memory of ART,** where each loaded class points to its superclass and its interfaces.
-- **In the dex files,** which have the names of the superclass, the interfaces and the methods of each class.
+- **Classes of the app** are in the dex files of its class loaders.
+- **Classes of Android** are in about 45 dex files that no class loader lists. But each loaded class points to its own one, so frooky collects them from there.
 
-For example, `AppTrustManager` implements `X509TrustManager`, and `PinningTrustManager` extends `AppTrustManager`. The C code finds the first one by the name of the interface, and with its name the second one. frooky only loads those that have a `checkServerTrusted()` of their own.
+For example, `AppTrustManager` implements `X509TrustManager`, and `PinningTrustManager` extends `AppTrustManager`. The C code marks the first one, as its interface is marked, and then the second one, as its superclass is. A dex file lists each class after its superclass and its interfaces, so one pass finds them all. It takes a few milliseconds, also for the hooks of a whole file, as these share it. frooky then only loads the classes that have a `checkServerTrusted()` of their own.
+
+- **When:** at `targetReady`, and again for each new class loader. The named class doesn't wait for this: if it is a class of Android, it is hooked right away.
+- **Without their static initializers:** the bridge initializes each class that it looks at. For an activity of an app that doesn't run yet, this can fail, e.g. as there is no `Application`, and the app then can't use the class any more. frooky leaves this step out for a class that the hook file doesn't name.
+- **Classes that Java creates at runtime,** i.e. with `java.lang.reflect.Proxy`, are in no dex file, so they [aren't found](../hook-declaration.md#subclasses-and-interfaces).
 
 The C code reads all formats of dex files: the standard one, containers with several dex files (version 041), and CompactDex.
 
@@ -106,7 +110,7 @@ The C code reads all formats of dex files: the standard one, containers with sev
 
 - [`javaClassResolver.ts`](../../frooky/agent/src/android/java/hook/javaClassResolver.ts) (the search in the class loaders, start with `watch()`)
 - [`namePattern.ts`](../../frooky/agent/src/shared/namePattern.ts) (compares names with a pattern), [`inputJavaNames.ts`](../../frooky/agent/src/shared/input/inputJavaNames.ts) (names of nested classes and arrays)
-- [`javaSubclasses.ts`](../../frooky/agent/src/android/java/javaSubclasses.ts) (subclasses in the memory of ART and in dex files)
+- [`javaSubclasses.ts`](../../frooky/agent/src/android/java/javaSubclasses.ts) (the subclasses in the dex files)
 
 ### Resolve the Method
 
@@ -116,13 +120,14 @@ With `params`, frooky only hooks the overload with these types, also if ART writ
 
 Some methods with the right name are special:
 
-- **A method without code,** i.e. an `abstract` one or one of an interface, can't be hooked. frooky warns, and suggests `includeSubclasses: true`.
+- **A method without code,** i.e. an `abstract` one or one of an interface, can't be hooked, only the [classes that implement it](#subclasses-and-implementations).
+- **A method that a subclass overrides** has another `ArtMethod` there, so frooky hooks this one too. If the subclass calls `super`, both hooks see the call, and only the outer one records it.
+- **A class can inherit the code for an interface.** For example, `SpannableString` is a `CharSequence`, but its superclass, which isn't one, has `charAt()`. frooky hooks it there, and [checks in each call](#inherited-methods) whether the object is a `CharSequence`.
 - **A `default` method of an interface:** ART runs a copy of it in each class that implements the interface. The bridge doesn't list these copies, so frooky can only hook the classes that override the method.
 - **A method that the compiler has added:** a class with `compareTo(User)` also gets a `compareTo(Object)`, which only calls the first one. frooky only hooks the first one, so that a call has one event, with the real types.
-- **A method that a subclass overrides** has another `ArtMethod` there, so the hook misses the calls on this subclass. Once the hooks are installed, frooky looks for such subclasses among all loaded classes, and warns.
 - **An [inherited method](#inherited-methods)** is hooked in the superclass, and a [blocked method](#danger-zone-blocked-java-methods) isn't hooked at all.
 
-**Sources:** [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts) (start with `resolveMethodHooks()`)
+**Sources:** [`javaMethodResolver.ts`](../../frooky/agent/src/android/java/hook/javaMethodResolver.ts) (start with `resolveMethodHooks()`), [`javaTypes.ts`](../../frooky/agent/src/android/java/javaTypes.ts) (which methods a class or interface has)
 
 ### Install the Hook
 
@@ -142,6 +147,7 @@ Most of these bugs also break the app with a plain Frida script whose hook only 
 
 - **The first hook of an app** (seen on Android 12, possible on all versions): the app crashes if the garbage collector moves objects meanwhile, as the bridge only watches the collector from this hook on. frooky first hooks a method that nothing calls, and then waits until no garbage collection runs.
 - **A class that isn't initialized yet** (Android 12 and 13): its hooks miss all calls, as ART resets the methods when it initializes the class. frooky initializes the class first, which runs its static initializer earlier than the app would.
+- **A class that ART hasn't verified yet** (Android 12 and later), e.g. a [subclass](#subclasses-and-implementations) that isn't initialized: ART changes the entry point of its methods when it verifies the class, and the hook gets lost. frooky gives a hooked method an entry point that ART doesn't change.
 - **A static method** (ARM64, seen on Android 15): its hook gets lost if the class was initialized just before, as ART completes this later, for many classes at once. frooky lets ART complete it first, which runs no code of the app.
 - **A method of which ART has a special version** (Android 16 and later), i.e. one that is built in (an intrinsic, e.g. `String.equals()`) or marked as precompiled: a call overflows the stack. frooky removes these marks while the method is hooked.
 - **A garbage collection that compacts the memory** (Android 15 and later): installing or removing a hook can fail meanwhile (`access violation`), as Frida takes a signal from ART that comes with the first access to an `ArtMethod`. C code of frooky accesses it first, in a way that ART gets the signal.
@@ -168,7 +174,7 @@ Most of these bugs also break the app with a plain Frida script whose hook only 
 
 - **An overload that only a superclass declares,** e.g. `read(byte[])` of `BufferedInputStream`: the bridge stops at the first class that has a method of this name. frooky looks in the superclasses too.
 - **The ids of fields and methods,** also of hidden ones: the bridge has them, but no public function that returns them. frooky reads its internal list.
-- **Thousands of hooks for one pattern:** the bridge creates a global reference for each method that it looks at, and frees it only once the JavaScript thread is idle. ART ends an app with more than 51,200 of them, so frooky only lets the bridge look at the methods that match.
+- **Thousands of hooks for one pattern or interface:** the bridge creates a global reference for each method that it looks at, and frees it only once the JavaScript thread is idle. ART ends an app with more than 51,200 of them, so frooky only lets the bridge look at the methods that match.
 - **An object that is only needed during a call:** the bridge creates a global reference, and the threads of the app wait while it is deleted. frooky uses the reference of the call: 19.1 µs instead of 48.3 µs on an Android emulator (ARM64).
 - **A fast first hook,** as threads that call the method wait for it: the bridge searches about 15,000 symbols of `libart.so` for two functions (four before Android 14). frooky looks them up by their names: 63 ms instead of 105 ms on the same emulator.
 - **An array of objects after the call:** the bridge gives a hook a copy from before the call. For `direction: out` and `inout`, frooky reads the array itself.
@@ -178,7 +184,7 @@ Most of these bugs also break the app with a plain Frida script whose hook only 
 
 ### Timing
 
-A Java hook itself never waits for [`targetReady`](./README.md#android-targetready). Only the [search for its class](#resolve-the-class) can. So a class of Android with its exact name, e.g. `javax.crypto.Cipher`, is hooked right away, while a spawned app is still paused. With a wildcard, a `classLoader` or `includeSubclasses: true`, a class of Android has to wait too, as frooky then searches all class loaders.
+A Java hook itself never waits for [`targetReady`](./README.md#android-targetready). Only the [search for its class](#resolve-the-class) can. So a class of Android with its exact name, e.g. `javax.crypto.Cipher`, is hooked right away, while a spawned app is still paused. With a wildcard or a `classLoader`, a class of Android has to wait too, as frooky then searches all class loaders. The same holds for the subclasses of a class.
 
 [Timing on Android](./native.md#timing-on-android) describes all stages of the startup.
 
@@ -268,7 +274,8 @@ So in each call, frooky first asks ART whether the object is a `Headers`. If it 
 
 **A class can have overloads of its own and inherit others.** Java keeps each method in the class that declares it, so the bridge finds only the overloads of the nearest class. frooky looks through all superclasses. It leaves out what a class below overrides, which is an overload with the same parameters.
 
-- **If a pattern matches both classes,** only the superclass is hooked, as this hook already records the calls on its subclasses.
+- **If a class wildcard matches both classes,** only the superclass is hooked, as this hook already records the calls on its subclasses.
+- **If a class wildcard matches several classes that inherit the same method,** they share one hook, and the C code compares the object with each of them.
 - **A static method** has no object that frooky could check, so an inherited one is [skipped](../hook-declaration.md#inherited-methods).
 
 Example: [`07_inherited_methods.yaml`](../examples/android/java/01_basic_hooking/07_inherited_methods.yaml)

@@ -460,7 +460,7 @@ hookCollections:
           - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, names: "PURPOSE_*" } } }]
 ```
 
-- **Inherited constants are included:** frooky reads the `static final` fields of the class, then those of its superclasses and interfaces. With [`includeSubclasses: true`](../hook-declaration.md#subclasses-and-interfaces), it starts at the `javaClass` of the collection, e.g. `PackageManager`, and not at the hooked subclass, e.g. `ApplicationPackageManager`.
+- **Inherited constants are included:** frooky reads the `static final` fields of the class, then those of its superclasses and interfaces. It starts at the `javaClass` of the hook file, e.g. `PackageManager`, also if the call runs the code of a [subclass](../hook-declaration.md#subclasses-and-interfaces), e.g. `ApplicationPackageManager`.
 - **To name the constant in every overload** without declaring each one, set the decoder for its type in [`types`](./README.md#types-decode-all-values-of-a-type), e.g. `int: { decoder: { constant: { names: "*_MODE" } } }` in a file that only hooks `Cipher.init`. It applies to every `int` in the file.
 - **Use `names` if several constants have the same value,** see [below](#java-hooks-constants-with-the-same-value).
 - **Only fields of the value's type are used,** e.g. `int` fields for an `int`. `String` constants are never matched.

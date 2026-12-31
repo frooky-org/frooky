@@ -44,6 +44,8 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 19: Hooked constructors of inner classes with a generic parameter don't run
 //   - Issue 20: Abort if a constructor or method has a parameter of a class that the app doesn't have
 //   - Issue 21: Abort if a hooked method throws an exception without a text
+//   - Issue 24: Static initializers that run before the app uses the class
+//   - Issue 25: Hooks installed before ART verifies a class lost on Android 12+
 // Not bugs, but additions for frooky:
 //   - Issue 13: Find the overloads that only a superclass declares
 //   - Issue 15: Get the JNI ids of fields and methods, also of hidden fields
@@ -82,6 +84,8 @@ type ArtHookApi = {
   isUserfaultfdGcActive?: boolean;
   artClassLinker?: ArtClassLinkerTrampolines;
   artQuickResolutionTrampoline?: NativePointer;
+  artQuickToInterpreterBridge?: NativePointer;
+  artNterpEntryPoint?: NativePointer | null;
   "art::jni::JniIdManager::DecodeMethodId"?: (jniIdManager: NativePointer, methodId: NativePointer) => NativePointer;
 };
 type KnownMethodPointers = { hookedMethodId: NativePointer; replacementMethodId?: NativePointer };
@@ -452,6 +456,8 @@ export function installJavaHook(method: Java.Method, implementation: Java.Method
   }
 
   setMethodImplementation(method, implementation, spec.size);
+  const jump = jumpInsteadOf(realQuickCode, api);
+  if (jump) withFaultedInMethod(method, spec.size, () => quickCodeSlot.writePointer(jump));
   const mangler = manglerOf(method);
   const interceptor = mangler?.interceptor;
   if (mangler && interceptor) {
@@ -674,7 +680,12 @@ export function publishInitializedClasses(): void {
 //   Workaround: `resolveClassMembers()` uses the methods that a hook needs once per class factory, before its first hook.
 //   Upstream PR: Read the types with `getReturnType()` and `getParameterTypes()`, or create the wrapper of a method only once
 //     per thread at a time.
-export function resolveClassMembers(factory: Java.ClassFactory): void {
+const factoriesWithMembers = new WeakSet<Java.ClassFactory>();
+
+// `$f` is the class factory of a class. It isn't in the public types, but the way over the class loader creates references.
+export function resolveClassMembers({ $f: factory }: Java.Wrapper): void {
+  if (factoriesWithMembers.has(factory)) return;
+  factoriesWithMembers.add(factory);
   const stringClass = factory.use("java.lang.String").class;
   stringClass.isAssignableFrom(stringClass);
   stringClass.isInstance(null);
@@ -740,7 +751,7 @@ const knownSuperclasses = new WeakMap<Java.Wrapper, readonly Java.Wrapper[]>();
 
 export function superclassesOf(javaClass: Java.Wrapper): readonly Java.Wrapper[] {
   let superclasses = knownSuperclasses.get(javaClass);
-  if (!superclasses) knownSuperclasses.set(javaClass, (superclasses = findSuperclasses(javaClass.class)));
+  if (!superclasses) knownSuperclasses.set(javaClass, (superclasses = findSuperclasses(classObjectOf(javaClass))));
   return superclasses;
 }
 
@@ -749,7 +760,7 @@ function findSuperclasses(classObject: Java.Wrapper): Java.Wrapper[] {
   if (superclass === null) return [];
   let wrapper: Java.Wrapper;
   try {
-    wrapper = classFactoryOf(superclass.getClassLoader()).use(superclass.getName());
+    wrapper = useUninitialized(classFactoryOf(superclass.getClassLoader()), superclass.getName());
   } catch (_) {
     return findSuperclasses(superclass);
   }
@@ -973,4 +984,83 @@ export function withInterpreterFunctions(installFirstHook: () => void): void {
     delete (art as Partial<Module>).enumerateExports;
     delete (art as Partial<Module>).enumerateSymbols;
   }
+}
+
+// Issue 24 (frida-java-bridge `lib/android.js`: `ensureClassInitialized()`):
+//   Symptom: `ClassFactory.use()` runs the static initializer of the class. For an activity of an app that doesn't run yet, it can
+//     fail, e.g. as there is no `Application`, and the app then can't use the class any more.
+//   Root cause: The bridge asks for the field `x` of each class, as ART initializes a class in `GetFieldID()`. Only the hook on a
+//     static method needs it, which ART resets when it initializes the class, and on Android 12, 12L, and 13 every hook (issue 4).
+//   Workaround: `useUninitialized()` leaves this call out, for a class that the hook file doesn't name. Its wrappers aren't those of
+//     `use()`, as others expect that a class is initialized, e.g. to read a static field.
+//   Upstream PR: Initialize a class when a static member of it is used or hooked first.
+const leftUninitialized = new Map<number, string>();
+const getFieldId: (this: Java.Env, classRef: NativePointer, name: string, signature: string) => NativePointer = Env.prototype.getFieldId;
+Env.prototype.getFieldId = function (this: Java.Env, classRef: NativePointer, name: string, signature: string): NativePointer {
+  if (name === "x" && signature === "Z") {
+    const className = leftUninitialized.get(Process.getCurrentThreadId());
+    if (className !== undefined && className === this.getClassName(classRef)) return NULL;
+  }
+  return getFieldId.call(this, classRef, name, signature);
+};
+
+type ClassUser = { use(className: string, options: { cache: "skip" }): Java.Wrapper; _classes: Record<string, Java.Wrapper | symbol | undefined> };
+const uninitializedClasses = new WeakMap<Java.ClassFactory, Map<string, Java.Wrapper>>();
+
+export function useUninitialized(factory: Java.ClassFactory, className: string): Java.Wrapper {
+  const user = factory as unknown as ClassUser;
+  // Its methods can be hooked by a script of the user. It is a symbol while another thread creates it.
+  const used = user._classes[className];
+  if (used !== undefined && typeof used !== "symbol") return used;
+  let classes = uninitializedClasses.get(factory);
+  if (!classes) uninitializedClasses.set(factory, (classes = new Map()));
+  let javaClass = classes.get(className);
+  if (!javaClass) {
+    const tid = Process.getCurrentThreadId();
+    // Loading the class can run code of the app, and with it a hook.
+    const outer = leftUninitialized.get(tid);
+    leftUninitialized.set(tid, className);
+    try {
+      javaClass = user.use(className, { cache: "skip" });
+    } finally {
+      if (outer === undefined) leftUninitialized.delete(tid);
+      else leftUninitialized.set(tid, outer);
+    }
+    classes.set(className, javaClass);
+  }
+  return javaClass;
+}
+
+// Issue 25 (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()`):
+//   Symptom: On Android 12+, the hook on a method of a class that ART hasn't verified yet never fires once the app uses the class,
+//     unless a garbage collection comes first. ART verifies a class at the latest when it initializes it, see issue 24.
+//   Root cause: Until then, the entry point of a method without compiled code is ART's interpreter bridge, which the hook relies on.
+//     `UpdateClassAfterVerification()` replaces it with the one of nterp, but only if it is exactly the interpreter bridge.
+//   Workaround: `jumpInsteadOf()` gives a jump to the interpreter bridge as entry point.
+//   Upstream PR: Use such a jump in `ArtMethodMangler.replace()` if the entry point is the interpreter bridge.
+let interpreterBridgeJump: { page: NativePointer; entry: NativePointer } | undefined;
+
+function jumpInsteadOf(quickCode: NativePointer, api: ArtHookApi): NativePointer | undefined {
+  const bridge = api.artQuickToInterpreterBridge;
+  if (!bridge || !api.artNterpEntryPoint) return undefined;
+  if (![bridge, api.artClassLinker?.quickToInterpreterBridgeTrampoline].some((entry) => entry?.equals(quickCode))) return undefined;
+  if (!interpreterBridgeJump) {
+    const page = Memory.alloc(Process.pageSize);
+    // ART can read the header in front of an entry point. That of an empty method is zero.
+    const entry = page.add(64);
+    Memory.patchCode(entry, 32, (code) => {
+      if (Process.arch === "arm64") {
+        const writer = new Arm64Writer(code, { pc: entry });
+        writer.putLdrRegAddress("x16", bridge);
+        writer.putBrReg("x16");
+        writer.flush();
+      } else {
+        const writer = new X86Writer(code, { pc: entry });
+        writer.putJmpAddress(bridge);
+        writer.flush();
+      }
+    });
+    interpreterBridgeJump = { page, entry };
+  }
+  return interpreterBridgeJump.entry;
 }

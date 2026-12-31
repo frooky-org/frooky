@@ -414,16 +414,19 @@ export class FrookyAgent {
         if (hooks) manager.unregisterHooks(hooks);
         return;
       }
+      hookToResolve.entry.isSearching = false;
       if (!hooks) {
+        this.scheduleProgressReport();
+        if (hookToResolve.entry.state === "installed") return;
         hookToResolve.entry.state = "notFound";
         this.recordDeclared("notFound", hookToResolve.entry, source);
-        this.scheduleProgressReport();
         return;
       }
       this.tagHooks(hooks, source);
       recordInstalled(hookToResolve, hooks, manager.registerHooks(hooks, source));
     };
     const reject = ({ entry }: HookToResolve, reason: unknown) => {
+      entry.isSearching = false;
       if (entry.state !== "resolving" && entry.state !== "waiting") return;
       entry.state = "notFound";
       logger.warn(`Failed to hook ${entry.target} (${source}): ${errorMessage(reason)}`);
@@ -434,7 +437,11 @@ export class FrookyAgent {
     let resolutions: Resolution<Hook[] | null>[];
     const laterHooks: LaterHooks<Hook[]> = {
       wanted: (i) => hooksToResolve[i].entry.state !== "removed",
-      installed: (i, hooks, hookedCount) => recordInstalled(hooksToResolve[i], hooks, hookedCount),
+      installed: (i, hooks, hookedCount) => {
+        const { entry } = hooksToResolve[i];
+        if (entry.state === "resolving") entry.isSearching = true;
+        recordInstalled(hooksToResolve[i], hooks, hookedCount);
+      },
       onRemoved: (i, cancel) => {
         const { entry } = hooksToResolve[i];
         if (entry.state === "removed") cancel();
@@ -472,6 +479,7 @@ export class FrookyAgent {
             install(hookToResolve, result);
             return undefined;
           }
+          if (result.waitsFor !== undefined) hookToResolve.entry.waitsFor = result.waitsFor;
           void result.waiting.then(
             (hooks) => install(hookToResolve, hooks),
             (reason) => reject(hookToResolve, reason),

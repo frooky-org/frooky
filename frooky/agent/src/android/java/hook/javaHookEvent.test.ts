@@ -12,7 +12,7 @@ describe("JavaHookEvent.toJsonText()", () => {
     method: Java.use("android.content.ClipData$Item").getText.overload(),
     methodName: "getText",
     methodType: "instance",
-    inheritedBy: Java.use("android.app.Notification$Builder"),
+    inheritedBy: [Java.use("android.app.Notification$Builder")],
     hookSettings: DEFAULT_HOOK_SETTINGS,
     decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
   };

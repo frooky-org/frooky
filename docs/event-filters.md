@@ -16,6 +16,7 @@ Filters decide which calls frooky records: by their arguments, their return valu
   - [How Values Are Compared](#how-values-are-compared)
 - [Filter by Caller](#filter-by-caller)
   - [Java Hooks](#java-hooks)
+    - [The Caller and the Called Class](#the-caller-and-the-called-class)
   - [Native, Objective-C and Swift Hooks](#native-objective-c-and-swift-hooks)
   - [Pitfalls](#pitfalls)
 
@@ -75,7 +76,6 @@ To check specific fields of a decoded object, map or struct, use `fields`:
 
 ```yaml
 javaClass: android.webkit.WebViewClient
-includeSubclasses: true
 hooks:
   - method: shouldInterceptRequest
     params:
@@ -208,10 +208,38 @@ The [conditions](#conditions) compare the name of each method on the stack, `<cl
     callerFilter: { matches: '^(?!(android|androidx|com\.android\.internal|java|javax|kotlin|kotlinx|dalvik|libcore|sun)\.)' }
   ```
 
+- **The filter says where a call comes from, and not which class it reaches,** see [below](#the-caller-and-the-called-class).
 - **Indirect calls count.** If the app calls OkHttp and that calls `Cipher.init`, a filter on the app's package records the call. A call on a framework thread without any method of the app on its stack is dropped.
 - **With `not`, no method on the stack may match.** `{ not: { startsWith: com.sdk. } }` drops the calls an SDK causes, but `{ not: { startsWith: android. } }` drops nearly all calls, as the framework is at the bottom of most stacks.
 - **Calls whose stack can't be read** are dropped, see [Skipped Stack Traces](./stack-traces.md#skipped-stack-traces).
 - **With an `argFilter` too,** the `callerFilter` is checked first. If another hook of the method has no `callerFilter`, frooky decodes and checks the arguments with an `argFilter` before that. The first calls from a new place in the app take longest, as frooky then reads the names of the methods on the stack.
+
+#### The Caller and the Called Class
+
+An app checks the certificates of its servers with an `X509TrustManager`. This is a class of the app or, by default, one of Android. This hook records each check that the code of the app causes, whichever class does it:
+
+```yaml
+javaClass: javax.net.ssl.X509TrustManager
+settings:
+  callerFilter: { startsWith: org.owasp.mastestapp. }
+hooks:
+  - checkServerTrusted
+```
+
+So frooky has to hook the classes of Android too, although the filter names the app. To record the checks of the app's own class instead, name its package in `javaClass`:
+
+```yaml
+javaClass: org.owasp.mastestapp.**
+hooks:
+  - checkServerTrusted
+```
+
+| The connection is opened by | The certificate is checked by | `callerFilter` for the package | `javaClass` for the package |
+| --------------------------- | ----------------------------- | :----------------------------: | :-------------------------: |
+| The app                     | Android                       |               ✅               |             ❌              |
+| The app                     | A class of the app            |               ✅               |             ✅              |
+| Other code, e.g. an SDK     | Android                       |               ❌               |             ❌              |
+| Other code, e.g. an SDK     | A class of the app            |               ❌               |             ✅              |
 
 ### Native, Objective-C and Swift Hooks
 

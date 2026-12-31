@@ -8,6 +8,8 @@ export type LoadedHookEntry = {
   kind: HookKind;
   hooksMethods: boolean;
   state: "resolving" | "waiting" | "installed" | "notFound" | "removed";
+  // Whether more hooks can follow at once, although some are installed.
+  isSearching?: boolean;
   target: string;
   // What the declaration names, as the output shows it while no hook is installed.
   declaredTarget: HookTarget;

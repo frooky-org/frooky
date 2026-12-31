@@ -19,9 +19,9 @@ hookCollections:
         params:
           - ["java.lang.String[]", cipherSuites, { maxItems: 2 }]
 
-  # A text and a collection in the preferences, whose editor is this class
+  # A text and a collection in the preferences
   # Docs: https://developer.android.com/reference/android/content/SharedPreferences.Editor
-  - javaClass: android.app.SharedPreferencesImpl$EditorImpl
+  - javaClass: android.content.SharedPreferences.Editor
     hooks:
       - method: putString
         params:
