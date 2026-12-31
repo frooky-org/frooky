@@ -177,7 +177,7 @@ jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0) | [.ho
 **One after the other**, as they disturb each other:
 
 - **Never several tests or frooky runs on the same device at the same time:** each restarts the app and kills the other's, so the results of both are wrong, and only one app is in the foreground. Bundle hook files into one run instead, or use another device; on a single device, run `test-agent` and `test-integration` one after the other while other devices run in parallel.
-- **Only benchmarks and stress runs are serial per machine:** run at most one benchmark device per computer at a time, never on two emulators or simulators of one computer, and with nothing else running on that machine, or the numbers are wrong (`benchmarks` skill). Only separate machines or physical devices on separate hosts run benchmarks in parallel; unit and integration tests run in parallel on the same machine.
+- **Only benchmarks and stability tests are serial per machine:** run at most one benchmark device per computer at a time, never on two emulators or simulators of one computer, and with nothing else running on that machine, or the numbers are wrong (`benchmarks` and `stability-tests` skills). Only separate machines or physical devices on separate hosts run benchmarks in parallel; unit and integration tests run in parallel on the same machine.
 
 ## Troubleshooting
 

@@ -1052,15 +1052,17 @@ def run_frooky_spawn(request, platform, output_file_path, appium_drivers, active
 
 
 FROOKY_UPDATED_PATTERN = re.compile(r"Updated hooks\.yaml:")
+FROOKY_NOT_RELOADED_PATTERN = re.compile(r"Not reloaded hooks\.yaml")
 
 # Secondary hook file for run_frooky_watch(): mastgTest() returns after all its inner calls, acting as a flush barrier.
-MASTG_TEST_HOOK = """\
-hookCollections:
-  - javaClass: org.owasp.mastestapp.MastgTest
-    hooks:
-      - mastgTest
-"""
-MASTG_TEST_EVENT = {"javaClass": "org.owasp.mastestapp.MastgTest", "method": "mastgTest"}
+MASTG_TEST_HOOKS = {
+    "android": "hookCollections:\n  - javaClass: org.owasp.mastestapp.MastgTest\n    hooks:\n      - mastgTest\n",
+    "ios": "hookCollections:\n  - swiftType: MASTestApp.MastgTest\n    hooks:\n      - mastgTest(completion:)\n",
+}
+MASTG_TEST_EVENTS = {
+    "android": {"javaClass": "org.owasp.mastestapp.MastgTest", "method": "mastgTest"},
+    "ios": {"swiftType": "MASTestApp.MastgTest", "method": "mastgTest(completion:)"},
+}
 
 
 class WatchedFrooky:
@@ -1077,7 +1079,7 @@ class WatchedFrooky:
         return list(_iter_events(self._output_file_path)) if self._output_file_path.is_file() else []
 
     def _runs(self):
-        return sum(1 for event in self._events() if _matches_subset_pattern_recursive(event, MASTG_TEST_EVENT))
+        return sum(1 for event in self._events() if _matches_subset_pattern_recursive(event, MASTG_TEST_EVENTS[self._platform]))
 
     def click_start_and_collect(self, expected_event):
         offset = len(self._events())
@@ -1086,12 +1088,13 @@ class WatchedFrooky:
         _wait_for(lambda: self._runs() > runs, "the event of mastgTest()", MASTG_TEST_TIMEOUT, self._process, self._chunks)
         return [event for event in self._events()[offset:] if _matches_subset_pattern_recursive(event, expected_event)]
 
-    def update_hook_file(self, hook_file_yaml):
-        applied = len(FROOKY_UPDATED_PATTERN.findall("".join(self._chunks)))
+    def update_hook_file(self, hook_file_yaml, is_valid=True):
+        pattern = FROOKY_UPDATED_PATTERN if is_valid else FROOKY_NOT_RELOADED_PATTERN
+        seen = len(pattern.findall("".join(self._chunks)))
         self._hook_path.write_text(hook_file_yaml, encoding="utf8")
         _wait_for(
-            lambda: len(FROOKY_UPDATED_PATTERN.findall("".join(self._chunks))) > applied,
-            "frooky to apply the changed hook file",
+            lambda: len(pattern.findall("".join(self._chunks))) > seen,
+            f"frooky to {'apply' if is_valid else 'reject'} the changed hook file",
             FROOKY_READY_TIMEOUT,
             self._process,
             self._chunks,
@@ -1108,10 +1111,10 @@ def run_frooky_watch(platform, output_file_path, app_session, tmp_path):
         hook_path = tmp_path / "hooks.yaml"
         hook_path.write_text(hook_file_yaml, encoding="utf8")
         mastg_test_hook_path = tmp_path / "mastg_test.yaml"
-        mastg_test_hook_path.write_text(MASTG_TEST_HOOK, encoding="utf8")
+        mastg_test_hook_path.write_text(MASTG_TEST_HOOKS[platform], encoding="utf8")
 
         # Pass -v so the agent logs the info-level "Updated hooks.yaml: ..." summary.
-        args = [*_frooky_device_args(platform), "-w", "-v", "-p", str(target_app_pid), "-o", str(output_file_path), str(hook_path), str(mastg_test_hook_path)]
+        args = [*_frooky_device_args(platform), *_frooky_attach_args(platform, target_app_pid), "-w", "-v", "-o", str(output_file_path), str(hook_path), str(mastg_test_hook_path)]
         process, chunks, _ = _start_frooky(args, tmp_path)
         processes.append(process)
         _wait_for_frooky(process, chunks)

@@ -35,7 +35,7 @@ npm run lint -- --fix                      # oxlint
 npm run format                             # Prettier for the whole repository; `npx prettier --write <files>` for some
 ```
 
-More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts, tests) and the [skills](#skills). The standalone agent for the plain `frida` CLI is in [frooky/agent/README.md](frooky/agent/README.md). `format_and_lint.py` runs no tests; a failed check prints its output and its command.
+More: `--help`, [docs/develop.md](docs/develop.md) (scripts, tests) and the [skills](#skills). The standalone agent for the plain `frida` CLI is in [frooky/agent/README.md](frooky/agent/README.md). `format_and_lint.py` runs no tests; a failed check prints its output and its command.
 
 - **Dependencies:** `uv add [--dev] <pkg>` for Python, `npm install [--save-dev] <pkg>` in `frooky/agent` for Node, without `--save-dev` for what is bundled into the agent. Otherwise use `npm ci`, never `npm install`. **A new one needs a reason:** don't add a linter, a checker or another development tool without asking, first try a stricter setting of ruff, pyright, `tsc` or oxlint.
 - **CI** uses Node 26 and Python 3.14; the minimum is Python 3.12 (Ubuntu 24.04 LTS). The emulator and simulator workflows only run when a file their tests use changes: add a file to the `paths:` of a workflow when a test starts to depend on it.
@@ -55,7 +55,7 @@ More commands and options: `--help`, [docs/develop.md](docs/develop.md) (scripts
 - **Stability comes first.** Only run things at the same time that share nothing: no app, device, output file, build folder or port. If you aren't sure, or a parallel run fails and the same run alone passes, run them one after the other. Never add retries, longer timeouts or skipped tests to make a parallel run pass.
 - **Checks together:** `format_and_lint.py`, the host unit tests (`pytest tests/host/unit`) and a test run on each device in one go. The builds of the Android and the iOS agent can run at the same time too.
 - **Never block on something slow:** run device tests, benchmarks and target app builds in the background, and go on with work that doesn't depend on them. Wait for a state (`Hooks ready` in the log), never for a fixed time.
-- **On devices:** one frooky run per app with all hook files, never one per hook file, every device at once (also on the same machine, passing `-j <N>` to `test-integration` and pipelining per device; only benchmarks and stress runs are serial per machine), and **never two runs on the same device**. The `device-testing` skill says what needs a run of its own ("What Can Run at the Same Time").
+- **On devices:** one frooky run per app with all hook files, never one per hook file, every device at once (also on the same machine, passing `-j <N>` to `test-integration` and pipelining per device; only benchmarks and stability tests are serial per machine), and **never two runs on the same device**. The `device-testing` skill says what needs a run of its own ("What Can Run at the Same Time").
 - **One after the other:** `npm ci` and `compile_agent.py` before anything that uses `node_modules`, generators and `npm run format` before the checks of their output, and two builds of the agent of one platform, which write the same file. While a check runs, don't edit the files it reads.
 - **In new code too:** a script that does the same for several devices, files or platforms uses a `ThreadPoolExecutor`, with the name of the device in each line. A CI workflow has a job for each part that doesn't need the result of another one, and starts what takes long first.
 - **Measure a change that is meant to save time.** Building several target apps at once doesn't: Gradle and Xcode already use every core for one app.
@@ -109,13 +109,14 @@ Task-specific instructions live in `.agents/skills/<name>/SKILL.md`. **Before st
 
 - [`change-hook-schema`](.agents/skills/change-hook-schema/SKILL.md): change the hook-file format.
 - [`add-decoder`](.agents/skills/add-decoder/SKILL.md): add or change how a value is decoded.
-- [`device-testing`](.agents/skills/device-testing/SKILL.md): run tests or frooky on a device, or find out why it can't connect, hooks don't fire or agent changes have no effect.
+- [`device-testing`](.agents/skills/device-testing/SKILL.md): run tests or frooky on a device, or find out why something doesn't work there.
 - [`target-apps`](.agents/skills/target-apps/SKILL.md): change, build or install a target app.
 - [`write-docs`](.agents/skills/write-docs/SKILL.md): change the README, `docs/`, `docs/examples/` or the README of a subfolder.
 - [`write-messages`](.agents/skills/write-messages/SKILL.md): write a commit message or release notes, or show benchmark results.
-- [`benchmarks`](.agents/skills/benchmarks/SKILL.md): run a benchmark or stress run, or change the performance pages.
-- [`frooky`](skills/frooky/SKILL.md): write or review a hook file. It is the skill for users of frooky, see [skills/AGENTS.md](skills/AGENTS.md).
-- [`maintenance`](.agents/skills/maintenance/SKILL.md): search for bugs and outdated parts, or check frooky before a release. It asks before it changes anything.
+- [`benchmarks`](.agents/skills/benchmarks/SKILL.md): run a benchmark, or change the performance pages.
+- [`stability-tests`](.agents/skills/stability-tests/SKILL.md): long sessions, memory, `--watch`.
+- [`frooky`](skills/frooky/SKILL.md): write or review a hook file. The skill for users, see [skills/AGENTS.md](skills/AGENTS.md).
+- [`maintenance`](.agents/skills/maintenance/SKILL.md): search for bugs and outdated parts, or check frooky before a release.
 - [`update-native-offsets`](.agents/skills/update-native-offsets/SKILL.md): update the `offset:` values of the examples after a native target app changed.
 - [`update-swift-abi`](.agents/skills/update-swift-abi/SKILL.md): on a Mac, after a new Xcode, iOS or Swift version, or for a new kind of Swift value.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -28,6 +29,7 @@ from benchmark_lib._performance_rows import DOCUMENTED
 
 ANDROID_APP = "value_passing_native.frooky.target.app"
 APP_START_SECONDS = 3
+STOP_TIMEOUT = 10
 LOCAL_MACHINE = "local"
 APP_GONE = (frida.InvalidOperationError, frida.ProcessNotFoundError, frida.TransportError)
 
@@ -103,6 +105,32 @@ class App:
             timer.cancel()
 
 
+def with_timeout(run: Callable[[], Any], seconds: float) -> Any:
+    """A call into an app that hangs may never return, also not after detaching, so it runs on a thread that can be left behind."""
+    outcome: dict[str, Any] = {}
+
+    def target() -> None:
+        try:
+            outcome["result"] = run()
+        except Exception as err:
+            outcome["error"] = err
+
+    thread = threading.Thread(target=target, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise AppHangs(f"no result after {seconds:g} s, the app hangs")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["result"]
+
+
+def restart(app: App) -> None:
+    with contextlib.suppress(AppHangs):
+        with_timeout(app.stop, STOP_TIMEOUT)
+    app.start()
+
+
 Case = tuple[str, Callable[[], dict[str, Any]]]
 
 
@@ -146,9 +174,9 @@ def job_of(device: Device, args: argparse.Namespace, bundle: Path) -> dict[str, 
     }
 
 
-def _run_in_worker(command: str, device: Device, job: dict[str, Any]) -> dict[str, Any] | None:
+def _run_in_worker(script: str, command: str, device: Device, job: dict[str, Any]) -> dict[str, Any] | None:
     # One process per device, because frida uses one adb server per process.
-    process = subprocess.run([sys.executable, str(ROOT / "scripts" / "benchmark.py"), command, "--worker", json.dumps(job)], env=device.env(), stdout=subprocess.PIPE, text=True)
+    process = subprocess.run([sys.executable, str(ROOT / "scripts" / script), command, "--worker", json.dumps(job)], env=device.env(), stdout=subprocess.PIPE, text=True)
     return json.loads(process.stdout) if process.returncode == 0 else None
 
 
@@ -218,7 +246,7 @@ def measure_devices(devices: list[Device], run: Callable[[Device], dict[str, Any
     return finished_reports()
 
 
-def measure(command: str, args: argparse.Namespace, bundle_name: str = "{platform}", first_reports: Iterable[dict[str, Any]] = (), **job_options: Any) -> tuple[list[dict[str, Any]], bool]:
+def measure(command: str, args: argparse.Namespace, bundle_name: str = "{platform}", first_reports: Iterable[dict[str, Any]] = (), script: str = "benchmark.py", **job_options: Any) -> tuple[list[dict[str, Any]], bool]:
     """The reports of the selected devices, and whether every device has one."""
     apply_adb_host(args.adb_host)
     devices = select_devices(args, default_all=False)
@@ -228,7 +256,7 @@ def measure(command: str, args: argparse.Namespace, bundle_name: str = "{platfor
     if not devices:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
     bundles = {platform: compile_benchmark(bundle_name.format(platform=platform)) for platform in sorted({device.platform for device in devices})}
-    reports = measure_devices(devices, lambda device: _run_in_worker(command, device, job_of(device, args, bundles[device.platform]) | job_options), args.output, first_reports)
+    reports = measure_devices(devices, lambda device: _run_in_worker(script, command, device, job_of(device, args, bundles[device.platform]) | job_options), args.output, first_reports)
     return reports, len(reports) == len(devices)
 
 

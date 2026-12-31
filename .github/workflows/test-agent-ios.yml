@@ -11,6 +11,7 @@ on:
       # the device tests use none of these
       - "!frooky/agent/scripts/benchmarks/**"
       - "!frooky/agent/scripts/probes/**"
+      - "!frooky/agent/scripts/stability/**"
       - "!frooky/agent/scripts/generateJsonSchema.ts"
       - tests/target-apps/ios/**
       - .github/workflows/test-agent-ios.yml

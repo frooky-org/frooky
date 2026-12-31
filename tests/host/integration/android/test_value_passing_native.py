@@ -124,3 +124,22 @@ class TestValuePassingNative:
         run_frooky_spawn(hook_file, TARGET_APP)
 
         assert len(find_matched_events({"module": "libc.so", "symbol": "mprotect"})) > 0
+
+    def test_changes_with_watch_apply_to_native_hooks(self, run_frooky_watch):
+        def hook_file(*symbols):
+            return "hookCollections:\n  - module: libreceiveFundamentalValue.so\n    hooks:\n" + "".join(f"      - {{ symbol: {symbol}, params: [[int, minValue]] }}\n" for symbol in symbols)
+
+        def recorded_by(frooky):
+            return sorted(event["symbol"] for event in frooky.click_start_and_collect({"kind": "native"}))
+
+        frooky = run_frooky_watch(hook_file("receive_int", "receive_short"), TARGET_APP)
+        assert recorded_by(frooky) == ["receive_int", "receive_short"]
+
+        frooky.update_hook_file(hook_file("receive_int"))
+        assert recorded_by(frooky) == ["receive_int"]
+
+        frooky.update_hook_file(f"{hook_file('receive_int')}    hooks: [", is_valid=False)
+        assert recorded_by(frooky) == ["receive_int"]
+
+        frooky.update_hook_file(hook_file("receive_short", "receive_int"))
+        assert recorded_by(frooky) == ["receive_int", "receive_short"]

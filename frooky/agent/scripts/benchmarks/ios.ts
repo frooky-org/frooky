@@ -14,6 +14,7 @@ import {
 } from "frida-swift-bridge/abi";
 import { iosPlatform } from "../../src/ios/platform";
 import { instanceFromJSNoJit } from "../../src/ios/swift/swiftBridgeWorkarounds";
+import { memoryOfIosApp } from "../stability/memoryOfIosApp";
 import type { InputSettings } from "../../src/shared/input/inputSettings";
 import type { BenchmarkCase, PrepareCalls, StressCase } from "./harness";
 import { callFromDeepStack, createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";
@@ -591,4 +592,5 @@ rpc.exports = createBenchmarkExports(
     ];
   },
   stressCases,
+  memoryOfIosApp,
 );

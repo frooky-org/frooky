@@ -10,7 +10,7 @@ Where each part of a hook kind is, and what the folders hold, is in [Source Layo
 - **What frooky knows about the C types and functions of a platform** is in the folder of this platform (`android/native/decoders/`, `ios/native/decoders/`), not in `src/shared/native/`.
 - **`platform.ts`** in `src/android/` and `src/ios/` wires the `PlatformSpec`: readiness, stack trace and hook kinds. iOS has no `targetReady`, so `typeLookup.ts` looks classes and types up again once `LoadedClasses` says that the classes of a new module are registered.
 - **`src/FrookyAgent.ts`** wires normalization, managers and the event sender together from the platform's `HookKindDefinition[]` (`src/shared/hook/hookKind.ts`). Fingerprints and `ConfigDiff.toResolve` are keyed by `HookKind`.
-- **`src/` is the agent, `scripts/` is everything else:** `build.js` with its helpers in `build_lib/`, `generateJsonSchema.ts`, the benchmarks and the [probes](scripts/probes/README.md), diagnostic tools that a developer runs by hand.
+- **`src/` is the agent, `scripts/` is everything else:** `build.js` with its helpers in `build_lib/`, `generateJsonSchema.ts`, the benchmarks, the stability tests and the [probes](scripts/probes/README.md), diagnostic tools that a developer runs by hand.
 - **Swift code may import from `ios/objc/`,** as Swift values bridge to Objective-C objects, but not the other way around, except `objcValueConverter.ts` for the Swift fields of an object. Swift hooks need `frida-swift-bridge` (`4.0.0-preview.1`), arm64 only.
 
 ## Decisions

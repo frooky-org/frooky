@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -11,12 +12,19 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-from benchmark_lib import _benchmark, hooks, load, stress
-from benchmark_lib._benchmark import App, measure_devices, run_cases, write_reports
+from benchmark_lib import _benchmark, hooks
+from benchmark_lib._benchmark import App, AppHangs, measure_devices, run_cases, with_timeout, write_reports
 from device_lib._device import Device
 
 DEVICES = [Device(id=name, platform="android", kind="emulator", frida_mode="server") for name in ("a", "b", "c")]
 SIMULATOR = Device(id="simulator", platform="ios", kind="simulator", frida_mode="local")
+
+
+# Or a test would wait for a benchmark that runs on this machine.
+@pytest.fixture(autouse=True)
+def _own_locks(tmp_path_factory, monkeypatch):
+    folder = str(tmp_path_factory.mktemp("locks"))
+    monkeypatch.setattr(_benchmark.tempfile, "gettempdir", lambda: folder)
 
 
 def test_the_output_file_has_each_device_as_soon_as_it_is_done(tmp_path):
@@ -49,19 +57,12 @@ def test_a_device_that_fails_does_not_end_the_others(capsys):
     assert "b: CalledProcessError: Command 'adb'" in capsys.readouterr().err
 
 
-def test_a_device_without_a_report_fails_the_run(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["benchmark.py", "-a"])
-    monkeypatch.setattr(stress, "select_devices", lambda *_, **__: DEVICES)
-    monkeypatch.setattr(stress, "measure_devices", lambda *_: [{"device": "a", "results": []}])
-    assert stress.main() == 1
-
-
-@pytest.mark.parametrize(("command", "options", "devices"), [(hooks, [], []), (hooks, ["--runtime", "v8"], [SIMULATOR]), (load, ["--stress"], [])])
-def test_a_run_without_a_device_fails(monkeypatch, command, options, devices):
+@pytest.mark.parametrize(("options", "devices"), [([], []), (["--runtime", "v8"], [SIMULATOR])])
+def test_a_run_without_a_device_fails(monkeypatch, options, devices):
     monkeypatch.setattr(sys, "argv", ["benchmark.py", *options])
     monkeypatch.setattr(_benchmark, "select_devices", lambda *_, **__: devices)
     with pytest.raises(SystemExit, match="No matching device found"):
-        command.main()
+        hooks.main()
 
 
 def test_only_the_documented_cases_run():
@@ -71,8 +72,7 @@ def test_only_the_documented_cases_run():
     assert results == [{"name": "native end to end: simple hook"}]
 
 
-def test_only_one_benchmark_at_a_time_measures_on_a_machine(tmp_path, monkeypatch):
-    monkeypatch.setattr(_benchmark.tempfile, "gettempdir", lambda: str(tmp_path))
+def test_only_one_benchmark_at_a_time_measures_on_a_machine():
     log: list[str] = []
 
     def work(machine: str, name: str) -> None:
@@ -91,3 +91,14 @@ def test_only_one_benchmark_at_a_time_measures_on_a_machine(tmp_path, monkeypatc
     with _benchmark.alone_on("desktop"):
         work("phone", "c")
     assert log[-1] == "c ends"
+
+
+def test_with_timeout_returns_the_result_or_raises_the_error():
+    assert with_timeout(lambda: 1, 5) == 1
+    with pytest.raises(ZeroDivisionError):
+        with_timeout(lambda: 1 / 0, 5)
+
+
+def test_with_timeout_leaves_a_call_that_never_returns():
+    with pytest.raises(AppHangs, match=r"no result after 0\.01 s"):
+        with_timeout(threading.Event().wait, 0.01)

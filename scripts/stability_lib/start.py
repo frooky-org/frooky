@@ -11,10 +11,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from benchmark_lib._benchmark import ANDROID_APP, measure_devices
 from device_lib._device import Device
 from device_lib._device_selection import add_common_args, add_selection_args, apply_adb_host, select_devices
-
-from benchmark_lib._benchmark import ANDROID_APP, measure_devices
 
 START_TIMEOUT = 40
 STOP_TIMEOUT = 30
@@ -88,7 +87,7 @@ def failure(reason: str, log_file: Path) -> str:
     return "\n    ".join([reason, *lines[-12:]])
 
 
-def stress(device: Device, starts: int) -> dict[str, Any]:
+def start_repeatedly(device: Device, starts: int) -> dict[str, Any]:
     results = []
     for install_early in (False, True):
         title = f"{device.title()}: {'with' if install_early else 'without'} installEarly"
@@ -120,5 +119,5 @@ def main() -> int:
     if not devices:
         print("No Android device with frida-server selected", file=sys.stderr)
         return 1
-    reports = measure_devices(devices, lambda device: stress(device, args.starts), args.output)
+    reports = measure_devices(devices, lambda device: start_repeatedly(device, args.starts), args.output)
     return 1 if len(reports) < len(devices) or any(result["passed"] < result["starts"] for report in reports for result in report["results"]) else 0

@@ -71,12 +71,13 @@ Then run the suites that the root `AGENTS.md` ("Testing Guide") asks for.
 
 ## 6. Before a release
 
-| What                                                                    | How                                              |
-| ----------------------------------------------------------------------- | ------------------------------------------------ |
-| All agent tests on all devices                                          | `uv run scripts/devices.py test-agent -a --full` |
-| The events of all examples, against their comments and the last release | `uv run scripts/record_examples.py -a --compare` |
-| The speed, against the last release                                     | `uv run scripts/benchmark.py compare -a`         |
-| The header of the README, the versions, the release notes               | root `AGENTS.md`, `write-messages` skill         |
+| What                                                                    | How                                                  |
+| ----------------------------------------------------------------------- | ---------------------------------------------------- |
+| All agent tests on all devices                                          | `uv run scripts/devices.py test-agent -a --full`     |
+| The events of all examples, against their comments and the last release | `uv run scripts/record_examples.py -a --compare`     |
+| The speed, against the last release                                     | `uv run scripts/benchmark.py compare -a`             |
+| Long sessions: memory, and changes with `--watch`                       | `uv run scripts/stability.py session -m 10`, `watch` |
+| The header of the README, the versions, the release notes               | root `AGENTS.md`, `write-messages` skill             |
 
 They report. What to do about a difference is again a decision of the developer.
 

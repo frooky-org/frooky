@@ -16,3 +16,31 @@ class TestHookFiles:
 
         assert find_matched_events({"objcClass": "MastgObjcTest", "method": "-receiveString:"})
         assert find_matched_events({"objcClass": "MastgObjcTest", "method": "-receiveInt:"})
+
+    def test_changes_with_watch_apply_to_objc_swift_and_native_hooks(self, run_frooky_watch, output_records):
+        objc = '  - objcClass: MastgObjcTest\n    hooks: ["-receiveString:"]\n'
+        swift = "  - swiftType: MASTestApp.MastgSwiftService\n    hooks:\n      - token()\n"
+        native = "  - module: libcommonCrypto.dylib\n    hooks: [CC_SHA256]\n"
+
+        def hook_file(*collections):
+            return "hookCollections:\n" + "".join(collections)
+
+        def recorded_by(frooky):
+            # iOS calls CC_SHA256 too. The hook on mastgTest() is one of the fixture.
+            names = [event.get("method") or event["symbol"] for event in frooky.click_start_and_collect({}) if event["kind"] != "native" or event["argsIn"][0]["value"] == "frooky"]
+            return sorted(name for name in names if not name.startswith("mastgTest"))
+
+        frooky = run_frooky_watch(hook_file(objc, swift, native), TARGET_APP)
+        assert recorded_by(frooky) == ["-receiveString:", "CC_SHA256", "token()"]
+
+        frooky.update_hook_file(hook_file(objc))
+        assert recorded_by(frooky) == ["-receiveString:"]
+
+        frooky.update_hook_file(f"{hook_file(objc)}    hooks: [", is_valid=False)
+        assert recorded_by(frooky) == ["-receiveString:"]
+
+        frooky.update_hook_file(hook_file(native, swift, objc))
+        assert recorded_by(frooky) == ["-receiveString:", "CC_SHA256", "token()"]
+
+        versions = [record["state"] for record in output_records() if record["type"] == "hook-file" and record["path"].endswith("hooks.yaml")]
+        assert versions == ["loaded", "reloaded", "reloaded"]

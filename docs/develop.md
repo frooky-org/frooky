@@ -15,6 +15,7 @@ How to build, extend and test frooky.
   - [Writing Tests With frida-test](#writing-tests-with-frida-test)
 - [Helper Scripts](#helper-scripts)
   - [Benchmarks](#benchmarks)
+  - [Stability Tests](#stability-tests)
 
 <!-- /TOC -->
 
@@ -211,7 +212,8 @@ Run them with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` sel
 | `format_and_lint.py`            | Runs the static checks (lint, formatting, types, docs) at the same time. `-l` lists them                                                                                       | `prettier docs`                                      |
 | `target_apps.py`                | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. `-c` builds from scratch                                                                             | `build -p ios --sdk device --gum-graft`              |
 | `devices.py`                    | Lists and prepares devices, installs, deletes and restarts target apps, runs agent and integration tests                                                                       | `test-integration -d emulator-5554 -k early_hooking` |
-| `benchmark.py`                  | Measures how fast and stable frooky is, see [Benchmarks](#benchmarks)                                                                                                          | `hooks -d emulator-5554 -k callerFilter`             |
+| `benchmark.py`                  | Measures how fast frooky is, see [Benchmarks](#benchmarks)                                                                                                                     | `hooks -d emulator-5554 -k callerFilter`             |
+| `stability.py`                  | Checks that frooky stays stable for a long time and under load, see [Stability Tests](#stability-tests)                                                                        | `session -d emulator-5554 -m 10`                     |
 | `record_examples.py`            | Records the examples and checks their `# Expected` comments                                                                                                                    | `-d emulator-5554 -k 03_decoders`                    |
 | `generate_frida_credentials.py` | Creates the token and the certificate for Frida Gadget, see [Require a Token and TLS](#require-a-token-and-tls)                                                                | `--print-token`                                      |
 | `generate_*_sdk_tables.py`      | Generates the tables of the functions, types and constants that frooky knows, from the Android NDK and the iOS SDK, see [its notes](../scripts/AGENTS.md#generated-sdk-tables) | `--check`                                            |
@@ -220,18 +222,29 @@ Run them with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` sel
 
 Run a benchmark before and after a change to the code it measures, with nothing else running on the machine or the device. Compare only the times of one device.
 
-| Command                      | Measures                                                                                                                            | Run it after a change to                           |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `benchmark.py hooks`         | Median time per hooked call, and of the first call on a new thread, per kind of hook and setting                                    | Code that runs on every hooked call                |
-| `benchmark.py install`       | Time until all hooks are installed, in a new app each time, and the longest time another thread waits for the JavaScript lock       | How hooks are searched or installed                |
-| `benchmark.py load`          | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop                                  | The event queue, the events' text, the output file |
-| `benchmark.py load --stress` | Whether the app survives, no event is lost and no thread waits longer than 2 seconds, while hooks are removed, installed and called | How hooks are installed, removed or called         |
-| `benchmark.py stress`        | Whether an Android app starts 20 times with many hooks, with and without `installEarly`                                             | Spawning or early hooking                          |
+| Command                | Measures                                                                                                                      | Run it after a change to                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `benchmark.py hooks`   | Median time per hooked call, and of the first call on a new thread, per kind of hook and setting                              | Code that runs on every hooked call                |
+| `benchmark.py install` | Time until all hooks are installed, in a new app each time, and the longest time another thread waits for the JavaScript lock | How hooks are searched or installed                |
+| `benchmark.py load`    | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop                            | The event queue, the events' text, the output file |
 
-`-k <text>` runs only some cases of `hooks`, `install` and `load`, and `-n <starts>` sets the number of starts of `stress`. The two stress runs print what passed and what failed, the others Markdown tables. `-o <file>` writes every measurement as JSON, for `stress` how many starts passed. After a change to native hooks, also run `load --stress` with `--runtime v8`.
+`-k <text>` runs only some cases. The results are Markdown tables, and `-o <file>` writes every measurement as JSON.
 
 This command measures all devices, and writes the numbers into [Performance](./performance.md) and the table of [Best Practices](./best-practices.md#keep-the-app-fast-and-stable). Run it again to go on after an interruption:
 
 ```bash
 uv run scripts/benchmark.py tables --measure results
 ```
+
+### Stability Tests
+
+They check whether something gets worse the longer frooky runs, and print what passed and what failed. Run one at a time on a device.
+
+| Command                | Checks                                                                                                                                                                     | Run it after a change to                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `stability.py session` | Whether frooky, the app and the host need more and more memory, while the app calls the functions of all examples for `-m <minutes>`                                       | Caches, decoders, the event queue; before a release |
+| `stability.py watch`   | Whether each version of a hook file records exactly what it hooks, while the file changes about every 2 seconds, also to one with a mistake                                | `--watch`, how hooks are installed or removed       |
+| `stability.py load`    | Whether the app survives, no event is lost, no thread waits longer than 2 seconds and no memory is kept, while hooks are installed, called and removed as fast as possible | How hooks are installed, removed or called          |
+| `stability.py start`   | Whether an Android app starts `-n <starts>` times (20) with many hooks, with and without `installEarly`                                                                    | Spawning or early hooking                           |
+
+`-k <text>` runs only some cases of `load`, and only some apps of `session` and `watch`. After a change to native hooks, also run `load` with `--runtime v8`, and on iOS with `--without-cmodule`, which hooks as on an iPhone without a jailbreak.

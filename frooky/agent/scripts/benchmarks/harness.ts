@@ -221,6 +221,11 @@ export type StressResult = {
   recordedAfterwards: number;
 };
 
+// In bytes: what the script, the native code of the app and its Java code use.
+export type MemoryUse = { script: number; native: number; java?: number };
+
+const SAME_HEAP_BYTES = 50_000;
+
 // One case per hook kind.
 const CASES_OF_ALL_KINDS = [
   "native: hook with an int, nativeStackTrace",
@@ -240,7 +245,8 @@ const usleep = new NativeFunction(Module.getGlobalExportByName("usleep"), "int",
 export function createBenchmarkExports(
   spec: PlatformSpec,
   createCases: () => BenchmarkCase[],
-  createStressCases: () => StressCase[] = () => [],
+  createStressCases: () => StressCase[],
+  memoryOfApp: () => Omit<MemoryUse, "script">,
 ): RpcExports {
   let cases: BenchmarkCase[] | undefined;
   let agent: FrookyAgent | undefined;
@@ -485,6 +491,16 @@ export function createBenchmarkExports(
         await unhook();
         for (const calls of busyCalls) calls.dispose?.();
       }
+    },
+    async memory(): Promise<MemoryUse> {
+      await settled(() => -retained.size, 0);
+      // Frida frees what ended threads and collected objects used only some time later.
+      for (let before = Infinity, waits = 0; before - Frida.heapSize > SAME_HEAP_BYTES && waits < 20; waits++) {
+        before = Frida.heapSize;
+        gc!();
+        await sleepMilliseconds(300);
+      }
+      return { ...memoryOfApp(), script: Frida.heapSize };
     },
     stressCaseNames: () => allStressCases().map(({ name }) => name),
     // Checks that the app survives and no event is lost, also where frooky or Frida calls the hooked functions itself.

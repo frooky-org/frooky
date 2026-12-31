@@ -1,6 +1,7 @@
 import Java from "frida-java-bridge";
 import { androidPlatform } from "../../src/android/platform";
 import type { InputSettings } from "../../src/shared/input/inputSettings";
+import { memoryOfAndroidApp } from "../stability/memoryOfAndroidApp";
 import type { BenchmarkCase, PrepareCalls, RunOnThread, StressCase } from "./harness";
 import { createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";
 import { nativeCases, nativeRequestCases } from "./nativeCases";
@@ -399,4 +400,5 @@ rpc.exports = createBenchmarkExports(
     Java.vm.perform(() => (java = javaStressCases(runOnAttachedThread)));
     return [...java, ...libcStressCases()];
   },
+  memoryOfAndroidApp,
 );

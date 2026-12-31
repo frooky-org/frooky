@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 from benchmark_lib import hooks as benchmark_hooks
 from benchmark_lib import install as benchmark_install
 from benchmark_lib import load as benchmark_load
-from benchmark_lib import stress as stress_startup
 from benchmark_lib import tables as generate_benchmark_tables
 from benchmark_lib._performance_charts import CHARTS, IOS, WIDTH, Chart, bars, draw_chart, read_totals
 from benchmark_lib._performance_rows import END_TO_END
@@ -255,7 +254,6 @@ def test_the_benchmarks_accept_the_options_of_measure():
         "hooks": benchmark_hooks,
         "install": benchmark_install,
         "load": benchmark_load,
-        "stress": stress_startup,
     }
     for command, *options in BENCHMARKS.values():
         assert parsers[command].build_parser().parse_args(["-a", *options, "-o", "x.json"]).output == Path("x.json")

@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import io
 import json
 import os
 import statistics
 import tempfile
-import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -17,7 +15,7 @@ from typing import Any
 
 from rich.console import Console
 
-from benchmark_lib._benchmark import LOCAL_MACHINE, App, AppHangs, alone_on, benchmark_parser, device_table, measure, run_as_worker, run_cases, write_reports
+from benchmark_lib._benchmark import LOCAL_MACHINE, App, AppHangs, alone_on, benchmark_parser, device_table, measure, restart, run_as_worker, run_cases, with_timeout, write_reports
 from frooky.runner.event_lines import is_call, split_events
 from frooky.runner.feed import Feed
 from frooky.runner.messages import create_message_handler
@@ -29,17 +27,7 @@ LOADS = [("native: hook with an int", 1), ("native: hook with a string of 1000 b
 CASE_TIMEOUT = 90
 # For the events that are still in the queue of the app or on their way when the load ends.
 ARRIVAL_TIMEOUT = 30
-# More than the load and both waits for missing events, so that lost events don't count as a hang.
-STRESS_CASE_TIMEOUT = 40
-STOP_TIMEOUT = 10
 LOAD_MS = 2000
-STRESS_LOAD_MS = 5000
-STRESS_THREADS = 4
-MAX_STRESS_WAIT_MS = 2000
-UNLOADS = 5
-UNLOAD_AFTER_SECONDS = 0.3
-RELOADED = ", hooks reloaded"
-UNLOADED = ", frooky stops"
 HOST_BATCHES = 100
 EVENTS_PER_BATCH = 200
 
@@ -59,32 +47,6 @@ def value_of(result: dict[str, Any], title: str) -> str:
 
 def title_of(name: str, threads: int) -> str:
     return f"{name}, {threads} thread{'s' if threads > 1 else ''}"
-
-
-def with_timeout(run: Callable[[], Any], seconds: float) -> Any:
-    """A call into an app that hangs may never return, also not after detaching, so it runs on a thread that can be left behind."""
-    outcome: dict[str, Any] = {}
-
-    def target() -> None:
-        try:
-            outcome["result"] = run()
-        except Exception as err:
-            outcome["error"] = err
-
-    thread = threading.Thread(target=target, daemon=True)
-    thread.start()
-    thread.join(seconds)
-    if thread.is_alive():
-        raise AppHangs(f"no result after {seconds:g} s, the app hangs")
-    if "error" in outcome:
-        raise outcome["error"]
-    return outcome["result"]
-
-
-def restart(app: App) -> None:
-    with contextlib.suppress(AppHangs):
-        with_timeout(app.stop, STOP_TIMEOUT)
-    app.start()
 
 
 class Receiver:
@@ -140,33 +102,9 @@ def load_cases(app: App, duration_ms: int) -> Iterator[tuple[str, Callable[[], d
         yield title_of(name, threads), lambda index=index, options=options: load_repeatedly(index, options)
 
 
-def stress_cases(app: App, duration_ms: int) -> Iterator[tuple[str, Callable[[], dict[str, Any]]]]:
-    for index, name in enumerate(app.exports.stress_case_names()):
-        yield name, lambda index=index: with_timeout(lambda: app.exports.stress(index, {"threads": STRESS_THREADS, "durationMs": duration_ms}), STRESS_CASE_TIMEOUT)
-        if name.endswith(RELOADED):
-            yield name.replace(RELOADED, UNLOADED), lambda index=index: with_timeout(lambda: unload_under_load(app, index), STRESS_CASE_TIMEOUT)
-
-
-def unload_under_load(app: App, index: int) -> dict[str, Any]:
-    """Stop frooky like Ctrl+C does, while the threads of another script call the hooked function."""
-    app.exports.start_calls(index, STRESS_THREADS)
-    events_per_script = []
-    for _ in range(UNLOADS):
-        script = app.load_script()
-        events: list[int] = []
-        script.on("message", lambda message, _, events=events: events.append(payload.count("\n")) if isinstance(payload := message.get("payload"), str) else None)
-        script.exports_sync.hook_for_unload(index)
-        time.sleep(UNLOAD_AFTER_SECONDS)
-        script.exports_sync.prepare_detach()
-        script.unload()
-        events_per_script.append(sum(events))
-    return {**app.exports.stop_calls(), "unloadedEvents": events_per_script}
-
-
 def run_worker(job: dict[str, Any]) -> dict[str, Any]:
     app = App(job)
-    cases = (stress_cases if job["stress"] else load_cases)(app, job["round_ms"])
-    results = run_cases(app, cases, describe_stress if job["stress"] else describe, restart=lambda: restart(app))
+    results = run_cases(app, load_cases(app, job["round_ms"]), describe, restart=lambda: restart(app))
     app.stop()
     return {"device": job["title"], "results": results}
 
@@ -175,41 +113,6 @@ def describe(result: dict[str, Any]) -> str:
     if error := result.get("error"):
         return f"{result['name']}: {error}"
     return f"{result['name']}: {rate(result, 'events'):,.0f} events/s, {value_of(result, 'Written to the output file')} MB/s, {value_of(result, 'Dropped events')} events dropped"
-
-
-def stress_failure(result: dict[str, Any]) -> str | None:
-    if error := result.get("error"):
-        return error
-    if (wait_ms := result["longestWaitNs"] / 1e6) > MAX_STRESS_WAIT_MS:
-        return f"a thread waited {wait_ms:.0f} ms for one call"
-    if "unloadedEvents" in result:
-        return None if result["calls"] and all(result["unloadedEvents"]) else f"{result['calls']} calls, events before each stop: {result['unloadedEvents']}"
-    if result.get("meanwhile") == 0:
-        return "no library was loaded"
-    expected = result["calls"] * result["eventsPerCall"]
-    recorded, dropped = result["recorded"], result["dropped"]
-    if not result["calls"]:
-        return "the hooked function was never called"
-    if recorded > expected:
-        return f"{recorded} events of {expected} expected ones"
-    if "reloads" in result:
-        if not result["reloads"] or not recorded:
-            return f"{result['reloads']} reloads and {recorded} events"
-    elif recorded + dropped < expected:
-        return f"{expected - recorded - dropped} of {expected} events are lost"
-    if result["recordedAfterwards"] != result["callsAfterwards"] * result["eventsPerCall"]:
-        return f"{result['recordedAfterwards']} events of {result['callsAfterwards']} calls after the load"
-    return None
-
-
-def describe_stress(result: dict[str, Any]) -> str:
-    if failure := stress_failure(result):
-        return f"FAILED {result['name']}: {failure}"
-    if "unloadedEvents" in result:
-        return f"passed {result['name']}: {result['calls']} calls, events before each stop: {result['unloadedEvents']}, longest wait {result['longestWaitNs'] / 1e6:.0f} ms"
-    meanwhile = f", {result['reloads']} reloads" if "reloads" in result else ""
-    meanwhile += f", {result['meanwhile']} libraries loaded" if "meanwhile" in result else ""
-    return f"passed {result['name']}: {result['calls']} calls, {result['recorded']} recorded, {result['dropped']} dropped{meanwhile}, longest wait {result['longestWaitNs'] / 1e6:.0f} ms"
 
 
 def markdown_table(reports: list[dict[str, Any]], title: str) -> str:
@@ -274,9 +177,8 @@ def host_table(report: dict[str, Any]) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = benchmark_parser(__doc__, case_example="'4 threads'")
     parser.add_argument("--host-only", action="store_true", help="Only measure how many events the host writes, without a device")
-    parser.add_argument("--stress", action="store_true", help="Check that the app survives and no event is lost while hooks are reloaded and on functions that frooky calls itself")
-    parser.add_argument("--rounds", type=int, default=1, help="Runs per case, of which the median is shown (default: 1; --stress always runs a case once)")
-    parser.add_argument("--duration-ms", type=int, help=f"Milliseconds per case (default: {LOAD_MS}, with --stress {STRESS_LOAD_MS})")
+    parser.add_argument("--rounds", type=int, default=1, help="Runs per case, of which the median is shown (default: 1)")
+    parser.add_argument("--duration-ms", type=int, default=LOAD_MS, help=f"Milliseconds per case (default: {LOAD_MS})")
     return parser
 
 
@@ -284,20 +186,16 @@ def main() -> int:
     if run_as_worker(run_worker):
         return 0
     args = build_parser().parse_args()
-    host = []
-    if not args.stress:
-        with alone_on(LOCAL_MACHINE):
-            host.append(measure_host())
-    for report in host:
-        print(host_table(report))
+    with alone_on(LOCAL_MACHINE):
+        host = [measure_host()]
+    print(host_table(host[0]))
     if args.host_only:
         write_reports(args.output, host)
         return 0
-    reports, complete = measure("load", args, first_reports=host, stress=args.stress, rounds=args.rounds, round_ms=args.duration_ms or (STRESS_LOAD_MS if args.stress else LOAD_MS))
-    if not args.stress:
-        for title in TABLES:
-            print("\n" + markdown_table(reports, title))
-    failures = [f"{report['device']}: {result['name']}: {failure}" for report in reports for result in report["results"] if (failure := stress_failure(result) if args.stress else result.get("error"))]
-    if args.stress or failures:
+    reports, complete = measure("load", args, first_reports=host, rounds=args.rounds, round_ms=args.duration_ms)
+    for title in TABLES:
+        print("\n" + markdown_table(reports, title))
+    failures = [f"{report['device']}: {result['name']}: {error}" for report in reports for result in report["results"] if (error := result.get("error"))]
+    if failures:
         print(f"\n{len(failures)} of {sum(len(report['results']) for report in reports)} cases failed" + "".join(f"\n- {failure}" for failure in failures))
     return 0 if complete and not failures else 1

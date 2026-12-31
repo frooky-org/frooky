@@ -35,12 +35,7 @@ class Recorder:
         app, platform = self.app, self.platform
         bundle_id = app._app_bundle_id(run.app, platform)
         driver = app._driver_with_app_stopped(platform, self.drivers, self.active_apps, bundle_id)
-        if run.spawn:
-            target = ["-f", bundle_id]
-        elif platform == "android":
-            target = app._frooky_attach_args(platform, app._start_android_app(bundle_id))
-        else:
-            target = app._frooky_attach_args(platform, app._launch_ios_app_once(driver, bundle_id, app.APP_LAUNCH_ATTEMPT_TIMEOUT))
+        target = ["-f", bundle_id] if run.spawn else self.attach_args(driver, bundle_id)
         script = app._user_script_args([root / run.script] if run.script else [])
         hook_files = [str(root / EXAMPLES / example) for example in run.examples]
         process, chunks, pump = app._start_frooky([*app._frooky_device_args(platform), *target, "-v", *script, "-o", str(folder / EVENTS), *hook_files], folder)
@@ -58,6 +53,12 @@ class Recorder:
             pump.join(timeout=app.FROOKY_STOP_TIMEOUT)
         else:
             app._finish_frooky(process, chunks, pump)
+
+    def attach_args(self, driver: Any, bundle_id: str) -> list[str]:
+        """Starts the app, which is stopped."""
+        app, platform = self.app, self.platform
+        pid = app._start_android_app(bundle_id) if platform == "android" else app._launch_ios_app_once(driver, bundle_id, app.APP_LAUNCH_ATTEMPT_TIMEOUT)
+        return app._frooky_attach_args(platform, pid)
 
     def close(self) -> None:
         for driver in self.drivers.values():

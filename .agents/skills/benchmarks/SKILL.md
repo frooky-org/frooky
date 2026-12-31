@@ -1,11 +1,11 @@
 ---
 name: benchmarks
-description: Use when running a frooky benchmark or stress run (scripts/benchmark.py), when changing these scripts or their cases in frooky/agent/scripts/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md and docs/best-practices.md.
+description: Use when running a frooky benchmark (scripts/benchmark.py), when changing these scripts or their cases in frooky/agent/scripts/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md and docs/best-practices.md.
 ---
 
 # Benchmarks and the performance page
 
-What each benchmark measures is in `docs/develop.md#benchmarks`. Show results in a reply, commit message or release notes in the style of the `write-messages` skill ("Benchmark tables").
+What each benchmark measures is in `docs/develop.md#benchmarks`. Whether frooky stays stable is the task of the `stability-tests` skill. Show results in a reply, commit message or release notes in the style of the `write-messages` skill ("Benchmark tables").
 
 **frooky itself shows no times to its users,** e.g. of decoding or of the installation in the hook statistics: how fast it is, is the task of its developers. Measure it with these scripts.
 
@@ -24,8 +24,6 @@ What each benchmark measures is in `docs/develop.md#benchmarks`. Show results in
 uv run scripts/benchmark.py hooks -a                   # also: install, load
 uv run scripts/benchmark.py compare -a                 # the last release and the working tree, once per release
 uv run scripts/benchmark.py load --host-only           # only how fast the host writes events
-uv run scripts/benchmark.py load --stress -a
-uv run scripts/benchmark.py stress -a --platform android
 uv run scripts/benchmark.py tables --measure results   # run the benchmarks of the page on all devices, and write the numbers whenever a device is done
 uv run scripts/benchmark.py tables results/*.json      # only write the numbers of these files
 ```
