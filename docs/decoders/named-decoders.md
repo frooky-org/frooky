@@ -15,6 +15,7 @@ Small helpers for your hook file, e.g. `hex`, `fields` or `bitmask`. You use the
 - [`elements`: Decode Each Element](#elements-decode-each-element)
 - [`nullTerminatedArray`: Decode an Array That Ends With NULL](#nullterminatedarray-decode-an-array-that-ends-with-null)
 - [`constant` and `bitmask`: Decode Named Constants](#constant-and-bitmask-decode-named-constants)
+  - [How `bitmask` Compares](#how-bitmask-compares)
   - [A Map of Constants](#a-map-of-constants)
   - [Java Hooks: The Constants of a Class](#java-hooks-the-constants-of-a-class)
   - [Java Hooks: Constants With the Same Value](#java-hooks-constants-with-the-same-value)
@@ -52,7 +53,7 @@ frooky uses most of them itself too, e.g. `call` for a `KeySpec`, and `fd` for [
 | [`hex`](#hex-decode-bytes-and-numbers-as-hex)                                     |  ✅  |     ✅     |     ✅     |       ✅        | Bytes or a number as hex                                                       |
 | [`sha256`](#sha256-decode-bytes-as-a-checksum)                                    |  ✅  |     ✅     |     ✅     |       ✅        | A checksum in place of the bytes                                               |
 | [`constant`](#constant-and-bitmask-decode-named-constants)                        |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the name of its constant                                         |
-| [`bitmask`](#constant-and-bitmask-decode-named-constants)                         |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set                    |
+| [`bitmask`](#constant-and-bitmask-decode-named-constants)                         |  ✅  |     ✅     |     ✅     |       ✅        | Combined flags in an integer as the names of those that are set                |
 | [`fields`](#fields-choose-the-fields-to-decode)                                   |  ✅  | ✅ structs |     ✅     |       ✅        | The fields of an object or a struct that you name                              |
 | [`elements`](#elements-decode-each-element)                                       |  ✅  |     ✅     |     ✅     |       ✅        | Each element of a list, an array or a map. **Can run code of the app**         |
 | [`call`](#call-call-methods-of-an-object)                                         |  ✅  |     ❌     |     ✅     |     ⚠️ some     | What methods of an object return, e.g. `isExpired()`. **Runs code of the app** |
@@ -351,7 +352,10 @@ See [`02_pointers_and_arrays.yaml`](../examples/android/native/03_decoders/02_po
 
 **Fits:** integers, also in an object such as an `Integer` or an `NSNumber`, but no `float` or `double`.
 
-Both decode an integer to the names of constants.
+Both decode an integer to the names of constants. The API decides which one fits:
+
+- **`constant`** if the value is one of several, e.g. the mode of `Cipher.init()`.
+- **`bitmask`** if the value combines flags with `|`, e.g. the flags of an `Intent`. See [How `bitmask` Compares](#how-bitmask-compares).
 
 > [!WARNING]
 > **frooky only decodes.** The app only passes a number, and different constants can have the same one. frooky can show a constant with this value, but can't know if the app used this one. Look up in the documentation of the API which constants the parameter takes, and choose only those. This applies to `constant` and `bitmask`.
@@ -362,8 +366,6 @@ Both decode an integer to the names of constants.
 | `bitmask`  | A list of the constants whose bits are set, e.g. `["PERMISSION_READ", "PERMISSION_SHARE"]` | Bits without a name as one hex text, e.g. `"0x100"` |
 
 **If several constants have the value,** frooky can't know which one is meant. It shows the value as if it had no name, and logs a warning when it installs the hook. A [filter](../event-filters.md#how-values-are-compared) with the name of one of them still works, as it compares the number.
-
-In a `bitmask`, a constant with several bits wins over those it includes, and one with the value `0` is only shown if no bit is set.
 
 The names come from one of these sources:
 
@@ -377,6 +379,43 @@ The names come from one of these sources:
 ¹ frooky knows about 2,700 enums, taken automatically from the headers of the iOS SDK.
 
 Swift's own enums are shown by name without a decoder. A list, an array or a pointer to integers is decoded number by number, e.g. the `int` of an `int *`. A `char *` is a text, so frooky doesn't take its first character as a number.
+
+### How `bitmask` Compares
+
+Each flag is one bit of the value, or several. frooky compares the bits of each constant with those of the value: if all of them are set, the event has the name. The bits that are left have no name, and are shown as hex.
+
+For example, this is `0x10000003` with the constants `FLAG_GRANT_*` of `Intent`. A `.` is a bit that the constant doesn't have:
+
+```text
+value 0x10000003                       0001 0000 0000 0000 0000 0000 0000 0011
+
+FLAG_GRANT_READ_URI_PERMISSION         .... .... .... .... .... .... .... ...1   set
+FLAG_GRANT_WRITE_URI_PERMISSION        .... .... .... .... .... .... .... ..1.   set
+FLAG_GRANT_PERSISTABLE_URI_PERMISSION  .... .... .... .... .... .... .1.. ....   not set
+FLAG_GRANT_PREFIX_URI_PERMISSION       .... .... .... .... .... .... 1... ....   not set
+
+left                                   ...1 .... .... .... .... .... .... ....   no name: 0x10000000
+```
+
+```json
+["FLAG_GRANT_READ_URI_PERMISSION", "FLAG_GRANT_WRITE_URI_PERMISSION", "0x10000000"]
+```
+
+This is the same for every source of the constants and in every kind of hook.
+
+- **Bits without a name** are shown together as one hex text at the end.
+- **A constant with several bits** wins over those that it includes. On Android, `O_SYNC` includes `O_DSYNC`, so only `O_SYNC` is shown.
+- **A constant with the value `0`** is only shown if no bit is set.
+
+**`bitmask` is for flags, not for numbers.** Some APIs also keep a number in a few of the bits, e.g. the level of file protection in Apple's `NSDataWritingOptions`. A number that has a name is shown correctly. One without a name can be shown as several constants that together have the same bits, e.g. level 6 as the levels 2 and 4:
+
+```text
+level 6   0110   no name
+level 2   0010   set
+level 4   0100   set
+```
+
+If two names in an event exclude each other, look at the value with `decoder: hex`.
 
 ### A Map of Constants
 
@@ -497,7 +536,7 @@ hooks:
       - [long, policy, { decoder: { constant: { enum: LAPolicy } } }]
 ```
 
-- **Options** that can be combined, e.g. `NSDataWritingOptions`, are shown as a list. Where you name the enum, use `bitmask` for them instead of `constant`: `{ decoder: { bitmask: { enum: NSDataWritingOptions } } }`.
+- **Options** that can be combined, e.g. `NSDataWritingOptions`, are shown as a list, see [How `bitmask` Compares](#how-bitmask-compares). Where you name the enum, use `bitmask` for them instead of `constant`: `{ decoder: { bitmask: { enum: NSDataWritingOptions } } }`.
 - **To get the number,** declare the integer type that the enum has in the SDK, e.g. `NSInteger` for `LAPolicy`. In a Swift hook, where the type has to fit the method, use `decoder: hex` instead.
 - **Names:** the enum is written as in C (`NSURLRequestCachePolicy`) or in Swift (`URLRequest.CachePolicy`), and the constants are shown as in C. A Swift name that could also be a type of the app, e.g. `TextAlignment`, isn't taken for Apple's: use the C name.
 - **Swift hooks** show the names also without `params` and for the return value. But an enum inside another value, e.g. in a list, keeps its number.

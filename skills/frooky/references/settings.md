@@ -122,7 +122,7 @@ A decoder that doesn't fit is left out with a warning, and the next one decides.
 | `hex`                                |  ✅  |   ✅   |     ✅      |       ✅        | Bytes or a number as hex                                                                                                            |
 | `base64`                             |  ✅  |   ✅   |     ✅      |       ✅        | Base64 text or bytes as the bytes it encodes                                                                                        |
 | `constant`                           |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the name of its constant                                                                                              |
-| `bitmask`                            |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the names of the constants whose bits are set                                                                         |
+| `bitmask`                            |  ✅  |   ✅   |     ✅      |       ✅        | Combined flags in an integer as the names of those that are set                                                                     |
 | `sha256`                             |  ✅  |   ✅   |     ✅      |       ✅        | A checksum in place of the bytes, which frooky calculates, to find a known key or file                                              |
 | `{ fields: [a, [b, name]] }`         |  ✅  |   ✅   |     ✅      |       ✅        | These fields of an object or a struct. `fields`: all                                                                                |
 | `elements`                           |  ✅  |   ✅   |     ✅      |       ✅        | Each element of a list, an array or a map                                                                                           |
@@ -130,6 +130,8 @@ A decoder that doesn't fit is left out with a warning, and the next one decides.
 | `fd`, `utf16`, `nullTerminatedArray` |  ❌  |   ✅   |  C values   |       ❌        | See [native.md](./native.md)                                                                                                        |
 
 A field or a method can have settings of its own, like a parameter: `{ fields: [token, [key, { decoder: hex }]] }`.
+
+Use `constant` for one of several values, and `bitmask` only for flags that are combined with `|`. If some of the bits hold a number, `bitmask` can show one without a name as several constants: use `hex` for such a value.
 
 `constant` and `bitmask` take their names from one of these sources:
 
