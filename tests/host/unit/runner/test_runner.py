@@ -306,6 +306,29 @@ class TestPrintSummary:
         finally:
             runner._stop_live_terminal()
 
+    @pytest.mark.parametrize(
+        ("platform", "ready", "hook", "named"),
+        [("android", False, None, True), ("android", True, None, False), ("android", False, "libfoo.so+0x7b3", False), ("ios", False, None, False)],
+    )
+    def test_names_the_version_of_art_if_the_app_crashed_before_the_hooks_were_ready(self, tmp_path, capsys, platform, ready, hook, named):
+        runner = make_runner(tmp_path)
+        try:
+            runner.platform = platform
+            runner._end.record_art({"frooky": "art", "version": "361153460"})
+            if ready:
+                runner._end.hooks_ready_at = 1.0
+            frame = {"frame": "0x7ea6c5247 libart.so!GetFieldID+0x4", **({"hook": hook} if hook else {})}
+            runner._end.record_agent_crash({"type": "access-violation", "address": "0x10", "backtrace": [frame]})
+            runner._end.stop_reason = "process-terminated"
+
+            runner._print_summary()
+
+            out = capsys.readouterr().out
+            assert ("crashed before the hooks were ready" in out) == named
+            assert ("version 361153460" in out) == named
+        finally:
+            runner._stop_live_terminal()
+
     def test_hints_at_logcat_when_an_android_app_terminated_without_crash_report(self, tmp_path, capsys):
         runner = make_runner(tmp_path)
         try:

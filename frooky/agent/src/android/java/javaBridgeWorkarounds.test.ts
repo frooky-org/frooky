@@ -963,3 +963,15 @@ describe("inEachSlot()", () => {
     expect(visited).toEqual(["0x1", "0x2", "0x3", "0x4", "0x5", "0x6", "0x7", "0x8"]);
   });
 });
+
+describe("an array class", () => {
+  it("can be used, also as the type of a field", () => {
+    expect(["[Ljava.lang.String;", "[I", "[[Ljava.lang.Object;"].map((name) => Java.use(name).class.getName())).toEqual([
+      "[Ljava.lang.String;",
+      "[I",
+      "[[Ljava.lang.Object;",
+    ]);
+    const loader = Java.cast(Java.classFactory.loader as Java.Wrapper, Java.use("dalvik.system.BaseDexClassLoader"));
+    expect(loader.pathList.value.dexElements.value.length).toBeGreaterThan(0);
+  });
+});

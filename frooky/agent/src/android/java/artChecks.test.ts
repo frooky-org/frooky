@@ -48,9 +48,16 @@ describe("hasKnownAccessFlags()", () => {
 });
 
 describe("artVersion()", () => {
+  it("is unknown if the mounts can't be read", () => {
+    const fail = () => {
+      throw new Error("no such file");
+    };
+    expect(artVersion(fail)).toBeUndefined();
+  });
+
   it("is the one of the mounted module", () => {
     expect(artVersion()).toMatch(/^\d{9}$/);
-    expect(artVersion("21 1 7:0 / /apex/com.android.art@350820300 ro - ext4 /dev/block/loop0 ro\n")).toBe("350820300");
-    expect(artVersion("21 1 7:0 / /system ro - ext4 /dev/block/dm-0 ro\n")).toBeUndefined();
+    expect(artVersion(() => "21 1 7:0 / /apex/com.android.art@350820300 ro - ext4 /dev/block/loop0 ro\n")).toBe("350820300");
+    expect(artVersion(() => "21 1 7:0 / /system ro - ext4 /dev/block/dm-0 ro\n")).toBeUndefined();
   });
 });

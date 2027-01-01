@@ -17,6 +17,8 @@ export type PlatformSpec = {
   platform: TargetPlatform;
   assertAvailable: () => void;
   describeApp: () => AppInfo;
+  // The version of ART, which the host names if the app crashes before the hooks are ready. It must not need Java.
+  artVersion?: () => string | undefined;
   hookKinds: () => HookKindDefinition[];
   stackTrace: PlatformStackTrace;
   readiness: () => Readiness;
@@ -48,6 +50,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
       if (frookyAgent) {
         throw new Error("[!] frookyAgent is already initialized.");
       }
+      if (spec.artVersion) send({ frooky: "art", version: spec.artVersion() });
       frookyAgent = new FrookyAgent({
         platform: spec.platform,
         hookKinds: spec.hookKinds(),

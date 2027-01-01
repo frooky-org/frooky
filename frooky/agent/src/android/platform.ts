@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import type { PlatformSpec } from "../shared/entryPoint";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { prepareJavaHooks } from "./java/artChecks";
+import { artVersion } from "./java/artVersion";
 import { describeApp } from "./androidApp";
 import { androidHookKinds } from "./androidHookKinds";
 import { TargetReady } from "./targetReady";
@@ -14,6 +15,7 @@ export const androidPlatform: PlatformSpec = {
     if (!Java.available) throw new Error(ANDROID_NOT_AVAILABLE);
   },
   describeApp,
+  artVersion: () => artVersion(),
   hookKinds: androidHookKinds,
   stackTrace: AndroidStackTrace,
   readiness: () => new TargetReady(),

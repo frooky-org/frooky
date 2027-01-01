@@ -58,6 +58,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 24: Static initializers that run before the app uses the class
 //   - Issue 25: Hooks installed before ART verifies a class lost on Android 12+
 //   - Issue 26: Abort in `Java.enumerateClassLoaders()` while a garbage collection suspends the threads
+//   - Issue 27: Crash when the bridge uses an array class on Android 16 QPR2 (API 36.1)
 // Not bugs, but additions for frooky:
 //   - Issue 13: Find the overloads that only a superclass declares
 //   - Issue 15: Get the JNI ids of fields and methods, also of hidden fields
@@ -1199,6 +1200,19 @@ type ArtClassLoadersApi = {
     for (const reference of references) env.deleteGlobalRef(reference);
   }
   onComplete();
+};
+
+// Issue 27 (frida-java-bridge `lib/android.js`: `ensureClassInitialized()`):
+//   Symptom: On API 36.1, `Java.use()` of an array class, e.g. `[Ljava.lang.String;`, ends the app with `SIGSEGV` in
+//     `art::mirror::Class::FindInstanceField()` below `GetFieldID()`. So does reading a field whose type is such an array.
+//   Root cause: The bridge asks for the field `x` of each class, as ART initializes a class in `GetFieldID()`, see issue 24. An array
+//     class has no fields, and this version of ART reads the list of them without checking that there is one.
+//   Workaround: leave this call out for an array class, which has no static initializer.
+//   Upstream PR: Do the same in `ensureClassInitialized()`.
+const getFieldIdUnlessLeftOut: typeof getFieldId = Env.prototype.getFieldId;
+Env.prototype.getFieldId = function (this: Java.Env, classRef: NativePointer, name: string, signature: string): NativePointer {
+  if (name === "x" && signature === "Z" && this.getClassName(classRef).startsWith("[")) return NULL;
+  return getFieldIdUnlessLeftOut.call(this, classRef, name, signature);
 };
 
 // The functions of ART that the workarounds above leave out if it doesn't have them, and what can happen then (artChecks.ts).

@@ -121,7 +121,7 @@ With several devices, `test-agent` runs the tests that don't depend on the devic
 
 ### Test Setup
 
-One device is enough to start, so use what you have. CI also runs the tests on Android emulators and in the iOS Simulator, but not on an iPhone. Each kind of device needs Frida in another way, and its own build of the [target apps](../tests/target-apps/README.md):
+One device is enough to start, so use what you have. CI also runs the tests on Android emulators and in the iOS Simulator, but not on an iPhone, and not on API 36.1 or with memory pages of 16 KB: run them there yourself before a release. Each kind of device needs Frida in another way, and its own build of the [target apps](../tests/target-apps/README.md):
 
 | Device                             | How Frida gets into the app                          | Build of the target apps                               |
 | ---------------------------------- | ---------------------------------------------------- | ------------------------------------------------------ |

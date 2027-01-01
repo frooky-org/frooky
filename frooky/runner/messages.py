@@ -26,6 +26,7 @@ def create_message_handler(
     on_batch: Callable[[], None] | None = None,
     on_received: Callable[[str], None] | None = None,
     on_self_termination: Callable[[dict], None] | None = None,
+    on_art: Callable[[dict], None] | None = None,
 ):
     def log_script_line(payload: dict) -> None:
         feed.log(payload.get("level", "info"), str(payload.get("text", "")), payload.get("script"))
@@ -37,6 +38,7 @@ def create_message_handler(
         "progress": on_progress,
         "crash": on_crash,
         "selfTermination": on_self_termination,
+        "art": on_art,
         "userLog": log_script_line,
         "userSend": log_script_message,
     }

@@ -33,6 +33,28 @@ describe("createRpcExports()", () => {
     expect(() => exports.initFrookyAgent("none")).toThrow("wrong platform");
   });
 
+  it("reads the version of ART before it creates the hook managers, which can crash on an unknown one", async () => {
+    const steps: string[] = [];
+    const exports = createRpcExports(
+      makeSpec({
+        artVersion: () => {
+          steps.push("version of ART");
+          return "361153460";
+        },
+        hookKinds: () => {
+          steps.push("hook managers");
+          return [];
+        },
+      }),
+    );
+    try {
+      exports.initFrookyAgent("none");
+      expect(steps).toEqual(["version of ART", "hook managers"]);
+    } finally {
+      await exports.prepareDetach();
+    }
+  });
+
   it("rejects calls before initFrookyAgent() and rejects double initialization", async () => {
     const exports = createRpcExports(makeSpec());
     try {

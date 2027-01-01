@@ -645,9 +645,9 @@ describe("NativeHookManager", () => {
     });
   });
 
-  // `libke*.so` matches no module the test app loads by itself, but libkeyutils.so and libkeystore2_crypto.so, which load
-  // no other module matching it (checked on Android 12 and 15). `*e*I*` matches one function of libkeyutils.so,
-  // keyctl_get_keyring_ID, and several of libkeystore2_crypto.so, e.g. CreateKeyId.
+  // `libadbd_*.so` matches no module the test app loads by itself, but libadbd_fs.so and libadbd_auth.so, which load no other module
+  // matching it (checked on API 35, 36.0 and 36.1). `adbd_*c*n*` matches one function of libadbd_fs.so, adbd_fs_config, and several
+  // of libadbd_auth.so, e.g. adbd_auth_notify_disconnect.
   describe("resolveHooks() with a module wildcard pattern", () => {
     // the C library and the libraries next to it: libc.so, libcutils.so, ... on Android, libsystem_*.dylib on iOS
     const LIBRARIES = onAndroid ? "lib*.so" : "libsystem_*";
@@ -730,23 +730,23 @@ describe("NativeHookManager", () => {
     });
 
     itOnAndroid("waits for the first matching module that loads with the function, and passes the hooks of the next ones to LaterHooks", async () => {
-      expect(Process.findModuleByName("libkeyutils.so")).toBeNull();
-      expect(Process.findModuleByName("libkeystore2_crypto.so")).toBeNull();
+      expect(Process.findModuleByName("libadbd_fs.so")).toBeNull();
+      expect(Process.findModuleByName("libadbd_auth.so")).toBeNull();
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const later = laterHooks();
 
-      const [result] = await manager.resolveHooks([nativeHook("libke*.so", "*e*I*")], undefined, later);
+      const [result] = await manager.resolveHooks([nativeHook("libadbd_*.so", "adbd_*c*n*")], undefined, later);
       const { waiting } = await waitingOf(result);
-      Module.load("/system/lib64/libkeyutils.so");
+      Module.load("/system/lib64/libadbd_fs.so");
       const first = (await waiting)!;
-      Module.load("/system/lib64/libkeystore2_crypto.so");
+      Module.load("/system/lib64/libadbd_auth.so");
       await waitUntil(() => later.added.length > 0);
 
       try {
-        expect(targetsOf(first)).toEqual(["libkeyutils.so!keyctl_get_keyring_ID"]);
+        expect(targetsOf(first)).toEqual(["libadbd_fs.so!adbd_fs_config"]);
         expect(later.added).toHaveLength(1);
-        expect(targetsOf(later.added[0])).toContain("libkeystore2_crypto.so!CreateKeyId");
-        for (const hook of later.added[0]) expect(hook.moduleName).toBe("libkeystore2_crypto.so");
+        expect(targetsOf(later.added[0])).toContain("libadbd_auth.so!adbd_auth_notify_disconnect");
+        for (const hook of later.added[0]) expect(hook.moduleName).toBe("libadbd_auth.so");
         expect(manager.registerHooks([...first, ...later.added[0]])).toBe(first.length + later.added[0].length);
       } finally {
         manager.unregisterHooks([...first, ...later.added.flat()]);

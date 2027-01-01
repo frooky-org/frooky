@@ -16,6 +16,7 @@ from ..sanitize import escape_controls, escape_strings
 
 USER_INTERRUPT = "user interrupt"
 PROCESS_TERMINATED = "process-terminated"
+ISSUES_URL = "https://github.com/frooky-org/frooky/issues"
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class SessionEnd:
     crash: frida.Crash | None = None
     # Agent report of a native exception; Frida's crash object is empty on Android.
     agent_crash: dict | None = None
+    art_version: str | None = None
     detachment: _Detachment | None = None
     pid: int | None = None
     spawned: bool = False
@@ -77,6 +79,10 @@ class SessionEnd:
         crash["backtrace"] = [frame for frame in backtrace if isinstance(frame, dict)] if isinstance(backtrace, list) else []
         crash["hooks"] = [str(hook) for hook in hooks] if isinstance(hooks, list) else []
         self.agent_crash = crash
+
+    def record_art(self, art: dict) -> None:
+        if art.get("version") is not None:
+            self.art_version = escape_controls(str(art["version"]))
 
     @property
     def exit_code(self) -> int:
@@ -123,6 +129,9 @@ class SessionEnd:
         if platform == "android":
             # Shown even after a Java crash, which the agent does not see as a native exception.
             crashed = self.crash is not None or self.agent_crash is not None
+            if crashed and self.hooks_ready_at is None and not _hooks_that_crashed(self.agent_crash or {}):
+                lines.append(Text("  The app crashed before the hooks were ready. If it doesn't without frooky, frooky may not support this build of ART,", style=LEVEL_STYLES["warn"]))
+                lines.append(Text(f"  the Java runtime of Android: version {self.art_version or 'unknown'}. Please open an issue: {ISSUES_URL}", style=LEVEL_STYLES["warn"]))
             hint = "For the full crash report" if crashed else "If the app crashed, for the crash report"
             lines.append(Text(f"  {hint} run: adb logcat -d -b crash", style="dim"))
             if not crashed:
@@ -175,10 +184,14 @@ class SessionEnd:
             yield "debug", f"RPC call failed because the session was gone: {escape_controls(call)}"
 
 
+def _hooks_that_crashed(crash: dict) -> list[str]:
+    return list(dict.fromkeys(str(frame["hook"]) for frame in crash.get("backtrace") or [] if frame.get("hook")))
+
+
 def _agent_crash_lines(crash: dict) -> list[Text]:
     lines = []
     backtrace = crash.get("backtrace") or []
-    crashed_in = list(dict.fromkeys(str(frame["hook"]) for frame in backtrace if frame.get("hook")))
+    crashed_in = _hooks_that_crashed(crash)
     hooks = crash.get("hooks") or []
     if crashed_in:
         lines.append(Text.assemble("  Crashed in hooked function: ", (", ".join(crashed_in), f"bold {LEVEL_STYLES['error']}")))

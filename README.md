@@ -104,7 +104,7 @@ frooky hooks 64-bit apps on Android and iOS, and is tested on these targets:
 
 | Platform    | Tested with                                                                                                                               |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **Android** | Emulator, rooted: Android 15 and 16, `arm64` and `x86_64`                                                                                 |
+| **Android** | Emulator, rooted: Android 15 (API 35) and 16 (API 36.0 and 36.1), `arm64` and `x86_64`<br>With memory pages of 16 KB: API 36.1, `x86_64`  |
 | **iOS**     | Simulator: iOS 26 and 27, `arm64`<br>iPhone without a jailbreak: iOS 27, `arm64`, with [limits](./docs/ios.md#limits-without-a-jailbreak) |
 
 Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbroken iPhone with `frida-server`, should work, but aren't tested.

@@ -80,6 +80,8 @@ If you can't tell which hook it is, run half of them, then half of the half that
 
 **If frooky warns that it doesn't know this build of ART,** the Java runtime of Android, the warning says what can go wrong with Java hooks on this device. Hooks that work are fine to use. Please [open an issue](https://github.com/frooky-org/frooky/issues) with the version in the warning.
 
+**If an Android app crashes before the hooks are ready,** frooky names the build of ART in its summary. Start the app without frooky: if it doesn't crash then, frooky may not support this build yet. Please open an issue with the version.
+
 **If native code crashes the app** (`SIGSEGV`, `SIGBUS`, `SIGABRT`, `SIGILL` or `SIGFPE`), frooky logs the reason, the backtrace and the hooks involved:
 
 - **If the crash is in a hooked function or method,** frooky names the hook, e.g. `libfoo.so+0x1a2b4` or `-[NSUserDefaults setObject:forKey:]`. Otherwise it names the hooks in the modules on the crashing stack.

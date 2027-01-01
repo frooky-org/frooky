@@ -341,6 +341,7 @@ class FrookyRunner:
                 lambda: self._print_events,
                 on_progress=self._on_progress,
                 on_crash=self._end.record_agent_crash,
+                on_art=self._end.record_art,
                 on_batch=self._update_status_line,
                 on_received=self._end.record_agent_message,
                 on_self_termination=self._on_self_termination,
