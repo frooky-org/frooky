@@ -125,7 +125,7 @@ A decoder that doesn't fit is left out with a warning, and the next one decides.
 | `bitmask`                            |  ✅  |   ✅   |     ✅      |       ✅        | Combined flags in an integer as the names of those that are set                                                                     |
 | `sha256`                             |  ✅  |   ✅   |     ✅      |       ✅        | A checksum in place of the bytes, which frooky calculates, to find a known key or file                                              |
 | `{ fields: [a, [b, name]] }`         |  ✅  |   ✅   |     ✅      |       ✅        | These fields of an object or a struct. `fields`: all                                                                                |
-| `elements`                           |  ✅  |   ✅   |     ✅      |       ✅        | Each element of a list, an array or a map                                                                                           |
+| `elements`                           |  ✅  |   ✅   |     ✅      |       ✅        | Each element of a list, an array or a map. **Can run code of the app**, if the app has written the list or map itself               |
 | `{ call: [getA, [isB, name]] }`      |  ✅  |   ❌   |     ✅      |      some       | What these methods return. Only methods without arguments. **Runs code of the app, which can change what it does**: prefer `fields` |
 | `fd`, `utf16`, `nullTerminatedArray` |  ❌  |   ✅   |  C values   |       ❌        | See [native.md](./native.md)                                                                                                        |
 

@@ -110,15 +110,15 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 
 frooky skips these hooks with a warning, as they break the app:
 
-| Method                                                                             | Hook instead                                  |
-| ---------------------------------------------------------------------------------- | --------------------------------------------- |
-| `java.lang.String.$init`                                                           | `newStringFrom*` of `java.lang.StringFactory` |
-| `java.lang.Object.$init`, `java.lang.Object.getClass`                              |                                               |
-| `java.lang.Class.forName(java.lang.String)`                                        | The overload with a `ClassLoader`             |
-| `java.lang.System.loadLibrary`, `java.lang.Runtime.loadLibrary(java.lang.String)`  |                                               |
-| `java.lang.System.load`, `java.lang.Runtime.load(java.lang.String)`                |                                               |
-| `newUpdater` of the `Atomic*FieldUpdater` classes in `java.util.concurrent.atomic` |                                               |
-| `dalvik.system.VMStack.getStackClass2`, `sun.reflect.Reflection.getCallerClass`    |                                               |
+| Method                                                                             | Hook instead                                        |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `java.lang.String.$init`                                                           | `newStringFrom*` of `java.lang.StringFactory`       |
+| `java.lang.Object.$init`, `java.lang.Object.getClass`                              |                                                     |
+| `java.lang.Class.forName(java.lang.String)`                                        | The overload with a `ClassLoader`                   |
+| `java.lang.System.loadLibrary`, `java.lang.Runtime.loadLibrary(java.lang.String)`  | The native function `android_dlopen_ext`, with care |
+| `java.lang.System.load`, `java.lang.Runtime.load(java.lang.String)`                | The native function `android_dlopen_ext`, with care |
+| `newUpdater` of the `Atomic*FieldUpdater` classes in `java.util.concurrent.atomic` |                                                     |
+| `dalvik.system.VMStack.getStackClass2`, `sun.reflect.Reflection.getCallerClass`    |                                                     |
 
 Avoid methods of widely used classes, e.g. of `String` or `HashMap`, or `hashCode` and `toString` of `java.lang.Object`: the app gets slow even if a filter drops most calls.
 

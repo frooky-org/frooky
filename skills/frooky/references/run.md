@@ -33,10 +33,11 @@ frooky [device] <app> [options] <hook file>...
 | `-l <script>`                                    | Load a Frida script of your own before the hooks                                                                                                                                                          |
 | `--delay <seconds>`                              | Let the app run for this time before the hooks are searched and installed, e.g. `0.5`                                                                                                                     |
 | `--deoptimize-java`                              | Android: also see the calls of short Java methods that compiled code hides. Slows the app down a lot, so only if calls are missing                                                                        |
+| `--runtime v8`                                   | Another JavaScript runtime, which uses less of the stack. Try it if hooks on low-level functions crash the app with `SIGSEGV`. Not in the iOS Simulator                                                   |
 | `--validate`                                     | Check the hook files and exit, without a device and an app                                                                                                                                                |
 | `-v`, `-vv`                                      | Info and debug logs, e.g. why the session ended and which decoders frooky picked                                                                                                                          |
 
-Use `-f` unless the app must already be in a certain state: attaching misses everything that happened before.
+`frooky -h` shows all options. Use `-f` unless the app must already be in a certain state: attaching misses everything that happened before.
 
 ## Several Hook Files in One Run
 
@@ -62,7 +63,7 @@ frooky --validate hooks.yaml crypto.yaml
 
 ```text
 Valid hook file hooks.yaml
-Invalid hook file crypto.yaml: hookCollections[0].settings: Additional properties are not allowed ('callerFilters' was unexpected)
+Invalid hook file crypto.yaml: hookCollections[0].settings: 'callerFilters' is unknown, did you mean 'callerFilter'?
 ```
 
 It exits with `1` if a file is invalid. Every run does the same check before it connects to the device. Validate after every change, before you run.
@@ -94,18 +95,19 @@ Without a terminal, e.g. in a script or an agent's shell, there is no status bar
 
 ## If Something Is Wrong
 
-| You see                                  | Why                                                                                  | What to do                                                                                                                                     |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `not found`                              | The class has no such method, or the module no such symbol                           | The warning names it. Check the name and the overload against the documentation                                                                |
-| `waiting`                                | The class or module isn't loaded yet                                                 | Use the part of the app that loads it. If it stays, the name of the class or module is wrong                                                   |
-| `skipped`                                | An unknown type, a blocked function, or a setting that can't work                    | The warning says what to change                                                                                                                |
-| Hooks, but no events                     | The app didn't call the method, or a filter dropped the calls                        | Spawn with `-f`. Hook the other overloads. The `Filtered` column of `s` counts dropped calls. For a short Java method, try `--deoptimize-java` |
-| Hooks, but no events on an iPhone        | Without a jailbreak, some calls can't be seen                                        | See [Missing Events](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#missing-events)                                                |
-| The app ends on an iPhone when it throws | Without a jailbreak, an exception can't leave a function with a native or Swift hook | Hook the function that catches it, see [What Crashes the App](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#what-crashes-the-app) |
-| Too many events                          | The platform calls the API too                                                       | Add a `callerFilter` or an `argFilter`, see [settings.md](./settings.md)                                                                       |
-| Unreadable values                        | Bytes, numbers of flags, addresses                                                   | `decoder`, `direction`, `slice`, see [settings.md](./settings.md)                                                                              |
-| The app is slow or hangs                 | A hook on a method that is called very often                                         | `s` shows the hook with the most events or filtered calls. Filter it, or hook a call that happens less often                                   |
-| The app ends itself or crashes           | A check of the app, or a hook on a low-level function                                | `-v` logs the call that ended the app and its stack trace. Remove stack traces from low-level hooks                                            |
+| You see                                  | Why                                                                                                                              | What to do                                                                                                                                     |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not found`                              | The class has no such method, or the module no such symbol                                                                       | The warning names it. Check the name and the overload against the documentation                                                                |
+| `waiting`                                | The class or module isn't loaded yet                                                                                             | Use the part of the app that loads it. If it stays, the name of the class or module is wrong                                                   |
+| `skipped`                                | An unknown type, a blocked function, or a setting that can't work                                                                | The warning says what to change                                                                                                                |
+| Hooks, but no events                     | The app didn't call the method, or a filter dropped the calls                                                                    | Spawn with `-f`. Hook the other overloads. The `Filtered` column of `s` counts dropped calls. For a short Java method, try `--deoptimize-java` |
+| Hooks, but no events on an iPhone        | Without a jailbreak, some calls can't be seen                                                                                    | See [Missing Events](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#missing-events)                                                |
+| No events of a part of the app           | It runs in another process, e.g. a service with `android:process`. frooky only records the process that it starts or attaches to | Find its ID, e.g. with `adb shell ps -A`, and attach with `-p <pid>`                                                                           |
+| The app ends on an iPhone when it throws | Without a jailbreak, an exception can't leave a function with a native or Swift hook                                             | Hook the function that catches it, see [What Crashes the App](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#what-crashes-the-app) |
+| Too many events                          | The platform calls the API too                                                                                                   | Add a `callerFilter` or an `argFilter`, see [settings.md](./settings.md)                                                                       |
+| Unreadable values                        | Bytes, numbers of flags, addresses                                                                                               | `decoder`, `direction`, `slice`, see [settings.md](./settings.md)                                                                              |
+| The app is slow or hangs                 | A hook on a method that is called very often                                                                                     | `s` shows the hook with the most events or filtered calls. Filter it, or hook a call that happens less often                                   |
+| The app ends itself or crashes           | A check of the app, or a hook on a low-level function                                                                            | `-v` logs the call that ended the app and its stack trace. Remove stack traces from low-level hooks                                            |
 
 ## Events
 
@@ -130,20 +132,21 @@ Each line of `output.ndjson` is one record. An event is a record of the `type` `
 }
 ```
 
-| Field                               | Content                                                                                                                                                                               |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`, `kind`                      | `call`, and the kind of hook: `java`, `native`, `objc` or `swift`                                                                                                                     |
-| `hookFiles`                         | The hook files that recorded the call, by their `metadata.id`, or their path if they have none                                                                                        |
-| `javaClass`, `method`, `methodType` | Java hooks. `$init` is a constructor                                                                                                                                                  |
-| `module`, `symbol` or `offset`      | Native hooks                                                                                                                                                                          |
-| `objcClass`, `method`               | Objective-C hooks. `method` has its `-` or `+`. The class is the one whose implementation ran, e.g. `__NSCFData`                                                                      |
-| `swiftType`, `swiftKind`, `method`  | Swift hooks                                                                                                                                                                           |
-| `objectId`                          | The object of the call: events with the same one are about the same object, within one run. Java: the identity hash code, Objective-C and Swift: the address. Native events have none |
-| `objectClass`                       | The class of this object, only if it is another one than `javaClass`, `objcClass` or `swiftType`, e.g. a subclass that inherits the method                                            |
-| `argsIn`, `argsOut`                 | The arguments decoded on entry and on return, each with `type`, `name` (if it has one) and `value`                                                                                    |
-| `returnValue`                       | The return value. A failed native call can also have an `errno`                                                                                                                       |
-| `exception`                         | What was thrown, with its `type` and, if it says something, `value`. A native hook needs `returns` or an `out` or `inout` parameter for it. The event then has no `returnValue`       |
-| `stackTrace`                        | `java`, `native` or `skipped`, if enabled                                                                                                                                             |
+| Field                               | Content                                                                                                                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `type`, `kind`                      | `call`, and the kind of hook: `java`, `native`, `objc` or `swift`                                                                                                                                |
+| `hookFiles`                         | The hook files that recorded the call, by their `metadata.id`, or their path if they have none                                                                                                   |
+| `javaClass`, `method`, `methodType` | Java hooks. `$init` is a constructor                                                                                                                                                             |
+| `module`, `symbol` or `offset`      | Native hooks                                                                                                                                                                                     |
+| `objcClass`, `method`               | Objective-C hooks. `method` has its `-` or `+`. The class is the one whose implementation ran, e.g. `__NSCFData`                                                                                 |
+| `swiftType`, `swiftKind`, `method`  | Swift hooks                                                                                                                                                                                      |
+| `objectId`                          | The object of the call: events with the same one are about the same object, within one run. Java: the identity hash code, Objective-C and Swift: the address. Native events have none            |
+| `objectClass`                       | The class of this object, only if it is another one than `javaClass`, `objcClass` or `swiftType`, e.g. a subclass that inherits the method                                                       |
+| `declaringClass`                    | The superclass, or in Swift also the protocol, that has the code of an inherited method                                                                                                          |
+| `argsIn`, `argsOut`                 | The arguments decoded on entry and on return, each with `type`, `name` (if it has one) and `value`. If the hook file set it, `value` is what the app got, and `originalValue` what it was before |
+| `returnValue`                       | The return value. A failed native call can also have an `errno`                                                                                                                                  |
+| `exception`                         | What was thrown, with its `type` and, if it says something, `value`. A native hook needs `returns` or an `out` or `inout` parameter for it. The event then has no `returnValue`                  |
+| `stackTrace`                        | `java`, `native` or `skipped`, if enabled                                                                                                                                                        |
 
 Empty fields are left out, e.g. the `returnValue` of a `void` method. Integers beyond 2^53 are decimal strings.
 

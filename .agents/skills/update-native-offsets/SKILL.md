@@ -1,29 +1,24 @@
 ---
 name: update-native-offsets
-description: Use after changing or rebuilding a native target app (e.g. editing tests/target-apps/android/value-passing-native/cpp/*.c, or tests/target-apps/ios/value-passing/MastgTest.swift or Xcode for the iOS offsets), or when frooky skips an example's `offset:` hook with "The offset points into the section ...". Updates the hardcoded function offsets in docs/examples to the current build.
+description: Use after changing or rebuilding a native target app (e.g. tests/target-apps/android/value-passing-native/cpp/*.c, or tests/target-apps/ios/value-passing/MastgTest.swift or Xcode), or when frooky skips an example's `offset:` hook with "The offset points into the section ...". Updates the function offsets in docs/examples.
 ---
 
-# Updating native offsets in the examples
+# Update the offsets in the examples
 
-Hooks declared with `offset:` only fit one build of a library. Any change to a target app's C code moves its functions, and the examples then hook into data sections, which frooky rejects. The tests only notice a part of this: the Android `test_examples.py` checks `02_hook_by_offset.yaml` on x86_64, and only that the offsets point into code. It doesn't check `01_crash.yaml`, and the iOS test doesn't check `04_offsets.yaml`.
+A hook with `offset:` fits only one build of a library: any change to the code moves the functions. The tests only notice a part of it, namely whether the offsets of `02_hook_by_offset.yaml` point into code on x86_64, so check all files by hand.
 
-The Android offsets are for the **x86_64** build, the ABI of the CI emulator. The iOS offsets are for the **arm64** slice of the iOS Simulator build, as the macOS runners of CI run it; see [iOS](#ios).
+Find them with `grep -rn "offset:" docs/examples`. In `docs/examples/`:
 
-## Files with offsets
+- **`android/native/01_basic_hooking/02_hook_by_offset.yaml`** (x86_64, as the emulator of CI): `receive_int` and `receive_short` in `libreceiveFundamentalValue.so`, also in its `# Expected` comment.
+- **`android/native/09_custom_scripts/01_crash.yaml`** (x86_64): `receive_cstring` and `receive_utf8` in `libreceiveString.so`, and one offset that has to lie in `.rodata`, so that frooky rejects it.
+- **`ios/swift/08_stripped_apps/04_offsets.yaml`** (arm64 of the Simulator, as the runners of CI): `MastgLicense.isValid(_:)` in `MASTestApp`, the binary of `value-passing-release`. It moves with `MastgTest.swift`, `MastgSDK.swift` and Xcode.
 
-Find them with `grep -rn "offset:" docs/examples`.
+Each hook names its function in a comment next to it: keep that, so that the next update knows the symbol.
 
-Current files:
+## Android
 
-- `docs/examples/android/native/01_basic_hooking/02_hook_by_offset.yaml`: `receive_int` and `receive_short` in `libreceiveFundamentalValue.so`. Also update the offsets in its `# Expected` comment.
-- `docs/examples/android/native/09_custom_scripts/01_crash.yaml`: `receive_cstring` and `receive_utf8` in `libreceiveString.so`, plus one offset that must lie in `.rodata` so frooky rejects it.
-
-Each offset hook names its function in a comment next to it. Keep that so the next update knows which symbol to look up.
-
-## Workflow
-
-1. Rebuild and install the app: `uv run scripts/target_apps.py build -p android <app> && uv run scripts/devices.py install <app>` (`-c` on `target_apps.py build` for a clean build, `-d <id>` on `devices.py install` for one device).
-2. Read the symbol offsets and section ranges from the build:
+1. Build and install: `uv run scripts/target_apps.py build -p android <app> && uv run scripts/devices.py install <app>`.
+2. Read the offsets and the sections:
 
    ```bash
    LIB=tests/target-apps/android/<app>/build/app/build/intermediates/stripped_native_libs/debug/stripDebugDebugSymbols/out/lib/x86_64/<lib>.so
@@ -32,15 +27,13 @@ Each offset hook names its function in a comment next to it. Keep that so the ne
    readelf -p .rodata $LIB            # pick an offset at the start of a string
    ```
 
-3. Update every offset and any comment that repeats it (`# Expected`, "0x... lies in .rodata"). Keep the format of each value. A quoted hex string such as `"0x00000000000012D0"` stays a 16-digit uppercase string, because it shows the string form.
-4. If a device is available, check that the installed app matches the build by reading the offsets from the running process, e.g. with `Process.getModuleByName(m).getExportByName(s).sub(m.base)`. Then run the examples with `frooky`, all in one run except `09_custom_scripts/01_crash.yaml`, which crashes the app, and confirm the hooks resolve: the status line shows no `not found` beyond the deliberately rejected ones.
+3. Update every offset and the comments that repeat it (`# Expected`, "0x... lies in .rodata"). Keep the format: a quoted string such as `"0x00000000000012D0"` shows the string form and keeps its 16 digits.
+4. On a device, run the examples in one run, except `01_crash.yaml`, which crashes the app. No hook may be `not found` beyond those that are rejected on purpose. In doubt, compare an offset with the running app: `Process.getModuleByName(m).getExportByName(s).sub(m.base)`.
 
 ## iOS
 
-`docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml` hooks `MastgLicense.isValid(_:)` in `MASTestApp`, the binary of the stripped Release build `value-passing-release`. Any change to `MastgTest.swift`, `MastgSDK.swift` or Xcode moves it. This needs a Mac with Xcode.
-
-1. Build the app for the iOS Simulator: `uv run scripts/target_apps.py build -p ios value-passing-release` (`-c` for a clean build), then install it with `uv run scripts/devices.py install value-passing-release`.
-2. The app's binary has no symbols, but the dSYM of the same build does. Read the function's address from its arm64 slice and subtract the `vmaddr` of `__TEXT`, usually `0x100000000`:
+1. On a Mac, build and install: `uv run scripts/target_apps.py build -p ios value-passing-release && uv run scripts/devices.py install value-passing-release`.
+2. The binary has no symbols, but its dSYM does. The offset is the address minus the `vmaddr` of `__TEXT`, usually `0x100000000`:
 
    ```bash
    PRODUCTS=tests/target-apps/ios/value-passing-release/build/derived-data-simulator/Build/Products/Release-iphonesimulator
@@ -49,9 +42,8 @@ Each offset hook names its function in a comment next to it. Keep that so the ne
    otool -arch arm64 -l $PRODUCTS/MASTestApp.app/MASTestApp | grep -A3 'segname __TEXT' | grep vmaddr
    ```
 
-   Without a dSYM, the linker's output before stripping has the symbols too: `build/derived-data-simulator/Build/Intermediates.noindex/MASTestApp.build/Release-iphonesimulator/MASTestApp.build/Objects-normal/arm64/Binary/MASTestApp`.
+   - **Without a dSYM,** the output of the linker before stripping has the symbols too: `build/derived-data-simulator/Build/Intermediates.noindex/MASTestApp.build/Release-iphonesimulator/MASTestApp.build/Objects-normal/arm64/Binary/MASTestApp`.
+   - **Without a Mac,** read it from the running app: start it with `uv run scripts/devices.py restart -d ios-simulator --bundle-id value_passing_release.frooky.target.app`, and search `__text` of `MASTestApp` with `Instruction.parse()` for the code of `code % 97 == 1`. It starts with `mov x8, #0xa8e9`, has `mov w9, #0x61` and ends with `cset w0, eq` and `ret`. The offset is its address minus `module.base`. On an iPhone it is another one.
 
-   Without a Mac, e.g. from the devcontainer, read it from the running app with Frida: start the release app (`uv run scripts/devices.py restart -d ios-simulator --bundle-id value_passing_release.frooky.target.app`) and search `__text` of `MASTestApp` with `Instruction.parse()` for the code of `code % 97 == 1`. It starts with `mov x8, #0xa8e9`, has `mov w9, #0x61` (97) and ends with `cset w0, eq` and `ret`. The offset is its address minus `module.base`. On an iPhone it is another one.
-
-3. Write the offset as a YAML number, e.g. `offset: 0x4a2c`, and keep the function named in the comment.
-4. Run the example against the app in the Simulator: `frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml`, press "Start", and check the event: `code` `9701` and `returnValue` `true`.
+3. Write it as a YAML number, e.g. `offset: 0x4a2c`.
+4. Run the example in the Simulator, press "Start", and check the event: `code` is `9701` and `returnValue` is `true`.

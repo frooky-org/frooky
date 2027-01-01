@@ -77,7 +77,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 7. **Know which calls a hook covers.** In Java and Swift, `params` narrows the hook to one overload, so check that you don't lose overloads you need. A hook records every call that runs the method of the named class, its own or the closest one that it inherits. A subclass that overrides the method isn't covered: for a method that apps override, e.g. `onReceivedSslError` of `WebViewClient`, set `includeSubclasses: true` on the collection. An interface, a protocol of Objective-C or Swift such as `NSURLSessionDelegate`, and an abstract class, also one of Apple such as `NSData`, stand for every class below them, so name the public type.
 8. **Spawn with `-f` to record the startup. Only Android has a setting for it.**
    - **Android:** hooks wait for `targetReady`. That is early enough for most apps. `installEarly: true` installs native hooks before it, for a component factory or the startup of the runtime; give frequent libc functions a `callerFilter` then. Java hooks have no such setting.
-   - **iOS:** there is no `targetReady`, and no `installEarly`. What is already loaded is hooked right away; Objective-C and Swift hooks on code that loads later can miss the first calls. Only a jailbroken iPhone starts the app suspended.
+   - **iOS:** there is no `targetReady`, and no `installEarly`. What is already loaded is hooked right away; Objective-C and Swift hooks on code that loads later can miss the first calls. The app is only suspended at its start on a jailbroken iPhone, or if its [Frida Gadget waits for frooky](https://github.com/frooky-org/frooky/blob/main/docs/ios.md#apps-that-wait-for-frooky).
 9. **Use `set` only if the question needs a changed value.** Record the calls without it first, and add an `argFilter` or `callerFilter` if only some calls should change. A wrong value can crash the app.
 
 ### 2. Format for Readability
@@ -119,21 +119,22 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 ### 4. Performance
 
-1. **Cost is the time per call times the number of calls.** Even the simplest native hook makes a function of 1 µs about 5x slower, and a Java hook more than 20x, so hook one method instead of a pattern, and never hook `malloc` or `HashMap.put` without a filter.
+1. **Cost is the time per call times the number of calls.** Even the simplest native hook makes a function of 1 µs 5x to 7x slower, and a Java hook more than 20x, so hook one method instead of a pattern, and never hook `malloc` or `HashMap.put` without a filter.
 2. **A filter also saves time, except a `returnFilter`.**
-   - A `callerFilter` drops a call before anything is decoded, so it makes a frequent hook cheap, also in Java if all hooks of the method have one.
+   - A `callerFilter` drops a call before anything is decoded, so it makes a frequent hook cheap, also in Java if all hooks of the method have one. Leave `nativeStackTrace` off there, as it makes this filter slower.
    - An `argFilter` saves less, most of all on Java hooks, where getting into the hook takes longer than all the rest.
-3. **Stack traces are costly: a hook with one is up to 2x slower.** Set them on the hook, not the file, and add a filter if the method is called often.
+3. **Stack traces are costly: a hook with one is up to 3x slower,** most of all a native hook on Android. Set them on the hook, not the file, and add a filter if the method is called often.
 4. **Prefer the native function to the Java method for frequent calls** if both show the same: a Java hook is about 4x slower.
 5. **Declare only the parameters you look at in native hooks.** Use `inout` only for buffers the function changes, as frooky decodes them twice.
 6. **Treat low-level libc functions with care.** Give them a `callerFilter` on the app's modules, or an `argFilter` if the hook file is for any app, and no stack traces. On Android, `write` always needs the `callerFilter`, as Frida calls it too. Don't hook blocked functions such as `dlopen` or `String.$init`, see [native.md](./references/native.md) and [java.md](./references/java.md).
 
 ### 5. Check the Result
 
-1. **Validate the file with `frooky --validate`, then run it.** `waiting` means the class or module isn't loaded, and `not found` means the method or symbol is wrong. Missing events only show that the app doesn't call a method if its hook was installed and no filter dropped the calls. Some calls have no event even then, e.g. `System.exit()`, which never returns.
+1. **Validate the file with `frooky --validate`, then run it,** with `-w` while you still change it: frooky applies each change that you save, and the app keeps running. `waiting` means the class or module isn't loaded, and `not found` means the method or symbol is wrong. Missing events only show that the app doesn't call a method if its hook was installed and no filter dropped the calls. Some calls have no event even then, e.g. `System.exit()`, which never returns.
 2. **Test several hook files for the same app in one run**, not one by one: `frooky -U -f <package> hooks/*.yaml`. `hookFiles` in each event says which file recorded it, see [run.md](./references/run.md#several-hook-files-in-one-run).
 3. **Read `output.ndjson`.** Every event should answer the question you started with, and no relevant call should be missing.
 4. **Look at the hook statistics if the app is slow** (key `s`). They show which hook records or filters the most calls.
+5. **Treat the output as secret.** It can have keys, passwords, tokens and personal data of the app, and so can a log with `-vv`. Look at it before you quote it or pass it on, e.g. in a report, an issue or a repository.
 
 ## Reference
 

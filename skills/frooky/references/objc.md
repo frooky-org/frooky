@@ -30,6 +30,7 @@ hookCollections:
 - **A `*` in `objcClass` or in the selector matches any characters**, e.g. `NSURLSession*` with `"-dataTask*"`, also in inherited methods. It leaves out the methods of `NSObject` and the private ones (`_...`) of superclasses: use their exact selector.
 - **An inherited method** is only recorded for the named class and its subclasses.
 - **The abstract classes of Apple are hooked with all their subclasses,** e.g. `NSData`, `NSString`, `NSArray` or `NSFileHandle`, as their objects are always of a private subclass, e.g. `__NSCFData`. So name the public class. frooky doesn't recognize all of them: if a hook on a class of iOS records nothing, e.g. on `UIPasteboard`, `CNContactStore` or `NSCoder`, add `includeSubclasses: true`.
+- **The tasks of an `NSURLSession`** are objects of `NSURLSessionTask`, and not of `NSURLSessionDataTask` as Apple's documentation says. So hook `"-resume"` on `NSURLSessionTask`.
 - **Each method with code of its own needs a hook,** and frooky warns above 100 for one line. Avoid `"*"` on a class with many methods, e.g. `UIView`.
 - **A Swift class derived from `NSObject` is an Objective-C class too**, named `<Module>.<Class>`, e.g. `MyApp.Session`, with its `@objc` methods. This also works in a stripped app. Only calls through the Objective-C runtime are recorded, e.g. from `NotificationCenter` or a selector: Swift code calls the Swift implementation directly, unless the method is `@objc dynamic`.
 
