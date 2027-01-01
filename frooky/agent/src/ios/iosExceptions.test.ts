@@ -12,6 +12,7 @@ import { unwoundCalls } from "../shared/hook/unwoundCalls";
 import { watchExceptions } from "./iosExceptions";
 import { filteredCallCount } from "../shared/hook/hook";
 import type { PlatformStackTrace } from "../shared/platformStackTrace";
+import { logger } from "../shared/logger";
 import { sleepMilliseconds } from "../shared/utils";
 import type { ObjcHook } from "./objc/hook/objcHook";
 import type { ObjcHookEvent } from "./objc/hook/objcHookEvent";
@@ -52,6 +53,19 @@ async function until(condition: () => boolean): Promise<void> {
   for (let i = 0; i < 100 && !condition(); i++) await sleepMilliseconds(5);
 }
 
+// Two classes whose class method throws and returns. Kept, as the bridge deletes a class once nothing refers to it any more.
+let registered: ObjC.Object[] | undefined;
+function lookupClasses(): ObjC.Object[] {
+  const { NSObject } = ObjC.classes;
+  const classWith = (name: string, method: ObjC.ObjectMethod): ObjC.Object => {
+    const objcClass = ObjC.registerClass({ name });
+    const metaclass = ObjC.api.object_getClass(objcClass.handle);
+    ObjC.api.class_addMethod(metaclass, ObjC.selector("lookup:"), method.implementation, Memory.allocUtf8String("@24@0:8@16"));
+    return objcClass;
+  };
+  return (registered ??= [classWith("FrookyLookupThrowing", NSObject["- valueForKey:"]), classWith("FrookyLookupReturning", NSObject["- self"])]);
+}
+
 for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
   describe(`an exception that leaves a hooked method, mechanism ${mechanism}`, () => {
     let events: ObjcHookEvent[];
@@ -64,7 +78,8 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
         stackTrace,
         {
           addEventToLog: (event: ObjcHookEvent) => {
-            if (!objectIds.has(event.objectId!)) return;
+            // Only the class methods of a test are hooked, and have no object.
+            if (event.objectId !== undefined && !objectIds.has(event.objectId)) return;
             events.push(event);
             openCallGroupOfThread()?.push(event);
           },
@@ -183,6 +198,32 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
         ["-main", undefined],
         ["-raise", { type: "FrookyError", value: "why" }],
       ]);
+    });
+
+    it("ends the call, so that a class method of another class of the pattern is recorded afterwards", async () => {
+      const targets = lookupClasses();
+      await hook(["FrookyLookup*", "+lookup:"]);
+
+      for (const target of targets) operationOf(target, "lookup:", nsString("missing")).start();
+      await until(() => events.length >= 2);
+
+      expect(events.map(({ objcClass, exception }) => [objcClass, exception?.type].join(" ")).sort()).toEqual([
+        "FrookyLookupReturning ",
+        "FrookyLookupThrowing NSUnknownKeyException",
+      ]);
+    });
+
+    it("doesn't keep frooky from stopping at once", async () => {
+      await hook(["NSException", "-raise"]);
+      operationOf(newException("FrookyError", "why"), "raise", nsString("unused")).start();
+      await until(() => events.length >= 1);
+
+      const warnSpy = spyOn(logger, "warn");
+      await manager.prepareDetach();
+      const warnings = warnSpy.mock.calls.map(([message]) => String(message));
+      warnSpy.mockRestore();
+
+      expect(warnings).toEqual([]);
     });
 
     it("is found on another thread, many times", async () => {

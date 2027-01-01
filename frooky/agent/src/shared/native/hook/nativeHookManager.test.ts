@@ -1641,7 +1641,7 @@ describe("NativeHookManager", () => {
       }
     });
 
-    describe("on an out parameter of a call that ends with an exception", () => {
+    describe("on a call that ends with an exception", () => {
       // As the platform tells frooky of an exception of the app: one that the function catches, or that leaves it.
       const catchException = () => {
         unwoundCalls.onThrow(stackBounds()!.low, () => ({ type: "Caught" }));
@@ -1652,13 +1652,14 @@ describe("NativeHookManager", () => {
         unwoundCalls.endThrown();
       };
 
+      const outIs42 = { params: normalizeInputParams([["int *", "out", { direction: "out", argFilter: { equals: 42 } }]], DEFAULT_DECODER_SETTINGS) };
+
       // The `out` value and the exception of each event, and how many calls the filter dropped.
-      async function recordCalls(throwException: (out: NativePointer) => void, ...values: number[]) {
+      async function recordCalls(filtered: Partial<NativeSymbolHookDeclaration>, throwException: (out: NativePointer) => void, ...values: number[]) {
         const events: NativeHookEvent[] = [];
         const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
         const manager = new NativeHookManager(stackTrace, agent);
-        const params = normalizeInputParams([["int *", "out", { direction: "out", argFilter: { equals: 42 } }]], DEFAULT_DECODER_SETTINGS);
-        const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params })]));
+        const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", filtered)]));
         const hook: NativeHook = { ...hooks![0], symbolName: "call_back", address: cm.call_back };
         const callBack = new NativeFunction(cm.call_back, "void", ["pointer", "pointer"]);
         const returning = new NativeCallback(() => {}, "void", ["pointer"]);
@@ -1683,8 +1684,8 @@ describe("NativeHookManager", () => {
         }
       }
 
-      it("compares the value when it was thrown", async () => {
-        expect(await recordCalls(leaveFunction, 7, 42)).toEqual({ recorded: [[42, { type: "Why" }]], dropped: 1 });
+      it("compares the value of an out parameter when it was thrown", async () => {
+        expect(await recordCalls(outIs42, leaveFunction, 7, 42)).toEqual({ recorded: [[42, { type: "Why" }]], dropped: 1 });
       });
 
       it("compares the value of the exception that left the function, not of one that it caught before", async () => {
@@ -1693,7 +1694,7 @@ describe("NativeHookManager", () => {
           out.writeInt(7);
           leaveFunction();
         };
-        expect(await recordCalls(throwAgain, 42)).toEqual({ recorded: [], dropped: 1 });
+        expect(await recordCalls(outIs42, throwAgain, 42)).toEqual({ recorded: [], dropped: 1 });
       });
 
       it("drops the call if the function caught it and frooky didn't see it return, as the value is unknown", async () => {
@@ -1701,7 +1702,12 @@ describe("NativeHookManager", () => {
           catchException();
           unwoundCalls.onCatch(stackBounds()!.high.sub(Process.pointerSize), true);
         };
-        expect(await recordCalls(endUnseen, 7, 42)).toEqual({ recorded: [], dropped: 2 });
+        expect(await recordCalls(outIs42, endUnseen, 7, 42)).toEqual({ recorded: [], dropped: 2 });
+      });
+
+      it("drops the call if the hook has a returnFilter, also one with not, as nothing is returned", async () => {
+        const returns = normalizeInputReturn(["int", { returnFilter: { not: { equals: "text" } } }], DEFAULT_DECODER_SETTINGS);
+        expect(await recordCalls({ params: [], returns }, leaveFunction, 42)).toEqual({ recorded: [], dropped: 1 });
       });
     });
 

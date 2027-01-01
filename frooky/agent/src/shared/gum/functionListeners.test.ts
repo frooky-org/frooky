@@ -367,6 +367,19 @@ describeWithCModule("FunctionListeners", () => {
     expect(listeners.hooksAt(cm.add_one)).toEqual([]);
   });
 
+  it("keeps only the earlier hooks of the function if the next one can't be attached", () => {
+    let attaches = 0;
+    const listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, Hook>(() => {
+      if (++attaches > 1) throw new Error("Can't attach");
+      return { detach() {} };
+    });
+    const first = recordingHook(newSeen(), false);
+    listeners.add(cm.add_one, first);
+
+    expect(() => listeners.add(cm.add_one, recordingHook(newSeen()))).toThrow("Can't attach");
+    expect(listeners.hooksAt(cm.add_one)).toEqual([first]);
+  });
+
   describe("with native filtering", () => {
     it("checks the callerFilters in native code and passes the calls from their modules on", async () => {
       const listeners = nativeFilteringListeners();
@@ -394,6 +407,22 @@ describeWithCModule("FunctionListeners", () => {
       // the native count stays with the hook once its listener is gone
       expect(hook.stats.nativeFilteredCalls).toBeUndefined();
       expect(hook.stats.filteredCalls).toBeGreaterThanOrEqual(2);
+    });
+
+    it("counts for a hook only the calls dropped since it was installed", async () => {
+      const listeners = nativeFilteringListeners();
+      const [first, second] = [filteredHook("first"), filteredHook("second")];
+      try {
+        listeners.add(compareCm.compare_ints, first);
+        await untilHooked(compareDirectly, () => filteredCallCount(first.stats) > 0);
+        listeners.add(compareCm.compare_ints, second);
+        const before = filteredCallCount(first.stats);
+        compareDirectly();
+
+        expect([filteredCallCount(first.stats) - before, filteredCallCount(second.stats)]).toEqual([1, 1]);
+      } finally {
+        removeFiltered(listeners, [first, second]);
+      }
     });
 
     it("switches to the JS listener while a hook needs Frida's invocation context, and back", async () => {

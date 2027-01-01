@@ -5,7 +5,9 @@ import type { AgentContext } from "../../../shared/hook/agentContext";
 import type { Hook } from "../../../shared/hook/hook";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import { sleepMilliseconds } from "../../../shared/utils";
+import { compileCallerFilter } from "../../../shared/hook/callerFilter";
 import { AndroidStackTrace } from "../../androidStackTrace";
+import { forgetMethods, hasMatchingCaller } from "../javaCallerFilter";
 import type { JavaHook } from "./javaHook";
 import { JavaHookManager } from "./javaHookManager";
 
@@ -186,6 +188,39 @@ describe("JavaNativeFilter", () => {
     });
   });
 
+  it("doesn't take the hooked method for a caller", async () => {
+    const [list, object] = [listOf(20), point()];
+    await withHooks(equalsOfPoint(), [{ not: { startsWith: "android.graphics.Point." } }], (counts) => {
+      list.indexOf(object);
+      expect(counts()).toEqual({ recorded: [20], dropped: [0] });
+    });
+  });
+
+  it("knows the methods of more stacks than its first table has room for", async () => {
+    // No frames that exist: only their addresses and names are compared.
+    const COUNT = 1000;
+    const addresses = Memory.alloc(2 * COUNT * 8);
+    for (let i = 0; i < COUNT; i++) addresses.add(i * 8).writeU64(0x10000 + i * 8);
+    const throwable = Java.use("java.lang.Throwable").$new();
+    Java.vm.perform(() => {
+      const env = Java.vm.getEnv();
+      const methodsAndPcs = env.newLongArray(2 * COUNT);
+      env.setLongArrayRegion(methodsAndPcs, 0, 2 * COUNT, addresses);
+      const backtrace = env.newObjectArray(1, env.findClass("java/lang/Object"), methodsAndPcs);
+      throwable.backtrace.value = Java.cast(backtrace, Java.use("java.lang.Object"));
+    });
+    const names = Array.from({ length: COUNT }, (_, i) => `com.example.Many.method${i}(Many.java:1)`);
+
+    const [list, object] = [listOf(20), point()];
+    await withHooks(equalsOfPoint(), [FROM_LIST], (counts) => {
+      expect(hasMatchingCaller(throwable.$h, compileCallerFilter(FROM_LIST), () => names)).toBe(false);
+      for (let i = 0; i < 5; i++) object.equals(object);
+      list.indexOf(object);
+      expect(counts()).toEqual({ recorded: [20], dropped: [5] });
+    });
+    forgetMethods();
+  });
+
   it("lets a hook without a filter record every call, and drops them again without it", async () => {
     const object = point();
     await withHooks(equalsOfPoint(), [FROM_ELSEWHERE], (counts, manager, [filtered]) => {
@@ -236,6 +271,17 @@ describe("JavaNativeFilter", () => {
         [true, false],
       ]);
       expect(counts().dropped).toEqual([4]);
+    });
+  });
+
+  it("passes more integers than an ARM processor has registers for", async () => {
+    const SimpleTimeZone = Java.use("java.util.SimpleTimeZone");
+    const init = SimpleTimeZone.$init.overload("int", "java.lang.String", ...Array<string>(8).fill("int"));
+    const newZone = () => String(SimpleTimeZone.$new(3600000, "Test", 2, 2, 3, 7200000, 9, -1, 4, 10800000).toString());
+    const expected = newZone();
+    await withHooks(init, [FROM_ELSEWHERE], (counts) => {
+      expect([newZone(), newZone(), newZone()]).toEqual([expected, expected, expected]);
+      expect(counts().dropped).toEqual([3]);
     });
   });
 

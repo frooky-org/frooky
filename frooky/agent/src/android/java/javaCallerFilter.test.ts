@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import type { CallerFilter } from "../../shared/frookySettings";
 import { compileCallerFilter } from "../../shared/hook/callerFilter";
 import { readJavaStack } from "../androidStackTrace";
-import { forgetMethods, hasMatchingCaller, nameOfFrame } from "./javaCallerFilter";
+import { forgetMethods, hasMatchingCaller, nameOfFrame, onMethodNamesChanged } from "./javaCallerFilter";
 import { captureThrowable, stackMethods } from "./jni";
 
 // Runs fn with a new stack of the main thread, which has Looper.loop().
@@ -33,6 +33,25 @@ function check(filter: CallerFilter): Promise<[found: boolean | undefined, readT
   });
 }
 
+// The results of check() for each filter, one after the other, if no method was known before. frooky also forgets them some time
+// after a method is unhooked, e.g. by an earlier test, and then it reads the text once more.
+async function checkInTurn(...filters: CallerFilter[]): Promise<[found: boolean | undefined, readText: boolean][]> {
+  for (;;) {
+    forgetMethods();
+    let isForgotten = false;
+    const stop = onMethodNamesChanged((_names, method) => (isForgotten ||= method === undefined));
+    // It is also called right away.
+    isForgotten = false;
+    try {
+      const results = [];
+      for (const filter of filters) results.push(await check(filter));
+      if (!isForgotten) return results;
+    } finally {
+      stop();
+    }
+  }
+}
+
 describe("stackMethods()", () => {
   it("has one method per frame of the text, and the same one for the same name on another stack", async () => {
     const read = () => withMainStack((throwable) => ({ methods: stackMethods(throwable)!, names: readJavaStack(throwable).frames.map(nameOfFrame) }));
@@ -58,10 +77,12 @@ describe("hasMatchingCaller()", () => {
 
   it("reads the text of a stack only until it knows the methods on it, also for another filter", async () => {
     const loop = { equals: "android.os.Looper.loop" };
-    expect(await check(loop)).toEqual([true, true]);
-    expect(await check(loop)).toEqual([true, false]);
-    expect(await check({ contains: "matches.nothing" })).toEqual([false, false]);
-    expect(await check({ startsWith: "android.app.ActivityThread." })).toEqual([true, false]);
+    expect(await checkInTurn(loop, loop, { contains: "matches.nothing" }, { startsWith: "android.app.ActivityThread." })).toEqual([
+      [true, true],
+      [true, false],
+      [false, false],
+      [true, false],
+    ]);
   });
 
   it("reads the text again after forgetMethods()", async () => {
@@ -73,8 +94,10 @@ describe("hasMatchingCaller()", () => {
 
   it("leaves out the innermost frame, the hooked method of a Java hook", async () => {
     const innermost = await withMainStack((throwable) => nameOfFrame(readJavaStack(throwable).frames[0]));
-    expect(await check({ equals: innermost })).toEqual([false, true]);
-    expect(await check({ equals: innermost })).toEqual([false, false]);
+    expect(await checkInTurn({ equals: innermost }, { equals: innermost })).toEqual([
+      [false, true],
+      [false, false],
+    ]);
   });
 
   it("checks the text if the methods of the stack can't be read", async () => {

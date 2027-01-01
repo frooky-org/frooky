@@ -254,6 +254,22 @@ describe("JavaHookManager with 'set'", () => {
     }
   });
 
+  it("replaces the return value also next to another hook of the method, which records the same", async () => {
+    const { manager, events, hook } = setup();
+    const hooks = await hook("echoInt", undefined, { ...DEFAULT_DECODER_SETTINGS, set: 7 });
+    hooks.push(...(await hook("echoInt")));
+    try {
+      expect(instance().echoInt(1)).toBe(7);
+      expect(events.map(({ returnValue }) => returnValue)).toEqual([
+        { type: "int", originalValue: 1, value: 7 },
+        { type: "int", value: 1 },
+      ]);
+    } finally {
+      manager.unregisterHooks(hooks);
+      await manager.prepareDetach();
+    }
+  });
+
   it("sets a string", async () => {
     const { manager, events, hook } = setup();
     const hooks = await hook("echoString", [["java.lang.String", "text", { set: "patched" }]]);

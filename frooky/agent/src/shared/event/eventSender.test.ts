@@ -405,12 +405,76 @@ describe("EventSender", () => {
 
       expect(delivered).toEqual(["1", "2", "3", "4"]);
       expect(sender.size).toBe(0);
-      expect(errorSpy).toHaveBeenCalledWith("Dropped 2 events because the event queue reached its limit of 4 events or 256 MB of text");
+      sender.flushNow();
+      const reports = errorSpy.mock.calls.map(([message]) => String(message)).filter((message) => message.startsWith("Dropped"));
+      expect(reports).toEqual(["Dropped 2 events because the event queue reached its limit of 4 events or 256 MB of text"]);
       errorSpy.mockRestore();
     });
   });
 
+  it("keeps the records about hooks also if the queue is full", () => {
+    const sendSpy = fn();
+    const sender = createSender({ sendFn: sendSpy, maxQueueSize: 1 });
+    const [first, dropped, kept] = [new TestEvent("first"), new TestEvent("dropped"), new TestEvent("kept")];
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+
+    sender.push(first);
+    sender.push(dropped);
+    sender.push(kept, true);
+    sender.flushNow();
+
+    expect(sendSpy.mock.calls.flat(2)).toEqual([first, kept]);
+    errorSpy.mockRestore();
+  });
+
+  it("sends full batches at once again after a failed one", async () => {
+    let fails = true;
+    const sent: string[] = [];
+    const sendFn = (events: BaseEvent[]) => {
+      if (fails) throw new Error("Connection lost");
+      for (const event of events) sent.push((event as TestEvent).value);
+    };
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const sender = createSender({ sendIntervalMs: 400, sendFn, batchSize: 1 });
+    sender.start();
+    sender.push(new TestEvent("failed"));
+    await waitUntil(() => errorSpy.mock.calls.length > 0);
+    fails = false;
+    await waitUntil(() => sent.length === 1);
+
+    // The timer has just run, so it can't be what sends this one.
+    sender.push(new TestEvent("next"));
+    await wait(150);
+
+    expect(sent).toEqual(["failed", "next"]);
+    errorSpy.mockRestore();
+  });
+
   const TEXT = "x".repeat(50);
+
+  it("counts the text of the events that are left after a part of the queue was sent", () => {
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    let sends = Infinity;
+    const sendFn = () => {
+      if (sends-- <= 0) throw new Error("Connection lost");
+    };
+    const sender = createSender({ sendFn, batchSize: 1, maxQueueSize: 2, maxQueueText: 50 });
+    const pushText = (text: string) => sender.push(new TextEvent(truncateString(text, 1000)));
+    takeDecodedText();
+
+    pushText("");
+    pushText("");
+    sends = 1;
+    sender.flushNow();
+    pushText(TEXT);
+    sends = Infinity;
+    sender.flushNow();
+    pushText(TEXT);
+
+    expect([sender.size, sender.droppedCount]).toEqual([1, 0]);
+    errorSpy.mockRestore();
+  });
+
   for (const [what, event] of [
     ["a text", () => new TextEvent(truncateString(TEXT, 1000))],
     ["bytes", () => new TextEvent(formatBytes(new Uint8Array(50).fill(0x78)))],

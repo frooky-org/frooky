@@ -93,6 +93,19 @@ for (const inJs of [false, true]) {
       expect(reports[0].java).toEqual(["com.example.App.check (App.kt:1)"]);
     });
 
+    for (const [pid, what] of [
+      [0, "its process group"],
+      [-1, "all processes"],
+    ] as const) {
+      it(`reports a signal to ${what}, which ends the process too`, () => {
+        startWatch();
+
+        fakeKill(pid, SIGKILL);
+
+        expect(reports).toHaveLength(1);
+      });
+    }
+
     it("reports an exit with its status", () => {
       startWatch();
 

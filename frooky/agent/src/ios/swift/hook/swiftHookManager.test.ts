@@ -688,6 +688,12 @@ describe("SwiftHookManager", () => {
         expect(await recordedBy("MastgTokenStore", "sav*", callSave, 6)).toEqual(recorded);
       });
 
+      it("are for a pattern only those of methods that it has, and not of others of the types that implement it", async () => {
+        const { hooks } = await resolve(swiftHook(TOKEN_STORE, "*"));
+
+        expect([...new Set(hooks!.map(({ methodName }) => methodName))].sort()).toEqual(["limit", "merged", "refresh", "save", "upload"]);
+      });
+
       it("are also those that run its own code, with the type that uses it", async () => {
         const [callRefresh, callLimit] = [await storesCaller("callRefresh"), await storesCaller("callLimit")];
 

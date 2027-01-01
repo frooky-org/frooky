@@ -134,6 +134,8 @@ describe("compileArgFilter()", () => {
     expect(matches({ matches: "^button_" }, "button_click")).toBe(true);
     expect(matches({ matches: "^button_" }, "a button_click")).toBe(false);
     expect(matches({ matches: "^(3|5)$" }, 5)).toBe(true);
+    const matchesToken = compileArgFilter({ matches: "token" });
+    expect([1, 2, 3].map(() => matchesToken("a token"))).toEqual([true, true, true]);
   });
 
   it("matches the opposite with not, including null", () => {

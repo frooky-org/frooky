@@ -34,6 +34,16 @@ function resolveInLibc(symbols: string[]): { warnings: string[]; resolved: strin
 }
 
 describe("nativeAddressResolver", () => {
+  it("resolves a function with several names once for a '*' pattern", () => {
+    const libc = Process.getModuleByName(LIBC);
+    const address = libc.getExportByName("atoi");
+    const functions = ["my_copy", "my_move"].map((name): ModuleExportDetails => ({ type: "function", name, address }));
+
+    const hooks = resolveNativeHook(symbolHook(LIBC, "my_*"), libc, { ...moduleExports(libc, true), functions: () => functions });
+
+    expect(hooks?.map(({ symbolName }) => symbolName)).toEqual(["my_copy"]);
+  });
+
   describe("resolveNativeHook() of an exact symbol", () => {
     it("resolves an exported function without reading the export table", () => {
       const libc = Process.getModuleByName(LIBC);

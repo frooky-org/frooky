@@ -1337,6 +1337,37 @@ describe("FrookyAgent", () => {
     });
   });
 
+  // An ignored signal doesn't end the process of the tests. On an iPhone without a jailbreak, frooky can't see the call.
+  (canCompileCModule ? it : it.skip)("sends the events before it reports that the app ends itself", async () => {
+    const SIGTERM = 15;
+    const [signal, kill] = ["signal", "kill"].map((name) => Module.getGlobalExportByName(name));
+    const handle = new NativeFunction(signal, "pointer", ["int", "pointer"]);
+    const order: string[] = [];
+    const { agent } = createAgent(
+      fakeNormalizeCollection(),
+      fakePlatformHookManager() as unknown as HookManager<any, any, any>,
+      undefined,
+      ImmediateReadiness,
+      (events) => order.push(...events.map((event) => (event as TestEvent).label)),
+    );
+    const SIG_IGN = ptr(1);
+    const previous = handle(SIGTERM, SIG_IGN);
+    try {
+      agent.reportSelfTermination(({ call }, received) => {
+        order.push(call);
+        received();
+      });
+      Interceptor.flush();
+      agent.addEventToLog(new TestEvent("last"));
+      new NativeFunction(kill, "int", ["int", "int"])(Process.id, SIGTERM);
+
+      expect(order).toEqual(["last", `kill(${Process.id}, SIGTERM)`]);
+    } finally {
+      handle(SIGTERM, previous);
+      await agent.prepareDetach();
+    }
+  });
+
   describe("prepareDetach()", () => {
     it("unhooks managers, flushes remaining buffered events, and stops the event sender", async () => {
       const sentBatches: BaseEvent[][] = [];

@@ -81,6 +81,19 @@ describe("decoding a SQLiteCursor", () => {
     cursor.close();
   });
 
+  it("shows the rows that are loaded now if the app has gone far", () => {
+    const cursor = query(
+      "WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers LIMIT 500) SELECT n, zeroblob(20000) AS data FROM numbers",
+    );
+    cursor.moveToPosition(400);
+    const first = Java.cast(cursor, Java.use("android.database.sqlite.SQLiteCursor")).getWindow().getStartPosition();
+
+    expect(first).toBeGreaterThan(0);
+    const { rows } = valueOf("android.database.Cursor", cursor, { maxItems: 2, maxLength: 1 }).value;
+    expect(rows.slice(0, 2)).toEqual([first + 1, first + 2].map((n) => ({ n, data: "0x00..." })));
+    cursor.close();
+  });
+
   it("keeps the limits", () => {
     const cursor = query("SELECT id, name FROM users");
     cursor.moveToFirst();

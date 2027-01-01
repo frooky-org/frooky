@@ -255,6 +255,25 @@ describe("ruleFor()", () => {
     it("decodes a Set and a Dictionary", () => {
       expect([decodeAppValue("Swift.Set<Swift.Int>", "intSet"), decodeAppValue("[String: Int]", "dictionary")]).toEqual([[7], { port: 8080 }]);
     });
+
+    it("doesn't say that a Set or a Dictionary is cut if it has exactly maxItems", () => {
+      const settings = { maxItems: 1 };
+      expect([decodeAppValue("Swift.Set<Swift.Int>", "intSet", settings), decodeAppValue("[String: Int]", "dictionary", settings)]).toEqual([
+        [7],
+        { port: 8080 },
+      ]);
+    });
+
+    it("decodes an Array that Objective-C code made by the elements of its NSArray", () => {
+      const array = ObjC.classes.NSArray.arrayWithObject_(ObjC.classes.NSProcessInfo.processInfo().processName());
+      const ofObjc = array.handle.or(ptr("0x4000000000000000"));
+      const value = plainReaderOf(metadataFor("Swift.Array", [swiftMetadata("Swift.String")])!)!(
+        Memory.alloc(Process.pointerSize).writePointer(ofObjc),
+      );
+
+      const processName = String(ObjC.classes.NSProcessInfo.processInfo().processName());
+      expect(decoderFor("[String]").decode(value).value).toEqual([{ type: "NSString", value: processName }]);
+    });
   });
 
   describe("Foundation and CoreGraphics values", () => {

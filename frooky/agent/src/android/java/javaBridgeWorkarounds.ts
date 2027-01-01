@@ -253,10 +253,36 @@ function cleanupFailedImplementation(method: Java.Method, size: number): void {
   } catch (_) {}
 }
 
+let copyArtMethod: NativeFunction<NativePointer, [NativePointerValue, NativePointerValue, number]> | undefined;
+let copyInJs: typeof Memory.copy | undefined;
+let runningInstalls = 0;
+
+// cloneArtMethodInLinearAlloc() copies the method in a NativeCallback, where an error can't be caught for another try: the hook
+// would be installed with a copy of random bytes, and the next call would end the app. So ART has to handle the signal.
+function withNativeArtMethodCopy<T>(size: number, fn: () => T): T {
+  if (!getFaultInRange()) return fn();
+  copyArtMethod ??= new NativeFunction(Module.getGlobalExportByName("memcpy"), "pointer", ["pointer", "pointer", "size_t"], {
+    exceptions: "propagate",
+    scheduling: "exclusive",
+  });
+  const memory = Memory as { copy: typeof Memory.copy };
+  // Another thread can install a hook meanwhile.
+  if (runningInstalls++ === 0) {
+    const copy = (copyInJs = memory.copy);
+    memory.copy = (destination, source, length) =>
+      length === size ? void copyArtMethod!(destination, source, size) : copy.call(Memory, destination, source, length);
+  }
+  try {
+    return fn();
+  } finally {
+    if (--runningInstalls === 0) memory.copy = copyInJs!;
+  }
+}
+
 function setMethodImplementation(method: Java.Method, implementation: Java.MethodImplementation, size: number): void {
   withFaultedInMethod(method, size, () => {
     try {
-      method.implementation = implementation;
+      withNativeArtMethodCopy(size, () => (method.implementation = implementation));
     } catch (e) {
       cleanupFailedImplementation(method, size);
       throw e;

@@ -875,6 +875,7 @@ describe("ObjcDecoderResolver", () => {
       const elements = decode("NSSet *", set) as { type: string; value: number }[];
       expect(elements.map((element) => element.value).sort((a, b) => a - b)).toEqual([1, 2, 3]);
       expect(decode("NSSet *", set, { maxItems: 2 })).toHaveLength(3);
+      expect(decode("NSSet *", set, { maxItems: 3 })).toHaveLength(3);
       expect((decode("NSSet *", set, { maxItems: 2 }) as unknown[])[2]).toBe("[truncated at 2]");
       expect(decode("NSSet *", set, { maxDepth: 0 })).toBe(MAX_DEPTH_MARKER);
       expect(decode("id", ordered)).toEqual({

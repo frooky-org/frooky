@@ -987,6 +987,23 @@ describe("JavaHookManager", () => {
     });
   });
 
+  it("keeps an observer of a method when its last hook is removed", async () => {
+    const manager = createTestHookManager(stackTrace, { addEventToLog: fn() } as unknown as FrookyAgent);
+    const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "reverse")]))) as JavaHook[][];
+    const observed: unknown[] = [];
+    try {
+      manager.observe(hooks[0].method, "reverse", (_instance, [value]) => observed.push(value));
+      manager.registerHooks(hooks);
+      Java.use("java.lang.Integer").reverse(1);
+      manager.unregisterHooks(hooks);
+      Java.use("java.lang.Integer").reverse(2);
+
+      expect(observed).toEqual([1, 2]);
+    } finally {
+      await manager.prepareDetach();
+    }
+  });
+
   describe("holdBack()", () => {
     it("runs the wait before the hooks and the original method, and keeps the method hooked without hooks", async () => {
       const order: string[] = [];

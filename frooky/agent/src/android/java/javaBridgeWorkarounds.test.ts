@@ -440,6 +440,34 @@ describe("installJavaHook() / revertJavaHook()", () => {
     }
   });
 
+  it("copies a method in native code, where ART can handle the signal for memory that the garbage collector is moving", () => {
+    const Target = registerTestClass({
+      name: `com.frooky.test.CopiedTarget${Date.now()}`,
+      methods: { twice: { returnType: "int", argumentTypes: ["int"], implementation: (x: number) => x * 2 } },
+    });
+    const method = Target.twice.overload("int") as Java.Method;
+    const api = getApi() as { isUserfaultfdGcActive?: boolean };
+    const memory = Memory as { copy: typeof Memory.copy };
+    const [isUffdActive, { copy }] = [api.isUserfaultfdGcActive, memory];
+    const copyInJs = fn((destination: NativePointer, source: NativePointer, size: number) => copy.call(Memory, destination, source, size));
+    memory.copy = copyInJs;
+    api.isUserfaultfdGcActive = true;
+    try {
+      installJavaHook(method, function (x: number) {
+        return method.call(this, x) + 1;
+      });
+
+      // Of other sizes, e.g. the code that it writes.
+      expect(copyInJs.mock.calls.map(([, , size]) => size)).not.toContain(getArtMethodSpec(Java.vm).size);
+      expect(memory.copy).toBe(copyInJs);
+      expect(Target.$new().twice(21)).toBe(43);
+    } finally {
+      revertJavaHook(method);
+      memory.copy = copy;
+      api.isUserfaultfdGcActive = isUffdActive;
+    }
+  });
+
   it("re-hooks boot and dynamically loaded methods while concurrent GCs run", async () => {
     const DynamicTarget = registerTestClass({
       name: `com.frooky.test.LinearAllocHookTarget${Date.now()}`,

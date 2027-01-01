@@ -130,6 +130,8 @@ describe("Java primitives and strings", () => {
 
     expect(valueOf("java.lang.Integer", boxed("Integer", 7))).toBe(7);
     expect(valueOf("java.lang.Object", boxed("Integer", -7))).toEqual(typed("java.lang.Integer", -7));
+    expect(valueOf("java.lang.Object", boxed("Byte", -1))).toEqual(typed("java.lang.Byte", -1));
+    expect(valueOf("java.lang.Object", boxed("Short", -1))).toEqual(typed("java.lang.Short", -1));
     expect(valueOf("java.lang.Object", boxed("Boolean", true))).toEqual(typed("java.lang.Boolean", true));
     expect(valueOf("java.lang.Object", boxed("Long", int64("-5")))).toEqual(typed("java.lang.Long", -5));
     expect(valueOf("java.lang.Object", boxed("Double", 1.5))).toEqual(typed("java.lang.Double", 1.5));

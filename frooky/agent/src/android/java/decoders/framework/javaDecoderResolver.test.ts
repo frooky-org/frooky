@@ -146,6 +146,10 @@ describe("the named decoders on Java values", () => {
     expect(valueOf("float", 1.5, { decoder: "hex" })).toBe("0x3fc00000");
     expect(valueOf("boolean", true, { decoder: "hex" })).toBe("0x1");
     expect(valueOf("java.math.BigInteger", Java.use("java.math.BigInteger").$new("65535"), { decoder: "hex" })).toBe("0xffff");
+    const [twoBytes, withSign] = ["65535", "16777215"].map((value) => Java.use("java.math.BigInteger").$new(value));
+    expect([1, 2].map((maxLength) => valueOf("java.math.BigInteger", twoBytes, { decoder: "hex", maxLength }))).toEqual(["0xff...", "0xffff"]);
+    expect(valueOf("java.math.BigInteger", withSign, { decoder: "hex", maxLength: 2 })).toBe("0xffff...");
+    expect(valueOf("java.math.BigInteger", Java.use("java.math.BigInteger").$new("66051"), { decoder: "hex", maxLength: 2 })).toBe("0x0102...");
     expect(valueOf("[I", Java.array("int", [1, -1]), { decoder: "hex" })).toEqual(["0x1", "0xffffffff"]);
     expect(valueOf("[C", Java.array("char", ["a"]), { decoder: "hex" })).toEqual(["0x61"]);
     expect(valueOf("java.lang.String", javaString("hé"), { decoder: "hex" })).toBe("0x68c3a9");

@@ -810,6 +810,22 @@ describe("ObjcHookManager", () => {
       }
     });
 
+    it("names the closest class that fits the pattern, if several of them inherit the method", async () => {
+      const name = `${INHERITING_NAME}More`;
+      const moreClass = ObjC.classes[name] ?? ObjC.registerClass({ name, super: InheritingClass });
+      const objects = [InheritingClass, moreClass].map((objcClass) => objcClass.alloc().init());
+      try {
+        const events = await eventsOf(objcHook("-scale:", { objcClass: `${INHERITING_NAME}*` }), () => objects.forEach((object) => object.scale_(1)));
+
+        expect([...new Set(events.map(({ objcClass, objectClass }) => `${objcClass} ${objectClass}`))].sort()).toEqual([
+          `${INHERITING_NAME} undefined`,
+          `${name} undefined`,
+        ]);
+      } finally {
+        for (const object of objects) object.release();
+      }
+    });
+
     it("records an inherited class method only for the named class", async () => {
       const declaration = { ...objcHook("+version"), objcClass: InheritingClass.$className };
       const events = await eventsOf(declaration, () => {

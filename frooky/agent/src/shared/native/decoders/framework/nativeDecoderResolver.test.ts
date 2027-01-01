@@ -501,6 +501,7 @@ struct point *get_points(void) { return points; }
       expect(valueOf("struct point *", points, { types: TYPES }, { length: 2 })).toEqual(POINTS);
       expect(valueOf("struct point *", points, { types: TYPES }, { length: 1, offset: 1 })).toEqual([POINTS[1]]);
       expect(valueOf("struct point *", points, { types: TYPES, maxItems: 1 }, { length: 2 })).toEqual([POINTS[0], "[truncated at 1]"]);
+      expect(valueOf("struct point *", points, { types: TYPES, maxItems: 2 }, { length: 2 })).toEqual(POINTS);
     });
 
     itWithCModule("end at maxDepth", () => {

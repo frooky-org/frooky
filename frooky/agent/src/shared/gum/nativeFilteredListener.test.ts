@@ -162,7 +162,10 @@ describeWithCModule("NativeFilteredListener", () => {
     const left: [unknown, number, number][] = [];
     const listener = new NativeFilteredListener(
       cm.compare_ints,
-      [{ base: libc.base, end: libc.base.add(libc.size) }],
+      [
+        { base: ptr(1), end: ptr(2) },
+        { base: libc.base, end: libc.base.add(libc.size) },
+      ],
       2,
       (args, returnAddress) => {
         entered.push(args);

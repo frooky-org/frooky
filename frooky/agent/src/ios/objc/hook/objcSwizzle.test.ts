@@ -43,12 +43,12 @@ function swizzledHook(onEnter: () => void): SwizzledObjcHook {
   };
 }
 
-// A hook that records the stack trace of each call, with up to 8 native frames
-function tracingHook(stackTraces: HookStackTrace[]): SwizzledObjcHook {
+// A hook that records the stack trace of each call
+function tracingHook(stackTraces: HookStackTrace[], maxStackFrames = 8): SwizzledObjcHook {
   return {
     hook: {} as ObjcHook,
     needsStackTrace: true,
-    maxStackFrames: 8,
+    maxStackFrames,
     enterSwizzled: (_self, _args, buildStackTrace) => {
       stackTraces.push(buildStackTrace());
       return undefined;
@@ -366,6 +366,23 @@ describe("ObjcSwizzler", () => {
         expect(stackTraces).toEqual([{ java: [], native: [], skipped: unsafeContext }]);
       });
     }
+
+    it(
+      "has as many frames as each hook of the method wants",
+      async () => {
+        const swizzler = new ObjcSwizzler(IDLE_MS, () => undefined);
+        const [short, long]: HookStackTrace[][] = [[], []];
+        swizzler.add(method(), original, TWO_INTS, tracingHook(short, 1));
+        swizzler.add(method(), original, TWO_INTS, tracingHook(long));
+
+        expect(instance.add_to_(2, 3)).toBe(5);
+
+        expect(await swizzler.restoreAll(5000)).toBe(true);
+        expect(long[0].native.length).toBeGreaterThan(1);
+        expect(short[0].native).toEqual(long[0].native.slice(0, 1));
+      },
+      FIRST_SYMBOL_TIMEOUT_MS,
+    );
 
     it("checks once per call, with an address on the calling thread's stack", async () => {
       const contexts: (CpuContext | undefined)[] = [];

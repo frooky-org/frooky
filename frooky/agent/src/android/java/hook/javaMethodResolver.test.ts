@@ -501,6 +501,14 @@ describe("resolveMethodHooks()", () => {
       ]);
     });
 
+    it("is hooked for a generic interface, with the type that the class has instead of Object", () => {
+      const [comparable, uri] = ["java.lang.Comparable", "android.net.Uri"];
+
+      const hooks = resolveTypes([use(comparable)], javaHook("compareTo", { javaClass: comparable }), [use(uri)]);
+
+      expect(hooks!.map(({ params }) => params!.map(({ type }) => type))).toEqual([[uri]]);
+    });
+
     it("is hooked for an abstract class, also for a method that only its interface declares", () => {
       const [base, child] = ["BaseKeyListener", "TextKeyListener"].map((name) => `android.text.method.${name}`);
 
