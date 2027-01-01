@@ -4,6 +4,7 @@ What frooky is used for, what it is intended to be, and how it should get there.
 
 <!-- TOC -->
 
+- [Hook Files for Known Vulnerabilities](#hook-files-for-known-vulnerabilities)
 - [Use Cases](#use-cases)
   - [Tools That Read the Events](#tools-that-read-the-events)
 - [Goals](#goals)
@@ -19,6 +20,25 @@ What frooky is used for, what it is intended to be, and how it should get there.
 
 <!-- /TOC -->
 
+## Hook Files for Known Vulnerabilities
+
+Many vulnerabilities of mobile apps show in calls to the platform. This hook file finds weak encryption:
+
+```yaml
+hookCollections:
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - getInstance
+```
+
+If an event has `AES/ECB/PKCS5Padding`, the app uses a weak mode. The hook file names no app, so it works for all of them.
+
+frooky is made for collecting such files, one or more per vulnerability. The demos of the [OWASP MASTG](https://mas.owasp.org/MASTG/demos/) are the first ones: each has an app with the vulnerability and a way to find it, and frooky is one of the tools for that.
+
+Some vulnerabilities only show in several calls: a class decrypts a token with a key from the Keystore, a native library compresses it, and minutes later another class writes it to a public file. One hook file should be able to describe all of this, across classes, modules and languages. The events have the time, the object, the values and, if enabled, the [stack trace](./stack-traces.md) of each call, so they show what belongs together.
+
+With enough of these files, a tester runs all of them against an app instead of writing the same hooks again. An AI agent can do the same, and so can an automatic scanner that [checks the events with rules](#tools-that-read-the-events).
+
 ## Use Cases
 
 frooky records what an app does at runtime. It is made for the public APIs of the platform. Internals of an app or a library can be hooked too: classes and methods by their name, and native functions by any symbol that a module exports or by [`offset`](./hook-declaration.md#functions-that-arent-exported). frooky has no hooks for Dart (Flutter) or JavaScript (React Native), but it records the calls that such code makes to the methods and functions of the platform.
@@ -30,6 +50,7 @@ The [goals](#goals) follow from what these use cases need.
 | Use case                         | How frooky is used                                                                                                                               |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Penetration test**             | Hook a method or function with a few lines, and see when the app calls it and with which arguments.                                              |
+| **Vulnerability scan**           | Run [hook files for known vulnerabilities](#hook-files-for-known-vulnerabilities) against an app, and search the events for them.                |
 | **Development**                  | Check what your own app really does at runtime, e.g. which algorithm a library ends up using or what an SDK stores.                              |
 | **Reproducible test**            | A hook file and its events describe a test that others can repeat, e.g. the demos of the [OWASP MASTG](https://mas.owasp.org/MASTG/).            |
 | **Privacy and SDK review**       | [Stack traces](./stack-traces.md) and [caller filters](./event-filters.md#filter-by-caller) show which library of an app reads which data.       |
@@ -42,7 +63,7 @@ Malware often detects Frida, checks its own integrity or is obfuscated, and it c
 
 Other tools can write the hook files and read the events. frooky itself doesn't [judge what it records](#non-goals).
 
-These are ideas for such tools, not parts of frooky: a **vulnerability scanner** (DAST) has hook files per risk, and rules that find patterns in the events, e.g. plaintext or a weak cipher. A **check in CI** uses the same rules, as pass or fail for every build of an app. An **event viewer** shows a timeline of the events while the app runs.
+These are ideas for such tools, not parts of frooky: a **vulnerability scanner** (DAST) runs [hook files for known vulnerabilities](#hook-files-for-known-vulnerabilities), and has rules that find patterns in the events, e.g. plaintext or a weak cipher. A **check in CI** uses the same rules, as pass or fail for every build of an app. An **event viewer** shows a timeline of the events while the app runs.
 
 For such tools, a hook file describes itself in its [`metadata`](./hook-files.md#metadata), e.g. with an `id`, `tags` and a `severity`. The output passes it on, names the hook files of every event and says which hooks were active, see [Records](./output.md#records).
 
@@ -130,7 +151,7 @@ hooks:
 
 frooky knows `struct sockaddr`, so the event shows the address as `"127.0.0.1:443"` and the name as `"localhost"`, without a decoder. Only `direction: out` has to be added, as the types don't say that the function writes `node`.
 
-frooky comes with a set of such [known types](./decoders/native.md#known-structs), and also of [known functions](./known-functions.md), whose parameters it has from the system headers. A hook on one of these needs no declaration at all:
+frooky comes with a set of such [known types](./decoders/native.md#known-structs), and also of [known functions](./known-functions.md), whose parameters it has from the system headers. A hook on one of these, also on `getnameinfo`, needs no declaration at all:
 
 ```yaml
 module: libc.so
@@ -158,3 +179,4 @@ See [Supported Platforms](../README.md#supported-platforms) for the Android and 
 - **Deobfuscation.** frooky hooks the names and offsets in the hook file. In an obfuscated app, they have to be found with other tools first.
 - **Judging the events.** frooky records that an app encrypts with `AES/ECB/PKCS5Padding`. Whether this is a finding is decided by whoever reads the events: a person, or a [tool with rules](#tools-that-read-the-events), which is a project of its own.
 - **Complex instrumentation.** A hook file can [set](./set-values.md) an argument or a return value to a fixed value, but frooky is meant to record. Anything beyond that, e.g. a value computed from the others, a call that isn't made at all, or a patched class, belongs in [your own script](./cli.md#custom-scripts).
+- **Replacing workbench tools.** frooky records what you declare in a hook file, and works well next to an interactive tool with which you explore an app.

@@ -17,17 +17,17 @@
 
 Declare in YAML what to hook in an Android or iOS app, and frooky records the calls as structured JSON, without you writing a [Frida](https://www.frida.re/) script.
 
-[Use it](./docs/design-goals.md#use-cases) during a penetration test, for automated dynamic application security testing (DAST), or during development.
+[Use it](./docs/design-goals.md#use-cases) during development, a penetration test or automated security testing (DAST), with your own hook files or those for [known vulnerabilities](./docs/design-goals.md#hook-files-for-known-vulnerabilities), e.g. from the [OWASP MASTG](https://mas.owasp.org/MASTG/demos/).
 
 ## Features
 
 - **Hooks without code:** a method name alone, e.g. `- doFinal`, is a complete hook. For exact data, [declare more](./docs/design-goals.md#simple-by-default-detailed-when-needed): overloads, parameters, decoders.
-- **Get what you expect:** a hook records [every call that runs the method you name](./docs/hook-declaration.md#general-rules), also if the class only inherits it. For an interface, a protocol or an abstract class, frooky finds the classes that implement it, also private ones of the platform.
-- **Automatic installation:** frooky finds and hooks what you declare, also with [wildcards](./docs/hook-declaration.md#wildcards) and in classes and libraries that load later. With [`--watch`](./docs/cli.md#watch-mode), changes to a hook file apply while the app runs.
-- **Decoding:** common types and classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents, and other objects to [their text or their fields](./docs/decoders/README.md#how-frooky-chooses-a-decoder). frooky knows the parameters and flags of [common C functions](./docs/known-functions.md), and can show other flags and enums [by their names](./docs/decoders/named-decoders.md#constant-and-bitmask-decode-named-constants). A hook file can say [how the values of a type are decoded](./docs/decoders/README.md#types-decode-all-values-of-a-type), e.g. of a class or a C struct.
-- **Filters:** record only the calls you are interested in, [by their caller](./docs/event-filters.md#filter-by-caller), [their arguments](./docs/event-filters.md#argument-filters) or [their return value](./docs/event-filters.md#return-filters), without the noise of the platform's own calls.
-- **Changing app behavior:** a hook file can [set an argument or a return value](./docs/set-values.md) to a fixed value. For more, [your own Frida scripts](./docs/cli.md#custom-scripts) run together with the hook files.
-- **Stable and tested:** frooky [avoids what is known to crash apps](./docs/app-stability.md), and `-v` shows [which call ended the app](./docs/app-stability.md#if-the-app-ends-itself) if it ends itself. The tests run inside apps on [Android and iOS](#supported-platforms).
+- **Get what you expect:** a hook records [every call that runs the method you name](./docs/hook-declaration.md#general-rules), also if the class only inherits it. For an interface, a protocol or an abstract class, frooky finds the classes that implement it.
+- **Automatic installation:** frooky finds and hooks what you declare, also with [wildcards](./docs/hook-declaration.md#wildcards) and in classes and libraries that load later. You can [change a hook file while the app runs](./docs/cli.md#watch-mode).
+- **Decoding:** common types and classes, e.g. `Intent` or `NSDictionary`, are [decoded to their contents](./docs/decoders/README.md), and flags and enums [to their names](./docs/decoders/named-decoders.md#constant-and-bitmask-decode-named-constants). frooky knows [common C functions](./docs/known-functions.md), e.g. `open`, and a hook file can [describe your own types](./docs/decoders/README.md#types-decode-all-values-of-a-type).
+- **Filters:** record only the calls you are interested in, by their [caller](./docs/event-filters.md#filter-by-caller), [arguments](./docs/event-filters.md#argument-filters) or [return value](./docs/event-filters.md#return-filters), without the noise of the platform's own calls.
+- **Changing app behavior:** a hook file can [set an argument or a return value](./docs/set-values.md). For more, [your own Frida scripts](./docs/cli.md#custom-scripts) run together with the hook files.
+- **Stable and tested:** frooky [avoids what is known to crash apps](./docs/app-stability.md), and can show [which call ended the app](./docs/app-stability.md#if-the-app-ends-itself). The tests run inside apps on [Android and iOS](#supported-platforms).
 
 For what frooky is meant for, and what not, read the [Design Goals](./docs/design-goals.md).
 
@@ -46,7 +46,7 @@ hookCollections:
           - ["byte[]", input, { maxLength: 20 }]
 ```
 
-frooky writes every call to `output.ndjson`, one JSON event per line. One event with only the essential fields ([`-m`](./docs/output.md#minimal-output)), pretty-printed:
+frooky writes every call to `output.ndjson`, one JSON event per line. One event with only the [essential fields](./docs/output.md#minimal-output), pretty-printed:
 
 ```json
 {
@@ -63,7 +63,7 @@ frooky writes every call to `output.ndjson`, one JSON event per line. One event 
 }
 ```
 
-**Test for real risks:** the [OWASP MASTG](https://mas.owasp.org/MASTG/demos/) has demo apps with real weaknesses, and frooky hook files that reveal them at runtime. Use the same hook files on the app you test.
+**Test for real risks:** the demo apps of the [OWASP MASTG](https://mas.owasp.org/MASTG/demos/) have real weaknesses, and frooky hook files reveal them at runtime. Use the same hook files on the app you test.
 
 Start with the [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured. [Best Practices](./docs/best-practices.md) has the rules for a good hook file. Both formats have a JSON schema: [hook files](./docs/schema/frooky-config.schema.json) and [output records](./docs/schema/frooky-output-ndjson.schema.json).
 
@@ -87,16 +87,14 @@ To build frooky from its source, see [Development](./docs/develop.md#setup).
 Choose the device and the app as with Frida, and pass one or more hook files:
 
 ```bash
-# Start an app on a USB device or emulator, and also print the events (-e)
-frooky -U -f org.owasp.mastestapp crypto.yaml -e
+# Start an app on a USB device or emulator
+frooky -U -f org.owasp.mastestapp crypto.yaml
 
 # An iPhone without a jailbreak, through Frida Gadget in the app
 frooky -H 192.0.2.10:27042 -n Gadget keychain.yaml
 ```
 
 [Command Line](./docs/cli.md) describes all options, [frooky for Frida Users](./docs/frida-users.md) how Frida's calls map to hook files, and [frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md) the setups, e.g. how Frida Gadget gets into an app.
-
-**If you see no events,** start with [If Nothing Is Recorded](./docs/cli.md#if-nothing-is-recorded). If the app is slow, freezes or crashes, see [frooky and App Stability](./docs/app-stability.md#if-the-app-is-slow-freezes-or-crashes). Report a bug as an [issue](https://github.com/frooky-org/frooky/issues), with the output of `-v` and without secrets.
 
 ## Supported Platforms
 

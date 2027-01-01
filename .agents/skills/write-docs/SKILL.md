@@ -32,7 +32,7 @@ Each fact has **one** home. Everywhere else, link to it.
 
 Don't add a page for "more" or "additional" things. A new page needs a topic of its own and a row in `docs/README.md`.
 
-**The README is the first page that people read,** so review every change to it carefully. Keep its order, and add no details: add a link, or replace something. Every command in it works as it is written.
+**The README is the first page that people read,** so review every change to it carefully. It gets the idea across: no options such as `-v`, settings or special cases outside of the commands in Usage, as readers can look them up. Short code examples such as `- doFinal` stay, as they show the idea. Keep its order, and add a link instead of a detail. Every command in it works as it is written.
 
 ## Structure of a page
 
@@ -49,6 +49,7 @@ Don't add a page for "more" or "additional" things. A new page needs a topic of 
 - **Table** for things with the same attributes, **list** for independent facts with the key point in bold first, **text** for an argument or a single item.
 - **Few list items, each of them worth reading:** about two to five outside Under the Hood. Before you add one, check whether it fits into an existing one. Leave out what is obvious, what the example or table above shows, and what another page says. A rare case that only needs an explanation belongs into Under the Hood.
 - **Neutral and technical,** in plain English. Not allowed:
+  - business language: "vision", "baseline", "leverage". Say what somebody does with it, with an example
   - marketing and praise, of frooky or of Frida: "powerful", "simply", "seamless", numbers of tests and features to impress
   - slogans and contrasts for effect ("easy to start, deep when needed"), idioms, rhetorical questions, "we". "You" is fine
   - sentences that only introduce the next one: delete a sentence if no fact is lost
