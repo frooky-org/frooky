@@ -1035,9 +1035,11 @@ enum MastgTokenStores {
     }
     static func callRevoke() -> Int { MastgSecureCache().revoke("token") }
     static func callTokens() -> Int {
-        Task { for try await _ in MastgTokenStream() {} }
+        Task { try await readAll(MastgTokenStream()) }
         return 1
     }
+    // Generic, so that it calls next() through the protocol.
+    private static func readAll<Tokens: AsyncSequence>(_ tokens: Tokens) async throws { for try await _ in tokens {} }
 }
 #endif
 
