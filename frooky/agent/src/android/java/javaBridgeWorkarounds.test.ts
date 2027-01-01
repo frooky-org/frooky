@@ -4,7 +4,6 @@ import { getApi, getArtMethodSpec, getArtThreadFromEnv, makeArtClassLoaderVisito
 import { sleepMilliseconds } from "../../shared/utils";
 import {
   classObjectOf,
-  compileFaultInRange,
   countCalls,
   descriptorToClassName,
   enumerateLoadedClassNames,
@@ -14,6 +13,7 @@ import {
   interpreterFunctions,
   loadJvmti,
   publishInitializedClasses,
+  readInNativeCode,
   repairAccessFlags,
   resolveArtMethod,
   RetiredReplacements,
@@ -388,15 +388,14 @@ describe("installJavaHook() / revertJavaHook()", () => {
     }
   });
 
-  it("emits real memory loads for both ends of the ArtMethod range in fault_in_range", () => {
-    const faultIn = compileFaultInRange();
-    const buf = Memory.alloc(32);
-    buf.writeU8(0x5a);
-    buf.add(31).writeU8(0xa5);
+  it("reads all of a method in native code, also of a larger one than before", () => {
+    for (const size of [32, 8, 64]) {
+      const method = Memory.alloc(size);
+      const bytes = Array.from({ length: size }, (_, i) => (i * 7 + size) & 0xff);
+      method.writeByteArray(bytes);
 
-    expect(faultIn(NULL, 32)).toBe(0);
-    expect(faultIn(buf, 0)).toBe(0);
-    expect(faultIn(buf, 32)).toBe(0xff);
+      expect(Array.from(new Uint8Array(readInNativeCode(method, size).readByteArray(size)!))).toEqual(bytes);
+    }
   });
 
   it("retries after faulting in ArtMethod pointers when userfaultfd GC triggers a transient access violation", () => {

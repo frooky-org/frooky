@@ -10,10 +10,10 @@ import {
 } from "frida-java-bridge/lib/android.js";
 // @ts-expect-error The module has no type declarations.
 import Env from "frida-java-bridge/lib/env.js";
-import { compileCModule } from "../../shared/gum/cModule";
 import { PRIMITIVE_NAMES, toFridaTypeName } from "../../shared/input/inputJavaNames";
 import { logger } from "../../shared/logger";
 import { logTypeName } from "../../shared/logTypeName";
+import { runAsHookCode } from "../../shared/hook/hookCodeGuard";
 import type { CallCounts } from "../../shared/hook/retiredCalls";
 import { RetiredCalls } from "../../shared/hook/retiredCalls";
 import { areStacksRead, currentStackNumber } from "../androidStackTrace";
@@ -153,31 +153,25 @@ export function resolveArtMethod(method: Java.Method): NativePointer | null {
   return decoded.isNull() ? null : decoded;
 }
 
-// Retained for the process lifetime so GC never unmaps the executable page behind cachedFaultInRange.
-let faultInModule: CModule | undefined;
-let cachedFaultInRange: NativeFunction<number, [NativePointer, number]> | undefined;
+let memcpy: NativeFunction<NativePointer, [NativePointerValue, NativePointerValue, number]> | undefined;
 
-// Return the XOR of the first and last bytes: TinyCC drops `(void) base[0]` on volatile pointers without emitting a load.
-export function compileFaultInRange(): NativeFunction<number, [NativePointer, number]> {
-  if (cachedFaultInRange !== undefined) return cachedFaultInRange;
-  faultInModule = compileCModule(`
-#include <stddef.h>
-#include <stdint.h>
-
-uint8_t
-fault_in_range (const volatile uint8_t * base,
-                unsigned int size)
-{
-  if (base == NULL || size == 0)
-    return 0;
-  return base[0] ^ base[size - 1];
-}
-`);
-  cachedFaultInRange = new NativeFunction(faultInModule.fault_in_range, "uint8", ["pointer", "uint"], {
+// Lets ART handle the signal of an access, see issue 1. As hook code, so that a hook on memcpy() doesn't record it.
+function copyInNativeCode(destination: NativePointerValue, source: NativePointerValue, size: number): void {
+  const copy = (memcpy ??= new NativeFunction(Module.getGlobalExportByName("memcpy"), "pointer", ["pointer", "pointer", "size_t"], {
     exceptions: "propagate",
     scheduling: "exclusive",
-  });
-  return cachedFaultInRange;
+  }));
+  runAsHookCode(() => copy(destination, source, size));
+}
+
+// All threads share it, as nobody needs what is in it.
+let readBuffer: { address: NativePointer; size: number } | undefined;
+
+// Returns what it has read until the next call.
+export function readInNativeCode(address: NativePointer, size: number): NativePointer {
+  if (!readBuffer || readBuffer.size < size) readBuffer = { address: Memory.alloc(size), size };
+  copyInNativeCode(readBuffer.address, address, size);
+  return readBuffer.address;
 }
 
 // Issue 1 (frida-java-bridge `lib/android.js`: `fetchArtMethod()`, `patchArtMethod()`, `cloneArtMethodInLinearAlloc()`;
@@ -195,11 +189,7 @@ fault_in_range (const volatile uint8_t * base,
 //   Upstream PR: In `frida-java-bridge/lib/android.js`, perform `ArtMethod` reads, writes, and copies inside
 //     `artController`'s `CModule` invoked via `NativeFunction` with `{ exceptions: "propagate" }` (or inside
 //     `withRunnableArtThread`, which holds shared `mutator_lock_` so `CompactionPause` cannot remap mid-patch).
-function getFaultInRange(): NativeFunction<number, [NativePointer, number]> | null {
-  const api = getApi() as ArtHookApi | null;
-  if (!api?.isUserfaultfdGcActive) return null;
-  return compileFaultInRange();
-}
+const canMoveMethods = (): boolean => (getApi() as ArtHookApi | null)?.isUserfaultfdGcActive === true;
 
 function recordMethodPointers(method: Java.Method, mangler: ArtMethodMangler | undefined): void {
   const { hookedMethodId, replacementMethodId } = mangler ?? {};
@@ -214,16 +204,14 @@ function recordMethodPointers(method: Java.Method, mangler: ArtMethodMangler | u
 }
 
 function faultInMethodPointers(method: Java.Method, size: number): void {
-  if (size <= 0) return;
-  const faultIn = getFaultInRange();
-  if (!faultIn) return;
+  if (size <= 0 || !canMoveMethods()) return;
   const known = knownMethodPointers.get(method.handle.toString());
   if (known) {
-    faultIn(known.hookedMethodId, size);
-    if (known.replacementMethodId) faultIn(known.replacementMethodId, size);
+    readInNativeCode(known.hookedMethodId, size);
+    if (known.replacementMethodId) readInNativeCode(known.replacementMethodId, size);
   } else {
     const artMethod = resolveArtMethod(method);
-    if (artMethod) faultIn(artMethod, size);
+    if (artMethod) readInNativeCode(artMethod, size);
   }
 }
 
@@ -231,7 +219,7 @@ function isAccessViolation(error: unknown): boolean {
   return error instanceof Error && error.message.startsWith("access violation accessing ");
 }
 
-// Retry if `CompactionPause` remaps `LinearAlloc` between `fault_in_range` and the JS read/write (`withRunnableArtThread`
+// Retry if `CompactionPause` remaps `LinearAlloc` between `readInNativeCode()` and the JS read/write (`withRunnableArtThread`
 // cannot wrap `method.implementation = ...` from outside because `cloneArtMethodInLinearAlloc()` enters it internally).
 function withFaultedInMethod<T>(method: Java.Method, size: number, fn: () => T): T {
   for (let attempt = 0; ; attempt++) {
@@ -239,7 +227,7 @@ function withFaultedInMethod<T>(method: Java.Method, size: number, fn: () => T):
     try {
       return fn();
     } catch (e) {
-      if (attempt + 1 >= UFFD_ART_METHOD_RETRIES || !getFaultInRange() || !isAccessViolation(e)) throw e;
+      if (attempt + 1 >= UFFD_ART_METHOD_RETRIES || !canMoveMethods() || !isAccessViolation(e)) throw e;
     }
   }
 }
@@ -266,24 +254,19 @@ function cleanupFailedImplementation(method: Java.Method, size: number): void {
   } catch (_) {}
 }
 
-let copyArtMethod: NativeFunction<NativePointer, [NativePointerValue, NativePointerValue, number]> | undefined;
 let copyInJs: typeof Memory.copy | undefined;
 let runningInstalls = 0;
 
 // cloneArtMethodInLinearAlloc() copies the method in a NativeCallback, where an error can't be caught for another try: the hook
 // would be installed with a copy of random bytes, and the next call would end the app. So ART has to handle the signal.
 function withNativeArtMethodCopy<T>(size: number, fn: () => T): T {
-  if (!getFaultInRange()) return fn();
-  copyArtMethod ??= new NativeFunction(Module.getGlobalExportByName("memcpy"), "pointer", ["pointer", "pointer", "size_t"], {
-    exceptions: "propagate",
-    scheduling: "exclusive",
-  });
+  if (!canMoveMethods()) return fn();
   const memory = Memory as { copy: typeof Memory.copy };
   // Another thread can install a hook meanwhile.
   if (runningInstalls++ === 0) {
     const copy = (copyInJs = memory.copy);
     memory.copy = (destination, source, length) =>
-      length === size ? void copyArtMethod!(destination, source, size) : copy.call(Memory, destination, source, length);
+      length === size ? copyInNativeCode(destination, source, size) : copy.call(Memory, destination, source, length);
   }
   try {
     return fn();
