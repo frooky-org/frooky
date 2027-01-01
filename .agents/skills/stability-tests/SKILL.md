@@ -35,13 +35,12 @@ uv run scripts/stability.py start -d <id>                 # Android with frida-s
 
 ## Known
 
-None of these hurts a normal session. Why the 306 MB and the 100 MB come and go isn't known.
+None of these hurts a normal session. Why the memory rises on an iPhone, and why 30 KB stay per change, isn't known.
 
 | What happens                                                                                                                             | Where it shows                                                    |
 | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | About 3.5 KB stay for each exception that leaves a hooked function, until its thread ends                                                | The exception examples, which `session` leaves out                |
 | The memory of the agent stays (17 to 55 MB) if threads are inside a hook when frooky stops. Otherwise all of it is freed                 | `load`, "frooky stops"                                            |
-| About 306 MB more, once, some seconds after the first hook of a function in `libc.so` on Android                                         | The first samples of `session` with native hooks                  |
 | The memory of the agent rises by more than 100 MB and is freed again on an iPhone without a jailbreak, so the lowest values are compared | `session`                                                         |
 | About 30 KB stay for each change of a hook file on iOS, if it has several kinds of hooks and the app calls them. The cause isn't known   | `watch`                                                           |
 | A hook on a short Java method records nothing, as Android has compiled the method into its caller                                        | A `watch` run with other methods than the long ones in `VERSIONS` |

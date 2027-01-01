@@ -1,11 +1,12 @@
 import ObjC from "frida-objc-bridge";
 import type { NamePattern } from "../../shared/namePattern";
 import { compileNamePattern } from "../../shared/namePattern";
+import { isAbstractClass } from "./objcAbstractClasses";
 import { isObservedClass, nameOfClass } from "./decoders/helpers/objcClassInfo";
 import { loadedObjcClassNames } from "./objcBridgeWorkarounds";
 import { declaresProtocol, implementsProtocol, protocolNamed } from "./objcProtocols";
 import type { SubclassIndex } from "./objcSubclasses";
-import { loadedSubclassIndex } from "./objcSubclasses";
+import { isSearchFaster, loadedSubclassIndex, searchSubclasses, usedSubclassIndex } from "./objcSubclasses";
 
 export const isNSObject = (objcClass: NativePointer): boolean => nameOfClass(objcClass) === "NSObject";
 
@@ -68,8 +69,13 @@ function classesInModules(modules: readonly Module[]): ClassesOfModules {
 // such a class.
 export type FoundClass = { handle: NativePointer; by: "name" | "protocol" | "superclass" };
 
+// On an iPhone, each takes ~12 ms, and an index of all classes ~160 ms.
+const MAX_SEARCHES = 8;
+
 // The lists of all loaded classes, for the lookups of one hook file. To check whether they are outdated takes 2 ms.
 export class LoadedClassLists {
+  private usedClasses?: SubclassIndex;
+  private searches = 0;
   private loadedNames?: readonly string[];
   private loadedHandles?: readonly NativePointer[];
   private subclassIndex?: SubclassIndex;
@@ -79,6 +85,12 @@ export class LoadedClassLists {
   }
 
   subclassesOf(objcClass: NativePointer): NativePointer[] {
+    // The search can miss a class that isn't used yet, which is only possible below classes such as UIViewController.
+    if (this.searches < MAX_SEARCHES && isAbstractClass(objcClass) && isSearchFaster()) {
+      this.searches++;
+      this.usedClasses ??= usedSubclassIndex();
+      if (this.usedClasses) return searchSubclasses(objcClass, this.usedClasses);
+    }
     return (this.subclassIndex ??= loadedSubclassIndex())(objcClass);
   }
 

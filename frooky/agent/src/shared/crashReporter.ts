@@ -1,4 +1,7 @@
+import type { NativeCrash } from "./gum/androidCrashHandler";
+import { watchCrashes } from "./gum/androidCrashHandler";
 import { logger } from "./logger";
+import { CURRENT_PLATFORM } from "./platform";
 
 export interface CrashReport {
   type: string;
@@ -40,8 +43,7 @@ export function combineCrashHookLookups(lookups: CrashHookLookup[]): CrashHookLo
 
 const MAX_BACKTRACE_FRAMES = 16;
 
-// ART handles its own access violations (null/suspend checks, stack walks), so only report
-// access violations that fault inside hooked code.
+// An app can handle access violations itself, so only report those that fault inside hooked code.
 export function isReportableException(type: string, inHookedCode: boolean): boolean {
   if (type === "access-violation") return inHookedCode;
   return type === "abort" || type === "illegal-instruction" || type === "arithmetic";
@@ -55,36 +57,38 @@ export function installCrashReporter(hooks: CrashHookLookup, report: (crash: Cra
     return;
   }
   let reported = false;
-  Process.setExceptionHandler((details) => {
-    // Runs on the thread's 32 KB signal stack for every ART fault; filter before backtracing
-    // or symbolizing, which would overflow that stack under QuickJS.
-    if (reported) return false;
+  const onException = ({ type, address, backtrace }: NativeCrash) => {
+    // Runs on the thread's small signal stack, on iOS for every exception; filter before backtracing or symbolizing, which would
+    // overflow that stack under QuickJS.
+    if (reported) return;
     try {
-      if (!isReportableException(details.type, hooks.isInHookedCode(details.address))) return false;
+      if (!isReportableException(type, hooks.isInHookedCode(address))) return;
       let frames: NativePointer[] = [];
       try {
-        frames = Thread.backtrace(details.context, Backtracer.FUZZY);
+        frames = backtrace();
       } catch (_) {
         // Report without a backtrace.
       }
       // Backtrace omits the faulting instruction; keep frames in modules or out-of-module hook callbacks.
-      const addresses = [details.address, ...frames].filter(
-        (address) => DebugSymbol.fromAddress(address).moduleName !== null || hooks.isInHookedCode(address),
-      );
+      const addresses = [address, ...frames].filter((each) => DebugSymbol.fromAddress(each).moduleName !== null || hooks.isInHookedCode(each));
       const hookedCode = hooks.describeHooksInModulesOf(addresses);
       reported = true;
       report({
-        type: details.type,
-        address: DebugSymbol.fromAddress(details.address).toString(),
+        type,
+        address: DebugSymbol.fromAddress(address).toString(),
         backtrace: addresses
           .slice(0, MAX_BACKTRACE_FRAMES)
-          .map((address) => ({ frame: DebugSymbol.fromAddress(address).toString(), hook: hooks.describeHookedFunctionAt(address) })),
+          .map((each) => ({ frame: DebugSymbol.fromAddress(each).toString(), hook: hooks.describeHookedFunctionAt(each) })),
         hooks: hookedCode,
       });
     } catch (_) {
       // The crash reporter must never throw.
     }
-    // Pass the fault on to ART or the default signal handler.
+  };
+  if (CURRENT_PLATFORM === "android" && watchCrashes(onException)) return;
+  Process.setExceptionHandler(({ type, address, context }) => {
+    onException({ type, address, backtrace: () => Thread.backtrace(context, Backtracer.FUZZY) });
+    // Pass the fault on to the default signal handler.
     return false;
   });
 }

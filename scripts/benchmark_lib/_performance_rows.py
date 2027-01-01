@@ -88,7 +88,7 @@ INSTALLATION_STEPS: dict[str, dict[str, tuple[str, ...]]] = {
         "+ install 101 hooks (Frida)": ("other attach",),
     },
     "Objective-C hooks": {
-        "search all classes of iOS ¹": ("before finding",),
+        "search subclasses of NSURL ¹": ("before finding",),
         "+ find 10 classes": ("places",),
         "+ find 100 methods": ("members",),
         "+ look up types of 261 values": ("new types", "known types"),

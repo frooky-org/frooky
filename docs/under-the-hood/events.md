@@ -133,11 +133,16 @@ sequenceDiagram
 
 ## Crash Reporter
 
-If native code crashes the app, the question is whether a hook is the reason. Frida's own crash report doesn't name hooks, and is empty for some crashes, e.g. if ART aborts after an error in JNI. So frooky has a handler of its own for native exceptions (`Process.setExceptionHandler()`), on Android and on iOS.
+If native code crashes the app, the question is whether a hook is the reason. Frida's own crash report doesn't name hooks, and is empty for some crashes, e.g. if ART aborts after an error in JNI. So frooky has a crash reporter of its own, on Android and on iOS.
 
-**Not every exception is a crash.** The handler sees each one first, and ART causes many itself. For example, ART doesn't check each reference for `null`: it lets the access fail, and turns the signal into a `NullPointerException`.
+**On Android, it listens at the handler that writes Android's own crash report** (`debuggerd_signal_handler()` in `linker64`), which only runs when the app really crashes ([`androidCrashHandler.ts`](../../frooky/agent/src/shared/gum/androidCrashHandler.ts)). Frida's handler (`Process.setExceptionHandler()`) would also see each signal that ART deals with itself, for example:
 
-The handler also runs on the stack of the signal handler, usually 32 KB. A stack walk under [QuickJS](./runtime.md#javascript-runtimes) would overflow it, and crash an app that had no problem. So the handler first only compares addresses, for which it needs no memory:
+- ART doesn't check each reference for `null`: it lets the access fail, and turns the signal into a `NullPointerException`.
+- Since Android 15, the garbage collector moves objects while the app runs. A thread that uses one meanwhile gets a signal, also in a function such as `memcpy()`: hundreds in each collection.
+
+**On iOS, Frida's handler sees each exception first,** also one that the app handles itself.
+
+Both run on the stack of the signal handler, usually 32 KB, or what is left of it. So the reporter first only compares addresses, for which it needs no memory. No hook records what it calls itself, e.g. `read()`, as this would overflow the stack:
 
 | Exception                                               | Reported                                                |
 | ------------------------------------------------------- | ------------------------------------------------------- |

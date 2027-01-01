@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import type { SubclassIndex } from "./objcSubclasses";
-import { buildSubclassIndex } from "./objcSubclasses";
+import { buildSubclassIndex, searchSubclasses, usedSubclassIndex } from "./objcSubclasses";
 import { cModuleUnavailableReason } from "../../shared/gum/cModule";
 
 const canCompileCModule = cModuleUnavailableReason() === undefined;
@@ -54,5 +54,34 @@ describe("buildSubclassIndex()", () => {
     expect(subclassCounts.NSObject).toBeGreaterThan(count / 2);
     expect(subclassCounts.UIResponder).toBeGreaterThan(100);
     expect(subclassCounts.NSMutableString).toBeGreaterThan(0);
+  });
+});
+
+describe("searchSubclasses()", () => {
+  it("finds the same subclasses of the abstract classes of iOS as an index of all classes, each after its superclass", () => {
+    const all = buildSubclassIndex(classCount());
+    const used = usedSubclassIndex(Infinity)!;
+
+    for (const name of ["NSData", "NSString", "NSArray", "NSDate", "NSURL", "NSFileHandle", "NSNumber"]) {
+      const base: NativePointer = ObjC.classes[name].handle;
+      const subclasses = searchSubclasses(base, used);
+      expect([name, ...sortedAddresses(subclasses)]).toEqual([name, ...sortedAddresses(all(base))]);
+      const seen = new Set([base.toString()]);
+      for (const subclass of subclasses) {
+        expect(seen.has(ObjC.api.class_getSuperclass(subclass).toString())).toBe(true);
+        seen.add(subclass.toString());
+      }
+    }
+  });
+
+  it("finds a class that the app registers itself", () => {
+    const { handle }: ObjC.Object = ObjC.registerClass({ name: `FrookySearched${Date.now()}`, super: ObjC.classes.NSData });
+
+    expect(sortedAddresses(searchSubclasses(ObjC.classes.NSData.handle, usedSubclassIndex(Infinity)!))).toContain(handle.toString());
+  });
+
+  it("leaves the work to the index of all classes once iOS has prepared all of them", () => {
+    expect(classCount()).toBeGreaterThan(20_000);
+    expect(usedSubclassIndex()).toBeUndefined();
   });
 });

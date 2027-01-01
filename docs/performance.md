@@ -109,15 +109,15 @@ Objective-C hooks, █ ≈ 16.1 ms
 
                                  jailed iPhone (swizzle)                  iOS Simulator
                                                         added     total                          added     total
-search all classes of iOS ¹      ████████                      128.9 ms   ████                           72.4 ms
-+ find 10 classes                ░░░░░░░░▏            +2.1 ms  131.0 ms   ░░░░                   ~0 ms   72.4 ms
-+ find 100 methods               ░░░░░░░░██          +28.9 ms  159.9 ms   ░░░░███             +43.1 ms  115.5 ms
-+ look up types of 261 values    ░░░░░░░░░░▏          +5.5 ms  165.4 ms   ░░░░░░░▏             +8.0 ms  123.5 ms
-+ prepare 156 hooks (frooky) ²   ░░░░░░░░░░█         +10.4 ms  175.8 ms   ░░░░░░░█            +15.5 ms  139.0 ms
-+ install 156 hooks (Frida) ³    ░░░░░░░░░░░▏         +2.2 ms  178.0 ms   ░░░░░░░░█████████  +139.3 ms  278.3 ms
+search subclasses of NSURL ¹     █                              18.8 ms   ████                           72.4 ms
++ find 10 classes                ░██                 +37.1 ms   55.9 ms   ░░░░                   ~0 ms   72.4 ms
++ find 100 methods               ░░░██               +31.7 ms   87.6 ms   ░░░░███             +43.1 ms  115.5 ms
++ look up types of 261 values    ░░░░░▏               +7.2 ms   94.8 ms   ░░░░░░░▏             +8.0 ms  123.5 ms
++ prepare 156 hooks (frooky) ²   ░░░░░█              +10.5 ms  105.3 ms   ░░░░░░░█            +15.5 ms  139.0 ms
++ install 156 hooks (Frida) ³    ░░░░░░▏              +2.1 ms  107.4 ms   ░░░░░░░░█████████  +139.3 ms  278.3 ms
 ```
 
-<sub>¹ Some of these classes are [abstract](./hook-declaration.md#interfaces-and-abstract-classes), and an app only gets objects of their private subclasses. To find them, frooky looks through all classes of iOS once, however many hooks need it.</sub>
+<sub>¹ The first of the 10 classes is [abstract](./hook-declaration.md#interfaces-and-abstract-classes), and an app only gets objects of its private subclasses. On an iPhone without a jailbreak, frooky asks iOS for them, and again for each other abstract class. In the Simulator, C code reads all classes of iOS once.</sub>
 
 <sub>² 156 hooks for the 100 methods, as frooky also hooks the private subclasses of `NSData`, `NSDate` and `NSFileHandle` that have their own version of a method.</sub>
 
@@ -151,7 +151,7 @@ The more names frooky has to compare, the longer a wildcard takes. A pattern for
 | Java: `toString` in `java.security.*`        |                256 |                245 |               413 |               415 |           - |                  - |
 | Native: `CC_SHA*` in `libcommonCrypto.dylib` |                  - |                  - |                 - |                 - |           6 |                 14 |
 | Native: `CC_SHA256` in `lib*.dylib`          |                  - |                  - |                 - |                 - |           9 |                 11 |
-| Objective-C: `-description` in `NSURL*`      |                  - |                  - |                 - |                 - |         234 |                219 |
+| Objective-C: `-description` in `NSURL*`      |                  - |                  - |                 - |                 - |         236 |                219 |
 | Swift: `hash(into:)` in `Foundation.URL*`    |                  - |                  - |                 - |                 - |         379 |                680 |
 
 <sub>The values are medians of 5 runs. `-` means that the case doesn't exist on this platform.</sub>

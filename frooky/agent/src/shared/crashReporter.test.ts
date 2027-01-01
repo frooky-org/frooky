@@ -1,5 +1,8 @@
 import type { CrashHookLookup } from "./crashReporter";
 import { combineCrashHookLookups, installCrashReporter, isReportableException } from "./crashReporter";
+import { CURRENT_PLATFORM } from "./platform";
+
+const itOnAndroid = CURRENT_PLATFORM === "android" ? it : it.skip;
 
 describe("isReportableException()", () => {
   it("reports an abort, e.g. ART's after a JNI error", () => {
@@ -24,6 +27,17 @@ describe("isReportableException()", () => {
 });
 
 describe("installCrashReporter()", () => {
+  // Frida calls it for every signal that ART handles itself, hundreds per garbage collection.
+  itOnAndroid("installs no exception handler on Android", () => {
+    const handlerSpy = spyOn(Process, "setExceptionHandler");
+    try {
+      installCrashReporter(lookupOf("libc.so!read", NULL), () => {});
+      expect(handlerSpy).not.toHaveBeenCalled();
+    } finally {
+      handlerSpy.mockRestore();
+    }
+  });
+
   it("installs no exception handler under V8", () => {
     const script = globalThis as unknown as { Script: { runtime: string } };
     const originalScript = script.Script;
