@@ -42,6 +42,7 @@ IOS_WDA_PLATFORM_VERSION = os.environ.get("IOS_WDA_PLATFORM_VERSION")
 # Prebuilt WebDriverAgent DerivedData (e.g. from .github/scripts/ios/build-webdriveragent.sh) to avoid building per run.
 WDA_DERIVED_DATA_PATH = os.environ.get("WDA_DERIVED_DATA_PATH")
 
+ANDROID_TESTS = Path(__file__).parent / "android"
 APP_START_TIMEOUT = 120
 APP_LAUNCH_ATTEMPT_TIMEOUT = 45
 APP_LAUNCH_RETRIES = 2
@@ -204,7 +205,10 @@ def ensure_android_app():
 
 
 @pytest.fixture(scope="session", autouse=True)
-def clear_crash_log():
+def clear_crash_log(request):
+    # Without an Android device, `adb logcat` waits for one until it times out.
+    if not any(item.path.is_relative_to(ANDROID_TESTS) for item in request.session.items):
+        return
     # Clear pre-existing crashes so failed tests only report crashes from this session.
     _adb("logcat", "-b", "crash", "-c")
 
