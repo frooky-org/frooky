@@ -28,6 +28,9 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult.HandshakeStatus
 import javax.net.ssl.TrustManagerFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 
 // The integration tests wait for these logcat lines of mastgTest(): "mastgTest started" shows that the tap on "Start"
 // arrived, "mastgTest finished" that every call of mastgTest() has happened.
@@ -96,6 +99,21 @@ object Benchmark {
         repeat(count) { sum += receive(number, intent, buffer) }
         return sum
     }
+
+    // For the stability tests: suspends, and gets its result in any thread of the dispatcher.
+    @JvmStatic
+    suspend fun receiveLater(number: Int): Int {
+        yield()
+        return number
+    }
+
+    @JvmStatic
+    fun callReceiveLater(number: Int, count: Int): Int =
+        runBlocking(Dispatchers.Default) {
+            var sum = 0
+            repeat(count) { sum += receiveLater(number) }
+            sum
+        }
 }
 
 class MastgTest(private val context: Context) {

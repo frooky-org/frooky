@@ -33,6 +33,7 @@ import { deleteGlobalRef, isAssignableFrom, isSameObject, newGlobalRef } from ".
 import { findBlockedMethod, warnBlockedMethod } from "./javaBlockedMethods";
 import type { FoundClasses } from "./javaClassResolver";
 import type { JavaHook } from "./javaHook";
+import { compiledNamesOf, CONTINUATION, hasHash } from "../../kotlin/kotlinMethods";
 
 // A hook is on the code that the type of the hook file runs: its own, or the closest one that it inherits. An interface or an abstract
 // class has no objects of its own, so it stands for all classes below it, and their versions of the method are hooked too. With
@@ -67,8 +68,28 @@ const CONSTRUCTOR = "$init";
 const patternOf = ({ method }: JavaHookDeclaration): NamePattern | undefined => (method.includes("*") ? compileNamePattern(method) : undefined);
 
 function methodNamesFor(type: Java.Wrapper, declaration: JavaHookDeclaration, pattern = patternOf(declaration)): ReadonlySet<string> {
-  return pattern ? new Set([...methodNamesOf(type)].filter((name) => pattern.test(name))) : new Set([declaration.method]);
+  return new Set(
+    pattern ? [...methodNamesOf(type)].filter((name) => pattern.test(name)) : [declaration.method, ...compiledNamesOf(type, declaration.method)],
+  );
 }
+
+// A name stands for all its overloads in Kotlin. With `params`, one with the types of its declaration comes first, which a name with a
+// hash doesn't have.
+function withoutUnusedNames(type: Java.Wrapper, names: ReadonlySet<string>, { method, params }: JavaHookDeclaration): ReadonlySet<string> {
+  if (names.size < 2) return names;
+  const members = (name: string) => membersNamed(type, name);
+  const others = [...names].filter((name) => name !== method);
+  const isDeclared = members(method).length > 0;
+  if (!params) return isDeclared ? names : new Set(others);
+  const fits = (name: string) => findOverloads(members(name), typesOf(params)).length > 0;
+  if (fits(method)) return new Set([method]);
+  const fitting = others.filter(fits);
+  const unhashed = fitting.filter((name) => !hasHash(name));
+  if (fitting.length > 0) return new Set(unhashed.length > 0 ? unhashed : fitting);
+  return new Set(isDeclared ? [method] : others);
+}
+
+const typesOf = (params: readonly Param[]): string[] => params.map(({ type }) => type);
 
 const sameHookGroups = new WeakMap<JavaHookDeclaration, Map<string, SameHookCalls<JavaHook, NativePointer>>>();
 
@@ -165,7 +186,11 @@ class MethodResolution {
   // Of the methods to hook.
   private namesOf(type: Java.Wrapper): ReadonlySet<string> {
     let names = this.names.get(type);
-    if (!names) this.names.set(type, (names = methodNamesFor(type, this.declaration, this.pattern)));
+    if (!names) {
+      names = methodNamesFor(type, this.declaration, this.pattern);
+      if (!this.pattern) names = withoutUnusedNames(type, names, this.declaration);
+      this.names.set(type, names);
+    }
     return names;
   }
 
@@ -181,7 +206,7 @@ class MethodResolution {
   private select(name: string, members: Java.Method[]): Java.Method[] {
     const { params } = this.declaration;
     if (!params) return withoutBridgeMethods(members);
-    const declaredTypes = params.map(({ type }) => type);
+    const declaredTypes = typesOf(params);
     const overloads = findOverloads(members, declaredTypes);
     if (overloads.length === 1 || members.length === 0) return overloads;
     const signature = `${name}(${logTypeNames(declaredTypes)})`;
@@ -335,11 +360,7 @@ function overridableMembers(type: Java.Wrapper, name: string, declaration: JavaH
   if (!standsForSubtypes(type, declaration)) return [];
   const members = membersNamed(type, name).filter(isOverridableMethod);
   const { params } = declaration;
-  if (!params) return members;
-  return findOverloads(
-    members,
-    params.map((param) => param.type),
-  );
+  return params ? findOverloads(members, typesOf(params)) : members;
 }
 
 function implementationsIn(subtype: Java.Wrapper, name: string, wanted: readonly Java.Method[]): Java.Method[] {
@@ -379,6 +400,12 @@ function warnInheritedStatic(className: string, method: Java.Method, name: strin
 
 // More than one if a type without its package fits several classes, e.g. `Date`.
 function findOverloads(members: readonly Java.Method[], paramTypes: string[]): Java.Method[] {
+  const overloads = overloadsWith(members, paramTypes);
+  // A `suspend` function can be declared as in Kotlin.
+  return overloads.length > 0 ? overloads : overloadsWith(members, [...paramTypes, CONTINUATION]);
+}
+
+function overloadsWith(members: readonly Java.Method[], paramTypes: string[]): Java.Method[] {
   const withTypes = (matches: (declared: string, actual: string) => boolean) =>
     members.filter((member) => {
       const types = parameterTypesOf(member);

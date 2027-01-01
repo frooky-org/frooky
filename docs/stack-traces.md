@@ -40,6 +40,20 @@ To record only the calls from a certain place, use a [`callerFilter`](./event-fi
 > [!TIP]
 > [Best Practices](./best-practices.md#keep-the-app-fast-and-stable) says where to turn stack traces on without slowing the app down.
 
+## Java Stack Traces in Coroutines
+
+A `suspend` function of Kotlin leaves the stack while it waits. When it goes on, a dispatcher of Kotlin calls it, often in another thread, and the functions that called it before aren't on the stack anymore:
+
+```json
+[
+  "org.owasp.mastestapp.MastgTest$renewToken$2.invokeSuspend (MastgTest.kt:313)",
+  "kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith (ContinuationImpl.kt:34)",
+  "kotlinx.coroutines.DispatchedTask.run (DispatchedTask.kt:101)"
+]
+```
+
+Here, `renewToken` has waited and then called the hooked method. Its code is in `invokeSuspend` of a nested class with its name. So a [`callerFilter`](./event-filters.md#java-hooks) for the method `MastgTest.renewToken` or its callers doesn't match, but one for the class does: `{ startsWith: org.owasp.mastestapp.MastgTest. }`.
+
 ## Native Stack Traces
 
 A native stack trace has at most 16 frames, also with a higher `maxStackFrames`. It can only have more on an iPhone without a jailbreak, if a caller is a hooked Objective-C method.

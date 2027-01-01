@@ -30,6 +30,6 @@ For the examples in `docs/examples/android/native/`, the libraries also have:
   2. the static initializer of its `Application` class `StartupApplication`
   3. `StartupProvider.onCreate()`
 
-For the benchmarks in `frooky/agent/scripts/benchmarks/`, `receive_request` in `libbenchmark.so` and `Benchmark.receive()` take a number, an object and a buffer, and work for 1 µs. `call_receive_request` and `Benchmark.callReceive()` call them in a loop. Nothing in the app calls them.
+For the benchmarks in `frooky/agent/scripts/benchmarks/`, `receive_request` in `libbenchmark.so` and `Benchmark.receive()` take a number, an object and a buffer, and work for 1 µs. `call_receive_request` and `Benchmark.callReceive()` call them in a loop. `Benchmark.callReceiveLater()` does the same with the `suspend` function `receiveLater()`, for the stability tests. Nothing in the app calls them.
 
 The integration tests wait for the lines that `mastgTest()` logs, see [The Log of an App](../../README.md#the-log-of-an-app).

@@ -10,6 +10,7 @@ import { compileClassPattern } from "../../../shared/namePattern";
 import { plural } from "../../../shared/utils";
 import { useJavaClass } from "../decoders/helpers/javaValues";
 import { classObjectOf, enumerateLoadedClassNames, useUninitialized, withClassHandle } from "../javaBridgeWorkarounds";
+import { isBootClass } from "../javaTypes";
 import { classFactoryOf, useDeclaredClass } from "../javaClassFactories";
 import type { DexFile } from "../javaSubclasses";
 import { bootDexFiles, classNameToDescriptor, dexFilesOf, findSubtypes } from "../javaSubclasses";
@@ -197,7 +198,7 @@ export class JavaClassResolver {
     if (!this.isNew(lookup, type)) return false;
     lookup.types.push(type);
     if (!lookup.needsSubtypes(type)) return true;
-    const isBoot = runAsHookCode(() => String(classObjectOf(type).getClassLoader()?.$className) === "java.lang.BootClassLoader");
+    const isBoot = runAsHookCode(() => isBootClass(type));
     lookup.knownTypes.set(classNameToDescriptor(String(type.$className)), isBoot);
     return true;
   }

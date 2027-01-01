@@ -16,6 +16,7 @@ How to declare the methods and functions that frooky hooks. The first chapters a
 - [Wildcards](#wildcards)
 - [Java Hooks](#java-hooks)
   - [Java Types](#java-types)
+  - [Kotlin Functions](#kotlin-functions)
   - [Java Interfaces and Abstract Classes](#java-interfaces-and-abstract-classes)
   - [Class Wildcards](#class-wildcards)
   - [Class Loaders](#class-loaders)
@@ -332,7 +333,7 @@ hooks:
 
 - **A class** is written with its package and dots. frooky rejects a hook file with `com/example/Session` or `Lcom/example/Session;`.
 - **A nested class** is written with a `.`, as in the API reference: `android.content.ClipData.Item`. At runtime, its name has a `$`, which frooky tries for each dot after a capitalized name. A class inside one with a lowercase name, e.g. in an app minified with R8, needs the `$`: `a.b$c`.
-- **Kotlin code** is hooked by the names and types that it has in Java: a function outside a class in `Utils.kt` is in the class `UtilsKt`, and one of a `companion object` in `Api.Companion`. A property `token` is `getToken`, and as a `var` also `setToken`. An `Int` is an `int`, and a `suspend` function has a `kotlin.coroutines.Continuation` as its last parameter.
+- **Kotlin code** is hooked as the Java code that the compiler makes of it, see [Kotlin Functions](#kotlin-functions).
 
 See the [examples](./examples/android/java/01_basic_hooking/), [Decoders for Java Hooks](./decoders/java.md) and [Under the Hood: Java Hooks](./under-the-hood/java.md).
 
@@ -345,6 +346,32 @@ Write the types in `params` as in Java, e.g. `int`, `String...` or `ClipData.Ite
 - **Types from a Frida script work too:** `"[B"` is `byte[]`, `"[Ljava.lang.String;"` is `String[]`, and `ClipData$Item` is `ClipData.Item`. The [events](./output.md#java-types-in-events) show all of them as in Java, unless you use `--frida-types`.
 
 Examples: [overloads](./examples/android/java/01_basic_hooking/02_select_overloads.yaml), [types of Frida](./examples/android/java/01_basic_hooking/08_frida_syntax.yaml)
+
+### Kotlin Functions
+
+A hook on Kotlin code uses the names and types that it has in Java:
+
+| In Kotlin                              | In the hook file                                                            |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| A function outside a class, `Utils.kt` | `javaClass: com.example.UtilsKt`                                            |
+| A function of a `companion object`     | `javaClass: com.example.Api.Companion`                                      |
+| A property `token`                     | `getToken`, and for a `var` also `setToken`                                 |
+| `Int`, `ByteArray`                     | `int`, `"byte[]"`                                                           |
+| `fun login(id: UserId)`, a value class | `login`, and in `params` the type that the value class holds, e.g. `String` |
+| `internal fun sign(data: String)`      | `sign`                                                                      |
+| `suspend fun loadToken(user: String)`  | `loadToken`, and in `params` `[String, user]`, as in Kotlin                 |
+
+- **A function with a value class** gets a hash at the end of its name, e.g. `login-a1B2c3D`. The name without the hash stands for it too, next to the other overloads. The event has the full name, and shows the value that the class holds.
+- **With `params`,** a method with exactly this name comes first. Then come `internal` functions. If only functions with a hash fit, all of them are hooked: write the full name for a single one.
+- **An `internal` function** of a class gets the name of its module at the end, e.g. `sign$app`, or `sign$app_release` with older build tools. The name without it stands for it too.
+- **Unsigned numbers** are value classes, and the event shows the `int` or `long` that they hold. So a `UInt` above 2,147,483,647 is negative, e.g. `-294967296` for `4000000000`.
+- **A `suspend` function** has one more parameter at the end, a `kotlin.coroutines.Continuation`. If you leave it out in `params`, the event doesn't show it.
+- **A `suspend` function that has to wait** is recorded when its result is there, with the `timestamp` of this moment. `returnFilter`, `set` and `out` parameters work on the result. A failure is an [`exception`](./output.md#exceptions).
+- **`COROUTINE_SUSPENDED` as the `returnValue`** means that frooky didn't see the result: the function still waited when frooky stopped or the hook was removed, or the app is minified.
+- **In an app minified with R8,** the classes of Kotlin usually have other names, so frooky doesn't recognize a `suspend` function. Leave out `params`, or also write the last parameter with its name in the app, e.g. `zn`. A result that comes later isn't recorded. If the function has more to do after it waited, this is a second event, with the result, but with `null` or `0` for the arguments.
+- **An `inline` function** isn't called by Kotlin code, which has a copy of it. A hook doesn't record it.
+
+Example: [`11_kotlin_functions.yaml`](./examples/android/java/01_basic_hooking/11_kotlin_functions.yaml)
 
 ### Java Interfaces and Abstract Classes
 

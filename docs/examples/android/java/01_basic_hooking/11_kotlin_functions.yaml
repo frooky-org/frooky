@@ -1,0 +1,42 @@
+metadata:
+  name: "Basic Hooking (Android): Kotlin Functions"
+  description: |
+    A function with a value class, `suspend` functions and an `internal` one are declared as in Kotlin, although the
+    compiler gives some of them another name and others another parameter. The event of a `suspend` function has its
+    result, also if the function has to wait for it.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/11_kotlin_functions.yaml
+# See:    docs/hook-declaration.md#kotlin-functions
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      # fun receiveUserId(arg: UserId): UserId, with `value class UserId(val value: String)`
+      - method: receiveUserId
+        params:
+          - [String, arg]
+
+      # suspend fun loadCachedToken(user: String): String
+      - method: loadCachedToken
+        params:
+          - [String, user]
+
+      # suspend fun refreshToken(user: String): String, which waits before it returns
+      - method: refreshToken
+        params:
+          - [String, user]
+
+      # internal fun signToken(token: String): String
+      - method: signToken
+        params:
+          - [String, token]
+
+# Expected events:
+#   receiveUserId-sbwRR9c: argsIn [{type: java.lang.String, name: arg, value: "user-42"}], returnValue "user-42"
+#   loadCachedToken:       argsIn [{type: java.lang.String, name: user, value: "alice"}], returnValue "cached-alice"
+#   refreshToken:          argsIn [{type: java.lang.String, name: user, value: "alice"}], returnValue "refreshed-alice"
+#   signToken$app:         argsIn [{type: java.lang.String, name: token, value: "renewed-alice"}], returnValue "renewed-alice-signed"

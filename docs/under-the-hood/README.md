@@ -125,6 +125,8 @@ Every hook kind has the same parts, so code is in the same place in each of `and
 | Lookups and types of the language           | Next to them, e.g. `jni.ts`, `objcTypes.ts`                                                              |
 | Workarounds for a bridge or the Interceptor | One file each, e.g. `javaBridgeWorkarounds.ts`, and `shared/gum/interceptorWorkarounds.ts` for all kinds |
 
+`android/kotlin/` is not a hook kind, as `javaClass` hooks Kotlin code too. It holds what frooky knows about the language, e.g. how Kotlin compiles a `suspend` function, and the Java hook kind uses it.
+
 In `ios/`, Swift code imports Objective-C code, as Swift values bridge to Objective-C objects, but not the other way around. The only exception is `objcValueConverter.ts`, as an Objective-C object can have fields that are declared in Swift.
 
 ## App Startup per Platform

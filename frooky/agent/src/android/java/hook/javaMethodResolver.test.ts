@@ -301,6 +301,87 @@ describe("resolveMethodHooks()", () => {
     expect(resolveTypes([string()], javaHook("*"))!.map((hook) => hook.methodName)).not.toContain("$init");
   });
 
+  describe("a function of Kotlin", () => {
+    const [text, int, continuation] = ["java.lang.String", "int", "kotlin.coroutines.Continuation"];
+    const method = (...argumentTypes: string[]) => ({ returnType: "java.lang.Object", argumentTypes, implementation: () => null });
+    let api: Java.Wrapper;
+    beforeAll(() => {
+      api = registerTestClass({
+        name: `frooky.test.KotlinApi${Date.now()}`,
+        methods: {
+          // login(UserId) and login(Count), whose values are a String and an int
+          "login-a1B2c3D": [method(text)],
+          "login-x9Y8z7W": [method(int)],
+          // send(String) and send(UserId)
+          send: [method(text)],
+          "send-a1B2c3D": [method(text)],
+          // suspend fun refresh(String), and next to it load(String)
+          refresh: [method(text, continuation)],
+          load: [method(text), method(text, continuation)],
+          // suspend fun fetch(UserId)
+          "fetch-a1B2c3D": [method(text, continuation)],
+          // internal fun sign(String), and next to it sign(UserId) and sign(Int)
+          sign$app_debug: [method(text)],
+          "sign-a1B2c3D": [method(text)],
+          sign: [method(int)],
+        },
+      });
+    });
+
+    const resolve = (name: string, ...types: string[] | [undefined]) => {
+      const params =
+        types[0] === undefined ? undefined : types.map((type) => ({ type: type!, direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }));
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        const hooks = resolveTypes([api], javaHook(name, { javaClass: api.$className, ...(params && { params }) })) ?? [];
+        return {
+          methods: hooks.map(({ methodName, method }) => `${methodName}(${method.argumentTypes.map((type) => type.className).join(", ")})`).sort(),
+          params: hooks.map((hook) => hook.params!.map(({ type }) => type)),
+          warnings: warnSpy.mock.calls.map(([message]) => message as string),
+        };
+      } finally {
+        warnSpy.mockRestore();
+      }
+    };
+
+    it("is found by its name without the hash, with all overloads", () => {
+      expect(resolve("login", undefined)).toMatchObject({ methods: [`login-a1B2c3D(${text})`, `login-x9Y8z7W(${int})`], warnings: [] });
+      expect(resolve("send", undefined)).toMatchObject({ methods: [`send(${text})`, `send-a1B2c3D(${text})`], warnings: [] });
+      expect(resolve("login-a1B2c3D", undefined)).toMatchObject({ methods: [`login-a1B2c3D(${text})`], warnings: [] });
+    });
+
+    it("is selected by the types that its value classes hold, if no method with the exact name fits", () => {
+      expect(resolve("login", int)).toMatchObject({ methods: [`login-x9Y8z7W(${int})`], warnings: [] });
+      expect(resolve("send", text)).toMatchObject({ methods: [`send(${text})`], warnings: [] });
+    });
+
+    it("is found without the name of its module if it is `internal`", () => {
+      const internal = `sign$app_debug(${text})`;
+      expect(resolve("sign", undefined)).toMatchObject({
+        methods: [`sign$app_debug(${text})`, `sign(${int})`, `sign-a1B2c3D(${text})`],
+        warnings: [],
+      });
+      expect(resolve("sign", text)).toMatchObject({ methods: [internal], warnings: [] });
+      expect(resolve("sign", int)).toMatchObject({ methods: [`sign(${int})`], warnings: [] });
+      expect(resolve("sign$app_debug", undefined)).toMatchObject({ methods: [internal], warnings: [] });
+    });
+
+    it("is named with its hash in the warning if the types don't fit", () => {
+      expect(resolve("fetch", "boolean")).toMatchObject({
+        methods: [],
+        warnings: ["Skipping overload for method 'fetch-a1B2c3D(boolean)'. The overload does not exist."],
+      });
+    });
+
+    it("can leave out the Continuation of a `suspend` function, if no other overload fits", () => {
+      const suspending = { methods: [`refresh(${text}, ${continuation})`], warnings: [] };
+      expect(resolve("refresh", text)).toEqual({ ...suspending, params: [[text]] });
+      expect(resolve("refresh", text, continuation)).toEqual({ ...suspending, params: [[text, continuation]] });
+      expect(resolve("load", text)).toMatchObject({ methods: [`load(${text})`], warnings: [] });
+      expect(resolve("fetch", text)).toMatchObject({ methods: [`fetch-a1B2c3D(${text}, ${continuation})`], warnings: [] });
+    });
+  });
+
   describe("a method the class inherits", () => {
     const use = (name: string) => Java.use(name);
     const declaration = (javaClass: string, method: string) => javaHook(method, { javaClass });

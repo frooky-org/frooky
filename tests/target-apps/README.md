@@ -8,6 +8,7 @@ The agent tests (`value-passing-java` and `value-passing-debuggable`), the integ
 | ----------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------- |
 | [`value-passing-java`](./android/value-passing-java/)             | `value_passing_java.frooky.target.app`       | Passes values of many Java and Android types to Kotlin methods that return them     |
 | [`value-passing-debuggable`](./android/value-passing-debuggable/) | `value_passing_debuggable.frooky.target.app` | `value-passing-java` as a debuggable build, which ART treats differently            |
+| [`value-passing-release`](./android/value-passing-release/)       | `value_passing_release.frooky.target.app`    | `value-passing-java` as a release build, minified with R8                           |
 | [`value-passing-native`](./android/value-passing-native/)         | `value_passing_native.frooky.target.app`     | Passes values to native C functions through JNI, and runs code while libraries load |
 | [`self-terminating`](./android/self-terminating/)                 | `self_terminating.frooky.target.app`         | Ends itself on every start, unless a script loaded with `-l` stops its two checks   |
 
@@ -37,7 +38,7 @@ Building needs a JDK and the Android SDK and NDK, e.g. from [Android Studio](htt
 
 ## How an App Is Built
 
-The apps are [MASTG demo apps](https://mas.owasp.org/MASTG/demos/) based on [`mas-app-android`](https://github.com/cpholguera/mas-app-android). An app's folder holds only what differs from the base app: `MastgTest.kt`, native sources in `cpp/`, `build.gradle.kts.*` snippets and an optional `AndroidManifest.xml`.
+The apps are [MASTG demo apps](https://mas.owasp.org/MASTG/demos/) based on [`mas-app-android`](https://github.com/cpholguera/mas-app-android). An app's folder holds only what differs from the base app: `MastgTest.kt`, native sources in `cpp/`, `build.gradle.kts.*` snippets, an optional `AndroidManifest.xml`, and an optional `app.mk` with the `BUILD_TYPE`.
 
 The build of an app:
 

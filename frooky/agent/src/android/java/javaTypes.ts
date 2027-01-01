@@ -5,11 +5,13 @@ import { classObjectOf, declaredMembersOf, methodAccessFlags, superclassesOf, us
 import { classFactoryOf } from "./javaClassFactories";
 import { JAVA_OBJECT, JavaMethod, newGlobalRef } from "./jni";
 
+const ACC_PUBLIC = 0x0001;
 const ACC_PRIVATE = 0x0002;
 const ACC_FINAL = 0x0010;
 const ACC_BRIDGE = 0x0040;
 const ACC_INTERFACE = 0x0200;
 const ACC_ABSTRACT = 0x0400;
+const ACC_SYNTHETIC = 0x1000;
 
 const getModifiers = new JavaMethod<number>("java.lang.Class", "getModifiers", "()I", "int32");
 const knownModifiers = new WeakMap<Java.Wrapper, number>();
@@ -24,11 +26,15 @@ export const isInterface = (type: Java.Wrapper): boolean => (modifiersOf(type) &
 // Also an interface.
 export const isAbstractType = (type: Java.Wrapper): boolean => (modifiersOf(type) & ACC_ABSTRACT) !== 0;
 export const isFinalClass = (type: Java.Wrapper): boolean => (modifiersOf(type) & ACC_FINAL) !== 0;
+// Of Android itself, and not of the app.
+export const isBootClass = (type: Java.Wrapper): boolean => String(classObjectOf(type).getClassLoader()?.$className) === "java.lang.BootClassLoader";
 export const isObjectClass = (type: Java.Wrapper): boolean => String(type.$className) === JAVA_OBJECT;
 
 export const isStaticMethod = (method: Java.Method): boolean => method.type === Java.MethodType.Static;
 export const isBridgeMethod = (method: Java.Method): boolean => (methodAccessFlags(method) & ACC_BRIDGE) !== 0;
 export const isAbstractMethod = (method: Java.Method): boolean => (methodAccessFlags(method) & ACC_ABSTRACT) !== 0;
+export const isPublicMethod = (method: Java.Method): boolean => (methodAccessFlags(method) & ACC_PUBLIC) !== 0;
+export const isSyntheticMethod = (method: Java.Method): boolean => (methodAccessFlags(method) & ACC_SYNTHETIC) !== 0;
 const isPrivateMethod = (method: Java.Method): boolean => (methodAccessFlags(method) & ACC_PRIVATE) !== 0;
 export const isOverridableMethod = (method: Java.Method): boolean =>
   method.type === Java.MethodType.Instance && (methodAccessFlags(method) & (ACC_PRIVATE | ACC_FINAL)) === 0;

@@ -1381,6 +1381,187 @@ describe("JavaHookManager", () => {
     });
   });
 
+  describe("a `suspend` function of Kotlin", () => {
+    const OBJECT = "java.lang.Object";
+    const FUNCTION_PARAMS = ["java.lang.String", "kotlin.coroutines.Continuation"];
+    const SUSPENDED = { type: "kotlin.coroutines.intrinsics.CoroutineSingletons", value: "COROUTINE_SUSPENDED" };
+    const marker = (): Java.Wrapper => Java.use("kotlin.coroutines.intrinsics.CoroutineSingletons").COROUTINE_SUSPENDED.value;
+    let classes = 0;
+
+    // `body` is the code of load(String), and `received` has what its continuation gets.
+    async function setup(body: (user: string | null, continuation: Java.Wrapper) => any, declared: Partial<JavaHookDeclaration>[] = [{}]) {
+      const suffix = `${Date.now()}${classes++}`;
+      const received: unknown[] = [];
+      const Caller = registerTestClass({
+        name: `frooky.test.Caller${suffix}`,
+        implements: [Java.use("kotlin.coroutines.Continuation")],
+        fields: { label: "int" },
+        methods: {
+          getContext: { returnType: "kotlin.coroutines.CoroutineContext", argumentTypes: [], implementation: () => null },
+          resumeWith: { returnType: "void", argumentTypes: [OBJECT], implementation: () => {} },
+          invokeSuspend: {
+            returnType: OBJECT,
+            argumentTypes: [OBJECT],
+            implementation: (result: any) => {
+              received.push(result === null ? null : String(result));
+              return null;
+            },
+          },
+        },
+      });
+      const Repository = registerTestClass({
+        name: `frooky.test.Repository${suffix}`,
+        methods: { load: { returnType: OBJECT, argumentTypes: FUNCTION_PARAMS, implementation: body } },
+      });
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const resolved = await resultsOf(
+        await manager.resolveHooks(declared.map((settings) => ({ ...javaHook(Repository.$className, "load"), ...settings }))),
+      );
+      const hooks = resolved.map((found) => found!);
+      manager.registerHooks(hooks.flat());
+      const events = () => (agent.addEventToLog as unknown as Mock).mock.calls.map(([event]) => JSON.parse(JSON.stringify(event)));
+      return { manager, hooks, caller: Caller.$new(), repository: Repository.$new(), received, events };
+    }
+
+    const returns = (settings: object) => ({ returns: { ...DEFAULT_DECODER_SETTINGS, ...settings } });
+    const isMarker = (value: any): boolean => value.equals(marker());
+
+    it("records a call once, with the result that its continuation gets later", async () => {
+      const { manager, caller, repository, received, events } = await setup(marker);
+      try {
+        expect(isMarker(repository.load("alice", caller))).toBe(true);
+        expect(events()).toEqual([]);
+
+        caller.invokeSuspend("token of alice");
+        caller.invokeSuspend("another result");
+
+        expect(events()).toHaveLength(1);
+        expect(events()[0]).toMatchObject({
+          argsIn: [{ value: "alice" }, { type: "kotlin.coroutines.Continuation" }],
+          returnValue: { type: OBJECT, value: { type: "java.lang.String", value: "token of alice" } },
+          objectId: formatHashCode(identityHashCode(repository)),
+        });
+        expect(received).toEqual(["token of alice", "another result"]);
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("records a result that comes before the function returns once", async () => {
+      const { manager, caller, repository, events } = await setup((_user, continuation) => {
+        Java.cast(continuation, Java.use(continuation.$className)).invokeSuspend("early");
+        return marker();
+      });
+      try {
+        repository.load("alice", caller);
+      } finally {
+        await manager.prepareDetach();
+      }
+
+      expect(events().map((event) => event.returnValue.value.value)).toEqual(["early"]);
+    });
+
+    it("records a result without a wait right away", async () => {
+      const { manager, caller, repository, events } = await setup(() => "cached");
+      try {
+        repository.load("alice", caller);
+        expect(events()).toHaveLength(1);
+
+        caller.invokeSuspend("not of this call");
+      } finally {
+        await manager.prepareDetach();
+      }
+
+      expect(events()).toHaveLength(1);
+      expect(events()[0].returnValue.value.value).toBe("cached");
+    });
+
+    it("doesn't record the calls with which the code of Kotlin goes on with an earlier one", async () => {
+      const { manager, hooks, caller, repository, events } = await setup(marker);
+      try {
+        caller.label.value = -0x80000000;
+        expect(isMarker(repository.load(null, caller))).toBe(true);
+      } finally {
+        await manager.prepareDetach();
+      }
+
+      expect(events()).toEqual([]);
+      expect(filteredCallCount(hooks[0][0])).toBe(0);
+    });
+
+    it("records a failure as an exception", async () => {
+      const { manager, caller, repository, events } = await setup(marker);
+      try {
+        repository.load("alice", caller);
+        caller.invokeSuspend(Java.use("kotlin.Result$Failure").$new(Java.use("java.io.IOException").$new("no network")));
+      } finally {
+        await manager.prepareDetach();
+      }
+
+      expect(events()).toHaveLength(1);
+      expect(events()[0].exception).toEqual({ type: "java.io.IOException", value: "no network" });
+      expect(events()[0]).not.toHaveProperty("returnValue");
+    });
+
+    it("applies `set` and a returnFilter to the result", async () => {
+      const { manager, hooks, caller, repository, received, events } = await setup(marker, [
+        returns({ set: "changed" }),
+        returns({ returnFilter: { equals: "something else" } }),
+      ]);
+      try {
+        expect(isMarker(repository.load("alice", caller))).toBe(true);
+        caller.invokeSuspend("token");
+      } finally {
+        await manager.prepareDetach();
+      }
+
+      expect(received).toEqual(["changed"]);
+      expect(events().map((event) => event.returnValue.value.value)).toEqual(["changed"]);
+      expect(hooks.map(([hook]) => filteredCallCount(hook))).toEqual([0, 1]);
+    });
+
+    it("reads the `out` parameters when the result is there", async () => {
+      const params = normalizeInputParams([["java.lang.String", "user", { direction: "out" }], FUNCTION_PARAMS[1]], DEFAULT_DECODER_SETTINGS);
+      const { manager, caller, repository, events } = await setup(marker, [{ params }]);
+      try {
+        repository.load("alice", caller);
+        caller.invokeSuspend("token");
+      } finally {
+        await manager.prepareDetach();
+      }
+
+      expect(events()[0].argsOut).toEqual([{ type: "java.lang.String", name: "user", value: "alice" }]);
+    });
+
+    it("records a call without its result if its hook is removed first, and the others with it", async () => {
+      const { manager, hooks, caller, repository, events } = await setup(marker, [{}, {}]);
+      try {
+        repository.load("alice", caller);
+        manager.unregisterHooks(hooks[0]);
+        expect(events().map((event) => event.returnValue)).toEqual([{ type: OBJECT, value: SUSPENDED }]);
+
+        caller.invokeSuspend("token");
+        expect(events()).toHaveLength(2);
+        expect(events()[1].returnValue.value.value).toBe("token");
+
+        manager.unregisterHooks(hooks[1]);
+        expect(caller.invokeSuspend.implementation).toBeNull();
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("records the calls that still wait for a result when frooky detaches", async () => {
+      const { manager, caller, repository, events } = await setup(marker);
+      repository.load("alice", caller);
+
+      await manager.prepareDetach();
+
+      expect(events().map((event) => event.returnValue)).toEqual([{ type: OBJECT, value: SUSPENDED }]);
+    });
+  });
+
   describe("calls made by hook code", () => {
     function eventsOf(agent: FrookyAgent, method: string, instance?: Java.Wrapper): JavaHookEvent[] {
       const objectId = instance ? formatHashCode(identityHashCode(instance)) : undefined;
@@ -2067,6 +2248,36 @@ describe("JavaHookManager", () => {
           [secureClass, undefined, [true]],
         ]);
         expect(hooks.map(filteredCallCount).reduce((a, b) => a + b)).toBe(1);
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("are hooked with a name that has a hash of Kotlin in the code of the app", async () => {
+      const text = "java.lang.String";
+      const suffix = Date.now();
+      const name = "login-a1B2c3D";
+      const Base = registerTestClass({
+        name: `frooky.test.KotlinBase${suffix}`,
+        methods: { [name]: [spec(text, [text], (id: string) => `base:${id}`)] },
+      });
+      const Child = registerChildTestClass(Base, {
+        name: `frooky.test.KotlinChild${suffix}`,
+        superClass: Base,
+        methods: { [name]: [spec(text, [text], (id: string) => `child:${id}`)] },
+      });
+      const { events, manager } = setupSubclasses();
+      try {
+        const declaration = { ...javaHook(Base.$className, "login"), includeSubclasses: true };
+        const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
+        manager.registerHooks(hooks!);
+
+        for (const type of [Base, Child]) type.$new()[name]("user-42");
+
+        expect(events.map(({ javaClass, method, returnValue }) => [javaClass, method, returnValue!.value])).toEqual([
+          [Base.$className, name, "base:user-42"],
+          [Child.$className, name, "child:user-42"],
+        ]);
       } finally {
         await manager.prepareDetach();
       }

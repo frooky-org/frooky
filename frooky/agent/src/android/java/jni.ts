@@ -355,14 +355,22 @@ export function inLocalFrame<T>(fn: () => T): T {
   }
 }
 
-export function withWeakReference<T>(object: NativePointer, use: (reference: NativePointer) => T): T {
+export function newWeakGlobalRef(object: NativePointer): NativePointer {
   const env: JniEnv = Java.vm.getEnv();
-  const { newWeakGlobalRef, deleteWeakGlobalRef } = jniFunctions(env);
-  const reference = newWeakGlobalRef(env.handle, object);
+  return jniFunctions(env).newWeakGlobalRef(env.handle, object);
+}
+
+export function deleteWeakGlobalRef(reference: NativePointer): void {
+  const env: JniEnv = Java.vm.getEnv();
+  jniFunctions(env).deleteWeakGlobalRef(env.handle, reference);
+}
+
+export function withWeakReference<T>(object: NativePointer, use: (reference: NativePointer) => T): T {
+  const reference = newWeakGlobalRef(object);
   try {
     return use(reference);
   } finally {
-    deleteWeakGlobalRef(env.handle, reference);
+    deleteWeakGlobalRef(reference);
   }
 }
 

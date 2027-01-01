@@ -3,6 +3,7 @@ import type { PrepareCalls, RunOnThread, StressCase } from "./harness";
 import { callThroughLfind } from "./nativeCases";
 
 const MARKER = "frooky-stress";
+const NUMBER = 4242;
 // Unlikely as the length of a read of the app.
 const READ_LENGTH = 4321;
 // O_NONBLOCK | O_APPEND, which the app hardly ever opens a file with.
@@ -142,6 +143,26 @@ export function javaStressCases(runOnOwnThread: RunOnThread): StressCase[] {
         hookCollections: [{ javaClass: "java.util.ArrayList", hooks: ["equals"] }],
       },
     },
+    ...suspendCases(runOnOwnThread),
+  ];
+}
+
+// A `suspend` function that gets its result in another thread, often before it has returned.
+function suspendCases(runOnOwnThread: RunOnThread): StressCase[] {
+  const javaClass = "org.owasp.mastestapp.Benchmark";
+  const benchmark = Java.use(javaClass);
+  const suspendCase = {
+    prepareCalls: (count: number) => ({ call: () => benchmark.callReceiveLater(NUMBER, count) }),
+    runOnOwnThread,
+    eventsPerCall: 1,
+    // Without those that have no result, as their hook was removed first.
+    ownEvent: new RegExp(`"returnValue":.*"value":${NUMBER}\\b`),
+    config: { settings: { javaStackTrace: true }, hookCollections: [{ javaClass, hooks: ["receiveLater"] }] },
+  };
+  const name = "java: suspend function that waits, javaStackTrace";
+  return [
+    { ...suspendCase, name },
+    { ...suspendCase, name: `${name}, hooks reloaded`, reloads: true },
   ];
 }
 

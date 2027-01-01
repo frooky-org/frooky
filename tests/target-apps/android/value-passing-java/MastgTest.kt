@@ -52,6 +52,10 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 import javax.net.ssl.SSLParameters
 import javax.net.ssl.X509TrustManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 // The integration tests wait for these logcat lines of mastgTest(): "mastgTest started" shows that the tap on "Start"
 // arrived, "mastgTest finished" that every call of mastgTest() has happened.
@@ -111,6 +115,10 @@ class ApiRequest(private val url: String) : WebResourceRequest {
         override fun getMethod() = "POST"
         override fun getRequestHeaders() = mapOf("Authorization" to "Bearer abc123")
 }
+
+// The compiler replaces the class by its String, and adds a hash to the name of a method that takes one.
+@JvmInline
+value class UserId(val value: String)
 
 // Two classes with the same method, for class wildcards such as `org.owasp.mastestapp.*Backup`.
 class CloudBackup {
@@ -286,6 +294,29 @@ class MastgTest(private val context: Context) {
         fun receiveAppSignature(arg: android.content.pm.Signature): android.content.pm.Signature = arg
         fun receiveCryptoObject(arg: BiometricPrompt.CryptoObject): BiometricPrompt.CryptoObject = arg
         fun receiveAndroidXCryptoObject(arg: AndroidXBiometricPrompt.CryptoObject): AndroidXBiometricPrompt.CryptoObject = arg
+        fun receiveUserId(arg: UserId): UserId = arg
+
+        // The three ways in which a suspend function gives its result.
+        // Returns it at once, as it never suspends.
+        suspend fun loadCachedToken(user: String): String = "cached-$user"
+        // Suspends, and is called a second time to go on after delay().
+        suspend fun refreshToken(user: String): String {
+                delay(10)
+                return "refreshed-$user"
+        }
+        // Suspends too, but as withContext() is its last call, the result goes straight to the caller.
+        suspend fun fetchToken(user: String): String = withContext(Dispatchers.IO) { "fetched-$user" }
+        // Goes on in a thread of its dispatcher after delay(), whose stack doesn't have the callers of this function.
+        suspend fun renewToken(user: String): String =
+                withContext(Dispatchers.IO) {
+                        delay(10)
+                        signToken("renewed-$user")
+                }
+        // `internal`, so the compiler adds the name of the module to its name.
+        internal fun signToken(token: String): String = "$token-signed"
+        // A value class of Kotlin that holds an Int.
+        fun receiveUnsigned(arg: UInt): UInt = arg
+
         fun trackEvent(name: String): String = name
         // Throws a NumberFormatException for text that is no number, for hooks on methods that throw.
         fun parsePort(text: String): Int = text.toInt()
@@ -640,6 +671,11 @@ class MastgTest(private val context: Context) {
                 trackEvent("button_click")
                 ThirdPartySdk().flush(this)
                 r.add(Status.PASS, "events tracked")
+
+                receiveUserId(UserId("user-42"))
+                receiveUnsigned(4_000_000_000u)
+                val tokens = runBlocking { listOf(loadCachedToken("alice"), refreshToken("alice"), fetchToken("alice"), renewToken("alice")) }
+                r.add(Status.PASS, tokens.joinToString())
 
                 CloudBackup().upload("notes")
                 LocalBackup().upload("notes")

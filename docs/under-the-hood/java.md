@@ -25,6 +25,7 @@ How frooky hooks methods of Java and Kotlin classes (`javaClass:` collections) o
 - [Decoders](#decoders)
   - [Decoding Without Side Effects](#decoding-without-side-effects)
 - [Capture](#capture)
+  - [Suspend Functions of Kotlin](#suspend-functions-of-kotlin)
 - [Stack Traces](#stack-traces)
 - [Caching](#caching)
 
@@ -125,6 +126,12 @@ A hook such as `- doFinal` doesn't say which parameters the method has, but ART 
 
 With `params`, frooky only hooks the overload with these types, also if ART writes them in another way: `byte[]`, `String` and `ClipData.Item` are `[B`, `java.lang.String` and `android.content.ClipData$Item` at runtime.
 
+**The compiler of Kotlin changes some functions,** and frooky undoes three of these changes, so that a hook file can declare them [as in Kotlin](../hook-declaration.md#kotlin-functions):
+
+- **A hash in the name,** e.g. `login-a1B2c3D` for `login(UserId)`. At runtime, a value class is only the value that it holds, so `login(UserId)` and `login(Email)` would both be `login(String)`. The [hash](https://kotlinlang.org/docs/inline-classes.html#mangling) tells them apart. No name in Java has a `-`, so frooky can't confuse them with other methods. It looks for them in classes of the app only.
+- **The name of the module in an `internal` function,** e.g. `login$app`. It [keeps Java code](https://kotlinlang.org/docs/java-to-kotlin-interop.html#visibility) from calling the function by accident. The compiler also writes methods with a `$` for itself, such as `login$default`, which fills in default arguments. These are `synthetic` or private, so frooky leaves them out.
+- **The `Continuation` of a `suspend` function.** If no overload has the types of `params`, frooky looks for one that also has this parameter at the end.
+
 Some methods with the right name are special:
 
 - **A method without code,** i.e. an `abstract` one or one of an interface, can't be hooked, only the [classes that implement it](#the-classes-below-a-class). If one of them calls `super`, and the superclass implements the method too, both hooks see the call. Only the outer one records it.
@@ -185,6 +192,7 @@ This takes about 2 ms. It can't find every difference, so a build without a warn
 - **A method that has a generic parameter and returns an array of a primitive type,** e.g. `int[] convertToIntArray(List<Integer>)`, crashes the app, as the bridge gives this array type a wrong name. frooky corrects it.
 - **Texts:** the bridge cuts each `String` at its first NUL character, and the method doesn't run if an argument has half a surrogate pair, e.g. a text that was cut inside an emoji. frooky passes such texts on by their UTF-16 code units.
 - **The constructor of an inner class with a generic parameter,** e.g. of `TreeMap.EntryIterator`, doesn't run, and the app goes on with an object whose fields aren't set. The bridge misses the parameter with the outer object, so frooky makes it read all parameters.
+- **A method that returns objects** can end the app if several threads call it without a break. The bridge creates a global reference for each object, and frees it only once the JavaScript thread has time, but ART only has room for 51,200. frooky passes the object on with a reference that ends with the call.
 - **An exception whose `toString()` returns null or throws:** ART ends the app if the method throws it. frooky uses the name of its class instead.
 
 **No bugs.** Here, the bridge works as designed, but frooky needs more:
@@ -395,6 +403,18 @@ The [steps of a recorded call](./events.md#capture-an-event) are the same as in 
 
 **Sources:** [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (start with `dispatch()`), [`javaSetValue.ts`](../../frooky/agent/src/android/java/hook/javaSetValue.ts) (builds the value of a `set`)
 
+### Suspend Functions of Kotlin
+
+A `suspend` function that has to wait returns `COROUTINE_SUSPENDED` to its caller. The result comes later, often on another thread, as the argument of `invokeSuspend(Object)` of the `Continuation` that the caller passed. If the function itself has more to do after it waited, the code of Kotlin first calls it again, without its arguments. So that one call has one event, frooky does three things:
+
+- **It waits for the result.** Before the function runs, frooky hooks `invokeSuspend()` of the class of this `Continuation`, once per class, and notes the call. If the function returns `COROUTINE_SUSPENDED`, the event comes with the result. A `Continuation` that the compiler of Kotlin didn't generate has no `invokeSuspend()`, so frooky hooks its `resumeWith()`.
+- **It doesn't record the calls that go on with an earlier one.** Kotlin marks them with the highest bit of the field `label` of the `Continuation`, and the function makes the same check.
+- **It gives up at some point.** When frooky stops or the hook is removed, it records the calls that still wait, with `COROUTINE_SUSPENDED`. It does the same with the oldest ones if more than 5,000 wait. If the app ends first, these calls have no event.
+
+frooky keeps only a weak reference to the `Continuation`, so a coroutine that nothing continues is still garbage for the app. A `suspend` function has no [filter in C](#checking-callers-in-c), as this one couldn't tell a new call from one that goes on.
+
+**Sources:** [`kotlinSuspendedCalls.ts`](../../frooky/agent/src/android/kotlin/kotlinSuspendedCalls.ts) (the calls that wait, and what frooky knows about a `Continuation`), [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (`awaitResult()`, `recordResumedCalls()`)
+
 ## Stack Traces
 
 A Java hook only has Java frames (`javaStackTrace: true`). For native ones, Frida needs the registers of the hooked call, which a Java hook doesn't have.
@@ -446,5 +466,6 @@ Besides the [shared caches](./README.md#caching), frooky keeps:
 | The constants of a class for `constant` and `bitmask`                                                    | Class, pattern and type              |
 | The names of callers, and whether a `callerFilter` matches them                                          | Method, up to about 10,000           |
 | Frames without a file or a line in the text                                                              | Text of the frame, up to 10,000      |
+| How a `Continuation` of Kotlin gets a result                                                             | Class                                |
 
-**Sources:** in the order of the table, [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/framework/baseDecoderResolver.ts), [`jni.ts`](../../frooky/agent/src/android/java/jni.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaAppCode.ts) and [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaMembers.ts), [`javaConstants.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaConstants.ts), [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts), [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts)
+**Sources:** in the order of the table, [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/framework/baseDecoderResolver.ts), [`jni.ts`](../../frooky/agent/src/android/java/jni.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaAppCode.ts) and [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaMembers.ts), [`javaConstants.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaConstants.ts), [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts), [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`kotlinSuspendedCalls.ts`](../../frooky/agent/src/android/kotlin/kotlinSuspendedCalls.ts)

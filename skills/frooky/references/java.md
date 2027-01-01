@@ -22,7 +22,11 @@ hookCollections:
 - **Classes have their fully qualified name with dots**, e.g. `javax.crypto.Cipher`. `com/example/Session` and `Lcom/example/Session;` are rejected.
 - **A nested class is written with `.`**, as in the API reference: `android.security.keystore.KeyGenParameterSpec.Builder`. Classes nested in one whose name starts with a lowercase letter (apps minified with R8, e.g. `a.b$c`), and anonymous classes (`MastgTest$1`), need the `$`.
 - **A constructor is `$init`.**
-- **Kotlin code has the names and types that it has in Java:** a function outside a class in `Utils.kt` is in the class `UtilsKt`, one of a `companion object` in `Api.Companion`, and a property `token` is `getToken`. A `suspend` function has a `kotlin.coroutines.Continuation` as its last parameter.
+- **Kotlin code has the names and types that it has in Java:** a function outside a class in `Utils.kt` is in the class `UtilsKt`, one of a `companion object` in `Api.Companion`, and a property `token` is `getToken`.
+- **A Kotlin function with a value class** has a hash in its name, e.g. `login-a1B2c3D`. `login` finds it too. In `params`, write the type that the value class holds, e.g. `String`, and not the value class.
+- **An `internal` function of Kotlin** has the name of its module at the end, e.g. `sign$app`. `sign` finds it too.
+- **A `UInt` or `ULong` of Kotlin** is shown as an `int` or `long`, so a large value is negative.
+- **A `suspend` function of Kotlin** is declared as in Kotlin, or with a `kotlin.coroutines.Continuation` as its last parameter. If it has to wait, its event comes when the result is there. `COROUTINE_SUSPENDED` as the `returnValue` means that frooky didn't see the result, e.g. because it stopped first. In an app minified with R8, frooky doesn't recognize `suspend` functions: leave out `params`, and expect `COROUTINE_SUSPENDED`, and for some functions a second event with the result but without the arguments.
 - **A hook is on the closest code of the method:** that of the named class, or of the next superclass that has it. It records every call that runs this code, also on objects of a subclass that inherits it: `objectClass` in the event is then the class of the object.
 - **A subclass that overrides the method** isn't hooked, unless `includeSubclasses: true` is next to `javaClass`. Set it for a method that apps override, e.g. `onReceivedSslError` of `android.webkit.WebViewClient`, as an obfuscated app hides the name of its own class. If you know the class or the package of the app, name it instead, e.g. `javaClass: org.owasp.mastestapp.**`.
 - **An inherited method is found by its name or a pattern too.** Without `params`, a name stands for every overload that an object of the class has: its own ones and those that it inherits, e.g. `setText(CharSequence)` of `TextView` for `android.widget.EditText`. frooky then records only the calls on instances of the hooked class and its subclasses. The hook still runs for every call of the method in the process, so declare `params` if the superclass is used everywhere, e.g. `java.util.HashMap`.
@@ -99,7 +103,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 ## Timing and Filters
 
 - **Framework classes**, e.g. `javax.crypto.Cipher`, are hooked before a spawned app is resumed. **The app's own classes** are hooked at `targetReady`, just before its code runs. `installEarly` is only for native hooks.
-- **`callerFilter`** matches `<class>.<method>` anywhere on the Java stack, except the hooked method itself, e.g. `{ startsWith: org.owasp.mastestapp. }` for the app's own code, also if it calls the method through a library. It is the fastest filter if all hooks of the method have one.
+- **`callerFilter`** matches `<class>.<method>` anywhere on the Java stack, except the hooked method itself, e.g. `{ startsWith: org.owasp.mastestapp. }` for the app's own code, also if it calls the method through a library. It is the fastest filter if all hooks of the method have one. In a coroutine of Kotlin that has waited, the callers of its function aren't on the stack anymore: filter by the class or the package, not by a method.
 - **Stack traces:** only `javaStackTrace`.
 
 ## Blocked Methods

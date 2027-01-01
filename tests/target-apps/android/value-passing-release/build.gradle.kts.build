@@ -1,0 +1,7 @@
+release {
+    isMinifyEnabled = true
+    isShrinkResources = true
+    // Android only installs a signed app.
+    signingConfig = signingConfigs.getByName("debug")
+    proguardFile("../../proguard-rules.pro")
+}

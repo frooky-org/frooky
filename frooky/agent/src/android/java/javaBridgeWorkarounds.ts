@@ -59,6 +59,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 25: Hooks installed before ART verifies a class lost on Android 12+
 //   - Issue 26: Abort in `Java.enumerateClassLoaders()` while a garbage collection suspends the threads
 //   - Issue 27: Crash when the bridge uses an array class on Android 16 QPR2 (API 36.1)
+//   - Issue 28: Abort if a hooked method returns objects faster than Frida deletes their references
 // Not bugs, but additions for frooky:
 //   - Issue 13: Find the overloads that only a superclass declares
 //   - Issue 15: Get the JNI ids of fields and methods, also of hidden fields
@@ -1197,6 +1198,37 @@ Env.prototype.getFieldId = function (this: Java.Env, classRef: NativePointer, na
   if (name === "x" && signature === "Z" && this.getClassName(classRef).startsWith("[")) return NULL;
   return getFieldIdUnlessLeftOut.call(this, classRef, name, signature);
 };
+
+// Issue 28 (frida-java-bridge `lib/class-factory.js`: `invoke()` of a method):
+//   Symptom: The app aborts with `global reference table overflow` if threads call a hooked method that returns an object without a
+//     break, e.g. a `suspend` function of Kotlin. The memory of the script grows too.
+//   Root cause: The bridge creates a global reference for each returned object, and Frida deletes it later on its JS thread, also after
+//     `$dispose()`. That thread gets too few turns while others run hooks, and ART only has room for 51,200 references.
+//   Workaround: `originalOf()` moves the local reference to the frame of the hook, so the wrapper is valid as long as those of the
+//     arguments: until the hooked call returns.
+//   Upstream PR: Delete the reference at once in `$dispose()`, on the thread that calls it.
+type ReturnType = { type: string; fromJni(reference: NativePointer, env: FramedEnv, owned: boolean): unknown };
+type FramedEnv = JniEnv & { pushLocalFrame(capacity: number): number; popLocalFrame(result: NativePointer): NativePointer };
+type InvokedMethod = { _p: unknown[]; invoke(receiver: Java.Wrapper, args: unknown[]): any };
+const RETURN_TYPE = 4;
+
+// Only for the code of a hook on the method.
+export function originalOf(method: Java.Method): (receiver: Java.Wrapper, args: unknown[]) => any {
+  const { _p: params } = method as unknown as InvokedMethod;
+  const returnType = params[RETURN_TYPE] as ReturnType;
+  if (returnType.type !== "pointer") return (receiver, args) => method.apply(receiver, args as Java.Wrapper[]);
+  const borrowedType = {
+    ...returnType,
+    fromJni(reference: NativePointer, env: FramedEnv): unknown {
+      const ofHook = env.popLocalFrame(reference);
+      // The bridge removes one when the method has returned.
+      env.pushLocalFrame(1);
+      return returnType.fromJni(ofHook, env, false);
+    },
+  };
+  const original: InvokedMethod = Object.create(method, { _p: { value: params.with(RETURN_TYPE, borrowedType) } });
+  return (receiver, args) => original.invoke(receiver, args);
+}
 
 // The functions of ART that the workarounds above leave out if it doesn't have them, and what can happen then (artChecks.ts).
 export const ART_FUNCTIONS: readonly { symbols: readonly string[]; without: string }[] = [

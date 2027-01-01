@@ -108,6 +108,7 @@ A [Swift hook (preview)](./hook-declaration.md#swift-hooks-preview) takes these 
 - **With `direction: out`, `set` only works on a native pointer and on an `inout` parameter of Swift.** The caller passes every other value before the call, so use the default `direction: in` there: with `out`, frooky logs a warning. In Objective-C hooks, it does so for every parameter.
 - **What a Java method writes into an array can't be set:** with `direction: in`, the method gets a new array, and the one of the caller stays as it is.
 - **`set` on `returns` replaces only the value the caller gets.** The method or function still runs, so what it writes or sends still happens.
+- **In a `suspend` function of Kotlin,** `set` on `returns` replaces the result, also one that comes later.
 - **If several hooks on the same method set a value,** the app gets the one of the last hook, in the order of the hook files and of the hooks in them. Each event shows the original value and the one that its own hook sets.
 
 If the declared type can't take the value, frooky logs a warning once, and records the call without changing it.

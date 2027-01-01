@@ -1,5 +1,5 @@
 import { exceptionOfText } from "../../../shared/decoders/framework/decodedValue";
-import type Java from "frida-java-bridge";
+import Java from "frida-java-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import type { ResolvedDecoder } from "../../../shared/decoders/framework/decoderChain";
 import type { Decodable } from "../../../shared/decoders/framework/decodable";
@@ -29,6 +29,7 @@ import {
   countCalls,
   initializeClass,
   installJavaHook,
+  originalOf,
   repairAccessFlags,
   resolveClassMembers,
   RetiredReplacements,
@@ -39,10 +40,21 @@ import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
 import type { JavaHook } from "./javaHook";
 import { hookedClassName } from "./javaHook";
 import { needsSubtypes, resolveMethodHooks } from "./javaMethodResolver";
+import { withCompiledNames } from "../../kotlin/kotlinMethods";
 import type { FoundClasses, MethodObserver } from "./javaClassResolver";
 import { JavaClassResolver } from "./javaClassResolver";
 import { JavaHookEvent } from "./javaHookEvent";
 import { JavaNativeFilter } from "./javaNativeFilter";
+import type { ContinuationClass, SuspendedCall } from "../../kotlin/kotlinSuspendedCalls";
+import {
+  continuationClassOf,
+  failureOf,
+  isResumed,
+  isSuspendedMarker,
+  isSuspendFunction,
+  SUSPENDED_VALUE,
+  SuspendedCalls,
+} from "../../kotlin/kotlinSuspendedCalls";
 import { javaSetValue } from "./javaSetValue";
 import { describeSetError, warnValueNotSet } from "../../../shared/hook/setValue";
 import type { CallCounts } from "../../../shared/hook/retiredCalls";
@@ -78,6 +90,10 @@ type InstalledJavaHook = {
 
 type HookedOverload = CallCounts & {
   method: Java.Method;
+  callOriginal: (instance: Java.Wrapper, args: Java.Wrapper[]) => any;
+  isSuspendFunction: boolean;
+  // Whether it continues coroutines with the results of hooked `suspend` functions.
+  resumesCalls: boolean;
   target: string;
   hooks: InstalledJavaHook[];
   observers: MethodObserver[];
@@ -100,13 +116,21 @@ function allCallsOf(overload: HookedOverload): CallCounts {
   };
 }
 
+// What an event says about the object of a call.
+type Receiver = { objectId?: string; matchedClass?: string; objectClass?: string };
+
 type JavaHookCall = {
   installedHook: InstalledJavaHook;
+  // Only for a `suspend` function, as its object can be gone when the result comes.
+  receiver?: Receiver;
   logTarget: string;
   stackTrace: HookStackTrace;
   decodedArgs: DecodedArgs;
   activeSameHook?: ActiveSameHookCall<JavaHook, NativePointer>;
 };
+
+// The hooks that record one call of a `suspend` function.
+type JavaSuspendedCalls = { calls: JavaHookCall[]; overload: HookedOverload; args: () => any[] };
 
 // The bridge gives a text or an array as a value of JavaScript.
 const isSameReference = (instance: Java.Wrapper, value: any): boolean => value?.$h instanceof NativePointer && isSameObject(instance.$h, value.$h);
@@ -114,12 +138,24 @@ const isSameReference = (instance: Java.Wrapper, value: any): boolean => value?.
 // The bridge gives an array of objects as a copy of its elements from before the call, so the array itself is read after it.
 const afterCall = (arg: any): any => arrayReference(arg) ?? arg;
 
+// To read the arguments when the call is over on this thread.
+function keepArgs(args: any[]): () => any[] {
+  const kept = args.map((arg) => {
+    const array = Array.isArray(arg) ? (arg as { $w?: Java.Wrapper }).$w : undefined;
+    if (array) return { array: Java.retain(array) };
+    return { value: arg?.$h instanceof NativePointer ? Java.retain(arg) : arg };
+  });
+  return () => kept.map(({ array, value }) => array?.$h ?? value);
+}
+
 // An inherited method also runs for the other subclasses of the class that implements it.
 function isReceiverOf({ hook, receiverClasses }: InstalledJavaHook, instance: Java.Wrapper): boolean {
   if (!receiverClasses || receiverClasses.some((classRef) => isInstanceOf(instance.$h, classRef))) return true;
   countFilteredCall(hook);
   return false;
 }
+
+const MAX_HOOKING_WAIT_MS = 1000;
 
 const classOfThrown = new RuntimeClassName();
 const classOfReceiver = new RuntimeClassName();
@@ -163,6 +199,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   // Keyed by ArtMethod handle. frida-java-bridge allows one replacement per Method wrapper, so one dispatcher per
   // overload fans out to all hooks, observers, and barriers and reverts through the same wrapper.
   private readonly hookedOverloads = new Map<string, HookedOverload>();
+  // The keys of those that other threads are hooking right now.
+  private readonly hooking = new Set<string>();
+  private readonly suspendedCalls = new SuspendedCalls<JavaSuspendedCalls>();
   private detaching = false;
 
   protected resolveDecoder(decodable: Decodable): ResolvedDecoder<Java.Wrapper> {
@@ -230,7 +269,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
               javaClass,
               classLoader,
               knownType,
-              methodNames: searched.map((i) => declarations[i].method),
+              methodNames: searched.flatMap((i) => withCompiledNames(declarations[i].method)),
               needsSubtypes: (type) => searched.some((i) => needsSubtypes(type, declarations[i])),
             },
             handlers,
@@ -283,21 +322,45 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
 
   private hookedOverload(method: Java.Method, target: string): HookedOverload {
     const key = method.handle.toString();
-    let overload = this.hookedOverloads.get(key);
-    if (!overload) {
-      if (this.detaching) throw new Error("frooky is detaching");
-      resolveClassMembers(method.holder);
-      prepareJavaHooks();
-      initializeClass(method);
-      const newOverload: HookedOverload = { method, target, hooks: [], observers: [], barriers: [], nativeFilters: [], inFlight: 0, finished: 0 };
-      if (newOverload.method.implementation !== null) {
-        logger.warn(`${target} is already hooked (e.g. by a -l script): frooky's hook replaces the existing one, which no longer runs`);
-      }
-      installJavaHook(newOverload.method, this.createDispatcher(newOverload));
-      repairAccessFlags(newOverload.method, target);
-      overload = newOverload;
-      this.hookedOverloads.set(key, overload);
+    for (let i = 0; this.hooking.has(key); i++) {
+      if (i === MAX_HOOKING_WAIT_MS) throw new Error("another thread is still installing a hook on it");
+      Thread.sleep(0.001);
     }
+    const known = this.hookedOverloads.get(key);
+    if (known) return known;
+    if (this.detaching) throw new Error("frooky is detaching");
+    this.hooking.add(key);
+    try {
+      const overload = this.hookOverload(method, target);
+      this.hookedOverloads.set(key, overload);
+      return overload;
+    } finally {
+      this.hooking.delete(key);
+    }
+  }
+
+  private hookOverload(method: Java.Method, target: string): HookedOverload {
+    resolveClassMembers(method.holder);
+    prepareJavaHooks();
+    initializeClass(method);
+    const overload: HookedOverload = {
+      method,
+      callOriginal: originalOf(method),
+      isSuspendFunction: isSuspendFunction(method),
+      resumesCalls: false,
+      target,
+      hooks: [],
+      observers: [],
+      barriers: [],
+      nativeFilters: [],
+      inFlight: 0,
+      finished: 0,
+    };
+    if (method.implementation !== null) {
+      logger.warn(`${target} is already hooked (e.g. by a -l script): frooky's hook replaces the existing one, which no longer runs`);
+    }
+    installJavaHook(method, this.createDispatcher(overload));
+    repairAccessFlags(method, target);
     return overload;
   }
 
@@ -342,7 +405,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private updateNativeFilter(overload: HookedOverload): void {
     this.removeNativeFilter(overload);
     const { hooks, observers, barriers } = overload;
-    if (hooks.length === 0 || observers.length > 0 || barriers.length > 0) return;
+    if (hooks.length === 0 || observers.length > 0 || barriers.length > 0 || overload.resumesCalls) return;
+    // It would count the calls that go on with an earlier one.
+    if (overload.isSuspendFunction) return;
     try {
       const nativeFilter = JavaNativeFilter.create(
         overload.method,
@@ -408,6 +473,15 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       installedHook.hook.sameHookCalls?.removeHook();
       toRevert.add(key);
     }
+    this.recordSuspendedCallsOf(new Set(hooks));
+    if (![...this.hookedOverloads.values()].some((overload) => overload.isSuspendFunction && overload.hooks.length > 0)) {
+      for (const [key, overload] of this.hookedOverloads) {
+        if (!overload.resumesCalls) continue;
+        overload.resumesCalls = false;
+        changedOverloads.add(overload);
+        toRevert.add(key);
+      }
+    }
     for (const overload of changedOverloads) this.updateNativeFilter(overload);
     this.revertUnused(toRevert);
   }
@@ -417,7 +491,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     for (const key of [...this.hookedOverloads.keys()].reverse()) {
       if (!keys.has(key)) continue;
       const overload = this.hookedOverloads.get(key)!;
-      if (overload.hooks.length > 0 || overload.observers.length > 0 || overload.barriers.length > 0) continue;
+      if (overload.hooks.length > 0 || overload.observers.length > 0 || overload.barriers.length > 0 || overload.resumesCalls) continue;
       try {
         this.retiredReplacements.revert(overload.method, allCallsOf(overload));
       } catch (e) {
@@ -441,6 +515,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       for (const { hook } of overload.hooks) hook.sameHookCalls?.removeHook();
     }
     this.hookedOverloads.clear();
+    Java.vm.perform(() => this.suspendedCalls.takeAll().forEach(({ calls }) => this.recordWithoutResult(calls)));
     if (!(await this.retiredReplacements.whenReleased(DETACH_RELEASE_TIMEOUT_MS))) {
       logger.warn(
         `${plural(this.retiredReplacements.size, "unhooked Java method")} still in use after ${DETACH_RELEASE_TIMEOUT_MS} ms, the app may crash when frooky detaches`,
@@ -507,29 +582,38 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       for (const installedHook of overload.hooks) {
         if (isReceiverOf(installedHook, instance)) countUnrecordedCall(installedHook.hook);
       }
-      const returnValue = overload.method.apply(instance, args);
+      const returnValue = overload.callOriginal(instance, args);
       this.runObservers(overload, instance, args, returnValue);
       return returnValue;
     }
     const calls: JavaHookCall[] = [];
+    let suspended: SuspendedCall<JavaSuspendedCalls> | undefined;
     let returnValue;
     try {
       try {
         let unsafeContext: UnsafeContext | undefined | null = null;
         const detectUnsafe = () => (unsafeContext === null ? (unsafeContext = detectUnsafeContext()) : unsafeContext);
-        for (const installedHook of overload.hooks) {
+        if (overload.resumesCalls) this.recordResumedCalls(instance, args, enterTid);
+        const continuation = overload.isSuspendFunction ? args[args.length - 1] : undefined;
+        const continuationClass = continuation && continuationClassOf(continuation);
+        // Its first call has the arguments.
+        const goesOn = continuationClass && isResumed(continuation, continuationClass);
+        for (const installedHook of goesOn ? [] : overload.hooks) {
           const call = this.enterHook(installedHook, instance, args, detectUnsafe, enterTid);
           if (call) calls.push(call);
         }
         // After the filters, so that a call the hook doesn't record isn't changed either.
         for (const call of calls) this.applyParamSets(call, overload, args);
+        // Before the call, as another thread can have the result before it returns.
+        if (continuationClass && calls.length > 0) suspended = this.awaitResult(continuation, continuationClass, overload, calls, instance, args);
       } finally {
         leaveHookCode(enterTid);
       }
 
       try {
-        returnValue = overload.method.apply(instance, args);
+        returnValue = overload.callOriginal(instance, args);
       } catch (e) {
+        if (suspended) this.suspendedCalls.remove(suspended);
         const throwTid = calls.length > 0 ? enterHookCode() : undefined;
         if (throwTid !== undefined) {
           const grouped = calls.length > 1 && openCallGroup(throwTid);
@@ -555,6 +639,11 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     const grouped = calls.length > 1 && openCallGroup(leaveTid);
     try {
       this.runObservers(overload, instance, args, returnValue);
+      if (overload.isSuspendFunction && calls.length > 0 && isSuspendedMarker(returnValue)) {
+        this.keepSuspended(suspended, calls);
+        return returnValue;
+      }
+      if (suspended) this.suspendedCalls.remove(suspended);
       for (const call of calls) {
         // Every hook records the value the method returned; the app gets the one of the last hook that sets it.
         setReturnValue = this.leaveHook(call, instance, args, returnValue, overload) ?? setReturnValue;
@@ -564,6 +653,74 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       leaveHookCode(leaveTid);
     }
     return setReturnValue ? setReturnValue.value : returnValue;
+  }
+
+  // Undefined if frooky can't see the result later.
+  private awaitResult(
+    continuation: Java.Wrapper,
+    { resume }: ContinuationClass,
+    overload: HookedOverload,
+    calls: JavaHookCall[],
+    instance: Java.Wrapper,
+    args: any[],
+  ): SuspendedCall<JavaSuspendedCalls> | undefined {
+    try {
+      const resuming = this.hookedOverload(resume, `${logTypeName(resume.holder.$className)}.${resume.methodName}`);
+      if (!resuming.resumesCalls) {
+        resuming.resumesCalls = true;
+        this.updateNativeFilter(resuming);
+      }
+    } catch (e) {
+      if (!this.detaching) logger.warn(`The results of ${overload.target} that come later can't be recorded: ${errorMessage(e)}`);
+      return undefined;
+    }
+    for (const call of calls) call.receiver = this.receiverOf(call.installedHook, instance);
+    const readsArgs = calls.some(({ installedHook }) => installedHook.outArgDecoders.length > 0);
+    return this.suspendedCalls.add(continuation.$h, { calls, overload, args: readsArgs ? keepArgs(args) : () => [] });
+  }
+
+  private keepSuspended(suspended: SuspendedCall<JavaSuspendedCalls> | undefined, calls: JavaHookCall[]): void {
+    if (!suspended || this.detaching) {
+      if (!suspended || this.suspendedCalls.remove(suspended)) this.recordWithoutResult(calls);
+      return;
+    }
+    suspended.isSuspended = true;
+    for (const { calls } of this.suspendedCalls.takeExcess()) this.recordWithoutResult(calls);
+  }
+
+  // `args` has the result for the coroutine of `continuation`, which a `set` replaces.
+  private recordResumedCalls(continuation: Java.Wrapper, args: any[], tid: number): void {
+    for (const { calls, overload, args: callArgs } of this.suspendedCalls.take(continuation.$h)) {
+      const grouped = calls.length > 1 && openCallGroup(tid);
+      try {
+        const failure = failureOf(args[0]);
+        let setResult: { value: any } | undefined;
+        for (const call of calls) setResult = this.leaveHook(call, undefined, callArgs(), args[0], overload, failure) ?? setResult;
+        if (setResult) args[0] = setResult.value;
+      } catch (e) {
+        logger.error(`Failed to record the result of ${overload.target}: ${e}`);
+      } finally {
+        if (grouped) closeCallGroup(tid);
+      }
+    }
+  }
+
+  private recordWithoutResult(calls: readonly JavaHookCall[]): void {
+    for (const call of calls) {
+      const { hook, matchesReturnFilter } = call.installedHook;
+      if (matchesReturnFilter) countFilteredCall(hook);
+      else this.addEvent(call, undefined, hook.returns && { type: hook.returns.type, value: SUSPENDED_VALUE });
+    }
+  }
+
+  private recordSuspendedCallsOf(hooks: ReadonlySet<JavaHook>): void {
+    for (const suspended of this.suspendedCalls.suspended) {
+      const isRemoved = ({ installedHook }: JavaHookCall) => hooks.has(installedHook.hook);
+      const removed = suspended.calls.filter(isRemoved);
+      if (removed.length === 0) continue;
+      suspended.calls = suspended.calls.filter((call) => !isRemoved(call));
+      this.recordWithoutResult(removed);
+    }
   }
 
   private runObservers(overload: HookedOverload, instance: Java.Wrapper, args: Java.Wrapper[], returnValue: any): void {
@@ -655,9 +812,10 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     }
   }
 
+  // Without `instance` if the call has returned earlier.
   private leaveHook(
     call: JavaHookCall,
-    instance: Java.Wrapper,
+    instance: Java.Wrapper | undefined,
     args: Java.Wrapper[],
     returnValue: any,
     overload?: HookedOverload,
@@ -683,7 +841,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder) {
       try {
-        const isReceiver = returnedReceiver && isSameReference(instance, returnValue) && returnedReceiver.appliesTo(returnValue);
+        const isReceiver = returnedReceiver && instance && isSameReference(instance, returnValue) && returnedReceiver.appliesTo(returnValue);
         const decoder = isReceiver ? returnedReceiver.decoder : retTypeDecoder;
         decodedRetValue = this.decodeReturnValue(decoder, returnValue, logTarget, matchesReturnFilter);
       } catch (e) {
@@ -716,18 +874,19 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     return setReturnValue;
   }
 
-  private addEvent(
-    { installedHook, decodedArgs, stackTrace }: JavaHookCall,
-    instance: Java.Wrapper,
-    returnValue?: DecodedValue,
-    exception?: DecodedException,
-  ): void {
+  private addEvent(call: JavaHookCall, instance: Java.Wrapper | undefined, returnValue?: DecodedValue, exception?: DecodedException): void {
+    const { installedHook, decodedArgs, stackTrace } = call;
+    const { hook } = installedHook;
+    const { objectId, matchedClass, objectClass } = call.receiver ?? this.receiverOf(installedHook, instance!);
+    const event = new JavaHookEvent(hook, objectId, decodedArgs, returnValue, stackTrace, exception, matchedClass, objectClass);
+    this.frookyAgent.addEventToLog(event, hook);
+  }
+
+  private receiverOf(installedHook: InstalledJavaHook, instance: Java.Wrapper): Receiver {
     const { hook, className, namesReceiver } = installedHook;
     const objectId = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
     const receiverClass = namesReceiver ? classOfReceiver.of(instance.$h) : undefined;
     const matchedClass = receiverClass === undefined ? undefined : matchedClassOf(installedHook, instance, receiverClass);
-    const objectClass = receiverClass === (matchedClass ?? className) ? undefined : receiverClass;
-    const event = new JavaHookEvent(hook, objectId, decodedArgs, returnValue, stackTrace, exception, matchedClass, objectClass);
-    this.frookyAgent.addEventToLog(event, hook);
+    return { objectId, matchedClass, objectClass: receiverClass === (matchedClass ?? className) ? undefined : receiverClass };
   }
 }

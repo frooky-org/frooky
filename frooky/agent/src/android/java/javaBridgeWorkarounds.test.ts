@@ -12,6 +12,7 @@ import {
   installJavaHook,
   interpreterFunctions,
   loadJvmti,
+  originalOf,
   publishInitializedClasses,
   readInNativeCode,
   repairAccessFlags,
@@ -972,5 +973,78 @@ describe("an array class", () => {
     ]);
     const loader = Java.cast(Java.classFactory.loader as Java.Wrapper, Java.use("dalvik.system.BaseDexClassLoader"));
     expect(loader.pathList.value.dexElements.value.length).toBeGreaterThan(0);
+  });
+});
+
+describe("originalOf()", () => {
+  const isLocalReference = ({ $h }: Java.Wrapper): boolean => Number($h.and(3)) === 1;
+  const textOf = (object: Java.Wrapper): string => Java.cast(object, Java.use("java.lang.Object")).toString();
+
+  // What the code of the hook gets from the original method, and what its caller gets.
+  function callHooked(
+    className: string,
+    methodName: string,
+    overload: string[],
+    call: (javaClass: Java.Wrapper) => any,
+  ): { inHook: any; returned: any } {
+    const javaClass = Java.use(className);
+    const method: Java.Method = javaClass[methodName].overload(...overload);
+    const original = originalOf(method);
+    let inHook: any;
+    installJavaHook(method, function (this: Java.Wrapper, ...args: any[]) {
+      const returnValue = original(this, args);
+      inHook = { isLocal: returnValue?.$h && isLocalReference(returnValue), text: returnValue?.$h ? textOf(returnValue) : String(returnValue) };
+      return returnValue;
+    });
+    try {
+      return { returned: call(javaClass), inHook };
+    } finally {
+      revertJavaHook(method);
+    }
+  }
+
+  it("gives an object without a global reference, and the caller gets the object", () => {
+    const point = Java.use("android.graphics.Point").$new(1, 2);
+
+    const { inHook, returned } = callHooked("java.util.Vector", "firstElement", [], (vector) => {
+      const points = vector.$new();
+      points.add(point);
+      return points.firstElement();
+    });
+
+    expect(inHook).toEqual({ isLocal: true, text: "Point(1, 2)" });
+    expect(returned.equals(point)).toBe(true);
+  });
+
+  it("does the same for a static method", () => {
+    const { inHook, returned } = callHooked("java.util.Collections", "singletonList", ["java.lang.Object"], (collections) =>
+      collections.singletonList(Java.use("android.graphics.Point").$new(3, 4)),
+    );
+
+    expect(inHook).toEqual({ isLocal: true, text: "[Point(3, 4)]" });
+    expect(textOf(returned)).toBe("[Point(3, 4)]");
+  });
+
+  it("does the same for an array of a primitive type", () => {
+    const { inHook, returned } = callHooked("java.io.ByteArrayOutputStream", "toByteArray", [], (stream) => {
+      const written = stream.$new();
+      written.write(7);
+      return written.toByteArray();
+    });
+
+    expect(inHook.isLocal).toBe(true);
+    expect([returned.length, returned[0]]).toEqual([1, 7]);
+  });
+
+  it("gives texts, arrays of objects, null and numbers as the bridge does", () => {
+    const language = callHooked("java.util.Locale", "getLanguage", [], (locale) => locale.$new("de").getLanguage());
+    const names = callHooked("java.io.File", "list", [], (file) => file.$new("/proc/self/task/self").list());
+    const countries = callHooked("java.util.Locale", "getISOCountries", [], (locale) => locale.getISOCountries());
+    const capacity = callHooked("java.util.Vector", "capacity", [], (vector) => vector.$new(3).capacity());
+
+    expect([language, names, capacity].map(({ inHook }) => inHook.text)).toEqual(["de", "null", "3"]);
+    expect([language, names, capacity].map(({ returned }) => returned)).toEqual(["de", null, 3]);
+    expect(countries.inHook.text).toBe(String(countries.returned));
+    expect(countries.returned).toContain("CH");
   });
 });

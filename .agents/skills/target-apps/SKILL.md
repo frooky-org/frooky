@@ -5,11 +5,11 @@ description: Use when changing, adding, building or installing a frooky target a
 
 # Target apps
 
-The integration tests and the examples in `docs/examples/` run against frooky's own apps in `tests/target-apps/android/<app>/` (`value-passing-java`, `value-passing-debuggable`, which is the same app as a debuggable build, `value-passing-native`, `self-terminating`) and `tests/target-apps/ios/<app>/` (`value-passing`, `value-passing-release`, `self-terminating`). Test frooky against these, not against system libraries or third-party apps: a situation a test needs (e.g. a call from a library constructor, a deep call chain, a class loader) belongs in a target app. [tests/target-apps/README.md](../../../tests/target-apps/README.md) describes the apps, how they are built, and the iOS builds.
+The integration tests and the examples in `docs/examples/` run against frooky's own apps in `tests/target-apps/android/<app>/` (`value-passing-java`, `value-passing-debuggable`, which is the same app as a debuggable build, `value-passing-release`, the same app minified with R8, `value-passing-native`, `self-terminating`) and `tests/target-apps/ios/<app>/` (`value-passing`, `value-passing-release`, `self-terminating`). Test frooky against these, not against system libraries or third-party apps: a situation a test needs (e.g. a call from a library constructor, a deep call chain, a class loader) belongs in a target app. [tests/target-apps/README.md](../../../tests/target-apps/README.md) describes the apps, how they are built, and the iOS builds.
 
 ## Sources
 
-- **Android:** `MastgTest.kt`, `cpp/*.c` with `cpp/CMakeLists.txt`, `build.gradle.kts.*`, and an optional `AndroidManifest.xml` that replaces the base app's.
+- **Android:** `MastgTest.kt`, `cpp/*.c` with `cpp/CMakeLists.txt`, `build.gradle.kts.*`, an optional `AndroidManifest.xml` that replaces the base app's, and an optional `app.mk` that sets `BUILD_TYPE`.
 - **iOS:** `MastgTest.swift`, which `value-passing-release` shares with `value-passing`, and `MastgSDK/` for the embedded framework.
 - **The app's `README.md`** lists what each function or method is for.
 - **Never edit** `<app>/build/`, a generated clone of the base app, or `dist/` with the built apps. Both are gitignored.

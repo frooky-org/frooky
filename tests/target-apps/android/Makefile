@@ -18,7 +18,11 @@ ifdef TARGET_APP
 
   APP_ID    := $(subst -,_,$(TARGET_APP)).frooky.target.app
   BUILD_DIR := $(_APP_ABS)/build
-  APK_SRC   := $(BUILD_DIR)/app/build/outputs/apk/debug/app-debug.apk
+  # An app's app.mk can set BUILD_TYPE, e.g. for a Release build.
+  BUILD_TYPE := Debug
+  -include $(_APP_ABS)/app.mk
+  VARIANT   := $(shell echo $(BUILD_TYPE) | tr A-Z a-z)
+  APK_SRC   := $(BUILD_DIR)/app/build/outputs/apk/$(VARIANT)/app-$(VARIANT).apk
   APK_DST   := $(DIST_DIR)/$(TARGET_APP).apk
 endif
 
@@ -96,7 +100,7 @@ build: $(BUILD_DIR) $(DIST_DIR)
 			$(if $(FRIDA_VERSION),--frida-version "$(FRIDA_VERSION)"); \
 	fi
 
-	cd $(BUILD_DIR) && JAVA_HOME="$(JAVA_HOME)" ./gradlew assembleDebug
+	cd $(BUILD_DIR) && JAVA_HOME="$(JAVA_HOME)" ./gradlew assemble$(BUILD_TYPE)
 	mv $(APK_SRC) $(APK_DST)
 	@echo "APK available at: $(APK_DST)"
 
