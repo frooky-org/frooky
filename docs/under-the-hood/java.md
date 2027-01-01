@@ -97,7 +97,7 @@ A dex file, however, has the names of all its classes. So frooky compares the pa
 For an interface such as `X509TrustManager`, an `abstract` class and [`includeSubclasses`](../hook-declaration.md#includesubclasses), frooky has to find the classes that implement or override the method. To load all classes and ask each one for its superclass and its interfaces would take long. So C code reads the dex files, which have the names of the superclass, the interfaces and the methods of each class, also of one that isn't loaded yet:
 
 - **Classes of the app** are in the dex files of its class loaders.
-- **Classes of Android** are in about 45 dex files that no class loader lists. But each loaded class points to its own one, so frooky collects them from there.
+- **Classes of Android** are in about 45 dex files that no class loader lists. But each loaded class points to its own one, so frooky collects them from there. It misses a dex file of which the app has loaded no class yet: on Android 15 and 16 emulators, this was one with about 670 classes.
 
 For example, `AppTrustManager` implements `X509TrustManager`, and `PinningTrustManager` extends `AppTrustManager`. The C code marks the first one, as its interface is marked, and then the second one, as its superclass is. A dex file lists each class after its superclass and its interfaces, so one pass finds them all. It takes a few milliseconds, also for the hooks of a whole file, as these share it. frooky then only loads the classes that have a `checkServerTrusted()` of their own.
 
@@ -106,6 +106,12 @@ For example, `AppTrustManager` implements `X509TrustManager`, and `PinningTrustM
 - **Classes that Java creates at runtime,** i.e. with `java.lang.reflect.Proxy`, are in no dex file, so they [aren't found](../hook-declaration.md#java-interfaces-and-abstract-classes).
 
 The C code reads all formats of dex files: the standard one, containers with several dex files (version 041), and CompactDex.
+
+**A new version of Android can keep its classes in another way.** A wrong read would then end the app, or find only some of the classes. So frooky checks what it relies on first:
+
+- **The classes of ART:** the C code reads `java.util.HashMap`, and compares the result with what Java says about this class. If they differ, or if ART no longer has the function that lists its classes, frooky warns, and opens the files of the boot class path (`java.boot.class.path`) again. The result has at least the same classes, but opening them takes about 150 to 190 ms on Android 16 emulators instead of 1 to 3 ms, once per run.
+- **A dex file:** frooky looks up the names of its first and its last class. If it can't read them, e.g. because the app has overwritten the header in memory, it leaves the file out and warns. It also warns if it doesn't know the version of the file.
+- **A damaged dex file** that passes this check can cause an access violation in the search. It ends the search with a warning, and not the app, as Frida turns it into an error.
 
 **Sources:**
 
@@ -161,6 +167,7 @@ Most of these bugs also break the app with a plain Frida script whose hook only 
 
 - **The first class lookup in an app that starts** (ARM64, seen on Android 16) fails with an access violation, and a later one crashes the app. While the bridge loads ART's JVMTI plugin, Frida takes the signal with which ART suspends threads (from a read of address 0). frooky loads the plugin first, also before `-l` scripts, so that ART gets the signal.
 - **The list of all loaded classes** (Android 15) can hang the app, as the bridge creates a Java text for each name while it holds a lock of ART. The garbage collector or a thread that loads a class can wait for this lock. frooky reads the names without creating Java objects.
+- **The list of all class loaders** (seen on Android 15 and 16) can end the app with `SuspendAll timeout`, if a garbage collection suspends all threads at the same moment. The bridge suspends them too, but from a thread that ART counts as running Java code, so both wait for each other. frooky suspends them from a thread that runs native code, which ART doesn't wait for, and only while no garbage collection runs. This also holds for `Java.enumerateClassLoaders()` in a `-l` script with a bridge.
 - **Classes of some class loaders,** e.g. of a `PathClassLoader` without a parent: reading e.g. their interfaces fails with a `ClassNotFoundException`. frooky uses the `java.lang.Class` of the default class loader for it.
 - **A parameter of a class that the app doesn't have,** e.g. of an optional library: ART ends the app if a constructor of the hooked class or an overload of the hooked method has one. frooky only skips this overload, or the hook on the constructors.
 

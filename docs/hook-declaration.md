@@ -353,6 +353,7 @@ The [general rules](#interfaces-and-abstract-classes) hold for both, and also fo
 - **Interfaces of Android** are e.g. `X509TrustManager`, `HostnameVerifier` and `SharedPreferences`. The classes that implement them often have no documentation, e.g. `android.app.SharedPreferencesImpl`.
 - **Abstract classes of Android** are e.g. `MessageDigest`, `WebSettings` and `HttpsURLConnection`. An app gets its `HttpsURLConnection` as an object of the private class `HttpsURLConnectionImpl`. A hook on `setHostnameVerifier` of the public class `javax.net.ssl.HttpsURLConnection` finds it there.
 - **Implementations that an app creates at runtime** with `java.lang.reflect.Proxy`, e.g. for an API interface of Retrofit, are in no file, so frooky doesn't find them. Hook `invoke` of `java.lang.reflect.InvocationHandler` instead: its arguments are the called method and its arguments.
+- **If frooky can't read the classes of a file,** e.g. because the app has overwritten its header in memory, it warns, and doesn't find the implementations in it. Hook them by their own names.
 - **Constructors and `static` and `private` methods** can't be overridden, so [`includeSubclasses`](#includesubclasses) changes nothing for them.
 - **For an overload that a class [inherits](#inherited-methods),** write the types in `params` as the class declares them that has it, e.g. `java.lang.Object` twice for the `put` of a class that extends `java.util.HashMap`.
 

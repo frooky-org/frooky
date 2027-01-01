@@ -1,5 +1,13 @@
 import Java from "frida-java-bridge";
-import { getApi, getArtMethodSpec, getArtThreadFromEnv, makeArtClassVisitor, withRunnableArtThread } from "frida-java-bridge/lib/android.js";
+import {
+  getApi,
+  getArtMethodSpec,
+  getArtThreadFromEnv,
+  makeArtClassLoaderVisitor,
+  makeArtClassVisitor,
+  withAllArtThreadsSuspended,
+  withRunnableArtThread,
+} from "frida-java-bridge/lib/android.js";
 // @ts-expect-error The module has no type declarations.
 import Env from "frida-java-bridge/lib/env.js";
 import { compileCModule } from "../../shared/gum/cModule";
@@ -18,7 +26,9 @@ declare module "frida-java-bridge/lib/android.js" {
   export function getArtMethodSpec(vm: Java.VM): { size: number; offset: { jniCode: number; quickCode: number; accessFlags: number } };
   export function getArtThreadFromEnv(env: Java.Env): NativePointer;
   export function withRunnableArtThread(vm: Java.VM, env: Java.Env, fn: (thread: NativePointer) => void): void;
+  export function withAllArtThreadsSuspended(fn: () => void): void;
   export function makeArtClassVisitor(visit: (klass: NativePointer) => boolean): unknown;
+  export function makeArtClassLoaderVisitor(visit: (loader: NativePointer) => void): unknown;
 }
 
 // Numbered workarounds for what only frida-java-bridge and frida-gum can really solve, as the basis of pull requests.
@@ -46,6 +56,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 21: Abort if a hooked method throws an exception without a text
 //   - Issue 24: Static initializers that run before the app uses the class
 //   - Issue 25: Hooks installed before ART verifies a class lost on Android 12+
+//   - Issue 26: Abort in `Java.enumerateClassLoaders()` while a garbage collection suspends the threads
 // Not bugs, but additions for frooky:
 //   - Issue 13: Find the overloads that only a superclass declares
 //   - Issue 15: Get the JNI ids of fields and methods, also of hidden fields
@@ -1090,3 +1101,65 @@ function jumpInsteadOf(quickCode: NativePointer, api: ArtHookApi): NativePointer
   }
   return interpreterBridgeJump.entry;
 }
+
+// Issue 26 (frida-java-bridge `index.js`: `_enumerateClassLoadersArt()`):
+//   Symptom: `Java.enumerateClassLoaders()` ends the app with `SuspendAll timeout` if another thread suspends all threads at the
+//     same time, e.g. for a garbage collection (seen on Android 15 and 16).
+//   Root cause: The bridge calls `ThreadList::SuspendAll()` inside `withRunnableArtThread()`. A thread in this state counts as running
+//     Java code until it checks for a suspension, which it doesn't do while it waits in `SuspendAll()`. So both threads wait for
+//     each other, until ART gives up and aborts.
+//   Workaround: call it in the native state, which the thread has in JavaScript. ART's own `ScopedSuspendAll` expects this too.
+//     Like ART's JVMTI plugin, let no garbage collection run meanwhile: in the middle of one, `VisitClassLoaders()` would wait for
+//     the collector, which waits for this thread.
+//   Upstream PR: In `_enumerateClassLoadersArt()`, remove `withRunnableArtThread()`, take the thread from `getArtThreadFromEnv()`, and
+//     create a `ScopedGCCriticalSection` before the call.
+const GC_CRITICAL_SECTION_SYMBOL = "_ZN3art2gc23ScopedGCCriticalSection";
+const kGcCauseInstrumentation = 8;
+// The one of Android 14 and later. ART only needs one that isn't 0, and that isn't a collector before.
+const kCollectorTypeInstrumentation = 9;
+const GC_CRITICAL_SECTION_SIZE = 64;
+
+function withoutGc(thread: NativePointer, fn: () => void): void {
+  const art = Process.findModuleByName("libart.so");
+  const enter = art?.findExportByName(`${GC_CRITICAL_SECTION_SYMBOL}C1EPNS_6ThreadENS0_7GcCauseENS0_13CollectorTypeE`);
+  const leave = art?.findExportByName(`${GC_CRITICAL_SECTION_SYMBOL}D1Ev`);
+  if (!enter || !leave) {
+    logger.debug("ScopedGCCriticalSection of libart.so not found: listing the class loaders while a GC runs can block the app");
+    return fn();
+  }
+  const section = Memory.alloc(GC_CRITICAL_SECTION_SIZE);
+  new NativeFunction(enter, "void", ["pointer", "pointer", "int", "int"])(section, thread, kGcCauseInstrumentation, kCollectorTypeInstrumentation);
+  try {
+    fn();
+  } finally {
+    new NativeFunction(leave, "void", ["pointer"])(section);
+  }
+}
+
+type ClassLoaderEnumerator = { _enumerateClassLoadersArt(callbacks: Java.EnumerateClassLoadersCallbacks): void };
+type ArtClassLoadersApi = {
+  vm: NativePointer;
+  artClassLinker: { address: NativePointer };
+  "art::ClassLinker::VisitClassLoaders"?: (classLinker: NativePointer, visitor: unknown) => void;
+  "art::JavaVMExt::AddGlobalRef": (vm: NativePointer, thread: NativePointer, object: NativePointer) => NativePointer;
+};
+
+(Java as unknown as ClassLoaderEnumerator)._enumerateClassLoadersArt = ({ onMatch, onComplete }) => {
+  const api = getApi() as unknown as ArtClassLoadersApi;
+  const visitClassLoaders = api["art::ClassLinker::VisitClassLoaders"];
+  if (!visitClassLoaders) throw new Error("This API is only available on Android >= 7.0");
+  const loaderClass = Java.use("java.lang.ClassLoader");
+  const env: JniEnv = Java.vm.getEnv();
+  const thread = getArtThreadFromEnv(Java.vm.getEnv());
+  const references: NativePointer[] = [];
+  const visitor = makeArtClassLoaderVisitor((loader) => {
+    references.push(api["art::JavaVMExt::AddGlobalRef"](api.vm, thread, loader));
+  });
+  withoutGc(thread, () => withAllArtThreadsSuspended(() => visitClassLoaders(api.artClassLinker.address, visitor)));
+  try {
+    for (const reference of references) onMatch(Java.cast(reference, loaderClass));
+  } finally {
+    for (const reference of references) env.deleteGlobalRef(reference);
+  }
+  onComplete();
+};

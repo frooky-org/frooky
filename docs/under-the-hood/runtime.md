@@ -65,7 +65,7 @@ JavaScript is too slow for some tasks, and in a few places it must not run at al
 
 **On an iPhone without a jailbreak,** iOS allows no new machine code, and `new CModule()` ends the app instead of throwing an error. So frooky never calls it there, and does these tasks in JavaScript, which takes [longer](../ios.md#features-that-work-differently). The self-termination reporter is safe there, as an app can't fork.
 
-**If compiling fails elsewhere,** JavaScript also checks the filters and lists the Objective-C subclasses. It must not do so for the self-termination reporter: frooky warns, and reports nothing.
+**If compiling fails elsewhere,** JavaScript also checks the filters and lists the Objective-C subclasses. It must not do so for the self-termination reporter: frooky warns, and reports nothing. The search for the subclasses of a Java class has no replacement either, so frooky warns that hooks on them can be missing.
 
 **Sources:**
 

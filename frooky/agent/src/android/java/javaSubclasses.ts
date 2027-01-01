@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import { getApi, withRunnableArtThread } from "frida-java-bridge/lib/android.js";
 import { compileCModule } from "../../shared/gum/cModule";
 import { logger } from "../../shared/logger";
+import { logTypeName } from "../../shared/logTypeName";
 import { useJavaClass } from "./decoders/helpers/javaValues";
 import { descriptorToClassName } from "./javaBridgeWorkarounds";
 import { classFactoryOf } from "./javaClassFactories";
@@ -10,6 +11,7 @@ import { readLongArrayPointers } from "./jni";
 const DEX_MAGIC = 0x0a786564;
 const CDEX_MAGIC = 0x78656463;
 const DEX_ENDIAN_CONSTANT = 0x12345678;
+const NEWEST_DEX_VERSION = 41;
 
 export const classNameToDescriptor = (name: string): string => `L${name.replace(/\./g, "/")};`;
 
@@ -28,6 +30,8 @@ typedef struct {
   uint64_t *dex_files;
   uint32_t capacity, count;
   uint32_t loader_off, dex_cache_off, dex_file_off;
+  uint32_t class_of_classes, class_of_dex_caches;
+  uint32_t is_unexpected;
 } BootClassVisitor;
 
 typedef struct {
@@ -55,14 +59,25 @@ read_uleb128 (const uint8_t **p)
   }
 }
 
+static uint8_t
+is_instance (uintptr_t object, uintptr_t klass)
+{
+  return object != 0 && object <= 0xffffffffULL && (object & 7) == 0 && *(const uint32_t *) object == klass;
+}
+
 /* The boot class path has no class loader whose DEX files could be listed, but each of its loaded classes knows its own. */
 static uint8_t
 visit_boot_class (BootClassVisitor *s, uintptr_t klass)
 {
-  if (klass == 0 || klass > 0xffffffffULL || *(const uint32_t *) (klass + s->loader_off) != 0)
+  if (!is_instance (klass, s->class_of_classes))
+  {
+    s->is_unexpected = 1;
+    return 0;
+  }
+  if (*(const uint32_t *) (klass + s->loader_off) != 0)
     return 1;
   uintptr_t dex_cache = *(const uint32_t *) (klass + s->dex_cache_off);
-  uint64_t dex_file = dex_cache != 0 ? *(const uint64_t *) (dex_cache + s->dex_file_off) : 0;
+  uint64_t dex_file = is_instance (dex_cache, s->class_of_dex_caches) ? *(const uint64_t *) (dex_cache + s->dex_file_off) : 0;
   if (dex_file == 0)
     return 1;
   for (uint32_t i = s->count; i != 0; i--)
@@ -73,17 +88,43 @@ visit_boot_class (BootClassVisitor *s, uintptr_t klass)
   return 1;
 }
 
+/* A class of the boot class path whose fields Java has read, to compare them with what the offsets give. */
+typedef struct {
+  uintptr_t class_of_classes, klass, dex_cache;
+  uint64_t dex_file;
+} KnownClass;
+
+/* Returns 0 if ART keeps its classes in another way. It checks that first, as nothing can catch a wrong read while ART holds a lock. */
 uint32_t
 collect_boot_dex_files (
     void (*visit_classes) (const void *, BootClassVisitor *),
     const void *linker,
+    const KnownClass *known,
     uint64_t *dex_files, uint32_t capacity,
     uint32_t loader_off, uint32_t dex_cache_off, uint32_t dex_file_off)
 {
-  const void *vtable[4] = { 0, 0, (const void *) visit_boot_class, 0 };
-  BootClassVisitor s = { vtable, dex_files, capacity, 0, loader_off, dex_cache_off, dex_file_off };
+  /* java.lang.Class is the class of all classes, also its own. */
+  if (!is_instance (known->class_of_classes, known->class_of_classes) || !is_instance (known->klass, known->class_of_classes))
+    return 0;
+  if (*(const uint32_t *) (known->klass + loader_off) != 0 || *(const uint32_t *) (known->klass + dex_cache_off) != known->dex_cache)
+    return 0;
+  if (known->dex_cache == 0 || *(const uint64_t *) (known->dex_cache + dex_file_off) != known->dex_file)
+    return 0;
+
+  /* In each slot, as the one that ART calls comes after the destructors, whose number depends on the C++ ABI. */
+  const void *visit = (const void *) visit_boot_class;
+  const void *vtable[8] = { visit, visit, visit, visit, visit, visit, visit, visit };
+  BootClassVisitor s = {
+    vtable, dex_files, capacity, 0, loader_off, dex_cache_off, dex_file_off,
+    (uint32_t) known->class_of_classes, *(const uint32_t *) known->dex_cache, 0
+  };
   visit_classes (linker, &s);
-  return s.count;
+  if (s.is_unexpected)
+    return 0;
+  for (uint32_t i = 0; i != s.count; i++)
+    if (dex_files[i] == known->dex_file)
+      return s.count;
+  return 0;
 }
 
 static const char *
@@ -256,7 +297,7 @@ const QUERIES_PER_SEARCH = 31;
 
 type Search = {
   cm: CModule;
-  collectBootDexFiles: NativeFunction<number, [NativePointer, NativePointer, NativePointer, number, number, number, number]>;
+  collectBootDexFiles: NativeFunction<number, [NativePointer, NativePointer, NativePointer, NativePointer, number, number, number, number]>;
   markTypes: NativeFunction<number, [NativePointer, NativePointer, NativePointer, number]>;
   findSubtypes: NativeFunction<number, [NativePointer]>;
   queriesWithCode: NativeFunction<number, [NativePointer, number, number, NativePointer, NativePointer]>;
@@ -267,49 +308,94 @@ let compiled: Search | undefined;
 function search(): Search {
   if (compiled) return compiled;
   const cm = compileCModule(SEARCH_SOURCE);
-  // ART handles the signal for memory that the garbage collector is moving.
-  const options: NativeFunctionOptions = { exceptions: "propagate" };
   return (compiled = {
     cm,
     collectBootDexFiles: new NativeFunction(
       cm.collect_boot_dex_files,
       "uint32",
-      ["pointer", "pointer", "pointer", "uint32", "uint32", "uint32", "uint32"],
-      options,
+      ["pointer", "pointer", "pointer", "pointer", "uint32", "uint32", "uint32", "uint32"],
+      // ART handles the signal for memory that the garbage collector is moving.
+      { exceptions: "propagate" },
     ),
-    markTypes: new NativeFunction(cm.mark_types, "uint32", ["pointer", "pointer", "pointer", "uint32"], options),
-    findSubtypes: new NativeFunction(cm.find_subtypes, "uint32", ["pointer"], options),
-    queriesWithCode: new NativeFunction(cm.queries_with_code, "uint32", ["pointer", "uint32", "uint32", "pointer", "pointer"], options),
-    descriptorOf: new NativeFunction(cm.descriptor_of, "pointer", ["pointer", "uint32"], options),
+    // It moves no DEX file, so Frida turns a signal for a damaged one into an error, which would otherwise end the app.
+    markTypes: new NativeFunction(cm.mark_types, "uint32", ["pointer", "pointer", "pointer", "uint32"]),
+    findSubtypes: new NativeFunction(cm.find_subtypes, "uint32", ["pointer"]),
+    queriesWithCode: new NativeFunction(cm.queries_with_code, "uint32", ["pointer", "uint32", "uint32", "pointer", "pointer"]),
+    descriptorOf: new NativeFunction(cm.descriptor_of, "pointer", ["pointer", "uint32"]),
   });
 }
 
 export type DexFile = { header: NativePointer; tables: NativePointer; data: NativePointer; loader: Java.Wrapper | null; isBoot: boolean };
 
-// `address` is the one of an art::DexFile.
+const MISSING_HOOKS = "Hooks on subclasses and implementations in them can be missing";
+const warnings = new Set<string>();
+
+function warnOnce(message: string, about = ""): void {
+  const key = `${message} ${about}`;
+  if (warnings.has(key)) return;
+  warnings.add(key);
+  logger.warn(message);
+}
+
+// `address` is the one of an art::DexFile. Undefined if it has no classes.
 function openDexFile(address: NativePointer, loader: Java.Wrapper | null, isBoot: boolean): DexFile | undefined {
-  if (address.isNull()) return undefined;
   const header = address.add(Process.pointerSize).readPointer();
-  if (header.isNull() || header.add(0x28).readU32() !== DEX_ENDIAN_CONSTANT) return undefined;
+  const magic = header.readU32();
+  if ((magic !== DEX_MAGIC && magic !== CDEX_MAGIC) || header.add(0x28).readU32() !== DEX_ENDIAN_CONSTANT) {
+    throw new Error("its header isn't one of a DEX file");
+  }
   const hasClasses = header.add(0x40).readU32() > 0 && header.add(0x60).readU32() > 0;
   if (!hasClasses) return undefined;
-  const magic = header.readU32();
-  if (magic === DEX_MAGIC) {
-    // Since version 41, several DEX files can share their data.
-    const base = header.add(0x24).readU32() >= 0x78 ? header.sub(header.add(0x74).readU32()) : header;
-    return { header, tables: base, data: base, loader, isBoot };
+  let tables = header;
+  let data = header;
+  if (magic === CDEX_MAGIC) data = address.add(3 * Process.pointerSize).readPointer();
+  // Since version 41, several DEX files can share their data.
+  else if (header.add(0x24).readU32() >= 0x78) tables = data = header.sub(header.add(0x74).readU32());
+  const version = header.add(4).readUtf8String(3);
+  if (magic === DEX_MAGIC && Number(version) > NEWEST_DEX_VERSION) warnOnce(`frooky doesn't know version ${version} of DEX files. ${MISSING_HOOKS}`);
+  const dexFile = { header, tables, data, loader, isBoot };
+  const lastClass = header.add(0x60).readU32() - 1;
+  if (![0, lastClass].every((index) => isClassDescriptor(descriptorAt(dexFile, index)))) throw new Error("its tables are somewhere else");
+  return dexFile;
+}
+
+const isClassDescriptor = (descriptor: string): boolean => descriptor.startsWith("L") && descriptor.endsWith(";");
+
+// As descriptor_of(), but it checks the indexes, and needs no compiled code.
+function descriptorAt({ header, tables, data }: DexFile, classIndex: number): string {
+  const entryOf = (sizeOffset: number, index: number, entrySize: number): NativePointer => {
+    if (index >= header.add(sizeOffset).readU32()) throw new Error("its tables are somewhere else");
+    return tables.add(header.add(sizeOffset + 4).readU32()).add(index * entrySize);
+  };
+  const type = entryOf(0x60, classIndex, 32).readU32();
+  const text = data.add(entryOf(0x38, entryOf(0x40, type, 4).readU32(), 4).readU32());
+  let lengthSize = 1;
+  while (text.add(lengthSize - 1).readU8() & 0x80) lengthSize++;
+  return text.add(lengthSize).readCString() ?? "";
+}
+
+export function openDexFiles(addresses: readonly NativePointer[], loader: Java.Wrapper | null, isBoot: boolean, owner: string): DexFile[] {
+  const reasons: unknown[] = [];
+  const dexFiles = addresses.flatMap((address) => {
+    try {
+      return openDexFile(address, loader, isBoot) ?? [];
+    } catch (e) {
+      reasons.push(e);
+      return [];
+    }
+  });
+  if (reasons.length > 0) {
+    warnOnce(`Couldn't read ${reasons.length} of ${addresses.length} DEX files of ${owner}: ${reasons[0]}. ${MISSING_HOOKS}`, addresses.join());
   }
-  if (magic !== CDEX_MAGIC) return undefined;
-  const data = address.add(3 * Process.pointerSize).readPointer();
-  return data.isNull() ? undefined : { header, tables: header, data, loader, isBoot };
+  return dexFiles;
 }
 
 const MAX_BOOT_DEX_FILES = 512;
 
-type BootClassOffsets = { loader: number; dexCache: number; dexFile: number };
+export type BootClassOffsets = { loader: number; dexCache: number; dexFile: number };
 let bootClassOffsets: BootClassOffsets | undefined;
 
-function offsetsOfBootClasses(): BootClassOffsets {
+export function offsetsOfBootClasses(): BootClassOffsets {
   if (bootClassOffsets) return bootClassOffsets;
   const Unsafe = useJavaClass("sun.misc.Unsafe");
   const theUnsafe = Unsafe.class.getDeclaredField("theUnsafe");
@@ -323,31 +409,82 @@ function offsetsOfBootClasses(): BootClassOffsets {
   });
 }
 
-type ArtClassesApi = { artClassLinker?: { address: NativePointer }; "art::ClassLinker::VisitClasses"?: NativePointer };
+type ArtClassesApi = {
+  vm: NativePointer;
+  artClassLinker?: { address: NativePointer };
+  "art::ClassLinker::VisitClasses"?: NativePointer;
+  "art::JavaVMExt::DecodeGlobal": (vm: NativePointer, thread: NativePointer, reference: NativePointer) => NativePointer;
+};
 
-// Those with the classes of Android itself.
-export function bootDexFiles(): DexFile[] {
+// The DEX files of the loaded classes of Android itself, or undefined if this version of ART keeps its classes in another way.
+export function loadedBootDexFiles(offsets: BootClassOffsets = offsetsOfBootClasses()): NativePointer[] | undefined {
   const api = getApi() as ArtClassesApi | null;
   const visitClasses = api?.["art::ClassLinker::VisitClasses"];
   const classLinker = api?.artClassLinker?.address;
-  if (!visitClasses || !classLinker) return [];
+  if (!visitClasses || !classLinker) return undefined;
   const { collectBootDexFiles } = search();
+  const knownClass = useJavaClass("java.util.HashMap").class;
+  const dexCache = Java.cast(knownClass.dexCache.value, useJavaClass("java.lang.DexCache"));
+  const objects: Java.Wrapper[] = [useJavaClass("java.lang.Class").class, knownClass, dexCache];
+  const known = Memory.alloc(objects.length * 8 + 8);
+  known.add(objects.length * 8).writeS64(dexCache.dexFile.value);
   const addresses = Memory.alloc(MAX_BOOT_DEX_FILES * 8);
   let count = 0;
-  try {
-    const { loader, dexCache, dexFile } = offsetsOfBootClasses();
-    Java.vm.perform(() => {
-      // Only C code: Java code could wait for the garbage collector here, which waits for this thread.
-      withRunnableArtThread(Java.vm, Java.vm.getEnv(), () => {
-        count = collectBootDexFiles(visitClasses, classLinker, addresses, MAX_BOOT_DEX_FILES, loader, dexCache, dexFile);
-      });
+  Java.vm.perform(() => {
+    // Only C code: Java code could wait for the garbage collector here, which waits for this thread.
+    withRunnableArtThread(Java.vm, Java.vm.getEnv(), (thread) => {
+      objects.forEach(({ $h }, i) => known.add(i * 8).writePointer(api["art::JavaVMExt::DecodeGlobal"](api.vm, thread, $h)));
+      const { loader, dexCache, dexFile } = offsets;
+      count = collectBootDexFiles(visitClasses, classLinker, known, addresses, MAX_BOOT_DEX_FILES, loader, dexCache, dexFile);
     });
+  });
+  return count === 0 ? undefined : Array.from({ length: count }, (_, i) => addresses.add(i * 8).readPointer());
+}
+
+// The first one is the OAT file.
+const dexFilesOfCookie = (cookie: Java.Wrapper): NativePointer[] => readLongArrayPointers(cookie.$h).slice(1);
+
+// Android closes a DexFile that nothing refers to.
+const openedBootFiles: Java.Wrapper[] = [];
+let openedBootDexFiles: NativePointer[] | undefined;
+
+// The same DEX files, opened again. This takes longer, but needs no class of ART. Not with a class loader: frooky would find it later,
+// as one that has all classes of Android for a second time.
+export function openBootDexFiles(): NativePointer[] {
+  if (openedBootDexFiles) return openedBootDexFiles;
+  const paths = String(useJavaClass("java.lang.System").getProperty("java.boot.class.path")).split(":");
+  const failed: string[] = [];
+  openedBootDexFiles = paths.flatMap((path) => {
+    try {
+      const file = useJavaClass("dalvik.system.DexFile").$new(path);
+      openedBootFiles.push(file);
+      return dexFilesOfCookie(file.mCookie.value);
+    } catch (e) {
+      failed.push(`${path} (${e})`);
+      return [];
+    }
+  });
+  if (failed.length > 0)
+    warnOnce(`Couldn't open ${failed.length} of ${paths.length} files with the classes of Android: ${failed[0]}. ${MISSING_HOOKS}`);
+  return openedBootDexFiles;
+}
+
+// Those with the classes of Android itself.
+export function bootDexFiles(): DexFile[] {
+  // Without the C code, there is no search, however the DEX files are found.
+  search();
+  let addresses: NativePointer[] | undefined;
+  let reason: unknown = "ART keeps its classes in an unknown way";
+  try {
+    addresses = loadedBootDexFiles();
   } catch (e) {
-    logger.warn(`Couldn't search the classes of Android for subclasses and implementations, so hooks on them can be missing: ${e}`);
+    reason = e;
   }
-  return Array.from({ length: count }, (_, i) => openDexFile(addresses.add(i * 8).readPointer(), null, true)).filter(
-    (dexFile) => dexFile !== undefined,
-  );
+  if (!addresses) {
+    warnOnce(`The first search for the subclasses and implementations of Android takes longer: ${reason}`);
+    addresses = openBootDexFiles();
+  }
+  return openDexFiles(addresses, null, true, "Android");
 }
 
 const knownDexFiles = new WeakMap<Java.ClassFactory, DexFile[]>();
@@ -356,23 +493,21 @@ export function dexFilesOf(loader: Java.Wrapper): DexFile[] {
   const factory = classFactoryOf(loader);
   const known = knownDexFiles.get(factory);
   if (known) return known;
-  const dexFiles: DexFile[] = [];
+  const addresses: NativePointer[] = [];
+  const name = `class loader ${logTypeName(loader.$className)}`;
   try {
     const BaseDexClassLoader = useJavaClass("dalvik.system.BaseDexClassLoader");
-    if (!BaseDexClassLoader.class.isInstance(loader)) return dexFiles;
+    if (!BaseDexClassLoader.class.isInstance(loader)) return [];
     for (const element of Java.cast(loader, BaseDexClassLoader).pathList.value.dexElements.value) {
       const cookie = element.dexFile.value?.mCookie.value as Java.Wrapper | null | undefined;
-      if (!cookie?.$h) continue;
-      // The first one is the OAT file.
-      for (const address of readLongArrayPointers(cookie.$h).slice(1)) {
-        const dexFile = openDexFile(address, factory.loader, false);
-        if (dexFile) dexFiles.push(dexFile);
-      }
+      if (cookie?.$h) addresses.push(...dexFilesOfCookie(cookie));
     }
-    knownDexFiles.set(factory, dexFiles);
   } catch (e) {
-    logger.debug(`Couldn't read the DEX files of a class loader: ${e}`);
+    warnOnce(`Couldn't list all DEX files of ${name}: ${e}. ${MISSING_HOOKS}`);
+    return openDexFiles(addresses, factory.loader, false, name);
   }
+  const dexFiles = openDexFiles(addresses, factory.loader, false, name);
+  knownDexFiles.set(factory, dexFiles);
   return dexFiles;
 }
 

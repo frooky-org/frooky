@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import type { CallCounts } from "../../shared/hook/retiredCalls";
-import { getApi, getArtMethodSpec } from "frida-java-bridge/lib/android.js";
+import { getApi, getArtMethodSpec, getArtThreadFromEnv } from "frida-java-bridge/lib/android.js";
 import { sleepMilliseconds } from "../../shared/utils";
 import {
   classObjectOf,
@@ -199,39 +199,47 @@ const PROCESS_MARK_STACK_FUNCTIONS = [
   "_ZN3art2gc9collector11MarkCompact16ProcessMarkStackEv",
 ].flatMap((symbol) => Process.getModuleByName("libart.so").findSymbolByName(symbol) ?? []);
 
-describe("waitForRunningGc()", () => {
-  (PROCESS_MARK_STACK_FUNCTIONS.length > 0 ? it : it.skip)(
-    "returns once a running GC has finished",
-    async () => {
-      gcState.writeInt(0);
-      gcGo.writeInt(0);
-      const callbacks = { onEnter: gcHolder.on_enter } as unknown as InvocationListenerCallbacks;
-      const listeners = PROCESS_MARK_STACK_FUNCTIONS.map((address) => Interceptor.attach(address, callbacks));
-      try {
-        // SIGUSR1 makes ART's signal catcher thread collect garbage. The listeners are only committed once no thread runs
-        // a JS callback, so until a GC runs into one.
-        const kill = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("kill"), "int", ["int", "int"]);
-        const SIGUSR1 = 10;
-        let lastSignal = 0;
-        await waitUntil(() => {
-          if (Date.now() - lastSignal > 500) {
-            lastSignal = Date.now();
-            kill(Process.id, SIGUSR1);
-          }
-          return gcState.readInt() !== 0;
-        });
-        // held until gcGo
-        expect(gcState.readInt()).toBe(1);
+// Runs `fn` right after it lets a garbage collection go on that it held.
+async function withHeldGc(fn: () => void): Promise<void> {
+  gcState.writeInt(0);
+  gcGo.writeInt(0);
+  const callbacks = { onEnter: gcHolder.on_enter } as unknown as InvocationListenerCallbacks;
+  const listeners = PROCESS_MARK_STACK_FUNCTIONS.map((address) => Interceptor.attach(address, callbacks));
+  try {
+    // SIGUSR1 makes ART's signal catcher thread collect garbage. The listeners are only committed once no thread runs
+    // a JS callback, so until a GC runs into one.
+    const kill = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("kill"), "int", ["int", "int"]);
+    const SIGUSR1 = 10;
+    let lastSignal = 0;
+    await waitUntil(() => {
+      if (Date.now() - lastSignal > 500) {
+        lastSignal = Date.now();
+        kill(Process.id, SIGUSR1);
+      }
+      return gcState.readInt() !== 0;
+    });
+    // held until gcGo
+    expect(gcState.readInt()).toBe(1);
 
-        gcGo.writeInt(1);
+    gcGo.writeInt(1);
+    fn();
+  } finally {
+    gcGo.writeInt(1);
+    listeners.forEach((listener) => listener.detach());
+  }
+}
+
+const itWithGc = PROCESS_MARK_STACK_FUNCTIONS.length > 0 ? it : it.skip;
+
+describe("waitForRunningGc()", () => {
+  itWithGc(
+    "returns once a running GC has finished",
+    () =>
+      withHeldGc(() => {
         expect(waitForRunningGc()).toBe(true);
 
         expect(gcState.readInt()).toBe(2);
-      } finally {
-        gcGo.writeInt(1);
-        listeners.forEach((listener) => listener.detach());
-      }
-    },
+      }),
     35_000,
   );
 });
@@ -903,4 +911,40 @@ describe("the functions of the interpreter that the first hook needs", () => {
     expect(whileInstalling).toEqual(interpreterFunctions(art).map(({ name, address }) => `${name} ${address}`));
     expect(listed().length).toBe(all);
   });
+});
+
+describe("Java.enumerateClassLoadersSync()", () => {
+  // In the upper bits of the first field of an art::Thread. https://cs.android.com/android/platform/superproject/main/+/main:art/runtime/thread.h
+  const threadState = () => getArtThreadFromEnv(Java.vm.getEnv()).readU32() >>> 24;
+
+  // What `observe` gives whenever ART suspends all threads.
+  function atEachSuspension(observe: () => number): number[] {
+    const api = getApi() as unknown as Record<string, (...args: unknown[]) => unknown>;
+    const name = "art::ThreadList::SuspendAll";
+    const suspendAll = api[name];
+    const observed: number[] = [];
+    api[name] = (...args) => {
+      observed.push(observe());
+      return suspendAll(...args);
+    };
+    try {
+      expect(Java.enumerateClassLoadersSync().map(({ $className }) => $className)).toContain("dalvik.system.PathClassLoader");
+    } finally {
+      api[name] = suspendAll;
+    }
+    return observed;
+  }
+
+  it("doesn't suspend the other threads from a thread that counts as running, which another suspension would wait for", () => {
+    const states = atEachSuspension(threadState);
+
+    expect(states).toEqual([threadState()]);
+    inRunnableThread(() => expect(states).not.toContain(threadState()));
+  });
+
+  itWithGc(
+    "waits for a running GC before it suspends the other threads",
+    () => withHeldGc(() => expect(atEachSuspension(() => gcState.readInt())).toEqual([2])),
+    35_000,
+  );
 });
