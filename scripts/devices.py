@@ -165,6 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_agent.add_argument("-g", dest="pattern", help="Regex matching test names (passed to frida-test -g)")
     p_agent.add_argument("--no-restart", action="store_true", help="Do not restart the app via Appium before attaching to a Gadget target")
     p_agent.add_argument("--full", action="store_true", help="Run shared JS suites on every device even in multi-device runs")
+    p_agent.add_argument("--debuggable", action="store_true", help="Run the tests in the debuggable target app (only Android with frida-server)")
     p_agent.add_argument("-j", "--jobs", type=int, default=0, metavar="N", help="Max parallel devices (default: all selected; 1 for sequential)")
 
     p_int = sub.add_parser("test-integration", help="Run host integration tests (pytest) on selected device(s)")

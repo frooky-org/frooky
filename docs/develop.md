@@ -117,7 +117,7 @@ uv run scripts/devices.py test-integration -d <id> -k <pattern>  # build the age
 
 While you change the agent, only run the [tests next to the changed code](#writing-tests-with-frida-test), and all agent tests once at the end. The [Testing Guide](../AGENTS.md#testing-guide) says which tests other changes need.
 
-With several devices, `test-agent` runs the tests that don't depend on the device only on the first one. `--full` runs all of them on every device.
+With several devices, `test-agent` runs the tests that don't depend on the device only on the first one. `--full` runs all of them on every device. `--debuggable` runs them on Android in [`value-passing-debuggable`](../tests/target-apps/android/value-passing-debuggable/README.md), as ART treats a debuggable app differently.
 
 ### Test Setup
 

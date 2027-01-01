@@ -113,6 +113,14 @@ describe("the DEX files of Android", () => {
     );
   });
 
+  it("are checked only in the first search", () => {
+    const first = bootDexFiles();
+    const second = bootDexFiles();
+
+    expect(first.length).toBeGreaterThan(40);
+    expect(first.filter((dexFile) => !second.includes(dexFile))).toEqual([]);
+  });
+
   it("are missing from ART if it has loaded none of their classes", () => {
     const loaded = loadedBootDexFiles()!;
     const files = unloadedBootFiles(loaded);
@@ -212,13 +220,38 @@ describe("a damaged DEX file", () => {
     expect(warnings[0]).toContain("version 042");
   });
 
-  it("makes the search throw, and doesn't end the app", () => {
+  it("is left out of the search with one warning if it can't be read, and the others are searched", () => {
     const { address, header } = copyOfDexFile();
-    const dexFiles = openDexFiles([address], null, true, "a copy");
-    expect(classesIn(dexFiles)).not.toEqual([]);
+    const [damaged] = openDexFiles([address], null, true, "a copy");
+    const others = bootDexFiles();
+    const expected = classesIn(others);
+    expect(classesIn([damaged])).not.toEqual([]);
 
     header.add(CLASS_COUNT).writeU32(20_000_000);
 
-    expect(() => classesIn(dexFiles)).toThrow("access violation");
+    let found: string[][] = [];
+    const warnings = warningsOf(() => (found = [classesIn([damaged, ...others]), classesIn([...others, damaged])]));
+    expect(found).toEqual([expected, expected]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("Couldn't search a DEX file of Android: Error: access violation");
+  });
+
+  it("is left out of the search if the app has closed it", () => {
+    const apk: string = Java.use("android.app.ActivityThread").currentApplication().getPackageCodePath();
+    const PathClassLoader = Java.use("dalvik.system.PathClassLoader");
+    const loader = PathClassLoader.$new.overload("java.lang.String", "java.lang.ClassLoader").call(PathClassLoader, apk, null);
+    const closed = dexFilesOf(loader);
+    const others = bootDexFiles();
+    const expected = classesIn(others);
+    for (const element of Java.cast(loader, Java.use("dalvik.system.BaseDexClassLoader")).pathList.value.dexElements.value)
+      element.dexFile.value?.close();
+
+    let found: string[] = [];
+    const warnings = warningsOf(() => (found = classesIn([...closed, ...others])));
+
+    expect(closed.length).toBeGreaterThan(0);
+    expect(found).toEqual(expected);
+    expect(warnings.every((warning) => warning.includes("DEX file of class loader dalvik.system.PathClassLoader"))).toBe(true);
+    expect(warnings).toHaveLength(closed.length);
   });
 });

@@ -11,6 +11,7 @@ AGENT_DIR = ROOT / "frooky" / "agent"
 ANDROID_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "android"
 IOS_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "ios"
 DEFAULT_ANDROID_PACKAGE_ID = "value_passing_java.frooky.target.app"
+DEBUGGABLE_ANDROID_PACKAGE_ID = "value_passing_debuggable.frooky.target.app"
 DEFAULT_IOS_BUNDLE_ID = "value_passing.frooky.target.app"
 ADB_TIMEOUT = 30
 ADB_DEFAULT_PORT = 5037

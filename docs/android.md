@@ -6,6 +6,7 @@ frooky reaches an Android app through `frida-server` on a rooted device or emula
 
 - [Which Setup Do I Need?](#which-setup-do-i-need)
 - [Rooted Device or Emulator](#rooted-device-or-emulator)
+- [Tested Versions of ART](#tested-versions-of-art)
 - [Frida Gadget in the App](#frida-gadget-in-the-app)
 - [Requirements](#requirements)
 
@@ -32,6 +33,25 @@ frooky -U -N com.example.app hooks.yaml        # attach to the running app
 `-f` starts the app suspended and installs the hooks before its code runs, see [Hook Installation Timing](./hook-installation-timing.md). With several devices, choose one with `-D <serial>`, e.g. `-D emulator-5554`. If frooky reports `need Gadget to attach on jailed Android`, `frida-server` isn't running, e.g. after a restart of the device.
 
 frooky is tested this way, on the emulators of [Supported Platforms](../README.md#supported-platforms).
+
+## Tested Versions of ART
+
+Java hooks depend on ART, the Java runtime of Android. Two devices with the same version of Android can have different builds of it, as Google updates ART through Google Play, and a vendor can change it. frooky is tested with these, on Google's emulator images:
+
+| Android       | ART         | Security patch | Memory pages | Architectures     |
+| ------------- | ----------- | -------------- | ------------ | ----------------- |
+| 15 (API 35)   | `350820300` | 2024-09-05     | 4 KB         | `arm64`, `x86_64` |
+| 16 (API 36.0) | `360527520` | 2025-07-05     | 4 KB         | `arm64`, `x86_64` |
+| 16 (API 36.1) | `361153460` | 2026-01-05     | 4 KB         | `arm64`, `x86_64` |
+| 16 (API 36.1) | `361099999` | 2026-01-05     | 16 KB        | `x86_64`          |
+
+**Other builds and Android phones, e.g. of Google, Samsung or Xiaomi, aren't tested.** They should work, as frooky finds most of what it needs while the app runs. It [warns](./app-stability.md#if-the-app-is-slow-freezes-or-crashes) if it notices a build of ART that it doesn't know. This shows the version on a device:
+
+```bash
+adb shell dumpsys package com.google.android.art | grep versionCode
+```
+
+Native hooks don't depend on ART, except for Java stack traces and values such as `jstring`.
 
 ## Frida Gadget in the App
 

@@ -603,6 +603,36 @@ class TestAgentTestCommand:
         ):
             _device_tests._agent_test_command(android, "http://127.0.0.1:4723")
 
+    def test_runs_in_the_debuggable_app_if_it_is_installed(self):
+        android = _device.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
+
+        with patch.object(_device_tests, "android_installed_apps", return_value={_device.DEBUGGABLE_ANDROID_PACKAGE_ID}):
+            _, env, _ = _device_tests._agent_test_command(android, "", debuggable=True)
+        assert env["FRIDA_TEST_APP"] == "value_passing_debuggable.frooky.target.app"
+
+        with (
+            patch.object(_device_tests, "android_installed_apps", return_value={_device.DEFAULT_ANDROID_PACKAGE_ID}),
+            pytest.raises(RuntimeError, match="install value-passing-debuggable -d emulator-5554"),
+        ):
+            _device_tests._agent_test_command(android, "", debuggable=True)
+
+    def test_runs_the_debuggable_app_only_on_android_devices_with_frida_server(self):
+        android = _device.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
+        gadget = _device.Device(id="phone", platform="android", kind="device", frida_mode="gadget", frida_host="127.0.0.1:27042")
+        iphone = _device.Device(id="iphone", platform="ios", kind="device", frida_mode="gadget", frida_host="127.0.0.2:27042")
+        args = argparse.Namespace(adb_host=None, debuggable=True, jobs=0, no_restart=False, full=False, pattern=None)
+
+        with (
+            patch.object(_device_tests, "apply_adb_host"),
+            patch.object(_device_tests, "select_devices", return_value=[android, gadget, iphone]),
+            patch.object(_device_tests, "_run_across_devices", return_value=0) as run,
+        ):
+            assert _device_tests.cmd_test_agent(args, []) == 0
+            assert run.call_args.args[0] == [android]
+
+        with patch.object(_device_tests, "apply_adb_host"), patch.object(_device_tests, "select_devices", return_value=[iphone]), pytest.raises(SystemExit, match="needs an Android device"):
+            _device_tests.cmd_test_agent(args, [])
+
     def test_switches_to_explicit_paths_when_positional_test_paths_are_passed(self):
         android = _device.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
 

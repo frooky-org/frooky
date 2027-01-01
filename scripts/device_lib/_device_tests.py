@@ -9,7 +9,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from device_lib._appium import appium_restart_app, ios_wda_platform_version
-from device_lib._device import AGENT_DIR, DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, ROOT, Device, parse_host_port, wda_url
+from device_lib._device import AGENT_DIR, DEBUGGABLE_ANDROID_PACKAGE_ID, DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, ROOT, Device, parse_host_port, wda_url
 from device_lib._device_apps import android_installed_apps
 from device_lib._device_selection import apply_adb_host, check_reachable, ready_appium_url, ready_appium_urls, select_devices
 from device_lib._frida_gadget import frida_gadget_bundle_id, gadget_credentials, why_not_ready
@@ -153,9 +153,13 @@ def _gadget_test_command(device: Device, appium_url: str, extra: list[str], defa
 def _check_android_app_installed(device: Device, env: dict[str, str]) -> None:
     if "FRIDA_TEST_APP" in env:
         return
+    _require_android_app(device, DEFAULT_ANDROID_PACKAGE_ID, "value-passing-java")
+
+
+def _require_android_app(device: Device, package_id: str, app: str) -> None:
     apps = android_installed_apps(device)
-    if apps and DEFAULT_ANDROID_PACKAGE_ID not in apps:
-        raise RuntimeError(f"Target app {DEFAULT_ANDROID_PACKAGE_ID} is not installed on {device.id} (build and install with: `uv run scripts/target_apps.py build -p android value-passing-java && uv run scripts/devices.py install value-passing-java -d {device.id}`)")
+    if apps and package_id not in apps:
+        raise RuntimeError(f"Target app {package_id} is not installed on {device.id} (build and install with: `uv run scripts/target_apps.py build -p android {app} && uv run scripts/devices.py install {app} -d {device.id}`)")
 
 
 def _agent_test_command(
@@ -166,8 +170,12 @@ def _agent_test_command(
     extra_args: list[str] | None = None,
     restart_gadget: bool = True,
     include_shared: bool = True,
+    debuggable: bool = False,
 ) -> tuple[list[str], dict[str, str], str]:
     env = device.env()
+    if debuggable:
+        _require_android_app(device, DEBUGGABLE_ANDROID_PACKAGE_ID, "value-passing-debuggable")
+        env["FRIDA_TEST_APP"] = DEBUGGABLE_ANDROID_PACKAGE_ID
     extra = [*(extra_args or []), *(["-g", pattern] if pattern else [])]
     has_paths = _has_frida_test_paths(extra_args)
     android = device.platform == "android"
@@ -205,6 +213,10 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
     selected = select_devices(args, default_all=False, probe_remote=True)
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
+    if getattr(args, "debuggable", False):
+        selected = [device for device in selected if device.platform == "android" and device.frida_mode != "gadget"]
+        if not selected:
+            sys.exit("--debuggable needs an Android device with frida-server")
     _reject_shared_report(selected, extra_args, ("-o", "--output"))
 
     # The npm scripts do this themselves. A new decoder isn't in the bundle of the tests otherwise.
@@ -225,6 +237,7 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
                 extra_args=extra_args,
                 restart_gadget=restart_gadget,
                 include_shared=include_shared,
+                debuggable=getattr(args, "debuggable", False),
             )
         except RuntimeError as err:
             msg = f"ERROR ({title}): {err}\n"

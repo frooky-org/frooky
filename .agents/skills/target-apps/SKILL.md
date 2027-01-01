@@ -5,7 +5,7 @@ description: Use when changing, adding, building or installing a frooky target a
 
 # Target apps
 
-The integration tests and the examples in `docs/examples/` run against frooky's own apps in `tests/target-apps/android/<app>/` (`value-passing-java`, `value-passing-native`, `self-terminating`) and `tests/target-apps/ios/<app>/` (`value-passing`, `value-passing-release`, `self-terminating`). Test frooky against these, not against system libraries or third-party apps: a situation a test needs (e.g. a call from a library constructor, a deep call chain, a class loader) belongs in a target app. [tests/target-apps/README.md](../../../tests/target-apps/README.md) describes the apps, how they are built, and the iOS builds.
+The integration tests and the examples in `docs/examples/` run against frooky's own apps in `tests/target-apps/android/<app>/` (`value-passing-java`, `value-passing-debuggable`, which is the same app as a debuggable build, `value-passing-native`, `self-terminating`) and `tests/target-apps/ios/<app>/` (`value-passing`, `value-passing-release`, `self-terminating`). Test frooky against these, not against system libraries or third-party apps: a situation a test needs (e.g. a call from a library constructor, a deep call chain, a class loader) belongs in a target app. [tests/target-apps/README.md](../../../tests/target-apps/README.md) describes the apps, how they are built, and the iOS builds.
 
 ## Sources
 

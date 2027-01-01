@@ -111,7 +111,7 @@ The C code reads all formats of dex files: the standard one, containers with sev
 
 - **The classes of ART:** the C code reads `java.util.HashMap`, and compares the result with what Java says about this class. If they differ, or if ART no longer has the function that lists its classes, frooky warns, and opens all files of the boot class path. They have the same classes, but opening them takes about 150 to 190 ms on Android 16 emulators instead of 1 to 3 ms, once per run.
 - **A dex file:** frooky looks up the names of its first and its last class. If it can't read them, e.g. because the app has overwritten the header in memory, it leaves the file out and warns. It also warns if it doesn't know the version of the file.
-- **A damaged dex file** that passes this check can cause an access violation in the search. It ends the search with a warning, and not the app, as Frida turns it into an error.
+- **A damaged dex file** that passes this check can cause an access violation in the search. Frida turns it into an error, so the app goes on, and frooky leaves out only this file, with a warning. The same happens with a file that the app has closed.
 
 **Sources:**
 

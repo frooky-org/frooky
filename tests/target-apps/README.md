@@ -2,13 +2,14 @@
 
 frooky uses target apps to test what only exists on the real operating system, e.g. its decoders, which read the classes of Android and iOS.
 
-The agent tests (`value-passing-java`), the integration tests, and the examples in [`docs/examples/`](../../docs/examples/) use these Android apps. Those for iOS are [below](#ios):
+The agent tests (`value-passing-java` and `value-passing-debuggable`), the integration tests, and the examples in [`docs/examples/`](../../docs/examples/) use these Android apps. Those for iOS are [below](#ios):
 
-| App                                                       | Package id                               | What it does                                                                        |
-| --------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------- |
-| [`value-passing-java`](./android/value-passing-java/)     | `value_passing_java.frooky.target.app`   | Passes values of many Java and Android types to Kotlin methods that return them     |
-| [`value-passing-native`](./android/value-passing-native/) | `value_passing_native.frooky.target.app` | Passes values to native C functions through JNI, and runs code while libraries load |
-| [`self-terminating`](./android/self-terminating/)         | `self_terminating.frooky.target.app`     | Ends itself on every start, unless a script loaded with `-l` stops its two checks   |
+| App                                                               | Package id                                   | What it does                                                                        |
+| ----------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [`value-passing-java`](./android/value-passing-java/)             | `value_passing_java.frooky.target.app`       | Passes values of many Java and Android types to Kotlin methods that return them     |
+| [`value-passing-debuggable`](./android/value-passing-debuggable/) | `value_passing_debuggable.frooky.target.app` | `value-passing-java` as a debuggable build, which ART treats differently            |
+| [`value-passing-native`](./android/value-passing-native/)         | `value_passing_native.frooky.target.app`     | Passes values to native C functions through JNI, and runs code while libraries load |
+| [`self-terminating`](./android/self-terminating/)                 | `self_terminating.frooky.target.app`         | Ends itself on every start, unless a script loaded with `-l` stops its two checks   |
 
 Each app's `README.md` lists what its methods or functions are for.
 

@@ -325,7 +325,14 @@ function search(): Search {
   });
 }
 
-export type DexFile = { header: NativePointer; tables: NativePointer; data: NativePointer; loader: Java.Wrapper | null; isBoot: boolean };
+export type DexFile = {
+  address: NativePointer;
+  header: NativePointer;
+  tables: NativePointer;
+  data: NativePointer;
+  loader: Java.Wrapper | null;
+  isBoot: boolean;
+};
 
 const MISSING_HOOKS = "Hooks on subclasses and implementations in them can be missing";
 const warnings = new Set<string>();
@@ -353,7 +360,7 @@ function openDexFile(address: NativePointer, loader: Java.Wrapper | null, isBoot
   else if (header.add(0x24).readU32() >= 0x78) tables = data = header.sub(header.add(0x74).readU32());
   const version = header.add(4).readUtf8String(3);
   if (magic === DEX_MAGIC && Number(version) > NEWEST_DEX_VERSION) warnOnce(`frooky doesn't know version ${version} of DEX files. ${MISSING_HOOKS}`);
-  const dexFile = { header, tables, data, loader, isBoot };
+  const dexFile = { address, header, tables, data, loader, isBoot };
   const lastClass = header.add(0x60).readU32() - 1;
   if (![0, lastClass].every((index) => isClassDescriptor(descriptorAt(dexFile, index)))) throw new Error("its tables are somewhere else");
   return dexFile;
@@ -516,6 +523,9 @@ export function unloadedBootFiles(loaded: readonly NativePointer[], paths: reado
 // Those of which the app had loaded no class when frooky searched first. ART lists them too once it has.
 let unloadedBootDexFiles: NativePointer[] | undefined;
 
+// By address, undefined without classes or if it can't be read. Android never unloads its own DEX files, so each is checked once.
+const knownBootDexFiles = new Map<string, DexFile | undefined>();
+
 // Those with the classes of Android itself.
 export function bootDexFiles(): DexFile[] {
   // Without the C code, there is no search, however the DEX files are found.
@@ -532,7 +542,10 @@ export function bootDexFiles(): DexFile[] {
     warnOnce(`The first search for the subclasses and implementations of Android takes longer: ${reason}`);
     addresses = openBootDexFiles();
   }
-  return openDexFiles(addresses, null, true, "Android");
+  const unknown = addresses.filter((address) => !knownBootDexFiles.has(String(address)));
+  for (const address of unknown) knownBootDexFiles.set(String(address), undefined);
+  for (const dexFile of openDexFiles(unknown, null, true, "Android")) knownBootDexFiles.set(String(dexFile.address), dexFile);
+  return addresses.flatMap((address) => knownBootDexFiles.get(String(address)) ?? []);
 }
 
 const knownDexFiles = new WeakMap<Java.ClassFactory, DexFile[]>();
@@ -586,6 +599,9 @@ export function findSubtypes(queries: readonly SubtypeQuery[], dexFiles: readonl
 
 type Mark = { mask: number; isBoot: boolean };
 
+// E.g. as the app has closed them. Something else can be in their memory later.
+const unreadable = new WeakSet<DexFile>();
+
 function searchTogether(queries: readonly SubtypeQuery[], dexFiles: readonly DexFile[], found: readonly FoundSubtypes[]): void {
   const { markTypes, findSubtypes, queriesWithCode, descriptorOf } = search();
   const names = textArray(queries.flatMap(({ methodNames }) => methodNames));
@@ -620,6 +636,28 @@ function searchTogether(queries: readonly SubtypeQuery[], dexFiles: readonly Dex
     return state;
   };
 
+  const searchIn = (dexFile: DexFile, next: Map<string, Mark>, { descriptors, masks, count }: ReturnType<typeof markArrays>) => {
+    if (count === 0) return;
+    const { dex, defMasks, foundDefs } = stateOf(dexFile);
+    if (markTypes(dex, descriptors.array, masks, count) === 0) return;
+    const total = findSubtypes(dex);
+    for (let i = 0; i < total; i++) {
+      const def = foundDefs.add(i * 4).readU32();
+      const descriptor = descriptorOf(dex, def).readUtf8String()!;
+      const knownMask = known.get(descriptor) ?? 0;
+      const added = defMasks.add(def * 4).readU32() & ~knownMask;
+      if (added === 0) continue;
+      known.set(descriptor, knownMask | added);
+      mark(next, descriptor, added, dexFile.isBoot);
+      const withCode = queriesWithCode(dex, def, added, names.array, nameStarts);
+      for (let q = 0; q < queries.length; q++) {
+        if (!(added & (1 << q))) continue;
+        found[q].types.set(descriptor, dexFile.isBoot);
+        if (withCode & (1 << q)) found[q].candidates.push({ className: descriptorToClassName(descriptor), loader: dexFile.loader });
+      }
+    }
+  };
+
   // A type of one DEX file can have subtypes in the others.
   while (marks.size > 0) {
     const next = new Map<string, Mark>();
@@ -627,25 +665,16 @@ function searchTogether(queries: readonly SubtypeQuery[], dexFiles: readonly Dex
     // No class of Android itself extends one of the app.
     const ofBoot = markArrays([...marks].filter(([, { isBoot }]) => isBoot));
     for (const dexFile of dexFiles) {
-      const { descriptors, masks, count } = dexFile.isBoot ? ofBoot : ofApp;
-      if (count === 0) continue;
-      const { dex, defMasks, foundDefs } = stateOf(dexFile);
-      if (markTypes(dex, descriptors.array, masks, count) === 0) continue;
-      const total = findSubtypes(dex);
-      for (let i = 0; i < total; i++) {
-        const def = foundDefs.add(i * 4).readU32();
-        const descriptor = descriptorOf(dex, def).readUtf8String()!;
-        const knownMask = known.get(descriptor) ?? 0;
-        const added = defMasks.add(def * 4).readU32() & ~knownMask;
-        if (added === 0) continue;
-        known.set(descriptor, knownMask | added);
-        mark(next, descriptor, added, dexFile.isBoot);
-        const withCode = queriesWithCode(dex, def, added, names.array, nameStarts);
-        for (let q = 0; q < queries.length; q++) {
-          if (!(added & (1 << q))) continue;
-          found[q].types.set(descriptor, dexFile.isBoot);
-          if (withCode & (1 << q)) found[q].candidates.push({ className: descriptorToClassName(descriptor), loader: dexFile.loader });
-        }
+      if (unreadable.has(dexFile)) continue;
+      try {
+        searchIn(dexFile, next, dexFile.isBoot ? ofBoot : ofApp);
+      } catch (e) {
+        unreadable.add(dexFile);
+        const owner = dexFile.isBoot ? "Android" : `class loader ${logTypeName(String(dexFile.loader?.$className))}`;
+        warnOnce(
+          `Couldn't search a DEX file of ${owner}: ${e}. Hooks on subclasses and implementations in it can be missing`,
+          String(dexFile.address),
+        );
       }
     }
     marks = next;
