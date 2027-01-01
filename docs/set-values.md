@@ -57,7 +57,7 @@ Hex accepts `0f23`, `0x0f23` and `x0f23`.
 
 Whole numbers are exact up to the full 64 bits, e.g. `0xffffffffffffffff` for a `uint64_t`. An unsigned 64-bit type also takes `-1` for all bits.
 
-- **An object type** takes the value that fits it: a `java.lang.Object` takes a string, a number or a boolean. An `id` takes these as an `NSString` or `NSNumber`, and also bytes, a list or a map as in the table. frooky always passes a new object, so what the method changes in it, e.g. in a `StringBuilder`, doesn't reach the caller.
+- **An object type** takes the value that fits it: a `java.lang.Object` takes a string, a number or a boolean. A whole number becomes an `Integer` or a `Long` in it and in a `Bundle`, also `1.0`, which the app can't read as a `double`. An `id` takes these values as an `NSString` or `NSNumber`, and also bytes, a list or a map as in the table. frooky always passes a new object, so what the method changes in it, e.g. in a `StringBuilder`, doesn't reach the caller.
 - **frooky can't build an object of another class,** e.g. a `java.security.Key`, an `NSURL`, a block, or a struct passed by value. A URL can often be set as the text that the app creates it from, e.g. on `Uri.parse` or `+[NSURL URLWithString:]`.
 - **In Objective-C hooks,** a parameter has to fit the class that the hook declares, so a number on an `NSString *` logs a warning. A returned object is usually only known as an `id`, so frooky can't check it: an app that gets an object of another class than it expects can crash.
 
@@ -95,10 +95,10 @@ A [Swift hook (preview)](./hook-declaration.md#swift-hooks-preview) takes these 
 ## Where `set` Applies
 
 - **Only to the calls the hook records.** An [`argFilter`](./event-filters.md#argument-filters) or [`callerFilter`](./event-filters.md#filter-by-caller) also decides which calls are changed. A [`returnFilter`](./event-filters.md#return-filters) only does this for values that are set after the call, e.g. `returns: { returnFilter: { equals: false }, set: true }`: an argument is also changed in the calls that it drops. Every filter compares the original value.
-- **With `direction: out`, `set` only works on a native pointer and on an `inout` parameter of Swift.** Anywhere else, frooky logs a warning: use the default `direction: in` there. So what a Java method writes into an array can't be set.
+- **With `direction: out`, `set` only works on a native pointer and on an `inout` parameter of Swift.** Anywhere else, frooky rejects the hook file or logs a warning: use the default `direction: in` there. So what a Java method writes into an array can't be set.
 - **If several hooks on the same method set a value,** the app gets the one of the last hook, in the order of the hook files and of the hooks in them. Each event shows the original value and the one that its own hook sets.
 
-If the declared type can't take the value, frooky logs a warning once, and records the call without changing it.
+If the declared type can't take the value, e.g. a text for an `int` in a Java hook, frooky [rejects the hook file](./hook-files.md#validation-and-autocompletion). Where only the running app shows it, e.g. for an object of another class, it logs a warning once, and records the call without changing it.
 
 Anything beyond a fixed value is a [non-goal](./design-goals.md#non-goals) and belongs in [your own script](./cli.md#custom-scripts).
 

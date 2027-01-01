@@ -11,6 +11,7 @@ from frooky.runner.device import (
     describe_target,
     detect_platform,
     get_device,
+    get_device_frida_version,
     get_usb_device,
     runs_in_simulator,
     session_pid,
@@ -425,3 +426,14 @@ def test_runs_in_simulator(payload, expected):
 
     assert runs_in_simulator(session) == expected
     script.unload.assert_called_once()
+
+
+def test_a_log_message_of_the_process_is_not_printed_while_frooky_asks_for_its_frida(capsys):
+    session = MagicMock()
+    script = session.create_script.return_value
+    script.on.side_effect = lambda _, callback: callback({"type": "send", "payload": "17.0.0"}, None)
+
+    assert get_device_frida_version(session) == "17.0.0"
+    script.set_log_handler.call_args.args[0]("info", "\x1b]52;c;cm0=\x07")
+
+    assert capsys.readouterr() == ("", "")

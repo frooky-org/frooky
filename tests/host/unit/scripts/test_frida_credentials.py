@@ -7,21 +7,19 @@ import socket
 import ssl
 import sys
 import threading
+import traceback
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
+import generate_frida_credentials as generate
 import pytest
+import target_apps
+from device_lib import _device_apps, _device_config, _frida_gadget
+from device_lib._device_config import FridaCredentials, frida_credentials, load_device_config, without_frida_section
+from release_lib import _baseline
 
 SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
-if str(SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS))
-
-import generate_frida_credentials as generate  # noqa: E402
-import target_apps  # noqa: E402
-from device_lib import _device_apps, _device_config, _frida_gadget  # noqa: E402
-from device_lib._device_config import FridaCredentials, frida_credentials, load_device_config, without_frida_section  # noqa: E402
-from release_lib import _baseline  # noqa: E402
 
 ENTRIES = "# my devices\niphone: { gadget: 192.0.2.10 }\n"
 KEY = "-----BEGIN PRIVATE KEY-----\nBBBB\n-----END PRIVATE KEY-----\n"
@@ -110,13 +108,20 @@ class TestSection:
         monkeypatch.setenv("FRIDA_CERTIFICATE", other)
         assert frida_credentials().env() == {"FRIDA_TOKEN": "other", "FRIDA_CERTIFICATE": other}
 
+    @pytest.mark.parametrize("content", ['frida:\n  token: "S3CRET', "frida: { token: *S3CRET }", "frida: { private-key: S3CRET }", "frida: { private-key: 'S3CRET\0' }"])
+    def test_errors_never_show_a_secret(self, config, content):
+        config.write_text(content)
+        with pytest.raises(_device_config.DeviceConfigError) as error:
+            frida_credentials()
+        assert "S3CRET" not in "".join(traceback.format_exception(error.value)).replace(content, "")
+
     @pytest.mark.parametrize(
         ("content", "message"),
         [
             ("frida: secret", "expected token, certificate, private-key"),
             ("frida: { key: x }", "unknown key 'key'"),
             ("frida: { token: 1234 }", "'token' must be text"),
-            ("frida: { certificate: missing.pem }", "can't read 'certificate'"),
+            ("frida: { certificate: missing.pem }", "'certificate' is neither PEM nor the path of a file"),
             ("frida: { certificate: '-----BEGIN PRIVATE KEY-----' }", "'certificate' must be only a certificate"),
             ("frida: { private-key: '-----BEGIN CERTIFICATE-----' }", "'private-key' must be only a private key"),
             ("frida: { certificate: '-----BEGIN X-----' }", "'certificate' must be only a certificate"),

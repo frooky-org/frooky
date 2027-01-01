@@ -51,8 +51,11 @@ describe("inputObjcHookCollection", () => {
     });
 
     it("merges the settings of the short form with settings", () => {
-      const hook = normalizeObjcHook("NSData", ["-writeToFile:atomically:", { maxItems: 4 }], settings);
+      const own = { nativeStackTrace: false, maxStackFrames: 6, callerFilter: { equals: "MyApp" } };
+      const inherited = { hookSettings: { ...hookSettings, nativeStackTrace: true, callerFilter: { equals: "Foundation" } }, decoderSettings };
+      const hook = normalizeObjcHook("NSData", ["-writeToFile:atomically:", { maxItems: 4, ...own }], inherited);
 
+      expect(hook.hookSettings).toEqual({ ...hookSettings, ...own });
       expect(hook.decoderSettings).toEqual({ ...decoderSettings, maxItems: 4 });
     });
 

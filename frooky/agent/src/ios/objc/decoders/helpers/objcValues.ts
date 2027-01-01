@@ -59,7 +59,7 @@ export const absoluteString: Read<"text"> = (url, limit) => {
 const REFERENCE_DATE = 978_307_200;
 
 export function isoTimeOf(seconds: number): string {
-  const date = new Date((seconds + REFERENCE_DATE) * 1000);
+  const date = new Date(Math.round((seconds + REFERENCE_DATE) * 1000));
   return Number.isNaN(date.getTime()) ? String(seconds) : date.toISOString();
 }
 

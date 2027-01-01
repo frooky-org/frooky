@@ -162,17 +162,25 @@ def _name_value(value: Any) -> bool:
     if not isinstance(value, dict):
         return False
     c_type = re.sub(r"^Swift\.Optional<(.*)>$", r"\1", str(value.get("type")))
-    constants = _table()["enums"].get(c_type.removeprefix("__C.")) if c_type.startswith("__C.") else None
-    number = value.get("value")
-    # The agent sends an integer beyond 2^53 as text.
-    if constants is None or isinstance(number, bool) or not (isinstance(number, int) or (isinstance(number, str) and re.fullmatch(r"-?\d+", number))):
+    if not c_type.startswith("__C."):
+        return False
+    # A `set` keeps what the app has passed as the `originalValue`. Both get their name before any() looks at them.
+    named = [_name_number(value, key, c_type.removeprefix("__C.")) for key in ("value", "originalValue")]
+    return any(named)
+
+
+def _name_number(value: dict[str, Any], key: str, c_type: str) -> bool:
+    constants = _table()["enums"].get(c_type)
+    number = value.get(key)
+    # The agent sends an integer beyond 2^53 as text. One of 64 bits has up to 20 digits.
+    if constants is None or isinstance(number, bool) or not (isinstance(number, int) or (isinstance(number, str) and re.fullmatch(r"-?\d{1,20}", number))):
         return False
     integer = int(number)
-    if c_type.removeprefix("__C.") in _table()["options"]:
-        value["value"] = _flag_names(integer % 2 ** (32 if -(2**31) <= integer < 0 else 64), constants)
+    if c_type in _table()["options"]:
+        value[key] = _flag_names(integer % 2 ** (32 if -(2**31) <= integer < 0 else 64), constants)
         return True
     name = _constant_name(integer, constants)
-    value["value"] = name or number
+    value[key] = name or number
     return name is not None
 
 

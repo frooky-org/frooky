@@ -1,8 +1,8 @@
 metadata:
-  name: "Settings Precedence (Native): Hook"
+  name: "Settings Precedence (Native)"
   description: |
-    Settings on a single hook (the `method`/`symbol` entry) override the hook collection and file-level
-    settings for that hook only.
+    Settings cascade from the file over the collection, the hook and `types` to the parameter or return value; the closest one
+    wins. A parameter and a return value have no hook settings, e.g. `maxStackFrames`.
   version: 1
   author: frooky dev
   platform: Android
@@ -30,8 +30,11 @@ hookCollections:
         settings:
           maxStackFrames: 3
           maxLength: 20
+        params:
+          - [const char *, path, { maxLength: 28 }]
+        returns: [char *, { maxLength: 24 }]
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in java and native (hook: maxStackFrames 3); the callerFilter keeps the event, as libplatformApis.so calls realpath
-#   argsIn[0].value:   "/system/etc/security..."                (hook: maxLength 20)
-#   returnValue.value: "/system/etc/security..."                (hook: maxLength 20)
+#   argsIn[0].value:   "/system/etc/security/cacerts..."        (parameter: maxLength 28)
+#   returnValue.value: "/system/etc/security/ota..."            (return type: maxLength 24)

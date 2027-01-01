@@ -78,7 +78,7 @@ export type HookState = HookSummaryState | "removed";
  *
  * @public
  */
-export type UnsafeContext = "signal-stack" | "linker-busy" | "low-stack" | "before-ready";
+export type UnsafeContext = "signal-stack" | "linker-busy" | "low-stack" | "before-ready" | "critical-native" | "pending-exception";
 
 /**
  * Error number (`errno`) captured when a native function failed.

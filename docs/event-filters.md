@@ -54,7 +54,7 @@ Each filter has one condition. A `returnFilter` takes the same ones as an `argFi
 | `{ fields: { <name>: <condition> } }` | An object, map or struct whose named fields all match their conditions                                      |             ✅              |       ❌       |
 | `{ not: <condition> }`                | Everything that the condition doesn't match, e.g. `{ not: { min: 10, max: 34 } }` below 10 or above 34      |             ✅              |       ✅       |
 
-Text is compared case-sensitively. To ignore the case of a letter, write both forms into a regular expression, e.g. `{ matches: "[Tt]oken" }`. Put an expression with a backslash into single quotes, e.g. `'^lib(app|crypto)\.so$'`, as YAML rejects `\.` in double quotes. frooky skips a hook with an invalid regular expression, e.g. `(?i)text`, which JavaScript doesn't support, or with a `min` greater than `max`, and logs a warning.
+Text is compared case-sensitively. To ignore the case of a letter, write both forms into a regular expression, e.g. `{ matches: "[Tt]oken" }`. Put an expression with a backslash into single quotes, e.g. `'^lib(app|crypto)\.so$'`, as YAML rejects `\.` in double quotes. frooky [rejects a hook file](./hook-files.md#validation-and-autocompletion) with a `min` greater than `max`, or with an invalid regular expression, e.g. `(?i)text`, which JavaScript doesn't support. Of an expression that turns out to be invalid only in the app, e.g. `[z-a]`, it skips the hook with a warning.
 
 ## Filter by Decoded Value
 
@@ -123,7 +123,7 @@ hooks:
 
 A native hook declares the type of the return value with it. The other hooks only have settings, e.g. `returns: { returnFilter: { equals: false } }`.
 
-- **A call without a return value isn't recorded,** i.e. one that throws. If a method or function never returns anything, frooky skips the hook with a warning.
+- **A call without a return value isn't recorded,** i.e. one that throws. If a method or function never returns anything, frooky skips the hook with a warning, or rejects the hook file if it says so itself, e.g. with `returns: void`.
 - **It makes the output smaller, but hardly saves time,** as the arguments and the stack trace are already recorded when the call returns. Add an `argFilter` or a `callerFilter` if one of them can drop the call too.
 - **It doesn't see the [`errno`](./decoders/settings.md#errno-add-the-error-code-of-a-failed-call).** For example, a `connect` on a non-blocking socket returns `-1` with `EINPROGRESS` while it goes on. Leave such events out afterwards: `jq -c 'select(.returnValue.errno.name != "EINPROGRESS")' output.ndjson`.
 

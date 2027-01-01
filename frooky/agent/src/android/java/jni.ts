@@ -235,7 +235,7 @@ export class RuntimeClassName {
   }
 }
 
-export type JniReturnType = "pointer" | "uint8" | "int8" | "uint16" | "int16" | "int32" | "int64" | "float" | "double" | "void";
+export type JniReturnType = "pointer" | "uint8" | "int8" | "uint16" | "int16" | "int32" | "int64" | "float" | "double";
 
 type ResolvedMethod = { id: NativePointer; invoke: NativeFunction<any, any[]> };
 

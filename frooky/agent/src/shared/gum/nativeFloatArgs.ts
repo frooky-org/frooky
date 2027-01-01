@@ -64,15 +64,6 @@ export function planFloatRetTypeSlot(returns: { type: string; cType?: string } |
   return undefined;
 }
 
-// 32-bit x86 (cdecl) and 32-bit ARM (softfp) do not use a separate FP argument register file.
-export function usesSeparateFloatRegisterFile(context?: CpuContext): boolean {
-  if (context !== undefined) {
-    const registers = context as unknown as Record<string, unknown>;
-    return "rax" in registers || "x0" in registers;
-  }
-  return Process.arch === "arm64" || Process.arch === "x64";
-}
-
 const XMM_REGISTERS = ["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"];
 export const S_REGISTERS = ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"];
 export const D_REGISTERS = ["d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7"];
@@ -115,12 +106,10 @@ export function readFloatArgBits(context: CpuContext, slot: FloatArgSlot): Nativ
 }
 
 export function collectArgs(args: InvocationArguments | NativePointer[], context: CpuContext, argSlots: NativeArgSlot[]): NativePointer[] {
-  const separateFloatLanes = usesSeparateFloatRegisterFile();
   const collected: NativePointer[] = new Array(argSlots.length);
   for (let i = 0; i < argSlots.length; i++) {
     const slot = argSlots[i];
-    if (!separateFloatLanes) collected[i] = args[i];
-    else if (slot.kind === "float") collected[i] = readFloatArgBits(context, slot) ?? ptr(0);
+    if (slot.kind === "float") collected[i] = readFloatArgBits(context, slot) ?? ptr(0);
     else if (slot.kind === "stack" && slot.byteLength < 8) collected[i] = args[slot.argIndex].shr(slot.bitOffset).and(2 ** (slot.byteLength * 8) - 1);
     else collected[i] = args[slot.argIndex];
   }

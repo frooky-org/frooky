@@ -76,8 +76,8 @@ type InstalledJavaHook = {
   matchesReturnFilter?: ArgMatcher;
   needsStackTrace: boolean;
   filtersArgs: boolean;
-  // Arguments that `set` replaces, by their index in `inArgDecoders`.
-  paramSets: { decoderIndex: number; argIndex: number; set: SetValue }[];
+  // Arguments that `set` replaces, by their index in the parameters of the method.
+  paramSets: { argIndex: number; set: SetValue }[];
   returnSet?: { set: SetValue };
   // A `set` the declared type can't take is reported once, not on every call.
   reportedSetErrors: Set<string>;
@@ -532,9 +532,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         `${target}: 'set' on the parameter '${logTypeName(param.type)}${param.name ? ` ${param.name}` : ""}' has no effect with 'direction: out', because Java passes references by value. Use the default 'direction: in'.`,
       );
     }
-    const paramSets = argDecoders.in.flatMap((argDecoder, decoderIndex) => {
+    const paramSets = argDecoders.in.flatMap((argDecoder) => {
       const set = (hook.params ?? [])[argDecoder.argIndex]?.settings.set;
-      return set === undefined ? [] : [{ decoderIndex, argIndex: argDecoder.argIndex, set }];
+      return set === undefined ? [] : [{ argIndex: argDecoder.argIndex, set }];
     });
     return {
       hook,
@@ -795,19 +795,18 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   }
 
   private applyParamSets(call: JavaHookCall, overload: HookedOverload, args: Java.Wrapper[]): void {
-    const { installedHook } = call;
-    for (const { decoderIndex, argIndex, set } of installedHook.paramSets) {
+    const { installedHook, decodedArgs, logTarget } = call;
+    if (installedHook.paramSets.length === 0) return;
+    const changedParams = new Set<number>();
+    for (const { argIndex, set } of installedHook.paramSets) {
       const javaType = overload.method.argumentTypes[argIndex];
       if (javaType === undefined) continue;
       const built = this.buildSetValue(installedHook, javaType, set, `'set' of the parameter #${argIndex}`);
       if (!built) continue;
       args[argIndex] = built.value;
-      const decoded = call.decodedArgs.in?.[decoderIndex];
-      if (decoded === undefined) continue;
-      const { decoder } = installedHook.inArgDecoders[decoderIndex];
-      const what = `${call.logTarget} param #${argIndex}`;
-      call.decodedArgs.in![decoderIndex] = this.withDecodedSetValue(decoded, () => this.decodeValue(decoder, built.value, what), what);
+      changedParams.add(argIndex);
     }
+    if (decodedArgs.in) decodedArgs.in = this.withChangedArgs(decodedArgs.in, installedHook.inArgDecoders, args, logTarget, changedParams);
   }
 
   // Without `instance` if the call has returned earlier.

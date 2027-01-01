@@ -100,15 +100,19 @@ describe("inputJavaHookCollection", () => {
       const _nativeDecoder: InputJavaHookCollection = { javaClass: "com.example.Foo", hooks: [{ method: "bar", returns: { decoder: "fd" } }] };
       void _hookDecoder;
       void _nativeDecoder;
-      const hook = normalizeJavaHook("com.example.Foo", ["bar", { byteFormat: "hex", javaStackTrace: true }], {
-        hookSettings,
-        decoderSettings: { ...decoderSettings, maxDepth: 30 },
-      });
+      const hook = normalizeJavaHook(
+        "com.example.Foo",
+        ["bar", { byteFormat: "hex", javaStackTrace: true, callerFilter: { equals: "a.Outer.run" } }],
+        {
+          hookSettings,
+          decoderSettings: { ...decoderSettings, maxDepth: 30 },
+        },
+      );
 
       expect(hook).toEqual({
         javaClass: "com.example.Foo",
         method: "bar",
-        hookSettings: { ...hookSettings, javaStackTrace: true },
+        hookSettings: { ...hookSettings, javaStackTrace: true, callerFilter: { matches: "^a[.$]Outer[.$]run$" } },
         decoderSettings: { ...decoderSettings, maxDepth: 30, byteFormat: "hex" },
       });
     });

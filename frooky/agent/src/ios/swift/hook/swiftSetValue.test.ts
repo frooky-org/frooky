@@ -1,4 +1,6 @@
+import type { Param } from "../../../shared/decoders/framework/decodable";
 import type { AgentContext } from "../../../shared/hook/agentContext";
+import { filteredCallCount } from "../../../shared/hook/hook";
 import type { SwiftHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { isWaiting } from "../../../shared/hook/hookManager";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
@@ -8,9 +10,11 @@ import { normalizeInputSwiftParams } from "../../../shared/input/inputSwiftHookC
 import { logger } from "../../../shared/logger";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../../shared/utils";
+import type { SwiftMethodSignature } from "../swiftMethodDeclaration";
 import type { SwiftHook } from "./swiftHook";
 import type { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftHookManager } from "./swiftHookManager";
+import { planSwiftValueChanges } from "./swiftSetValue";
 
 const TARGET_APP = Process.mainModule.name;
 const CATALOG = `${TARGET_APP}.MastgAbiCatalog`;
@@ -44,18 +48,20 @@ async function record(declaration: SwiftHookDeclaration, caller: string, { count
   const warnSpy = spyOn(logger, "warn");
   const errorSpy = spyOn(logger, "error");
   const call = new NativeFunction(callingHook.address, "int64", []);
+  const seenCalls = () => events.length + filteredCallCount(hook);
   try {
     expect(manager.registerHooks([hook])).toBe(1);
     // A new hook only takes effect once no thread runs a JavaScript callback.
-    while (events.length === 0) {
+    while (seenCalls() === 0) {
       call();
       await sleepMilliseconds(5);
     }
     events.length = 0;
+    const filtered = filteredCallCount(hook);
     let result = 0;
     for (let i = 0; i < count; i++) result = Number(call());
     // An `async` method completes later.
-    while (events.length < count) await sleepMilliseconds(5);
+    while (seenCalls() - filtered < count) await sleepMilliseconds(5);
     expect(errorSpy.mock.calls).toEqual([]);
     return { events, warnings: warnSpy.mock.calls.map(([message]) => String(message)), result };
   } finally {
@@ -120,6 +126,59 @@ describe("set in Swift hooks", () => {
       TIMEOUT_MS,
     );
   }
+
+  it("gives an Optional Bool a nil of its own", () => {
+    const type = "Swift.Optional<Swift.Bool>";
+    const signature = { argTypeNames: [type, type, type], retTypeName: "()" } as SwiftMethodSignature;
+    const params = [null, false, true].map((set): Param => ({ type, direction: "in", settings: { ...DEFAULT_DECODER_SETTINGS, set } }));
+
+    const { args } = planSwiftValueChanges("a method", params, undefined, signature);
+
+    expect(args.map(({ value, writes }) => [value, writes[0].bits])).toEqual([
+      [null, ptr(2)],
+      [false, ptr(0)],
+      [true, ptr(1)],
+    ]);
+  });
+
+  it(
+    "gives a method another value for an enum of C",
+    async () => {
+      const params: InputSwiftParam[] = ["URL", ["URLRequest.CachePolicy", "cachePolicy", { set: 3 }], "Double"];
+      const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: { call: "cachePolicy" } };
+      const declaration = { ...declarationOf("Foundation.URLRequest", "init(url:cachePolicy:timeoutInterval:)", params), returns };
+
+      const { events, warnings } = await record(declaration, "callURLRequest", { callerType: `${TARGET_APP}.MastgSwiftApis` });
+
+      expect(warnings).toEqual([]);
+      expect(shownArgs(events[0])[1]).toEqual([1, 3]);
+      expect(events[0].returnValue!.value).toEqual({ cachePolicy: 3 });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "returns a value of another type than the first argument",
+    async () => {
+      const { events, result } = await record(declarationOf(CATALOG, "passBoolStringDouble", undefined, 0.25), "callBoolStringDouble");
+
+      expect(events.map(({ returnValue }) => [returnValue!.originalValue, returnValue!.value])).toEqual([[1.5, 0.25]]);
+      expect(result).toBe(0);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "doesn't change the return value of a call that the returnFilter drops",
+    async () => {
+      const returns = { ...DEFAULT_DECODER_SETTINGS, set: 5, returnFilter: { equals: 1 } };
+
+      const { events, result } = await record({ ...declarationOf(CATALOG, "passInt"), returns }, "callInt");
+
+      expect([events, result]).toEqual([[], 1]);
+    },
+    TIMEOUT_MS,
+  );
 
   it(
     "gives each argument its own registers",

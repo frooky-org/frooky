@@ -86,6 +86,14 @@ export function isObject(address: NativePointer): boolean {
   return dladdr(address, imageInfo) !== 0;
 }
 
+// An app can name a class like a private one of iOS, e.g. `_Session`. What iOS creates at runtime extends one of its private classes.
+function isNamedByApp(objcClass: NativePointer): boolean {
+  if (!isAppClass(objcClass)) return false;
+  if (!ObjC.api.class_getImageName(objcClass).isNull()) return true;
+  const superclass: NativePointer = ObjC.api.class_getSuperclass(objcClass);
+  return isNamedByApp(superclass) || !isPrivateClassName(nameOfClass(superclass));
+}
+
 export function infoOfClass(objcClass: NativePointer): ClassInfo {
   const key = objcClass.toString();
   let info = infoByAddress.get(key);
@@ -93,8 +101,10 @@ export function infoOfClass(objcClass: NativePointer): ClassInfo {
     const ancestors: string[] = [];
     for (let cls = objcClass; !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) ancestors.push(...namesOfClass(cls));
     const className = nameOfClass(objcClass);
-    const publicName = ancestors.find((name) => !isPrivateClassName(name)) ?? className;
-    const names = isObservedClass(className) ? infoOfClass(ObjC.api.class_getSuperclass(objcClass)).names : namesOfClass(objcClass);
+    const observed = isObservedClass(className) ? infoOfClass(ObjC.api.class_getSuperclass(objcClass)) : undefined;
+    const names = observed?.names ?? namesOfClass(objcClass);
+    const shown = isNamedByApp(objcClass) ? names.at(-1) : ancestors.find((name) => !isPrivateClassName(name));
+    const publicName = observed?.publicName ?? shown ?? className;
     info = { handle: objcClass, className, names, type: typeOf(className), publicName, ancestors };
     infoByAddress.set(key, info);
     infoByName.set(className, info);

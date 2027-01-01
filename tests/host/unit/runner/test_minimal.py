@@ -56,6 +56,12 @@ class TestMinimalEvent:
 
         assert minimal_event(event) == {name: value for name, value in event.items() if name != "kind"}
 
+    def test_keeps_the_original_value_and_errno(self):
+        errno = {"number": 2, "name": "ENOENT", "message": "No such file or directory"}
+        event = {"module": "libc.so", "symbol": "open", "argsIn": [{"type": "int", "originalValue": 42, "value": 7}], "returnValue": {"type": "int", "originalValue": 3, "value": -1, "errno": errno}}
+
+        assert minimal_event(event) == event
+
     def test_keeps_exception(self):
         assert minimal_event({**COMMON, "javaClass": "a.B", "exception": {"type": "a.Error", "value": "x"}}) == {"javaClass": "a.B", "objectId": "c437358", "exception": {"type": "a.Error", "value": "x"}}
 
@@ -74,6 +80,11 @@ class TestMinimizeNdjson:
         lines = minimize_ndjson(f"{line}\n{line}\n").encode("utf-8").split(b"\n")
 
         assert [json.loads(text) for text in lines] == [{"returnValue": {"type": "S", "value": value}}] * 2
+
+    def test_keeps_all_digits_of_a_number(self):
+        event = '"method":"f","returnValue":{"type":"float","value":3.140000104904175}}'
+
+        assert minimize_ndjson(f'{{"id":"1","type":"call",{event}') == f"{{{event}"
 
     def test_keeps_a_line_that_is_not_json(self):
         assert minimize_ndjson('{broken\n{"id":"1","type":"call","method":"run"}') == '{broken\n{"method":"run"}'

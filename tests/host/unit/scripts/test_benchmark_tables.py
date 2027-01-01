@@ -2,15 +2,11 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from itertools import accumulate
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 from benchmark_lib import hooks as benchmark_hooks
 from benchmark_lib import install as benchmark_install
 from benchmark_lib import load as benchmark_load

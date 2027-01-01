@@ -23,7 +23,6 @@ How frooky hooks methods of Swift classes, structs, enums and protocols (`swiftT
     - [Calls Through a Protocol](#calls-through-a-protocol)
   - [Install the Hook](#install-the-hook)
   - [Where Each Value Is](#where-each-value-is)
-  - [Timing](#timing)
 - [Filters](#filters)
 - [Decoders](#decoders)
   - [Generic Types](#generic-types)
@@ -208,21 +207,17 @@ These facts are part of the ABI and never change, so the tables of the newest SD
 
 **Sources:** [`frozenSwiftTypes.generated.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts) and [`importedCTypes.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/importedCTypes.generated.ts) (the tables, see the [`update-swift-abi`](../../.agents/skills/update-swift-abi/SKILL.md) skill)
 
-### Timing
-
-If the type is there when frooky starts, e.g. in the app itself or in a framework that it links, its hooks are installed before a spawned app runs. Otherwise, they follow [once its module has loaded](./README.md#ios-no-targetready), and miss what the module does while it loads, e.g. in its initializers.
-
 ## Filters
 
 A `callerFilter` compares the return address of the call with the addresses of the matching modules, as in a [native hook](./native.md#caller-filters). Swift adds a problem: the bridge reads all arguments of a call before it calls the hook, which takes most of the time. For a call that is dropped, this work is wasted.
 
-So frooky puts its own check in front of the listener of the bridge (Issue 10 in [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)). For example, a hook on `URL.init(string:)` has `callerFilter: { startsWith: MyApp }`, and a framework of iOS creates 500 URLs. frooky drops these calls without reading a single text. Only if `MyApp` creates a URL, the listener gets the call and reads the `String`.
+So frooky puts its own check in front of the listener of the bridge (Issue 11 in [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)). For example, a hook on `URL.init(string:)` has `callerFilter: { startsWith: MyApp }`, and a framework of iOS creates 500 URLs. frooky drops these calls without reading a single text. Only if `MyApp` creates a URL, the listener gets the call and reads the `String`.
 
 The check always runs in JavaScript, and not in C as for native hooks, so a dropped call takes [a bit longer](../performance.md#dropped-calls).
 
 `argFilter` and `returnFilter` work [as in all hooks](./README.md#argument-and-return-filters). There are no blocked Swift methods.
 
-**Sources:** [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (compares the address), [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (Issue 10, the check in front of the listener)
+**Sources:** [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (compares the address), [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (Issue 11, the check in front of the listener)
 
 ## Decoders
 
@@ -326,7 +321,7 @@ So frooky creates the `String` like a text in the source code of an app. Swift n
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (the steps of a call), [`swiftHook.ts`](../../frooky/agent/src/ios/swift/hook/swiftHook.ts) (thrown errors)
-- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (Issues 12 and 16, `async` methods), [`swiftSetValue.ts`](../../frooky/agent/src/ios/swift/hook/swiftSetValue.ts) (setting values)
+- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (Issues 13 and 17, `async` methods), [`swiftSetValue.ts`](../../frooky/agent/src/ios/swift/hook/swiftSetValue.ts) (setting values)
 
 ## Stack Traces
 

@@ -934,7 +934,9 @@
         "signal-stack",
         "linker-busy",
         "low-stack",
-        "before-ready"
+        "before-ready",
+        "critical-native",
+        "pending-exception"
       ],
       "description": "Why walking the stack was unsafe in a hooked call and frames were left out."
     },

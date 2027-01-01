@@ -432,12 +432,14 @@ Instead, it checks each call that needs a stack trace, and only leaves out the f
 
 frooky checks these cases from top to bottom. The first one that fits decides [which frames are missing](../stack-traces.md#skipped-stack-traces):
 
-| Case                     | Why a walk is unsafe                                                                                 | How frooky notices it                                                                            |
-| ------------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `signal-stack`           | A signal handler has a small stack of its own, usually 32 KB. The walk can overflow it               | It asks the system for this stack (`sigaltstack()`), and compares it with the stack pointer      |
-| `linker-busy` (Android)  | Another thread loads or unloads a library, and the walk could wait for this thread forever           | It hooks the functions through which a thread enters the linker, and counts the threads in it    |
-| `low-stack`              | The thread has less than 64 KB left on its stack                                                     | It compares the stack pointer with the [end of the stack](#how-native-stack-traces-are-captured) |
-| `before-ready` (Android) | The thread may still be connecting to the Java VM, and a walk of its Java stack then crashes the app | `targetReady` isn't reached. A Java hook has no such problem, as its thread already runs Java    |
+| Case                          | Why a walk is unsafe                                                                                                                                                                                                                     | How frooky notices it                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `signal-stack`                | A signal handler has a small stack of its own, usually 32 KB. The walk can overflow it                                                                                                                                                   | It asks the system for this stack (`sigaltstack()`), and compares it with the stack pointer      |
+| `linker-busy` (Android)       | Another thread loads or unloads a library, and the walk could wait for this thread forever                                                                                                                                               | It hooks the functions through which a thread enters the linker, and counts the threads in it    |
+| `low-stack`                   | The thread has less than 64 KB left on its stack                                                                                                                                                                                         | It compares the stack pointer with the [end of the stack](#how-native-stack-traces-are-captured) |
+| `before-ready` (Android)      | The thread may still be connecting to the Java VM, and a walk of its Java stack then crashes the app                                                                                                                                     | `targetReady` isn't reached. A Java hook has no such problem, as its thread already runs Java    |
+| `critical-native` (Android)   | ART calls a `@CriticalNative` method directly, to save time, and leaves no frame for it on the Java stack. A walk would start at what is left of an older call, and crash the app. Functions that ART calls itself have the same problem | It reads the state of the thread and its last frame from ART                                     |
+| `pending-exception` (Android) | The native code has thrown a Java exception and goes on. A walk creates an object, which JNI forbids meanwhile: ART ends a debuggable app, and in any other one the walk would clear the exception                                       | It asks JNI (`ExceptionCheck()`)                                                                 |
 
 **Why a busy linker is dangerous:** two threads can wait for each other.
 
@@ -454,7 +456,7 @@ So as long as another thread is in the linker, frooky walks the stack in [anothe
 
 **The checks only cover the known cases.** So frooky still warns about stack traces on functions such as `read` or `malloc`. One rare case has no workaround: the [deadlock on iOS](#known-deadlock-on-ios) below.
 
-**Sources:** [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (all checks: start at `detectUnsafeContext()`)
+**Sources:** [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (the checks of all platforms: start at `detectUnsafeContext()`), [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts) (`critical-native` and `pending-exception`)
 
 #### Known Deadlock on iOS
 

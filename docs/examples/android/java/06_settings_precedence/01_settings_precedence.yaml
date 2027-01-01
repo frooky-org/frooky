@@ -1,8 +1,8 @@
 metadata:
-  name: "Settings Precedence (Android): Hook"
+  name: "Settings Precedence (Android)"
   description: |
-    Settings on a single hook (the `method`/`symbol` entry) override the hook collection and file-level
-    settings for that hook only.
+    Settings cascade from the file over the collection, the hook and `types` to the parameter or return value; the closest one
+    wins. A parameter and a return value have no hook settings, e.g. `maxStackFrames`.
   version: 1
   author: frooky dev
   platform: Android
@@ -29,9 +29,10 @@ hookCollections:
           maxStackFrames: 3
           maxLength: 20
         params:
-          - ["byte[]", input]
+          - ["byte[]", input, { maxLength: 25 }]
+        returns: { maxLength: 30 }
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in java (hook: maxStackFrames 3); the callerFilter keeps the event, as org.owasp.mastestapp code calls doFinal
-#   argsIn[0].value:   "POST /v1/transfer?fr..."                          (hook: maxLength 20)
-#   returnValue.value: "0xea4cba68b50516b39cb213fafc25a87699353b33..."    (hook: maxLength 20, in bytes)
+#   argsIn[0].value:   "POST /v1/transfer?from=al..."                                       (parameter: maxLength 25)
+#   returnValue.value: "0xea4cba68b50516b39cb213fafc25a87699353b33d2e16e5609b4913832ad..."  (return type: maxLength 30, in bytes)

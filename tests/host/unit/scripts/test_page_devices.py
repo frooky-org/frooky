@@ -5,9 +5,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 from benchmark_lib import _page_devices, tables
 from benchmark_lib._page_devices import StabilityTests, column_of, one_per_column
 from device_lib._device import Device

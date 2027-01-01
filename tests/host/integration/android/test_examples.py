@@ -31,5 +31,5 @@ class TestAndroidExamples:
 
         not_found = [(item["config"], item["target"]) for item in checked if item["state"] == "notFound"]
         assert not_found == []
-        topic_unresolved = [(item["config"], item["target"], item["state"]) for item in checked if item["config"].startswith(("native/0", "native/1")) and not item["config"].startswith("native/08_") and item["state"] != "resolved"]
+        topic_unresolved = [(item["config"], item["target"], item["state"]) for item in checked if not item["config"].startswith("native/08_") and item["state"] != "resolved"]
         assert topic_unresolved == []

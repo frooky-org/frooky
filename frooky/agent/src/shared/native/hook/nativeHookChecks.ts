@@ -119,9 +119,9 @@ function disableBlockedStackTraces(hook: NativeHookDeclaration, platform: Target
   return { ...hook, hookSettings: { ...settings, nativeStackTrace: false, javaStackTrace: false } };
 }
 
-export function applyBlockedFunctions(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): NativeHookDeclaration | null {
-  if (skipBlockedFunction(hook, platform)) return null;
-  return disableBlockedStackTraces(hook, platform);
+export function applyBlockedFunctions(hook: NativeHookDeclaration): NativeHookDeclaration | null {
+  if (skipBlockedFunction(hook)) return null;
+  return disableBlockedStackTraces(hook, CURRENT_PLATFORM);
 }
 
 export function finalizeNativeHook(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): NativeHookDeclaration {

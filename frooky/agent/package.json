@@ -22,9 +22,7 @@
     "probe:ios:simulator": "tsx scripts/probes/ios/runSwiftAbiProbe.ts --simulator",
     "typecheck": "tsc --noEmit",
     "format": "cd ../.. && prettier --cache --cache-strategy metadata --cache-location frooky/agent/node_modules/.cache/prettier-repository --write \"**/*.{ts,js,mjs,cjs,json,md}\"",
-    "format:check": "cd ../.. && prettier --cache --cache-strategy metadata --cache-location frooky/agent/node_modules/.cache/prettier-repository --check \"**/*.{ts,js,mjs,cjs,json,md}\"",
-    "lint": "oxlint",
-    "lint:md": "cd ../.. && markdownlint-cli2"
+    "lint": "oxlint"
   },
   "devDependencies": {
     "@types/frida-gum": "^19.15.0",
@@ -49,6 +47,8 @@
     "frida-swift-bridge": "4.0.0-preview.1"
   },
   "allowScripts": {
-    "frida": true
+    "esbuild": false,
+    "frida": true,
+    "fsevents": false
   }
 }

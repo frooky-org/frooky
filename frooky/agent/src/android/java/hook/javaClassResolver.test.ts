@@ -58,6 +58,23 @@ function runOnJavaThread(name: string, body: () => void): { thread: Java.Wrapper
 }
 
 describe("JavaClassResolver", () => {
+  it("lists the classes of a class loader of which the app has closed one file", () => {
+    const apk = String(Java.use("android.app.ActivityThread").currentApplication().getPackageCodePath());
+    const newLoader = Java.use("dalvik.system.PathClassLoader").$new.overload("java.lang.String", "java.lang.ClassLoader");
+    const loader = newLoader.call(Java.use("dalvik.system.PathClassLoader"), `${apk}:${apk}`, null) as unknown as Java.Wrapper;
+    const resolver = new JavaClassResolver(
+      () => {},
+      () => Promise.resolve(),
+    ) as unknown as { classNamesOf(loader: Java.Wrapper): string[] };
+    const inBothFiles = resolver.classNamesOf(loader);
+
+    const baseDexClassLoader = Java.use("dalvik.system.BaseDexClassLoader");
+    Java.cast(loader, baseDexClassLoader).pathList.value.dexElements.value[0].dexFile.value.close();
+
+    expect(inBothFiles.length).toBeGreaterThan(100);
+    expect(resolver.classNamesOf(loader)).toEqual(inBothFiles.slice(inBothFiles.length / 2));
+  });
+
   it("finds nested classes written with '.' and prefers the name as written", async () => {
     const suffix = `${Date.now()}n`;
     const outer = `com.frooky.test.Outer${suffix}`;

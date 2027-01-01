@@ -5,12 +5,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import format_and_lint
 import pytest
 import yaml
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
-import format_and_lint
 from format_and_lint import SDK_TABLES, Check, command, main, misplaced_jsdoc, stale_sdk_tables
 from sdk_tables_lib._specifications import FUNCTIONS_DIR, PLATFORMS, SPECIFICATIONS, STRUCTS, SYSTEM_CONSTANTS, platform_lines, specifications_hash
 
@@ -29,7 +26,7 @@ def checks(monkeypatch, tmp_path):
         monkeypatch.setattr(format_and_lint, "CHECKS", selected)
 
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    monkeypatch.setattr(format_and_lint.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(format_and_lint.Path, "home", lambda: tmp_path)
     return use
 
 
@@ -217,7 +214,7 @@ def test_main_prints_the_end_of_a_long_output_and_writes_all_of_it_to_a_file(che
     checks(failing("\n".join(lines)))
     assert main([]) == 1
     output = capsys.readouterr().out.splitlines()
-    log = tmp_path / "frooky-format-and-lint" / "failing.log"
+    log = tmp_path / ".cache" / "frooky" / "logs" / "format-and-lint" / "failing.log"
     assert f"The last 60 of 200 lines, all of them in {log}:" in output
     assert "line 141" in output
     assert "line 140" not in output

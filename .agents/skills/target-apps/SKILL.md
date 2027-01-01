@@ -5,26 +5,7 @@ description: Use when changing, adding, building or installing a frooky target a
 
 # Target apps
 
-The tests and the examples only run against frooky's own apps. [tests/target-apps/README.md](../../../tests/target-apps/README.md) describes them, their builds, also those for iOS, and the Makefile.
-
-## Sources
-
-In `tests/target-apps/<platform>/<app>/`:
-
-- **Android:** `MastgTest.kt`, `cpp/*.c` with `cpp/CMakeLists.txt`, `build.gradle.kts.*`, and optionally an `AndroidManifest.xml`, which replaces the one of the base app, and `app.mk` with the `BUILD_TYPE`.
-- **iOS:** `MastgTest.swift`, which `value-passing-release` shares with `value-passing`, and `MastgSDK/` for the embedded framework.
-- **`README.md`** lists what each function or method is for.
-- **Never edit** `<app>/build/` or `dist/`: both are generated.
-
-## Build and install
-
-Only with these two scripts, never with Gradle or `adb`:
-
-```bash
-uv run scripts/target_apps.py build -p android [<app>...]   # cached; -c for a clean build, --gadget embeds Frida Gadget
-uv run scripts/devices.py install [<app>...] [-d <id>]      # the apps that are missing or differ from the build, on all devices at once
-uv run scripts/devices.py delete [<app>...] [-d <id>]
-```
+The tests and the examples only run against frooky's own apps. Read [tests/target-apps/README.md](../../../tests/target-apps/README.md) first: it has the apps, what the folder of an Android app holds, and the commands that build and install them. The folder of each iOS app has a README of its own. Use only these commands, never Gradle or `adb`.
 
 ## Add a test situation
 

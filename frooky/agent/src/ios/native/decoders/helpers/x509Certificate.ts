@@ -18,7 +18,7 @@ interface DerValue {
   encoded: Uint8Array;
 }
 
-const TAG = { bitString: 0x03, oid: 0x06, utcTime: 0x17, bmpString: 0x1e, version: 0xa0, extensions: 0xa3 };
+const TAG = { utcTime: 0x17, bmpString: 0x1e, version: 0xa0, extensions: 0xa3 };
 const TEXT_TAGS = [0x0c, 0x13, 0x14, 0x16];
 const SUBJECT_ALTERNATIVE_NAME = "2.5.29.17";
 

@@ -72,7 +72,7 @@ uv run scripts/devices.py test-agent -a --full          # all agent tests on all
 uv run scripts/devices.py test-agent -a --debuggable    # the same in a debuggable Android app
 uv run scripts/record_examples.py -a --compare          # the events of all examples, against their comments and the last release
 uv run scripts/benchmark.py compare -a                  # the speed, against the last release
-uv run scripts/stability.py session -m 10               # long sessions; also `watch`
+uv run scripts/stability.py session -a -m 10            # long sessions; `all -a` runs every stability test
 ```
 
 Also check the header of the README, the versions and the release notes (`AGENTS.md`, `write-messages` skill). What to do about a difference is again a decision of the developer.

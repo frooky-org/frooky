@@ -81,6 +81,8 @@ export interface Member<T> {
   // A wildcard doesn't select it.
   onlyByFullName?: boolean;
   settings?: OwnSettings;
+  // `read` only gives a hint that its type can't be decoded.
+  isUndecodable?: boolean;
   // Of a value in another language, e.g. in a field that a class declares in Swift. `read` then gives a value of this resolver.
   resolver?: BaseDecoderResolver<any>;
   slice?(object: T): DecoderArgValues;

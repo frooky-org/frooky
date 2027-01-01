@@ -13,7 +13,6 @@ import {
   planArgSlots,
   planFloatRetTypeSlot,
   readFloatArgBits,
-  usesSeparateFloatRegisterFile,
   writeArgSlot,
   writeFloatRegister,
 } from "../../gum/nativeFloatArgs";
@@ -633,7 +632,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   private leave(plan: NativeCallPlan, context: InvocationContext, returnValue: InvocationReturnValue, call: NativeHookCall, errno: number): void {
     if (!unwoundCalls.leave(call)) return;
     const { argDecoders, retTypeDecoder, matchesReturnFilter, floatRetSlot, readErrno } = plan;
-    const floatRetBits = floatRetSlot && context.context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context.context, floatRetSlot) : null;
+    const floatRetBits = floatRetSlot && context.context ? readFloatArgBits(context.context, floatRetSlot) : null;
     const returned = floatRetBits ?? returnValue;
     // Before the `out` params, as its filter can drop the call.
     let decodedRetValue = plan.voidReturnValue;
@@ -662,7 +661,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     if (changes.returnSet) {
       const { isFloat, byteLength } = changes.returnSet;
       const bits = changes.returnSet.bits();
-      if (isFloat && context.context && usesSeparateFloatRegisterFile()) writeFloatRegister(context.context, 0, byteLength, bits);
+      if (isFloat && context.context) writeFloatRegister(context.context, 0, byteLength, bits);
       else returnValue.replace(bits);
       if (retTypeDecoder && decodedRetValue) {
         const what = this.returnValueTarget(call.logTarget);

@@ -1,8 +1,9 @@
 import type { DecodedException } from "../shared/decoders/framework/decodedValue";
 import ObjC from "frida-objc-bridge";
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { onCallGroupClosed, openCallGroupOfThread } from "../shared/event/callGroup";
 import type { AgentContext } from "../shared/hook/agentContext";
+import type { DecoderSettings } from "../shared/frookySettings";
 import type { InputParam } from "../shared/input/inputDecodableTypes";
 import { normalizeInputParams, normalizeInputReturn } from "../shared/input/inputDecodableTypes";
 import type { NativeHook } from "../shared/native/hook/nativeHook";
@@ -73,7 +74,7 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
     let manager: ObjcHookManager;
     let hooks: ObjcHook[];
 
-    async function hook(...methods: [objcClass: string, method: string, params?: InputParam[]][]): Promise<void> {
+    async function hook(...methods: [objcClass: string, method: string, params?: InputParam[], returns?: Partial<DecoderSettings>][]): Promise<void> {
       events = [];
       manager = new ObjcHookManager(
         stackTrace,
@@ -89,10 +90,11 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
           mechanism,
         },
       );
-      const declarations = methods.map(([objcClass, method, params]) => ({
+      const declarations = methods.map(([objcClass, method, params, returns]) => ({
         objcClass,
         method,
         ...(params && { params: normalizeInputParams(params) }),
+        ...(returns && { returns: { ...DEFAULT_DECODER_SETTINGS, ...returns } }),
         hookSettings: DEFAULT_HOOK_SETTINGS,
         decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
       }));
@@ -164,6 +166,15 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       expect(filteredCallCount(hooks[0])).toBeGreaterThan(0);
     });
 
+    it("drops the call if the hook has a returnFilter, also one with not, as nothing is returned", async () => {
+      await hook(["NSObject", "-valueForKey:", undefined, { returnFilter: { not: { equals: "text" } } }]);
+
+      operationOf(ObjC.classes.NSObject.new(), "valueForKey:", nsString("missing")).start();
+      await until(() => events.length >= 1 || filteredCallCount(hooks[0]) >= 1);
+
+      expect([events.length, filteredCallCount(hooks[0])]).toEqual([0, 1]);
+    });
+
     it("is in one event if several hook files record the call, with all of them", async () => {
       await hook(["NSException", "-raise"], ["NSException", "-raise"]);
       const groups: ObjcHookEvent[][] = [];
@@ -204,7 +215,7 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
     // An iPhone without a jailbreak only has the preprocessor, and swizzles.
     const sources: (ThrowSource | undefined)[] = mechanism === "swizzle" ? [undefined, "preprocessor"] : [undefined];
     for (const source of sources) {
-      it(`ends the call, so that a class method of another class of the pattern is recorded afterwards, source ${source ?? "default"}`, async () => {
+      it(`is in the event of a class method, and the one of another class of the pattern is recorded too, source ${source ?? "default"}`, async () => {
         const targets = lookupClasses();
         unwatchExceptions();
         watchExceptions(source);

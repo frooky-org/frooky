@@ -92,25 +92,7 @@ class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, Stri
 { "type": "org.owasp.mastestapp.Headers", "value": "{Accept=application/json}" }
 ```
 
-**If you want the entries, ask for them** with [`decoder: elements`](./named-decoders.md#elements-decode-each-element):
-
-```yaml
-javaClass: org.owasp.mastestapp.MastgTest
-hooks:
-  - method: receiveHeaders
-    params:
-      - [org.owasp.mastestapp.Headers, headers, { decoder: elements }]
-```
-
-```json
-{
-  "type": "org.owasp.mastestapp.Headers",
-  "name": "headers",
-  "value": {
-    "Accept": { "type": "java.lang.String", "value": "application/json" }
-  }
-}
-```
+**If you want the entries, ask for them** with [`decoder: elements`](./named-decoders.md#elements-decode-each-element), which shows these headers as `{ "Accept": { "type": "java.lang.String", "value": "application/json" } }`.
 
 This is the same for every known type that frooky reads by calling methods, e.g. a `Key` of the app: ask for its values with [`decoder: call`](./named-decoders.md#call-call-methods-of-an-object). Libraries in the app, e.g. OkHttp, count as code of the app too, except the standard library of Kotlin.
 

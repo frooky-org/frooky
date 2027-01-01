@@ -72,7 +72,7 @@ Frida reaches the Gadget through adb, so `-U` and `-D <serial>` work as with `fr
 - **The startup is only recorded if the app waits for frooky.** Without the config file, or with `"on_load": "wait"` in it, Gadget holds the app until frooky connects with `-f re.frida.Gadget`, as in [Apps That Wait for frooky](./ios.md#apps-that-wait-for-frooky). Connect within 15 seconds, as Android ends an app that takes longer to start. With `"on_load": "resume"`, the app starts without waiting, and frooky attaches afterwards.
 - **Repackaging changes the signature:** an app that checks its signature, or features that depend on it, can fail.
 
-The Gadget build of frooky's target app (`scripts/target_apps.py build -p android --gadget`) loads Gadget from a `ContentProvider`, before the app's own code. With it, both ways were checked on an Android 16 emulator without `frida-server`: attaching with `-n Gadget`, and recording `MainActivity.onCreate` with `-f re.frida.Gadget` and `"on_load": "wait"`. The integration tests don't cover this setup.
+Both ways were checked with frooky's target app on an Android 16 emulator without `frida-server`. The integration tests don't cover this setup.
 
 ## Requirements
 

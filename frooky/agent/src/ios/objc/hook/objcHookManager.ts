@@ -346,8 +346,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
     const methodType = methodName[0] === "+" ? "class" : "instance";
     const selector = methodName.slice(2);
-    const sameHookCalls = sameHookCallsOf(this.sameHookGroups, declaration, `${methodType}:${selector}`, () =>
-      methodType === "instance" ? new SameHookCalls((a, b) => a.equals(b)) : new SameHookCalls(),
+    // The object of a class method is the class.
+    const sameHookCalls = sameHookCallsOf(
+      this.sameHookGroups,
+      declaration,
+      `${methodType}:${selector}`,
+      () => new SameHookCalls((a, b) => a.equals(b)),
     );
 
     return {
@@ -584,7 +588,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       }),
       ...(changes.returnSet && {
         changeResult: guardHookCode(this.changeResult.bind(this, plan), reportError("Error during 'set' of the return value")),
-        changeSwizzledReturn: (_returnValue, call) => this.swizzledReturnOf(plan, call),
+        changeSwizzledReturn: (call) => this.swizzledReturnOf(plan, call),
       }),
       // The swizzler is in hook code already when it calls these.
       enterSwizzled: (self, args, buildStackTrace, tid, sp) => {
@@ -611,8 +615,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const { sp } = context.context;
     // Most hooks have one method, and reading the thread takes longer than this check.
     const sameHookCalls = hook.sameHookCalls?.canDelegate ? hook.sameHookCalls : undefined;
-    const object = hook.methodType === "instance" ? self : undefined;
-    if (sameHookCalls?.isSuppressed(context.threadId, hook, object, sp)) {
+    if (sameHookCalls?.isSuppressed(context.threadId, hook, self, sp)) {
       countFilteredCall(hook);
       return undefined;
     }
@@ -633,7 +636,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           isJavaHook: false,
         })
       : EMPTY_STACK_TRACE;
-    const activeSameHook = sameHookCalls?.enter(context.threadId, hook, object, sp);
+    const activeSameHook = sameHookCalls?.enter(context.threadId, hook, self, sp);
     const call: ObjcHookCall = {
       sp,
       logTarget,
@@ -653,7 +656,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   private changeArgs(plan: ObjcCallPlan, context: InvocationContext, args: InvocationArguments, call: ObjcHookCall): void {
     const { changes, inRegisterDecoders } = plan;
     for (const { paramIndex, place, source } of changes.sets) {
-      const bits = objcSetBits(source(), place.kind === "float" ? place.byteLength : 8);
+      const bits = objcSetBits(source(), place.kind !== "int" && place.byteLength === 4 ? 4 : 8);
       writeArgSlot(args, context.context, place, bits);
       call.args[paramIndex] = bits;
     }
@@ -691,14 +694,13 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   ): ObjcHookCall | undefined {
     const { hook, inArgDecoders, outArgDecoders } = plan;
     if (!isReceiverOf(hook, self)) return undefined;
-    const isInstance = hook.methodType === "instance";
-    if (hook.sameHookCalls?.isSuppressed(tid, hook, isInstance ? self : undefined, sp)) {
+    if (hook.sameHookCalls?.isSuppressed(tid, hook, self, sp)) {
       countFilteredCall(hook);
       return undefined;
     }
     const logTarget = this.callLogTarget(plan.target);
     const argsIn = inArgDecoders.length > 0 ? this.decodeArgs(args, inArgDecoders, logTarget) : [];
-    const activeSameHook = hook.sameHookCalls?.enter(tid, hook, isInstance ? self : undefined, sp);
+    const activeSameHook = hook.sameHookCalls?.enter(tid, hook, self, sp);
     const receiver = classOfReceiver(hook, self);
     return { sp: NULL, logTarget, self, receiver, args, argsIn, outArgDecoders, stackTrace: buildStackTrace(), activeSameHook };
   }

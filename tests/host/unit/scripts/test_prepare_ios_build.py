@@ -114,8 +114,8 @@ class TestConfigAndTeamId:
             raise AssertionError(f"Unexpected command: {cmd}")
 
         with patch("subprocess.run", side_effect=fake_run):
-            assert ios_build.resolve_team_id("<APPLE_TEAM_ID>") == "AB12CD34EF"
-            assert ios_build.resolve_device_udid("<IOS_DEVICE_UDID>") == "00008110-0011223344556677"
+            assert ios_build.resolve_team_id() == "AB12CD34EF"
+            assert ios_build.resolve_device_udid() == "00008110-0011223344556677"
 
     def test_terminates_running_mastestapp_processes_on_device(self):
         processes_payload = {

@@ -1,14 +1,9 @@
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 from sdk_tables_lib import _known_structs
 from sdk_tables_lib._known_structs import field_type, fields_of, headers_of, known_structs, probe_source, render_known_structs, structs_of
 from sdk_tables_lib._native_functions import Toolchain

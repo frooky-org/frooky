@@ -532,6 +532,28 @@ describe("JavaHookManager", () => {
       }
     });
 
+    it("checks the argFilter of an `out` parameter after the call", async () => {
+      const { manager, addEventToLog } = setup();
+      const params = normalizeInputParams([["[Ljava.lang.Object;", "target", { direction: "out", argFilter: { equals: "b" } }]]);
+      const [hooks] = await resultsOf(await manager.resolveHooks([{ ...javaHook("java.util.Vector", "copyInto"), params }]));
+      const [hook] = hooks as JavaHook[];
+      manager.registerHooks([hook]);
+      try {
+        for (const element of ["a", "b"]) {
+          const vector = Java.use("java.util.Vector").$new();
+          vector.add(Java.use("java.lang.String").$new(element));
+          vector.copyInto(Java.array("java.lang.Object", [null]));
+        }
+
+        const recorded = addEventToLog.mock.calls.map(([event]) => (event as JavaHookEvent).argsOut![0].value);
+        expect(recorded).toEqual([[{ type: "java.lang.String", value: "b" }]]);
+        expect(filteredCallCount(hook)).toBe(1);
+      } finally {
+        manager.unregisterHooks([hook]);
+        await manager.prepareDetach();
+      }
+    });
+
     it("drops and counts the calls whose return value doesn't match the returnFilter, and records the others", async () => {
       const { manager, declare, reverse, addEventToLog } = setup();
       const [hooks] = await resultsOf(
@@ -1362,7 +1384,8 @@ describe("JavaHookManager", () => {
   describe("a method that throws", () => {
     it("records the call with its exception instead of a return value, and lets the caller handle the exception", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = createTestHookManager(stackTrace, agent);
+      const java = ["com.example.Form.submit(Form.java:7)"];
+      const manager = createTestHookManager({ build: () => ({ java, native: [] }) }, agent);
       const errorSpy = spyOn(logger, "error");
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "parseInt")]))) as JavaHook[][];
       const Integer = Java.use("java.lang.Integer");
@@ -1399,6 +1422,7 @@ describe("JavaHookManager", () => {
       expect(threw[0]).not.toHaveProperty("returnValue");
       expect(threw[0].javaClass).toBe("java.lang.Integer");
       expect(threw[0].methodType).toBe("static");
+      expect([returned[0].stackTrace, threw[0].stackTrace]).toEqual([{ java }, { java }]);
       expect(errors).toBe(0);
     });
 
@@ -1431,8 +1455,12 @@ describe("JavaHookManager", () => {
     const marker = (): Java.Wrapper => Java.use("kotlin.coroutines.intrinsics.CoroutineSingletons").COROUTINE_SUSPENDED.value;
     let classes = 0;
 
-    // `body` is the code of load(String), and `received` has what its continuation gets.
-    async function setup(body: (user: string | null, continuation: Java.Wrapper) => any, declared: Partial<JavaHookDeclaration>[] = [{}]) {
+    // `body` is the code of load(), and `received` has what its continuation gets.
+    async function setup(
+      body: (user: any, continuation: Java.Wrapper) => any,
+      declared: Partial<JavaHookDeclaration>[] = [{}],
+      argumentTypes = FUNCTION_PARAMS,
+    ) {
       const suffix = `${Date.now()}${classes++}`;
       const received: unknown[] = [];
       const Caller = registerTestClass({
@@ -1454,7 +1482,7 @@ describe("JavaHookManager", () => {
       });
       const Repository = registerTestClass({
         name: `frooky.test.Repository${suffix}`,
-        methods: { load: { returnType: OBJECT, argumentTypes: FUNCTION_PARAMS, implementation: body } },
+        methods: { load: { returnType: OBJECT, argumentTypes, implementation: body } },
       });
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
       const manager = createTestHookManager(stackTrace, agent);
@@ -1565,16 +1593,21 @@ describe("JavaHookManager", () => {
     });
 
     it("reads the `out` parameters when the result is there", async () => {
-      const params = normalizeInputParams([["java.lang.String", "user", { direction: "out" }], FUNCTION_PARAMS[1]], DEFAULT_DECODER_SETTINGS);
-      const { manager, caller, repository, events } = await setup(marker, [{ params }]);
+      const types = ["[Ljava.lang.String;", FUNCTION_PARAMS[1]];
+      const params = normalizeInputParams([[types[0], "users", { direction: "out" }], types[1]], DEFAULT_DECODER_SETTINGS);
+      const fillUsers = (users: unknown) => {
+        Java.use("java.util.Arrays").fill.overload("[Ljava.lang.Object;", OBJECT).call(Java.use("java.util.Arrays"), users, "alice");
+        return marker();
+      };
+      const { manager, caller, repository, events } = await setup(fillUsers, [{ params }], types);
       try {
-        repository.load("alice", caller);
+        repository.load(Java.array("java.lang.String", ["nobody"]), caller);
         caller.invokeSuspend("token");
       } finally {
         await manager.prepareDetach();
       }
 
-      expect(events()[0].argsOut).toEqual([{ type: "java.lang.String", name: "user", value: "alice" }]);
+      expect(events()[0].argsOut).toEqual([{ type: "java.lang.String[]", name: "users", value: ["alice"] }]);
     });
 
     it("records a call without its result if its hook is removed first, and the others with it", async () => {

@@ -18,11 +18,9 @@ How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iO
   - [Swizzling](#swizzling)
     - [When frooky Swizzles](#when-frooky-swizzles)
     - [The Swizzle](#the-swizzle)
-  - [Timing](#timing)
 - [Filters](#filters)
   - [Caller Filters](#caller-filters)
     - [Which Listener a Method Gets](#which-listener-a-method-gets)
-  - [Argument Filters](#argument-filters)
 - [Decoders](#decoders)
   - [Structs](#structs)
   - [Objects](#objects)
@@ -209,10 +207,6 @@ frooky's function has to pass on the arguments exactly as it gets them. Otherwis
 - [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (frooky's function and the types that it passes on), [`retiredCalls.ts`](../../frooky/agent/src/shared/hook/retiredCalls.ts) (how long it is kept)
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`addHook()` decides between the two)
 
-### Timing
-
-On iOS, no hook waits for a `targetReady`. The classes of the app's main binary and of the frameworks that it links exist when frooky loads the hook file, so they are hooked right away. [iOS](./README.md#ios-no-targetready) explains when the classes of a later module are hooked, and which calls are missed.
-
 ## Filters
 
 ### Caller Filters
@@ -230,10 +224,6 @@ The code that Frida calls for a hooked method is its listener. This is either th
 - **`self` and `_cmd` count** among the 16 arguments that the C code passes on at most.
 
 **Sources:** [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (which listener a method gets), [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (the C code), [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (the addresses of the modules)
-
-### Argument Filters
-
-`argFilter` and `returnFilter` work as in every other hook, see [Argument and Return Filters](./README.md#argument-and-return-filters). Unlike for Java and native hooks, there are no blocked methods.
 
 ## Decoders
 
@@ -270,7 +260,7 @@ The declared type of an object says little. It is `id`, or a public class such a
 
 The first one that is in the [registry](./decoders.md#registries), here `NSString`, says how to read the object. The event names this class if it isn't the declared one.
 
-- **If none is in the registry,** the event has the first name that isn't private, e.g. `NSNotification` for `NSConcreteNotification`.
+- **If none is in the registry,** the event has the first name that isn't private, e.g. `NSNotification` for `NSConcreteNotification`. A class of the app always has its own name, also one such as `_Session`.
 - **A Swift class** that is nested, private or generic only has a mangled name in the runtime, e.g. `_TtCV5MyApp7WebView11Coordinator`. If it belongs to the app, the event has its name in Swift, `MyApp.WebView.Coordinator`. One of iOS counts as private, so the event names a superclass.
 - **An `NSNumber`** can be a boolean, an integer or a floating-point number. Its `objCType` says which. `YES` and `NO` have a class of their own, `__NSCFBoolean`.
 

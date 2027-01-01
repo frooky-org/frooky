@@ -165,6 +165,8 @@ def _probe(session: frida.Session, source: str, timeout: float) -> str | None:
 
     probe_script = session.create_script(source)
     probe_script.on("message", on_message)
+    # Frida prints a log message as it is, and the process of the app can send one.
+    probe_script.set_log_handler(lambda level, text: None)
     try:
         probe_script.load()
         received.wait(timeout)

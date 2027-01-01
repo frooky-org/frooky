@@ -375,12 +375,13 @@ export class JavaClassResolver {
       const dexFileClass = useJavaClass("dalvik.system.DexFile");
       const names: string[] = [];
       for (const element of Java.cast(loader, baseDexClassLoader).pathList.value.dexElements.value) {
-        const dexFile = element.dexFile.value;
-        if (dexFile !== null) for (const name of dexClassNames(dexFileClass, dexFile.mCookie.value)) names.push(name);
+        // Null if the app has closed the file.
+        const cookie = element.dexFile.value?.mCookie.value as Java.Wrapper | null | undefined;
+        if (cookie) for (const name of dexClassNames(dexFileClass, cookie)) names.push(name);
       }
       return names;
     } catch (e) {
-      logger.debug(`Failed to list the classes of class loader ${logTypeName(loader.$className)}: ${e}`);
+      logger.warn(`Failed to list the classes of class loader ${logTypeName(loader.$className)}: ${e}`);
       return [];
     }
   }

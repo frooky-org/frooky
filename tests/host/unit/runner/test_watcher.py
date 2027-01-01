@@ -1,4 +1,5 @@
 import os
+from unittest.mock import MagicMock
 
 from frooky.runner.watcher import HookFileWatcher
 
@@ -21,7 +22,7 @@ class TestHookFileWatcher:
         second = tmp_path / "second.yaml"
         second.write_text(_yaml("second"))
 
-        watcher = HookFileWatcher([first, second])
+        watcher = HookFileWatcher([first, second], on_error=MagicMock())
 
         assert watcher.configs == [
             {"metadata": {"name": "first"}, "hookCollections": []},
@@ -31,7 +32,7 @@ class TestHookFileWatcher:
     def test_reports_nothing_when_unchanged(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text(_yaml("one"))
-        watcher = HookFileWatcher([hook_file])
+        watcher = HookFileWatcher([hook_file], on_error=MagicMock())
 
         assert watcher.poll() == []
 
@@ -40,17 +41,29 @@ class TestHookFileWatcher:
         first.write_text(_yaml("a"))
         second = tmp_path / "second.yaml"
         second.write_text(_yaml("b1"))
-        watcher = HookFileWatcher([first, second])
+        watcher = HookFileWatcher([first, second], on_error=MagicMock())
 
         _rewrite(second, _yaml("b2"))
 
         assert watcher.poll() == [(second, {"metadata": {"name": "b2"}, "hookCollections": []})]
         assert watcher.poll() == []
 
+    def test_reports_a_number_that_becomes_a_boolean_and_keeps_the_new_version(self, tmp_path):
+        hook_file = tmp_path / "hooks.yaml"
+        content = "hookCollections:\n  - javaClass: a.B\n    hooks: [{{ method: m, returns: {{ returnFilter: {{ equals: {} }} }} }}]\n"
+        hook_file.write_text(content.format("1"))
+        watcher = HookFileWatcher([hook_file], on_error=MagicMock())
+
+        _rewrite(hook_file, content.format("true"))
+
+        [(_, config)] = watcher.poll()
+        assert config["hookCollections"][0]["hooks"][0]["returns"]["returnFilter"]["equals"] is True
+        assert watcher.current() == [(hook_file, config)]
+
     def test_ignores_changes_that_do_not_change_the_parsed_content(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text("hookCollections: []\n")
-        watcher = HookFileWatcher([hook_file])
+        watcher = HookFileWatcher([hook_file], on_error=MagicMock())
 
         _rewrite(hook_file, "# a comment\nhookCollections:   []\n")
 
@@ -77,7 +90,7 @@ class TestHookFileWatcher:
     def test_skips_a_temporarily_missing_file(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text(_yaml("one"))
-        watcher = HookFileWatcher([hook_file])
+        watcher = HookFileWatcher([hook_file], on_error=MagicMock())
 
         hook_file.unlink()
         assert watcher.poll() == []
@@ -88,7 +101,7 @@ class TestHookFileWatcher:
     def test_detects_atomic_save_by_rename(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text(_yaml("one"))
-        watcher = HookFileWatcher([hook_file])
+        watcher = HookFileWatcher([hook_file], on_error=MagicMock())
         st = hook_file.stat()
 
         tmp_file = tmp_path / ".hooks.yaml.tmp"

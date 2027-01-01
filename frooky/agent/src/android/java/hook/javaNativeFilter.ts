@@ -26,7 +26,6 @@ typedef union { guint8 z; gint8 b; guint16 c; gint16 s; gint32 i; gint64 j; gflo
 
 typedef struct {
   guint32 mask; /* of the slots, their number - 1 */
-  guint32 count;
   struct { guint64 method; guint64 hooks; } slots[1];
 } Table;
 
@@ -87,10 +86,8 @@ void add_method (Table * t, guint64 method, guint64 hooks) {
     i = (i + 1) & t->mask;
   t->slots[i].hooks = hooks;
   barrier ();
-  if (t->slots[i].method == 0) {
+  if (t->slots[i].method == 0)
     *(volatile guint64 *) &t->slots[i].method = method;
-    t->count++;
-  }
 }
 
 void set_table (Table ** shared, Table * t) {
@@ -270,7 +267,6 @@ const SHORTY_OF_TYPE: Record<string, string> = {
 function compile(): Compiled | undefined {
   if (compiled !== undefined) return compiled ?? undefined;
   compiled = null;
-  if (Process.arch !== "arm64" && Process.arch !== "x64") return undefined;
   const ids = throwableIds();
   if (!ids) return undefined;
   try {

@@ -26,6 +26,18 @@ const resolveTypes = (types: Java.Wrapper[], declaration: JavaHookDeclaration, s
 describe("resolveMethodHooks()", () => {
   const string = () => Java.use("java.lang.String");
 
+  it("tells a static method from one with the same name in another class, but not from its overloads", () => {
+    const classes = ["java.lang.Math", "java.lang.StrictMath"].map((name) => Java.use(name));
+    const hooks = resolveTypes(classes, javaHook("addExact", { javaClass: "java.lang.*Math" }))!;
+    const callsOf = (className: string) =>
+      new Set(hooks.filter(({ method }) => method.holder.$className === className).map((hook) => hook.sameHookCalls));
+
+    const [calls, others] = [callsOf("java.lang.Math"), callsOf("java.lang.StrictMath")];
+
+    expect([hooks.length, calls.size, others.size]).toEqual([4, 1, 1]);
+    expect(calls.has([...others][0])).toBe(false);
+  });
+
   it("resolves every overload, with params from their argument types", () => {
     const hooks = resolveTypes([string()], javaHook("indexOf"))!;
 
@@ -34,6 +46,17 @@ describe("resolveMethodHooks()", () => {
     expect(intOverload!.params).toEqual([
       { type: "int", direction: "in", declaringClass: Java.use("java.lang.String"), settings: DEFAULT_DECODER_SETTINGS },
     ]);
+  });
+
+  it("gives the settings of the hook and the `types` of the hook file to the values that the hook doesn't declare", () => {
+    const decoderSettings = { ...DEFAULT_BASE_DECODER_SETTINGS, byteFormat: "hex" as const, maxLength: 20 };
+    const settingsByType = { "java.lang.String": { decoder: "sha256" as const } };
+
+    const [{ params, returns }] = resolveTypes([string()], javaHook("concat", { decoderSettings, settingsByType }))!;
+
+    const expected = { type: "java.lang.String", declaringClass: string(), settings: decoderSettings, settingsByType };
+    expect(params).toEqual([{ ...expected, direction: "in" }]);
+    expect(returns).toEqual(expected);
   });
 
   it("resolves only the declared overload, and none if it doesn't exist", () => {

@@ -1,6 +1,6 @@
 ---
 name: update-swift-abi
-description: Use on a Mac after a new Xcode, iOS or Swift version, to support a new kind of Swift value or function (e.g. typed throws, noncopyable types), when a Swift hook of an Apple API is skipped because frooky doesn't know where a type of the SDK is passed (e.g. `could not resolve type __C.…`), or when a Swift hook shows a wrong value and it isn't clear whether the register or the decoder is wrong. Regenerates the tables of the iOS SDK and runs the Swift ABI probe.
+description: Use on a Mac after a new Xcode, iOS or Swift version, to support a new kind of Swift value or function (e.g. parameter packs, noncopyable types), when a Swift hook of an Apple API is skipped because frooky doesn't know where a type of the SDK is passed (e.g. `could not resolve type __C.…`), or when a Swift hook shows a wrong value and it isn't clear whether the register or the decoder is wrong. Regenerates the tables of the iOS SDK and runs the Swift ABI probe.
 ---
 
 # Update frooky's Swift ABI
@@ -19,7 +19,7 @@ frooky hooks Swift by rules: `frida-swift-bridge` lays out each type by its meta
 - **A new `frida-swift-bridge`, iOS or Swift:** the agent tests. The probe only if a hook then shows a wrong value.
 - **`could not resolve type: __C.…`, or a `@frozen` struct passed by address:** the tables. If the type still isn't in them, fix the script.
 - **A wrong value whose cause isn't clear:** [the probe](#2-measure-with-the-probe), which shows where the value really is.
-- **A new kind of value or function,** e.g. one in "Limits of Swift Hooks" (`docs/hook-declaration.md`), typed throws, `~Copyable` types or parameter packs: add it to the catalog first, measure, then support it.
+- **A new kind of value or function,** e.g. one in "Limits of Swift Hooks" (`docs/hook-declaration.md`), such as `~Copyable` types or parameter packs: add it to the catalog first, measure, then support it.
 - **Another type of a kind that the catalog has:** nothing, as it has one entry per rule, not per type.
 
 No CI workflow does any of this. It needs a Mac with Apple silicon and the newest Xcode (`xcode-select` or `DEVELOPER_DIR`). The probe also needs the target app `value-passing` in a booted simulator or on a device ([Test Setup](../../../docs/develop.md#test-setup)), and `npm ci` in `frooky/agent`.

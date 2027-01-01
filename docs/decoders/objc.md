@@ -92,7 +92,7 @@ There is no known type for most classes, e.g. those of the app. frooky decodes s
 | :-: | --------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
 |  1  | Its `-description`    | Its class has one of its own, or inherits it from a class other than `NSObject`                  | `"<NSURLRequest: 0x13e5cf100> { URL: https://example.org/login }"` |
 |  2  | Its fields            | There is only the `-description` of `NSObject`, which says nothing but the class and the address | `{ "logins": 0 }`                                                  |
-|  3  | Its class and address | It has no field with a value, or is beyond the limits below                                      | `"NSObject@0x13e568380"`                                           |
+|  3  | Its class and address | It has no field to show, or is beyond the limits below                                           | `"NSObject@0x13e568380"`                                           |
 
 **You can skip the `-description`,** e.g. if it hides what you want to see. Write [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode) at the value or in `types`, and frooky starts with the fields:
 
@@ -102,7 +102,8 @@ types:
 ```
 
 - **The fields are the instance variables,** also those of the superclasses. The one of a `@property` starts with a `_`, so you write `fields: [_token]` in a hook file.
-- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. With `decoder: fields`, the object itself has no such limits, but the objects in it still do.
+- **Bit fields, unions, vectors and C++ classes,** e.g. a `std::string`, can't be decoded. You see that the object has such a field, but not its value: `"_mode": "[union Mode not decoded]"`.
+- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields that can be decoded. With `decoder: fields`, the object itself has no such limits, but the objects in it still do.
 - **Apple's own classes** don't always store what their fields say, e.g. an `NSURL`, so `fields` can show wrong values. Use [`call`](./named-decoders.md#call-call-methods-of-an-object) for them, e.g. `{ call: [host, path] }`.
 
 A class written in Swift is decoded as in a [Swift hook](./swift.md#objects-and-fields).

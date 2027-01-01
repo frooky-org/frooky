@@ -1,14 +1,9 @@
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 from benchmark_lib import hooks as benchmark_hooks
 from benchmark_lib.hooks import cases_in_turns, format_ns, markdown_table, problem_of, run_in_turns
 

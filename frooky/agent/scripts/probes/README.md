@@ -5,7 +5,6 @@ Diagnostic tools for developers of frooky. The agent never uses them: they aren'
 **`ios/`, the Swift ABI probe,** shows in which registers and where in memory Swift really passes each kind of value. It calls functions of the iOS target app with values that it can recognize, and searches for them without the rules that frooky uses for its hooks. It is needed:
 
 - before frooky supports a new kind of Swift value or function
-- to check the rules with a new Xcode, iOS or Swift version
 - when a Swift hook shows a wrong value, and it isn't clear whether the wrong register is read or the right one is decoded wrongly
 
 It needs the iOS target app, in the iOS Simulator on a Mac or on an iPhone.
@@ -25,16 +24,7 @@ It is a Frida script ([`swiftAbiProbe.ts`](./ios/swiftAbiProbe.ts)) that a small
 
 **The special cases** are `self` of a struct, a nested type, and Apple's APIs, whose structs a library passes by address unless they are `@frozen`. Among them is CryptoKit's `HMAC<SHA256>.authenticationCode(for:using:)`, generic over its hash function and its data. They report the registers on entry and leave and the bytes at x8 of the functions they hook.
 
-It writes one JSON report, with the layouts of the structs it passes, and where it was measured:
-
-- `environment`, read in the app:
-  - Frida's version and runtime
-  - the iOS version, build and hardware model (`kern.osproductversion`, `kern.osversion`, `hw.machine`, `hw.model`)
-  - in the simulator, the simulated device and its runtime (`SIMULATOR_*` variables); `kernel` is then the Mac's
-  - for the app, `libswiftCore`, Foundation and CryptoKit, from the Mach-O header of each: architecture (arm64 or arm64e), platform, minimum OS and SDK, and library version
-- `host`, `device` and `date`, from the runner: the platform, Node and Frida of the machine it ran on, Xcode's version if that is a Mac, and the device's OS
-
-It has no device names, identifiers or paths, so a report can be added to the repository.
+It writes one JSON report: where each value was, the layouts of the structs that it passes, and the versions of iOS, the app, Frida and Xcode that it was measured with.
 
 ```bash
 cd frooky/agent
@@ -48,8 +38,4 @@ npm run probe:ios -- -U -o device.json       # another report file than swift-ab
 - **On a device,** spawning needs a jailbreak with frida-server, as for `npm run test:ios`. Without a jailbreak, `-n` or `-p` (with `-U`, `-D` or `-H`) attaches to a running app, e.g. with `FridaGadget`.
 - **The exit code** is 1 only if the probe can't call one of the app's functions, or a function returns another value, e.g. a catalog function that didn't get its values back unchanged. What it measured is in the report either way.
 
-No CI workflow runs the probe: a developer runs it, on a Mac for the simulator and on a device, when a new iOS, Xcode or Swift version comes out or frooky is to support a new kind of value. The [`update-swift-abi`](../../../../.agents/skills/update-swift-abi/SKILL.md) skill describes the steps.
-
-The [archived reports](../../../../docs/archive/swift-abi/README.md) of December 2026, one of a Simulator and one of an iPhone, are there to compare a new one with.
-
-Facts that frooky's hooks rely on belong in agent tests that check them through frooky's hooks, so that a change fails a test, not only the probe. Add a catalog entry only for a rule the catalog doesn't check yet, not for another type of a kind it has.
+The [`update-swift-abi`](../../../../.agents/skills/update-swift-abi/SKILL.md) skill says when to run the probe, how to compare its report with the [archived ones](../../../../docs/archive/swift-abi/README.md), and what to do then.

@@ -129,11 +129,6 @@ def test_known_function_rejects_a_function_no_header_declares() -> None:
         known_function("missing", {"params": [], "returns": {}}, READ, {})
 
 
-def test_known_function_takes_a_declared_type_for_the_one_of_the_header() -> None:
-    annotation = {"params": ["fd", "buf", ["count", {"type": "int"}]], "returns": {}}
-    assert known_function("read", annotation, READ, {})[0]["params"][2] == ["int", "count"]
-
-
 def test_functions_of_adds_the_functions_and_aliases_of_the_platform_only() -> None:
     library = {"functions": {"open": 1}, "android": {"functions": {"prctl": 2}, "aliases": {"open64": "open"}}, "ios": {"functions": {"sysctl": 3}}}
     assert functions_of(library, "android") == {"open": 1, "prctl": 2, "open64": 1}

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Launches a target app ($1, default value_passing.frooky.target.app) in the booted simulator and attaches Frida to it
 # like frooky does: a failing attach shows up here with Frida's error instead of in every test. If the attach fails,
-# prints the app's crash report and the system log, then attaches again with the app under lldb, which shows where it
-# crashes. Needs the python of the frooky venv on the PATH.
+# prints the app's crash report and the system log. Needs the python of the frooky venv on the PATH.
 set -uo pipefail
 
 APP="${1:-value_passing.frooky.target.app}"
@@ -41,6 +40,5 @@ sudo log show --last 3m --style compact \
   tail -n 300
 echo "::endgroup::"
 
-echo "::warning::Frida can't attach to $APP; attaching again with the app under lldb"
-bash "$here/debug-attach-crash.sh" "$APP" "$PYTHON" -c "$PROBE" "{pid}"
+echo "::warning::Frida can't attach to $APP"
 exit 1

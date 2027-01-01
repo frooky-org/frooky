@@ -116,7 +116,7 @@ function removeAll(listeners: FunctionListeners<InvocationArguments, InvocationR
   Interceptor.flush();
 }
 
-// A hook whose callerFilter matches the C library, as frooky's Objective-C and Swift hooks: `enter` checks it itself
+// A hook whose callerFilter matches the C library or `callerModule`, as frooky's Objective-C and Swift hooks: `enter` checks it itself
 type FilteredHook = FunctionHook<InvocationArguments, InvocationReturnValue, string> & {
   name: string;
   stats: FrookyHook;
@@ -136,11 +136,14 @@ const FILTERING: NativeFiltering<FilteredHook> = {
   describe: (hook) => hook.name,
 };
 
-function filteredHook(name: string, options: { needsInvocationContext?: boolean; readsRegisters?: boolean } = {}): FilteredHook {
+function filteredHook(
+  name: string,
+  options: { needsInvocationContext?: boolean; readsRegisters?: boolean; callerModule?: string } = {},
+): FilteredHook {
   const hook: FilteredHook = {
     name,
     stats: { hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS },
-    callerFilter: new NativeCallerFilter({ equals: LIBC }, name),
+    callerFilter: new NativeCallerFilter({ equals: options.callerModule ?? LIBC }, name),
     seen: [],
     ...(options.readsRegisters && { registers: [] }),
     needsInvocationContext: options.needsInvocationContext,
@@ -407,6 +410,59 @@ describeWithCModule("FunctionListeners", () => {
       // the native count stays with the hook once its listener is gone
       expect(hook.stats.nativeFilteredCalls).toBeUndefined();
       expect(hook.stats.filteredCalls).toBeGreaterThanOrEqual(2);
+    });
+
+    it("passes the calls from a module that is loaded after the hook on", async () => {
+      const listeners = nativeFilteringListeners();
+      const hook = filteredHook("compare_ints", { callerModule: "later.so" });
+      try {
+        listeners.add(compareCm.compare_ints, hook);
+        await untilHooked(sortTwo, () => filteredCallCount(hook.stats) > 0);
+        expect(hook.seen).toEqual([]);
+
+        const { base, size } = Process.getModuleByName(LIBC);
+        hook.callerFilter.addModule({ name: "later.so", base, size } as Module);
+        sortTwo();
+        expect(hook.seen).toEqual([LIBC, "1"]);
+      } finally {
+        removeFiltered(listeners, [hook]);
+      }
+    });
+
+    it("passes the calls from the modules of every hook on, in whatever order the hooks are added", async () => {
+      for (const isLibcFirst of [true, false]) {
+        const listeners = nativeFilteringListeners();
+        const ofLibc = filteredHook("of_libc");
+        const ofOther = filteredHook("of_other", { callerModule: "other.so" });
+        const hooks = isLibcFirst ? [ofLibc, ofOther] : [ofOther, ofLibc];
+        try {
+          for (const hook of hooks) listeners.add(compareCm.compare_ints, hook);
+          await untilHooked(compareDirectly, () => filteredCallCount(ofLibc.stats) > 0);
+          sortTwo();
+          expect([isLibcFirst, ofLibc.seen, ofOther.seen]).toEqual([isLibcFirst, [LIBC, "1"], []]);
+        } finally {
+          removeFiltered(listeners, hooks);
+        }
+      }
+    });
+
+    it("tells a hook the thread of a call that passes the callerFilter", async () => {
+      const listeners = nativeFilteringListeners();
+      const threads: number[] = [];
+      const hook = filteredHook("compare_ints");
+      const { enter } = hook;
+      hook.enter = (context, args) => {
+        threads.push(context.threadId);
+        return enter(context, args);
+      };
+      try {
+        listeners.add(compareCm.compare_ints, hook);
+        await untilHooked(sortTwo, () => threads.length > 0);
+
+        expect(threads[0]).toBe(Process.getCurrentThreadId());
+      } finally {
+        removeFiltered(listeners, [hook]);
+      }
     });
 
     it("counts for a hook only the calls dropped since it was installed", async () => {

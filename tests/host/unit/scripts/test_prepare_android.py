@@ -4,14 +4,10 @@ import hashlib
 import io
 import lzma
 import sys
-from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 from device_lib import _prepare_android as prepare
 
 BINARY = b"\x7fELF frida-server"
@@ -116,3 +112,16 @@ class TestVersion:
         monkeypatch.setattr(sys, "argv", ["device_lib._prepare_android.py", "-s", "emulator-5554", "--frida-version", "17.31.0;reboot"])
         with pytest.raises(SystemExit, match="Not a frida version"):
             prepare.main()
+
+
+def test_only_asks_a_server_that_runs_as_root_for_its_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    device = prepare.Device("emulator-5554")
+    server = "/data/local/tmp/frida-server-17.32.3"
+    answers = {
+        "ps -A -o PID,USER,ARGS": f"  PID USER         ARGS\n    1 root         init second_stage\n   10 root         {server} -l 0.0.0.0\n   20 u0_a99       frida-server",
+        "readlink /proc/10/exe": server,
+        f"{server} --version 2>/dev/null": "17.32.3",
+    }
+    monkeypatch.setattr(device, "shell", lambda command, root=False: answers[command])
+
+    assert device.running_servers() == {"10": "17.32.3"}

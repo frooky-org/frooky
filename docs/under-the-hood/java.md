@@ -15,7 +15,6 @@ How frooky hooks methods of Java and Kotlin classes (`javaClass:` collections) o
   - [Resolve the Method](#resolve-the-method)
   - [Install the Hook](#install-the-hook)
   - [Workarounds for frida-java-bridge and ART](#workarounds-for-frida-java-bridge-and-art)
-  - [Timing](#timing)
   - [Unhooking](#unhooking)
 - [Filters](#filters)
   - [Caller Filters](#caller-filters)
@@ -208,14 +207,9 @@ These checks can't find every difference, so a build without a warning can still
 - **A fast first hook,** as threads that call the method wait for it: the bridge searches about 15,000 symbols of `libart.so` for two functions (four before Android 14). frooky looks them up by their names, which takes less time.
 - **An array of objects after the call:** the bridge gives a hook a copy from before the call. For `direction: out` and `inout`, frooky reads the array itself.
 - **The memory of an object,** which the garbage collector can move meanwhile: the bridge has a function that prevents this, but it isn't public. frooky uses it.
+- **The last frame of the Java stack,** which tells whether a native hook can [walk the stack](#stack-traces): the bridge knows where ART keeps it, but has no public function for it. frooky reads it with the offsets of the bridge.
 
 **Sources:** [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts), [`artChecks.ts`](../../frooky/agent/src/android/java/artChecks.ts) (the check before the first hook)
-
-### Timing
-
-A Java hook itself never waits for [`targetReady`](./README.md#android-targetready). Only the [search for its class](#resolve-the-class) can. So a class of Android with its exact name, e.g. `javax.crypto.Cipher`, is hooked right away, while a spawned app is still paused. With a wildcard or a `classLoader`, a class of Android has to wait too, as frooky then searches all class loaders. The same holds for the subclasses of a class.
-
-[Timing on Android](./native.md#timing-on-android) describes all stages of the startup.
 
 ### Unhooking
 
@@ -445,11 +439,11 @@ org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:-2)   its replacement, le
 
 frooky knows the addresses of its replacements, and leaves out such a frame if the original is right before it. If a replacement hasn't called the original, its frame is the only one of the method, and stays.
 
-**In some calls, a stack walk is [unsafe](./native.md#unsafe-calls).** The four reasons for this mean less in a Java hook than in a native one:
+**In some calls, a stack walk is [unsafe](./native.md#unsafe-calls).** The reasons for this mean less in a Java hook than in a native one:
 
 - **`signal-stack`:** there is no stack trace, and a `callerFilter` drops the call.
 - **`linker-busy`:** the same, but only until frooky has recorded its first stack, at `targetReady` at the latest. The first time, ART has to look up classes, and could wait for the lock of the linker, which another thread holds.
-- **`before-ready`** doesn't matter, as a thread that calls a Java method is connected to the Java VM.
+- **`before-ready`, `critical-native` and `pending-exception`** don't matter. A thread that calls a Java method is connected to the Java VM, has a frame on the Java stack and no pending exception.
 - **`low-stack`** isn't checked, as frooky doesn't know the stack pointer of the call.
 
 **frooky can't prevent a stack overflow.** Near the end of a thread's stack, e.g. deep in a recursion, ART throws a `StackOverflowError` while the bridge enters or leaves the hook, before or after frooky's code runs.

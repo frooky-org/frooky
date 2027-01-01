@@ -144,7 +144,7 @@ def run_files(folder: Path, command: str) -> list[tuple[str, Path]]:
 
 
 def error_of(result: dict[str, Any]) -> str | None:
-    # `benchmark.py load` also counts the events about the hooks themselves, and then reports more events than calls as lost ones.
+    # Before v0.13.0b9, `benchmark.py load` also counted the events about the hooks themselves, and reported more events than calls as lost ones.
     if result.get("runs") and all(run["lost"] <= 0 for run in result["runs"]):
         return None
     return problem_of(result)

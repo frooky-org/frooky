@@ -13,7 +13,7 @@ Which tests a change needs is in the "Testing Guide" of `AGENTS.md`, and how dev
 
 ## Check the environment
 
-In the devcontainer, adb and Appium run on the **host machine**, where `.devcontainer/host-services.sh {status|start|stop|restart|check}` manages them. The container reaches them through `ADB_SERVER_SOCKET`, `APPIUM_URL` and `IOS_DISCOVERY_URL`, all on `host.docker.internal`.
+In the devcontainer, adb and Appium run on the **host machine**, where `.devcontainer/host-services.sh {status|start|stop|restart}` manages them. The container reaches them through `ADB_SERVER_SOCKET`, `APPIUM_URL` and `IOS_DISCOVERY_URL`, all on `host.docker.internal`.
 
 ```bash
 uv run scripts/devices.py list                          # Android and iOS
@@ -22,7 +22,7 @@ adb shell 'ps -A | grep -i frida'; frida-ps -U | head -3   # frida-server runs, 
 ```
 
 - **No device listed?** Stop and tell the user: emulators and host services can't be started from inside the container.
-- **`ready` on Android** only means that adb reaches the device. frida-server doesn't survive a restart of the emulator: run `prepare` again, which is always safe. The device has to be rooted, as an emulator with a `google_apis` image is.
+- **`ready` on Android** only means that adb reaches the device. frida-server doesn't survive a restart of the emulator: run `prepare` again, as often as you like. The device has to be rooted, as an emulator with a `google_apis` image is.
 - **`prepare` takes the newest frida-server with the major version of the host's Frida** (`--frida-version` for another). One of another major version can't talk to the host, and an older one can crash the app on a new Android version.
 - **States of an iOS app with Gadget:** `ready (app closed)` is normal. `offline (no WebDriverAgent)` means that the user has to start WebDriverAgent. `other token or certificate in the app`: build and install the app again.
 - **A serial such as `emulator-5554`** always means the local device, a name that of `frooky-devices.yaml`.
@@ -71,7 +71,7 @@ The package is `<app with - replaced by _>.frooky.target.app`, e.g. `value_passi
 
 ## Run many hook files at once
 
-Never start frooky once per hook file: all 35 examples of an app take 5 seconds in one run, as long as a single one.
+Never start frooky once per hook file: all examples of an app take about as long in one run as a single one.
 
 **For examples,** `uv run scripts/record_examples.py -d <id> -k <text>` does that, writes the events into `results/examples`, and checks the `# Expected` comments.
 

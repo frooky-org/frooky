@@ -6,6 +6,7 @@ import { CURRENT_PLATFORM } from "../platform";
 const LIBC = Process.getModuleByAddress(Module.getGlobalExportByName("atoi")).name;
 const moduleDefining = (name: string) => Process.getModuleByAddress(Module.getGlobalExportByName(name));
 const onAndroid = CURRENT_PLATFORM === "android";
+const itOnAndroid = onAndroid ? it : it.skip;
 
 describe("NativeCallerFilter", () => {
   const libc = Process.getModuleByName(LIBC);
@@ -92,6 +93,20 @@ describe("NativeCallerFilter", () => {
     expect(state()).toEqual([true, false]);
     for (const filter of [only, except]) filter.removeModule(loaded);
     expect(state()).toEqual([false, true]);
+  });
+
+  itOnAndroid("matches a library once it loads, also after the filter of another hook was disposed", () => {
+    // A system library that the test app doesn't load by itself.
+    const name = "libnl.so";
+    expect(Process.findModuleByName(name)).toBeNull();
+    const disposed = filterOn({ equals: name });
+    const only = filterOn({ equals: name });
+    const except = filterOn({ not: { equals: name } });
+    disposed.dispose();
+
+    const { base } = Module.load(`/system/lib64/${name}`);
+
+    expect([disposed, only, except].map((filter) => filter.matches(base))).toEqual([false, true, false]);
   });
 
   it("warns once per filter that matches no loaded module, and logs when one loads", () => {

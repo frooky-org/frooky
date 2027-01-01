@@ -131,6 +131,8 @@ describe("decoding a Bundle", () => {
     expect(decoded.age).toEqual(typed("java.lang.Integer", 42));
     expect(decoded.item).toBe("[not unpacked yet]");
     expect(inAppMethod(() => valueOf("android.os.Bundle", bundle, { decoder: "hex" })).item).toBe("[not unpacked yet]");
+    const cut = inAppMethod(() => valueOf("android.os.Bundle", bundle, { maxItems: 1 }));
+    expect([Object.keys(cut).length, cut["..."]]).toEqual([2, "[truncated at 1]"]);
     expect(isPacked(bundle)).toBe(true);
     expect(parcelableCalls).toBe(0);
   });

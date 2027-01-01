@@ -1,5 +1,5 @@
 import ObjC from "frida-objc-bridge";
-import { hasClass } from "./objcClassInfo";
+import { hasClass, infoOfClass, shownName } from "./objcClassInfo";
 
 describe("hasClass()", () => {
   const { NSObject, NSString } = ObjC.classes;
@@ -26,5 +26,32 @@ describe("hasClass()", () => {
     memory.writePointer(NSObject.handle);
 
     expect(hasClass(memory)).toBe(true);
+  });
+});
+
+describe("shownName()", () => {
+  const nameOf = (objcClass: ObjC.Object) => shownName(infoOfClass(objcClass.handle));
+
+  it("is the name that the app gives its class, also one like those of private classes", () => {
+    const names = [`_FrookySession${Date.now()}`, `_FrookyAdminSession${Date.now()}`];
+    const session = ObjC.registerClass({ name: names[0], super: ObjC.classes.NSObject });
+    const adminSession = ObjC.registerClass({ name: names[1], super: session });
+
+    expect([session, adminSession].map(nameOf)).toEqual(names);
+  });
+
+  it("is the same for a class of the app while one of its objects is observed", () => {
+    const name = `_FrookyObserved${Date.now()}`;
+    const observed = ObjC.registerClass({ name: `NSKVONotifying_${name}`, super: ObjC.registerClass({ name, super: ObjC.classes.NSObject }) });
+
+    expect(nameOf(observed)).toBe(name);
+  });
+
+  it("is the public class for a private one of iOS, also for one that iOS creates at runtime", () => {
+    // Not a class that the registry names, e.g. NSString.
+    const { __NSCFTimer } = ObjC.classes;
+    const createdAtRuntime = ObjC.registerClass({ name: `_FrookyOfIos${Date.now()}`, super: __NSCFTimer });
+
+    expect([__NSCFTimer, createdAtRuntime].map(nameOf)).toEqual(["NSTimer", "NSTimer"]);
   });
 });

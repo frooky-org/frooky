@@ -57,6 +57,7 @@ function echo(): Java.Wrapper {
         implementation: (value: unknown) => value,
       },
       echoBytes: { returnType: "[B", argumentTypes: ["[B"], implementation: (value: unknown) => value },
+      echoSecond: { returnType: "int", argumentTypes: ["[B", "int"], implementation: (_: unknown, value: number) => value },
     },
   }));
 }
@@ -207,6 +208,18 @@ describe("javaSetValue()", () => {
     expect(String(bundle.getLong("large"))).toBe("5000000000");
   });
 
+  it("sets the value of an Object and of each field of a Bundle with the class that fits it", () => {
+    const values = { text: "a", enabled: true, ratio: 0.5, count: 40000 };
+    const bundle = javaSetValue(vmType("Landroid/os/Bundle;"), values) as Java.Wrapper;
+    const objects = Object.values(values).map((value) => javaSetValue(vmType("Ljava/lang/Object;"), value) as Java.Wrapper);
+
+    const classes = ["String", "Boolean", "Double", "Integer"].map((name) => `java.lang.${name}`);
+    expect(objects.map((object) => object.$className)).toEqual(classes);
+    expect([bundle.getString("text"), bundle.getBoolean("enabled"), bundle.getDouble("ratio"), bundle.getInt("count")]).toEqual(
+      Object.values(values),
+    );
+  });
+
   it("sets a StringBuilder from text", () => {
     const builder = javaSetValue(vmType("Ljava/lang/StringBuilder;"), "Grüezi") as Java.Wrapper;
     expect(builder.$className).toBe("java.lang.StringBuilder");
@@ -231,6 +244,21 @@ describe("JavaHookManager with 'set'", () => {
       expect(instance().echoInt(1)).toBe(5);
       expect(events).toHaveLength(1);
       expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 1, value: 5 }]);
+    } finally {
+      manager.unregisterHooks(hooks);
+      await manager.prepareDetach();
+    }
+  });
+
+  it("records both values of a parameter behind one with `direction: out`", async () => {
+    const { manager, events, hook } = setup();
+    const hooks = await hook("echoSecond", [
+      ["[B", "buffer", { direction: "out" }],
+      ["int", "value", { set: 5 }],
+    ]);
+    try {
+      expect(instance().echoSecond(Java.array("byte", [1]), 1)).toBe(5);
+      expect(events.map(({ argsIn }) => argsIn)).toEqual([[{ type: "int", name: "value", originalValue: 1, value: 5 }]]);
     } finally {
       manager.unregisterHooks(hooks);
       await manager.prepareDetach();
@@ -270,6 +298,19 @@ describe("JavaHookManager with 'set'", () => {
     }
   });
 
+  it("gives the caller the return value of the last hook that sets one", async () => {
+    const { manager, events, hook } = setup();
+    const hooks: JavaHook[] = [];
+    for (const set of [7, 8]) hooks.push(...(await hook("echoInt", undefined, { ...DEFAULT_DECODER_SETTINGS, set })));
+    try {
+      expect(instance().echoInt(1)).toBe(8);
+      expect(events.map(({ returnValue }) => returnValue)).toEqual([7, 8].map((value) => ({ type: "int", originalValue: 1, value })));
+    } finally {
+      manager.unregisterHooks(hooks);
+      await manager.prepareDetach();
+    }
+  });
+
   it("sets a string", async () => {
     const { manager, events, hook } = setup();
     const hooks = await hook("echoString", [["java.lang.String", "text", { set: "patched" }]]);
@@ -288,6 +329,18 @@ describe("JavaHookManager with 'set'", () => {
     try {
       const original = Java.array("byte", [1, 2]);
       expect(Array.from(instance().echoBytes(original) as unknown as number[])).toEqual([15, 35]);
+    } finally {
+      manager.unregisterHooks(hooks);
+      await manager.prepareDetach();
+    }
+  });
+
+  it("shows only the slice of the set value, as of the original one", async () => {
+    const { manager, events, hook } = setup();
+    const hooks = await hook("echoBytes", [["[B", "data", { slice: { length: 2 }, set: { hex: "01020304" } }]]);
+    try {
+      expect(Array.from(instance().echoBytes(Java.array("byte", [9, 8, 7])) as unknown as number[])).toEqual([1, 2, 3, 4]);
+      expect(events[0].argsIn).toEqual([{ type: "[B", name: "data", originalValue: "0x0908", value: "0x0102" }]);
     } finally {
       manager.unregisterHooks(hooks);
       await manager.prepareDetach();

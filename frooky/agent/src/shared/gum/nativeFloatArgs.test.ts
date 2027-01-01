@@ -8,7 +8,7 @@ import {
   planArgSlots,
   planFloatRetTypeSlot,
   readFloatArgBits,
-  usesSeparateFloatRegisterFile,
+  writeArgSlot,
 } from "./nativeFloatArgs";
 
 const param = (type: string): Param => ({ type, direction: "in", settings: DEFAULT_DECODER_SETTINGS });
@@ -125,33 +125,6 @@ describe("planFloatRetTypeSlot", () => {
   });
 });
 
-describe("usesSeparateFloatRegisterFile", () => {
-  it("is true for x86-64 (detected via rax)", () => {
-    expect(usesSeparateFloatRegisterFile({ rax: ptr(0) } as unknown as CpuContext)).toBe(true);
-  });
-
-  it("is true for arm64-v8a (detected via x0)", () => {
-    expect(usesSeparateFloatRegisterFile({ x0: ptr(0) } as unknown as CpuContext)).toBe(true);
-  });
-
-  it("is false for 32-bit x86, even though Ia32CpuContext also exposes xmm0-7", () => {
-    // cdecl passes float/double arguments on the stack, not in xmm registers
-    const context = { eax: ptr(0), xmm0: xmmBufferFor(1, 4) } as unknown as CpuContext;
-    expect(usesSeparateFloatRegisterFile(context)).toBe(false);
-  });
-
-  it("is false for 32-bit ARM, even though ArmCpuContext also exposes d0-d31/s0-s31", () => {
-    // Android's softfp ABI shares the general-purpose registers between int and float args.
-    const context = { r0: ptr(0), d0: 1 } as unknown as CpuContext;
-    expect(usesSeparateFloatRegisterFile(context)).toBe(false);
-  });
-
-  it("infers from Process.arch when context is omitted", () => {
-    const expected = Process.arch === "arm64" || Process.arch === "x64";
-    expect(usesSeparateFloatRegisterFile()).toBe(expected);
-  });
-});
-
 describe("readFloatArgBits", () => {
   it("reads a float from an x86-64 xmm register (ArrayBuffer)", () => {
     const context = { pc: ptr(0), sp: ptr(0), xmm0: xmmBufferFor(1.5, 4) } as unknown as CpuContext;
@@ -219,5 +192,17 @@ describe("collectArgs", () => {
       ptr(0x44556677),
     ]);
     expect(collectArgs([...Array(9).fill(ptr(0)), ptr("0xaaaaaaaa3fc00000")], {} as CpuContext, floatSlots.slice(-1))).toEqual([ptr(0x3fc00000)]);
+  });
+});
+
+describe("writeArgSlot()", () => {
+  it("keeps the other arguments in the same word of the stack", () => {
+    const slots = planArgSlots([...Array(8).fill("long"), "char", "bool", "short", "int"].map(param), callingConvention("darwin", "arm64"));
+    const args = [...Array(8).fill(ptr(0)), ptr("0x4455667722330111")];
+
+    writeArgSlot(args, {} as CpuContext, slots[10], ptr(0x99aa));
+    expect(args[8]).toEqual(ptr("0x4455667799aa0111"));
+    writeArgSlot(args, {} as CpuContext, slots[11], ptr(-1));
+    expect(args[8]).toEqual(ptr("0xffffffff99aa0111"));
   });
 });

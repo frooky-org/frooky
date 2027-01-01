@@ -1,4 +1,4 @@
-// Which files `npm run lint:md` (frooky/agent) checks; the rules are in .markdownlint.json.
+// Which files the check `markdownlint` of scripts/format_and_lint.py reads; the rules are in .markdownlint.json.
 {
   "globs": ["**/*.md"],
   "gitignore": true,

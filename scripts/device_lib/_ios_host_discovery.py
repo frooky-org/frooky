@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import ipaddress
 import json
 import platform
 import plistlib
@@ -22,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 IOS_DISCOVERY_DEFAULT_PORT = 4724
 GADGET_DEFAULT_PORT = 27042
@@ -579,6 +581,15 @@ class _DiscoveryServer(ThreadingHTTPServer):
         self.relay_manager = relay_manager
 
 
+def _is_name_of_this_network(host: str) -> bool:
+    name = urlsplit(f"//{host}").hostname or ""
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return "." not in name or name.endswith((".local", ".internal"))
+    return True
+
+
 class _DiscoveryHandler(BaseHTTPRequestHandler):
     timeout = 5
     server: _DiscoveryServer  # pyright: ignore[reportIncompatibleVariableOverride]
@@ -596,18 +607,17 @@ class _DiscoveryHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
-        if path == "/health":
+        # A web page can let its own name point to this computer, and could then read the answer.
+        if not _is_name_of_this_network(self.headers.get("Host") or ""):
+            self._send_json(403, {"error": "unknown host"})
+        elif path == "/health":
             drivers = detect_installed_appium_drivers()
             payload: dict[str, Any] = {"ok": True}
             if drivers is not None:
                 payload["appium_drivers"] = drivers
             self._send_json(200, payload)
         elif path == "/devices":
-            drivers = detect_installed_appium_drivers()
-            payload = {"devices": collect_local_ios_devices(relay_manager=self.server.relay_manager)}
-            if drivers is not None:
-                payload["appium_drivers"] = drivers
-            self._send_json(200, payload)
+            self._send_json(200, {"devices": collect_local_ios_devices(relay_manager=self.server.relay_manager)})
         else:
             self._send_json(404, {"error": "not found"})
 

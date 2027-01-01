@@ -7,10 +7,10 @@ const DECODERS = ["constant", "bitmask"];
 
 let table;
 
-function loadTable(exactConstants) {
+function loadTable() {
   const markLargeInteger = (_key, value, { source }) => (typeof value === "number" && !Number.isSafeInteger(value) ? { $integer: source } : value);
   const content = fs.readFileSync(new URL("../../../ios-enums.json", import.meta.url), "utf8");
-  return JSON.parse(content, exactConstants ? markLargeInteger : undefined);
+  return JSON.parse(content, markLargeInteger);
 }
 
 function findEnum(name, onlyApples = false) {
@@ -69,9 +69,8 @@ function withDefaultDecoder(param, types) {
   return Array.isArray(param) ? [...param.filter((item) => typeof item === "string"), settings] : { ...param, settings };
 }
 
-// `exactConstants` as in setIntegers.js.
-export function resolveEnums(config, { exactConstants = false } = {}) {
-  table ??= loadTable(exactConstants);
+export function resolveEnums(config) {
+  table ??= loadTable();
   const { types = {} } = config;
   for (const [name, definition] of Object.entries(types)) {
     resolveDecoder(settingsOf(definition), name, false);

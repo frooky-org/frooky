@@ -7,6 +7,7 @@ import sys
 from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
+from typing import NoReturn
 
 from . import __version__
 from .runner.options import RunnerOptions
@@ -97,8 +98,14 @@ def _add_general_args(parser: argparse.ArgumentParser) -> None:
     group.add_argument("--version", action="version", version=f"frooky {__version__} (Frida {version('frida')})", help="Show the versions of frooky and Frida and exit")
 
 
+class _ArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        # It quotes names of files and options, which can hold terminal escape sequences.
+        super().error(escape_controls(message, keep_lines=True))
+
+
 def build_parser(require_target: bool = True) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _ArgumentParser(
         prog="frooky",
         usage=USAGE,
         description="Record what an Android or iOS app does at runtime, with the hooks of YAML hook files.",
@@ -184,6 +191,13 @@ def _resolve_paths(parser: argparse.ArgumentParser, paths: list[str], not_found_
     return resolved
 
 
+def _validate_scripts(parser: argparse.ArgumentParser, names: list[str]) -> None:
+    # A file named `--load=.x.yaml` turns the wildcard `*.yaml` for hook files into this option.
+    for name in names:
+        if Path(name).suffix.lower() not in (".js", ".ts") or not Path(name).is_file():
+            parser.error(f"The script {name} is no .js or .ts file.")
+
+
 def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], script_paths: list[Path]) -> RunnerOptions:
     return RunnerOptions(
         hook_paths=hook_paths,
@@ -258,6 +272,7 @@ def main() -> int:
 
     hook_paths = _resolve_paths(parser, args.hooks, "Hooks file")
     script_paths = _resolve_paths(parser, args.user_scripts, "Script file")
+    _validate_scripts(parser, args.user_scripts)
     _validate_output_path(parser, Path(args.output), hook_paths + script_paths)
 
     options = _build_runner_options(args, hook_paths, script_paths)

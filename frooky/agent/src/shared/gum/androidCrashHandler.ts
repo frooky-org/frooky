@@ -59,7 +59,7 @@ function backtraceFrom({ pc, sp, fp, lr }: Registers, context: CpuContext): Nati
 // Frida's own handler also sees the signals that ART handles itself, hundreds per garbage collection, e.g. in a memcpy() of libc.
 // The handler of Android only gets those that end the app. False if there is none.
 export function watchCrashes(onCrash: (crash: NativeCrash) => void, handler = findCrashHandler()): boolean {
-  if (!handler || !["arm64", "x64"].includes(Process.arch)) return false;
+  if (!handler) return false;
   Interceptor.attach(handler, {
     onEnter(args) {
       const type = CRASH_TYPES[args[0].toInt32()];

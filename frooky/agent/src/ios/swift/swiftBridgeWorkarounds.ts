@@ -40,7 +40,7 @@ import {
   WitnessTable,
   writeValue,
 } from "frida-swift-bridge/abi";
-import { utf8EncodeLimited } from "../../shared/bytes";
+import { decodeUtf8, toAscii, utf8EncodeLimited } from "../../shared/bytes";
 import { cached, lazy } from "../../shared/cache";
 import { D_REGISTERS, S_REGISTERS } from "../../shared/gum/nativeFloatArgs";
 import type { FridaFundamentalType } from "../../shared/native/decoders/helpers/nativeFridaType";
@@ -51,6 +51,7 @@ import { plainReaderOf, SwiftData, valueAt, valueInOptionalAt } from "./decoders
 import { metadataNamed } from "./decoders/helpers/swiftMetadata";
 import { classInfo } from "../objc/decoders/helpers/objcClassInfo";
 import { ownFieldsOf } from "../objc/decoders/helpers/objcFields";
+import { stringText } from "../objc/decoders/helpers/objcValues";
 import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks, SwiftHookCallbacks } from "./hook/swiftHook";
 import type { ImportedCKind } from "../native/decoders/helpers/importedCTypes";
@@ -74,18 +75,19 @@ import { parseSwiftType, unwrapOptionalTypeDeclaration, withoutOptionalLayers } 
 //   - Issue 6: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
 //   - Issue 7: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
 //   - Issue 8: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
+//   - Issue 9: `readString()` throws for a `String` with a NUL character
 // Not bugs, but additions for frooky. The bridge works as designed:
-//   - Issue 9: Read a `Swift.Character` as a string and a `CGFloat` as a number, not as their fields
-//   - Issue 10: Skip a call before its arguments are decoded
-//   - Issue 11: Hook functions with simple values in less time per call
-//   - Issue 12: See an `async` call complete on an iPhone without a jailbreak
-//   - Issue 13: Call Swift functions and write values on an iPhone without a jailbreak
-//   - Issue 14: Get an object with methods for a struct of `String`s
-//   - Issue 15: Read only the first elements of a collection
-//   - Issue 16: Keep the state of an `async` call until it completes
-//   - Issue 17: Check any value for an object of the bridge
-//   - Issue 18: Read a weak reference in a field
-//   - Issue 19: Hook a method in an extension of a protocol
+//   - Issue 10: Read a `Swift.Character` as a string and a `CGFloat` as a number, not as their fields
+//   - Issue 11: Skip a call before its arguments are decoded
+//   - Issue 12: Hook functions with simple values in less time per call
+//   - Issue 13: See an `async` call complete on an iPhone without a jailbreak
+//   - Issue 14: Call Swift functions and write values on an iPhone without a jailbreak
+//   - Issue 15: Get an object with methods for a struct of `String`s
+//   - Issue 16: Read only the first elements of a collection
+//   - Issue 17: Keep the state of an `async` call until it completes
+//   - Issue 18: Check any value for an object of the bridge
+//   - Issue 19: Read a weak reference in a field
+//   - Issue 20: Hook a method in an extension of a protocol
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `parsedSignatureAt()`):
 //   Symptom: `Swift.Interceptor.attach()` throws `Error: could not parse signature: <name>` for the dispatch thunk (`...Tj`)
@@ -149,7 +151,7 @@ function isPassedByAddress(metadata: Metadata): boolean {
 type FallbackScalar = { offset: number; size: number; cls: "int" | "float" | "double" };
 
 type FallbackPlan =
-  | { kind: "importedC"; cKind: ImportedCKind; optional: boolean }
+  | { kind: "importedC"; cKind: ImportedCKind }
   | { kind: "inout"; metadata: Metadata }
   | { kind: "indirect"; metadata: Metadata }
   | { kind: "direct"; metadata: Metadata; scalars: FallbackScalar[] };
@@ -263,17 +265,21 @@ function resolveMetadataExpr(expr: TypeExpr): Metadata | null {
   return null;
 }
 
+// `uint8` -> `Swift.UInt8`
+const swiftNumberOf = (cKind: ImportedCKind) => `Swift.${cKind.replace(/^(ui|.)/, (start) => start.toUpperCase())}`;
+
 function planFallbackType(rawType: string): FallbackPlan {
   const inout = isInout(rawType);
   const clean = withoutInout(rawType).trim();
-  const unwrapped = unwrapOptionalTypeDeclaration(clean);
-  const directCKind = importedCKindOf(clean);
-  if (!inout && directCKind) return { kind: "importedC", cKind: directCKind, optional: false };
-  const optCKind = unwrapped ? importedCKindOf(unwrapped) : undefined;
-  if (!inout && optCKind) return { kind: "importedC", cKind: optCKind, optional: true };
+  const wrapped = unwrapOptionalTypeDeclaration(clean);
+  const cKind = inout ? undefined : importedCKindOf(wrapped ?? clean);
+  // Swift passes it as the Optional of its own number type. The `nil` of an object is a null pointer instead.
+  const isOptionalNumber = wrapped !== undefined && cKind !== undefined && cKind !== "object";
+  if (cKind && !isOptionalNumber) return { kind: "importedC", cKind };
 
-  const parsed = parseTypeExpr(clean);
-  const metadata = parsed ? resolveMetadataExpr(parsed) : resolveType(clean);
+  const type = isOptionalNumber ? `Swift.Optional<${swiftNumberOf(cKind)}>` : clean;
+  const parsed = parseTypeExpr(type);
+  const metadata = parsed ? resolveMetadataExpr(parsed) : resolveType(type);
   if (!metadata) throw new Error(`could not resolve type: ${clean}`);
   if (inout) return { kind: "inout", metadata };
   if (metadata.kind !== MetadataKind.Class && metadata.kind !== MetadataKind.ObjCClassWrapper && isPassedByAddress(metadata)) {
@@ -284,37 +290,13 @@ function planFallbackType(rawType: string): FallbackPlan {
 
 const ARM64_X = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"];
 
-function readImportedCFromRegs(
-  ctx: Record<string, NativePointer | number>,
-  cKind: ImportedCKind,
-  optional: boolean,
-  next: { gp: number; fp: number },
-): unknown {
+function readImportedCFromRegs(ctx: Record<string, NativePointer | number>, cKind: ImportedCKind, next: { gp: number; fp: number }): unknown {
   if (cKind === "float" || cKind === "double") {
-    if (optional) {
-      // Optional<Float/Double> lowers payload + tag in GP registers as an enum with no extra inhabitants.
-      if (next.gp + 2 > 8) throw new Error("stack arguments are unsupported in __C fallback");
-      const rawBits = ctx[ARM64_X[next.gp++]] as NativePointer;
-      const tag = ctx[ARM64_X[next.gp++]] as NativePointer;
-      if ((Number(tag.and(1)) & 1) !== 0) return null;
-      const buf = Memory.alloc(8).writePointer(rawBits);
-      return cKind === "float" ? buf.readFloat() : buf.readDouble();
-    }
     if (next.fp >= 8) throw new Error("stack FP arguments are unsupported in __C fallback");
     return ctx[(cKind === "float" ? S_REGISTERS : D_REGISTERS)[next.fp++]];
   }
   if (next.gp >= 8) throw new Error("stack GP arguments are unsupported in __C fallback");
-  const first = ctx[ARM64_X[next.gp++]] as NativePointer;
-  if (cKind === "object") {
-    return first.isNull() ? null : first;
-  }
-  if (optional) {
-    if (next.gp >= 8) throw new Error("stack GP arguments are unsupported in __C fallback");
-    const tag = ctx[ARM64_X[next.gp++]] as NativePointer;
-    if ((Number(tag.and(1)) & 1) !== 0) return null;
-  }
-  const buf = Memory.alloc(8).writePointer(first);
-  return decodeImportedCMemory(cKind, buf);
+  return decodeImportedCMemory(cKind, Memory.alloc(8).writePointer(ctx[ARM64_X[next.gp++]] as NativePointer));
 }
 
 function readScalarsFromRegs(
@@ -363,7 +345,7 @@ export function attachWithImportedCFallback(
             if (!callbacks.onEnter) return;
             const next = { gp: 0, fp: 0 };
             const values = argPlans.map((plan) => {
-              if (plan.kind === "importedC") return readImportedCFromRegs(regs, plan.cKind, plan.optional, next);
+              if (plan.kind === "importedC") return readImportedCFromRegs(regs, plan.cKind, next);
               if (plan.kind === "inout" || plan.kind === "indirect") {
                 if (next.gp >= 8) throw new Error("stack GP arguments are unsupported in __C fallback");
                 const ptr = regs[ARM64_X[next.gp++]] as NativePointer;
@@ -389,7 +371,7 @@ export function attachWithImportedCFallback(
           const next = { gp: 0, fp: 0 };
           let retval: unknown;
           if (retPlan.kind === "importedC") {
-            retval = readImportedCFromRegs(regs, retPlan.cKind, retPlan.optional, next);
+            retval = readImportedCFromRegs(regs, retPlan.cKind, next);
           } else if (retPlan.kind === "indirect") {
             retval = valueAt(retPlan.metadata, (this.indirectReturn as NativePointer) ?? NULL);
           } else if (retPlan.kind === "direct") {
@@ -693,7 +675,35 @@ export function unwrapInterceptorValue(raw: unknown, declaredType: string): unkn
   return raw;
 }
 
-// Issue 9, no bug (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
+// Issue 9 (frida-swift-bridge `abi/string.ts`: `readString()`):
+//   Symptom: a `String` with a NUL character, e.g. one that an app makes of a C buffer, throws `can't decode byte 0x00 in
+//     position 1`, and `Swift.Interceptor` loses the call. If the `String` is an `NSString`, its text ends at the NUL.
+//   Root cause: `readUtf8String(count)` rejects a NUL character, and `-UTF8String` returns a C string.
+//   Workaround: `readSwiftString()` is the function of the bridge, but decodes the bytes itself if Frida rejects them, and gets
+//     the whole text of an `NSString`. A `String` in a value that only the bridge can read still throws.
+//   Upstream PR: Decode `readByteArray(count)` in both cases, for an `NSString` that of `-dataUsingEncoding:`.
+const STRING_FLAGS = { isSmall: 0x20, isNSString: 0x40, smallLength: 0x0f, isTailAllocated: 0x10 };
+const STRING_ADDRESS_MASK = ptr("0x0fffffffffffffff");
+
+export function readSwiftString(address: NativePointer): string {
+  const flags = address.add(15).readU8();
+  if (flags & STRING_FLAGS.isSmall) return utf8TextAt(address, flags & STRING_FLAGS.smallLength);
+  const storage = address.add(8).readPointer().and(STRING_ADDRESS_MASK);
+  if (flags & STRING_FLAGS.isNSString) return stringText(storage);
+  const isTailAllocated = address.add(7).readU8() & STRING_FLAGS.isTailAllocated;
+  return utf8TextAt(isTailAllocated ? storage.add(32) : storage.add(24).readPointer(), address.readU32());
+}
+
+function utf8TextAt(start: NativePointer, length: number): string {
+  try {
+    return start.readUtf8String(length)!;
+  } catch {
+    const bytes = new Uint8Array(start.readByteArray(length)!);
+    return decodeUtf8(bytes) ?? toAscii(bytes);
+  }
+}
+
+// Issue 10, no bug (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
 //   Need: a `Swift.Character` as a JS string and a `CGFloat` as a number.
 //   Today: `readValue()`, `$fields` and `$container()` give the fields of every struct that isn't in `PRIMITIVE_READERS`. These
 //     two are structs with one field, so they arrive as `{ _str: "A" }` and `{ native: 1.5 }`.
@@ -712,7 +722,7 @@ export function unwrapSwiftCharacter(raw: unknown): string | undefined {
 
 export const unwrapCGFloat = (value: unknown): number => (typeof value === "number" ? value : (value as { native: number }).native);
 
-// Issue 10, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attach()` and `attachAsync()`):
+// Issue 11, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attach()` and `attachAsync()`):
 //   Need: skip a call that a hook's `callerFilter` drops before its arguments are decoded.
 //   Today: the bridge's own `onEnter` locates the generics and `self` and decodes all arguments (`materializeArgs()`) before
 //     it calls `callbacks.onEnter`, the first place where a hook can see the return address. It has no option to skip a call.
@@ -765,7 +775,7 @@ function withoutDroppedCalls(listener: InterceptorListener, dropsCall: (context:
   };
 }
 
-// Issue 11, no bug (frida-swift-bridge `runtime/interceptor.ts`: `materializeArgs()`, `materializeReturn()`, `exposeSelf()`):
+// Issue 12, no bug (frida-swift-bridge `runtime/interceptor.ts`: `materializeArgs()`, `materializeReturn()`, `exposeSelf()`):
 //   Need: less time per call for functions that apps call often and that only take and return simple values, e.g. an `Int`.
 //   Today: the bridge reads any value in the same way, in each call: it goes through the metadata of every
 //     type (`valueWitnesses`, `loweredScalars()`, allocator, scratch memory) and defines `self` and `typeArguments` as new
@@ -902,7 +912,7 @@ export function attachToPlainFunction(
   });
 }
 
-// Issue 12, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`, `getCompletionTrampoline()`):
+// Issue 13, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`, `getCompletionTrampoline()`):
 //   Need: `onComplete` on an iPhone without a jailbreak (`Process.codeSigningPolicy === "required"`).
 //   Today: the bridge replaces the address where the caller continues (`ResumeParent` of the call's async context) by a
 //     trampoline that it writes at runtime with `Memory.patchCode()`. iOS ends an app without a jailbreak that runs new code.
@@ -1012,7 +1022,7 @@ export function attachAsyncWithoutNewCode(
   );
 }
 
-// Issue 13, no bug (frida-swift-bridge `runtime/calling-convention.ts`: `makeSwiftNativeFunction()`, behind `$call()`, `init()`
+// Issue 14, no bug (frida-swift-bridge `runtime/calling-convention.ts`: `makeSwiftNativeFunction()`, behind `$call()`, `init()`
 // and, for a `String` or an array, `writeValue()`; `abi/instance.ts`: `planWrite()`):
 //   Need: `value.$call("_bridgeToObjectiveC")` and `writeValue()` of a `String` on an iPhone without a jailbreak
 //     (`Process.codeSigningPolicy === "required"`), and `writeValue()` of a tuple, e.g. in a `Foundation.UUID`.
@@ -1087,12 +1097,8 @@ export function placesOfValues(types: readonly string[]): ValuePlace[] {
     if (plan.kind === "inout" || plan.kind === "indirect") place = { kind: "address", register: `x${gp++}` };
     else if (plan.kind === "direct") place = { kind: "registers", registers: plan.scalars.map(part) };
     else {
-      const { cKind, optional } = plan;
-      const cls = !optional && (cKind === "float" || cKind === "double") ? cKind : "int";
-      place = {
-        kind: "registers",
-        registers: [part({ offset: 0, size: 8, cls }), ...(optional && cKind !== "object" ? [part({ offset: 8, size: 1, cls: "int" })] : [])],
-      };
+      const { cKind } = plan;
+      place = { kind: "registers", registers: [part({ offset: 0, size: 8, cls: cKind === "float" || cKind === "double" ? cKind : "int" })] };
     }
     if (gp > ARM64_X.length || fp > D_REGISTERS.length) return places;
     places.push(place);
@@ -1206,7 +1212,7 @@ export function instanceFromJSNoJit(metadata: Metadata, value: SwiftValue): Valu
   return ValueInstance.adopt(metadata, storage);
 }
 
-// Issue 14, no bug (frida-swift-bridge `abi/instance.ts`: `embedsManagedReference()`, `runtime/interceptor.ts`:
+// Issue 15, no bug (frida-swift-bridge `abi/instance.ts`: `embedsManagedReference()`, `runtime/interceptor.ts`:
 // `decodeBorrowedValue()`):
 //   Need: a `SwiftValueObject` for a struct whose fields are only `String`s and primitives, e.g. a `Foundation.URLQueryItem`, to
 //     convert it to its object of Objective-C.
@@ -1236,7 +1242,7 @@ export function withBridgedObject<T>(value: unknown, type: string, use: (object:
   return withReconstructedSwiftStruct(type, value as Record<string, unknown>, (struct) => withObjectOf(struct, use));
 }
 
-// Issue 15, no bug (frida-swift-bridge `abi/container.ts`: `decodeBridgedContainer()`, behind `$container()`):
+// Issue 16, no bug (frida-swift-bridge `abi/container.ts`: `decodeBridgedContainer()`, behind `$container()`):
 //   Need: the first `maxItems` elements of an array, a set or a dictionary, e.g. of a buffer of a million bytes, without
 //     letting the thread of the app wait for the others.
 //   Today: `$container()` reads all elements before it returns.
@@ -1356,7 +1362,7 @@ export class SwiftHashTable {
   }
 }
 
-// Issue 16, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`):
+// Issue 17, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`):
 //   Need: what `onEnter` has read of a call when it completes, as with `onEnter` and `onLeave` of `attach()`.
 //   Today: `onComplete` gets a new `this`, as it can run on another thread.
 //   Workaround: `attachAsyncWithOneContext()` keeps the state under the async context of the call, which `onEnter` gets as an
@@ -1405,7 +1411,7 @@ export function attachAsyncWithOneContext(
   });
 }
 
-// Issue 17, no bug (frida-swift-bridge `runtime/method.ts`: `isSwiftObject()`):
+// Issue 18, no bug (frida-swift-bridge `runtime/method.ts`: `isSwiftObject()`):
 //   Need: check a value that a callback of a hook gets, whose type is `unknown`.
 //   Today: the type of the parameter is `CallResult`, as the function is meant for the result of a call.
 //   Workaround: `isSwiftBridgeObject()` casts the value.
@@ -1414,7 +1420,7 @@ export function isSwiftBridgeObject(value: unknown): value is SwiftObject {
   return isSwiftObject(value as CallResult);
 }
 
-// Issue 18, no bug (frida-swift-bridge `abi/instance.ts`: `readField()`):
+// Issue 19, no bug (frida-swift-bridge `abi/instance.ts`: `readField()`):
 //   Need: the object of a weak reference in one field, which isn't the address of its object.
 //   Today: `readField()` reads it, but `/abi` doesn't export it, only `readObject()`, which reads all fields of an object.
 //   Workaround: `weakValueAt()` does the same with functions of the Swift runtime.
@@ -1431,7 +1437,7 @@ export function weakValueAt(type: Metadata, address: NativePointer): unknown {
   }
 }
 
-// Issue 19, no bug (frida-swift-bridge `runtime/interceptor.ts`: `callShape()`, `genericEnvironment()`):
+// Issue 20, no bug (frida-swift-bridge `runtime/interceptor.ts`: `callShape()`, `genericEnvironment()`):
 //   Need: hook a method in an extension of a protocol, e.g. `HashFunction.hash(data:)`, whose code runs for every type that implements it.
 //   Today: `Swift.Interceptor.attach()` throws `Error: could not resolve type: A1`. The bridge knows the type parameters of a generic type
 //     and of the method, but not the first one here, which the demangler calls `A`: the type that implements the protocol. Swift passes it

@@ -2,12 +2,8 @@ from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 import record_examples
 from device_lib._device import ROOT, Device
 from record_examples import NOW, Recorded, Version, all_examples, check_example, compare, examine_device, plan, read_run

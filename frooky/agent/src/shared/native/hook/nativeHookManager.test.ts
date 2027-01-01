@@ -4,7 +4,7 @@ import { logger } from "../../logger";
 import type { NativeHook } from "./nativeHook";
 import { NativeHookManager } from "./nativeHookManager";
 import { compileNamePattern } from "../../namePattern";
-import type { InputReturn } from "../../input/inputDecodableTypes";
+import type { InputParam, InputReturn } from "../../input/inputDecodableTypes";
 import { normalizeInputParams, normalizeInputReturn } from "../../input/inputDecodableTypes";
 import { readTypes } from "../../input/inputTypes";
 import type { DecoderChoice, HookSettings } from "../../frookySettings";
@@ -166,6 +166,7 @@ const cm = canCompileCModule
   ? new CModule(`
   int countdown (int n) { return (n == 0) ? 0 : countdown (n - 1) + 1; }
   void write_val (int val, int *out) { *out = val * 2; }
+  void write_two (double unused, int *first, int *second) { *first = 1; *second = 2; }
   int add_one (int n) { return n + 1; }
   // called with more arguments than it declares, which are where the caller puts them
   int take_many (int n) { return n + 3; }
@@ -521,6 +522,25 @@ describe("NativeHookManager", () => {
       expect(hooks![0].address).toEqual(module.getExportByName(symbol));
       expect(manager.registerHooks(hooks!)).toBe(1);
       manager.unregisterHooks(hooks!);
+    });
+
+    it("resolves the hooks of a loaded module at once with installEarly: true, also for a pattern, and at targetReady without it", async () => {
+      let markReady: () => void = () => {};
+      const agent = { isTargetReady: false, targetReady: new Promise<void>((resolve) => (markReady = resolve)) } as AgentContext;
+      const manager = new NativeHookManager(stackTrace, agent);
+      const early = { hookSettings: { ...DEFAULT_HOOK_SETTINGS, installEarly: true } };
+      const pattern = `${LIBC.slice(0, -1)}*`;
+
+      const resolutions = await manager.resolveHooks([
+        nativeHook(LIBC, "atoi", early),
+        nativeHook(pattern, "atoi", early),
+        nativeHook(LIBC, "atoi"),
+        nativeHook(pattern, "atoi"),
+      ]);
+
+      expect(await Promise.all(resolutions.map((resolution) => isPending(Promise.resolve(resolution))))).toEqual([false, false, true, true]);
+      markReady();
+      for (const hooks of await resultsOf(resolutions)) expect(hooks!.map((hook) => hook.symbolName)).toEqual(["atoi"]);
     });
 
     itOnAndroid("warns when a module loads before targetReady and its hooks wait for it, but not with installEarly: true", async () => {
@@ -1144,6 +1164,27 @@ describe("NativeHookManager", () => {
   // installs a real Interceptor hook on libc's atoi() and calls it from the test; other threads of
   // the host process may call it too, so this only asserts on calls from before/after the detach
   describeWithCModule("decoding", () => {
+    // Returns the event of the first call of `symbol` in `cm`.
+    async function eventOf(symbol: string, params: InputParam[], call: () => unknown): Promise<NativeHookEvent> {
+      const events: NativeHookEvent[] = [];
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
+      const manager = new NativeHookManager(stackTrace, agent);
+      const [hooks] = await resultsOf(
+        await manager.resolveHooks([nativeHook(LIBC, "atoi", { params: normalizeInputParams(params, DEFAULT_DECODER_SETTINGS) })]),
+      );
+      const hook: NativeHook = { ...hooks![0], symbolName: symbol, address: cm[symbol] };
+      manager.registerHooks([hook]);
+      try {
+        await untilHooked(
+          () => void call(),
+          () => events.length > 0,
+        );
+      } finally {
+        manager.unregisterHooks([hook]);
+      }
+      return events[0];
+    }
+
     it("decodes out parameters in onLeave without accessing invalidated InvocationArgs", async () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
@@ -1177,6 +1218,35 @@ describe("NativeHookManager", () => {
       expect(events).toHaveLength(1);
       expect(events[0].argsIn).toEqual([{ type: "int", name: "val", value: 21 }]);
       expect(events[0].argsOut).toEqual([{ type: "int *", name: "out", value: 42 }]);
+    });
+
+    it("decodes each out parameter of a function with a double parameter", async () => {
+      const params: InputParam[] = [
+        ["double", "value"],
+        ["int *", "first", { direction: "out" }],
+        ["int *", "second", { direction: "out" }],
+      ];
+      const writeTwo = new NativeFunction(cm.write_two, "void", ["double", "pointer", "pointer"]);
+      const { argsIn, argsOut } = await eventOf("write_two", params, () => writeTwo(0.5, Memory.alloc(4), Memory.alloc(4)));
+
+      expect(argsIn).toEqual([{ type: "double", name: "value", value: 0.5 }]);
+      expect(argsOut).toEqual([
+        { type: "int *", name: "first", value: 1 },
+        { type: "int *", name: "second", value: 2 },
+      ]);
+    });
+
+    it("takes the offset and the length of a slice from other parameters", async () => {
+      const params: InputParam[] = [
+        ["const char *", "text", { slice: { offset: "off", length: "len" } }],
+        ["int", "off"],
+        ["int", "len"],
+      ];
+      const text = Memory.allocUtf8String("--frooky--");
+      const takeMany = new NativeFunction(cm.take_many, "int", ["pointer", "int", "int"]);
+      const { argsIn } = await eventOf("take_many", params, () => takeMany(text, 2, 6));
+
+      expect(argsIn!.map(({ value }) => value)).toEqual(["frooky", 2, 6]);
     });
 
     it("adds the errno of a call that returns -1 with errno: true", async () => {

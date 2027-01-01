@@ -64,6 +64,18 @@ function passesAnyCallerFilter<H extends { callerFilter?: NativeCallerFilter }>(
   return false;
 }
 
+class NativeCall {
+  constructor(
+    readonly returnAddress: NativePointer,
+    readonly context: CpuContext,
+  ) {}
+
+  // Only for the hooks that need it, as it takes longer than what most of them do.
+  get threadId(): number {
+    return Process.getCurrentThreadId();
+  }
+}
+
 export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
   private readonly functions = new Map<string, HookedFunction<H>>();
 
@@ -221,7 +233,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     sp: NativePointer,
     cpu: NativePointer,
   ): HookCalls<H> | undefined {
-    const context = { returnAddress, context: cpuContextAt(cpu) ?? ({ sp } as CpuContext) } as InvocationContext;
+    const context = new NativeCall(returnAddress, cpuContextAt(cpu) ?? ({ sp } as CpuContext)) as unknown as InvocationContext;
     const hookArgs = args as unknown as A;
     let calls: HookCalls<H> | undefined;
     const hooks = hooked.hooks;

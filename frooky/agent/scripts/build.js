@@ -70,7 +70,7 @@ function showHelp() {
 
     Arguments:
     <platform>                Platform to target (android, ios)
-    [hook-files...]           Paths to hook YAML (or JSON) files to process (frida target only)
+    [hook-files...]           Paths to hook YAML files to process (frida target only)
 
     Options:
     -t, --target <name>       Target environment (frooky, frida) [default: frooky]
@@ -131,10 +131,8 @@ function saveCompiledFridaVersion(config) {
     if (config.verbose) {
       console.log(`Frida version written to ${config.versionPath}`);
     }
-    return versionInfo;
   } catch (error) {
     console.error("Error writing Frida versions:", error.message);
-    return null;
   }
 }
 
@@ -170,15 +168,13 @@ function loadHookFile(file, validate) {
     throw new Error(`Invalid hook file ${file}:\n${[...new Set(problems)].join("\n")}`);
   }
   try {
-    return resolveEnums(exactConfig, { exactConstants: true });
+    return resolveEnums(exactConfig);
   } catch (error) {
     throw new Error(`Invalid hook file ${file}: ${error.message}`, { cause: error });
   }
 }
 
-// TODO: Patch when fixing https://github.com/frooky-org/frooky/issues/29
-// Merges multiple hook configuration files into one and injects them into the target index file. Throws an Error if a
-// hook file is invalid, before the index file is changed.
+// Embeds the hook files into the target index file. Throws an Error if one is invalid, before the index file is changed.
 function generateHooksFile(config) {
   config.validateHookFile ??= createHookFileValidator(config);
   const frookyConfigs = config.hooksFilePaths.map((file) => loadHookFile(file, config.validateHookFile));

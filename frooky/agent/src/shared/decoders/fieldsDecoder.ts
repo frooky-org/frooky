@@ -60,9 +60,10 @@ export class FieldsDecoder extends BaseDecoder {
     // A struct in an object isn't a level of its own.
     const levels = limits.levels === Infinity ? Infinity : (settings.objectLevelsLeft ?? limits.levels);
     if (levels <= 0 && converter.can("reference")) return undefined;
-    const count = converter.fields().length;
+    const fields = converter.fields();
     // An object with many fields, e.g. a view, is one that the app works with, not data.
-    return count === 0 || count > limits.fields ? undefined : levels;
+    const hasMany = fields.filter(({ isUndecodable }) => !isUndecodable).length > limits.fields;
+    return fields.length === 0 || hasMany ? undefined : levels;
   }
 
   // The first choice that names a member wins, so `[[getIV, { settings }], "get*"]` gives one method other settings.

@@ -102,7 +102,9 @@ def _read_config(path: Path) -> dict[object, object]:
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as err:
-        raise DeviceConfigError(f"{path.name}: not valid YAML: {err}") from err
+        # The error quotes the line, which can have the token.
+        mark = getattr(err, "problem_mark", None)
+        raise DeviceConfigError(f"{path.name}: not valid YAML" + (f", see line {mark.line + 1}" if mark else "")) from None
     if raw is None:
         return {}
     if not isinstance(raw, dict):
@@ -119,11 +121,11 @@ def _pem_of(where: str, key: str, value: str | None, folder: Path) -> str | None
     if value is None:
         return None
     if "-----BEGIN" not in value:
-        path = folder / Path(value).expanduser()
         try:
-            value = path.read_text(encoding="utf-8")
-        except OSError as err:
-            raise DeviceConfigError(f"{where}: can't read '{key}' from {path}: {err.strerror}") from err
+            value = (folder / Path(value).expanduser()).read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            # Without the value, which can be a key that lacks its first line.
+            raise DeviceConfigError(f"{where}: '{key}' is neither PEM nor the path of a file that can be read") from None
     kinds = set(re.findall(r"-----BEGIN (?:\w+ )?(CERTIFICATE|PRIVATE KEY)-----", value))
     if kinds != {key.replace("-", " ").upper()}:
         raise DeviceConfigError(f"{where}: '{key}' must be only a {key.replace('-', ' ')} in PEM, or the path of one")

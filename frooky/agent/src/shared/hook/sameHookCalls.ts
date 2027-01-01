@@ -6,8 +6,8 @@ export type ActiveSameHookCall<THook, TInstance = undefined> = {
   released?: boolean;
 };
 
-// Suppresses re-entrant inner calls to another overload or `super` of the same hook declaration and method name on the
-// same thread (and, for instance methods, the same receiver).
+// Suppresses re-entrant inner calls to another overload or `super` of the same hook declaration and method name, on the same
+// thread and the same object, or the same class for a static method.
 export class SameHookCalls<THook, TInstance = undefined> {
   private installedCount = 0;
   private readonly activeByThread = new Map<number, ActiveSameHookCall<THook, TInstance>[]>();

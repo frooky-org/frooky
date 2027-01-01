@@ -6,6 +6,7 @@ import type { LaterHooks, Resolution } from "../../../shared/hook/hookManager";
 import { isWaiting } from "../../../shared/hook/hookManager";
 import type { InputParam } from "../../../shared/input/inputDecodableTypes";
 import { normalizeInputParams } from "../../../shared/input/inputDecodableTypes";
+import { readTypes } from "../../../shared/input/inputTypes";
 import { logger } from "../../../shared/logger";
 import { sleepMilliseconds } from "../../../shared/utils";
 import type { ObjcHook } from "./objcHook";
@@ -17,6 +18,7 @@ import { unwoundCalls } from "../../../shared/hook/unwoundCalls";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import type { ObjcHookEvent } from "./objcHookEvent";
 import { cModuleUnavailableReason } from "../../../shared/gum/cModule";
+import { IosStackTrace } from "../../iosStackTrace";
 
 // Frameworks that the target app doesn't load by itself, each with one of its classes. A framework stays loaded, so each
 // test takes the next one. Not every version of iOS has all of them.
@@ -24,6 +26,8 @@ import { cModuleUnavailableReason } from "../../../shared/gum/cModule";
 const FRAMEWORK_TIMEOUT_MS = 30_000;
 // All loaded classes have 1.5 million methods, and more once other tests have loaded their frameworks.
 const ALL_CLASSES_TIMEOUT_MS = 20_000;
+// The first DebugSymbol.fromAddress() call on iOS Simulator indexes the dyld shared cache via CoreSymbolication.
+const FIRST_SYMBOL_TIMEOUT_MS = 120_000;
 
 const FRAMEWORKS = [
   ["WatchConnectivity", "WCSession"],
@@ -49,6 +53,8 @@ const CLASS_NAME = "FrookyObjcHookManagerTest";
 
 // swizzles every method that can be, also where the Interceptor works, e.g. in the iOS Simulator
 const SWIZZLE: ObjcHookOptions = { mechanism: "swizzle" };
+// On an iPhone without a jailbreak, the Interceptor only works for code of the app.
+const INTERCEPTOR: ObjcHookOptions = { codeSigningPolicy: "optional" };
 const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
 const nsNumber = (value: number): ObjC.Object => ObjC.classes.NSNumber.numberWithInt_(value);
@@ -71,6 +77,17 @@ const TestClass: ObjC.Object =
           return true;
         },
       },
+      // returns how many bytes it has written, like a method that reads a stream
+      "- read:from:": {
+        retType: "int",
+        argTypes: ["pointer", "int"],
+        implementation: (buffer: NativePointer) => {
+          buffer.writeUtf8String("frooky");
+          return 3;
+        },
+      },
+      "- echoUnsignedInt:": { types: "I20@0:8I16", implementation: (value: number) => value },
+      "- echoUnsignedChar:": { types: "C20@0:8C16", implementation: (value: number) => value },
       "+ version": { retType: "int", argTypes: [], implementation: () => 2 },
     },
   });
@@ -192,10 +209,15 @@ function doubleBitsAsInt(value: number): number {
 }
 
 // Resolves and installs the hooks of `declarations`, calls `call` until one fires, and returns the events
-async function eventsOf(declarations: ObjcHookDeclaration | ObjcHookDeclaration[], call: () => void): Promise<ObjcHookEvent[]> {
+async function eventsOf(
+  declarations: ObjcHookDeclaration | ObjcHookDeclaration[],
+  call: () => void,
+  options?: ObjcHookOptions,
+  platformStackTrace = stackTrace,
+): Promise<ObjcHookEvent[]> {
   const events: ObjcHookEvent[] = [];
   const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
-  const manager = new ObjcHookManager(stackTrace, agent);
+  const manager = new ObjcHookManager(platformStackTrace, agent, options);
   const resolved = await resultsOf(await manager.resolveHooks([declarations].flat()));
   expect(resolved).not.toContain(null);
   const hooks = resolved.flat() as ObjcHook[];
@@ -728,6 +750,51 @@ describe("ObjcHookManager", () => {
       expect(events[0].returnValue!.value).toBe(0.2);
     });
 
+    it("decodes unsigned numbers by the type encoding, also those that a signed type would show as negative", async () => {
+      const int = await eventsOf(objcHook("-echoUnsignedInt:"), () => instance.echoUnsignedInt_(4000000000));
+      const char = await eventsOf(objcHook("-echoUnsignedChar:"), () => instance.echoUnsignedChar_(200));
+
+      expect([int[0].argsIn, int[0].returnValue]).toEqual([
+        [{ type: "unsigned int", value: 4000000000 }],
+        { type: "unsigned int", value: 4000000000 },
+      ]);
+      expect([char[0].argsIn, char[0].returnValue]).toEqual([[{ type: "unsigned char", value: 200 }], { type: "unsigned char", value: 200 }]);
+    });
+
+    it("knows the names of C types that types defines", async () => {
+      const types = readTypes({ GLenum: "unsigned int" });
+      const [event] = await eventsOf(objcHook("-echoUnsignedInt:", { types, params: normalizeInputParams([["GLenum", "mode"]]) }), () =>
+        instance.echoUnsignedInt_(3),
+      );
+
+      expect(event.argsIn).toEqual([{ type: "GLenum", name: "mode", value: 3 }]);
+    });
+
+    it("takes the limits of a value from the hook, from the return value's own settings and from types", async () => {
+      const [whole, cut] = ["frooky", "fro..."].map((value) => ({ type: "NSString", value }));
+      const settings: [Partial<ObjcHookDeclaration>, arg: typeof whole, returned: typeof whole][] = [
+        [{ decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxLength: 3 } }, cut, cut],
+        [{ returns: { ...DEFAULT_DECODER_SETTINGS, maxLength: 3 } }, whole, cut],
+        [{ types: readTypes({ NSString: { maxLength: 3 } }) }, cut, cut],
+      ];
+      for (const [declaration, arg, returned] of settings) {
+        const [event] = await eventsOf(objcHook("-echo:", declaration), () => instance.echo_(nsString("frooky")));
+        expect([event.argsIn![0].value, event.returnValue!.value]).toEqual([arg, returned]);
+      }
+    });
+
+    it("decodes the part of a buffer that another argument and the return value name", async () => {
+      const params = normalizeInputParams([
+        ["void *", "buffer", { direction: "out", decoder: "string", slice: { offset: "start", length: "$ret" } }],
+        ["int", "start"],
+      ]);
+      const buffer = Memory.alloc(16);
+
+      const events = await eventsOf(objcHook("-read:from:", { params }), () => instance.read_from_(buffer, 2));
+
+      expect(events[0].argsOut).toEqual([{ type: "void *", name: "buffer", value: "ook" }]);
+    });
+
     it("decodes an id by its runtime class", async () => {
       const events = await eventsOf(objcHook("-echo:"), () => instance.echo_(nsString("Welcome OWASP MASCon")));
 
@@ -955,6 +1022,12 @@ describe("ObjcHookManager", () => {
 
     const valuesOf = (events: ObjcHookEvent[]) => [events[0].argsIn!.map((arg) => arg.value), events[0].returnValue?.value];
 
+    // A method of TestClass with the code of one of the app, as if it had another type encoding.
+    const addAppMethod = (selector: string, encoding: string, code: string) => {
+      const { implementation } = ObjC.classes.MastgObjcTest[code];
+      ObjC.api.class_addMethod(TestClass.handle, ObjC.selector(selector), implementation, Memory.allocUtf8String(encoding));
+    };
+
     let app: ObjC.Object;
 
     beforeAll(() => {
@@ -1028,6 +1101,55 @@ describe("ObjcHookManager", () => {
       ]);
       expect(events[0].returnValue).toEqual({ type: "id", value: { type: "NSString", value: "rect: 3.0x4.0" } });
     });
+
+    it("decodes a struct that the method returns in a floating-point register", async () => {
+      addAppMethod("echoRatio:", "{Ratio=d}@:{Ratio=d}", "- receiveDouble:");
+      const ratio = ["double"] as unknown as NativeFunctionArgumentType;
+      const send = new NativeFunction(ObjC.api.objc_msgSend, ratio as NativeFunctionReturnType, ["pointer", "pointer", ratio]) as any;
+
+      const [event] = await eventsOf(objcHook("-echoRatio:"), () => send(instance, ObjC.selector("echoRatio:"), [1.5]), INTERCEPTOR);
+
+      expect([event.argsIn![0].value, event.returnValue!.value]).toEqual([[1.5], [1.5]]);
+    });
+
+    it("doesn't decode an argument after a union by value, as its place is unknown", async () => {
+      addAppMethod("receiveUnion:flag:", "q@:(Value=iq)B", "- receiveInt:");
+      const send = new NativeFunction(ObjC.api.objc_msgSend, "int64", ["pointer", "pointer", "int64", "bool"]);
+
+      const [event] = await eventsOf(objcHook("-receiveUnion:flag:"), () => send(instance, ObjC.selector("receiveUnion:flag:"), 5, 1), INTERCEPTOR);
+
+      expect(event.argsIn!.map(({ value }) => value)).toEqual(["[union Value not decoded]", "[BOOL not decoded]"]);
+    });
+
+    it("checks the callerFilter of each hook of a method on its own", async () => {
+      const hookNamed = (name: string, callerFilter: ObjcHookDeclaration["hookSettings"]["callerFilter"]) => ({
+        ...appHook("-receiveInt:", [["NSInteger", name]]),
+        hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter },
+      });
+
+      const events = await eventsOf(
+        [hookNamed("filtered", { equals: "CoreFoundation" }), hookNamed("every", null)],
+        () => app.receiveInt_(1),
+        INTERCEPTOR,
+      );
+
+      expect(events.map((event) => event.argsIn![0].name)).toEqual(["every"]);
+    });
+
+    for (const [name, options] of [["the Interceptor", INTERCEPTOR] as const, ["a swizzle", SWIZZLE] as const]) {
+      it(
+        `has maxStackFrames frames of the native stack in the event, with ${name}`,
+        async () => {
+          const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 2 };
+          const declaration = { ...appHook("-receiveInt:"), hookSettings };
+
+          const [event] = await eventsOf(declaration, () => app.receiveInt_(1), options, IosStackTrace);
+
+          expect(event.stackTrace?.native).toHaveLength(2);
+        },
+        FIRST_SYMBOL_TIMEOUT_MS,
+      );
+    }
 
     it("decodes with decoder: bitmask and base64, and the NSError a method writes into its out parameter", async () => {
       const flags = await eventsOf(
@@ -1160,6 +1282,32 @@ describe("ObjcHookManager", () => {
         expect(await recordedBy("Top", "-st*", true)).toEqual([...below, "Mid: Top on Mid = 2", "Top: Top = 2"]);
         expect(await recordedBy("Mid", "-step:", true)).toEqual([...below, "Mid: Mid from Top = 2"]);
         expect(await recordedBy("Low", "-step:", true)).toEqual(["Low: Low = 3"]);
+      });
+
+      it("are one for a class method that calls `super`, and another one if it calls the class method of another class", async () => {
+        const ping = (implementation: () => number) =>
+          ({ "+ ping": { retType: "int", argTypes: [], implementation } }) as Record<string, ObjC.MethodSpec<any>>;
+        const Other = register(
+          "PingOther",
+          ObjC.classes.NSObject,
+          ping(() => 1),
+        );
+        const Base = register(
+          "PingBase",
+          ObjC.classes.NSObject,
+          ping(() => Number(Other.ping()) + 1),
+        );
+        const Sub = register(
+          "PingSub",
+          Base,
+          // `this.super` of a class method looks for an instance method, so this calls the code of the superclass as `super` does.
+          ping(() => new NativeFunction(Base["+ ping"].implementation, "int", ["pointer", "pointer"])(Sub, ObjC.selector("ping")) + 10),
+        );
+
+        const events = await eventsOf(objcHook("+ping", { objcClass: nameOf("Ping*") }), () => Sub.ping());
+
+        const recorded = events.map(({ objcClass, returnValue }) => `${shortName(objcClass)} = ${returnValue?.value}`);
+        expect([...new Set(recorded)].sort()).toEqual(["PingOther = 1", "PingSub = 12"]);
       });
 
       it("are those of every subclass for a method that the named class leaves to them, each once", async () => {

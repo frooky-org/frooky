@@ -64,6 +64,8 @@ describe("compileArgFilter()", () => {
     expect(matches({ equals: 0xffffffff }, -1)).toBe(true);
     expect(matches({ equals: -1 }, "0xffffffff")).toBe(true);
     expect(matches({ equals: 0x7fffffff }, -2147483648)).toBe(false);
+    // A larger integer with the same lower 32 bits.
+    expect(matches({ equals: 5 }, 2 ** 32 + 5)).toBe(false);
     // A text isn't compared by its bits.
     expect(matches({ equals: 0x80000000 }, "-2147483648")).toBe(false);
   });

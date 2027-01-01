@@ -63,7 +63,7 @@ describe("inputDecodableTypes", () => {
 
   describe("normalizeInputParams(), settings precedence", () => {
     // the merged file, group and hook level settings
-    const outerSettings = { ...DEFAULT_DECODER_SETTINGS, maxDepth: 30, maxItems: 30 };
+    const outerSettings = { ...DEFAULT_DECODER_SETTINGS, maxDepth: 30, maxItems: 30, objectId: true };
 
     it("uses the outer settings for the forms without own settings", () => {
       const params = normalizeInputParams(["int", ["int", "n"]], outerSettings);
@@ -76,6 +76,11 @@ describe("inputDecodableTypes", () => {
         outerSettings,
       );
       for (const param of params) expect(param.settings).toEqual(withLimits(outerSettings, { maxItems: 5 }));
+    });
+
+    it("lists all limits of the param itself in ownLimits", () => {
+      const limits = { maxDepth: 1, maxItems: 2, maxLength: 3, maxBytesRead: 4, byteFormat: "hex", objectId: false } as const;
+      expect(normalizeInputParams([["[B", limits]], outerSettings)[0].settings).toEqual(withLimits(outerSettings, limits));
     });
 
     it("preserves the slice", () => {
@@ -127,6 +132,11 @@ describe("inputDecodableTypes", () => {
       const expected = withLimits(DEFAULT_DECODER_SETTINGS, { maxItems: 10 });
       expect(normalizeInputMethodReturn({ maxItems: 10 })).toEqual(expected);
       expect(normalizeInputMethodReturn({ settings: { maxItems: 10 } })).toEqual(expected);
+    });
+
+    it("keeps returnFilter and set", () => {
+      const settings = { returnFilter: { equals: true }, set: false };
+      expect(normalizeInputMethodReturn(settings)).toEqual({ ...DEFAULT_DECODER_SETTINGS, ...settings });
     });
 
     it("merges a bare decoder settings object on top of the given base settings", () => {

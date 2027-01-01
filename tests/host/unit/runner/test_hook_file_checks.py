@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from frooky.runner.config import load_hook_config
+from frooky.runner.config import _hook_config_validator, load_hook_config
 from frooky.runner.hook_file_checks import check_hooks
 
 
@@ -35,6 +35,8 @@ class TestFilters:
         ("condition", "problem"),
         [
             ("{ min: 5, max: 1 }", ": 'min: 5' is greater than 'max: 1', so no value matches"),
+            ("{ min: 1, max: 0 }", ": 'min: 1' is greater than 'max: 0', so no value matches"),
+            ("{ min: 0, max: -1 }", ": 'min: 0' is greater than 'max: -1', so no value matches"),
             ("{ not: { min: 0.5, max: 0.1 } }", ".not: 'min: 0.5' is greater than 'max: 0.1', so no value matches"),
             ("{ fields: { size: { min: 5, max: 1 } } }", ".fields.size: 'min: 5' is greater than 'max: 1', so no value matches"),
             ('{ matches: "(?i)token" }', ".matches: '(?i)token' is no regular expression of JavaScript: it has no '(?i)'. To ignore the case of a letter, write both forms, e.g. '[Tt]oken'"),
@@ -141,10 +143,12 @@ class TestSet:
             (JAVA, "java.lang.String", "~"),
             (JAVA, '"byte[]"', "[1, 2]"),
             (JAVA, '"byte[]"', "{ hex: 00ff }"),
+            (JAVA, '"byte[]"', "~"),
             (JAVA, "java.lang.Object", "5"),
             (JAVA, "java.util.Map", "{ color: hex, hex: 5 }"),
             (NATIVE, "int", "true"),
             (NATIVE, "unsigned int", "4294967295"),
+            (NATIVE, "uint32_t", "4294967295"),
             (NATIVE, "uint64_t", "-1"),
             (NATIVE, "uint64_t", "18446744073709551615"),
             (NATIVE, "jstring", "~"),
@@ -192,6 +196,7 @@ class TestSet:
         assert of_param(JAVA, '["byte[]", x, { direction: out, set: [1] }]') == problem
         assert of_param(OBJC, "[id, x, { direction: out, set: a }]") == problem
         assert of_param(NATIVE, "[int *, x, { direction: out, set: [1] }]") == ""
+        assert of_param(SWIFT, "[inout Int, x, { direction: out, set: 5 }]") == ""
         assert of_param(JAVA, '["byte[]", x, { direction: inout, set: [1] }]') == ""
 
 
@@ -336,3 +341,39 @@ class TestSliceNames:
         with pytest.raises(ValueError) as error:
             self.load(tmp_path, "[int]", types=f"{{ struct s: {{ fields: {fields} }} }}")
         assert str(error.value) == f"Invalid hook file hooks.yaml: {problem}"
+
+
+def test_a_list_has_a_limited_number_of_errors() -> None:
+    config = {"hookCollections": [{"javaClass": "a.B", "hooks": list(range(1000))}]}
+
+    assert len(list(_hook_config_validator().iter_errors(config))) == 1
+    assert sum(len(error.context) for error in _hook_config_validator().iter_errors(config)) < 100
+
+
+@pytest.mark.parametrize(
+    "param",
+    [
+        pytest.param(["String", "s", {"argFilter": {"matches": "[" * 1_000_000}}], id="an open class"),
+        pytest.param(["void *" + " " * 1_000_000 + "x", "p", {"slice": {"offset": 1}}], id="spaces in a type"),
+    ],
+)
+def test_checks_of_long_texts_end(param: list) -> None:
+    check_hooks({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "f", "params": [param]}]}]})
+
+
+def test_a_long_list_of_parameters_with_a_mistake_is_rejected_at_once(tmp_path: Path) -> None:
+    hook_file = tmp_path / "hooks.yaml"
+    hook_file.write_text(f"hookCollections:\n  - javaClass: a.B\n    hooks: [{{ method: m, params: [[{'f(a, ' * 1500}b]] }}]\n")
+
+    with pytest.raises(ValueError, match=r"hooks\.yaml: "):
+        load_hook_config(hook_file)
+
+
+@pytest.mark.parametrize(("declared", "value", "message"), [("Double", None, None), ("Float", 1.5, None), ("Double", "1", "a number or null"), ("double", None, "a number")])
+def test_set_takes_null_for_a_number_that_is_an_object_in_java(declared: str, value: object, message: str | None) -> None:
+    config = {"hookCollections": [{"javaClass": "a.B", "hooks": [{"method": "m", "params": [[declared, "x", {"set": value}]]}]}]}
+    if message is None:
+        check_hooks(config)
+    else:
+        with pytest.raises(ValueError, match=rf"a '{declared}' needs {message}, not"):
+            check_hooks(config)

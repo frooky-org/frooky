@@ -113,7 +113,7 @@ async function eventsOf(
 ): Promise<SwiftHookEvent[]> {
   const events: SwiftHookEvent[] = [];
   const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as AgentContext;
-  const manager = new SwiftHookManager(stackTrace, agent);
+  const manager = new SwiftHookManager(IosStackTrace, agent);
   const warnSpy = spyOn(logger, "warn");
   let hooks: SwiftHook[] | null;
   let registered = 0;
@@ -1178,8 +1178,28 @@ describe("SwiftHookManager", () => {
       },
       RECORD_TEST_TIMEOUT_MS,
     );
+
+    it("starts the stack trace with the direct caller, and ends it at maxStackFrames", async () => {
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 2 };
+
+      const [event] = await eventsOfCallers(swiftHook("MastgSafe", "unlock", { hookSettings }), ["callPrivateMethod"], SWIFT_APIS);
+
+      const frames = event.stackTrace!.native;
+      expect(frames).toHaveLength(2);
+      expect(frames[0]).toContain("check");
+      expect(frames[1]).toContain("callPrivateMethod");
+    });
+
+    it("has a stack trace for an async method too", async () => {
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true };
+
+      const [event] = await eventsOfCallers(swiftHook(CATALOG, "passAsync", { hookSettings }), ["callAsync"]);
+
+      // The Swift runtime starts it on another thread.
+      expect(event.stackTrace!.native[0]).toContain("libswift_Concurrency.dylib");
+    });
   });
-  describe("return filters", () => {
+  describe("argument and return filters", () => {
     const returning = (returnFilter: ArgFilter) => ({ returns: { ...DEFAULT_DECODER_SETTINGS, returnFilter } });
 
     async function countsOf(declaration: SwiftHookDeclaration, call: (address: NativePointer) => void) {
@@ -1210,6 +1230,25 @@ describe("SwiftHookManager", () => {
 
       expect(recorded).toEqual([[[7], 7]]);
       expect(filtered).toBe(1);
+    });
+
+    it("compares the number of a return value that is shown as the name of a constant", async () => {
+      const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: { constant: { OK: 7 } }, returnFilter: { equals: 7 } };
+
+      const { recorded } = await countsOf(swiftHook("MastgTest", "passInt16(_:)", { returns }), (address) =>
+        new NativeFunction(address, "int16", ["int16"])(7),
+      );
+
+      expect(recorded).toEqual([[[7], "OK"]]);
+    });
+
+    it("drops a call by the argFilter of a parameter whose type only the call knows", async () => {
+      const argFilter: ArgFilter = { not: { equals: "frooky" } };
+      const params = normalizeInputSwiftParams([["Data", "data", { argFilter }]], DEFAULT_DECODER_SETTINGS);
+
+      const { recorded, filtered } = await countsOf(swiftHook(CATALOG, "passDataProtocol", { params }), await appCaller(CATALOG, "callDataProtocol"));
+
+      expect([recorded, filtered]).toEqual([[], 1]);
     });
 
     it("drops a call that throws", async () => {
@@ -1312,6 +1351,16 @@ describe("SwiftHookManager", () => {
         { recorded: 0, filtered: 1 },
         { recorded: 1, filtered: 0 },
         { recorded: 1, filtered: 0 },
+      ]);
+    });
+
+    it("checks the module of the caller, not the one that has the method", async () => {
+      const call = await appCaller(SWIFT_APIS, "callTokenVault");
+      const appModule = await calledFromItsModule();
+
+      expect(await recordWithFilters(swiftHook("MastgSDK.MastgTokenVault", "store"), [appModule, { not: appModule }], call)).toEqual([
+        { recorded: 1, filtered: 0 },
+        { recorded: 0, filtered: 1 },
       ]);
     });
 
@@ -1510,6 +1559,17 @@ describe("SwiftHookManager", () => {
       ]);
     });
 
+    it("decodes a text with a NUL character", async () => {
+      // `a`, NUL and `b`, which a String keeps in its two words.
+      const [first, second] = [0x620061, uint64("0xe300000000000000")];
+
+      const events = await eventsOf(swiftHook(CATALOG, "passString"), (address) =>
+        new NativeFunction(address, ["uint64", "uint64"], ["uint64", "uint64"])(first, second),
+      );
+
+      expect(valuesOf(events.slice(0, 1))).toEqual([[["a\0b"], "a\0b"]]);
+    });
+
     it("decodes an Array, a Set, and a Dictionary", async () => {
       const strings = await eventsOfCallers(swiftHook(CATALOG, "passStringArray"), ["callStringArray"]);
       const ints = await eventsOfCallers(swiftHook(CATALOG, "passArray"), ["callArray"]);
@@ -1522,6 +1582,32 @@ describe("SwiftHookManager", () => {
       ]);
       expect((setEvents[0].argsIn![0].value as string[]).slice().sort()).toEqual(CATALOG_INTS.slice(0, 2));
       expect(dictEvents[0].argsIn![0].value).toEqual({ [CATALOG_INTS[0]]: CATALOG_INTS[1] });
+    });
+
+    it(
+      "says that a Set or a Dictionary with more than maxItems entries is cut",
+      async () => {
+        const decoderSettings = { ...DEFAULT_BASE_DECODER_SETTINGS, maxItems: 1 };
+        const [set] = await eventsOfCallers(swiftHook(CATALOG, "passSet", { decoderSettings }), ["callSet"]);
+        const dictionary = await apiEvent(
+          swiftHook("Foundation.JSONEncoder", "encode(_:)", { decoderSettings }),
+          "callJSONEncoder",
+          (e) => e.returnValue?.value === '{"token":"frooky-token","user":"admin"}',
+        );
+
+        // Swift orders the entries in another way in each process.
+        expect((firstArg(set) as unknown[]).slice(1)).toEqual(["[truncated at 1]"]);
+        expect(Object.entries(firstArg(dictionary!) as object).slice(1)).toEqual([["...", "[truncated at 1]"]]);
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it("decodes what a hook doesn't declare with the settings of the hook", async () => {
+      const decoderSettings = { ...DEFAULT_BASE_DECODER_SETTINGS, maxLength: 3, byteFormat: "hex" as const };
+
+      const events = await eventsOfCallers(swiftHook(CATALOG, "passData", { decoderSettings }), ["callData"]);
+
+      expect(valuesOf(events)).toEqual([[["0x66726f..."], "0x66726f..."]]);
     });
 
     it(
@@ -1707,6 +1793,28 @@ describe("SwiftHookManager", () => {
       expect([event.argsIn, event.returnValue]).toEqual([[shown], shown]);
     });
 
+    it("decodes each call of a generic function by the types of that call", async () => {
+      const values = [
+        instanceFromJSNoJit(metadataOf(Swift.type("Swift.Int")!), int64(7)),
+        instanceFromJSNoJit(metadataOf(Swift.type("Swift.String")!), "frooky"),
+      ];
+
+      const events = await eventsOf(
+        swiftHook(CATALOG, "passGeneric"),
+        (address) => {
+          const passGeneric = new NativeFunction(address, Array(4).fill("uint64") as any, ["pointer", "pointer"]);
+          for (const { handle, metadata } of values) passGeneric(handle, metadata.handle);
+        },
+        (events) => events.length >= 2,
+      );
+
+      const shown = [
+        { type: "Swift.Int", value: 7 },
+        { type: "Swift.String", value: "frooky" },
+      ];
+      expect(events.slice(-2).map(({ argsIn, returnValue }) => [argsIn, returnValue])).toEqual(shown.map((value) => [[value], value]));
+    });
+
     describe("of a generic function that gets values in registers", () => {
       type Args = [NativePointer, NativePointer, NativePointer];
 
@@ -1809,12 +1917,16 @@ describe("SwiftHookManager", () => {
       expect(named[0].returnValue?.value).toEqual(named[0].argsIn![0].value);
     });
 
-    it("shows the values of a type as 'types' of the hook file says, also the one in a protocol", async () => {
+    it("shows the values of a type as 'types' of the hook file says, also the one in a protocol or of a generic parameter", async () => {
       const { settings: settingsByType } = readTypes({ MastgSquare: { decoder: { fields: [["side", { decoder: "hex" }]] } } });
       const shape = await eventsOfCallers(swiftHook(CATALOG, "passExistential", { settingsByType }), ["callExistential"]);
 
       const square = { type: "MASTestApp.MastgSquare", value: { side: "0xa0a0a0a0a0a0a01" } };
       expect(valuesOf(shape)).toEqual([[[square], square]]);
+
+      const intAsHex = readTypes({ Int: { decoder: "hex" } }).settings;
+      const generic = await eventsOfCallers(swiftHook(CATALOG, "passGeneric", { settingsByType: intAsHex }), ["callGeneric"]);
+      expect(valuesOf(generic)).toEqual([[[square.value.side], square.value.side]]);
     });
 
     it("decodes arguments passed on the stack and aggregates straddling x7 and sp", async () => {
@@ -1884,6 +1996,15 @@ describe("SwiftHookManager", () => {
       expect(events[1].exception).toEqual({ type: `${TARGET_APP}.MastgAbiError`, value: `${TARGET_APP}.MastgAbiError()` });
     });
 
+    it("shows a parameter with `direction: inout` after a call that throws too", async () => {
+      const params = normalizeInputSwiftParams([["Int", "value", { direction: "inout" }], "Bool"], DEFAULT_DECODER_SETTINGS);
+
+      const [event] = await eventsOfCallers(swiftHook(CATALOG, "passThrowing", { params }), ["callThrowingThrows"]);
+
+      expect(event.exception?.type).toBe(`${TARGET_APP}.MastgAbiError`);
+      expect(event.argsOut).toEqual([{ type: "Swift.Int", name: "value", value: CATALOG_INT_1 }]);
+    });
+
     it("names the error of a typed throw by its type, also if the caller chooses it", async () => {
       const typed = await eventsOfCallers(swiftHook(CATALOG, "passTypedThrowing"), ["callTypedThrowingReturns", "callTypedThrowingThrows"]);
       const generic = await eventsOfCallers(swiftHook(CATALOG, "passGenericThrowing"), ["callGenericThrowing"]);
@@ -1947,10 +2068,19 @@ describe("SwiftHookManager", () => {
     });
 
     it("records return values and thrown errors of an async throwing function", async () => {
-      const events = await eventsOfCallers(swiftHook(CATALOG, "passAsyncThrowing"), ["callAsyncThrowingReturns", "callAsyncThrowingThrows"]);
-      const returned = events.find((event) => event.returnValue !== undefined);
-      const thrown = events.find((event) => event.exception !== undefined);
+      const callers = [await appCaller(CATALOG, "callAsyncThrowingReturns"), await appCaller(CATALOG, "callAsyncThrowingThrows")];
+      const hasReturned = (event: SwiftHookEvent) => event.returnValue !== undefined;
+      const hasThrown = (event: SwiftHookEvent) => event.exception !== undefined;
+      // The calls complete in any order, also those of an earlier round.
+      const events = await eventsOf(
+        swiftHook(CATALOG, "passAsyncThrowing"),
+        () => callers.forEach((call) => call()),
+        (recorded) => recorded.some(hasReturned) && recorded.some(hasThrown),
+      );
+      const returned = events.find(hasReturned);
+      const thrown = events.find(hasThrown);
 
+      expect(events.filter((event) => hasReturned(event) === hasThrown(event))).toEqual([]);
       expect(returned?.returnValue?.value).toBe(CATALOG_INT_1);
       expect(thrown?.returnValue).toBeUndefined();
       expect(thrown?.exception).toEqual({ type: `${TARGET_APP}.MastgAbiError`, value: `${TARGET_APP}.MastgAbiError()` });
@@ -2163,6 +2293,18 @@ describe("SwiftHookManager", () => {
         );
 
         expect([event?.argsIn?.[1]?.value, event?.returnValue]).toEqual([0, { type: "Foundation.Data", value: "frooky file" }]);
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "records the error of Foundation.Data.init(contentsOf:options:) for a missing file instead of a return value",
+      async () => {
+        const event = await apiEvent(swiftHook("Foundation.Data", "init(contentsOf:options:)"), "callReadMissingFile", (e) =>
+          String(firstArg(e)).endsWith("/frooky-missing.txt"),
+        );
+
+        expect([event?.exception?.type, event?.returnValue]).toEqual(["NSCocoaErrorDomain", undefined]);
       },
       RECORD_TEST_TIMEOUT_MS,
     );

@@ -14,19 +14,21 @@ describe("StructLayouts", () => {
 #include <stdint.h>
 #include <stddef.h>
 struct point { int x; int y; };
-struct all { uint8_t kind; const char *text; uint16_t count; char tag[7]; struct point origin[2]; double scale; uint8_t end; };
+struct color { uint8_t r; uint8_t g; uint8_t b; };
+struct all { uint8_t kind; const char *text; uint16_t count; char tag[7]; struct color colors[3]; struct point origin[2]; double scale; uint8_t end; };
 void layout(int *out) {
   int offsets[] = { offsetof(struct all, kind), offsetof(struct all, text), offsetof(struct all, count), offsetof(struct all, tag),
-    offsetof(struct all, origin), offsetof(struct all, scale), offsetof(struct all, end), sizeof(struct all) };
-  for (int i = 0; i != 8; i++) out[i] = offsets[i];
+    offsetof(struct all, colors), offsetof(struct all, origin), offsetof(struct all, scale), offsetof(struct all, end), sizeof(struct all) };
+  for (int i = 0; i != 9; i++) out[i] = offsets[i];
 }`);
-    const memory = Memory.alloc(32);
+    const memory = Memory.alloc(36);
     new NativeFunction(module.layout as NativePointer, "void", ["pointer"])(memory);
     const fields: InputStructField[] = [
       ["uint8_t", "kind"],
       ["const char *", "text"],
       ["uint16_t", "count"],
       ["char[7]", "tag"],
+      ["struct color[3]", "colors"],
       ["struct point[2]", "origin"],
       ["double", "scale"],
       ["uint8_t", "end"],
@@ -35,9 +37,12 @@ void layout(int *out) {
       ["int", "x"],
       ["int", "y"],
     ];
-    const { fields: placed, size } = layoutsOf({ "struct point": { fields: point } }).layoutOf("struct all", { fields });
+    const color = ["r", "g", "b"].map((name): InputStructField => ["uint8_t", name]);
+    const { fields: placed, size } = layoutsOf({ "struct point": { fields: point }, "struct color": { fields: color } }).layoutOf("struct all", {
+      fields,
+    });
 
-    expect([...placed.map(({ offset }) => offset), size]).toEqual(Array.from({ length: 8 }, (_, i) => memory.add(i * 4).readS32()));
+    expect([...placed.map(({ offset }) => offset), size]).toEqual(Array.from({ length: 9 }, (_, i) => memory.add(i * 4).readS32()));
   });
 
   it("take the 'offset' of a field and the 'size' of a struct", () => {
@@ -47,9 +52,10 @@ void layout(int *out) {
         ["int", "id", { offset: 4 }],
         ["char *", "name", { offset: 24 }],
         ["short", "next"],
+        { type: "int", name: "flags", settings: { offset: 40 } },
       ],
     });
-    expect([...fields.map(({ offset }) => offset), size]).toEqual([4, 24, 32, 64]);
+    expect([...fields.map(({ offset }) => offset), size]).toEqual([4, 24, 32, 40, 64]);
   });
 
   it("say what is wrong with a struct, by the name of the field", () => {

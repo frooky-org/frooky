@@ -30,7 +30,7 @@ export function errnoReader(returnType: string, constants?: SystemConstants): Er
   const fridaType = parseNativeFridaType(returnType);
   const isPointer = returnType.includes("*");
   if (!canReportErrno(returnType)) return () => null;
-  const is64Bit = Process.pointerSize === 8 && (isPointer || (typeof fridaType === "string" && TYPES_64_BIT.has(fridaType)));
+  const is64Bit = isPointer || (typeof fridaType === "string" && TYPES_64_BIT.has(fridaType));
   const minusOne = ptr(is64Bit ? "0xffffffffffffffff" : "0xffffffff");
   return (returnValue, errno) => {
     const failed = returnValue.and(minusOne).equals(minusOne) || (isPointer && returnValue.isNull());

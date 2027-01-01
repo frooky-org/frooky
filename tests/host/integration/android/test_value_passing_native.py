@@ -11,7 +11,7 @@ SCRIPTS = Path(__file__).parent / "scripts"
 class TestValuePassingNative:
     def test_hook_on_a_loading_library_records_its_constructor_while_another_thread_is_in_a_hook(self, run_frooky_spawn, find_matched_events):
         """A hook on a function of a library that frooky installs while the library loads is active before its
-        constructor runs, also while another thread is in a hook callback, which keeps Frida from committing it."""
+        constructor runs, also while another thread is in a hook callback."""
         hook_file = textwrap.dedent("""\
             hookCollections:
               - module: libloadTime.so
@@ -58,7 +58,7 @@ class TestValuePassingNative:
         assert [event["returnValue"]["value"] for event in find_matched_events({"symbol": "Java_org_owasp_mastestapp_MastgTest_catchErrorsJNI"})] == [8524]
 
     def test_native_stack_trace_on_another_thread_while_a_library_loads(self, run_frooky_spawn, find_matched_events):
-        """While frooky waits for its hooks on a loading library to be committed, another thread's hook still
+        """While a library loads and its hooks are installed, another thread's hook still
         captures native frames: the fuzzy backtracer, as the loading thread holds the linker's lock (`linker-busy`)."""
         hook_file = textwrap.dedent("""\
             hookCollections:

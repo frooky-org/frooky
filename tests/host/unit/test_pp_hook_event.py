@@ -27,7 +27,7 @@ class TestUnwrap:
 
     def test_walks_lists_recursively(self):
         assert _unwrap([]) == []
-        assert _unwrap([{"type": "String", "value": "a"}, {"type": "String", "value": None}, "b"]) == ["a", None, "b"]
+        assert _unwrap([{"type": "String", "value": "a"}, {"type": "String", "value": None}, None, "b"]) == ["a", None, None, "b"]
 
     @pytest.mark.parametrize(
         "value",
@@ -56,7 +56,7 @@ class TestFormatHookEvent:
             "methodType": "static",
             "argsIn": [{"type": "String", "name": "x", "value": {"type": "String", "value": "hi"}}],
             "returnValue": {"type": "void"},
-            "stackTrace": ["frame1", "frame2"],
+            "stackTrace": {"java": ["frame1", "frame2"]},
         }
 
         out = "\n".join(_plain(format_hook_event(hook)))
@@ -99,6 +99,11 @@ class TestFormatHookEvent:
         out = "\n".join(_plain(format_hook_event(hook)))
         assert "'secret'" in out
         assert "set: None" in out
+
+    def test_set_value_in_place_of_null_is_printed(self):
+        hook = {"type": "call", "kind": "java", "javaClass": "a.B", "method": "f", "argsIn": [{"type": "String", "originalValue": None, "value": "x"}]}
+
+        assert "│       set: 'x'" in _plain(format_hook_event(hook))
 
     def test_native_hook_prints_module_and_symbol(self):
         hook = {
@@ -291,6 +296,14 @@ class TestFormatHookEvent:
         ret_start = lines.index("│ returns:")
         assert lines[ret_start + 1 : ret_start + 3] == ["│     ssize_t", "│       4"]
 
+    @pytest.mark.parametrize("value", [0, False, "", [], {}])
+    def test_empty_value_has_a_line(self, value):
+        hook = {"type": "call", "kind": "java", "javaClass": "a.B", "method": "f", "argsIn": [{"type": "Object", "value": value}]}
+
+        lines = _plain(format_hook_event(hook))
+
+        assert lines[lines.index("│     Object") + 1] == f"│       {value!r}"
+
     def test_void_return_has_no_value_line(self):
         hook = {"type": "call", "kind": "java", "javaClass": "C", "method": "m", "returnValue": {"type": "void"}}
 
@@ -306,7 +319,7 @@ class TestFormatHookEvent:
             "module": "libc.so",
             "symbol": "close",
             "argsIn": [{"type": "int", "name": "fd"}],
-            "stackTrace": ["frame1", "frame2"],
+            "stackTrace": {"java": ["frame1", "frame2"]},
         }
 
         lines = _plain(format_hook_event(hook))
@@ -336,7 +349,7 @@ class TestFormatHookEvent:
             "javaClass": "c" * 200,
             "method": "m",
             "argsIn": [{"type": "t" * 100, "name": "n" * 100, "value": {"k": "v" * 300}}],
-            "stackTrace": ["f" * 300],
+            "stackTrace": {"java": ["f" * 300]},
         }
 
         for line in _plain(format_hook_event(hook, width=60)):
@@ -393,7 +406,14 @@ class TestFormatHookEvent:
 
         lines = _plain(format_hook_event(hook))
         assert "│ native stack: native_frame1" in lines
-        assert any(line.startswith("│ stack skipped:") and line.endswith("before-ready") for line in lines)
+        assert "│ stack skipped: before-ready" in lines
+
+    def test_dict_stack_trace_without_frames_prints_why(self):
+        hook = {"type": "call", "kind": "native", "timestamp": "t", "module": "libc.so", "symbol": "open", "stackTrace": {"java": [], "native": [], "skipped": "signal-stack"}}
+
+        lines = _plain(format_hook_event(hook))
+        assert "│ stack skipped: signal-stack" in lines
+        assert not any("native stack" in line or "stack trace" in line for line in lines)
 
     def test_dict_stack_trace_empty_does_not_print_stack(self):
         hook = {
@@ -513,7 +533,7 @@ class TestFormatHookEvent:
         assert lines[start + 1 : start + 3] == ["│               second", "│                   at C.m"]
 
     def test_multiline_stack_frame_keeps_the_gutter(self):
-        hook = {"type": "call", "kind": "native", "module": "m", "symbol": "f", "stackTrace": ["frame1\nframe1 detail", "frame2"]}
+        hook = {"type": "call", "kind": "native", "module": "m", "symbol": "f", "stackTrace": {"java": ["frame1\nframe1 detail", "frame2"]}}
 
         lines = _plain(format_hook_event(hook))
 
@@ -532,16 +552,10 @@ class TestFormatHookEvent:
 
         assert _plain(format_hook_event(hook, width=70))[0].startswith("┌─ java (static\\x1b[2J) ─")
 
-    def test_event_of_unknown_type_prints_its_type_and_fields(self):
-        event = {"type": "other\x1b[2J", "id": "1", "timestamp": "t", "module": "libc.so", "symbol": "open"}
-
-        lines = _plain(format_hook_event(event, width=70))
-
-        assert lines[0].startswith("┌─ other\\x1b[2J ─")
-        assert lines[1:4] == ["│ time:         t", "│ module:       libc.so", "│ symbol:       open"]
-
-    def test_event_without_type_has_a_generic_label(self):
-        assert _plain(format_hook_event({}, width=70))[0].startswith("┌─ event ─")
+    @pytest.mark.parametrize("kind", [None, "other\x1b[2J"])
+    def test_rejects_an_event_of_an_unknown_kind(self, kind):
+        with pytest.raises(ValueError, match=r"^unknown kind of event: "):
+            format_hook_event({"type": "call", "kind": kind, "\x1b[2J": "v"}, width=70)
 
     def test_wide_characters_are_wrapped_by_terminal_cells(self):
         value = "中文字符" * 40

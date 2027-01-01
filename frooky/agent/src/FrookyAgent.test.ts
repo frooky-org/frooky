@@ -265,6 +265,18 @@ describe("FrookyAgent", () => {
       ]);
     });
 
+    it("takes the settings at the top of the hook file over the defaults", async () => {
+      const normalizeCollection = fakeNormalizeCollection();
+      const { agent } = createAgent(normalizeCollection, fakePlatformHookManager() as unknown as HookManager<any, any, any>);
+
+      await agent.updateFrookyConfig(makeConfig({ settings: { maxStackFrames: 6, byteFormat: "hex", maxItems: 7 } }));
+
+      expect(normalizeCollection.mock.calls[0][1]).toEqual({
+        hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 6 },
+        decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, byteFormat: "hex", maxItems: 7 },
+      });
+    });
+
     it("warns when the declared platform does not match the agent's platform", async () => {
       const rawManager = fakePlatformHookManager();
       const { agent } = createAgent(fakeNormalizeCollection(), rawManager as unknown as HookManager<any, any, any>);

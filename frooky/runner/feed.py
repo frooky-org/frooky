@@ -20,13 +20,13 @@ from rich.text import Span, Text
 
 from ..palette import ACCENT_STYLES, LEVEL_STYLES
 from ..pp_hook_event import format_hook_event
-from ..sanitize import LONE_SURROGATES, escape_controls, escape_strings, escaped
+from ..sanitize import LINE_SEPARATORS, LONE_SURROGATES, escape_controls, escape_strings, escaped
 
 # Captures the hook call number from agent "Decoded ... [call N] " debug logs.
 _DECODED_LOG_PATTERN = re.compile(r"^Decoded .*?\[call (\d+)\] ")
 
 # Control characters except ESC, tab, and line feed; see _log_message_text().
-_CONTROL_EXCEPT_ESC = re.compile(rf"[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f-\x9f{LONE_SURROGATES}]")
+_CONTROL_EXCEPT_ESC = re.compile(rf"[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f-\x9f{LINE_SEPARATORS}{LONE_SURROGATES}]")
 
 # Frida reports console.warn() as "warning".
 _LEVEL_ALIASES = {"warning": "warn"}
@@ -325,6 +325,8 @@ class Feed:
     NOTICE_INTERVAL_SECONDS = 1.0
     ERROR_INTERVAL_SECONDS = 5.0
     LOG_LEVEL_WIDTH = 5
+    # Of one log message, which can quote a text of the app of any length. To wrap it takes time and memory.
+    MAX_LOG_LENGTH = 20_000
     LOG_INDENT = len("HH:MM:SS") + 2 + LOG_LEVEL_WIDTH + 2
 
     def __init__(self, console: Console | None = None, on_closed: Callable[[], None] = lambda: None):
@@ -393,6 +395,8 @@ class Feed:
         if source:
             text.append(f"[{escape_controls(str(source))}] ", style="dim")
         message = message.rstrip("\n")
+        if len(message) > self.MAX_LOG_LENGTH:
+            message = f"{message[: self.MAX_LOG_LENGTH]}... ({len(message)} characters)"
         message_style = self._decoder_style(message) or style
         text.append_text(_log_message_text(message, message_style, colored=source is not None))
 

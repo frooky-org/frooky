@@ -2,26 +2,25 @@ from __future__ import annotations
 
 import io
 import json
-import logging
 import math
 import re
+from collections.abc import Iterator
 from functools import cache
 from importlib.resources import files
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
 import frida
 import yaml
-from jsonschema import Draft7Validator
+from jsonschema import Draft7Validator, validators
 
 from .feed import Feed
 from .hook_file_checks import check_hooks
-from .hook_file_hints import hints_of, reserved_decoder_hint
+from .hook_file_hints import OLD_FORMAT, has_old_format, hints_of, reserved_decoder_hint
 from .messages import create_log_handler, create_user_script_message_handler
 from .sdk_enums import resolve_enums
 from .set_values import mark_large_integers
-
-logger = logging.getLogger(__name__)
 
 # Bridges shared with -l scripts by module and global name; see agent/src/<platform>/platform.ts.
 AGENT_BRIDGES = {
@@ -123,9 +122,20 @@ def _hook_config_schema() -> dict[str, Any]:
     return json.loads((files("frooky") / "frooky-config.schema.json").read_text(encoding="utf-8"))
 
 
+# Each error keeps 50 KB, so a small file with a long list of wrong entries would take all memory.
+_MAX_ERRORS_PER_LIST = 20
+
+
+def _first_item_errors(validator: Any, items: Any, instance: Any, schema: Any) -> Iterator[Any]:
+    return islice(Draft7Validator.VALIDATORS["items"](validator, items, instance, schema), _MAX_ERRORS_PER_LIST)
+
+
+_HookFileValidator = validators.extend(Draft7Validator, {"items": _first_item_errors})
+
+
 @cache
-def _hook_config_validator() -> Draft7Validator:
-    return Draft7Validator(_hook_config_schema())
+def _hook_config_validator() -> Any:
+    return _HookFileValidator(_hook_config_schema())
 
 
 def _leaf_errors(error) -> list:
@@ -210,8 +220,18 @@ class _NamedText(io.StringIO):
         self.name = name
 
 
+def _is_old_json(hook_path: Path) -> bool:
+    try:
+        with open(hook_path, encoding="utf-8") as f:
+            return has_old_format(json.loads(f.read(MAX_HOOK_FILE_CHARS)))
+    except (OSError, ValueError, RecursionError):
+        return False
+
+
 def parse_hook_config(hook_path: Path) -> Any:
     if Path(hook_path).suffix.lower() == ".json":
+        if _is_old_json(hook_path):
+            raise ValueError(OLD_FORMAT)
         raise ValueError(f"a hook file is written in YAML. JSON is valid YAML in most cases, so try to rename it to {Path(hook_path).stem}.yaml")
     with open(hook_path, encoding="utf-8") as f:
         text = f.read(MAX_HOOK_FILE_CHARS + 1)

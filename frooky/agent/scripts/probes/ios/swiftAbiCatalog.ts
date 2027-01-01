@@ -61,8 +61,6 @@ function intBits(value: number, size: 1 | 2 | 4): string {
   return (((value % range) + range) % range).toString(16).padStart(size * 2, "0");
 }
 
-// The two words of an ASCII String of up to 15 bytes, which Swift keeps in the String itself: the bytes, then 0xE0 plus
-// the count in the last byte, e.g. `0000796b6f6f7266` and `e600000000000000` for "frooky"
 function sizedInt(type: string, value: number, size: 1 | 2 | 4): Value {
   return { type, parts: [{ name: String(value), offset: 0, size, bits: intBits(value, size) }] };
 }
@@ -72,6 +70,8 @@ function dataFrooky(type = "Data"): Value {
   return { type, parts: [{ name: '"frooky" bytes', offset: 0, size: 6, bits: hexOf(Array.from("frooky", (char) => char.charCodeAt(0))) }] };
 }
 
+// The two words of an ASCII String of up to 15 bytes, which Swift keeps in the String itself: the bytes, then 0xE0 plus
+// the count in the last byte, e.g. `0000796b6f6f7266` and `e600000000000000` for "frooky"
 function smallStringWords(text: string): [string, string] {
   const bytes = new Array<number>(16).fill(0);
   Array.from(text).forEach((char, i) => (bytes[i] = char.charCodeAt(0)));

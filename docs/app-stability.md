@@ -59,7 +59,7 @@ Except for `dlopen`, these are the functions of the C library. frooky doesn't de
 | `newUpdater` of the `Atomic*FieldUpdater` classes in `java.util.concurrent.atomic` | The caller changes, so it throws on private fields                        | -                                                            |
 | `dalvik.system.VMStack.getStackClass2`, `sun.reflect.Reflection.getCallerClass`    | They return the wrong caller because of the hook                          | -                                                            |
 
-A hook on every overload, e.g. `- forName`, only leaves out the blocked one.
+A hook on every overload, e.g. `- forName`, only leaves out the blocked one. No Objective-C and Swift methods are blocked.
 
 [Blocked Native Functions](./under-the-hood/native.md#danger-zone-blocked-native-functions) and [Blocked Java Methods](./under-the-hood/java.md#danger-zone-blocked-java-methods) in Under the Hood explain each one.
 
@@ -105,7 +105,7 @@ The code in the stack trace ended the app, but the log doesn't say what it detec
 
 - **What is reported:** `kill`, `tgkill`, `raise`, `exit`, `_exit`, `_Exit` and `quick_exit` of the C library, which `Process.killProcess()`, `System.exit()` and Swift's `exit()` end up in. So does an uncaught Java exception, which has `RuntimeInit$KillApplicationHandler` in its stack trace.
 - **What isn't:** direct system calls, and apps ended by the system or another process. On an iPhone without a jailbreak, only calls from the app's own binaries are reported, see [frooky on iOS](./ios.md#features-that-work-differently).
-- **The app ends slightly later,** usually by about 20 ms for a call from Java code and 400 ms for one from native code, at most 1 s. Meanwhile, frooky saves the last events. The app can detect this, like any native hook.
+- **The app ends slightly later,** at most by 1 s. Meanwhile, frooky saves the last events. The app can detect this, like any native hook.
 
 A hook on the call that ends the app, e.g. `Process.killProcess()`, records no event, as this call [never returns](./output.md#calls-without-an-event). `-vv` adds the full crash report and the last message of frooky's agent.
 
@@ -137,9 +137,4 @@ On iOS, `-f` only holds the app back at its start on a jailbroken iPhone, or if 
 
 ## How frooky Is Tested
 
-Two [benchmarks](./develop.md#benchmarks) check that apps survive frooky, on emulators, the Simulator and an iPhone:
-
-- **Under load:** four threads call hooked functions without a break, also `open`, `read`, `malloc` and `HashMap.put()`, while hooks are removed and installed again, libraries load and hooked functions throw. The app has to survive, no event may get lost unless the [event queue](./output.md#calls-without-an-event) is full, and no thread may wait longer than 2 seconds.
-- **While the app starts** (Android): with hundreds of hooks on Java classes and native libraries, with and without `installEarly`.
-
-They use small test apps and don't cover every app, so a hook on a [low-level function](#low-level-functions) is still a risk.
+The [stability tests](./develop.md#stability-tests) check on emulators, in the Simulator and on an iPhone that apps survive frooky: while hooked functions are called without a break, while hooks are removed and installed again, and on Android while an app starts with hundreds of hooks. They use small test apps and don't cover every app, so a hook on a [low-level function](#low-level-functions) is still a risk.

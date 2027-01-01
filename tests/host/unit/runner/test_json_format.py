@@ -56,7 +56,7 @@ class TestFormatArrayItem:
 
     def test_expands_nested_values_only_where_needed(self):
         long = "x" * 90
-        event = {"returnValue": {"type": "Map", "value": {"short": {"a": [1, None, True]}, "long": [long, {"b": 2.5}]}}}
+        event = {"returnValue": {"type": "Map", "value": {"short": {"a": [1, None, True]}, "long": [long, {"b": 3.140000104904175}]}}}
 
         assert format_event(event) == "\n".join(
             [
@@ -67,7 +67,7 @@ class TestFormatArrayItem:
                 '        "short": { "a": [1, null, true] },',
                 '        "long": [',
                 f'          "{long}",',
-                '          { "b": 2.5 }',
+                '          { "b": 3.140000104904175 }',
                 "        ]",
                 "      }",
                 "    }",

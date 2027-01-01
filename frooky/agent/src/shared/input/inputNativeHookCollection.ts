@@ -160,8 +160,7 @@ export function normalizeModuleOffset(offset: string | number): string {
     .toLowerCase()}`;
 }
 
-export function describeNativeTarget(module: string, target: { symbol?: string; offset?: string | number }): string {
+export function describeNativeTarget(module: string, target: { symbol?: string; offset?: string }): string {
   if (target.symbol !== undefined) return `${module}!${target.symbol}`;
-  const offset = typeof target.offset === "number" ? `0x${target.offset.toString(16)}` : target.offset;
-  return `${module}+${offset}`;
+  return `${module}+${target.offset}`;
 }

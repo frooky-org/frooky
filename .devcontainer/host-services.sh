@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manage host-side adb, Appium, and macOS iOS discovery + USB Gadget relays (plus Linux Docker bridge relays) for the devcontainer.
-# Always run on the host: .devcontainer/host-services.sh {status|start|stop|restart|check} [--lan]
+# Always run on the host: .devcontainer/host-services.sh {status|start|stop|restart} [--lan]
 # --lan (start and restart): adb and Appium listen on all interfaces, for other machines in a trusted network.
 set -uo pipefail
 
@@ -24,10 +24,9 @@ APPIUM_VERSION="4"
 UIAUTOMATOR2_VERSION="^10"
 XCUITEST_VERSION="^13"
 FRIDA_VERSION="$(awk '/^name = "frida"$/{found=1; next} found && /^version = "/{gsub(/^version = "|"$|\r/, ""); print; exit}' "$REPO_ROOT/uv.lock" 2>/dev/null || true)"
-FRIDA_VERSION="${FRIDA_VERSION:-17.32.3}"
 
-TMP_BASE="${TMPDIR:-/tmp}"
-LOG_DIR="${TMP_BASE%/}/frooky"
+# Not in /tmp, where another user of the computer could prepare the folder with links to other files.
+LOG_DIR="$HOME/.cache/frooky/logs"
 PID_DIR="$LOG_DIR/pid"
 
 HOST_OS="$(uname -s)"
@@ -263,37 +262,6 @@ started_adb() {
   pid=$(cat "$PID_DIR/adb.pid" 2>/dev/null) && [ -n "$pid" ] && [[ "$(ps -p "$pid" -o args= 2>/dev/null)" =~ $ADB_SERVER ]]
 }
 
-do_check() {
-  local ok=true
-  if ! command -v adb >/dev/null 2>&1; then
-    warn_missing_adb
-    ok=false
-  fi
-  if ! command -v appium >/dev/null 2>&1; then
-    warn_missing_appium
-    ok=false
-  elif ! check_appium_drivers; then
-    ok=false
-  fi
-  if [ "$IS_MACOS" = true ]; then
-    if listening 127.0.0.1 "$IOS_DISCOVERY_PORT"; then
-      echo "ios-discovery: running (127.0.0.1:$IOS_DISCOVERY_PORT)"
-    else
-      echo "ios-discovery: stopped (127.0.0.1:$IOS_DISCOVERY_PORT)"
-    fi
-    if command -v gum-graft >/dev/null 2>&1; then
-      echo "gum-graft: $(command -v gum-graft)"
-    else
-      warn_missing_gum_graft
-    fi
-  fi
-  if [ "$IS_LINUX" = true ] && ! command -v socat >/dev/null 2>&1; then
-    warn_missing_socat
-    ok=false
-  fi
-  [ "$ok" = true ]
-}
-
 do_status() {
   if listening 127.0.0.1 "$ADB_PORT"; then
     echo "adb: running (127.0.0.1:$ADB_PORT)"
@@ -420,7 +388,7 @@ do_stop() {
 }
 
 usage() {
-  echo "Usage: $0 {status|stop|check}" >&2
+  echo "Usage: $0 {status|stop}" >&2
   echo "       $0 {start|restart} [--lan]   # --lan: adb and Appium listen on all interfaces (trusted networks only)" >&2
   exit 1
 }
@@ -442,6 +410,5 @@ case "$ACTION" in
   start)   do_start ;;
   stop)    do_stop ;;
   restart) do_stop; do_start ;;
-  check)   do_check ;;
   *)       usage ;;
 esac

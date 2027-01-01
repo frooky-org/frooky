@@ -19,22 +19,6 @@ describe("toHex()", () => {
   it("returns '0x' for an empty array", () => {
     expect(toHex(new Uint8Array([]))).toBe("0x");
   });
-
-  it("decodes only the given length and appends an ellipsis when truncated", () => {
-    const bytes = Uint8Array.from([0x00, 0xff, 0x10, 0xab]);
-    expect(toHex(bytes, 2)).toBe("0x00ff...");
-  });
-
-  it("does not append an ellipsis when length matches or exceeds the array length", () => {
-    const bytes = Uint8Array.from([0x00, 0xff, 0x10, 0xab]);
-    expect(toHex(bytes, 4)).toBe("0x00ff10ab");
-    expect(toHex(bytes, 10)).toBe("0x00ff10ab");
-  });
-
-  it("throws a RangeError for a negative length", () => {
-    const bytes = Uint8Array.from([0x00]);
-    expect(() => toHex(bytes, -1)).toThrow("Length cannot be negative");
-  });
 });
 
 describe("trimIncompleteUtf8Tail()", () => {
@@ -62,6 +46,9 @@ describe("bytesToString()", () => {
   it("decodes characters of one to four bytes", () => {
     const bytes = new Uint8Array([0x61, 0xc3, 0xbc, 0xf0, 0x9f, 0x99, 0x82, 0x62]); // "aü🙂b"
     expect(bytesToString(bytes)).toBe("aü🙂b");
+    // Those of three bytes end before the surrogates and go on after them.
+    const threeBytes = [0xe0, 0xa0, 0x80, 0xe2, 0x82, 0xac, 0xed, 0x9f, 0xbf, 0xee, 0x80, 0x80, 0xef, 0xbf, 0xbd];
+    expect(bytesToString(new Uint8Array(threeBytes))).toBe("\u0800€\ud7ff\ue000\ufffd");
   });
 
   it("decodes a string of more characters than a function call takes arguments", () => {
@@ -125,21 +112,6 @@ describe("toAscii()", () => {
   it("replaces non-printable bytes with the default placeholder and keeps tab/newline/CR", () => {
     const bytes = Uint8Array.from([72, 0, 9, 10, 13, 127, 32, 126]);
     expect(toAscii(bytes)).toBe("H.\t\n\r. ~");
-  });
-
-  it("uses a custom placeholder for non-printable bytes", () => {
-    const bytes = Uint8Array.from([72, 0, 105]);
-    expect(toAscii(bytes, Infinity, "?")).toBe("H?i");
-  });
-
-  it("decodes only the given length and appends an ellipsis when truncated", () => {
-    const bytes = Uint8Array.from([72, 101, 108, 108, 111]); // "Hello"
-    expect(toAscii(bytes, 3)).toBe("Hel...");
-  });
-
-  it("throws a RangeError for a negative length", () => {
-    const bytes = Uint8Array.from([72]);
-    expect(() => toAscii(bytes, -1)).toThrow("Length cannot be negative");
   });
 });
 

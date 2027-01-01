@@ -1,5 +1,4 @@
 import type { Metadata } from "frida-swift-bridge/abi";
-import type { AgentContext } from "../../../shared/hook/agentContext";
 import type { FunctionHook } from "../../../shared/gum/functionListeners";
 import { FunctionListeners } from "../../../shared/gum/functionListeners";
 import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../shared/gum/hookedCodeIndex";
@@ -20,7 +19,7 @@ import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/
 import { HookManager } from "../../../shared/hook/hookManager";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { logger } from "../../../shared/logger";
-import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
+import type { HookStackTrace } from "../../../shared/platformStackTrace";
 import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
 import { describeSwiftTarget } from "../../../shared/input/inputSwiftHookCollection";
 import { errorMessage, fromSource, plural } from "../../../shared/utils";
@@ -277,10 +276,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       },
     ),
   );
-
-  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext) {
-    super(platformStackTrace, frookyAgent);
-  }
 
   protected resolveDecoder(decodable: Decodable): ResolvedDecoder<SwiftHookValue> {
     return new SwiftDecoderResolver(decodable).resolveDecoder();

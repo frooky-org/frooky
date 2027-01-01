@@ -387,8 +387,8 @@ describe("struct sockaddr *", () => {
 
   it("shows the path of a Unix socket", () => {
     const address = socketAddress(AF_UNIX, 110);
-    address.add(2).writeUtf8String("/dev/socket/x");
-    expect(addressOf(address)).toBe("/dev/socket/x");
+    address.add(2).writeUtf8String("/dev/socket/frooky_daemon");
+    expect(addressOf(address)).toBe("/dev/socket/frooky_daemon");
   });
 });
 

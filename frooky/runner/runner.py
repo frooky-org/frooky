@@ -33,7 +33,7 @@ from .output import OutputWriter
 from .session_end import SessionEnd
 from .session_records import check_unique_hook_file_ids, describe_device, hook_file, hook_file_sha256, session_end, session_start
 from .session_records import describe_target as describe_target_record
-from .watcher import HookFileWatcher, describe_reload_error
+from .watcher import HookFileWatcher, describe_reload_error, is_same_config
 
 # How long the agent may take to end its work, 1 to 3 s under heavy load. It never responds again when the app deadlocks
 # inside a hook.
@@ -226,6 +226,8 @@ class FrookyRunner:
             "Output": escape_controls(str(self.options.output_path)),
             "Runtime": {"qjs": "QuickJS", "v8": "V8"}[self.options.runtime or "qjs"],
         }
+        if self.options.user_scripts:
+            session_info["Scripts"] = escape_controls(", ".join(path.name for path in self.options.user_scripts))
         keys = "R reload  S stats  E events  Q quit" if self._key_listener.active else "^C stop"
         self.feed.print(format_banner(self.device_frida_version, session_info, keys))
         self._update_status_line()
@@ -248,7 +250,7 @@ class FrookyRunner:
         _, previous_config = self._hook_files[path]
         self._hook_files[path] = (name, hook_config)
         # Before the agent applies it, as the records of its hooks and calls refer to this version.
-        if hook_config != previous_config:
+        if not is_same_config(hook_config, previous_config):
             self.output.append(hook_file("reloaded", name, hook_config, hook_file_sha256(path)))
         try:
             self._call_agent("update_frooky_config", name, hook_config, *([True] if retry_not_found else []))
@@ -393,12 +395,17 @@ class FrookyRunner:
         duration = None if self._end.attached_at is None else time.monotonic() - self._end.attached_at
         # A detach thread that is still running can set the summary at any time.
         hook_summary = self._hook_summary if detached else None
-        self.output.append(session_end(self._end.reason, self._end.message, duration, hook_summary))
+        try:
+            record = session_end(self._end.reason, self._end.message, duration, hook_summary)
+        except RecursionError:
+            # Only an app that answers for the agent nests it this deep.
+            record = session_end(self._end.reason, self._end.message, duration, None)
+        self.output.append(record)
 
     def _start_session(self, hook_configs: list[dict]) -> None:
         device, session, platform = self._connect()
-        self.output.truncate()
         self.output.open()
+        self.output.truncate()
         self._output_opened = True
         self._key_listener.start()
         self._print_header(device)

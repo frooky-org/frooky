@@ -31,6 +31,8 @@ async function untilHooked(call: () => void, fired: () => boolean): Promise<void
 const CLASS_NAME = "FrookyObjcSetTest";
 const stackTrace: PlatformStackTrace = { build: () => ({ java: [], native: [] }) };
 const SWIZZLE: ObjcHookOptions = { mechanism: "swizzle" };
+// On an iPhone without a jailbreak, the Interceptor only works for code of the app.
+const INTERCEPTOR: ObjcHookOptions = { codeSigningPolicy: "optional" };
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
 
 let stored = 0;
@@ -58,7 +60,7 @@ const TestClass: ObjC.Object =
         `- ${name}:`,
         { retType: "int", argTypes: ["int"], implementation: (value: number) => value },
       ]),
-      ...["echoIntFiltered", "echoIntFilteredSwizzled"].map((name) => [
+      ...["echoIntFiltered", "echoIntFilteredSwizzled", "echoIntMatched", "echoIntMatchedSwizzled"].map((name) => [
         `- ${name}:`,
         { retType: "int", argTypes: ["int"], implementation: (value: number) => value },
       ]),
@@ -81,6 +83,11 @@ const TestClass: ObjC.Object =
       ["- echoCString:", { retType: "int", argTypes: ["pointer"], implementation: (text: NativePointer) => text.readUtf8String()!.length }],
       ["- echoBool:", { retType: "bool", argTypes: ["bool"], implementation: (value: number) => value }],
       ["- echoDouble:", { retType: "double", argTypes: ["double"], implementation: (value: number) => value }],
+      // The ninth number is on the stack.
+      ...["ninth", "ninthSwizzled"].map((name) => [
+        `- ${name}:::::::::`,
+        { retType: "float", argTypes: new Array(9).fill("float"), implementation: (...values: number[]) => values[8] },
+      ]),
       ...["echoString", "echoArray", "echoDict", "echoData", "echoNil", "echoStringSwizzled"].map((name) => [
         `- ${name}:`,
         { retType: "object", argTypes: ["object"], implementation: (value: ObjC.Object) => value },
@@ -91,6 +98,18 @@ const TestClass: ObjC.Object =
       ]),
     ]),
   });
+
+// Methods of these types with the code of the app that returns its argument.
+for (const [name, encoding, code] of [
+  ["appInt", "i@:i", "- receiveInt:"],
+  ["appBool", "B@:B", "- receiveBool:"],
+  ["appDouble", "d@:d", "- receiveDouble:"],
+  ["appFloat", "f@:f", "- receiveDouble:"],
+]) {
+  const { implementation } = ObjC.classes.MastgObjcTest[code];
+  for (const selector of [`${name}:`, `${name}Swizzled:`])
+    ObjC.api.class_addMethod(TestClass.handle, ObjC.selector(selector), implementation, Memory.allocUtf8String(encoding));
+}
 
 async function resultsOf<T>(resolutions: Resolution<T>[]): Promise<T[]> {
   return Promise.all(
@@ -160,6 +179,72 @@ describe("ObjcHookManager with 'set'", () => {
     expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 42, value: 7 }]);
   });
 
+  for (const [name, options, suffix] of [["the Interceptor", INTERCEPTOR, ""] as const, ["a swizzle", SWIZZLE, "Swizzled"] as const]) {
+    it(`sets the argument and the return value of every kind of C value, with ${name}`, async () => {
+      for (const [type, method, original, set, returned] of [
+        ["int", "appInt", 42, 7, 99],
+        ["BOOL", "appBool", false, true, false],
+        ["double", "appDouble", 3.25, 0.5, 0.25],
+        ["float", "appFloat", 3.25, 0.5, 0.25],
+      ] as const) {
+        const { events, result } = await withHooks(
+          objcHook(`-${method}${suffix}:`, { ...params([[type, "value", { set }]]), ...returns({ set: returned }) }),
+          () => instance[`${method}${suffix}_`](original),
+          options,
+        );
+        expect([events[0].argsIn, events[0].returnValue, result]).toEqual([
+          [{ type, name: "value", originalValue: original, value: set }],
+          { type, originalValue: set, value: returned },
+          returned,
+        ]);
+      }
+    });
+
+    it(`sets a float on the stack, with ${name}`, async () => {
+      const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+      const { events, result } = await withHooks(
+        objcHook(`-ninth${suffix}:::::::::`, params([...new Array(8).fill("float"), ["float", "ninth", { set: 0.5 }]])),
+        () => instance[`- ninth${suffix}:::::::::`](...numbers),
+        options,
+      );
+      expect(result).toBe(0.5);
+      expect(events[0].argsIn?.[8]).toEqual({ type: "float", name: "ninth", originalValue: 9, value: 0.5 });
+    });
+
+    it(`only records the calls whose argument matches the argFilter, with ${name}`, async () => {
+      const { events } = await withHooks(
+        objcHook(`-echoIntMatched${suffix}:`, params([["int", "value", { argFilter: { equals: 2 } }]])),
+        () => [1, 2, 3].map((value) => instance[`echoIntMatched${suffix}_`](value)),
+        options,
+      );
+      expect([...new Set(events.map((event) => event.argsIn?.[0].value))]).toEqual([2]);
+    });
+
+    it(`sets the second argument and leaves the first one as it is, with ${name}`, async () => {
+      const app = ObjC.classes.MastgObjcTest.new();
+      const rect = [
+        [1, 2],
+        [3, 4],
+      ];
+      const { events, result } = await withHooks(
+        objcHook("-receiveRect:label:", {
+          objcClass: "MastgObjcTest",
+          ...params([
+            ["CGRect", "rect"],
+            ["id", "label", { set: "patched" }],
+          ]),
+        }),
+        () => app.receiveRect_label_(rect, nsString("original")).toString(),
+        options,
+      );
+      expect(result).toBe("patched: 3.0x4.0");
+      expect(events[0].argsIn?.map(({ value }) => value)).toEqual([
+        { origin: { x: 1, y: 2 }, size: { width: 3, height: 4 } },
+        { type: "NSString", value: "patched" },
+      ]);
+    });
+  }
+
   it("sets a BOOL argument", async () => {
     const { result } = await withHooks(objcHook("-echoBool:", params([["BOOL", "value", { set: false }]])), () => instance.echoBool_(1));
     expect(result).toBe(false);
@@ -181,9 +266,9 @@ describe("ObjcHookManager with 'set'", () => {
 
   it("sets an NSArray argument", async () => {
     const { result } = await withHooks(objcHook("-echoArray:", params([["id", "value", { set: ["a", "b"] }]])), () =>
-      instance.echoArray_(nsString("original")).count(),
+      instance.echoArray_(nsString("original")).componentsJoinedByString_(nsString(",")).toString(),
     );
-    expect(Number(result)).toBe(2);
+    expect(result).toBe("a,b");
   });
 
   it("sets an NSDictionary argument", async () => {
@@ -195,9 +280,10 @@ describe("ObjcHookManager with 'set'", () => {
 
   it("sets NSData from hex", async () => {
     const { result } = await withHooks(objcHook("-echoData:", params([["id", "value", { set: { hex: "0x0f23" } }]])), () =>
-      instance.echoData_(nsString("original")).length(),
+      instance.echoData_(nsString("original")),
     );
-    expect(Number(result)).toBe(2);
+    expect(Number(result.length())).toBe(2);
+    expect(Array.from(new Uint8Array(result.bytes().readByteArray(2)))).toEqual([0x0f, 0x23]);
   });
 
   it("sets an object argument to nil", async () => {
@@ -415,6 +501,10 @@ describe("objcSetSource()", () => {
     expect(objectOf("NSNumber *", max).stringValue().toString()).toBe("18446744073709551615");
     expect(objectOf("NSNumber *", { $integer: "-9007199254740993" }).stringValue().toString()).toBe("-9007199254740993");
     expect(() => objcSetSource("long long", "NSInteger", max)).toThrow("is out of the range");
+  });
+
+  it("sets an object to the NSNumber of a boolean", () => {
+    expect([true, false].map((set) => Boolean(objectOf("NSNumber *", set).boolValue()))).toEqual([true, false]);
   });
 
   it("sets a block to nil", () => {

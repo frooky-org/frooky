@@ -19,6 +19,15 @@ def make_feed(width=100, color=False):
 
 
 class TestNormalizeLevel:
+    def test_a_long_text_is_cut_and_its_line_separators_are_escaped(self):
+        feed, buffer = make_feed()
+
+        feed.log("warn", "failed: " + "\u2028" * 100_000 + "x")
+
+        text = "".join(buffer.getvalue().split())
+        assert "\\u2028\\u2028" in text and "\u2028" not in text
+        assert text.endswith("...(100009characters)")
+
     def test_frida_warning_becomes_warn(self):
         assert normalize_level("warning") == "warn"
 

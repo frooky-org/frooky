@@ -17,22 +17,24 @@ from .minimal import minimize_ndjson
 _OWNER_ONLY = 0o600
 
 
-def _open_output(path: Path, truncate: bool = False) -> TextIO:
+def _open_output(path: Path) -> TextIO:
     # Refuse symlinks and non-regular files so the default output.ndjson cannot clobber files outside the workspace.
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
     # Checked before os.open too because Windows has no O_NOFOLLOW and for a clearer error than ELOOP.
     if os.path.islink(path):
         raise OSError(f"The output file {path} is a symbolic link, give the file it links to instead")
     fd = os.open(path, flags, _OWNER_ONLY)
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
+    status = os.fstat(fd)
+    if not stat.S_ISREG(status.st_mode):
         os.close(fd)
         raise OSError(f"The output file {path} is not a regular file")
+    if status.st_nlink > 1:
+        os.close(fd)
+        raise OSError(f"The output file {path} is a hard link to another file, delete it or give another one")
     # By the descriptor, as the path can be a link by now. Not every file system has permissions, and only the owner can change them.
     if hasattr(os, "fchmod"):
         with suppress(OSError):
             os.fchmod(fd, _OWNER_ONLY)
-    if truncate:
-        os.ftruncate(fd, 0)
     return os.fdopen(fd, "a", encoding="utf-8")
 
 
@@ -98,16 +100,20 @@ class OutputWriter:
 
     def truncate(self) -> None:
         with self._lock:
-            was_open = self._file is not None
-            self._close_file()
-            with _open_output(self.output_path, truncate=True) as f:
-                if os.name == "posix" and os.fstat(f.fileno()).st_mode & 0o077:
+            # Of the open file, as another user can put another one in its place.
+            file = self._file or _open_output(self.output_path)
+            try:
+                file.flush()
+                os.ftruncate(file.fileno(), 0)
+                if os.name == "posix" and os.fstat(file.fileno()).st_mode & 0o077:
                     self._warn(f"Other users of this computer can read the output file {self.output_path}, and frooky can't change its permissions")
                 if self.output_format == "json":
                     self._array_end = 0
-                    f.write("[]\n")
-            if was_open:
-                self._file = _open_output(self.output_path)
+                    file.write("[]\n")
+                    file.flush()
+            finally:
+                if file is not self._file:
+                    file.close()
 
     def append(self, ndjson: str) -> bool:
         if self.minimal:

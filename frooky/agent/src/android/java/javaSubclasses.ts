@@ -499,7 +499,7 @@ const countOf = (sizes: readonly number[]): Map<number, number> =>
   sizes.reduce((counts, size) => counts.set(size, (counts.get(size) ?? 0) + 1), new Map<number, number>());
 
 // The files of Android with a DEX file that isn't loaded, compared by the sizes: Java doesn't say which file a DEX file is from.
-export function unloadedBootFiles(loaded: readonly NativePointer[], paths: readonly string[] = bootClassPath()): string[] {
+export function unloadedBootFiles(loaded: readonly NativePointer[]): string[] {
   // Since version 41, several DEX files can share one entry of the file.
   const sizes = new Map<string, number>();
   for (const address of loaded) {
@@ -508,7 +508,7 @@ export function unloadedBootFiles(loaded: readonly NativePointer[], paths: reado
     const start = isShared ? header.sub(header.add(0x74).readU32()) : header;
     sizes.set(String(start), header.add(isShared ? 0x70 : 0x20).readU32());
   }
-  const files = forEachBootFile(paths, (path) => [{ path, sizes: dexSizesOf(path) }]);
+  const files = forEachBootFile(bootClassPath(), (path) => [{ path, sizes: dexSizesOf(path) }]);
   const loadedCounts = countOf([...sizes.values()]);
   const counts = countOf(files.flatMap(({ sizes }) => sizes));
   // All files with a size that is missing, if several have the same.

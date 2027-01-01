@@ -94,12 +94,7 @@ def github_api(url: str, timeout: int = 30) -> dict:
         return json.load(resp)
 
 
-def published_sha256(version: str, asset: str, release: dict | None = None) -> str | None:
-    if release is None:
-        try:
-            release = github_api(RELEASE_API.format(version=version))
-        except OSError as err:
-            raise BuildError(f"Cannot read SHA-256 of {asset} from GitHub API ({err}); set GITHUB_TOKEN if rate-limited") from err
+def published_sha256(version: str, asset: str, release: dict) -> str | None:
     for entry in release.get("assets", []):
         if entry.get("name") == asset:
             digest = entry.get("digest") or ""
@@ -210,7 +205,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_stage.add_argument("--address", default="127.0.0.1")
     p_stage.add_argument("--port", type=int, default=27042)
     p_stage.add_argument("--frida-version")
-    p_stage.add_argument("--abis", default="arm64-v8a,x86_64")
 
     return parser
 
@@ -219,13 +213,11 @@ def main() -> int:
     args = build_parser().parse_args()
     try:
         if args.command == "stage-gadget":
-            abis = tuple(a.strip() for a in args.abis.split(",") if a.strip())
             stage_gadget(
                 build_dir=args.build_dir,
                 address=args.address,
                 port=args.port,
                 frida_version=args.frida_version,
-                abis=abis,
             )
     except BuildError as err:
         print(f"ERROR: {err}", file=sys.stderr)

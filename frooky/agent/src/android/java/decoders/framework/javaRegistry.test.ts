@@ -56,13 +56,13 @@ function inAppMethod<T>(run: () => T): T {
   return result!;
 }
 
-// Self-signed EC certificate for tests, created with:
+// EC certificate for tests, signed by a self-signed one with the subject "/CN=frooky CA", and created with:
 // openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=frooky.test/O=frooky" \
-//   -set_serial 0x1a2b3c -days 3650 -addext "subjectAltName=DNS:frooky.test,IP:10.0.0.1"
+//   -CA ca.pem -CAkey ca.key -set_serial 0x1a2b3c -days 3650 -addext "subjectAltName=DNS:frooky.test,IP:10.0.0.1"
 const TEST_CERTIFICATE_DER_BASE64 =
-  "MIIBsTCCAVagAwIBAgIDGis8MAoGCCqGSM49BAMCMCcxFDASBgNVBAMMC2Zyb29reS50ZXN0MQ8wDQYDVQQKDAZmcm9va3kwHhcNMjYwOTMwMjMyOTM5WhcNMzYwOTI3MjMyOTM5WjAnMRQwEgYDVQQDDAtmcm9va3kudGVzdDEPMA0GA1UECgwGZnJvb2t5MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpFzAKoJhcZDvt7XMFPRxdudy+81ActtlhrX7S9f6mFO1wPC/W+TnvWPtSMhw1mzazvHy1mnmGgwBdn/sfSNnS6NxMG8wHQYDVR0OBBYEFAVwlB8QlyhT1K+Rrrl0hDYegPIhMB8GA1UdIwQYMBaAFAVwlB8QlyhT1K+Rrrl0hDYegPIhMA8GA1UdEwEB/wQFMAMBAf8wHAYDVR0RBBUwE4ILZnJvb2t5LnRlc3SHBAoAAAEwCgYIKoZIzj0EAwIDSQAwRgIhANl5Ep1XzrwVP0rMwFpOSZwzekEXJWUdRKW+ORg8qEdhAiEAuAYXf5t4q4VETLQ3dlkxlrH2+1ACm928M5Fi2C+o/Ww=";
+  "MIIBnTCCAUOgAwIBAgIDGis8MAoGCCqGSM49BAMCMBQxEjAQBgNVBAMMCWZyb29reSBDQTAeFw0yNzAxMDExOTQ4MDRaFw0zNjEyMjkxOTQ4MDRaMCcxFDASBgNVBAMMC2Zyb29reS50ZXN0MQ8wDQYDVQQKDAZmcm9va3kwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASxA5fw8PP5aVQ6yHa98tJbDnP26LZTrzb2K3vVctVFhQvEmUUDrfnEe1Oun6vzprl65vYuso0E44X4na4fzL1co3EwbzAdBgNVHQ4EFgQUYKiy2E8HH9UWOnCZyygyVCPZ01EwHwYDVR0jBBgwFoAUfi+iYupymOH2VAsBG8p6QKem8fgwDwYDVR0TAQH/BAUwAwEB/zAcBgNVHREEFTATggtmcm9va3kudGVzdIcECgAAATAKBggqhkjOPQQDAgNIADBFAiEAtg8PGbKsNbHkGS3Rw68FqfuMlxeTe5XESVZDr8kRSGwCIDNG6QdHedZLi0ZNc6fm1OZwwMEXjONRHw62f01WVxRc";
 
-const TEST_CERTIFICATE_SHA256 = "53d38f26714c02ee455115c7b4c610e8978e0b70865039bac08a1e007d4a14cd";
+const TEST_CERTIFICATE_SHA256 = "a7f7150a6ce3b8364a8e46e582e1d856d601c30ea515dfeb416f3ab83c3e6b84";
 
 function testCertificateDer(): Java.Wrapper {
   return Java.use("android.util.Base64").decode(TEST_CERTIFICATE_DER_BASE64, 0);
@@ -185,6 +185,8 @@ describe("cryptography", () => {
     expect(decoded).toMatchObject({ initialized: true, opmode: "ENCRYPT_MODE" });
     expect(typeof decoded.provider).toBe("string");
     expect(decoded.spi.value).toEqual({ iv: "0x000102030405060708090a0b", blockSize: 16 });
+    cipher.init(2, aesKey(), iv);
+    expect(valueOf("javax.crypto.Cipher", cipher).opmode).toBe("DECRYPT_MODE");
   });
 
   it("shows a Mac, a Signature and a MessageDigest, without choosing their provider", () => {
@@ -202,6 +204,8 @@ describe("cryptography", () => {
     signature.initSign(keyPair().getPrivate());
     expect(valueOf("javax.crypto.Mac", mac).spi.value).toEqual({ macLength: 32 });
     expect(valueOf("java.security.Signature", signature).value.state).toBe("SIGN");
+    signature.initVerify(keyPair().getPublic());
+    expect(valueOf("java.security.Signature", signature).value.state).toBe("VERIFY");
     const digest = valueOf("java.security.MessageDigest", Java.use("java.security.MessageDigest").getInstance("SHA-256")).value;
     expect(digest.algorithm).toBe("SHA-256");
     expect(typeof digest.provider).toBe("string");
@@ -212,8 +216,9 @@ describe("cryptography", () => {
 
     expect(decoded).toMatchObject({
       subject: "O=frooky, CN=frooky.test",
+      issuer: "CN=frooky CA",
       serialNumber: "0x1a2b3c",
-      notBefore: "2026-09-30T23:29:39.000Z",
+      notBefore: "2027-01-01T19:48:04.000Z",
       signatureAlgorithm: "SHA256withECDSA",
       sha256: TEST_CERTIFICATE_SHA256,
     });
@@ -485,10 +490,13 @@ describe("Java", () => {
 describe("Java texts", () => {
   it("shows an enum by the name of its constant, also one whose constants have classes of their own", () => {
     const seconds = Java.use("java.util.concurrent.TimeUnit").SECONDS.value;
+    // Its toString() returns `Days`.
+    const days = Java.use("java.time.temporal.ChronoUnit").DAYS.value;
 
     expect(valueOf("java.lang.Thread$State", Java.use("java.lang.Thread$State").RUNNABLE.value)).toBe("RUNNABLE");
     expect(valueOf("java.lang.Object", Java.use("java.math.RoundingMode").HALF_UP.value)).toEqual(typed("java.math.RoundingMode", "HALF_UP"));
     expect(valueOf("java.lang.Object", seconds).value).toBe("SECONDS");
+    expect(valueOf("java.time.temporal.ChronoUnit", days)).toBe("DAYS");
   });
 
   it("shows the text of a CharSequence, a number of any size, and a date in UTC", () => {

@@ -306,6 +306,33 @@ class TestMain:
         assert exc_info.value.code == 2
         assert "script file not found" in capsys.readouterr().err.lower()
 
+    @pytest.mark.parametrize("name", [".evil.yaml", "folder.js"])
+    def test_a_script_is_only_a_js_or_ts_file(self, monkeypatch, tmp_path, capsys, name):
+        (tmp_path / "hooks.yaml").write_text("hookCollections: []\n")
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "index.js").write_text("")
+        monkeypatch.chdir(tmp_path)
+        # What the shell makes of `frooky -F *.yaml` in a folder with a file named `--load=.evil.yaml`.
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", f"--load={name}", "hooks.yaml"])
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == 2
+        assert f"The script {name} is no .js or .ts file." in capsys.readouterr().err
+
+    @pytest.mark.parametrize("arguments", [["missing\x1b]0;title\x07.yaml"], ["--\x1b]0;title\x07", "hooks.yaml"]])
+    def test_errors_escape_the_names_of_files(self, monkeypatch, tmp_path, capsys, arguments):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("sys.argv", ["frooky", "--validate", *arguments])
+
+        with pytest.raises(SystemExit):
+            main()
+
+        error = capsys.readouterr().err
+        assert "\x1b" not in error and "\x07" not in error
+        assert "\\x1b]0;title\\x07" in error
+
     def test_missing_agent_dist_exits(self, monkeypatch, tmp_path, capsys):
         hooks_file = tmp_path / "hooks.yaml"
         hooks_file.write_text("hookCollections: []\n")

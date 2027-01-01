@@ -280,7 +280,7 @@ With the classes from [above](#general-rules), a hook on `Cache` then gives thes
 | `tokenCache.save()`  | ✅ `javaClass: Cache`, `objectClass: TokenCache` |         ✅         |
 | `secureCache.save()` | ✅ `javaClass: SecureCache`                      |         ❌         |
 
-- **It changes nothing for an interface, a protocol or an abstract class,** as these always stand for all classes below them. On `java.lang.Object` and `NSObject`, frooky skips a hook with this option, as nearly every class extends them.
+- **It changes nothing for an interface, a protocol or an abstract class,** as these always stand for all classes below them. On `java.lang.Object` and `NSObject`, frooky rejects this option, as nearly every class extends them.
 - **If you know the class or the package of the app,** name it instead, e.g. `javaClass: com.example.**`. This leaves out the classes of Android and of other libraries.
 
 Examples: [Java](./examples/android/java/01_basic_hooking/10_include_subclasses.yaml), [Objective-C](./examples/ios/objc/01_basic_hooking/06_include_subclasses.yaml), [Swift](./examples/ios/swift/01_basic_hooking/10_include_subclasses.yaml)
@@ -755,4 +755,5 @@ See [`06_protocol_methods.yaml`](./examples/ios/swift/08_stripped_apps/06_protoc
 ### Limits of Swift Hooks
 
 - **`frida-swift-bridge` doesn't support every method.** frooky skips one with a warning if it has a same-type `where` clause, e.g. `where A.ParseOutput == Foundation.URL`, a parameter pack (`repeat each T`) or a noncopyable type (`~Copyable`). The same holds for a method that is `async` or has generic values, if it also has an enum or option set of C, e.g. `Data.WritingOptions`.
+- **A text with a NUL character** can't be read if the method is `async` or generic, throws a typed error, or has a closure or an `inout` parameter. Such a call has no event.
 - **In a release build,** methods with the same code can be one function, as in [Objective-C](#limits-of-objective-c-hooks), and the compiler can change the parameters of the app's own functions. How frooky decodes such a call isn't tested.

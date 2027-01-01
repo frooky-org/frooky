@@ -43,7 +43,7 @@ define inject
 fi
 endef
 
-.PHONY: build build-all install install-all uninstall uninstall-all clean clean-all
+.PHONY: build build-all clean
 
 build: $(BUILD_DIR) $(DIST_DIR)
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make build TARGET_APP=<name>"; exit 1; }
@@ -71,10 +71,8 @@ build: $(BUILD_DIR) $(DIST_DIR)
 		"$(BUILD_DIR)/app/src/main/java/org/owasp/mastestapp/MastgTest.kt" && \
 		echo "Copied MastgTest.kt"
 
-	$(call inject,plugins,ADD_PLUGINS_HERE)
 	$(call inject,build,ADD_BUILD_HERE)
 	$(call inject,android,ADD_ANDROID_HERE)
-	$(call inject,sections,ADD_SECTIONS_HERE)
 	$(call inject,libs,ADD_LIBS_HERE)
 
 	@if [ -f "$(TARGET_APP)/AndroidManifest.xml" ]; then \
@@ -110,36 +108,9 @@ build-all:
 		$(MAKE) build TARGET_APP=$$app || exit 1; \
 	done
 
-install:
-	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make install TARGET_APP=<name> where <name> is the folder name the MAS DEMO compatible test app is."; exit 1; }
-	adb install -r "$(APK_DST)"
-
-install-all:
-	@for app in $(ALL_APPS); do \
-		echo "=== Installing $$app ==="; \
-		$(MAKE) install TARGET_APP=$$app || exit 1; \
-	done
-
-uninstall:
-	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make uninstall TARGET_APP=<name> where <name> is the folder name the MAS DEMO compatible test app is."; exit 1; }
-	adb uninstall "$(APP_ID)"
-
-uninstall-all:
-	@for app in $(ALL_APPS); do \
-		echo "=== Uninstalling $$app ==="; \
-		$(MAKE) uninstall TARGET_APP=$$app || exit 1; \
-	done
-
 clean:
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make clean TARGET_APP=<name> where <name> is the folder name the MAS DEMO compatible test app is."; exit 1; }
 	rm -rf $(BUILD_DIR)
-
-clean-all:
-	@for app in $(ALL_APPS); do \
-		echo "=== Cleaning $$app ==="; \
-		$(MAKE) clean TARGET_APP=$$app || exit 1; \
-	done
-	rm -rf $(DIST_DIR)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)

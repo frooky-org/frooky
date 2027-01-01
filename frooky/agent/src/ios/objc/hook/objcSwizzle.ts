@@ -35,7 +35,7 @@ export type SwizzledObjcHook<C = unknown> = {
   unwindHandler: UnwindHandler<C>;
   // `set` writes into the arguments the original implementation is called with, and replaces its result.
   changeSwizzledArgs?(rawArgs: (NativePointer | number)[], call: C): void;
-  changeSwizzledReturn?(returnValue: NativePointer | number, call: C): NativePointer | number | undefined;
+  changeSwizzledReturn?(call: C): NativePointer | number | undefined;
 };
 
 export type SwizzleCallTypes = ObjcCallTypes & Pick<ObjcMethodSignature, "structLayouts">;
@@ -318,7 +318,7 @@ export class ObjcSwizzler<C = unknown> {
               h.leaveSwizzled(retPtr, call);
               try {
                 // The caller gets the value of the last hook that sets it.
-                changedReturn = h.changeSwizzledReturn?.(retVal as NativePointer | number, call) ?? changedReturn;
+                changedReturn = h.changeSwizzledReturn?.(call) ?? changedReturn;
               } catch (e) {
                 logger.warn(`${describeObjcHook(h.hook)}: 'set' of the return value failed, the caller gets the original: ${e}`);
               }

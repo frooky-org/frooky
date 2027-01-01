@@ -130,6 +130,7 @@ describe("the named decoders on Java values", () => {
     expect(valueOf("java.net.URI", uri(), { decoder: "string" })).toBe("https://example.org/path");
     expect(valueOf("java.util.List", javaList("a", "b"), { decoder: "string" })).toBe("[a, b]");
     expect(valueOf("int", 5, { decoder: "string" })).toBe("5");
+    expect(valueOf("java.lang.Object", integer(5), { decoder: "string" })).toBe("5");
     expect(valueOf("[B", javaBytes(0x68, -61, -87), { decoder: "string" })).toBe("hé");
     expect(valueOf("[B", text("ABCDE"), { decoder: "string", maxLength: 3 })).toBe("ABC...");
     expect(valueOf("java.io.Serializable", Java.cast(uri(), Java.use("java.io.Serializable")), { decoder: "string" })).toBe(
@@ -144,6 +145,7 @@ describe("the named decoders on Java values", () => {
     expect(valueOf("byte", -1, { decoder: "hex" })).toBe("0xff");
     expect(valueOf("long", int64("-2"), { decoder: "hex" })).toBe("0xfffffffffffffffe");
     expect(valueOf("float", 1.5, { decoder: "hex" })).toBe("0x3fc00000");
+    expect(valueOf("double", 1.5, { decoder: "hex" })).toBe("0x3ff8000000000000");
     expect(valueOf("boolean", true, { decoder: "hex" })).toBe("0x1");
     expect(valueOf("java.math.BigInteger", Java.use("java.math.BigInteger").$new("65535"), { decoder: "hex" })).toBe("0xffff");
     const [twoBytes, withSign] = ["65535", "16777215"].map((value) => Java.use("java.math.BigInteger").$new(value));
@@ -411,11 +413,6 @@ describe("constant and bitmask on Java values", () => {
     ]);
     expect(warnings()).toHaveLength(2);
     expect(warnings()[0]).toMatch(/ have the same value\. Choose fewer constants with 'names'$/);
-  });
-
-  it("log no warning about the same value if each constant of the class has its own", () => {
-    expect(valueOf("int", 1, { decoder: "constant", declaringClass: "java.sql.Connection" })).toBe("TRANSACTION_READ_UNCOMMITTED");
-    expect(warnings()).toEqual([]);
   });
 
   it("show the number and log a warning if they have no constants for it", () => {

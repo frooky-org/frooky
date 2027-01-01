@@ -4,6 +4,7 @@ import { asSwiftObject, ClassMetadata, metadataFor, metadataOf } from "frida-swi
 import {
   attachToMethod,
   attachToPlainFunction,
+  attachWithImportedCFallback,
   attachWithoutDroppedCalls,
   fieldsOfSwiftClass,
   instanceFromJSNoJit,
@@ -99,6 +100,39 @@ describe("swiftBridgeWorkarounds", () => {
 
       expect(calls[0]).toEqual([1, ptr("0x1234"), null]);
     });
+  });
+
+  describe("attachWithImportedCFallback()", () => {
+    // Methods of MastgAbiCatalog that return the registers of their argument, and the registers of the value 3 and of `nil`.
+    const optionals: [bits: number, method: string, type: string, three: UInt64[], nil: UInt64[]][] = [
+      [64, "15passOptionalIntySiSgAEFZ", "__C.NSURLRequestCachePolicy", [uint64(3), uint64(0)], [uint64(0), uint64(1)]],
+      [32, "17passOptionalInt32ys0H0VSgAGFZ", "__C.CLAuthorizationStatus", [uint64(3)], [uint64("0x100000000")]],
+    ];
+    for (const [bits, method, type, three, nil] of optionals) {
+      it(`reads an Optional of a ${bits}-bit enum of C and the argument after it, and an Optional that is returned`, async () => {
+        const address = Module.getGlobalExportByName(`$s10MASTestApp15MastgAbiCatalogO${method}`);
+        const optional = `Swift.Optional<${type}>`;
+        const signature = { argTypeNames: [optional, "Swift.Int"], retTypeName: optional } as SwiftMethodSignature;
+        const calls: unknown[] = [];
+        const listener = attachWithImportedCFallback(address, signature, {
+          onEnter: (args) => void calls.push(...args),
+          onLeave: (returned) => void calls.push(returned),
+        });
+        const words = three.map(() => "uint64");
+        const pass = new NativeFunction(address, words as any, [...words, "int64"] as any) as unknown as (...args: (UInt64 | number)[]) => void;
+        try {
+          await untilHooked(
+            () => pass(...three, 7),
+            () => calls.length > 0,
+          );
+          pass(...nil, 7);
+        } finally {
+          listener.detach();
+        }
+
+        expect(calls.map((value) => value && Number(value))).toEqual([3, 7, 3, null, 7, null]);
+      });
+    }
   });
 
   describe("attachToMethod()", () => {

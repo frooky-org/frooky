@@ -20,16 +20,18 @@ async function untilHooked(call: () => void, fired: () => boolean): Promise<void
 const cm = canCompileCModule ? new CModule("int identity (int n) { return n; }") : null!;
 const tracing: HookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 3 };
 
-// the stack traces IosStackTrace builds in one hook on identity(), called from this agent: in a safe call, and as if it
-// were in each unsafe context that leaves the native frames of an iOS app intact
+// the stack traces IosStackTrace builds in one hook on identity(), called from this agent: in a safe call, as if it were in
+// each unsafe context that leaves the native frames of an iOS app intact, and with only one frame
 async function stackTracesInHook(settings: HookSettings): Promise<HookStackTrace[]> {
   let stackTraces: HookStackTrace[] | undefined;
+  let oneFrame: HookStackTrace | undefined;
   const listener = Interceptor.attach(cm.identity, {
     onEnter() {
       const ctx = this.context;
       stackTraces ??= [undefined, "before-ready" as const, "linker-busy" as const].map((unsafeContext) =>
         IosStackTrace.build(settings, { ctx, unsafeContext, isJavaHook: false }),
       );
+      oneFrame ??= IosStackTrace.build({ ...settings, maxStackFrames: 1 }, { ctx, isJavaHook: false });
     },
   });
   try {
@@ -43,7 +45,7 @@ async function stackTracesInHook(settings: HookSettings): Promise<HookStackTrace
     listener.detach();
   }
   expect(stackTraces).toBeDefined();
-  return stackTraces!;
+  return [...stackTraces!, oneFrame!];
 }
 
 describe("IosStackTrace", () => {
@@ -52,14 +54,15 @@ describe("IosStackTrace", () => {
   itWithCModule(
     "builds native frames only, at most maxStackFrames, formatted as 'symbol (module:address)', also before-ready and linker-busy",
     async () => {
-      const [stackTrace, ...unsafe] = await stackTracesInHook(tracing);
+      const [stackTrace, beforeReady, linkerBusy, oneFrame] = await stackTracesInHook(tracing);
 
       expect(stackTrace.java).toEqual([]);
       expect(stackTrace.native.length).toBeGreaterThan(0);
       expect(stackTrace.native.length).toBeLessThanOrEqual(3);
       for (const frame of stackTrace.native) expect(frame).toMatch(/ \(.*:0x[0-9a-f]+\)$/);
       expect(stackTrace.skipped).toBeUndefined();
-      expect(unsafe).toEqual([stackTrace, stackTrace]);
+      expect([beforeReady, linkerBusy]).toEqual([stackTrace, stackTrace]);
+      expect(oneFrame.native).toEqual(stackTrace.native.slice(0, 1));
       // The first DebugSymbol.fromAddress() call on iOS Simulator indexes the dyld shared cache via CoreSymbolication.
     },
     120_000,

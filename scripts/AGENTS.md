@@ -43,8 +43,4 @@ They write `<table>.generated.ts` in `frooky/agent/src/<platform>/native/decoder
 - **`frozenSwiftTypes`, `importedCTypes`** (iOS): the `@frozen` Swift types, and the C enums, option sets and typed constants of the SDK.
 - **`frooky/ios-enums.json`:** the names and values of these enums. The host replaces `enum` in a hook file by them, so the agent needs no table. `enums.yaml` lists the constants that it leaves out, as their names would be wrong, and a unit test compares the two.
 
-Rules:
-
-- **Only add public, stable C functions and structs,** and never write a value, an offset or a size by hand.
-- **The six tables of the lists have a hash in their header,** of the part of the lists that the platform uses: a function of Android only leaves the iOS tables valid, so it needs no Mac.
-- **The `sdk-tables` check** of `format_and_lint.py` fails for a table generated from an older list. It needs no SDK, so it doesn't notice a new NDK or Xcode: run the generators then too.
+[Lists of Known C Functions, Structs and Constants](native_functions/README.md) says how to add one, and what the `sdk-tables` check of `format_and_lint.py` notices and what it doesn't.

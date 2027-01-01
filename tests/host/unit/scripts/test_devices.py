@@ -15,17 +15,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import devices as devices_cli
 import pytest
 import urllib3
-from selenium.common.exceptions import WebDriverException
-from urllib3.exceptions import HTTPError
-
-SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
-if str(SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS))
-
-import devices as devices_cli  # noqa: E402
-from device_lib import (  # noqa: E402
+from device_lib import (
     _appium,
     _device,
     _device_apps,
@@ -37,6 +30,10 @@ from device_lib import (  # noqa: E402
     _ios_host_discovery,
     _wda_bridge,
 )
+from selenium.common.exceptions import WebDriverException
+from urllib3.exceptions import HTTPError
+
+SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
 
 
 @pytest.fixture(autouse=True)
@@ -109,7 +106,7 @@ class TestSelectionAndShorthands:
         assert env["IOS_FRIDA_TARGET"] == "Gadget"
         assert env["IOS_WDA_URL"] == "http://192.0.2.50:8100"
 
-    def test_rejects_ambiguous_shorthand_and_removed_config_flag(self):
+    def test_rejects_ambiguous_shorthand(self):
         emu1 = _device.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
         emu2 = _device.Device(id="emulator-5556", platform="android", kind="emulator", frida_mode="server")
         with (
@@ -118,10 +115,6 @@ class TestSelectionAndShorthands:
         ):
             args = argparse.Namespace(devices=["emulator"], platform=None, appium=None, frida_host=None, all=False)
             _device_selection.select_devices(args, default_all=False, probe_remote=False)
-
-        parser = devices_cli.build_parser()
-        with pytest.raises(SystemExit):
-            parser.parse_args(["list", "--config", "foo.yaml"])
 
     def select(self, *argv: str) -> list[_device.Device]:
         return _device_selection.select_devices(parse_args("test-agent", *argv), default_all=False)
@@ -470,14 +463,10 @@ class TestAndroidDiscovery:
 
 
 class TestInstallAndDeleteDevices:
-    def test_parser_exposes_expected_commands_without_sync_or_check(self):
+    def test_parser_exposes_expected_commands(self):
         parser = devices_cli.build_parser()
         assert parser.parse_args(["delete", "value-passing-java"]).command == "delete"
         assert parser.parse_args(["uninstall", "value-passing-java"]).command == "uninstall"
-        assert parser.parse_args(["test-unit"]).command == "test-unit"
-        for removed in ("sync", "check"):
-            with pytest.raises(SystemExit):
-                parser.parse_args([removed])
 
     def test_installs_built_ios_simulator_bundle_and_errors_when_missing(self, tmp_path):
         sim = _device.Device(
@@ -901,6 +890,21 @@ class TestIosHostDiscovery:
                 "udid": "DEV-CONNECTED",
             }
         ]
+
+    @pytest.mark.parametrize(("host", "status"), [("127.0.0.1:4724", 200), ("[::1]:4724", 200), ("localhost:4724", 200), ("host.docker.internal:4724", 200), ("mac.local", 200), ("attacker.example:4724", 403), ("127.0.0.1.attacker.example", 403)])
+    def test_the_discovery_server_answers_no_web_page(self, host, status):
+        with (
+            patch.object(_ios_host_discovery, "collect_local_ios_devices", return_value=[]),
+            _ios_host_discovery._DiscoveryServer(("127.0.0.1", 0), _ios_host_discovery._DiscoveryHandler) as server,
+        ):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+                connection.request("GET", "/devices", headers={"Host": host})
+                assert connection.getresponse().status == status
+                connection.close()
+            finally:
+                server.shutdown()
 
     def test_http_discovery_server_exposes_usb_gadget_relay_and_team_id(self):
         fake_items = [

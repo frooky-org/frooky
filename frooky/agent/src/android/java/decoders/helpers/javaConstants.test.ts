@@ -11,6 +11,9 @@ describe("classConstants()", () => {
     expect(names(constantsOf("javax.crypto.Cipher", "*_KEY", "int"))).toEqual(["PRIVATE_KEY", "PUBLIC_KEY", "SECRET_KEY"]);
     // `opmode` is a field of each Cipher.
     expect(names(constantsOf("javax.crypto.Cipher", "*", "int"))).not.toContain("opmode");
+    // `sNextAccessibilityViewId` is static, but not final.
+    const ofView = names(constantsOf("android.view.View", "*", "int"));
+    expect(["NO_ID", "sNextAccessibilityViewId"].map((name) => ofView.includes(name))).toEqual([true, false]);
     expect(constantsOf("java.lang.Long", "MAX_VALUE", "long")).toEqual({ MAX_VALUE: "9223372036854775807" });
   });
 

@@ -121,6 +121,18 @@ class TestCreateMessageHandler:
 
         feed.events.assert_called_once_with(lines)
 
+    def test_names_the_values_of_apples_enums_in_the_output_and_the_feed(self, tmp_path):
+        output = OutputWriter(tmp_path / "out.json")
+        feed = MagicMock()
+        on_message = create_message_handler(output, feed, print_events=lambda: True)
+        line = '{"type":"call","kind":"swift","returnValue":{"type":"__C.LAPolicy","value":%s}}'
+        named = line % '"LAPolicyDeviceOwnerAuthenticationWithBiometrics"'
+
+        on_message({"type": "send", "payload": line % 1 + "\n"}, None)
+
+        feed.events.assert_called_once_with([named])
+        assert output.output_path.read_text(encoding="utf-8") == named + "\n"
+
     def test_only_calls_are_counted_and_printed(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")
         feed = MagicMock()

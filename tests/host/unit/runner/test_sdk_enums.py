@@ -54,6 +54,7 @@ def test_enum_of_type_leaves_out_names_that_a_type_of_the_app_or_of_swiftui_can_
     assert enum_of_type("LAPolicy") == "LAPolicy"
     assert enum_of_type("NSTextAlignment") == "NSTextAlignment"
     assert enum_of_type("Data.WritingOptions?") == "NSDataWritingOptions"
+    assert enum_of_type("UIView.AnimationCurve") == "UIViewAnimationCurve"
     assert [enum_of_type(name) for name in ("TextAlignment", "SwiftUI.TextAlignment", "NSString *", "[LAPolicy]", "NSInteger")] == [None] * 5
     swift_types = re.findall(r'"([^"]+)"', (REPOSITORY / "frooky/agent/src/ios/swift/frozenSwiftTypes.generated.ts").read_text().split("= {")[1])
     assert [name for name in swift_types if enum_of_type(name)] == []
@@ -74,8 +75,9 @@ def test_resolve_enums_names_the_values_of_apples_types_by_default() -> None:
     validate_hook_config(config)
 
 
-def test_resolve_enums_names_the_params_and_the_return_value_of_native_hooks() -> None:
-    hook = {"symbol": "f", "params": ["int", ["SecAccessControlCreateFlags", "flags"]], "returns": "CFComparisonResult"}
+@pytest.mark.parametrize("function", [{"symbol": "f"}, {"offset": 16}])
+def test_resolve_enums_names_the_params_and_the_return_value_of_native_hooks(function: dict[str, Any]) -> None:
+    hook = {**function, "params": ["int", ["SecAccessControlCreateFlags", "flags"]], "returns": "CFComparisonResult"}
     [resolved] = resolve_enums(config_of({"module": "Security"}, copy.deepcopy(hook)))["hookCollections"][0]["hooks"]
     assert resolved["params"][0] == "int"
     assert resolved["params"][1][2]["decoder"]["bitmask"]["kSecAccessControlDevicePasscode"] == 16
@@ -209,7 +211,7 @@ def test_the_build_of_a_standalone_agent_replaces_enums_like_the_host() -> None:
         import {{ resolveEnums }} from {json.dumps((REPOSITORY / "frooky" / "agent" / "scripts" / "build_lib" / "sdkEnums.js").as_uri())};
         let input = "";
         for await (const chunk of process.stdin) input += chunk;
-        console.log(JSON.stringify(JSON.parse(input).map((config) => resolveEnums(config, {{ exactConstants: true }}))));
+        console.log(JSON.stringify(JSON.parse(input).map((config) => resolveEnums(config))));
     """
     result = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(configs), capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == [mark_large_integers(resolve_enums(copy.deepcopy(config))) for config in configs]
@@ -247,6 +249,7 @@ def test_events_name_the_values_of_apples_enums() -> None:
     assert named("__C.CLAuthorizationStatus", 2) == "kCLAuthorizationStatusDenied"
     assert named("__C.NSComparisonResult", -1) == "NSOrderedAscending"
     assert named("__C.NSDataBase64EncodingOptions", 33) == ["NSDataBase64Encoding64CharacterLineLength", "NSDataBase64EncodingEndLineWithLineFeed"]
+    assert named("Swift.Optional<__C.NSDataBase64EncodingOptions>", 33) == named("__C.NSDataBase64EncodingOptions", 33)
     assert named("__C.NSDataBase64EncodingOptions", 0) == []
     assert named("__C.NSDataWritingOptions", 0x30000000 | 0x1 | 1 << 40) == ["NSDataWritingAtomic", "NSDataWritingFileProtectionCompleteUnlessOpen", "0x10000000000"]
     # An integer beyond 2^53 is text.
@@ -304,3 +307,16 @@ def test_flag_names_follow_the_rules_of_the_agent() -> None:
     # The lower 32 bits of a larger number aren't enough.
     assert [_constant_name(2**32 + value, {"NONE": 0, "TWO": 2}) for value in (0, 2)] == [None, None]
     assert _constant_name(2**64 - 1, {"MINUS": -1}) == "MINUS"
+
+
+def test_a_text_of_thousands_of_digits_is_no_number() -> None:
+    digits = "1" * 5000
+    assert named("__C.UIKeyModifierFlags", digits) == digits
+
+
+def test_the_value_that_a_set_replaced_has_its_name_too() -> None:
+    returned = {"type": "__C.NSURLRequestCachePolicy", "originalValue": 1, "value": 3}
+    line = name_enums_in_events(json.dumps({"method": "f", "returnValue": returned}, separators=(",", ":")))
+
+    named_value = {"type": "__C.NSURLRequestCachePolicy", "originalValue": "NSURLRequestReloadIgnoringLocalCacheData", "value": "NSURLRequestReturnCacheDataDontLoad"}
+    assert json.loads(line)["returnValue"] == named_value

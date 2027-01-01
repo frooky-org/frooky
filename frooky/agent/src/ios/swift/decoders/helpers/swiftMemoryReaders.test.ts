@@ -62,6 +62,28 @@ describe("swiftMemoryReaders", () => {
     ]).toEqual(["frooky", "frooky reads the bytes of Data", "frooky...", "reads", "the bytes", ""]);
   });
 
+  it("reads a String with a NUL character, in its two words, on the heap and as an NSString", () => {
+    const stringOf = (flags: number, storage: NativePointer, length: number) => {
+      const string = Memory.alloc(16).writeU64(length);
+      string.add(7).writeU8(0x10);
+      string.add(8).writePointer(storage);
+      string.add(15).writeU8(flags);
+      return string;
+    };
+    const inWords = Memory.alloc(16).writeByteArray([0x61, 0, 0x62]);
+    inWords.add(15).writeU8(0xe3);
+    const utf8 = [0x66, 0x72, 0x6f, 0x6f, 0x6b, 0x79, 0, 0xc3, 0xbc, 0xf0, 0x9f, 0x93, 0xb1, 0];
+    const onHeap = Memory.alloc(64);
+    onHeap.add(32).writeByteArray(utf8);
+    const data = ObjC.classes.NSData.dataWithBytes_length_(onHeap.add(32), utf8.length);
+    const nsString = ObjC.classes.NSString.alloc().initWithData_encoding_(data, 4);
+
+    const strings = [inWords, stringOf(0x80, onHeap, utf8.length), stringOf(0x40, nsString.handle, 11)];
+    const texts = strings.map((string) => read(swiftMetadata("Swift.String"), string));
+    nsString.release();
+    expect(texts).toEqual(["a\0b", "frooky\0ü📱\0", "frooky\0ü📱\0"]);
+  });
+
   it("reads only the elements asked for, each at its stride", () => {
     const pairs = instanceFromJSNoJit(arrayMetadata("MASTestApp.MastgMixed"), [
       { ratio: 0.5, count: int64(1) },
@@ -83,6 +105,15 @@ describe("swiftMemoryReaders", () => {
       pairs.dispose();
       bytes.dispose();
     }
+  });
+
+  it("reads an unsigned number in the upper half of its range as a positive one", () => {
+    const values: [string, number][] = [
+      ["Swift.UInt8", 255],
+      ["Swift.UInt16", 65535],
+      ["Swift.UInt32", 4294967295],
+    ];
+    for (const [type, value] of values) expect([type, read(swiftMetadata(type), Memory.alloc(8).writeU64(value))]).toEqual([type, value]);
   });
 
   it("reads an Optional, whether nil takes a byte of its own or a value the payload can't have", () => {
@@ -169,6 +200,15 @@ describe("swiftMemoryReaders", () => {
       expect(read(optional, none.handle)).toBeNull();
       for (const instance of [plain, some, none]) instance.dispose();
     }
+  });
+
+  it("reads the payload of an enum without the bits in it that say which case it is", () => {
+    const data = dataFromNSData("frooky reads the bytes of Data");
+    const storage = data.add(8).readPointer().and(ptr("0x3fffffffffffffff"));
+
+    expect(read(swiftMetadata("Foundation.Data._Representation"), data)).toEqual({
+      slice: { slice: { lowerBound: 0, upperBound: 30 }, storage },
+    });
   });
 
   it("leaves other types to the bridge", () => {

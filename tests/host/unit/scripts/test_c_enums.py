@@ -119,8 +119,7 @@ def test_plain_enums_leaves_out_the_enums_of_apples_macros() -> None:
     assert plain_enums(MACROS + POLICY) == {}
 
 
-def test_imported_types_has_the_c_type_of_a_plain_enum(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
+def test_imported_types_has_the_c_type_of_a_plain_enum() -> None:
     from generate_ios_sdk_tables import imported_types
 
     found, _ = imported_types([PLAIN])
@@ -130,8 +129,7 @@ def test_imported_types_has_the_c_type_of_a_plain_enum(monkeypatch: pytest.Monke
     assert found["CTScope"] == "uint8"
 
 
-def test_enum_changes_lists_what_an_existing_hook_file_would_notice(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
+def test_enum_changes_lists_what_an_existing_hook_file_would_notice() -> None:
     from generate_ios_sdk_tables import enum_changes, render_enums
 
     old = {"Access": {"TouchID": 2, "Passcode": 16}, "Mode": {"A": 0, "B": 1}, "Old": {"OldA": 0}, "Same": {"S": 1}}
@@ -165,8 +163,7 @@ def test_the_table_of_enums_has_no_constant_that_the_list_leaves_out() -> None:
     assert {name: without_wrong_names(name, constants, specification) for name, constants in enums.items()} == enums
 
 
-def test_a_list_of_enums_that_does_not_fit_the_sdk_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
+def test_a_list_of_enums_that_does_not_fit_the_sdk_is_rejected() -> None:
     from generate_ios_sdk_tables import without_listed_constants
 
     with pytest.raises(SystemExit, match="doesn't have Gone, Old of Error"):
@@ -174,8 +171,7 @@ def test_a_list_of_enums_that_does_not_fit_the_sdk_is_rejected(monkeypatch: pyte
     assert without_listed_constants({"A": {"Mode": {"X": 0, "Y": 0}, "Error": {"NoError": 0}}}, {"ambiguous": ["Mode"], "misleading": {}}) == {"A": {"Error": {"NoError": 0}}}
 
 
-def test_newly_shared_values_are_those_that_nobody_has_compared(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
+def test_newly_shared_values_are_those_that_nobody_has_compared() -> None:
     from generate_ios_sdk_tables import newly_shared_values
 
     old = {"Mode": {"A": 0, "B": 0, "C": 1}}

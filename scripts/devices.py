@@ -159,7 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_common_args(p_restart)
     add_selection_args(p_restart, allow_all=True)
 
-    p_agent = sub.add_parser("test-agent", aliases=["test-unit"], help="Run TypeScript agent unit tests (frida-test) on selected device(s)")
+    p_agent = sub.add_parser("test-agent", help="Run TypeScript agent unit tests (frida-test) on selected device(s)")
     add_common_args(p_agent)
     add_selection_args(p_agent, allow_all=True)
     p_agent.add_argument("-g", dest="pattern", help="Regex matching test names (passed to frida-test -g)")
@@ -185,14 +185,14 @@ def main() -> int:
 
 def _run_command(parser: argparse.ArgumentParser) -> int:
     # Pass unknown flags through to pytest or frida-test on test-* subcommands.
-    if len(sys.argv) >= 2 and sys.argv[1] in ("test-agent", "test-unit", "test-integration"):
+    if len(sys.argv) >= 2 and sys.argv[1] in ("test-agent", "test-integration"):
         args, extra = parser.parse_known_args()
         if extra and extra[0] == "--":
             extra = extra[1:]
     else:
         args, extra = parser.parse_args(), []
 
-    if args.command in ("test-agent", "test-unit"):
+    if args.command == "test-agent":
         return cmd_test_agent(args, extra)
     if args.command == "test-integration":
         return cmd_test_integration(args, extra)

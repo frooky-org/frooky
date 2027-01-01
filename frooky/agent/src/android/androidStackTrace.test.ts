@@ -2,10 +2,17 @@ import Java from "frida-java-bridge";
 import { nativeStackFrames } from "../shared/gum/nativeStackTrace";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import type { CallerFilter, HookSettings } from "../shared/frookySettings";
+import { normalizeInputParams } from "../shared/input/inputDecodableTypes";
 import { normalizeJavaHook } from "../shared/input/inputJavaHookCollection";
+import type { AgentContext } from "../shared/hook/agentContext";
+import { logger } from "../shared/logger";
 import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
+import type { NativeHook } from "../shared/native/hook/nativeHook";
+import type { NativeHookEvent } from "../shared/native/hook/nativeHookEvent";
+import { NativeHookManager } from "../shared/native/hook/nativeHookManager";
 import type { UnsafeContext } from "../shared/platformStackTrace";
 import { installJavaHook, revertJavaHook } from "./java/javaBridgeWorkarounds";
+import { isExceptionPending } from "./java/jni";
 import { FilterMismatchError, sleepMilliseconds } from "../shared/utils";
 import { AndroidStackTrace, areStacksRead, currentStackNumber, formatJavaFrames, formatStackTraceElement, readJavaStack } from "./androidStackTrace";
 
@@ -218,6 +225,21 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     expect(built.java).toBe(built.java);
   });
 
+  it("has no Java frames in a native hook while an exception of the app is pending, which stays so", async () => {
+    const { built, isStillPending } = await onMainThread(() => {
+      const env = Java.vm.getEnv();
+      env.throw(Java.use("java.lang.IllegalStateException").$new("of the app").$h);
+      try {
+        const request = { ...settings, javaStackTrace: true };
+        return { built: AndroidStackTrace.build(request, { isJavaHook: false }), isStillPending: isExceptionPending() };
+      } finally {
+        env.exceptionClear();
+      }
+    });
+
+    expect({ built, isStillPending }).toEqual({ built: { java: [], native: [], skipped: "pending-exception" }, isStillPending: true });
+  });
+
   it("releases the stack of an event that is dropped", async () => {
     await onMainThread(() => {
       AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 2 }, { isJavaHook: false });
@@ -377,6 +399,59 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     });
     expect(frames).toEqual(expected);
     expect(names).toEqual(declarations.map(([className, method]) => `${className}.${method}`));
+  });
+
+  describe("of a native hook", () => {
+    // The first Java frame of each call of a function, or why there is none. With `text`, only of the calls that pass it.
+    async function firstFramesOf(module: string, symbol: string, call: () => void, { text, count = 1 }: { text?: string; count?: number } = {}) {
+      await onMainThread(() => AndroidStackTrace.prepare?.());
+      const events: NativeHookEvent[] = [];
+      const errorSpy = spyOn(logger, "error");
+      const addEventToLog = (event: NativeHookEvent) => (!text || event.argsIn?.[0].value === text) && events.push(event);
+      const manager = new NativeHookManager(AndroidStackTrace, { isTargetReady: true, addEventToLog } as unknown as AgentContext);
+      const hookSettings = { ...settings, javaStackTrace: true, maxStackFrames: 1 };
+      const params = text ? normalizeInputParams(["const char *"]) : undefined;
+      const [hooks] = await manager.resolveHooks([{ module, symbol, params, hookSettings, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS }]);
+      manager.registerHooks(hooks as NativeHook[]);
+      try {
+        await untilHooked(call, () => events.length >= count);
+        expect(errorSpy.mock.calls).toEqual([]);
+      } finally {
+        errorSpy.mockRestore();
+        manager.unregisterHooks(hooks as NativeHook[]);
+      }
+      return events.map(({ stackTrace }) => stackTrace!.skipped ?? stackTrace!.java[0] ?? "no frames");
+    }
+
+    it("starts with the Java method that called into C", async () => {
+      const name = "FROOKY_STACK_TRACE";
+      const [frame] = await firstFramesOf("libc.so", "getenv", () => Java.use("android.system.Os").getenv(name), { text: name });
+      expect(frame).toBe("libcore.io.Linux.getenv (Linux.java:-2)");
+    });
+
+    it("starts with the @FastNative method that called into C", async () => {
+      const name = "frooky.stack.trace";
+      const getProperty = () => Java.use("android.os.SystemProperties").get(name);
+      const [frame] = await firstFramesOf("libc.so", "__system_property_find", getProperty, { text: name });
+      expect(frame).toMatch(/^android\.os\.SystemProperties\.native_\w+ /);
+    });
+
+    it("has no frames if a @CriticalNative method called into C, where a walk would crash the app", async () => {
+      const [ofSin] = await firstFramesOf("libm.so", "sin", () => Java.use("java.lang.Math").sin(0.5));
+      expect(ofSin).toBe("critical-native");
+
+      const [ofGetppid] = await firstFramesOf("libc.so", "getppid", () => Java.use("android.system.Os").getppid());
+      expect(ofGetppid).toBe(Number(Java.androidVersion) >= 16 ? "critical-native" : "libcore.io.Linux.getppid (Linux.java:-2)");
+    });
+
+    it("has no frames on a thread that ART is still setting up", async () => {
+      const startThread = () => {
+        const thread = Java.use("android.os.HandlerThread").$new("frooky-test");
+        thread.start();
+        thread.quit();
+      };
+      expect(await firstFramesOf("libc.so", "gettid", startThread, { count: 50 })).toContain("no frames");
+    });
   });
 
   it("caps Java and native stack traces separately in a native hook on a Java thread", async () => {

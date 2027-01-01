@@ -62,7 +62,7 @@ FRIDA_TEST_VALUE_FLAGS = {
     "--delay",
 }
 # Options of pytest whose value can have the name of an existing file or folder, e.g. `-k docs`.
-PYTEST_NAME_FLAGS = {"-k", "-m", "-c", "--config-file", "--rootdir", "--confcutdir", "--basetemp", "--ignore", "--ignore-glob", "--deselect", "--junitxml", "--junit-xml", "--report-log", "--log-file", "--cov", "--cov-config"}
+PYTEST_NAME_FLAGS = {"-k", "-m", "-c", "--config-file", "--rootdir", "--confcutdir", "--basetemp", "--ignore", "--ignore-glob", "--deselect", "--junitxml", "--junit-xml", "--report-log", "--log-file"}
 
 
 def _has_frida_test_paths(args: list[str] | None) -> bool:

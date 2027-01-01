@@ -218,6 +218,13 @@ describe("SwiftDecoderResolver", () => {
         expect(decodeAppValue("box", { types }, declared).value).toEqual({ type: "MASTestApp.MastgBox", value: { value: 7 } });
       }
     });
+
+    it("apply to the instances of a subclass too", () => {
+      const store = ObjC.classes["MASTestApp.MastgNumberStore"].alloc().handle;
+      const types: InputTypes = { MastgBaseStore: { objectId: true } };
+
+      expect(decoderFor("MASTestApp.MastgNumberStore", { types }).decode(store).objectId).toBe(String(store));
+    });
   });
 
   describe("a decoder that doesn't fit", () => {
@@ -354,6 +361,11 @@ describe("SwiftDecoderResolver", () => {
     });
   });
 
+  it("shows an instance of a class without fields by its class and its address", () => {
+    const store = ObjC.classes["MASTestApp.MastgNumberStore"].alloc().handle;
+    expect(decoderFor("MASTestApp.MastgNumberStore").decode(store).value).toBe(`MASTestApp.MastgNumberStore@${store}`);
+  });
+
   describe("decoder: fields", () => {
     it("shows the chosen fields of a struct or a class instance, with other names and settings if they have them", () => {
       const labeled = { mixed: { ratio: 0.5, count: int64(8) }, name: "hi" };
@@ -414,19 +426,20 @@ describe("SwiftDecoderResolver", () => {
     const constants = { ENCRYPT: 1, DECRYPT: 2, MINUS_ONE: -1 };
     const flags = { ATOMIC: 1, WITHOUT_OVERWRITING: 2, COMPLETE_PROTECTION: 4 };
 
-    it("names a constant of an integer or imported C enum, and keeps a value without a name", () => {
+    it("names a constant of an integer or imported C enum, also one with the other sign, and keeps a value without a name", () => {
       const settings = { decoder: { constant: constants } };
 
       expect([
         decode("Swift.Int32", 2, settings),
         decode("Swift.Int8", -1, settings),
+        decode("Swift.UInt32", 4294967295, settings),
         decode("Swift.Int", int64(2), settings),
         decode("A", int64(2), settings, "Swift.Int"),
         decodeImported("__C.CLAuthorizationStatus", Memory.alloc(4).writeS32(1), settings),
         decode("Swift.Int32", 3, settings),
         decode("Swift.Int", int64(9), settings),
         decode("Swift.Int?", null, settings, optionalMetadata("Swift.Int")),
-      ]).toEqual(["DECRYPT", "MINUS_ONE", "DECRYPT", "DECRYPT", "ENCRYPT", 3, 9, null]);
+      ]).toEqual(["DECRYPT", "MINUS_ONE", "MINUS_ONE", "DECRYPT", "DECRYPT", "ENCRYPT", 3, 9, null]);
     });
 
     it("names the set bits of an integer, and the bits without a name in hex", () => {
@@ -585,9 +598,11 @@ describe("swiftFieldsOf()", () => {
       expect(decodeInSwift("__C.NSArray", ObjC.classes.NSArray.arrayWithObject_(session).handle)).toEqual([{ type: SESSION, value: { logins: 0 } }]);
     });
 
-    it("shows the text of a class that describes itself, also in a field", () => {
+    it("shows the text of a class that describes itself, up to maxLength characters, also in a field", () => {
       const { sceneBridge } = decodeInSwift("SwiftUI.AppSceneDelegate", sceneDelegate().handle) as Record<string, unknown>;
       expect(String(sceneBridge)).toMatch(/^SceneBridge: /);
+      const { sceneBridge: cut } = decodeInSwift("SwiftUI.AppSceneDelegate", sceneDelegate().handle, { maxLength: 11 }) as Record<string, unknown>;
+      expect(cut).toBe("SceneBridge...");
     });
 
     it("shows the name of a class without a text with `decoder: string`", () => {

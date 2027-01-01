@@ -13,7 +13,6 @@ import {
   projectEnumData,
   projectOpaqueExistential,
   readEnumCase,
-  readString,
   readValue,
   typeName,
   ValueInstance,
@@ -23,7 +22,7 @@ import { decodeImportedCMemory, importedCKindOf } from "../../../native/decoders
 // The workarounds read values too, see swiftBridgeWorkarounds.ts.
 // oxlint-disable-next-line import/no-cycle
 import type { ElementLayout } from "../../swiftBridgeWorkarounds";
-import { addressReaderOf, errorValueAt, SwiftArray, SwiftHashTable } from "../../swiftBridgeWorkarounds";
+import { addressReaderOf, errorValueAt, readSwiftString, SwiftArray, SwiftHashTable } from "../../swiftBridgeWorkarounds";
 import { bridgesToObjc } from "./swiftBridging";
 import { nameOfType } from "./swiftMetadata";
 
@@ -166,8 +165,8 @@ const PLAIN_READERS: Record<string, MemoryReader> = {
   "Swift.Bool": (p) => (p.readU8() & 1) !== 0,
   "Swift.Double": (p) => p.readDouble(),
   "Swift.Float": (p) => p.readFloat(),
-  "Swift.String": (p) => readString(p),
-  "Swift.Character": (p) => readString(p),
+  "Swift.String": (p) => readSwiftString(p),
+  "Swift.Character": (p) => readSwiftString(p),
   "Foundation.Date": (p) => p.readDouble(),
   "Foundation.Data": (p) => new SwiftData(p),
 };

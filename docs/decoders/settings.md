@@ -161,7 +161,7 @@ hooks:
     returns: { decoder: sha256, maxBytesRead: 16777216 } # 16 MB
 ```
 
-- **The app waits** while frooky reads and hashes the value: about 2 ms per MB on an iPhone, and 4 to 7 ms on an Android emulator. The copy also takes memory of the app.
+- **The app waits** while frooky reads and hashes the value, and the copy takes memory of the app.
 - **A larger value** gets no checksum: frooky logs a warning, and the next [level](./README.md#how-frooky-chooses-a-decoder) decides. `maxBytesRead` itself can be at most 268435456 (256 MB).
 
 ## `byteFormat`: Choose How Byte Buffers Are Decoded

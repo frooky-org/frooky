@@ -83,6 +83,22 @@ describe("the fields of a Java object", () => {
     }
   });
 
+  it("keep their sign and their characters, like the values that its methods return", () => {
+    const method = (returnType: string, result: unknown) => ({ returnType, argumentTypes: [], implementation: () => result });
+    const Grade = registerTestClass({
+      name: "frooky.test.Grade",
+      fields: { letter: "char", offset: "byte", change: "short" },
+      methods: { getLetter: method("char", "B"), getOffset: method("byte", -2), getChange: method("short", -300) },
+    });
+    const grade = Grade.$new();
+    grade.letter.value = "A";
+    grade.offset.value = -1;
+    grade.change.value = -200;
+
+    expect(valueOf("frooky.test.Grade", grade)).toEqual({ letter: "A", offset: -1, change: -200 });
+    expect(valueOf("frooky.test.Grade", grade, { decoder: { call: "get*" } })).toEqual({ getLetter: "B", getOffset: -2, getChange: -300 });
+  });
+
   it("have the types that the class declares", () => {
     const types = new Map(javaFields("android.content.Intent").map(({ name, type }) => [name, type]));
 

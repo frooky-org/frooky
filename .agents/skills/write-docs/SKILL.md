@@ -28,7 +28,7 @@ Each fact has **one** home. Everywhere else, link to it.
 - **`docs/performance.md`:** every measured time, and the measured devices.
 - **`docs/under-the-hood/`:** how and why it works. `README.md` (startup, life of a hook, filters, `set`), `decoders.md`, `events.md`, `runtime.md` (scripts, runtimes, compiled C, detaching), and one page per kind of hook.
 - **`docs/develop.md`:** building, testing, writing a decoder, scripts.
-- **`docs/archive/`:** outdated but worth keeping. Nobody updates it or links there.
+- **`docs/archive/`:** the measurements of the Swift ABI from before `frida-swift-bridge` 4, with which the `update-swift-abi` skill compares new ones. Nobody updates them.
 
 Don't add a page for "more" or "additional" things. A new page needs a topic of its own and a row in `docs/README.md`.
 

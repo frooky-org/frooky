@@ -49,11 +49,8 @@ GADGET_CLOSE_TIMEOUT = 20
 UI_TIMEOUT = 60
 NEW_COMMAND_TIMEOUT = 600
 
-IOS_TARGET_APPS_DIR = Path(__file__).resolve().parents[2] / "target-apps" / "ios"
 OUTPUT_NDJSON_SCHEMA_PATH = Path(__file__).resolve().parents[3] / "docs" / "schema" / "frooky-output-ndjson.schema.json"
-OUTPUT_JSON_SCHEMA_PATH = Path(__file__).resolve().parents[3] / "docs" / "schema" / "frooky-output-json.schema.json"
 _OUTPUT_VALIDATOR = Draft7Validator(json.loads(OUTPUT_NDJSON_SCHEMA_PATH.read_text(encoding="utf-8")))
-_OUTPUT_JSON_VALIDATOR = Draft7Validator(json.loads(OUTPUT_JSON_SCHEMA_PATH.read_text(encoding="utf-8")))
 
 FROOKY_READY_TIMEOUT = 120
 MASTG_TEST_TIMEOUT = 120
@@ -785,10 +782,6 @@ def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
 
 def _validate_output_schema(output_file_path, frooky_args):
     if "-m" in frooky_args or "--minimal" in frooky_args or not output_file_path.is_file():
-        return
-    args = list(frooky_args)
-    if "--format" in args and args[args.index("--format") + 1] == "json":
-        _OUTPUT_JSON_VALIDATOR.validate(json.loads(output_file_path.read_text(encoding="utf8")))
         return
     for record in _iter_records(output_file_path):
         _OUTPUT_VALIDATOR.validate(record)

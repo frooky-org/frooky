@@ -17,7 +17,7 @@ _JAVA_INTEGERS = {"byte": 8, "short": 16, "int": 32, "long": 64}
 # E.g. `int`, `uint8_t`, `Int` and `UInt32`.
 _INTEGER = re.compile(r"(?P<unsigned>u?)int(?P<bits>8|16|32|64|)(?:_t)?|(?P<swift_unsigned>U?)Int(?P<swift_bits>8|16|32|64|)")
 # A pointer that doesn't say how much it points to.
-_VOID_POINTER = re.compile(r"(?:const\s+)?void(?:\s+const)?\s*\*\s*(?:const|restrict|_Nullable|_Nonnull|\s)*")
+_VOID_POINTER = re.compile(r"(?:const\s+)?void(?:\s+const)?\s*\*(?:const|restrict|_Nullable|_Nonnull|\s)*")
 _SWIFT_POINTER = re.compile(r"(?:Swift\.)?Unsafe(?:Mutable)?(?:RawPointer|Pointer<.+>)\??")
 # The return types without a value that says that a call failed.
 _WITHOUT_ERROR = {"void", "float", "double"}
@@ -154,6 +154,9 @@ def _in_filter(condition: Any, location: str) -> Iterator[str]:
 
 def _regex_problem(pattern: str) -> str | None:
     """Only what every engine of JavaScript rejects, as the host has none to ask."""
+    # The patterns below take the square of the length.
+    if len(pattern) > 1000:
+        return None
     # An escaped character and a class are one character each. `[]` and `[^]` are whole classes.
     reduced = re.sub(r"\\.|\[(?:\\.|[^\]\\])*\]", "x", pattern, flags=re.DOTALL)
     if other := _NOT_JAVASCRIPT.search(reduced):
@@ -223,6 +226,8 @@ def _needed_value(value: Any, declared: str, kind: str) -> str | None:
     if kind == "objc":
         return None
     is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    if kind == "java" and declared in ("Float", "Double"):
+        return None if value is None or is_number else "a number or null"
     if declared in _FLOATS:
         return None if is_number else "a number"
     if kind == "java" and declared == "char":

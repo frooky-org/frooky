@@ -10,7 +10,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -174,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # GitHub shows the log of a step as a whole, so there is no file to point to.
     whole = args.verbose or "GITHUB_ACTIONS" in os.environ
-    log_dir = Path(tempfile.gettempdir()) / "frooky-format-and-lint"
+    log_dir = Path.home() / ".cache" / "frooky" / "logs" / "format-and-lint"
     failed = [result for result in results if not result.passed]
     for result in results if args.verbose else failed:
         if result.output:

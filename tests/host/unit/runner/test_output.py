@@ -287,6 +287,31 @@ class TestOutputFileSafety:
 
         assert target.read_text() == "keep me\n"
 
+    def test_does_not_write_through_a_hard_link(self, tmp_path):
+        target = tmp_path / "bashrc"
+        target.write_text("keep me\n")
+        link = tmp_path / "output.ndjson"
+        os.link(target, link)
+
+        with pytest.raises(OSError, match="hard link"):
+            OutputWriter(link).truncate()
+
+        assert target.read_text() == "keep me\n"
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Windows can't rename an open file")
+    def test_keeps_writing_into_the_file_it_opened_if_another_one_takes_its_name(self, tmp_path):
+        path = tmp_path / "output.ndjson"
+        path.write_text("old\n")
+
+        with OutputWriter(path) as writer:
+            own_file = path.rename(tmp_path / "renamed.ndjson")
+            path.write_text("of another user\n")
+            writer.truncate()
+            writer.append('{"a": 1}')
+
+        assert path.read_text() == "of another user\n"
+        assert own_file.read_text() == '{"a": 1}\n'
+
     def test_refuses_a_directory(self, tmp_path):
         with pytest.raises(OSError):
             OutputWriter(tmp_path).truncate()

@@ -41,14 +41,6 @@ class TestLoadHookConfigs:
 
         assert [t["metadata"]["name"] for t in targets] == ["A", "B"]
 
-    def test_loads_yaml_with_c_safe_loader(self, tmp_path):
-        hook_file = tmp_path / "hooks.yaml"
-        hook_file.write_text("metadata: { name: CRYPTO }\nhookCollections:\n  - javaClass: javax.crypto.Cipher\n    hooks: [doFinal]\n")
-
-        targets = load_hook_configs([hook_file])
-
-        assert targets == [{"metadata": {"name": "CRYPTO"}, "hookCollections": [{"javaClass": "javax.crypto.Cipher", "hooks": ["doFinal"]}]}]
-
     def test_reads_only_true_and_false_as_booleans(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text(
@@ -71,7 +63,7 @@ class TestLoadHookConfigs:
 
     def test_reads_numbers_as_yaml_1_2_does(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
-        hook_file.write_text("hex: 0x1A2b4\noctal: 0o17\nleading_zero: 012\nnegative: -5\nplus: +5\nzero: 0\nfloat: 1.5\nexponent: 1e3\ndot: .5\nquoted: '0x10'\nunderscore: 1_000\nsexagesimal: 1:30\ndate: 2026-01-01\nnull_value: null\ntilde: ~\n")
+        hook_file.write_text("hex: 0x1A2b4\noctal: 0o17\nleading_zero: 012\nnegative: -5\nnegative_float: -0.5\nplus: +5\nzero: 0\nfloat: 1.5\nexponent: 1e3\ndot: .5\nquoted: '0x10'\nunderscore: 1_000\nsexagesimal: 1:30\ndate: 2026-01-01\nnull_value: null\ntilde: ~\n")
 
         config = parse_hook_config(hook_file)
 
@@ -80,6 +72,7 @@ class TestLoadHookConfigs:
             "octal": 15,
             "leading_zero": 12,
             "negative": -5,
+            "negative_float": -0.5,
             "plus": 5,
             "zero": 0,
             "float": 1.5,
@@ -156,6 +149,14 @@ class TestLoadHookConfigs:
 
         assert load_hook_configs([hook_file.rename(tmp_path / "hooks.yaml")]) == [config]
 
+    @pytest.mark.parametrize("name", ["hooks.json", "hooks.yaml"])
+    def test_says_that_the_format_of_frooky_0_2_has_changed(self, tmp_path, name):
+        hook_file = tmp_path / name
+        hook_file.write_text(json.dumps({"category": "CRYPTO", "hooks": [{"class": "javax.crypto.Cipher", "methods": ["doFinal"]}]}))
+
+        with pytest.raises(ValueError, match=rf"^Invalid hook file {name}: (/: )?this is the format of frooky 0\.2 and earlier.*/docs/hook-files\.md$"):
+            load_hook_config(hook_file)
+
     def test_accepts_java_and_frida_syntax_for_java_types(self):
         types = ["byte[]", "int[][]", "java.lang.String[]", "java.lang.String...", "android.content.ClipData.Item", "android.content.ClipData.Item[]"]
         types += ["[B", "[[I", "[Ljava.lang.String;", "android.content.ClipData$Item", "[Landroid.content.ClipData$Item;"]
@@ -167,6 +168,7 @@ class TestLoadHookConfigs:
             ({"equals": 7}, True),
             ({"equals": "9223372036854775807"}, True),
             ({"max": 1024}, True),
+            ({"min": -0.5}, True),
             ({"startsWith": "button_"}, True),
             ({"contains": "token="}, True),
             ({"not": {"min": 10, "max": 34}}, True),

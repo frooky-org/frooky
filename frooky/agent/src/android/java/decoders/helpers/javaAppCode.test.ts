@@ -136,6 +136,17 @@ describe("decoding an object of the app", () => {
     expect(calls.filter((call) => /hashCode|getSecret|isValid/.test(call))).toEqual([]);
   });
 
+  it("shows the lists and maps of Kotlin's standard library by their elements, although they are classes of the app", () => {
+    const list = Java.use("kotlin.collections.ArrayDeque").$new();
+    list.add(javaString("a"));
+    // Of buildMap {}.
+    const map = Java.use("kotlin.collections.builders.MapBuilder").$new();
+    map.put(javaString("key"), javaString("b"));
+
+    expect(valueOf("java.util.List", list).value).toEqual([{ type: "java.lang.String", value: "a" }]);
+    expect(valueOf("java.util.Map", map).value).toEqual({ key: { type: "java.lang.String", value: "b" } });
+  });
+
   it("shows a context of the app by the one of Android that it wraps", () => {
     const app = spy("App");
     const context = Java.cast(Java.use("android.app.ActivityThread").currentApplication(), Java.use("android.content.Context"));

@@ -21,7 +21,6 @@ from pathlib import Path
 import frida
 
 from device_lib._device import ADB_TIMEOUT
-from device_lib._devices import attached_serials
 
 DEVICE_DIR = "/data/local/tmp"
 CACHE_DIR = Path.home() / ".cache" / "frooky" / "frida-server"
@@ -112,9 +111,10 @@ class Device:
 
     def running_servers(self) -> dict[str, str]:
         servers = {}
-        for line in self.shell("ps -A -o PID,ARGS", root=True).splitlines()[1:]:
-            pid, _, args = line.strip().partition(" ")
-            if Path(args.split(" ")[0]).name.startswith("frida-server"):
+        for line in self.shell("ps -A -o PID,USER,ARGS", root=True).splitlines()[1:]:
+            pid, user, args = [*line.split(maxsplit=2), "", ""][:3]
+            # An app can give its own program this name, which would then run as root for its version.
+            if user == "root" and Path(args.split(" ")[0]).name.startswith("frida-server"):
                 exe = self.shell(f"readlink /proc/{pid}/exe", root=True)
                 servers[pid] = self.server_version(exe) if exe else "unknown"
         return servers
@@ -226,14 +226,11 @@ def prepare(serial: str, version: str) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-s", "--serial", action="append", help="Device to prepare (repeatable); default: all attached")
+    parser.add_argument("-s", "--serial", action="append", required=True, help="Device to prepare (repeatable)")
     parser.add_argument("--frida-version", help=f"frida-server version to install (default: the newest {frida.__version__.split('.')[0]}.x release, the host's frida being {frida.__version__})")
     args = parser.parse_args()
 
-    serials = args.serial or attached_serials()
-    if not serials:
-        sys.exit("No Android device attached (adb devices)")
-
+    serials = args.serial
     version = args.frida_version or newest_compatible_version(frida.__version__)
     if not VERSION_PATTERN.match(version):
         sys.exit(f"Not a frida version: {version!r}, expected e.g. 17.31.0")

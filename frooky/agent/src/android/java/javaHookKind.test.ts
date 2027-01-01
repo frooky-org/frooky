@@ -95,6 +95,17 @@ describe("javaHookKind()", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  it("hands 'types' of the hook file on to the hooks", () => {
+    const config: InputFrookyConfig = {
+      types: { "com.example.Session": { decoder: "string" } },
+      hookCollections: [{ javaClass: "com.example.Foo", hooks: ["bar"] }],
+    };
+
+    const [hook] = normalizeKindHooks(javaHookKind(), config, defaultSettings, "hooks.yaml");
+
+    expect(hook.settingsByType).toEqual({ "com.example.Session": { decoder: "string" } });
+  });
+
   it("resets installEarly and nativeStackTrace of the file on Java hooks without a warning", () => {
     const kind = javaHookKind();
     const config: InputFrookyConfig = {

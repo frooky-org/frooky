@@ -23,7 +23,7 @@ ANDROID_PROPS = ("ro.build.version.release", "ro.build.version.sdk", "ro.product
 _LOCAL_USB_RELAY = UsbmuxRelayManager(bind_host="127.0.0.1", base_port=0)
 atexit.register(_LOCAL_USB_RELAY.close)
 _LOOPBACK_OR_WILDCARD_HOSTS = {"", "127.0.0.1", "localhost", "::1", "0.0.0.0", "::"}
-# Seconds. The discovery server answers an unknown path at once, but runs `xcrun` and `appium` before it answers `/devices`.
+# Seconds. The discovery server answers an unknown path at once, but runs `xcrun` before it answers `/devices`.
 DISCOVERY_CONNECT_TIMEOUT = 2.0
 DISCOVERY_TIMEOUT = 30.0
 
@@ -35,10 +35,6 @@ def adb_devices(env: dict[str, str] | None = None) -> list[tuple[str, str]]:
         return []
     # A state can have several words, e.g. "no permissions (...)".
     return [(serial, state.strip()) for serial, tab, state in (line.partition("\t") for line in output.splitlines()[1:]) if tab]
-
-
-def attached_serials() -> list[str]:
-    return [serial for serial, state in adb_devices() if state == "device"]
 
 
 def _probe_android_device(device: Device, adb_state: str) -> Device:

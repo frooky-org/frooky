@@ -295,6 +295,7 @@ describe("values of C", () => {
       expect(valueOf("char16_t *", utf16At("--hello--"), {}, { offset: 2, length: 5 })).toBe("hello");
       expect(valueOf("QChar *", utf16At("ab\0cd"), { types: { QChar: "char16_t" } }, { length: 5 })).toBe("ab\0cd");
       expect(valueOf("char16_t *", utf16At("abcdef"), { maxLength: 3 })).toBe("abc...");
+      expect(valueOf("char16_t *", utf16At("abcdef"), { maxLength: 3 }, { length: 6 })).toBe("abc...");
       expect(valueOf("char16_t[8]", utf16At("ab\0cdefg"))).toBe("ab");
       expect(valueOf("char16_t *", utf16At("ab📱cd"), { maxLength: 3 })).toBe("ab...");
       expect(valueOf("char16_t *", utf16At("abc"), { types: { char16_t: "uint16_t" } })).toBe("abc");
@@ -587,7 +588,7 @@ struct point *get_points(void) { return points; }
       expect(valueOf("struct session **", pointersAt(session), { types, maxLength: 3 })).toEqual({ name: "abc...", id: "0x616263..." });
     });
 
-    it("read the count of a slice from another field, also behind a pointer", () => {
+    it("read the offset and the count of a slice from other fields, also behind a pointer", () => {
       const types: InputTypes = {
         list: {
           fields: [
@@ -598,6 +599,17 @@ struct point *get_points(void) { return points; }
       };
       expect(valueOf("list *", pointersAt(intsAt(1, 2, 3), pointersAt(ptr(2))), { types })).toEqual({ items: [1, 2], count: 2 });
       expect(valueOf("list *", pointersAt(intsAt(1, 2, 3), NULL), { types })).toEqual({ items: null, count: null });
+      const withOffset: InputTypes = {
+        list: {
+          fields: [
+            ["int *", "items", { slice: { offset: "first", length: "count" } }],
+            ["int", "first"],
+            ["int", "count"],
+          ],
+        },
+      };
+      const list = pointersAt(intsAt(1, 2, 3, 4), ptr("0x200000001"));
+      expect(valueOf("list *", list, { types: withOffset })).toEqual({ items: [2, 3], first: 1, count: 2 });
       expect(warnings()).toEqual([]);
     });
 

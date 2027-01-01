@@ -94,10 +94,17 @@ const typesOf = (params: readonly Param[]): string[] => params.map(({ type }) =>
 
 const sameHookGroups = new WeakMap<JavaHookDeclaration, Map<string, SameHookCalls<JavaHook, NativePointer>>>();
 
-function javaSameHookCalls(declaration: JavaHookDeclaration, methodType: MethodType, methodName: string): SameHookCalls<JavaHook, NativePointer> {
-  return sameHookCallsOf(sameHookGroups, declaration, `${methodType}:${methodName}`, () =>
-    methodType === "instance" ? new SameHookCalls(isSameObject, newGlobalRef, deleteGlobalRef) : new SameHookCalls(),
-  );
+function javaSameHookCalls(
+  declaration: JavaHookDeclaration,
+  methodType: MethodType,
+  methodName: string,
+  holder: string,
+): SameHookCalls<JavaHook, NativePointer> {
+  if (methodType === "instance") {
+    return sameHookCallsOf(sameHookGroups, declaration, methodName, () => new SameHookCalls(isSameObject, newGlobalRef, deleteGlobalRef));
+  }
+  // Without an object, only the class tells an overload from a method of another class, e.g. one of the many `a` of R8.
+  return sameHookCallsOf(sameHookGroups, declaration, `${holder}.${methodName}`, () => new SameHookCalls());
 }
 
 // A class pattern is compared again with each new class loader, and says once that nothing fits.
@@ -311,7 +318,7 @@ class MethodResolution {
       methodType,
       method,
       ...inherited,
-      sameHookCalls: javaSameHookCalls(declaration, methodType, methodName),
+      sameHookCalls: javaSameHookCalls(declaration, methodType, methodName, holder),
       params: buildParams(method, declaration, declaringClass),
       ...(returns && { returns }),
       hookSettings: declaration.hookSettings,

@@ -420,7 +420,6 @@ def main() -> int:
     files = args.files
     stability = None
     if args.measure:
-        # Needs frida, which the rest of this script doesn't.
         from benchmark_lib._page_devices import StabilityTests, available_devices, one_per_column
 
         available = available_devices(args.devices)

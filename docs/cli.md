@@ -256,6 +256,7 @@ frooky -U -f com.example.app --deoptimize-java hooks.yaml
 ```
 
 - **The app gets slower.** In a test on emulators with Android 15 and 16, Java code that sorts a list or fills a map took about 30 to 100 times as long. Native code, e.g. that of a cipher, took the same time. So use the option only if calls are missing.
+- **On Android 10 and older,** it also starts the Java debugger of ART in the app, which the app can notice, e.g. with `Debug.isDebuggerConnected()`.
 - **It applies to the whole app** until the app ends, also after frooky has stopped. Restart the app to get its speed back.
 - **Don't use `Java.deoptimizeBootImage()`** in a script instead: it can remove hooks on classes of Android that frooky has already installed.
 

@@ -1,13 +1,9 @@
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 from sdk_tables_lib import _system_constants
 from sdk_tables_lib._native_functions import Declarations, Toolchain
 from sdk_tables_lib._specifications import FUNCTIONS_DIR, PLATFORMS, SYSTEM_CONSTANTS

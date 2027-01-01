@@ -19,6 +19,7 @@ _VALUE_SETTINGS = {
 }
 _OTHER_FILTER = {"argFilter": "returnFilter", "returnFilter": "argFilter"}
 
+OLD_FORMAT = "this is the format of frooky 0.2 and earlier, which has changed since. Write the hooks as described in https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md"
 
 _COLLECTION_PLATFORMS = {"javaClass": "Android", "objcClass": "iOS", "swiftType": "iOS"}
 _INSTALL_EARLY = "'installEarly' is only for native hooks on Android"
@@ -27,6 +28,11 @@ _UNUSABLE_SETTINGS = {
     "Android": {"installEarly": _INSTALL_EARLY, "nativeStackTrace": "'nativeStackTrace' isn't for Java hooks, use 'javaStackTrace' here"},
     "iOS": {"installEarly": _INSTALL_EARLY, "javaStackTrace": "'javaStackTrace' is only for Android, use 'nativeStackTrace' here"},
 }
+
+
+def has_old_format(config: Any) -> bool:
+    """E.g. `{"category": "CRYPTO", "hooks": [{"class": "javax.crypto.Cipher", "methods": ["doFinal"]}]}`."""
+    return isinstance(config, dict) and {"category", "hooks"} <= config.keys()
 
 
 def resolve_ref(schema: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
@@ -251,7 +257,8 @@ def _split_type_hints(config: Any, err) -> list[str]:
     values = config
     for key in err.absolute_path:
         values = values[key]
-    if not isinstance(values, list):
+    # A split type has few parts, and the search takes the cube of their number.
+    if not isinstance(values, list) or len(values) > 50:
         return []
     for start, first in enumerate(values):
         for end in range(start + 2, len(values) + 1):
@@ -383,7 +390,7 @@ def reserved_decoder_hint(err) -> str | None:
 def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
     """What to write instead, or nothing if the error itself has to say it."""
     if not err.absolute_path:
-        return []
+        return [OLD_FORMAT] if has_old_format(config) else []
     path = list(err.absolute_path)
     collection = config["hookCollections"][path[1]] if path[0] == "hookCollections" and len(path) > 1 else {}
     in_collection = isinstance(collection, dict) and bool(collection)

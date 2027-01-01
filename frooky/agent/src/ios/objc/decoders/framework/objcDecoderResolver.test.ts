@@ -530,8 +530,9 @@ describe("ObjcDecoderResolver", () => {
         _range: '{_NSRange="location"Q"length"Q}',
         _point: '{Point3="x"i"y"i}',
         _suite: "^{__CFString=}",
-        _swift: "",
+        _vector: "",
         _union: "(Value=iq)",
+        _secret: '{basic_string<char>="__data_"*}',
       });
 
     const keepAlive: ObjC.Object[] = [];
@@ -559,6 +560,7 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("FrookyTestSession *", session())).toEqual({
         ...{ _token: "eyJ", _userId: 42, _isAdmin: true, _user: { _name: "alice" } },
         ...{ _any: { type: "NSNumber", value: 7 }, _range: { location: 1, length: 2 }, _point: { x: 3, y: 4 }, _suite: "suite" },
+        ...{ _vector: "[unknown type not decoded]", _union: "[union Value not decoded]", _secret: "[struct basic_string<char> not decoded]" },
       });
       expect(decode("id", session())).toMatchObject({ type: "FrookyTestSession", value: { _token: "eyJ" } });
     });
@@ -573,6 +575,18 @@ describe("ObjcDecoderResolver", () => {
       });
       expect(decode("id", object, { decoder: "string" })).toMatch(/^<FrookyTestSession: 0x[0-9a-f]+>$/);
       expect(decode("NSArray *", nsArray(object))).toMatchObject([{ type: "FrookyTestSession", value: { _userId: 42 } }]);
+    });
+
+    it("are shown by up to 50 fields, without counting those that can't be decoded", () => {
+      const fieldsOf = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`_${i}`, "q"]));
+      const [allowed, tooMany] = [50, 51].map((count) =>
+        classWithFields(`FrookyTestFields${count}`, ObjC.classes.NSObject, { ...fieldsOf(count), _union: "(Value=iq)" })
+          .alloc()
+          .init(),
+      );
+
+      expect(Object.keys(decode("id", allowed).value)).toHaveLength(51);
+      expect(decode("id", tooMany).value).toMatch(/^FrookyTestFields51@0x/);
     });
 
     it("are shown with both fields if a subclass has one of the same name, and the class of the hidden one", () => {
@@ -797,6 +811,7 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSNumber *", ObjC.classes.NSNumber.numberWithBool_(true))).toBe(true);
       expect(decode("NSNumber *", ObjC.classes.NSNumber.numberWithDouble_(1.5))).toBe(1.5);
       expect(decode("NSNumber *", ObjC.classes.NSNumber.numberWithLongLong_(int64("9007199254740993")))).toBe("9007199254740993");
+      expect(decode("NSNumber *", ObjC.classes.NSNumber.numberWithLongLong_(-1))).toBe(-1);
     });
 
     it("decodes an object of a class with generics", () => {
@@ -817,6 +832,12 @@ describe("ObjcDecoderResolver", () => {
         { type: "NSString", value: "b" },
         "[truncated at 2]",
       ]);
+    });
+
+    it("doesn't say that a list or a dictionary with exactly maxItems elements is truncated", () => {
+      const one = { type: "NSNumber", value: 1 };
+      expect(decode("NSArray *", nsArray(nsNumber(1)), { maxItems: 1 })).toEqual([one]);
+      expect(decode("NSDictionary *", nsDictionary({ one: nsNumber(1) }), { maxItems: 1 })).toEqual({ one });
     });
 
     it("stops at maxDepth", () => {
@@ -910,6 +931,7 @@ describe("ObjcDecoderResolver", () => {
       const date = ObjC.classes.NSDate.dateWithTimeIntervalSince1970_(1.5);
 
       expect(decode("NSDate *", date)).toBe("1970-01-01T00:00:01.500Z");
+      expect(decode("NSDate *", ObjC.classes.NSDate.dateWithTimeIntervalSinceReferenceDate_(820000000.002))).toBe("2026-12-26T17:46:40.002Z");
       expect(decode("NSDate *", ObjC.classes.NSDate.dateWithTimeIntervalSinceReferenceDate_(1e300))).toBe("1e+300");
     });
 
@@ -1206,6 +1228,11 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("SEL", ObjC.selector("setObject:forKey:"))).toBe("setObject:forKey:");
       expect(decode("Class", ObjC.classes.NSString)).toBe("NSString");
       expect([decode("SEL", NULL), decode("Class", NULL)]).toEqual([null, null]);
+    });
+
+    it("shows a block as its address", () => {
+      const block = new ObjC.Block({ retType: "void", argTypes: [], implementation: () => {} });
+      expect(decode("block", block.handle)).toBe(block.handle.toString());
     });
 
     it("doesn't decode a value by value whose place it doesn't know", () => {

@@ -45,6 +45,11 @@ describe("compiledNamesOf()", () => {
     expect(compiledNamesOf(Job, "makeCompletingOnce")).toEqual(["makeCompletingOnce$kotlinx_coroutines_core"]);
     expect(ownMethodNames(Channel)).toContain("send$suspendImpl");
     expect(compiledNamesOf(Channel, "send")).toEqual([]);
+
+    // For the calls that leave out an argument.
+    const Strings = Java.use("kotlin.text.StringsKt__StringsKt");
+    expect(ownMethodNames(Strings)).toContain("split$default");
+    expect(compiledNamesOf(Strings, "split")).toEqual([]);
   });
 
   it("leaves out the other names that the compiler gives a method", () => {

@@ -32,9 +32,7 @@ uv run scripts/devices.py install value-passing-native -d emulator-5554
 uv run scripts/devices.py delete --platform android                   # uninstall target apps from attached Android devices
 ```
 
-`devices.py install` compares the installed APK on each Android device with `android/dist/<app>.apk` and skips apps that are already up to date (pass `-f` to reinstall anyway). Use `-c` on `target_apps.py build` when you want a full clean rebuild instead of reusing `<app>/build/`.
-
-Building needs a JDK and the Android SDK and NDK, e.g. from [Android Studio](https://developer.android.com/studio). Rooted/emulator tests also need a running frida-server on the device, which `uv run scripts/devices.py prepare` sets up.
+`devices.py install` compares the installed APK on each Android device with `android/dist/<app>.apk` and skips apps that are already up to date (pass `-f` to reinstall anyway). What you need for a build is in [Requirements](../../docs/develop.md#requirements), and how to prepare a device in [Test Setup](../../docs/develop.md#test-setup).
 
 ## How an App Is Built
 
@@ -47,17 +45,6 @@ The build of an app:
 3. **Runs Gradle.**
 
 `<app>/build/` and `dist/` are generated; don't edit them.
-
-`target_apps.py` calls the Makefile in `tests/target-apps/android`, which you can also use directly (`GADGET=1` embeds Frida Gadget, `ANDROID_SERIAL` picks the device for `make install`):
-
-```bash
-cd tests/target-apps/android
-make build TARGET_APP=value-passing-java       # writes dist/value-passing-java.apk
-make uninstall TARGET_APP=value-passing-java
-make install TARGET_APP=value-passing-java
-```
-
-`make build-all`, `make uninstall-all` and `make install-all` do the same for every app, and `make clean TARGET_APP=<app>` removes an app's build.
 
 ## The Log of an App
 

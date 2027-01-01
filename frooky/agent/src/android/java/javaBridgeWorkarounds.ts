@@ -3,6 +3,7 @@ import {
   getApi,
   getArtMethodSpec,
   getArtThreadFromEnv,
+  getArtThreadSpec,
   makeArtClassLoaderVisitor,
   makeArtClassVisitor,
   withAllArtThreadsSuspended,
@@ -25,6 +26,7 @@ import { jniFunctions, readJavaString } from "./jni";
 declare module "frida-java-bridge/lib/android.js" {
   export function getArtMethodSpec(vm: Java.VM): { size: number; offset: { jniCode: number; quickCode: number; accessFlags: number } };
   export function getArtThreadFromEnv(env: Java.Env): NativePointer;
+  export function getArtThreadSpec(vm: Java.VM): { offset: { managedStack: number } };
   export function withRunnableArtThread(vm: Java.VM, env: Java.Env, fn: (thread: NativePointer) => void): void;
   export function withAllArtThreadsSuspended(fn: () => void): void;
   export function makeArtClassVisitor(visit: (klass: NativePointer) => boolean): ArtVisitor;
@@ -78,6 +80,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 27: Install the first hook in less time
 //   - Issue 28: Use a class without running its static initializer
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/424
+//   - Issue 29: Tell in a hook of a native function whether ART can walk the Java stack
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -1266,6 +1269,47 @@ export function useUninitialized(factory: Java.ClassFactory, className: string):
     classes.set(className, javaClass);
   }
   return javaClass;
+}
+
+// Issue 29, no bug (frida-java-bridge `lib/android.js`: `getArtThreadSpec()`, `getArtThreadFromEnv()`):
+//   Need: know in a hook of a native function whether ART can walk the Java stack. A walk starts at the frame of the native method that
+//     Java has called. A `@CriticalNative` method has none, e.g. `System.nanoTime()`, and neither does ART itself when it calls a
+//     function: then the walk reads what is left of older calls, and crashes the app.
+//   Today: the bridge knows where a thread of ART keeps its last frame, but has no public function for it.
+//   Workaround: `hasFrameOfNativeMethod()` reads it with the offsets of the bridge. It isn't needed in the state that a native method
+//     puts its thread into, which `rememberNativeThreadState()` reads on a thread that runs native code. Only a `@FastNative` method
+//     doesn't change the state, but has a frame.
+//   Upstream PR: Export `getArtThreadSpec()` and `getArtThreadFromEnv()`.
+const kAccFastNative = 0x00080000;
+// ART marks the address of a frame in the lowest bits.
+const FRAME_MASK = ptr(3).not();
+let nativeThreadState: number | undefined;
+
+// It is in the upper half of the first word.
+const stateOfThread = (thread: NativePointer): number => thread.add(2).readU16();
+
+export function rememberNativeThreadState(): void {
+  nativeThreadState = stateOfThread(getArtThreadFromEnv(Java.vm.getEnv()));
+}
+
+export function hasFrameOfNativeMethod(env: Java.Env, sp: NativePointer): boolean {
+  const thread = getArtThreadFromEnv(env);
+  if (nativeThreadState === undefined || stateOfThread(thread) === nativeThreadState) return true;
+  const frame = thread.add(getArtThreadSpec(Java.vm).offset.managedStack).readPointer().and(FRAME_MASK);
+  if (frame.compare(sp) < 0) return false;
+  try {
+    return isFastNativeMethod(frame.readPointer());
+  } catch {
+    return false;
+  }
+}
+
+// The memory can hold anything. Only a method starts with its class, which is an object of `java.lang.Class`, like that class itself.
+function isFastNativeMethod(method: NativePointer): boolean {
+  const classOfClass = ptr(method.readU32()).readU32();
+  if (ptr(classOfClass).readU32() !== classOfClass) return false;
+  const flags = method.add(getArtMethodSpec(Java.vm).offset.accessFlags).readU32();
+  return (flags & kAccNative) !== 0 && (flags & kAccFastNative) !== 0;
 }
 
 // The functions of ART that the workarounds above leave out if it doesn't have them, and what can happen then (artChecks.ts).

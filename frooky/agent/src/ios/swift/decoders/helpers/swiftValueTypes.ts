@@ -90,6 +90,8 @@ export interface StoredField {
   type: string;
   // From the address of the struct or the class instance.
   readAt: (address: NativePointer) => unknown;
+  // The Swift runtime doesn't find its type.
+  isUndecodable?: boolean;
   // Whether it can point to an object that is freed, as `unowned(unsafe)`, e.g. in `Unmanaged<T>`.
   canDangle: boolean;
 }
@@ -101,6 +103,7 @@ function structFieldsOf(metadata: Metadata): StoredField[] {
     name,
     type: type ? nameOfType(type) : UNKNOWN_TYPE,
     canDangle: storage === "unmanaged",
+    isUndecodable: !type,
     readAt: (address) => {
       if (!type) return null;
       return (storage === "weak" ? weakValueAt : valueAt)(type, address.add(offset.toInt32()));
@@ -121,6 +124,7 @@ function classFieldsOf(metadata: Metadata): StoredField[] {
           name,
           type: type ? nameOfType(type) : UNKNOWN_TYPE,
           canDangle: field.referenceStorage === "unmanaged",
+          isUndecodable: !type,
           readAt: (address) => {
             if (!type) return null;
             return (field.referenceStorage === "weak" ? weakValueAt : valueAt)(type, address.add(offset));

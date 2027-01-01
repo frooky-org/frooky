@@ -67,7 +67,7 @@ Settled with the maintainer. Don't propose the opposite again without a new reas
 
 ## Things that bite
 
-- **Input, normalized and output types.** `src/shared/input/` describes the shorthands and partial settings of hook files and generates their schema. The `normalize*` functions turn each hook into a declaration with complete settings (`src/shared/hook/hookDeclaration.ts`), and internal code only ever sees these: never reuse a normalized type in an input type (`src/shared/input/README.md`). `src/shared/output/frookyOutput.ts` describes the output records and generates their schemas.
+- **Input, normalized and output types.** `src/shared/input/` describes the shorthands and partial settings of hook files and generates their schema. The `normalize*` functions turn each hook into a declaration with complete settings (`src/shared/hook/hookDeclaration.ts`), and internal code only ever sees these: never reuse a normalized type in an input type (`change-hook-schema` skill). `src/shared/output/frookyOutput.ts` describes the output records and generates their schemas.
 - **Imports follow the platform split.** oxlint rejects an import from `src/shared` or `FrookyAgent.ts` into `src/android` or `src/ios`, one from `src/shared/decoders` into `src/shared/native`, an import between the two platforms, and import cycles.
 - **Settings are merged, not replaced.** The closest level wins, see `docs/hook-files.md#settings-precedence`, `FrookyAgent.ts` and `input/input*HookCollection.ts`.
 - **Hot paths.** Hooks and decoders run on every call: avoid Frida↔Java round-trips, and respect `maxDepth` and `maxItems`.

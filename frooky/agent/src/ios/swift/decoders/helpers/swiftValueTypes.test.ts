@@ -82,6 +82,12 @@ describe("swiftValueTypes", () => {
     expect(known()).toEqual({ types: [true, true, true], fields: true, swiftClass: true, objcClass: true });
   });
 
+  it("lists the fields of a class with those that it inherits", () => {
+    const [decoder, inherited] = ["MASTestApp.MastgApiDecoder", "Foundation.JSONDecoder"].map((type) => storedFieldsOf(type).map(({ name }) => name));
+    expect(inherited.length).toBeGreaterThan(0);
+    expect(decoder).toEqual(inherited);
+  });
+
   it("tells a closure by its type, with or without attributes", () => {
     expect(["(Swift.Int) -> ()", "@escaping () async throws -> Swift.Int", "(Swift.Int, () -> ())", "Swift.Int"].map(isFunctionType)).toEqual([
       true,

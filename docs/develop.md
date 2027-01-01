@@ -49,7 +49,7 @@ The [devcontainer](../.devcontainer/) has Python, Node.js, the JDK and the Andro
 The container reaches iOS apps only through Frida Gadget: in the Simulator at `host.docker.internal:27042`, and on an iPhone on USB at `host.docker.internal:27043`.
 
 > [!WARNING]
-> `host-services.sh` runs on your computer, not in the container, whenever VS Code opens the devcontainer. Look at the changes in `.devcontainer/` before you open the branch of someone else.
+> `host-services.sh` runs on your computer, not in the container, whenever VS Code opens the devcontainer. So a branch that you open in it can run code on your computer too, also through files outside of `.devcontainer/`: read all changes of someone else first.
 >
 > On a Mac, other containers can reach adb and Appium too while it runs, and so control your devices: `host-services.sh stop` ends it. On Linux, only containers in the Docker network `frooky-devcontainer` can, which the script creates for the devcontainer. The script never stops or restricts an adb that another program started, but warns if it is open to the network.
 
@@ -96,7 +96,7 @@ export class ByteBufferDecoder extends JavaDecoder {
 2. **Name the types** that it decodes in `types`. Subclasses are included.
 3. **Write `decode()`.** It gets the value and the settings of the hook file, and returns what the event shows. [Decoder Code](./under-the-hood/decoders.md#decoder-code) lists the helper functions, such as `callMethods()` and `toBytes()`.
 4. **Test it** with a real object in `<name>Decoder.test.ts`, see [Writing Tests With frida-test](#writing-tests-with-frida-test).
-5. **Measure it:** add a case to [`android.ts`, `ios.ts` or `nativeCases.ts`](../frooky/agent/scripts/benchmarks/), and run `uv run scripts/benchmark.py hooks -d <id> -k "<case>"`. The table `Decoding` shows how long the app waits for the decoder on every hooked call.
+5. **Measure it:** add a case with `timesDecoding: true` to [`android.ts`, `ios.ts` or `nativeCases.ts`](../frooky/agent/scripts/benchmarks/), and run `uv run scripts/benchmark.py hooks -d <id> -k "<case>"`. The table `Decoding` shows how long the app waits for the decoder on every hooked call. Then take the case out again: the [benchmarks](#benchmarks) only have the cases that the performance page shows.
 6. **Add it to an example** in `03_decoders/` of its language, see the [rules for examples](../.agents/skills/write-docs/SKILL.md#examples).
 
 **Before you submit it,** check the [requirements](../.agents/skills/add-decoder/SKILL.md#requirements), above all that it doesn't change, block or crash the app. frooky only includes decoders for types of Android and iOS, not for those of an app or a library. [Rebuild the agent](#local), run `uv run scripts/format_and_lint.py` and `uv run pytest tests/host/unit`, and commit `decoders.generated.ts` too, which the build updates.
@@ -174,7 +174,7 @@ The tests and benchmarks then use both for every `gadget` entry. If `devices.py 
 - **The token and the private key are in the file as plain text,** and in every built app, so only use them for test devices, and don't pass such an app on. `devices.py install` removes them from the built app once it is installed: for another device, build it again, or install it with `--keep-build`.
 - **To keep the token out of the file,** use `--print-token`, and set it as `FRIDA_TOKEN` where you build and test. To store the files yourself, use `-o <folder>`: `certificate` and `private-key` can also be paths.
 - **For `frida`, `frida-test` and frooky,** set `FRIDA_TOKEN` and `FRIDA_CERTIFICATE`, see [Security](./security.md#remote-frida-server).
-- **Not protected** are a Gadget on `127.0.0.1`, which is the default, `frida-server` on Android, which is only reached through adb, and WebDriverAgent, which has no authentication.
+- **Not protected** are a Gadget on `127.0.0.1`, which is the default, `frida-server` on Android, which every app on the device can reach, but no other computer without adb, and WebDriverAgent, which has no authentication.
 
 ### Writing Tests With frida-test
 

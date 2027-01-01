@@ -26,10 +26,10 @@ const cm = canCompileCModule
   ? new CModule(`
   int echo_int (int v) { return v; }
   unsigned char echo_uchar (unsigned char v) { return v; }
-  int echo_bool (int v) { return v ? 1 : 0; }
   long long echo_int64 (long long v) { return v; }
   double echo_double (double v) { return v; }
   float echo_float (float v) { return v; }
+  const char *greet (void) { return "hello"; }
   int echo_pointer_is_null (const void *p) { return p == 0; }
   // Returns the first two bytes of the buffer the caller passed, to show what a write put there.
   int first_two (const unsigned char *buf) { return (buf[0] << 8) | buf[1]; }
@@ -163,6 +163,18 @@ describeWithCModule("NativeHookManager with 'set'", () => {
       const echo = new NativeFunction(cm.echo_int, "int", ["int"]);
       expect(echo(42)).toBe(99);
       expect(events[0].returnValue).toEqual({ type: "int", originalValue: 42, value: 99 });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("replaces a returned text", async () => {
+    const { events, hookAt, cleanup } = await setup();
+    hookAt("greet", undefined, ["const char *", { set: "frooky" }]);
+    try {
+      const greet = new NativeFunction(cm.greet, "pointer", []);
+      expect(greet().readUtf8String()).toBe("frooky");
+      expect(events[0].returnValue).toEqual({ type: "const char *", originalValue: "hello", value: "frooky" });
     } finally {
       cleanup();
     }
@@ -447,7 +459,12 @@ describe("nativeSetValue()", () => {
     expect(bytesOf("uint8_t *", [0, 255])).toEqual([0, 255]);
     expect(bytesOf("char *", [-1, 200])).toEqual([255, 200]);
     expect(bytesOf("int16_t *", [-2])).toEqual([254, 255]);
+    expect(bytesOf("int *", [-1, 70000])).toEqual([255, 255, 255, 255, 0x70, 0x11, 1, 0]);
     expect(bytesOf("uint64_t *", [{ $integer: "18446744073709551614" }])).toEqual([254, 255, 255, 255, 255, 255, 255, 255]);
+  });
+
+  it("gives true as 1 and false as 0, for a bool and an int", () => {
+    for (const type of ["bool", "int"]) expect([true, false].map((set) => bitsOf(valueOf(type, set)).toString())).toEqual(["0x1", "0x0"]);
   });
 
   it("rejects an element that doesn't fit its type", () => {

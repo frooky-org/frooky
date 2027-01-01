@@ -4,12 +4,8 @@ import json
 import subprocess
 import sys
 from collections import Counter
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 from device_lib._device import ROOT, Device
 from release_lib._example_runs import EXAMPLES
 from stability_lib import start

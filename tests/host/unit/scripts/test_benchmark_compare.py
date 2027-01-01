@@ -8,9 +8,6 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 from benchmark_lib import compare
 from benchmark_lib.compare import Row, decimals_for, only_in_one, order_of, read_results, report, row_name, slower_lines
 from device_lib._device import Device

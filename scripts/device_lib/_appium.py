@@ -113,7 +113,7 @@ def _format_appium_session_error(device: Device, msg: str) -> str:
         if "developer mode" in lower:
             return f"Appium could not launch WebDriverAgent on {device.id}: Developer Mode is not enabled. Enable Settings -> Privacy & Security -> Developer Mode on the device."
         if "xcodebuild failed with code 65" in lower:
-            return f"Appium could not start session for {device.id}: {msg} (check the host Xcode build output in `${{TMPDIR:-/tmp}}/frooky/appium.log` on macOS)"
+            return f"Appium could not start session for {device.id}: {msg} (check the host Xcode build output in `~/.cache/frooky/logs/appium.log` on macOS)"
     return f"Appium could not start session for {device.id}: {msg}"
 
 

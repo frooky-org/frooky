@@ -122,8 +122,8 @@ jobs:
           sudo DevToolsSecurity -enable
           sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
-      # one attach before the tests, which shows Frida's error and, if the app crashes, its crash report and where it
-      # crashes under lldb; the tests run either way
+      # one attach before the tests, which shows Frida's error and, if the app crashes, its crash report; the tests run
+      # either way
       - name: Check Frida attach
         continue-on-error: true
         timeout-minutes: 10

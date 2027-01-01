@@ -88,6 +88,21 @@ describe("IOS_NATIVE_REGISTRY", () => {
     expect(Number(modified.tv_nsec)).toBeLessThan(1_000_000_000);
   });
 
+  it("decodes the size of a file that stat() writes, and what getpwuid() returns", () => {
+    const path = `${Process.getTmpDir()}/frooky-stat`;
+    const buffer = Memory.alloc(512);
+    File.writeAllBytes(path, Array(1234).fill(0));
+    try {
+      libc("stat", "int", ["pointer", "pointer"])(Memory.allocUtf8String(path), buffer);
+    } finally {
+      libc("unlink", "int", ["pointer"])(Memory.allocUtf8String(path));
+    }
+    expect(Number(valueOf("struct stat *", buffer).st_size)).toBe(1234);
+
+    const root = { pw_name: "root", pw_uid: 0, pw_gid: 0, pw_dir: "/var/root", pw_shell: "/bin/sh" };
+    expect(valueOf("struct passwd *", libc("getpwuid", "pointer", ["uint"])(0))).toMatchObject(root);
+  });
+
   it("decodes the list getaddrinfo() returns, by a pointer to its pointer", () => {
     const result = Memory.alloc(Process.pointerSize);
     const getaddrinfo = libc("getaddrinfo", "int", ["pointer", "pointer", "pointer", "pointer"]);
@@ -117,7 +132,8 @@ describe("IOS_NATIVE_REGISTRY", () => {
 describe("the C types of Apple", () => {
   it("are those of 64-bit iOS", () => {
     expect(valueOf("NSInteger", ptr(-1))).toBe(-1);
-    expect(valueOf("OSStatus", ptr("0xffffffff"))).toBe(-1);
+    expect(valueOf("CFIndex", ptr(-1))).toBe(-1);
+    expect(["OSStatus", "SInt32"].map((type) => valueOf(type, ptr("0xffffffff")))).toEqual([-1, -1]);
     expect(valueOf("BOOL", ptr(1))).toBe(true);
     expect(valueOf("CGFloat", ptr("0x3ff8000000000000"))).toBe(1.5);
     expect(valueOf("const unichar *", Memory.allocUtf16String("Grüße 📱"))).toBe("Grüße 📱");
@@ -159,6 +175,31 @@ describe("the constants of iOS", () => {
 });
 
 describe("KNOWN_FUNCTIONS of iOS", () => {
+  const declarationOf = (module: string, symbol: string) => knownDeclaration(KNOWN_FUNCTIONS, module, symbol, DEFAULT_BASE_DECODER_SETTINGS)!;
+
+  it("names the constants as the headers of CommonCrypto and Security do", () => {
+    const shown = (module: string, symbol: string, name: string, values: number[]) => {
+      const { params, returns } = declarationOf(module, symbol);
+      const decoder = new NativeDecoderResolver(
+        name === "$ret" ? returns! : params!.find((param) => param.name === name)!,
+        registry,
+      ).resolveDecoder();
+      return values.map((number) => decoder.decode(ptr(number)).value);
+    };
+    expect(shown("libcommonCrypto.dylib", "CCCrypt", "op", [0, 1])).toEqual(["kCCEncrypt", "kCCDecrypt"]);
+    expect(shown("libcommonCrypto.dylib", "CCCrypt", "alg", [0, 1, 2, 3, 4])).toEqual(
+      ["AES", "DES", "3DES", "CAST", "RC4"].map((name) => `kCCAlgorithm${name}`),
+    );
+    expect(shown("libcommonCrypto.dylib", "CCCrypt", "options", [1, 2])).toEqual([["kCCOptionPKCS7Padding"], ["kCCOptionECBMode"]]);
+    expect(shown("Security", "SecItemCopyMatching", "$ret", [0, -25299, -25300, -34018])).toEqual(
+      ["Success", "DuplicateItem", "ItemNotFound", "MissingEntitlement"].map((name) => `errSec${name}`),
+    );
+  });
+
+  it("names the parameters in the order of the function", () => {
+    expect(declarationOf("Security", "SecItemUpdate").params!.map(({ name }) => name)).toEqual(["query", "attributesToUpdate"]);
+  });
+
   it("names functions that the system exports", () => {
     const missing = KNOWN_FUNCTIONS.filter(({ modules }) => modules !== undefined)
       .flatMap(({ functions }) => Object.keys(functions))

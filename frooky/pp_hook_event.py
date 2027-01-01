@@ -261,7 +261,7 @@ def _add_lines(out: _Box, head: str, lines: list[str]) -> None:
 
 
 def _add_field(out: _Box, key: str, value: object) -> None:
-    _add_lines(out, f"{key + ':':<{_KEY_WIDTH}}", _text_lines(value))
+    _add_lines(out, f"{key + ':':<{_KEY_WIDTH - 1}} ", _text_lines(value))
 
 
 def _add_stack_section(out: _Box, label: str, frames: list) -> None:
@@ -271,24 +271,21 @@ def _add_stack_section(out: _Box, label: str, frames: list) -> None:
     _add_lines(out, head, [line for frame in frames for line in _text_lines(frame)])
 
 
-def _add_stack(out: _Box, stack_trace: list | dict) -> None:
-    if isinstance(stack_trace, dict):
-        java_stack = stack_trace.get("java") or []
-        native_stack = stack_trace.get("native") or []
-        if java_stack and native_stack:
-            _add_stack_section(out, "java stack", java_stack)
-            _add_stack_section(out, "native stack", native_stack)
-        elif java_stack:
-            _add_stack_section(out, _LABEL_STACK, java_stack)
-        elif native_stack:
-            _add_stack_section(out, "native stack", native_stack)
-        # E.g. `signal-stack`, see "Skipped Stack Traces" in docs/stack-traces.md.
-        skipped = stack_trace.get("skipped")
-        if skipped:
-            out.add()
-            _add_field(out, "stack skipped", skipped)
-    elif isinstance(stack_trace, list) and stack_trace:
-        _add_stack_section(out, _LABEL_STACK, stack_trace)
+def _add_stack(out: _Box, stack_trace: dict) -> None:
+    java_stack = stack_trace.get("java") or []
+    native_stack = stack_trace.get("native") or []
+    if java_stack and native_stack:
+        _add_stack_section(out, "java stack", java_stack)
+        _add_stack_section(out, "native stack", native_stack)
+    elif java_stack:
+        _add_stack_section(out, _LABEL_STACK, java_stack)
+    elif native_stack:
+        _add_stack_section(out, "native stack", native_stack)
+    # E.g. `signal-stack`, see "Skipped Stack Traces" in docs/stack-traces.md.
+    skipped = stack_trace.get("skipped")
+    if skipped:
+        out.add()
+        _add_field(out, "stack skipped", skipped)
 
 
 def _local_time(timestamp: object) -> object:
@@ -308,7 +305,7 @@ def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
     args_in = hook.get("argsIn") or []
     args_out = hook.get("argsOut") or []
     return_val = hook.get("returnValue")
-    stack = hook.get("stackTrace") or []
+    stack = hook.get("stackTrace") or {}
 
     _add_field(out, "time", _local_time(hook.get("timestamp", "?")))
     _add_field(out, kind.id_label, hook.get(kind.id_key, "?"))
@@ -343,20 +340,11 @@ def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
         _add_stack(out, stack)
 
 
-def _format_other(out: _Box, event: dict) -> None:
-    _add_field(out, "time", _local_time(event.get("timestamp", "?")))
-    for key, value in event.items():
-        if key not in ("type", "id", "timestamp"):
-            _add_field(out, str(key), value)
-
-
 def format_hook_event(hook: dict, width: int = _DEFAULT_WIDTH) -> Text:
     width = max(width, _MIN_WIDTH)
     kind = event_kind(hook)
-    if kind:
-        out = _Box(width, escape_controls(kind.label(hook)), kind.style)
-        _format_hook(out, hook, kind)
-    else:
-        out = _Box(width, escape_controls(str(hook.get("type") or "event")), EVENT_BORDER_STYLE)
-        _format_other(out, hook)
+    if kind is None:
+        raise ValueError(f"unknown kind of event: {hook.get('kind')!r}")
+    out = _Box(width, escape_controls(kind.label(hook)), kind.style)
+    _format_hook(out, hook, kind)
     return out.close()

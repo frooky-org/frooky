@@ -13,6 +13,7 @@ import {
   metadataOf,
   readValue,
   resolveTypeByMangledName,
+  setEnumTag,
   ValueInstance,
 } from "frida-swift-bridge/abi";
 import { MAX_DEPTH_MARKER } from "../../../../shared/decoders/framework/expansionLimit";
@@ -198,10 +199,11 @@ describe("ruleFor()", () => {
       expect([
         decode("[UInt64]", [uint64(1), uint64("18446744073709551615")], {}, "Swift.Array<Swift.UInt64>"),
         decode("[Double]", [1.5, NaN], {}, "Swift.Array<Swift.Double>"),
+        decode("[UInt32]", [1, 4294967295], {}, "Swift.Array<Swift.UInt32>"),
         decode("[Bool]", [true, false], {}, "Swift.Array<Swift.Bool>"),
         decode(`[${cgFloatType()}]`, [{ native: 12.5 }], {}, `Swift.Array<${cgFloatType()}>`),
         decode("[Int]", [], {}, "Swift.Array<Swift.Int>"),
-      ]).toEqual([[1, "18446744073709551615"], [1.5, "nan"], [true, false], [12.5], []]);
+      ]).toEqual([[1, "18446744073709551615"], [1.5, "nan"], [1, 4294967295], [true, false], [12.5], []]);
     });
 
     it("decodes an Array of UInt8 as bytes, as a Data, and one by one with `decoder: elements`", () => {
@@ -224,6 +226,7 @@ describe("ruleFor()", () => {
         ["H", 105],
       ]);
       expect([[], [0, 255]].map((bytes) => decode("[UInt8]", bytes, {}, "Swift.Array<Swift.UInt8>"))).toEqual(["", "0x00ff"]);
+      expect(decode("[UInt8]", [0, 255], { decoder: "elements" }, "Swift.Array<Swift.UInt8>")).toEqual([0, 255]);
       expect(decode("[Int8]", [72], {}, "Swift.Array<Swift.Int8>")).toEqual([72]);
     });
 
@@ -274,6 +277,22 @@ describe("ruleFor()", () => {
       const processName = String(ObjC.classes.NSProcessInfo.processInfo().processName());
       expect(decoderFor("[String]").decode(value).value).toEqual([{ type: "NSString", value: processName }]);
     });
+
+    it("decodes a Set and a Dictionary that Objective-C code made by the entries of its NSSet and NSDictionary", () => {
+      const text = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("frooky"));
+      const collections: [string, ObjC.Object][] = [
+        ["Swift.Set<Swift.String>", ObjC.classes.NSSet.setWithObject_(text)],
+        ["Swift.Dictionary<Swift.String, Swift.String>", ObjC.classes.NSDictionary.dictionaryWithObject_forKey_(text, text)],
+      ];
+
+      const decoded = collections.map(([type, { handle }]) => {
+        const word = Memory.alloc(Process.pointerSize).writePointer(handle.or(ptr("0x4000000000000000")));
+        return decoderFor(type).decode(plainReaderOf(swiftMetadata(type))!(word)).value;
+      });
+
+      const shown = { type: "NSString", value: "frooky" };
+      expect(decoded).toEqual([[shown], { frooky: shown }]);
+    });
   });
 
   describe("Foundation and CoreGraphics values", () => {
@@ -286,7 +305,7 @@ describe("ruleFor()", () => {
       ]).toEqual(["2001-01-01T00:00:01.500Z", "1970-01-01T00:00:00.000Z", "2001-01-01T00:00:00.000Z", 12.5]);
     });
 
-    it("decodes Data according to byteFormat, up to maxLength bytes, and a URL as its absolute string", () => {
+    it("decodes Data according to byteFormat, up to maxLength bytes, and a URL as its absolute string, up to maxLength characters", () => {
       expect([
         decodeAppValue("Foundation.Data", "textData"),
         decodeAppValue("Foundation.Data", "textData", { maxLength: 3 }),
@@ -294,7 +313,8 @@ describe("ruleFor()", () => {
         decodeAppValue("Foundation.Data", "textData", { byteFormat: "hex" }),
         decodeAppValue("Foundation.Data", "binaryData", { byteFormat: "string" }),
         decodeAppValue("Foundation.URL", "url"),
-      ]).toEqual(["frooky", "fro...", "0x00ff41", "0x66726f6f6b79", "..A", "https://mas.owasp.org/MASTG/"]);
+        decodeAppValue("Foundation.URL", "url", { maxLength: 11 }),
+      ]).toEqual(["frooky", "fro...", "0x00ff41", "0x66726f6f6b79", "..A", "https://mas.owasp.org/MASTG/", "https://mas..."]);
     });
   });
 
@@ -315,6 +335,33 @@ describe("ruleFor()", () => {
         { mixed: { ratio: 0.5, count: 8 }, name: "frooky" },
         { mixed: MAX_DEPTH_MARKER, name: "frooky" },
       ]);
+    });
+
+    it("decodes an Optional in a field as its value, and nil as null", () => {
+      // A struct with one field of the type that it is generic over.
+      const fieldOf = (wrapped: string, value: SwiftValue) => {
+        const type = metadataFor("Swift.CollectionOfOne", [optionalMetadata(wrapped)])!;
+        return (decode(nameOfType(type), { _element: value }, {}, type) as { _element: unknown })._element;
+      };
+
+      expect([
+        fieldOf("MASTestApp.MastgMixed", { some: { ratio: 0.5, count: int64(8) } }),
+        fieldOf("MASTestApp.MastgMixed", null),
+        fieldOf("Swift.String", { some: "frooky" }),
+        fieldOf("Swift.String", null),
+        fieldOf("Swift.Int", { some: int64(3) }),
+      ]).toEqual([{ ratio: 0.5, count: 8 }, null, "frooky", null, 3]);
+    });
+
+    it("decodes a URL in a case of an enum", () => {
+      const result = metadataFor("Swift.Result", ["Foundation.URL", "MASTestApp.MastgLoginError"].map(swiftMetadata))!;
+      withAppValue("url", (value) => {
+        const memory = Memory.alloc(result.typeLayout.stride);
+        Memory.copy(memory, (value as SwiftObject).$handle, swiftMetadata("Foundation.URL").typeLayout.size);
+        setEnumTag(result, memory, 0);
+
+        expect(decoderFor(nameOfType(result)).decode(hookValueAt(result, memory)).value).toEqual({ success: "https://mas.owasp.org/MASTG/" });
+      });
     });
 
     it("decodes an enum as the name of its case, with its payload", () => {
@@ -479,11 +526,18 @@ describe("ruleFor()", () => {
         expect(decoderFor("Swift.UnsafePointer<Swift.Int32>", { slice, decoder: "hex" }).decode(numbers, { length: 2, offset: 1 }).value).toBe(
           "0x0700000009000000",
         );
+        expect(decoderFor("Swift.UnsafePointer<Swift.Int32>", { slice, maxItems: 2 }).decode(numbers, { length: 3 }).value).toEqual([
+          ...[-1, 7],
+          "[truncated at 2]",
+        ]);
         const doubles = Memory.alloc(16);
         [1.5, -2].forEach((number, i) => doubles.add(i * 8).writeDouble(number));
         const optional = "Swift.Optional<Swift.UnsafeMutablePointer<Swift.Double>>";
         expect(decoderFor(optional, { slice }).decode(doubles, { length: 2 }).value).toEqual([1.5, -2]);
         expect(decoderFor(optional, { slice }).decode(NULL, { length: 2 }).value).toBeNull();
+        const texts = instanceFromJSNoJit(tupleMetadata("Swift.String", "Swift.String"), ["a", "frooky"]);
+        expect(decoderFor("Swift.UnsafePointer<Swift.String>", { slice }).decode(texts.handle, { length: 2 }).value).toEqual(["a", "frooky"]);
+        texts.dispose();
       });
 
       it("is needed to decode more than the address", () => {

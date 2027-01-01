@@ -9,11 +9,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-
 import benchmark
+import pytest
 import stability
 from benchmark_lib import _benchmark, hooks
 from benchmark_lib._benchmark import AppHangs, measure_devices, with_timeout, write_reports

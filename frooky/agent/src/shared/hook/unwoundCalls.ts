@@ -1,7 +1,7 @@
 import { lazy } from "../cache";
 import type { DecodedException } from "../decoders/framework/decodedValue";
 import { closeCallGroup, openCallGroup } from "../event/callGroup";
-import { stackBounds } from "../gum/unsafeContext";
+import { threadStack } from "../gum/unsafeContext";
 import { setTimeoutOnJsThread } from "../jsThread";
 import { logger } from "../logger";
 import { CURRENT_PLATFORM } from "../platform";
@@ -149,7 +149,7 @@ export class UnwoundCalls {
     const tid = enterHookCode();
     if (tid === undefined) return;
     try {
-      const stack = stackBounds();
+      const stack = threadStack();
       if (!stack) return;
       const calls = findCalls(stack.high);
       const exception = calls.length > 0 ? readException() : undefined;

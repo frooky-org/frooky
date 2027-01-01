@@ -2,7 +2,7 @@ metadata:
   name: "Set Values (Android): Arrays and Maps"
   description: |
     A YAML list builds an array of the declared type, also a nested one. The fields of a map build a
-    `java.util.Map` or an `android.os.Bundle`; other classes can't be built from a hook file.
+    `java.util.Map` or an `android.os.Bundle`.
   version: 1
   author: frooky dev
   platform: Android

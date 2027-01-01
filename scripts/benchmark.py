@@ -30,7 +30,7 @@ def main() -> int:
     if command not in COMMANDS:
         print(usage(program), file=sys.stderr)
         return 2
-    # The module is imported late, so that `tables` needs no frida and a worker starts fast.
+    # The module is imported late, so that a worker starts fast.
     module = importlib.import_module(f"benchmark_lib.{command}")
     sys.argv = [f"{program} {command}", *sys.argv[2:]]
     return module.main()

@@ -2,13 +2,13 @@ import Java from "frida-java-bridge";
 import { LimitedMap } from "../shared/cache";
 import { nativeStackFrames } from "../shared/gum/nativeStackTrace";
 import type { CallerFilter, HookSettings } from "../shared/frookySettings";
-import type { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
+import type { HookStackTrace, PlatformStackTrace, StackTraceRequest, UnsafeContext } from "../shared/platformStackTrace";
 import { compileCallerFilter } from "../shared/hook/callerFilter";
 import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
 import { FilterMismatchError } from "../shared/utils";
 import { hasMatchingCaller } from "./java/javaCallerFilter";
-import { isReplacementOf } from "./java/javaBridgeWorkarounds";
-import { captureThrowable, stackMethods, stackTraceText } from "./java/jni";
+import { hasFrameOfNativeMethod, isReplacementOf, rememberNativeThreadState } from "./java/javaBridgeWorkarounds";
+import { captureThrowable, isExceptionPending, stackMethods, stackTraceText } from "./java/jni";
 
 // The stack as `Throwable.printStackTrace()` writes it, one `<class>.<method>(<file>:<line>)` per frame, innermost first.
 // Reading it as one text takes one call into Java, its elements take several calls for each frame.
@@ -138,7 +138,9 @@ function passesCallerFilter(throwable: NativePointer, callerFilter: CallerFilter
 export const AndroidStackTrace: PlatformStackTrace = {
   // Pre-resolve the classes and methods of a walk so later walks don't need the linker lock.
   prepare() {
-    if (!Java.available || javaWalkReady) return;
+    if (!Java.available) return;
+    withJavaVm(rememberNativeThreadState);
+    if (javaWalkReady) return;
     const throwable = captureJavaStack();
     if (!throwable) return;
     withJavaVm(() => {
@@ -178,11 +180,25 @@ export const AndroidStackTrace: PlatformStackTrace = {
     // Before targetReady, a native hook can fire on a thread still attaching to the VM: tryGetEnv() returns a JNIEnv,
     // but walking its Java stack crashes the app. At `linker-busy`, only a pre-resolved walk avoids the linker lock.
     const javaBlocked = (unsafeContext === "before-ready" && ctx !== undefined) || (linkerBusy && !javaWalkReady);
-    const canWalkJava = !javaBlocked && Java.available && Java.vm.tryGetEnv() !== null;
+    const env = javaBlocked || !Java.available ? null : Java.vm.tryGetEnv();
+    // While ART sets up a new thread, it gives out a null pointer as its JNIEnv.
+    const hasJavaThread = env !== null && !env.handle.isNull();
+    const isCritical = hasJavaThread && !request.isJavaHook && ctx !== undefined && !hasFrameOfNativeMethod(env, ctx.sp);
+    // Native code of the app can throw and then still call functions. JNI can't create an object meanwhile: ART would end a
+    // debuggable app, and in any other one frooky would clear the exception.
+    const isThrowing = hasJavaThread && !isCritical && !request.isJavaHook && isExceptionPending();
+    const canWalkJava = hasJavaThread && !isCritical && !isThrowing;
     if (filterCallers && !canWalkJava) throw FilterMismatchError.INSTANCE;
 
     const throwable = canWalkJava && (wantsJavaFrames || filterCallers) ? captureJavaStack() : undefined;
-    const skipped = wantsJavaFrames && javaBlocked ? { skipped: unsafeContext } : undefined;
+    const reason: UnsafeContext | undefined = isCritical
+      ? "critical-native"
+      : isThrowing
+        ? "pending-exception"
+        : javaBlocked
+          ? unsafeContext
+          : undefined;
+    const skipped = wantsJavaFrames && reason ? { skipped: reason } : undefined;
     const nativeFrames = () => (wantsNativeFrames && ctx ? nativeStackFrames(ctx, limit, linkerBusy) : []);
     // Without the hooked method, as in the native stack of every other hook.
     const callers: FrameRange = { first: request.isJavaHook ? 1 : 0, count: limit };

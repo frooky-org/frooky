@@ -41,12 +41,10 @@ static gpointer * load_ranges (Filter * f) {
   gpointer * r = *(gpointer * volatile *) &f->ranges;
   __asm__ __volatile__ ("dmb ishld" : : : "memory");
   return r;
-#elif defined (__x86_64__) || defined (__i386__)
+#else
   gpointer * r = *(gpointer * volatile *) &f->ranges;
   __asm__ __volatile__ ("" : : : "memory");
   return r;
-#else
-  return (gpointer *) g_atomic_pointer_add (&f->ranges, 0);
 #endif
 }
 
@@ -56,13 +54,9 @@ void set_ranges (Filter * f, gpointer * ranges) {
 #elif defined (__aarch64__)
   __asm__ __volatile__ ("dmb ish" : : : "memory");
   *(gpointer * volatile *) &f->ranges = ranges;
-#elif defined (__x86_64__) || defined (__i386__)
+#else
   __asm__ __volatile__ ("" : : : "memory");
   *(gpointer * volatile *) &f->ranges = ranges;
-#else
-  g_atomic_pointer_add (&f->ranges, 0);
-  *(gpointer * volatile *) &f->ranges = ranges;
-  g_atomic_pointer_add (&f->ranges, 0);
 #endif
 }
 
@@ -85,27 +79,16 @@ void set_n_args (Filter * f, guint n_args) {
 static void inc_filtered (Filter * f) {
 #if !defined (__TINYC__)
   __atomic_fetch_add (&f->filtered, 1, __ATOMIC_RELAXED);
-#elif defined (__aarch64__) || defined (__x86_64__)
-  g_atomic_pointer_add (&f->filtered, 1);
 #else
-  if ((guint32) g_atomic_int_add ((gint *) &f->filtered, 1) == 0xffffffffu)
-    g_atomic_int_add (((gint *) &f->filtered) + 1, 1);
+  g_atomic_pointer_add (&f->filtered, 1);
 #endif
 }
 
 guint64 get_filtered (Filter * f) {
 #if !defined (__TINYC__)
   return __atomic_load_n (&f->filtered, __ATOMIC_RELAXED);
-#elif defined (__aarch64__) || defined (__x86_64__)
-  return (guint64) g_atomic_pointer_add (&f->filtered, 0);
 #else
-  guint32 hi, lo, hi2;
-  do {
-    hi = (guint32) g_atomic_int_add (((gint *) &f->filtered) + 1, 0);
-    lo = (guint32) g_atomic_int_add ((gint *) &f->filtered, 0);
-    hi2 = (guint32) g_atomic_int_add (((gint *) &f->filtered) + 1, 0);
-  } while (hi != hi2);
-  return ((guint64) hi << 32) | lo;
+  return (guint64) g_atomic_pointer_add (&f->filtered, 0);
 #endif
 }
 

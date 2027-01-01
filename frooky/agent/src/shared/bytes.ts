@@ -3,17 +3,6 @@ import type { ByteFormat } from "./frookySettings";
 
 export const HEX_TABLE: readonly string[] = Object.freeze(Array.from({ length: 256 }, (_, i) => (i < 16 ? "0" : "") + i.toString(16)));
 
-function getDecodeBounds(availableLength: number, length: number): [number, string] {
-  if (length < 0) {
-    throw new RangeError("Length cannot be negative");
-  }
-
-  if (availableLength > length) {
-    return [length, "..."];
-  }
-  return [availableLength, ""];
-}
-
 const PRINTABLE_ASCII = new Uint8Array(128);
 for (let b = 32; b <= 126; b++) PRINTABLE_ASCII[b] = 1;
 PRINTABLE_ASCII[9] = PRINTABLE_ASCII[10] = PRINTABLE_ASCII[13] = 1;
@@ -28,31 +17,29 @@ const builtIn = {
   fromBase64: (Uint8Array as { fromBase64?: (text: string, options: { alphabet: "base64" | "base64url" }) => Uint8Array }).fromBase64,
 };
 
-export function toHex(bytes: Uint8Array, length: number = Infinity): string {
-  const [lengthToDecode, ellipsis] = getDecodeBounds(bytes.length, length);
-  if (builtIn.toHex) return "0x" + builtIn.toHex.call(bytes.subarray(0, lengthToDecode)) + ellipsis;
+export function toHex(bytes: Uint8Array): string {
+  if (builtIn.toHex) return "0x" + builtIn.toHex.call(bytes);
   let out = "0x";
   let i = 0;
-  const end4 = lengthToDecode - 3;
+  const end4 = bytes.length - 3;
   for (; i < end4; i += 4) {
     out += HEX_TABLE[bytes[i]] + HEX_TABLE[bytes[i + 1]] + HEX_TABLE[bytes[i + 2]] + HEX_TABLE[bytes[i + 3]];
   }
-  for (; i < lengthToDecode; i++) {
+  for (; i < bytes.length; i++) {
     out += HEX_TABLE[bytes[i]];
   }
-  return out + ellipsis;
+  return out;
 }
 
-export function toAscii(bytes: Uint8Array, length: number = Infinity, placeholder: string = "."): string {
-  const [lengthToDecode, ellipsis] = getDecodeBounds(bytes.length, length);
-  const asciiArray = new Array(lengthToDecode);
+export function toAscii(bytes: Uint8Array): string {
+  const asciiArray = new Array(bytes.length);
 
-  for (let i = 0; i < lengthToDecode; i++) {
+  for (let i = 0; i < bytes.length; i++) {
     const byte = bytes[i];
-    asciiArray[i] = isPrintable(byte) ? String.fromCharCode(byte) : placeholder;
+    asciiArray[i] = isPrintable(byte) ? String.fromCharCode(byte) : ".";
   }
 
-  return asciiArray.join("") + ellipsis;
+  return asciiArray.join("");
 }
 
 export function trimIncompleteUtf8Tail(bytes: Uint8Array): Uint8Array {
@@ -86,7 +73,7 @@ export function stringOfCharCodes(units: ArrayLike<number> & { slice(start: numb
 
 // Null if the bytes aren't UTF-8, e.g. with overlong encodings or surrogates, or if `onlyPrintable` and a character isn't
 // printable. The bytes before `asciiLength` are known to be ASCII.
-function decodeUtf8(bytes: Uint8Array, onlyPrintable = false, asciiLength = 0): string | null {
+export function decodeUtf8(bytes: Uint8Array, onlyPrintable = false, asciiLength = 0): string | null {
   const n = bytes.length;
   const units: number[] = Array.from(bytes.subarray(0, asciiLength));
   let i = asciiLength;

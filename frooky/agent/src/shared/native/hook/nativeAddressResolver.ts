@@ -171,9 +171,8 @@ function isInModule(address: NativePointer, module: Module): boolean {
   return address.compare(module.base) >= 0 && address.compare(module.base.add(module.size)) < 0;
 }
 
-// Elf64_Ehdr / Elf32_Ehdr / mach_header_64 at the start of the executable segment.
-const MODULE_HEADER =
-  CURRENT_PLATFORM === "ios" ? { name: "Mach-O header", size: 0x20 } : { name: "ELF header", size: Process.pointerSize === 8 ? 0x40 : 0x34 };
+// Elf64_Ehdr / mach_header_64 at the start of the executable segment.
+const MODULE_HEADER = CURRENT_PLATFORM === "ios" ? { name: "Mach-O header", size: 0x20 } : { name: "ELF header", size: 0x40 };
 
 function resolveModuleOffset(offset: string, module: Module): NativePointer {
   const target = `${module.name}+${offset}`;

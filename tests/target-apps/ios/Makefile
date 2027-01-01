@@ -58,7 +58,7 @@ endif
 
 ALL_APPS := $(shell for f in */MastgTest.swift; do [ -f "$$f" ] && dirname "$$f"; done)
 
-.PHONY: build build-all install install-all stop-all uninstall uninstall-all clean clean-all
+.PHONY: build build-all install stop-all uninstall clean
 
 build: $(BUILD_DIR) $(DIST_DIR)
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make build TARGET_APP=<name>"; exit 1; }
@@ -222,12 +222,6 @@ install:
 		xcrun devicectl device install app --device "$$UDID" "$(APP_DST)"; \
 	fi
 
-install-all:
-	@set -e; for app in $(ALL_APPS); do \
-		echo "=== Installing $$app (PLATFORM=$(PLATFORM)) ==="; \
-		$(MAKE) install TARGET_APP=$$app; \
-	done
-
 uninstall:
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make uninstall TARGET_APP=<name>"; exit 1; }
 	@if [ "$(PLATFORM)" = "simulator" ]; then \
@@ -239,22 +233,9 @@ uninstall:
 		xcrun devicectl device uninstall app --device "$$UDID" "$(APP_ID)"; \
 	fi
 
-uninstall-all:
-	@set -e; for app in $(ALL_APPS); do \
-		echo "=== Uninstalling $$app (PLATFORM=$(PLATFORM)) ==="; \
-		$(MAKE) uninstall TARGET_APP=$$app; \
-	done
-
 clean:
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make clean TARGET_APP=<name>"; exit 1; }
 	rm -rf $(BUILD_DIR)
-
-clean-all:
-	@set -e; for app in $(ALL_APPS); do \
-		echo "=== Cleaning $$app ==="; \
-		$(MAKE) clean TARGET_APP=$$app; \
-	done
-	rm -rf $(DIST_ROOT)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)

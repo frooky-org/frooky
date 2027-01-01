@@ -72,11 +72,11 @@ const CASES: Case[] = [
   },
   {
     name: "small fields with their signs in shared registers",
-    encoding: "v@:{?=csSi}{?=qB}{?=dq}q",
+    encoding: "v@:{?=csSiI}{?=qB}{?=dq}q",
     returns: "void",
-    args: [struct("int8", "int16", "uint16", "int32"), struct(P, "uint8"), struct(D, P), P],
-    values: [[-1, -2, 65535, -3], [ptr(4), 1], [5.5, ptr(6)], ptr(7)],
-    decoded: [[-1, -2, 65535, -3], [4, true], [5.5, 6], 7],
+    args: [struct("int8", "int16", "uint16", "int32", "uint32"), struct(P, "uint8"), struct(D, P), P],
+    values: [[-1, -2, 65535, -3, 4000000000], [ptr(4), 1], [5.5, ptr(6)], ptr(7)],
+    decoded: [[-1, -2, 65535, -3, 4000000000], [4, true], [5.5, 6], 7],
   },
   {
     name: "a large struct by its address",

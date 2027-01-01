@@ -195,6 +195,14 @@ describe("types of a hook file", () => {
     expect(warnings()).toEqual([]);
   });
 
+  it("give an object all entries, as only the running app knows its class and those of the objects in it", () => {
+    const registry = registryWith({
+      objects: { isType: (type) => type.startsWith("CF"), ruleFor: () => ({ decoder: "reference" }), runtimeType: () => () => "NSData" },
+    });
+    const [hook] = normalize([{ symbol: "f", params: ["CFDictionaryRef"] }], { NSData: { decoder: "hex" } }, registry);
+    expect(hook.params![0].settingsByType).toEqual({ NSData: { decoder: "hex" } });
+  });
+
   it("stay with a hook without params or returns, as frooky may know the function", () => {
     const hook = { symbol: "open", module: "libapp.so", hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
 

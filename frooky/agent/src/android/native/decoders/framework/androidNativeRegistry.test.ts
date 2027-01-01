@@ -62,6 +62,8 @@ describe("ANDROID_NATIVE_REGISTRY", () => {
     expect(shapeOf("in_port_t")).toEqual({ kind: "value", type: "uint16" });
     expect(shapeOf("ino_t")).toEqual({ kind: "value", type: "uint64" });
     expect(shapeOf("off_t")).toEqual({ kind: "value", type: "long" });
+    expect(shapeOf("time_t")).toEqual({ kind: "value", type: "long" });
+    for (const type of ["uid_t", "gid_t", "mode_t"]) expect(shapeOf(type)).toEqual({ kind: "value", type: "uint" });
   });
 
   it("has functions whose values all have a decoder", () => {
@@ -120,6 +122,19 @@ describe("ANDROID_NATIVE_REGISTRY", () => {
     expect(Number(modified.tv_nsec)).toBeLessThan(1_000_000_000);
   });
 
+  it("decodes what getpwuid() and readdir() return", () => {
+    const root = libc("getpwuid", "pointer", ["uint"])(0);
+    expect(valueOf("struct passwd *", root)).toMatchObject({ pw_name: "root", pw_uid: 0, pw_gid: 0, pw_dir: "/", pw_shell: "/bin/sh" });
+
+    const directory = libc("opendir", "pointer", ["pointer"])(Memory.allocUtf8String("/proc/self"));
+    try {
+      const DT_DIR = 4;
+      expect(valueOf("struct dirent *", libc("readdir", "pointer", ["pointer"])(directory))).toMatchObject({ d_name: ".", d_type: DT_DIR });
+    } finally {
+      libc("closedir", "int", ["pointer"])(directory);
+    }
+  });
+
   it("decodes the list getaddrinfo() returns, by a pointer to its pointer", () => {
     const result = Memory.alloc(Process.pointerSize);
     const getaddrinfo = libc("getaddrinfo", "int", ["pointer", "pointer", "pointer", "pointer"]);
@@ -151,7 +166,9 @@ describe("the types of JNI", () => {
     expect(valueOf("jint", ptr("0xffffffff"))).toBe(-1);
     expect(valueOf("jlong", ptr(5))).toBe(5);
     expect([ptr(1), ptr(0)].map((value) => valueOf("jboolean", value))).toEqual([true, false]);
+    expect(["jsize", "jshort", "jbyte"].map((type) => valueOf(type, ptr("0xffffffff")))).toEqual([-1, -1, -1]);
     expect(valueOf("jfloat", ptr("0x3fc00000"))).toBe(1.5);
+    expect(valueOf("jdouble", ptr("0x3ff8000000000000"))).toBe(1.5);
     expect(valueOf("const jchar *", Memory.allocUtf16String("Grüße 📱"))).toBe("Grüße 📱");
     expect(valueOf("jbyte *", Memory.alloc(2).writeByteArray([0x00, 0xff]), { slice: { length: 2 } })).toBe("0x00ff");
     expect(valueOf("jmethodID", ptr(0x1234))).toBe("0x1234");
@@ -225,6 +242,26 @@ describe("KNOWN_FUNCTIONS of Android", () => {
     }
   });
 
+  it("names the constants as the headers of Linux and SQLite do", () => {
+    const shown = (module: string, symbol: string, name: string, values: number[]) => {
+      const { params, returns } = knownDeclaration(KNOWN_FUNCTIONS, module, symbol, DEFAULT_BASE_DECODER_SETTINGS)!;
+      const value = name === "$ret" ? returns! : params!.find((param) => param.name === name)!;
+      const decoder = new NativeDecoderResolver(value, registry).resolveDecoder();
+      return values.map((number) => decoder.decode(ptr(number)).value);
+    };
+    const signals = ["HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "BUS", "FPE", "KILL", "USR1", "SEGV", "USR2", "PIPE", "ALRM", "TERM"];
+    const numbers = signals.map((_, i) => i + 1);
+    expect(shown("libc.so", "kill", "signal", numbers)).toEqual(signals.map((name) => `SIG${name}`));
+    expect(shown("libc.so", "access", "mode", [0, 1, 2, 4, 6])).toEqual([["F_OK"], ["X_OK"], ["W_OK"], ["R_OK"], ["W_OK", "R_OK"]]);
+    expect(shown("libsqlite.so", "sqlite3_step", "$ret", [1, 3, 5, 6, 100, 101])).toEqual(
+      ["ERROR", "PERM", "BUSY", "LOCKED", "ROW", "DONE"].map((name) => `SQLITE_${name}`),
+    );
+    expect(shown("libsqlite.so", "sqlite3_open_v2", "flags", [1, 6])).toEqual([
+      ["SQLITE_OPEN_READONLY"],
+      ["SQLITE_OPEN_READWRITE", "SQLITE_OPEN_CREATE"],
+    ]);
+  });
+
   it("knows what every type of a known function is", () => {
     const types = KNOWN_FUNCTIONS.flatMap(({ functions }) => Object.values(functions)).flatMap(({ params }) =>
       params.map((param) => (param as string[])[0]),
@@ -290,6 +327,46 @@ describe("KNOWN_FUNCTIONS of Android", () => {
     close(writeEnd);
     expect(event.argsOut).toEqual([{ type: "void *", name: "buf", value: "frooky" }]);
     expect(event.returnValue).toEqual({ type: "ssize_t", value: 6, errno: null });
+  });
+
+  it("decodes the old and the new path of rename()", async () => {
+    const rename = libc("rename", "int", ["pointer", "pointer"]);
+    const event = await eventOf(
+      "rename",
+      () => rename(Memory.allocUtf8String("/frooky/old"), Memory.allocUtf8String("/frooky/new")),
+      ({ argsIn }) => String(argsIn?.[0].value).startsWith("/frooky/"),
+    );
+    expect(event.argsIn).toEqual([
+      { type: "const char *", name: "oldpath", value: "/frooky/old" },
+      { type: "const char *", name: "newpath", value: "/frooky/new" },
+    ]);
+    expect(event.returnValue).toMatchObject({ value: -1, errno: { name: "ENOENT" } });
+  });
+
+  it("decodes only the bytes that EVP_EncryptUpdate() wrote", async () => {
+    const crypto = Process.getModuleByName("libcrypto.so");
+    const evp = <A extends NativeFunctionArgumentType[] | []>(name: string, args: A) =>
+      new NativeFunction(crypto.getExportByName(name), "pointer", args);
+    const cipher = evp("EVP_aes_128_ecb", [])();
+    const context = evp("EVP_CIPHER_CTX_new", [])();
+    const init = evp("EVP_EncryptInit_ex", ["pointer", "pointer", "pointer", "pointer", "pointer"]);
+    const update = evp("EVP_EncryptUpdate", ["pointer", "pointer", "pointer", "pointer", "int"]);
+    const [key, zeros, output, outputLength] = [16, 20, 64, 4].map((size) => Memory.alloc(size));
+    const event = await eventOf(
+      "EVP_EncryptUpdate",
+      () => {
+        init(context, cipher, NULL, key, NULL);
+        update(context, output, outputLength, zeros, 20);
+      },
+      ({ argsIn }) => argsIn?.[0].value === context.toString(),
+      crypto.name,
+    );
+    evp("EVP_CIPHER_CTX_free", ["pointer"])(context);
+    // One block of 16 bytes, the other 4 bytes wait for the next call.
+    expect(event.argsOut?.map(({ name, value }) => [name, value])).toEqual([
+      ["out", "0x66e94bd4ef8a2c3b884cfa59ca342b2e"],
+      ["outl", 16],
+    ]);
   });
 
   it("decodes the address and the errno of connect()", async () => {

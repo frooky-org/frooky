@@ -15,25 +15,18 @@ __pycache__/
 .venv/
 venv/
 env/
-.env/
 
 # Packaging/build outputs
 build/
 dist/
 *.egg-info/
-.eggs/
-pip-wheel-metadata/
 
 # Generated version file (created by setuptools-scm during build)
 frooky/_version.py
 
 # Test / type-check / lint caches
 .pytest_cache/
-.mypy_cache/
 .ruff_cache/
-.coverage
-coverage.xml
-htmlcov/
 
 # IDE / OS
 .DS_Store
@@ -41,8 +34,6 @@ htmlcov/
 
 # local environment of the VS Code Python extension, e.g. ANDROID_SERIAL for the Testing view
 .env
-
-.platform-check/
 
 # addresses of remote test devices, and the token and private key of Frida Gadget, for scripts/devices.py (see frooky-devices.yaml.example)
 /frooky-devices.yaml

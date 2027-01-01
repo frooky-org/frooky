@@ -134,6 +134,7 @@ describe("Java primitives and strings", () => {
     expect(valueOf("java.lang.Object", boxed("Short", -1))).toEqual(typed("java.lang.Short", -1));
     expect(valueOf("java.lang.Object", boxed("Boolean", true))).toEqual(typed("java.lang.Boolean", true));
     expect(valueOf("java.lang.Object", boxed("Long", int64("-5")))).toEqual(typed("java.lang.Long", -5));
+    expect(valueOf("java.lang.Object", boxed("Float", 1.5))).toEqual(typed("java.lang.Float", 1.5));
     expect(valueOf("java.lang.Object", boxed("Double", 1.5))).toEqual(typed("java.lang.Double", 1.5));
     expect(valueOf("java.lang.Object", boxed("Character", "x"))).toEqual(typed("java.lang.Character", "x"));
   });
@@ -196,6 +197,7 @@ describe("Java arrays", () => {
 
   it("cuts an array at maxItems and stops at maxDepth", () => {
     expect(valueOf("[I", array("int", [1, 2, 3]), { maxItems: 2 })).toEqual([1, 2, "[truncated at 2]"]);
+    expect(valueOf("[I", array("int", [1, 2, 3]), { maxItems: 2, decoder: "hex" })).toEqual(["0x1", "0x2", "[truncated at 2]"]);
     expect(valueOf("[Ljava.lang.String;", array("java.lang.String", ["a", "b"]), { maxItems: 1 })).toEqual(["a", "[truncated at 1]"]);
     expect(valueOf("[Ljava.lang.Object;", array("java.lang.Object", [javaList("a"), javaString("b")]), { maxDepth: 1 })).toEqual([
       typed("java.util.ArrayList", MAX_DEPTH_MARKER),
@@ -208,6 +210,7 @@ describe("Java arrays", () => {
     const ints = array("int", [1, 2, 3, 4]);
 
     expect(valueOf("[I", ints, {}, { offset: 1, length: 2 })).toEqual([2, 3]);
+    expect(valueOf("[I", ints, { decoder: "hex" }, { offset: 1, length: 2 })).toEqual(["0x2", "0x3"]);
     expect(valueOf("[I", ints, {}, { offset: 3, length: 10 })).toEqual([4]);
     expect(valueOf("[I", ints, { maxItems: 1 }, { offset: 1 })).toEqual([2, "[truncated at 1]"]);
     expect(valueOf("[B", javaBytes(0x2d, 0x68, 0x69, 0x2d), {}, { offset: 1, length: 2 })).toBe("hi");

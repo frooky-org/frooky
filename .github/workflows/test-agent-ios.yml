@@ -111,16 +111,6 @@ jobs:
         timeout-minutes: 5
         run: bash .github/scripts/ios/crash-report.sh MASTestApp crash-reports || true
 
-      # attaches frida-test like test:ios:simulator does, with the app under lldb, which shows where the app crashes
-      - name: Debug the attach under lldb
-        if: failure()
-        timeout-minutes: 10
-        working-directory: frooky/agent
-        run: >-
-          bash ../../.github/scripts/ios/debug-attach-crash.sh value_passing.frooky.target.app
-          npx frida-test -D local -p '{pid}' -t 60 ./src/shared
-          || true
-
       - name: Summarize test results
         if: always()
         run: python3 .github/scripts/summarize-test-results.py frida-test frooky/agent/test-results-agent-ios.json "Agent tests (iOS Simulator)"

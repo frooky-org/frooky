@@ -45,14 +45,16 @@ export function sleepMilliseconds(milliSeconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliSeconds));
 }
 
-export function previewValue(value: unknown, maxLength: number = 200): string {
+const MAX_PREVIEW_LENGTH = 200;
+
+export function previewValue(value: unknown): string {
   let text: string;
   try {
     text = JSON.stringify(value) ?? String(value);
   } catch {
     text = String(value);
   }
-  return text.length > maxLength ? `${text.slice(0, maxLength)}... (${text.length} chars)` : text;
+  return text.length > MAX_PREVIEW_LENGTH ? `${text.slice(0, MAX_PREVIEW_LENGTH)}... (${text.length} chars)` : text;
 }
 
 export function plural(count: number, noun: string, pluralNoun: string = `${noun}s`): string {

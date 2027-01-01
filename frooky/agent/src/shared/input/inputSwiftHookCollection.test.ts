@@ -75,7 +75,13 @@ describe("inputSwiftHookCollection", () => {
         type,
         {
           method: "authenticate(user:password:)",
-          params: ["String", { type: "String", name: "secret", settings: { maxItems: 3 } }, ["Int", { direction: "out" }]],
+          params: [
+            "String",
+            { type: "String", name: "secret", settings: { maxItems: 3 } },
+            ["Int", { direction: "out" }],
+            ["UnsafeMutableRawPointer", { direction: "inout" }],
+            ["inout Int", { direction: "in" }],
+          ],
         },
         settings,
       );
@@ -84,6 +90,8 @@ describe("inputSwiftHookCollection", () => {
         { type: "String", settings: decoderSettings },
         { type: "String", name: "secret", settings: { ...decoderSettings, maxItems: 3, ownLimits: { maxItems: 3 } } },
         { type: "Int", direction: "out", settings: decoderSettings },
+        { type: "UnsafeMutableRawPointer", direction: "inout", settings: decoderSettings },
+        { type: "inout Int", direction: "in", settings: decoderSettings },
       ]);
     });
   });

@@ -94,12 +94,6 @@ def download_gadget(version: str, platform: str, cache_dir: Path | None = None) 
     return dylib_path
 
 
-def _clean_placeholder(value: str | None) -> str | None:
-    if not value or (value.startswith("<") and value.endswith(">")):
-        return None
-    return value
-
-
 def detect_xcode_team_id() -> str | None:
     result = subprocess.run(
         ["defaults", "read", "com.apple.dt.Xcode", "IDEProvisioningTeamManagerLastSelectedTeamID"],
@@ -151,7 +145,7 @@ def detect_cert_ou_team_id() -> str | None:
 
 
 def resolve_team_id(cli_team_id: str | None = None) -> str:
-    team_id = _clean_placeholder(cli_team_id) or detect_xcode_team_id() or detect_cert_ou_team_id() or detect_keychain_team_id()
+    team_id = cli_team_id or detect_xcode_team_id() or detect_cert_ou_team_id() or detect_keychain_team_id()
     if not team_id:
         raise BuildError("Physical iOS device builds require an Apple Development signing identity in Keychain (Xcode -> Settings -> Accounts) or --team-id / TEAM_ID=<10-char ID>")
     if not TEAM_ID_PATTERN.match(team_id):
@@ -174,9 +168,8 @@ def find_signing_identity(team_id: str) -> str:
 
 
 def resolve_device_udid(cli_udid: str | None = None) -> str:
-    udid = _clean_placeholder(cli_udid)
-    if udid:
-        return udid
+    if cli_udid:
+        return cli_udid
 
     with tempfile.TemporaryDirectory(prefix="frooky-devicectl-") as tmp_dir:
         tmp_json = Path(tmp_dir) / "devices.json"
@@ -576,7 +569,7 @@ def finalize_app(
     if use_graft:
         graft = shutil.which(gum_graft_bin)
         if not graft:
-            raise BuildError(f"'{gum_graft_bin}' not found on PATH (required when --gum-graft is enabled). Run `.devcontainer/host-services.sh check` on the macOS host for download instructions.")
+            raise BuildError(f"'{gum_graft_bin}' not found on PATH (required when --gum-graft is enabled). Run `.devcontainer/host-services.sh status` on the macOS host for download instructions.")
         for target_bin in [code_binary, *_embedded_framework_binaries(app_bundle)]:
             print(f"Grafting {target_bin.name} with {graft}", flush=True)
             subprocess.run([graft, "--ingest-function-starts", "--ingest-imports", str(target_bin)], check=True)
@@ -663,7 +656,7 @@ def main() -> int:
         if args.command == "check-prereqs":
             use_graft = _resolve_gum_graft(args.platform, args.enable_gum_graft)
             if args.gadget and use_graft and not shutil.which(args.gum_graft):
-                raise BuildError(f"'{args.gum_graft}' not found on PATH (required when --gum-graft is enabled). Run `.devcontainer/host-services.sh check` on the macOS host for download instructions.")
+                raise BuildError(f"'{args.gum_graft}' not found on PATH (required when --gum-graft is enabled). Run `.devcontainer/host-services.sh status` on the macOS host for download instructions.")
             if args.platform == "device":
                 resolve_team_id(args.team_id)
         elif args.command == "resolve-team-id":

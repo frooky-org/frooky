@@ -162,7 +162,7 @@ def value_settings(settings: dict[str, Any], keys: tuple[str, ...], constants: d
         if missing := set(decoder.values()) - set(constants) - system_presets():
             raise ValueError(f"unknown constants {sorted(missing)}")
         rendered["decoder"] = {name: ConstantsReference(key) if key in constants else key for name, key in decoder.items()}
-    unknown = set(settings) - {*keys, "address", "type"}
+    unknown = set(settings) - {*keys, "address"}
     if unknown:
         raise ValueError(f"unknown settings {sorted(unknown)}")
     return rendered
@@ -187,16 +187,14 @@ def known_function(name: str, annotation: dict[str, Any], declarations: Declarat
     params = []
     types: dict[str, str] = {}
 
-    def type_of(header_type: str, settings: dict[str, Any]) -> str:
+    def type_of(header_type: str) -> str:
         c_type, meaning = official_type(header_type, declarations.typedefs)
-        if "type" in settings:
-            return settings["type"]
         types.update(meaning)
         return c_type
 
     for (param_name, settings), c_param in zip(inputs, c_params, strict=True):
-        c_type = type_of(c_param["type"]["qualType"], settings)
-        decoded = settings.get("type") or decoded_type(c_param["type"]["qualType"], declarations.typedefs)
+        c_type = type_of(c_param["type"]["qualType"])
+        decoded = decoded_type(c_param["type"]["qualType"], declarations.typedefs)
         data_slice = settings.get("slice", {})
         for key, value in data_slice.items():
             if isinstance(value, str) and value != "$ret" and value not in names:
@@ -206,7 +204,7 @@ def known_function(name: str, annotation: dict[str, Any], declarations: Declarat
         rendered = value_settings(settings, PARAM_SETTINGS, constants)
         params.append([c_type, param_name, *([rendered] if rendered else [])])
     result: dict[str, Any] = {"params": params}
-    return_type = type_of(node["type"]["qualType"].split("(")[0], annotation["returns"])
+    return_type = type_of(node["type"]["qualType"].split("(")[0])
     if return_type != "void":
         rendered = value_settings(annotation["returns"], RETURN_SETTINGS, constants)
         result["returns"] = [return_type, rendered] if rendered else return_type

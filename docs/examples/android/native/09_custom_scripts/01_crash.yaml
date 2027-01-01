@@ -11,12 +11,10 @@ metadata:
 #   frooky -U -f value_passing_native.frooky.target.app \
 #     -l docs/examples/android/native/09_custom_scripts/01_crash.js \
 #     docs/examples/android/native/09_custom_scripts/01_crash.yaml
-# Expected: "Stopped: process crashed (abort at ...)", the crashing thread's backtrace and these hooks.
+# Expected: "Stopped: process crashed (...)", the crashing thread's backtrace and these hooks.
 
 hookCollections:
   - module: libreceiveString.so
-    settings:
-      maxStackFrames: 0
     hooks:
       - offset: 0xbf0 # receive_cstring
         params:

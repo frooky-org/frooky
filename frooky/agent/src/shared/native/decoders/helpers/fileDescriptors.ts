@@ -67,8 +67,8 @@ const SOCKADDR_IN6_SIZE = 28;
 const SOCKADDR_UN_SIZE = 106;
 
 // The size of the address by its family, for a call that doesn't pass it.
-export function sockaddrSize(address: NativePointer, platform: string = Process.platform): number {
-  const p = fdPlatform(platform);
+export function sockaddrSize(address: NativePointer): number {
+  const p = fdPlatform(Process.platform);
   const family = p.readFamily(address);
   if (family === AF_UNIX) return SOCKADDR_UN_SIZE;
   return family === p.afInet6 ? SOCKADDR_IN6_SIZE : SOCKADDR_IN_SIZE;

@@ -77,7 +77,7 @@ hooks:
 This same-hook delegation is for Java, Objective-C and Swift hooks, and also covers a method that calls `super`. An inner call is only dropped if:
 
 - **The same entry** of `hooks` in the hook file hooks both methods, and they have the same name. A call of a method to itself isn't dropped.
-- **It is on the same thread** and, for an instance method, on the same object. In Java, frooky compares the references and runs no code of the object, as a constructor gets one that isn't initialized yet.
+- **It is on the same thread** and on the same object, or on the same class for a static or class method. In Java, frooky compares the references and runs no code of the object, as a constructor gets one that isn't initialized yet.
 - **For an `async` method of Swift,** which can go on later on another thread, the inner call is `async` too and comes from the outer one. The [async contexts](./swift.md#async-methods) of its callers show this.
 - **The outer call has passed** its `callerFilter` and `argFilter`.
 

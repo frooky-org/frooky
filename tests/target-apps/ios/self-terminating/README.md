@@ -13,12 +13,6 @@ The app ends itself, like an app that detected tampering. It detects nothing: it
 
 The app id is `self_terminating.frooky.target.app`.
 
-With Gadget, the app waits before its own code until frooky has installed its hooks, as `app.mk` sets Gadget's `on_load` to `wait`. Start the app, then, before iOS ends it for launching too slowly (after about 20 s):
-
-```bash
-frooky -H <host:port> -f re.frida.Gadget -v hooks.yaml
-```
-
-With `-n Gadget` instead of `-f re.frida.Gadget`, the app goes on as soon as frooky attaches, before the hooks are installed.
+With Gadget, the app waits before its own code until frooky has installed its hooks, as `app.mk` sets Gadget's `on_load` to `wait`. Connect as in [Apps That Wait for frooky](../../../../docs/ios.md#apps-that-wait-for-frooky).
 
 Don't add real detection or anti-tampering techniques: bypassing them is the job of a user's script, not of frooky.

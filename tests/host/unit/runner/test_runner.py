@@ -13,6 +13,7 @@ import frida
 import pytest
 
 from frooky.runner import FrookyRunner, RunnerOptions
+from frooky.runner.session_records import session_end
 
 
 def make_runner(tmp_path, **overrides) -> FrookyRunner:
@@ -1140,6 +1141,33 @@ class TestSessionRecords:
         assert exit_code == 0
         assert records[-1]["hooks"] == rows
         assert "didn't respond" not in capsys.readouterr().out
+
+    def test_an_answer_that_is_nested_too_deeply_only_costs_the_hooks_of_the_last_record(self, monkeypatch, tmp_path):
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
+        script.exports_sync.hook_summary.return_value = [[]]
+
+        # How deep a list can be depends on the version of Python.
+        def write(reason, message, duration, hooks):
+            if hooks is not None:
+                raise RecursionError
+            return session_end(reason, message, duration, hooks)
+
+        monkeypatch.setattr("frooky.runner.runner.session_end", write)
+
+        exit_code, records = self._run(monkeypatch, runner)
+
+        assert exit_code == 0
+        assert (records[-1]["type"], records[-1]["reason"]) == ("session-end", "user-interrupt")
+        assert "hooks" not in records[-1]
+
+    def test_the_header_names_the_scripts(self, monkeypatch, tmp_path, capsys):
+        runner, _, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
+        runner.options.user_scripts = [tmp_path / "unpin.js", tmp_path / "set\x1b[2Jup.ts"]
+        monkeypatch.setattr("frooky.runner.runner.load_user_scripts", MagicMock(return_value=[]))
+
+        self._run(monkeypatch, runner)
+
+        assert "Scripts: unpin.js, set\\x1b[2Jup.ts" in capsys.readouterr().out
 
     def test_a_session_that_the_app_ended_has_no_hooks_in_its_last_record(self, monkeypatch, tmp_path):
         runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})

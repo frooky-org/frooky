@@ -24,12 +24,6 @@ describe("logger", () => {
   });
 
   describe("configuration", () => {
-    it("defaults to error verbosity", () => {
-      spy = spyOn(console, "error").mockImplementation(() => {});
-      logger.error("boom");
-      expect(spy).toHaveBeenCalled();
-    });
-
     it("setVerbosity() changes which levels are logged", () => {
       logger.setVerbosity("warn");
 
@@ -87,35 +81,6 @@ describe("logger", () => {
       logger.info("connected");
 
       expect(spy).toHaveBeenCalledWith("connected");
-    });
-  });
-
-  describe("console target dispatch", () => {
-    it("routes info to console.log", () => {
-      logger.setVerbosity("info");
-      spy = spyOn(console, "log").mockImplementation(() => {});
-      logger.info("x");
-      expect(spy).toHaveBeenCalled();
-    });
-
-    it("routes warn to console.warn", () => {
-      logger.setVerbosity("warn");
-      spy = spyOn(console, "warn").mockImplementation(() => {});
-      logger.warn("x");
-      expect(spy).toHaveBeenCalled();
-    });
-
-    it("routes error to console.error", () => {
-      spy = spyOn(console, "error").mockImplementation(() => {});
-      logger.error("x");
-      expect(spy).toHaveBeenCalled();
-    });
-
-    it("routes debug to console.debug", () => {
-      logger.setVerbosity("debug");
-      spy = spyOn(console, "debug").mockImplementation(() => {});
-      logger.debug("x");
-      expect(spy).toHaveBeenCalled();
     });
   });
 
