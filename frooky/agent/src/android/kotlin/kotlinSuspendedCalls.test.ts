@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { newGlobalRef } from "../java/jni";
+import { jniFunctions, newGlobalRef } from "../java/jni";
 import { continuationClassOf, failureOf, isResumed, isSuspendedMarker, isSuspendFunction, SuspendedCalls } from "./kotlinSuspendedCalls";
 
 // Java.registerClass() writes a file, for which an app needs a folder of its own, and it changes the class loader.
@@ -122,6 +122,31 @@ describe("SuspendedCalls", () => {
     calls.take(continuation);
 
     expect([calls.remove(taken), calls.remove(removed), calls.remove(removed)]).toEqual([false, true, false]);
+  });
+
+  it("deletes no reference while it compares them, also if another thread takes all calls meanwhile", () => {
+    const calls = new SuspendedCalls<string>();
+    const continuation = newObject();
+    for (const call of ["outer", "inner"]) calls.add(continuation, call).isSuspended = true;
+    const jni = jniFunctions(Java.vm.getEnv()) as unknown as Record<string, (...args: unknown[]) => unknown>;
+    const { isSameObject, deleteWeakGlobalRef } = jni;
+    const order: string[] = [];
+    let takenByOther: string[] = [];
+    jni.isSameObject = () => {
+      if (order.length === 0) takenByOther = calls.takeAll();
+      return order.push("compare");
+    };
+    jni.deleteWeakGlobalRef = (...args) => {
+      order.push("delete");
+      return deleteWeakGlobalRef(...args);
+    };
+    try {
+      expect(calls.take(continuation)).toEqual([]);
+    } finally {
+      Object.assign(jni, { isSameObject, deleteWeakGlobalRef });
+    }
+    expect(takenByOther).toEqual(["outer", "inner"]);
+    expect(order).toEqual(["compare", "compare", "delete", "delete"]);
   });
 
   it("gives up the oldest suspended calls beyond the limit", () => {

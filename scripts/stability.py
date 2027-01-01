@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 COMMANDS = {
+    "all": "run all of them, one after the other on a device, but on all devices at the same time",
     "session": "record the examples while the app calls the hooked functions for minutes or hours, and check the memory",
     "watch": "change a hook file again and again with --watch, and check that each version records what it should",
     "load": "install, call and remove hooks as fast as possible, and check that no event is lost and no memory is kept",

@@ -12,14 +12,6 @@ export function addEntry(target: Record<string, unknown>, key: string, value: un
   Object.defineProperty(target, unique, { value, writable: true, enumerable: true, configurable: true });
 }
 
-export function cached<V>(create: (key: string) => V): (key: string) => V {
-  const values = new Map<string, V>();
-  return (key) => {
-    if (!values.has(key)) values.set(key, create(key));
-    return values.get(key)!;
-  };
-}
-
 // A JSON number is exact up to 2^53, a larger integer is text. In QuickJS, `Number()` would read a UInt64 as signed.
 export function exactInteger(value: Int64 | UInt64 | bigint | number | string): number | string {
   const number = value instanceof Int64 || value instanceof UInt64 ? value.toNumber() : Number(value);

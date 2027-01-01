@@ -31,7 +31,9 @@ describe("resolveMethodHooks()", () => {
 
     expect(hooks).toHaveLength(string().indexOf.overloads.length);
     const intOverload = hooks.find((hook) => hook.method.argumentTypes.map((t) => t.className).join(",") === "int");
-    expect(intOverload!.params).toEqual([{ type: "int", direction: "in", declaringClass: "java.lang.String", settings: DEFAULT_DECODER_SETTINGS }]);
+    expect(intOverload!.params).toEqual([
+      { type: "int", direction: "in", declaringClass: Java.use("java.lang.String"), settings: DEFAULT_DECODER_SETTINGS },
+    ]);
   });
 
   it("resolves only the declared overload, and none if it doesn't exist", () => {
@@ -41,7 +43,7 @@ describe("resolveMethodHooks()", () => {
     const hooks = resolve("int")!;
 
     expect(hooks).toHaveLength(1);
-    expect(hooks[0].params![0].declaringClass).toBe("java.lang.String");
+    expect(hooks[0].params![0].declaringClass!.$className).toBe("java.lang.String");
     expect(resolve("java.lang.Thread")).toBeNull();
   });
 
@@ -90,7 +92,7 @@ describe("resolveMethodHooks()", () => {
     const hooks = resolveTypes([string()], javaHook("indexOf", { returns }))!;
 
     expect(hooks).toHaveLength(string().indexOf.overloads.length);
-    for (const hook of hooks) expect(hook.returns).toEqual({ type: "int", declaringClass: "java.lang.String", settings: returns });
+    for (const hook of hooks) expect(hook.returns).toEqual({ type: "int", declaringClass: Java.use("java.lang.String"), settings: returns });
   });
 
   it("resolves an overload with nested classes written with '.', with the real types of the method", () => {
@@ -396,7 +398,7 @@ describe("resolveMethodHooks()", () => {
       expect(hooks[0].method.holder.$className).toBe("java.util.Vector");
       expect(hooks[0].inheritedBy![0].$className).toBe("java.util.Stack");
       // the constants of `decoder: constant` are those of the hooked class
-      expect(hooks[0].params![0].declaringClass).toBe("java.util.Stack");
+      expect(hooks[0].params![0].declaringClass!.$className).toBe("java.util.Stack");
       expect(messages).toContain(
         "'java.util.Stack' inherits 'addElement' from 'java.util.Vector'. Only the calls on instances of 'java.util.Stack' are recorded.",
       );
@@ -409,7 +411,7 @@ describe("resolveMethodHooks()", () => {
 
       expect(hooks).toHaveLength(1);
       expect(hooks[0].inheritedBy![0].$className).toBe("java.util.Stack");
-      expect(hooks[0].params![0]).toEqual({ ...params[0], declaringClass: "java.util.Stack" });
+      expect(hooks[0].params![0]).toEqual({ ...params[0], declaringClass: Java.use("java.util.Stack") });
     });
 
     const overloadsOf = (hooks: JavaHook[] | null) =>
@@ -432,7 +434,7 @@ describe("resolveMethodHooks()", () => {
         [`${filterStream}.read([B)`, stream],
       ]);
       const inherited = hooks!.find(({ inheritedBy }) => inheritedBy)!;
-      expect([inherited.params![0].declaringClass, inherited.returns!.declaringClass]).toEqual([stream, stream]);
+      expect([inherited.params![0], inherited.returns!].map(({ declaringClass }) => declaringClass!.$className)).toEqual([stream, stream]);
     });
 
     it("isn't found if it is private in the superclass", () => {
@@ -555,7 +557,7 @@ describe("resolveMethodHooks()", () => {
         ["java.io.FilterInputStream", "java.io.BufferedInputStream", 1],
         ["java.io.BufferedInputStream", undefined, 3],
       ]);
-      expect(hooks[0].params![0].declaringClass).toBe("java.io.BufferedInputStream");
+      expect(hooks[0].params![0].declaringClass!.$className).toBe("java.io.BufferedInputStream");
       expect(messages).toEqual(["Skipping overload for method 'read(java.lang.String)'. The overload does not exist."]);
     });
   });

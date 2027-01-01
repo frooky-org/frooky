@@ -19,7 +19,7 @@ function decoderOf(type: string, { name, types, declaringClass, ...settings }: T
   return new JavaDecoderResolver({
     type,
     name,
-    declaringClass,
+    declaringClass: declaringClass === undefined ? undefined : Java.use(declaringClass),
     settingsByType: types && readTypes(types).settings,
     settings: normalizeValueSettings(settings, DEFAULT_BASE_DECODER_SETTINGS),
   }).resolveDecoder();

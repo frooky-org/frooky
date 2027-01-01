@@ -157,5 +157,5 @@ def run_on_devices(command: str, args: argparse.Namespace, runs_of: Callable[[De
         process = subprocess.run([sys.executable, str(ROOT / "scripts" / "stability.py"), command, "--worker"], env=env, input=job, stdout=subprocess.PIPE, text=True)
         return json.loads(process.stdout) if process.returncode == 0 else None
 
-    reports = measure_devices([device for device in devices if device.id in urls], run, output / f"{command}.json")
+    reports = measure_devices([device for device in devices if device.id in urls], run, output / f"{command}.json", needs_quiet=False)
     return reports if len(reports) == len(devices) else None

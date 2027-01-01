@@ -1,4 +1,5 @@
 import { enumerateFields, MetadataKind, metadataOf } from "frida-swift-bridge/abi";
+import { cached } from "../../../../shared/cache";
 import type { SliceCounts } from "../../../../shared/decoders/framework/decoderArgs";
 import { SliceError } from "../../../../shared/decoders/framework/decoderArgs";
 import { ObjectId } from "../../../../shared/decoders/framework/decodedValue";
@@ -8,8 +9,8 @@ import { readBytes, readNumbers } from "../../../../shared/native/decoders/helpe
 import { hasOwnDescription } from "../../../objc/decoders/framework/objcDecodingRules";
 import { description } from "../../../objc/decoders/helpers/objcValues";
 import { readersOfObject } from "../../../objc/decoders/helpers/objcObjects";
-import { isSwiftBridgeObject, unwrapInterceptorValue, withBridgedObject } from "../../swiftBridgeWorkarounds";
-import { typeBridgesToObjc } from "../helpers/swiftBridging";
+import { isSwiftBridgeObject, PassedValue, unwrapInterceptorValue, withBridgedObject } from "../../swiftBridgeWorkarounds";
+import { bridgesToObjc } from "../helpers/swiftBridging";
 import { enumCaseAt, typeArgument, valueAt } from "../helpers/swiftMemoryReaders";
 import { nameOfType } from "../helpers/swiftMetadata";
 import { cTypeOfNumber, numberRule } from "../helpers/swiftNumbers";
@@ -29,7 +30,6 @@ import {
 } from "../helpers/swiftValues";
 import {
   baseTypeOf,
-  cachedByType,
   isClassType,
   isFunctionType,
   isMetatype,
@@ -46,7 +46,7 @@ const BYTE_TYPES = new Set(["Swift.UInt8", "Swift.Int8"]);
 // A value that a hook gets, or that is in another one, as the functions for its type take it. If only the value says its type,
 // as one in `Any` does, the resolver opens it.
 export function valueOfType(raw: unknown, type: string): unknown {
-  const value = unwrapInterceptorValue(raw, type);
+  const value = unwrapInterceptorValue(raw instanceof PassedValue ? raw.read(metadataOfType(type)) : raw, type);
   return isClosed(value) && ruleFor(baseTypeOf(type)) ? openedValue(value) : value;
 }
 
@@ -207,10 +207,12 @@ const isBuiltIn = (type: string): boolean => isBuiltInType(type) && type !== "Fo
 const ELEMENT_ARGUMENT: Record<string, number> = { "Swift.Array": 0, "Swift.ContiguousArray": 0, "Swift.Set": 0, "Swift.Dictionary": 1 };
 const ARRAY = /^Swift\.(Contiguous)?Array</;
 
+// Undefined also for a generic parameter, e.g. of `[A]`, as only the array has the type of its elements.
 function elementTypeOf(type: string): string | undefined {
   const argument = ELEMENT_ARGUMENT[type.replace(/<.*/, "")];
-  if (argument === undefined) return undefined;
-  const elementType = nameOfType(typeArgument(metadataOfType(type)!, argument));
+  const metadata = metadataOfType(type);
+  if (argument === undefined || !metadata) return undefined;
+  const elementType = nameOfType(typeArgument(metadata, argument));
   return ruleFor(baseTypeOf(elementType)) && elementType;
 }
 
@@ -220,10 +222,7 @@ function builtInRule(type: string): TypeRule<unknown> {
   return { elementType, ...(numberType && { numbers: numbersOfArray(numberType) }) };
 }
 
-// How a value is decoded and read whose type frooky doesn't know by name, without its Optional: a number, a tuple by its elements, a
-// struct by its fields, an enum by its case, and an object by its description, if it has one, or by its fields. Undefined for a
-// type that doesn't say it, e.g. `Any`, or whose values are objects of Objective-C.
-export const ruleFor: (type: string) => TypeRule<unknown> | undefined = cachedByType((type) => {
+function createRule(type: string): TypeRule<unknown> | undefined {
   const elements = tupleElementsOf(type);
   if (elements) return tupleRule(elements);
   if (isFunctionType(type) || isMetatype(type)) return REFERENCE;
@@ -234,9 +233,16 @@ export const ruleFor: (type: string) => TypeRule<unknown> | undefined = cachedBy
   if (known) return known;
 
   const rule = structOrEnumRule(type);
-  if (!rule || !typeBridgesToObjc(type)) return rule;
+  if (!rule || !bridgesToObjc(metadataOfType(type)!)) return rule;
   return { ...rule, decoder: typeof rule.decoder === "string" ? "string" : rule.decoder, text: bridgedText(type, rule) };
-});
+}
+
+const rules = cached(createRule);
+
+// How a value is decoded and read whose type frooky doesn't know by name, without its Optional: a number, a tuple by its elements, a
+// struct by its fields, an enum by its case, and an object by its description, if it has one, or by its fields. Undefined for a
+// type that doesn't say it, e.g. `Any`, or whose values are objects of Objective-C. Not kept for a type that can still load.
+export const ruleFor = (type: string): TypeRule<unknown> | undefined => (metadataOfType(type) ? rules(type) : createRule(type));
 
 // Whether a value has fields that say something, unlike e.g. `_guts` of a String.
 export const hasFields = (type: string): boolean =>

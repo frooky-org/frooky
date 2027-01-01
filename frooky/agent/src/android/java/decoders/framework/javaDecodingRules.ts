@@ -50,8 +50,10 @@ function elementsOfType(type: string): TypeRule<any>["list"] {
   };
 }
 
+const classOf = new RuntimeClassName();
+
 // Object.toString() would call the hashCode() of the app.
-const classAndId = (value: any) => `${new RuntimeClassName().of(handleOf(value))}@${javaIdentityHashCode(value)}`;
+const classAndId = (value: any) => `${classOf.of(handleOf(value))}@${javaIdentityHashCode(value)}`;
 
 // How a value is decoded and read whose type frooky doesn't know by name: a primitive as a number, an array by its elements, and an
 // object by the toString() of its class, if it has one, or by its fields.

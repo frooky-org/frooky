@@ -75,9 +75,9 @@ def runs_of(device: Device) -> list[dict[str, Any]]:
 
 def recorded_since(output: Path, start: int) -> Counter[str]:
     with output.open("rb") as file:
-        file.seek(start)
-        # The last line can be half written.
-        lines = file.read().split(b"\n")[:-1]
+        file.seek(start - 1)
+        # frooky can be writing a line at the start and at the end.
+        lines = file.read().split(b"\n")[1:-1]
     calls = [event for line in lines if (event := json.loads(line))["type"] == "call"]
     return Counter(event.get("method") or event["symbol"] for event in calls)
 

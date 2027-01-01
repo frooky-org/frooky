@@ -64,7 +64,7 @@ def write_comparison(folder: Path, before: tuple[float, float], now: tuple[float
     ],
 )
 def test_gain(before, now, gain):
-    assert Row(EMULATOR, INT, "", before, now).gain() == gain
+    assert Row(EMULATOR, INT, before, now).gain() == gain
 
 
 @pytest.mark.parametrize(
@@ -72,12 +72,11 @@ def test_gain(before, now, gain):
     [
         (INT, "Native: `int`"),
         ("java: hook with an ArrayList of 10 strings", "Java: `ArrayList` of 10 strings"),
-        ("java: hook, javaStackTrace, deep stack, 5 frames", "Java: `javaStackTrace`, deep stack, 5 frames"),
-        ("objc: -init* in NSURL*", "Objective-C: `-init*` in `NSURL*`"),
-        ("native: 1 function in lib*.so", "Native: 1 function in `lib*.so`"),
+        ("objc: 1 method in NSURL*", "Objective-C: 1 method in `NSURL*`"),
+        ("native: SSL_write of lib*.so", "Native: `SSL_write` of `lib*.so`"),
         ("native end to end: simple hook", "Native end to end: record the call (frooky)"),
         ("native end to end: complex decoder", "Native end to end: `struct sockaddr *` argument"),
-        ("swift: hook with a [String] of 10", "Swift (preview): `[String]` of 10"),
+        ("swift: hook with a String", "Swift (preview): `String`"),
     ],
 )
 def test_rows_are_named_for_users(case, name):
@@ -190,7 +189,7 @@ def test_a_benchmark_without_a_matching_case_is_listed(tmp_path):
             write_run(tmp_path, version, run, {})
             write_run(tmp_path, version, run, {INT: 10}, command="install")
     text = report(tmp_path)
-    assert "Without a matching case (`hooks` only runs those of docs/performance.md):\n\n- `hooks`\n\nTime until" in text
+    assert "Without a matching case:\n\n- `hooks`\n\nTime until" in text
 
 
 def test_a_failed_case_is_a_problem_and_not_a_new_case(tmp_path):
@@ -216,19 +215,16 @@ def test_calls_without_frooky_and_the_host_are_left_out(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("command", "result", "part", "value"),
+    ("command", "result", "value"),
     [
-        ("hooks", {"wallNs": [2000], "decodingNs": [1000]}, "", 2),
-        ("hooks", {"decodingNs": [1000], "stackTraceNs": [3000]}, ", only the stack trace", 3),
-        ("hooks", {"decodingNs": [1000]}, ", only decoding", 1),
-        ("install", {"totalNs": [5e6], "installNs": [1e6]}, "", 5),
-        ("load", {"runs": [{"events": 100_000, "seconds": 2, "lost": -1, "calls": 99_999, "dropped": 0}], "error": "1 events are lost"}, "", 20),
+        ("hooks", {"wallNs": [2000], "decodingNs": [1000]}, 2),
+        ("install", {"totalNs": [5e6], "installNs": [1e6]}, 5),
+        ("load", {"runs": [{"events": 100_000, "seconds": 2, "lost": -1, "calls": 99_999, "dropped": 0}], "error": "1 events are lost"}, 20),
     ],
 )
-def test_the_time_of_each_benchmark(tmp_path, command, result, part, value):
+def test_the_time_of_each_benchmark(tmp_path, command, result, value):
     (tmp_path / f"a-{command}-now-1.json").write_text(json.dumps([{"device": "a", "results": [{"name": INT, **result}]}]))
-    row = read_results(tmp_path, command).rows["a", INT]
-    assert (row.part, row.now) == (part, [pytest.approx(value)])
+    assert read_results(tmp_path, command).rows["a", INT].now == [pytest.approx(value)]
 
 
 @pytest.fixture
@@ -317,15 +313,26 @@ def test_a_version_without_comparable_benchmarks_is_too_old(monkeypatch):
         compare.check_version("v0.1.0")
 
 
-def test_a_run_uses_the_code_of_its_version_and_the_built_benchmark(tmp_path):
+def test_a_version_is_built_that_expects_the_folder_of_the_built_agent(tmp_path, monkeypatch):
+    agent = tmp_path / "frooky" / "agent"
+    agent.mkdir(parents=True)
+    has_folder = []
+    monkeypatch.setattr(compare.subprocess, "run", lambda *_, **__: has_folder.append((agent / "dist").is_dir()))
+    compare.build(tmp_path, ["hooks"], ["android"])
+    assert has_folder == [True]
+
+
+@pytest.mark.parametrize(("options", "arguments"), [('"--documented"', "hooks --documented"), ("", "hooks")])
+def test_a_run_uses_the_code_of_its_version_and_the_built_benchmark(tmp_path, options, arguments):
     scripts = tmp_path / "scripts"
     (scripts / "benchmark_lib").mkdir(parents=True)
     (scripts / "benchmark_lib" / "__init__.py").touch()
+    (scripts / "benchmark_lib" / "hooks.py").write_text(options)
     (scripts / "benchmark_lib" / "_benchmark.py").write_text("from pathlib import Path\nAGENT_DIR = Path('agent')\ndef compile_benchmark(name):\n    raise AssertionError('built again')\n")
     (scripts / "benchmark.py").write_text("import sys\nfrom pathlib import Path\nfrom benchmark_lib import _benchmark\ndef main():\n    Path(sys.argv[-1]).write_text(f\"{' '.join(sys.argv[1:-2])} {_benchmark.compile_benchmark('ios').as_posix()}\")\n    return 0\n")
     output = tmp_path / "a-hooks-now-1.json"
     assert compare.run_once(tmp_path, "hooks", [], output), output.with_suffix(".log").read_text()
-    assert output.read_text() == "hooks --documented agent/dist/benchmark-ios.js"
+    assert output.read_text() == f"{arguments} agent/dist/benchmark-ios.js"
     output.unlink()
     (scripts / "benchmark.py").write_text("def main():\n    return 1\n")
     assert not compare.run_once(tmp_path, "hooks", [], output)

@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { cached } from "../../../../shared/utils";
+import { cached } from "../../../../shared/cache";
 import { classObjectOf, declaredMembersOf } from "../../javaBridgeWorkarounds";
 import { JAVA_OBJECT } from "../../jni";
 import { useClassObject, useJavaClass } from "./javaValues";

@@ -26,9 +26,6 @@ export interface Decodable {
   /** The settings that `types` of the hook file gives for types. Set by frooky. */
   settingsByType?: SettingsByType;
 
-  /** Java class that declares the hooked method. Set by frooky; not needed in hook files. */
-  declaringClass?: string;
-
   /** Decoder settings for this value. */
   settings: DecoderSettings;
 }

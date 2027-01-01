@@ -8,20 +8,30 @@ import { logTypeName } from "../../../../shared/logTypeName";
 import type { JavaClassConstants } from "../../../../shared/frookySettings";
 import type { SettingsOrigin, TypeRule, ValueSettings } from "../../../../shared/decoders/framework/decoderTypes";
 import { isPrimitiveTypeName, toJavaTypeName, withoutPackage } from "../../../../shared/input/inputJavaNames";
-import { cached, exactInteger } from "../../../../shared/utils";
+import { cached } from "../../../../shared/cache";
+import { exactInteger } from "../../../../shared/utils";
 import { arrayReference, borrowAs } from "../../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../../jni";
 import { runsAppCode, typeNames } from "../helpers/javaAppCode";
 import { javaBits } from "../helpers/javaBits";
-import { classConstants } from "../helpers/javaConstants";
+import { classConstants, classOfConstants } from "../helpers/javaConstants";
 import { hasFixedType, isArray, isObject, ruleFor } from "./javaDecodingRules";
 import { JAVA_DECODERS } from "./decoders.generated";
 import { knownType } from "./javaRegistry";
 import { JavaValueConverter } from "./javaValueConverter";
 import { BOXED, handleOf, useClassOf, useJavaClass } from "../helpers/javaValues";
 
+export interface JavaDecodable extends Decodable {
+  // The class with the hooked method. Another class loader can have one of the same name.
+  declaringClass?: Java.Wrapper;
+}
+
 export class JavaDecoderResolver extends BaseDecoderResolver<any> {
   protected override readonly decoders = JAVA_DECODERS;
+
+  constructor(override readonly decodable: JavaDecodable) {
+    super(decodable);
+  }
 
   // Tells whether an object is decoded by its members, and not because the hook file says so. Undefined for a type without objects.
   decodesMembersByDefault(): ((object: any) => boolean) | undefined {
@@ -99,16 +109,17 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
 
   override namedConstants(options: unknown, type?: string, asBits = false, origin?: SettingsOrigin): Constants | undefined {
     const { declaringClass } = this.decodable;
-    const { class: className = declaringClass, names } = (options ?? {}) as JavaClassConstants;
-    if (className === undefined) return undefined;
+    const { class: className, names } = (options ?? {}) as JavaClassConstants;
+    const javaClass = className === undefined ? declaringClass : classOfConstants(className, declaringClass);
+    if (javaClass === undefined) return undefined;
     const primitive = type && (BOXED[type]?.primitive ?? type);
-    const all = classConstants(className, names ?? "*", primitive, declaringClass);
+    const all = classConstants(javaClass, names ?? "*", primitive);
     // A filter compares numbers, so it can use every name. The registry shows the flags of an Intent as those of an activity.
     const { constants, sameValue } = origin === "hookFile" ? unambiguousConstants(all) : { constants: all };
     if (sameValue) {
       this.warnOnce(
         `Decoder '${asBits ? "bitmask" : "constant"}' can't name some values of ${this.describe(type!)}: ${sameValue.join(" and ")} of ` +
-          `'${logTypeName(className)}' have the same value. Choose ${names === undefined ? "the" : "fewer"} constants with 'names'`,
+          `'${logTypeName(javaClass.$className)}' have the same value. Choose ${names === undefined ? "the" : "fewer"} constants with 'names'`,
       );
     }
     if ((!asBits && primitive !== "char") || !primitive) return constants as Constants;

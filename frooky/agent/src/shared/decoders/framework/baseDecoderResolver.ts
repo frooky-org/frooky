@@ -1,3 +1,4 @@
+import { cachedByObject } from "../../cache";
 import { logger } from "../../logger";
 import { describeTypedValue, logTypeName } from "../../logTypeName";
 import type { DecoderChoice } from "../../frookySettings";
@@ -69,20 +70,14 @@ function nth<V>(values: Iterable<V>, index: number): V | undefined {
   return undefined;
 }
 
-const decodersByName = new WeakMap<DecoderClasses, Map<string | undefined, DecoderClass>>();
-
-function decoderNamed(name: string, ofLanguage: DecoderClasses): DecoderClass | undefined {
-  let byName = decodersByName.get(ofLanguage);
-  if (!byName) {
-    // Those of the language replace the ones that all languages have.
-    byName = new Map([SHARED_DECODERS, ofLanguage].flatMap(Object.values<DecoderClass>).map((decoder) => [decoder.decoderName, decoder]));
-    decodersByName.set(ofLanguage, byName);
-  }
-  return byName.get(name);
-}
+// Those of the language replace the ones that all languages have.
+const decodersByName = cachedByObject(
+  (ofLanguage: DecoderClasses) =>
+    new Map([SHARED_DECODERS, ofLanguage].flatMap(Object.values<DecoderClass>).map((decoder) => [decoder.decoderName, decoder])),
+);
 
 // Of the parameters and return values with a simple type, see `decoderOfValue()`. Undefined for a type that can't be shared.
-const sharedDecoders = new WeakMap<object, Map<string, Decode<any> | undefined>>();
+const sharedDecodersOf = cachedByObject((_registry: object) => new Map<string, Decode<any> | undefined>());
 
 // Of an object that is decoded by its fields without a decoder, see `objectLimits()`.
 export const OBJECT_LIMITS = { fields: 50, levels: 2 };
@@ -107,8 +102,7 @@ export abstract class BaseDecoderResolver<T> {
     const { type } = this.decodable;
     const create = () => this.decoderOf(type, own, limits);
     if (!this.hasOnlyDefaults()) return create();
-    let shared = sharedDecoders.get(this.registry);
-    if (!shared) sharedDecoders.set(this.registry, (shared = new Map()));
+    const shared = sharedDecodersOf(this.registry);
     const key = `${type} ${Object.values(limits).join()}`;
     if (!shared.has(key)) shared.set(key, this.isSimple(type, limits) ? create() : undefined);
     return shared.get(key) ?? create();
@@ -319,7 +313,7 @@ export abstract class BaseDecoderResolver<T> {
 
   private classOf(choice: DecoderChoice): DecoderClass | undefined {
     const { name, decoderClass } = decoderParts(choice);
-    return decoderClass ?? decoderNamed(name, this.decoders);
+    return decoderClass ?? decodersByName(this.decoders).get(name);
   }
 
   // The decoder of the value or, if it only fits those, of its elements.

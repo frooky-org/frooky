@@ -21,7 +21,7 @@ from typing import Any
 import frida
 from device_lib._device import ROOT, Device
 from device_lib._device_selection import add_common_args, add_selection_args, apply_adb_host, select_devices, split_unreachable
-from release_lib._baseline import baseline, last_release, python_environment
+from release_lib._baseline import AGENT, baseline, last_release, python_environment
 
 from benchmark_lib._benchmark import by_machine
 from benchmark_lib._performance_rows import END_TO_END
@@ -56,30 +56,24 @@ class Benchmark:
     unit: str
     options: tuple[str, ...]
     bundle: str
-    # What was measured and its time in the unit. Less is better.
-    time_of: Callable[[dict[str, Any]], tuple[str, float]]
+    # In the unit. Less is better.
+    time_of: Callable[[dict[str, Any]], float]
     method: str
 
 
-def hook_time(result: dict[str, Any]) -> tuple[str, float]:
-    for key, part in (("wallNs", ""), ("stackTraceNs", ", only the stack trace"), ("decodingNs", ", only decoding")):
-        if times := result.get(key):
-            return part, statistics.median(times) / 1e3
-    return "", 0
-
-
 BENCHMARKS = {
-    "hooks": Benchmark("Time per hooked call", "µs", ("--documented",), "{}", hook_time, "5 rounds of calls in a loop on one thread"),
-    "install": Benchmark("Time until all hooks are installed", "ms", (), "install-{}", lambda result: ("", statistics.median(result["totalNs"]) / 1e6), "3 installations"),
-    "load": Benchmark("Time per event until it is in the output file", "µs", ("--rounds", "3"), "{}", lambda result: ("", 1e6 / rate(result, "events")), "3 loads"),
+    "hooks": Benchmark("Time per hooked call", "µs", (), "{}", lambda result: statistics.median(result["wallNs"]) / 1e3, "5 rounds of calls in a loop on one thread"),
+    "install": Benchmark("Time until all hooks are installed", "ms", (), "install-{}", lambda result: statistics.median(result["totalNs"]) / 1e6, "3 installations"),
+    "load": Benchmark("Time per event until it is in the output file", "µs", ("--rounds", "3"), "{}", lambda result: 1e6 / rate(result, "events"), "3 loads"),
 }
+# Of earlier versions, which also have cases that no page shows.
+ONLY_CASES_OF_THE_PAGES = "--documented"
 
 
 @dataclass
 class Row:
     device: str
     case: str
-    part: str = ""
     before: list[float] = field(default_factory=list)
     now: list[float] = field(default_factory=list)
 
@@ -120,12 +114,12 @@ CHART_LABELS = {str(case): label.rstrip(" ¹²³⁴⁵⁶").removeprefix("+ ") f
 CODE = re.compile(r"\[+String\]+|struct \w+ \*|byte\[\]|-?[\w.]*\*[\w.*]*|\b\w+(?:\.\w+)+|\b[a-z]+[A-Z]\w*|\b[A-Z]\w*[A-Z]\w*|\b(?:int|Int|Bool|Double|String|Intent)\b")
 
 
-def row_name(case: str, part: str = "") -> str:
+def row_name(case: str) -> str:
     """`java: hook with an ArrayList of 1 strings` as ``Java: `ArrayList` of 1 strings``."""
     kind, _, what = case.partition(": ")
     language, _, rest = kind.partition(" ")
     what = CHART_LABELS.get(case) or re.sub(r"^hook(?: with (?:an? )?|, )", "", what)
-    return f"{' '.join(filter(None, [LANGUAGES.get(language, language), rest]))}: {CODE.sub(r'`\g<0>`', what)}{part}"
+    return f"{' '.join(filter(None, [LANGUAGES.get(language, language), rest]))}: {CODE.sub(r'`\g<0>`', what)}"
 
 
 @dataclass
@@ -172,13 +166,11 @@ def read_results(folder: Path, command: str) -> Results:
                     continue
                 results.dropped[device, case][version] += [100 * run["dropped"] / max(1, run["calls"]) for run in result.get("runs", [])]
                 problem = error_of(result)
-                part, value = ("", 0.0) if problem else BENCHMARKS[command].time_of(result)
                 row = results.rows.setdefault((device, case), Row(device, case))
-                if value > 0:
-                    row.part = part
-                    (row.before if version == BEFORE else row.now).append(value)
+                if problem:
+                    results.problems.append((device, version, case, problem))
                 else:
-                    results.problems.append((device, version, case, problem or "no time"))
+                    (row.before if version == BEFORE else row.now).append(BENCHMARKS[command].time_of(result))
     return results
 
 
@@ -201,7 +193,7 @@ def decimals_for(values: Iterable[float]) -> int:
 def markdown_table(rows: list[Row], unit: str) -> str:
     devices = list(dict.fromkeys(row.device for row in rows))
     cells = {(row.device, row.case): row for row in rows}
-    names = dict(sorted({row.case: row_name(row.case, row.part) for row in rows}.items(), key=lambda item: item[1].partition(":")[0]))
+    names = dict(sorted({row.case: row_name(row.case) for row in rows}.items(), key=lambda item: item[1].partition(":")[0]))
     decimals = decimals_for(statistics.median(times) for row in rows for times in (row.before, row.now))
     lines = [["Hook", *(cell for device in devices for cell in (f"{device}, before ({unit})", f"Now ({unit})", "Gain"))]]
     for case, name in names.items():
@@ -228,7 +220,7 @@ def lines_of(results: dict[str, Results], matches: Callable[[Row], bool], descri
             if matches(row):
                 found[row.case].append(row)
         for case, rows in sorted(found.items(), key=lambda item: -max(row.ratio for row in item[1])):
-            lines.append(f'{row_name(case, rows[0].part)}: {", ".join(f"{describe(row)} on {row.device}" for row in rows)} (`--only {command} -k "{case}"`)')
+            lines.append(f'{row_name(case)}: {", ".join(f"{describe(row)} on {row.device}" for row in rows)} (`--only {command} -k "{case}"`)')
     return lines
 
 
@@ -291,7 +283,7 @@ def report(folder: Path) -> str:
         *bullets("Not all runs have results:", missing_run_lines(results, devices, versions.get("runs", RUNS))),
         *bullets("Without a time:", [f"{device}, {version}: {case}: {problem}" for result in results.values() for device, version, case, problem in dict.fromkeys(result.problems)]),
         *bullets("Dropped events, which are not in the times:", [line for result in results.values() for line in dropped_lines(result)]),
-        *bullets("Without a matching case (`hooks` only runs those of docs/performance.md):", [f"`{command}`" for command, result in results.items() if result.runs and not result.rows]),
+        *bullets("Without a matching case:", [f"`{command}`" for command, result in results.items() if result.runs and not result.rows]),
     ]
     nothing = "No case has a time of both versions." if not compared else "Nothing got slower, but see below." if concerns else "Nothing got slower."
     parts = [*(bullets("Slower now:", slower_lines(results)) or [nothing]), *concerns]
@@ -324,11 +316,18 @@ def selection_options(device: Device, args: argparse.Namespace) -> list[str]:
 
 def build(copy: Path, commands: list[str], platforms: Iterable[str]) -> None:
     names = {BENCHMARKS[command].bundle.format(platform) for command in commands for platform in platforms}
+    # Not every version creates it.
+    (copy / AGENT / "dist").mkdir(exist_ok=True)
     subprocess.run([sys.executable, "-c", BUILD, *sorted(names)], cwd=copy, env=python_environment(copy), check=True)
 
 
+def case_options(copy: Path, command: str) -> list[str]:
+    source = copy / "scripts" / "benchmark_lib" / f"{command}.py"
+    return [ONLY_CASES_OF_THE_PAGES] if f'"{ONLY_CASES_OF_THE_PAGES}"' in source.read_text(encoding="utf-8") else []
+
+
 def run_once(copy: Path, command: str, options: list[str], output: Path) -> bool:
-    arguments = [command, *BENCHMARKS[command].options, *options, "-o", str(output)]
+    arguments = [command, *case_options(copy, command), *BENCHMARKS[command].options, *options, "-o", str(output)]
     start = time.monotonic()
     log = output.with_suffix(".log")
     with log.open("w", encoding="utf-8") as file:
@@ -381,7 +380,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_common_args(parser)
     add_selection_args(parser, allow_all=True)
     parser.add_argument("-k", dest="pattern", help="Only run the cases whose name contains this text, e.g. callerFilter")
-    parser.add_argument("--only", nargs="+", choices=BENCHMARKS, default=["hooks", "install"], help="Run these benchmarks (default: hooks install). hooks only runs the cases of docs/performance.md")
+    parser.add_argument("--only", nargs="+", choices=BENCHMARKS, default=["hooks", "install"], help="Run these benchmarks (default: hooks install)")
     parser.add_argument("--runs", type=int, choices=range(2, 10), metavar="N", default=RUNS, help=f"Runs of each version, whose median counts (default: {RUNS})")
     parser.add_argument("-o", "--output", type=Path, metavar="FOLDER", help="Keep the files of all runs in this new folder (default: a folder in results/)")
     parser.add_argument("--only-report", type=Path, metavar="FOLDER", help="Measure nothing, and show the tables of the files in this folder")

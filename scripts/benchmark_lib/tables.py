@@ -31,8 +31,8 @@ PAGE_BREAK = "\n\f\n"
 ARCHITECTURES = {"x64": "x86_64", "arm64": "ARM64"}
 # The files of --measure and the commands that write them, in the order in which they run.
 BENCHMARKS = {
-    "hooks": ["hooks", "--documented", "--rounds", "5"],
-    "install": ["install", "--documented", "--rounds", "5"],
+    "hooks": ["hooks", "--rounds", "5"],
+    "install": ["install", "--rounds", "5"],
     "load": ["load", "--rounds", "3", "--duration-ms", "5000"],
 }
 NS_PER = {"µs": 1e3, "ms": 1e6}
@@ -353,7 +353,7 @@ def change_of(file: Path) -> int | None:
     return file.stat().st_mtime_ns if file.exists() else None
 
 
-def measure(directory: Path, only: list[str] | None, update: Callable[[list[Path]], None]) -> None:
+def measure(directory: Path, only: list[str] | None, devices: list[str], update: Callable[[list[Path]], None]) -> None:
     """Runs the benchmarks that have no file yet, or those of `only` in any case, and updates the page whenever a device is done. They run at
     the same time, each on the machines that are free."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -367,7 +367,8 @@ def measure(directory: Path, only: list[str] | None, update: Callable[[list[Path
         unfinished[name].unlink(missing_ok=True)
         command, *options = BENCHMARKS[name]
         print(f"Running benchmark.py {command} {' '.join(options)}", flush=True)
-        running[name] = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "benchmark.py"), command, "-a", *options, "-o", str(unfinished[name])], cwd=ROOT)
+        selection = [option for device in devices for option in ("-d", device)]
+        running[name] = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "benchmark.py"), command, *selection, *options, "-o", str(unfinished[name])], cwd=ROOT)
     changes: dict[str, int | None] = {}
     while running:
         for name, process in list(running.items()):
@@ -401,26 +402,44 @@ def build_parser() -> argparse.ArgumentParser:
         "--measure",
         type=Path,
         metavar="FOLDER",
-        help="Run all benchmarks on all devices, write their files into this folder, and update the page whenever a device is done. Benchmarks that have a file there aren't run again",
+        help="Run all benchmarks on one device for each column of the page, write their files into this folder, and update the page whenever a device is done. Benchmarks that have a file there aren't run again",
     )
     parser.add_argument("--only", nargs="+", choices=BENCHMARKS, help="With --measure: only run these benchmarks, also if the folder has their files")
+    parser.add_argument("-d", "--device", dest="devices", action="append", help="With --measure: only this device (repeatable)")
+    parser.add_argument("--stability", action="store_true", help="With --measure: also run all stability tests on all devices, or those of -d, on each computer once its benchmarks are done")
     return parser
 
 
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
-    if args.only and not args.measure:
-        parser.error("--only needs --measure <folder>")
+    if (args.only or args.devices or args.stability) and not args.measure:
+        parser.error("--only, -d and --stability need --measure <folder>")
     if bool(args.files) == bool(args.measure):
         parser.error("pass either the files of the benchmarks or --measure <folder>")
     files = args.files
+    stability = None
     if args.measure:
-        measure(args.measure, args.only, update_or_report)
+        # Needs frida, which the rest of this script doesn't.
+        from benchmark_lib._page_devices import StabilityTests, available_devices, one_per_column
+
+        available = available_devices(args.devices)
+        devices = available if args.devices else one_per_column(available, page_columns(read_pages()))
+        stability = StabilityTests(available, devices) if args.stability else None
+
+        def update(files: list[Path]) -> None:
+            update_or_report(files)
+            if stability:
+                stability.start_after(files, len(BENCHMARKS))
+
+        measure(args.measure, args.only, [device.id for device in devices], update)
         files = [file for name in BENCHMARKS if (file := args.measure / f"{name}.json").exists()]
+    problem = None
     try:
         update_pages(files)
+        print("Check by hand: the text that compares or explains the numbers, and the devices and machines at the top.", flush=True)
     except PageError as error:
-        raise SystemExit(f"The performance pages are unchanged: {error}") from None
-    print("Check by hand: the text that compares or explains the numbers, and the devices and machines at the top.")
-    return 0
+        problem = f"The performance pages are unchanged: {error}"
+        print(problem, file=sys.stderr, flush=True)
+    is_stable = stability is None or stability.finish()
+    return 1 if problem or not is_stable else 0

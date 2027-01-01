@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import Swift from "frida-swift-bridge";
-import { conformsToProtocol, ContextDescriptor, metadataOf } from "frida-swift-bridge/abi";
+import { conformsToProtocol, ContextDescriptor, getMetadata, metadataOf } from "frida-swift-bridge/abi";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { Resolution } from "../../../shared/hook/hookManager";
@@ -10,7 +10,7 @@ import { readTypes } from "../../../shared/input/inputTypes";
 import { logger } from "../../../shared/logger";
 import { isInApp } from "../../appBundle";
 import { clearSymbolCaches } from "../swiftMethodSymbols";
-import { findSwiftProtocols, typeNameSuffixes } from "../swiftRuntimeTypes";
+import { findSwiftProtocols, findSwiftTypes, typeNameSuffixes } from "../swiftRuntimeTypes";
 import type { SwiftHook } from "./swiftHook";
 import { describeSwiftHook } from "./swiftHook";
 import { SwiftHookManager } from "./swiftHookManager";
@@ -21,7 +21,8 @@ import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../../shared/utils";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftDecoderResolver } from "../decoders/framework/swiftDecoderResolver";
-import { attachToPlainFunction } from "../swiftBridgeWorkarounds";
+import { metadataOfType } from "../decoders/helpers/swiftValueTypes";
+import { attachToPlainFunction, instanceFromJSNoJit } from "../swiftBridgeWorkarounds";
 import { IosStackTrace } from "../../iosStackTrace";
 import { cModuleUnavailableReason } from "../../../shared/gum/cModule";
 
@@ -463,12 +464,15 @@ describe("SwiftHookManager", () => {
       const warnSpy = spyOn(logger, "warn");
       let messages: string[];
       try {
+        // As for a parameter of another hook.
+        expect(metadataOfType(framework.swiftType)).toBeUndefined();
         const [resolution] = await manager.resolveHooks([swiftHook(framework.swiftType, MISSING_METHOD)]);
         const result = await resolution;
         if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${framework.swiftType}`);
         framework.load();
 
         expect(await result.waiting).toBeNull();
+        expect(metadataOfType(framework.swiftType)).toBeDefined();
       } finally {
         messages = warnSpy.mock.calls.map(([message]) => String(message));
         warnSpy.mockRestore();
@@ -479,13 +483,28 @@ describe("SwiftHookManager", () => {
     it("finds the types of a module that loaded after the types were indexed, with no hook waiting for it", async () => {
       expect((await resolve(swiftHook("MastgTest", "passInt32"))).hooks).not.toBeNull();
       const framework = unloadedFramework();
+      expect(metadataOfType(framework.swiftType)).toBeUndefined();
       framework.load();
 
       const { hooks, warnings } = await resolve(swiftHook(framework.swiftType, MISSING_METHOD));
 
       expect(hooks).toBeNull();
+      expect(metadataOfType(framework.swiftType)).toBeDefined();
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(`No hookable method of Swift type '${framework.swiftType}' matches ${MISSING_METHOD}`);
+    });
+
+    it("installs no hooks in an app without Swift, until it loads a library that has some", async () => {
+      const { findModuleByName } = Process;
+      const moduleSpy = spyOn(Process, "findModuleByName").mockImplementation((name) =>
+        name === "libswiftCore.dylib" ? null : findModuleByName(name),
+      );
+      const before = await resolve(swiftHook(STRUCT, "passInt32")).finally(() => moduleSpy.mockRestore());
+
+      const after = await resolve(swiftHook(STRUCT, "passInt32"));
+
+      expect([before.hooks, before.warnings]).toEqual([null, ["The Swift runtime isn't available: 1 Swift hook not installed"]]);
+      expect([targetsOf(after.hooks), after.warnings]).toEqual([[`${STRUCT}.passInt32(_:)`], []]);
     });
 
     it("finds classes, structs and enums by one pattern, and names each with its kind", async () => {
@@ -1673,6 +1692,75 @@ describe("SwiftHookManager", () => {
       },
       RECORD_TEST_TIMEOUT_MS,
     );
+
+    it("names and decodes a value of a private type in generic code as anywhere else", async () => {
+      const [{ qualifiedName, descriptor }] = findSwiftTypes("MastgSecret").values();
+      const type = getMetadata(new ContextDescriptor(descriptor));
+      const secret = instanceFromJSNoJit(type, { text: "frooky" });
+
+      // The function returns the value in memory.
+      const [event] = await eventsOf(swiftHook(CATALOG, "passGeneric"), (address) =>
+        new NativeFunction(address, Array(4).fill("uint64") as any, ["pointer", "pointer"])(secret.handle, type.handle),
+      );
+
+      const shown = { type: qualifiedName, value: { text: "frooky" } };
+      expect([event.argsIn, event.returnValue]).toEqual([[shown], shown]);
+    });
+
+    describe("of a generic function that gets values in registers", () => {
+      type Args = [NativePointer, NativePointer, NativePointer];
+
+      // The app can call these functions too.
+      const eventOfCall = async (type: string, method: string, args: Args, isCall: (event: SwiftHookEvent) => boolean) => {
+        const call = (address: NativePointer) => new NativeFunction(address, "pointer", ["pointer", "pointer", "pointer"])(...args);
+        return (await eventsOf(swiftHook(type, method), call, (events) => events.some(isCall))).find(isCall)!;
+      };
+      const metadataOfName = (name: string) => metadataOf(Swift.type(name)!).handle;
+
+      itWithInterceptor("decodes those of types whose layout is the same for every type argument", async () => {
+        const numbers = Memory.alloc(16).writeS64(7);
+        const int = metadataOfName("Swift.Int");
+
+        const array = await eventOfCall("Swift.ContiguousArray", "init(repeating:count:)", [numbers, ptr(2), int], (event) => firstArg(event) === 7);
+        expect([valuesOf([array]), array.returnValue!.type]).toEqual([
+          [
+            [
+              [7, 2],
+              [7, 7],
+            ],
+          ],
+          "Swift.ContiguousArray<Swift.Int>",
+        ]);
+
+        // Of two words, in front of the type argument.
+        const buffer = { _position: numbers.toString(), count: 2 };
+        const isCall = (event: SwiftHookEvent) => (firstArg(event) as { _position?: unknown })._position === buffer._position;
+        const event = await eventOfCall("Swift.UnsafeBufferPointer", "init(_:)", [numbers, ptr(2), int], isCall);
+        expect([event.argsIn, event.returnValue]).toEqual([
+          [{ type: "Swift.UnsafeMutableBufferPointer<Swift.Int>", value: buffer }],
+          { type: "Swift.UnsafeBufferPointer<Swift.Int>", value: buffer },
+        ]);
+      });
+
+      itWithInterceptor("decodes the objects of a type parameter that can only be a class", async () => {
+        const object = ObjC.classes.NSObject.alloc().init() as ObjC.Object;
+        const args: Args = [object.handle, metadataOfName("__C.NSObject"), NULL];
+        const shown = { type: "__C.NSObject", value: `NSObject@${object.handle}` };
+        const isCall = (event: SwiftHookEvent) => firstArg(event) === shown.value;
+
+        // The parameter of the type, of the method, and of the protocol that an extension adds the method to.
+        const ofType = await eventOfCall("Swift.Unmanaged", "passUnretained(_:)", args, isCall);
+        const ofMethod = await eventOfCall("Swift.UnownedSerialExecutor", "init(ordinary:)", args, isCall);
+        const ofProtocol = await eventOfCall("Swift.SerialExecutor", "$sScfsE31isSameExclusiveExecutionContext5otherSbx_tF", args, isCall);
+
+        expect([ofType, ofMethod, ofProtocol].map(({ argsIn }) => argsIn)).toEqual([
+          [shown],
+          [{ ...shown, name: "ordinary" }],
+          [{ ...shown, name: "other" }],
+        ]);
+        expect(ofType.returnValue).toEqual({ type: "Swift.Unmanaged<__C.NSObject>", value: { _value: shown.value } });
+      });
+    });
 
     it("decodes generic functions, constrained generic parameters, and generic CryptoKit HMAC", async () => {
       const generic = await eventsOfCallers(swiftHook(CATALOG, "passGeneric"), ["callGeneric"]);

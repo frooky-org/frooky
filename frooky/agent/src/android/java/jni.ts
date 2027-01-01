@@ -202,11 +202,16 @@ export function dexClassNames(dexFileClass: Java.Wrapper, cookie: Java.Wrapper):
 
 const classRefs = new Map<string, NativePointer>();
 
-// The name of an object's class, or what `nameOf` makes of it. It keeps the class of the last object, as a value of a hook mostly
-// has the same one, and compares classes in a fraction of the time that Class.getName() takes.
+type KnownClass = { classRef: NativePointer; name: string };
+
+// To compare an object with one of them takes ~0.3 us, and to ask for the name of its class ~7 us.
+const MAX_RECENT_CLASSES = 8;
+
+// The name of an object's class, or what `nameOf` makes of it. It keeps the last few classes, as the values of a hook mostly have one of
+// these.
 export class RuntimeClassName {
-  // One object, as another thread can replace it during the JNI calls.
-  private last?: { classRef: NativePointer; name: string };
+  // Replaced as a whole, as another thread can read it during the JNI calls.
+  private recent: readonly KnownClass[] = [];
 
   constructor(private readonly nameOf = (className: string, _object: NativePointer): string => className) {}
 
@@ -215,14 +220,14 @@ export class RuntimeClassName {
     const { deleteLocalRef, isSameObject, getObjectClass } = jniFunctions(env);
     const objectClass = getObjectClass(env.handle, object);
     try {
-      const last = this.last;
-      if (last && isSameObject(env.handle, objectClass, last.classRef)) return last.name;
+      const { recent } = this;
+      for (let i = 0; i < recent.length; i++) if (isSameObject(env.handle, objectClass, recent[i].classRef)) return recent[i].name;
       const className = env.getClassName(objectClass);
       const name = this.nameOf(className, object);
       let classRef = classRefs.get(className);
       if (!classRef) classRefs.set(className, (classRef = env.newGlobalRef(objectClass)));
       // Another class loader can have a class of the same name, whose name is looked up for each object.
-      if (isSameObject(env.handle, objectClass, classRef)) this.last = { classRef, name };
+      if (isSameObject(env.handle, objectClass, classRef)) this.recent = [{ classRef, name }, ...recent].slice(0, MAX_RECENT_CLASSES);
       return name;
     } finally {
       deleteLocalRef(env.handle, objectClass);

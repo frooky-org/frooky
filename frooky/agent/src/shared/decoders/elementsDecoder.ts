@@ -1,3 +1,4 @@
+import { cachedByObject } from "../cache";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import { addEntry } from "../utils";
 import { BaseDecoder } from "./baseDecoder";
@@ -85,17 +86,8 @@ export class MapDecoder extends BaseDecoder {
   }
 }
 
-const limitsOfPointers = new WeakMap<ValueSettings, ValueSettings>();
-
 // What the hook file says about a pointer is meant for what it points to. Always the same object, as `countedDepths` compares it.
-function limitsOfPointer(own: ValueSettings): ValueSettings {
-  let known = limitsOfPointers.get(own);
-  if (!known) {
-    const { decoder, slice, objectId, ...limits } = own;
-    limitsOfPointers.set(own, (known = limits));
-  }
-  return known;
-}
+const limitsOfPointer = cachedByObject(({ decoder, slice, objectId, ...limits }: ValueSettings): ValueSettings => limits);
 
 // What a pointer points to.
 export class PointeeDecoder extends BaseDecoder {

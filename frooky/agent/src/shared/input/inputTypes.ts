@@ -1,3 +1,4 @@
+import { cachedByObject } from "../cache";
 import type { SettingsByType, ValueSettings } from "../decoders/framework/decoderTypes";
 import type { DecoderArgCount } from "../frookySettings";
 import type { NativeValueType } from "./inputDecodableTypes";
@@ -86,14 +87,10 @@ export interface HookFileTypes {
 export const hasTypes = ({ definitions, settings }: HookFileTypes): boolean =>
   Object.keys(definitions).length > 0 || Object.keys(settings).length > 0;
 
-const readBefore = new WeakMap<InputTypes, HookFileTypes>();
-
 // Once for all kinds of hooks of a hook file, so that a warning about a type is only logged once.
-export function readTypes(types: InputTypes = {}): HookFileTypes {
-  let read = readBefore.get(types);
-  if (!read) readBefore.set(types, (read = definitionsAndSettings(types)));
-  return read;
-}
+const readOnce = cachedByObject(definitionsAndSettings);
+
+export const readTypes = (types: InputTypes = {}): HookFileTypes => readOnce(types);
 
 function definitionsAndSettings(types: InputTypes): HookFileTypes {
   const definitions: InputTypeDefinitions = {};

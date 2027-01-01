@@ -1,4 +1,5 @@
 import type Java from "frida-java-bridge";
+import { cachedByObject } from "../../shared/cache";
 import { superclassesOf } from "../java/javaBridgeWorkarounds";
 import { interfacesOf, isAbstractType, isBootClass, isPublicMethod, isSyntheticMethod, ownMethodNames, ownOverloads } from "../java/javaTypes";
 
@@ -12,14 +13,9 @@ const HASH = /(?<=^[^-]+)-[\w-]{7}$/;
 // https://kotlinlang.org/docs/java-to-kotlin-interop.html#visibility
 const MODULE = /(?<=^[^$]+)\$[^$]+$/;
 
-const knownCompiledNames = new WeakMap<Java.Wrapper, ReadonlyMap<string, readonly string[]>>();
-
 // Of the methods that have this name in Kotlin, without the name itself.
-export function compiledNamesOf(type: Java.Wrapper, method: string): readonly string[] {
-  let names = knownCompiledNames.get(type);
-  if (!names) knownCompiledNames.set(type, (names = findCompiledNames(type)));
-  return (names.get(method) ?? []).filter((name) => !MODULE.test(name) || isInternalFunction(type, name));
-}
+export const compiledNamesOf = (type: Java.Wrapper, method: string): readonly string[] =>
+  (allCompiledNames(type).get(method) ?? []).filter((name) => !MODULE.test(name) || isInternalFunction(type, name));
 
 // The types of its parameters can be others than in Kotlin.
 export const hasHash = (name: string): boolean => HASH.test(name.replace(MODULE, ""));
@@ -30,7 +26,8 @@ export const withCompiledNames = (method: string): string[] => (method.includes(
 const appOwnersOf = (type: Java.Wrapper): Java.Wrapper[] =>
   [type, ...superclassesOf(type), ...(isAbstractType(type) ? interfacesOf(type) : [])].filter((owner) => !isBootClass(owner));
 
-function findCompiledNames(type: Java.Wrapper): Map<string, string[]> {
+// By the name in Kotlin.
+const allCompiledNames = cachedByObject((type: Java.Wrapper): ReadonlyMap<string, readonly string[]> => {
   const names = new Map<string, string[]>();
   if (isBootClass(type)) return names;
   for (const compiled of new Set(appOwnersOf(type).flatMap(ownMethodNames))) {
@@ -38,7 +35,7 @@ function findCompiledNames(type: Java.Wrapper): Map<string, string[]> {
     if (name !== compiled) names.set(name, [...(names.get(name) ?? []), compiled]);
   }
   return names;
-}
+});
 
 // The compiler writes other methods with a `$` too: `login$default` is synthetic, and a function inside another one is private.
 function isInternalFunction(type: Java.Wrapper, name: string): boolean {

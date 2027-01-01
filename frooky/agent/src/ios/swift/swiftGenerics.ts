@@ -1,4 +1,6 @@
+import type { Metadata } from "frida-swift-bridge/abi";
 import { findType, parseSwiftSignature } from "frida-swift-bridge/abi";
+import { nameOfType } from "./decoders/helpers/swiftMetadata";
 // The workarounds name type parameters too, see swiftBridgeWorkarounds.ts.
 // oxlint-disable-next-line import/no-cycle
 import { GENERIC_PARAMETER } from "./swiftTypeNames";
@@ -6,7 +8,6 @@ import { GENERIC_PARAMETER } from "./swiftTypeNames";
 const GENERIC_PARAM_TOKEN = /(?<![.\w])([A-Z]{1,2}\d*)(?!\w)/g;
 // With an associated type of it, e.g. `A.Element`.
 const GENERIC_MEMBER_TOKEN = /(?<![.\w])([A-Z]{1,2}\d*)((?:\.[A-Za-z_]\w*)*)(?!\w)/g;
-const metadataTypeNameCache = new Map<string, string>();
 
 type OuterSegment = {
   name: string;
@@ -60,9 +61,11 @@ export function substituteGenericSwiftParams(typeName: string, typeMap: Readonly
   return typeName.replace(GENERIC_MEMBER_TOKEN, (type, param: string, member: string) => typeMap.get(type) ?? (typeMap.get(param) ?? param) + member);
 }
 
-// The associated types of the first parameter in a type, e.g. `A.Element` in `Swift.Array<A.Element>`.
-export const associatedTypesIn = (typeName: string): string[] =>
-  [...typeName.matchAll(GENERIC_MEMBER_TOKEN)].filter(([, param, member]) => param === "A" && member !== "").map(([type]) => type);
+// The parameters in a type and the associated types of them, e.g. `A.Element` in `Swift.Array<A.Element>`.
+export const genericParamsIn = (typeName: string): string[] => [...new Set([...typeName.matchAll(GENERIC_MEMBER_TOKEN)].map(([type]) => type))];
+
+// Those of the first parameter.
+export const associatedTypesIn = (typeName: string): string[] => genericParamsIn(typeName).filter((type) => type.startsWith("A."));
 
 // Of the method itself, without those of its type.
 export function typeParamCountOf(demangledSymbol: string): number {
@@ -75,9 +78,11 @@ export function resolveSwiftGenericShape(
   demangledSymbol: string,
   argTypeNames: readonly string[],
   retTypeName: string,
+  isProtocol = false,
 ): SwiftGenericShape | undefined {
   const segments: OuterSegment[] = [];
-  for (let cur = findType(swiftType); cur !== null; cur = cur.parent) {
+  // The bridge needs milliseconds to find out that there is no type.
+  for (let cur = isProtocol ? null : findType(swiftType); cur !== null; cur = cur.parent) {
     if (cur.isType && cur.name) segments.unshift({ name: cur.name, isGeneric: cur.isGeneric });
   }
   // Not from the contexts, as that of a private type has no name and that of an extension is in another module.
@@ -98,28 +103,10 @@ export function resolveSwiftGenericShape(
 }
 
 export function readRuntimeTypeArguments(invocation: InvocationContext): readonly string[] | undefined {
-  const ctx = invocation as InvocationContext & {
-    generics?: readonly { handle: NativePointer }[];
-    typeArguments?: readonly string[];
-  };
-  const generics = ctx.generics;
-  if (generics && generics.length > 0) {
-    const keys = generics.map((m) => m.handle.toString());
-    if (keys.every((key) => metadataTypeNameCache.has(key))) {
-      return keys.map((key) => metadataTypeNameCache.get(key)!);
-    }
-    try {
-      const names = ctx.typeArguments;
-      if (names && names.length === keys.length) {
-        keys.forEach((key, i) => metadataTypeNameCache.set(key, names[i]));
-      }
-      return names;
-    } catch {
-      return undefined;
-    }
-  }
+  const call = invocation as InvocationContext & { generics?: readonly Metadata[]; typeArguments?: readonly string[] };
   try {
-    return ctx.typeArguments;
+    const { generics } = call;
+    return generics && generics.length > 0 ? generics.map(nameOfType) : call.typeArguments;
   } catch {
     return undefined;
   }

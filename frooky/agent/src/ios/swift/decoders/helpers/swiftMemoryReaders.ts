@@ -24,7 +24,7 @@ import { decodeImportedCMemory, importedCKindOf } from "../../../native/decoders
 // oxlint-disable-next-line import/no-cycle
 import type { ElementLayout } from "../../swiftBridgeWorkarounds";
 import { addressReaderOf, errorValueAt, SwiftArray, SwiftHashTable } from "../../swiftBridgeWorkarounds";
-import { typeBridgesToObjc } from "./swiftBridging";
+import { bridgesToObjc } from "./swiftBridging";
 import { nameOfType } from "./swiftMetadata";
 
 // Reads a Swift value from its address, either as `readValue()` of the bridge does or as a `SwiftData`, `SwiftArray` or
@@ -216,7 +216,7 @@ function createPlainReader(metadata: Metadata): MemoryReader | undefined {
     case MetadataKind.Tuple:
       return tupleReaderOf(metadata);
     case MetadataKind.Enum:
-      return typeBridgesToObjc(typeName(metadata)) ? undefined : enumReaderOf(metadata);
+      return bridgesToObjc(metadata) ? undefined : enumReaderOf(metadata);
     case MetadataKind.Struct:
       return structReaderOf(metadata);
     default:
@@ -239,7 +239,7 @@ function structReaderOf(metadata: Metadata): MemoryReader | undefined {
     const value = name === "Swift.Dictionary" ? elementLayoutOf(typeArgument(metadata, 1)) : undefined;
     return (address) => new SwiftHashTable(address, key, value);
   }
-  if (typeBridgesToObjc(typeName(metadata))) return undefined;
+  if (bridgesToObjc(metadata)) return undefined;
 
   const fields: { name: string; offset: number; read: MemoryReader }[] = [];
   for (const { name, type, address, storage } of enumerateInstanceFields(metadata, NULL)) {

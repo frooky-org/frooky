@@ -1,7 +1,9 @@
-import { exactInteger } from "../../../../shared/utils";
 import Java from "frida-java-bridge";
+import { cached, cachedByObject } from "../../../../shared/cache";
+import { exactInteger } from "../../../../shared/utils";
 import { logTypeName } from "../../../../shared/logTypeName";
 import { compileNamePattern } from "../../../../shared/namePattern";
+import { classObjectOf } from "../../javaBridgeWorkarounds";
 import { classFactoryOf, useDeclaredClass } from "../../javaClassFactories";
 import { classHierarchy } from "./javaAppCode";
 
@@ -21,31 +23,50 @@ const FIELD_READERS: Record<string, (field: Java.Wrapper) => unknown> = {
   long: (field) => exactInteger(field.getLong(null)),
 };
 
-function useClassVisibleTo(className: string, visibleTo?: string): Java.Wrapper {
-  try {
-    return useDeclaredClass(Java.classFactory, className);
-  } catch (e) {
-    if (!visibleTo) throw e;
-  }
+// Several class loaders can have a class of one name, so the one of the hooked class comes first.
+function* factoriesFor(hookedClass: Java.Wrapper): Generator<Java.ClassFactory> {
+  yield classFactoryOf(classObjectOf(hookedClass).getClassLoader());
+  yield Java.classFactory;
+  // That of a plugin also has the classes of the app.
   for (const loader of Java.enumerateClassLoadersSync()) {
     try {
-      loader.loadClass(visibleTo);
-      return useDeclaredClass(classFactoryOf(loader), className);
-    } catch {}
+      loader.loadClass(hookedClass.$className);
+    } catch {
+      continue;
+    }
+    yield classFactoryOf(loader);
   }
-  throw new Error(`Class '${logTypeName(className)}' not found, neither in the default class loader nor in the one of '${logTypeName(visibleTo)}'`);
 }
 
-const cache = new Map<string, Constants>();
+// To list the class loaders takes long.
+const classesFor = cachedByObject((hookedClass: Java.Wrapper) =>
+  cached((className) => {
+    for (const factory of factoriesFor(hookedClass)) {
+      try {
+        return useDeclaredClass(factory, className);
+      } catch {}
+    }
+    const hooked = logTypeName(hookedClass.$className);
+    throw new Error(`Class '${logTypeName(className)}' not found, neither in the default class loader nor in one that has '${hooked}'`);
+  }),
+);
+
+// The class that a hook file names in a hook of another class.
+export const classOfConstants = (className: string, hookedClass?: Java.Wrapper): Java.Wrapper =>
+  hookedClass ? classesFor(hookedClass)(className) : useDeclaredClass(Java.classFactory, className);
+
+type Selection = { pattern: string; type?: string };
+
+const constantsOf = cachedByObject((javaClass: Java.Wrapper) =>
+  cached(({ pattern, type }: Selection) => readConstants(javaClass, pattern, type), { keyOf: ({ pattern, type }) => `${pattern}#${type}` }),
+);
 
 // Those of every type that frooky can read, if there is no `type`.
-export function classConstants(className: string, pattern: string, type?: string, visibleTo?: string): Constants {
-  const key = `${className}#${pattern}#${type}`;
-  let constants = cache.get(key);
-  if (!constants) cache.set(key, (constants = readConstants(useClassVisibleTo(className, visibleTo), pattern, type)));
+export function classConstants(javaClass: Java.Wrapper, pattern: string, type?: string): Constants {
+  const constants = constantsOf(javaClass)({ pattern, type });
   if (Object.keys(constants).length === 0) {
     throw new Error(
-      `'${logTypeName(className)}' has no static final ${type === undefined ? "" : `${logTypeName(type)} `}field matching '${pattern}'`,
+      `'${logTypeName(javaClass.$className)}' has no static final ${type === undefined ? "" : `${logTypeName(type)} `}field matching '${pattern}'`,
     );
   }
   return constants;

@@ -9,9 +9,11 @@ import {
   instanceFromJSNoJit,
   unwrapInterceptorValue,
   unwrapSwiftCharacter,
+  weakValueAt,
 } from "./swiftBridgeWorkarounds";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
 import { AnyValue } from "./decoders/helpers/swiftMemoryReaders";
+import { addressOfInstance } from "./decoders/helpers/swiftValues";
 import { seedFrozenSdkTypes } from "./swiftRuntimeTypes";
 import Swift from "frida-swift-bridge";
 import { cModuleUnavailableReason } from "../../shared/gum/cModule";
@@ -172,6 +174,23 @@ describe("swiftBridgeWorkarounds", () => {
       const { handle, $superClass } = ObjC.classes["SwiftUI.AppSceneDelegate"];
       const offsets = fieldsOfSwiftClass(new ClassMetadata(handle)).map(({ offset }) => offset);
       expect(Math.min(...offsets)).toBeGreaterThanOrEqual(ObjC.api.class_getInstanceSize($superClass!.handle).toInt32());
+    });
+  });
+
+  describe("weakValueAt()", () => {
+    it("gives the object of a weak reference, and nothing once the object is gone", () => {
+      const BOX = "MASTestApp.MastgBox";
+      const swiftFunction = (name: string, args: NativeFunctionArgumentType[]) =>
+        new NativeFunction(Module.getGlobalExportByName(name), "pointer", args) as (...args: NativePointer[]) => NativePointer;
+      const { handle: object }: ObjC.Object = ObjC.classes[BOX].alloc();
+      const reference = Memory.alloc(2 * Process.pointerSize);
+      swiftFunction("swift_unknownObjectWeakInit", ["pointer", "pointer"])(reference, object);
+      const read = () => unwrapInterceptorValue(weakValueAt(optionalMetadata(BOX), reference), `Swift.Optional<${BOX}>`);
+
+      expect([read(), read()].map((value) => String(addressOfInstance(value)))).toEqual([String(object), String(object)]);
+      swiftFunction("swift_release", ["pointer"])(object);
+
+      expect(read()).toBeNull();
     });
   });
 

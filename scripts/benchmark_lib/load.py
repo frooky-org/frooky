@@ -8,6 +8,7 @@ import json
 import os
 import statistics
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -21,8 +22,8 @@ from frooky.runner.feed import Feed
 from frooky.runner.messages import create_message_handler
 from frooky.runner.output import OutputWriter
 
-# Case of `benchmark.py hooks` and the number of threads that call the hook as often as they can. Native hooks take the least
-# time per call, so they give the most events.
+# What is hooked, and the number of threads that call it as often as they can. Native hooks take the least time per call, so they give the
+# most events.
 LOADS = [("native: hook with an int", 1), ("native: hook with a string of 1000 bytes", 1), ("native: hook with an int", 4)]
 CASE_TIMEOUT = 90
 # For the events that are still in the queue of the app or on their way when the load ends.
@@ -30,6 +31,7 @@ ARRIVAL_TIMEOUT = 30
 LOAD_MS = 2000
 HOST_BATCHES = 100
 EVENTS_PER_BATCH = 200
+HOST_TEXT = "x" * 16
 
 
 def rate(result: dict[str, Any], amount: str) -> float:
@@ -90,7 +92,7 @@ def load_once(app: App, index: int, options: dict[str, int]) -> dict[str, Any]:
 
 
 def load_cases(app: App, duration_ms: int) -> Iterator[tuple[str, Callable[[], dict[str, Any]]]]:
-    names = app.exports.case_names()
+    names = app.exports.load_case_names()
 
     def load_repeatedly(index: int, options: dict[str, int]) -> dict[str, Any]:
         runs = [with_timeout(lambda: load_once(app, index, options), CASE_TIMEOUT) for _ in range(app.job["rounds"])]
@@ -136,8 +138,8 @@ def event_line(text: str) -> str:
     return json.dumps(event, separators=(",", ":"))
 
 
-def host_events_per_second(text: str, print_events: bool = False, **output_options: Any) -> float:
-    batch = {"type": "send", "payload": f"{event_line(text)}\n" * EVENTS_PER_BATCH}
+def host_events_per_second(print_events: bool = False, **output_options: Any) -> float:
+    batch = {"type": "send", "payload": f"{event_line(HOST_TEXT)}\n" * EVENTS_PER_BATCH}
     with (
         tempfile.TemporaryDirectory() as directory,
         open(os.devnull, "w", encoding="utf-8") as terminal,
@@ -157,20 +159,20 @@ def host_events_per_second(text: str, print_events: bool = False, **output_optio
 
 
 def measure_host() -> dict[str, Any]:
-    """The fastest of 3 runs for each output option, with events of 16 and of 1000 characters."""
+    """3 runs for each output option."""
     options: dict[str, dict[str, Any]] = {
         "default": {},
         "`--minimal`": {"minimal": True},
         "`--format json`": {"output_format": "json"},
         "`--print-events`": {"print_events": True},
     }
-    results = [{"name": name, "eventsPerSecond": [max(host_events_per_second("x" * length, **option) for _ in range(3)) for length in (16, 1000)]} for name, option in options.items()]
+    results = [{"name": name, "eventsPerSecond": [host_events_per_second(**option) for _ in range(3)]} for name, option in options.items()]
     return {"device": "host", "results": results}
 
 
 def host_table(report: dict[str, Any]) -> str:
-    lines = ["| Events written by the host | 16 characters (1,000/s) | 1000 characters (1,000/s) |", "| --- | ---: | ---: |"]
-    lines += [f"| {result['name']} | " + " | ".join(f"{rate / 1000:.0f}" for rate in result["eventsPerSecond"]) + " |" for result in report["results"]]
+    lines = ["| Events written by the host | Fastest run (1,000/s) |", "| --- | ---: |"]
+    lines += [f"| {result['name']} | {max(result['eventsPerSecond']) / 1000:.0f} |" for result in report["results"]]
     return "\n".join(lines)
 
 
@@ -186,16 +188,25 @@ def main() -> int:
     if run_as_worker(run_worker):
         return 0
     args = build_parser().parse_args()
-    with alone_on(LOCAL_MACHINE):
-        host = [measure_host()]
-    print(host_table(host[0]))
+    host: list[dict[str, Any]] = []
+
+    def measure_host_alone() -> None:
+        with alone_on(LOCAL_MACHINE):
+            host.append(measure_host())
+
+    # The devices don't wait until this computer is free.
+    waiting_for_host = threading.Thread(target=measure_host_alone, daemon=True)
+    waiting_for_host.start()
+    reports, complete = ([], True) if args.host_only else measure("load", args, first_reports=host, rounds=args.rounds, round_ms=args.duration_ms)
+    waiting_for_host.join()
+    write_reports(args.output, [*host, *reports])
+    for report in host:
+        print(host_table(report))
     if args.host_only:
-        write_reports(args.output, host)
-        return 0
-    reports, complete = measure("load", args, first_reports=host, rounds=args.rounds, round_ms=args.duration_ms)
+        return 0 if host else 1
     for title in TABLES:
         print("\n" + markdown_table(reports, title))
     failures = [f"{report['device']}: {result['name']}: {error}" for report in reports for result in report["results"] if (error := result.get("error"))]
     if failures:
         print(f"\n{len(failures)} of {sum(len(report['results']) for report in reports)} cases failed" + "".join(f"\n- {failure}" for failure in failures))
-    return 0 if complete and not failures else 1
+    return 0 if complete and host and not failures else 1

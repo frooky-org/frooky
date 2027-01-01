@@ -1,3 +1,4 @@
+import { cached } from "../../cache";
 import { moduleRegistry } from "../../gum/moduleRegistry";
 import type { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../hook/hookDeclaration";
 import { describeNativeTarget } from "../../input/inputNativeHookCollection";
@@ -15,20 +16,9 @@ export type ModuleExports = {
   findImport: (symbol: string) => NativePointer | undefined;
 };
 
-const sectionCache = new Map<string, ModuleSectionDetails[]>();
-const importCache = new Map<string, ModuleImportDetails[]>();
-
-function cachedPerModule<T>(cache: Map<string, T>, module: Module, read: () => T): T {
-  const key = `${module.path}@${module.base}`;
-  let value = cache.get(key);
-  if (value === undefined) {
-    value = read();
-    cache.set(key, value);
-  }
-  return value;
-}
-
-const moduleSections = (module: Module): ModuleSectionDetails[] => cachedPerModule(sectionCache, module, () => module.enumerateSections());
+const keyOf = ({ path, base }: Module): string => `${path}@${base}`;
+const moduleSections = cached((module: Module) => module.enumerateSections(), { keyOf });
+const moduleImports = cached((module: Module) => module.enumerateImports(), { keyOf });
 
 // Executable code sections for ELF and Mach-O (Frida omits Mach-O segment prefixes).
 const CODE_SECTION = /^(\.(text|plt|init|fini)(\.|$)|__(text|stubs|auth_stubs|stub_helper|objc_stubs)$)/;
@@ -55,9 +45,7 @@ export function moduleExports(module: Module, findByName: boolean): ModuleExport
       : (symbol) => (addresses ??= new Map(all().map((e) => [e.name, e.address]))).get(symbol),
     functions: () => all().filter((e) => e.type === "function"),
     isVariable: findByName ? (symbol, address) => !isInCodeSection(address, module) && isExportedVariable(symbol) : isExportedVariable,
-    findImport: findByName
-      ? (symbol) => cachedPerModule(importCache, module, () => module.enumerateImports()).find((i) => i.name === symbol)?.address
-      : () => undefined,
+    findImport: findByName ? (symbol) => moduleImports(module).find((i) => i.name === symbol)?.address : () => undefined,
   };
 }
 

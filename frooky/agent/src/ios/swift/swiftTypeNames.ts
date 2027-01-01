@@ -1,5 +1,6 @@
 import { parseTypeExpr } from "frida-swift-bridge/abi";
 import type { TypeExpr } from "frida-swift-bridge/abi";
+import { cached } from "../../shared/cache";
 import { parsedByBridge } from "./swiftBridgeWorkarounds";
 
 // Generic parameters and their associated types, as the demangler names them: `A`, `B1`, `A.Element`, `Self`.
@@ -9,21 +10,14 @@ const EXTENSION_CONTEXT = /\(extension in (\w+)\):/g;
 
 type NominalType = Extract<TypeExpr, { kind: "nominal" }>;
 
-const parsedTypes = new Map<string, TypeExpr | null>();
-
 // A hook asks for the same few type names again and again, so each is parsed once.
-export function parseSwiftType(typeName: string): TypeExpr | null {
-  let parsed = parsedTypes.get(typeName);
-  if (parsed === undefined) {
-    try {
-      parsed = parsedByBridge(typeName, parseTypeExpr);
-    } catch {
-      parsed = null;
-    }
-    parsedTypes.set(typeName, parsed);
+export const parseSwiftType = cached((typeName): TypeExpr | null => {
+  try {
+    return parsedByBridge(typeName, parseTypeExpr);
+  } catch {
+    return null;
   }
-  return parsed;
-}
+});
 
 function nominal(name: string, args: TypeExpr[], text: string): NominalType {
   return { kind: "nominal", name, args, text };

@@ -102,6 +102,27 @@ describe("RuntimeClassName", () => {
     ]);
   });
 
+  it("asks for the name of a class once, as long as not many others come in between", () => {
+    const asked: string[] = [];
+    const runtimeClassName = new RuntimeClassName((className) => {
+      asked.push(className);
+      return className;
+    });
+    const names = ["ArrayList", "HashMap", "HashSet", "LinkedList", "Random", "TreeMap", "TreeSet", "Vector", "Stack"].map(
+      (name) => `java.util.${name}`,
+    );
+    const objects = names.map((name) => asObject(Java.use(name).$new()));
+    const read = (from: number, to?: number) => objects.slice(from, to).map((object) => runtimeClassName.of(object.$h));
+
+    expect([...read(0, 8), ...read(0, 8)]).toEqual([...names.slice(0, 8), ...names.slice(0, 8)]);
+    expect(asked).toEqual(names.slice(0, 8));
+
+    // The ninth takes the place of the first.
+    read(8);
+    read(0, 1);
+    expect(asked).toEqual([...names, names[0]]);
+  });
+
   it("names objects of two classes with the same name, from two class loaders", () => {
     const apk = Java.use("android.app.ActivityThread").currentApplication().getPackageCodePath();
     const load = () => Java.use("dalvik.system.PathClassLoader").$new(apk, null).loadClass("kotlin.Unit");

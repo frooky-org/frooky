@@ -26,6 +26,8 @@ MAX_BYTES_PER_LIBRARY = 50_000
 MAX_GROWTH_BYTES = 2_000_000
 UNLOADS = 5
 UNLOAD_AFTER_SECONDS = 0.3
+# Frida goes on to free a script after unload(). A thread that Android suspends meanwhile, e.g. as another script is loaded, can crash in it.
+FREED_AFTER_SECONDS = 0.3
 RELOADED = ", hooks reloaded"
 UNLOADED = ", frooky stops"
 COUNTS = ("calls", "recorded", "dropped", "reloads", "meanwhile", "callsAfterwards", "recordedAfterwards")
@@ -59,7 +61,8 @@ def unload_under_load(app: App, index: int) -> dict[str, Any]:
         script.exports_sync.prepare_detach()
         script.unload()
         events_per_script.append(sum(events))
-    return {**app.exports.stop_calls(), "unloadedEvents": events_per_script}
+        time.sleep(FREED_AFTER_SECONDS)
+    return {**app.exports.stop_calls(index), "unloadedEvents": events_per_script}
 
 
 def run_worker(job: dict[str, Any]) -> dict[str, Any]:
@@ -81,7 +84,8 @@ def failure_of(result: dict[str, Any]) -> str | None:
     if (wait_ms := result["longestWaitNs"] / 1e6) > MAX_WAIT_MS:
         return f"a thread waited {wait_ms:.0f} ms for one call"
     if "unloadedEvents" in result:
-        return None if result["calls"] and all(result["unloadedEvents"]) else f"{result['calls']} calls, events before each stop: {result['unloadedEvents']}"
+        has_events = all(result["unloadedEvents"]) or not result["eventsPerCall"]
+        return None if result["calls"] and has_events else f"{result['calls']} calls, events before each stop: {result['unloadedEvents']}"
     if result.get("meanwhile") == 0:
         return "no library was loaded"
     expected = result["calls"] * result["eventsPerCall"]
@@ -91,7 +95,7 @@ def failure_of(result: dict[str, Any]) -> str | None:
     if recorded > expected:
         return f"{recorded} events of {expected} expected ones"
     if "reloads" in result:
-        if not result["reloads"] or not recorded:
+        if not result["reloads"] or (expected and not recorded):
             return f"{result['reloads']} reloads and {recorded} events"
     elif recorded + dropped < expected:
         return f"{expected - recorded - dropped} of {expected} events are lost"
@@ -117,8 +121,10 @@ def main() -> int:
         return 0
     parser = benchmark_parser(__doc__, case_example="'hooks reloaded'")
     parser.add_argument("--duration-ms", type=int, default=LOAD_MS, help=f"Milliseconds per case (default: {LOAD_MS})")
+    parser.add_argument("--runtime", choices=("qjs", "v8"), default="qjs", help="JavaScript runtime (default: qjs, as frooky's)")
+    parser.add_argument("--without-cmodule", action="store_true", help="Hook as on an iPhone without a jailbreak: swizzled Objective-C methods")
     args = parser.parse_args()
-    reports, complete = measure("load", args, script="stability.py", duration_ms=args.duration_ms)
+    reports, complete = measure("load", args, script="stability.py", duration_ms=args.duration_ms, runtime=args.runtime, without_cmodule=args.without_cmodule)
     failures = [f"{report['device']}: {result['name']}: {failure}" for report in reports for result in report["results"] if (failure := failure_of(result))]
     print(f"\n{len(failures)} of {sum(len(report['results']) for report in reports)} cases failed" + "".join(f"\n- {failure}" for failure in failures))
     return 0 if complete and not failures else 1

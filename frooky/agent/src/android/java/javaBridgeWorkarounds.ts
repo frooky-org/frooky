@@ -10,6 +10,7 @@ import {
 } from "frida-java-bridge/lib/android.js";
 // @ts-expect-error The module has no type declarations.
 import Env from "frida-java-bridge/lib/env.js";
+import { cachedByObject, lazy } from "../../shared/cache";
 import { PRIMITIVE_NAMES, toFridaTypeName } from "../../shared/input/inputJavaNames";
 import { logger } from "../../shared/logger";
 import { runAsHookCode } from "../../shared/hook/hookCodeGuard";
@@ -52,29 +53,30 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 13: `ClassNotFoundException` for an array that a method of `.class` returns, in some class loaders
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/431 (partly)
 //   - Issue 14: Crash when first hook attaches GC listeners mid-`ConcurrentCopying` cycle
+//   - Issue 15: Crash of a thread that calls Java code while a hook is installed or removed
 // General bugs that have a pull request already:
-//   - Issue 15: Crash when the bridge uses an array class on Android 16 QPR2 (API 36.1)
+//   - Issue 16: Crash when the bridge uses an array class on Android 16 QPR2 (API 36.1)
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/433
-//   - Issue 16: Crash after a thread suspension while the JVMTI plugin loads on arm64
+//   - Issue 17: Crash after a thread suspension while the JVMTI plugin loads on arm64
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/427
-//   - Issue 17: Corrupted prologue when multiple methods share one AOT `quickCode` trampoline
+//   - Issue 18: Corrupted prologue when multiple methods share one AOT `quickCode` trampoline
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/428
-//   - Issue 18: Crash of a thread that is still in a replacement after it was reverted
+//   - Issue 19: Crash of a thread that is still in a replacement after it was reverted
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/415 (partly)
-//   - Issue 19: Hooks of static methods lost on arm64 when ART marks their class as visibly initialized
+//   - Issue 20: Hooks of static methods lost on arm64 when ART marks their class as visibly initialized
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/388 (partly)
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/432 (partly)
 // Bugs that only matter for frooky, as a plain script doesn't get there with the public functions:
-//   - Issue 20: Hooks installed before ART verifies a class lost on Android 12+
+//   - Issue 21: Hooks installed before ART verifies a class lost on Android 12+
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/432
 // Not bugs, but additions for frooky. The bridge works as designed:
-//   - Issue 21: Find the overloads that only a superclass declares
-//   - Issue 22: Get the JNI ids of fields and methods, also of hidden fields
-//   - Issue 23: Wrap an object or an array without a global reference
-//   - Issue 24: Read the memory of Java objects in ART's runnable thread state
-//   - Issue 25: Read an array of objects after the call that it was passed to
-//   - Issue 26: Install the first hook in less time
-//   - Issue 27: Use a class without running its static initializer
+//   - Issue 22: Find the overloads that only a superclass declares
+//   - Issue 23: Get the JNI ids of fields and methods, also of hidden fields
+//   - Issue 24: Wrap an object or an array without a global reference
+//   - Issue 25: Read the memory of Java objects in ART's runnable thread state
+//   - Issue 26: Read an array of objects after the call that it was passed to
+//   - Issue 27: Install the first hook in less time
+//   - Issue 28: Use a class without running its static initializer
 //     - Upstream PR: https://github.com/frida/frida-java-bridge/pull/424
 
 const kAccNative = 0x0100;
@@ -163,14 +165,17 @@ export function resolveArtMethod(method: Java.Method): NativePointer | null {
   return decoded.isNull() ? null : decoded;
 }
 
-let memcpy: NativeFunction<NativePointer, [NativePointerValue, NativePointerValue, number]> | undefined;
+const memcpy = lazy(
+  () =>
+    new NativeFunction(Module.getGlobalExportByName("memcpy"), "pointer", ["pointer", "pointer", "size_t"], {
+      exceptions: "propagate",
+      scheduling: "exclusive",
+    }),
+);
 
 // Lets ART handle the signal of an access, see issue 6. As hook code, so that a hook on memcpy() doesn't record it.
 function copyInNativeCode(destination: NativePointerValue, source: NativePointerValue, size: number): void {
-  const copy = (memcpy ??= new NativeFunction(Module.getGlobalExportByName("memcpy"), "pointer", ["pointer", "pointer", "size_t"], {
-    exceptions: "propagate",
-    scheduling: "exclusive",
-  }));
+  const copy = memcpy();
   runAsHookCode(() => copy(destination, source, size));
 }
 
@@ -442,7 +447,7 @@ function withNativeArtMethodCopy<T>(size: number, fn: () => T): T {
 function setMethodImplementation(method: Java.Method, implementation: Java.MethodImplementation, size: number): void {
   withFaultedInMethod(method, size, () => {
     try {
-      withNativeArtMethodCopy(size, () => (method.implementation = implementation));
+      withThreadsSuspendedForJumps(() => withNativeArtMethodCopy(size, () => (method.implementation = implementation)));
     } catch (e) {
       cleanupFailedImplementation(method, size);
       throw e;
@@ -526,17 +531,13 @@ export function descriptorToClassName(descriptor: string): string {
 }
 
 let cachedGetDescriptor: NativeFunction<NativePointer, [NativePointer, NativePointer]> | null | undefined;
-let cachedStdStringDestructor: NativeFunction<void, [NativePointer]> | null | undefined;
 
-function getStdStringDestructor(): NativeFunction<void, [NativePointer]> | null {
-  if (cachedStdStringDestructor !== undefined) return cachedStdStringDestructor;
+const stdStringDestructor = lazy(() => {
   const symbol =
     Process.findModuleByName("libart.so")?.findExportByName(STD_STRING_DESTRUCTOR_SYMBOL) ??
-    Process.findModuleByName("libc++.so")?.findExportByName(STD_STRING_DESTRUCTOR_SYMBOL) ??
-    null;
-  cachedStdStringDestructor = symbol ? new NativeFunction(symbol, "void", ["pointer"]) : null;
-  return cachedStdStringDestructor;
-}
+    Process.findModuleByName("libc++.so")?.findExportByName(STD_STRING_DESTRUCTOR_SYMBOL);
+  return symbol && new NativeFunction(symbol, "void", ["pointer"]);
+});
 
 type ArtClassEnumApi = {
   flavor?: string;
@@ -562,7 +563,7 @@ export function withClassDescriptorReader<T>(
       return descPtr.isNull() ? null : descPtr.readUtf8String();
     });
   } finally {
-    const destructor = getStdStringDestructor();
+    const destructor = stdStringDestructor();
     if (destructor) {
       destructor(storage);
     } else if ((storage.readU8() & 1) !== 0 && api.$delete) {
@@ -770,10 +771,61 @@ export function waitForRunningGc(): boolean {
   return true;
 }
 
-// Issue 15 (frida-java-bridge `lib/android.js`: `ensureClassInitialized()`):
+// Issue 15 (frida-java-bridge `lib/android.js`: `ArtQuickCodeInterceptor`, `InlineHook`):
+//   Symptom: The app can crash with `SIGBUS` or `SIGSEGV` when a hook is removed or the script is unloaded while other threads
+//     call Java code, seldom also when a hook is installed. On arm64, they often jump to the address `0x6d0317e46d020fe2`.
+//   Root cause: The bridge replaces the first 16 bytes of ART's entry points, and of a hooked method that is compiled, by a jump
+//     that reads its target from the bytes behind it. `deactivate()` writes the original code back while threads run through it.
+//     Until the processor no longer has the jump in its cache, it takes the original code as the target. And a thread that the
+//     system paused in the middle of these bytes goes on with half of the old and half of the new code.
+//   Workaround: write them while ART suspends all threads that run Java code, which it never does in these bytes. Like in
+//     issue 11, this thread is in the native state.
+//   Upstream PR: Call `Memory.patchCode()` in `withAllArtThreadsSuspended()` in `writeArtQuickCodePrologue*()`, `deactivate()` and
+//     `InlineHook.revert()`.
+const SUSPEND_ALL_SYMBOL = "_ZN3art10ThreadList10SuspendAllEPKcb";
+const RESUME_ALL_SYMBOL = "_ZN3art10ThreadList9ResumeAllEv";
+const canSuspendThreads = lazy(() => {
+  const art = Process.findModuleByName("libart.so");
+  return [SUSPEND_ALL_SYMBOL, RESUME_ALL_SYMBOL].every((symbol) => art?.findExportByName(symbol));
+});
+
+// Of the code that the jumps lead to. No thread runs it before the jump is there.
+const SMALLEST_TRAMPOLINE = 128;
+
+const globals = globalThis as { Memory: typeof Memory };
+const fridaMemory = Memory;
+const memoryForJumps = Object.create(fridaMemory, {
+  patchCode: {
+    value(address: NativePointerValue, size: number | UInt64, apply: MemoryPatchApplyCallback) {
+      const patch = () => fridaMemory.patchCode(address, size, apply);
+      if (Number(size) < SMALLEST_TRAMPOLINE && canSuspendThreads()) withAllArtThreadsSuspended(patch);
+      else patch();
+    },
+  },
+}) as typeof Memory;
+let runningPatches = 0;
+
+function withThreadsSuspendedForJumps<T>(fn: () => T): T {
+  // Another thread can install a hook meanwhile.
+  if (runningPatches++ === 0) globals.Memory = memoryForJumps;
+  try {
+    return fn();
+  } finally {
+    if (--runningPatches === 0) globals.Memory = fridaMemory;
+  }
+}
+
+// When the script is unloaded, the bridge removes what is left: the jumps of ART's entry points and the hooks of user scripts.
+const disposableFactory = Java.ClassFactory.prototype as unknown as { _dispose: (this: unknown, env: Java.Env) => void };
+const disposeFactory = disposableFactory._dispose;
+disposableFactory._dispose = function (env) {
+  withThreadsSuspendedForJumps(() => disposeFactory.call(this, env));
+};
+
+// Issue 16 (frida-java-bridge `lib/android.js`: `ensureClassInitialized()`):
 //   Symptom: On API 36.1, `Java.use()` of an array class, e.g. `[Ljava.lang.String;`, ends the app with `SIGSEGV` in
 //     `art::mirror::Class::FindInstanceField()` below `GetFieldID()`. So does reading a field whose type is such an array.
-//   Root cause: The bridge asks for the field `x` of each class, as ART initializes a class in `GetFieldID()`, see issue 27. An array
+//   Root cause: The bridge asks for the field `x` of each class, as ART initializes a class in `GetFieldID()`, see issue 28. An array
 //     class has no fields, and this version of ART reads the list of them without checking that there is one.
 //   Workaround: leave this call out for an array class, which has no static initializer.
 //   Upstream PR: Do the same in `ensureClassInitialized()`. Reported in https://github.com/frida/frida-java-bridge/issues/422,
@@ -784,7 +836,7 @@ Env.prototype.getFieldId = function (this: Java.Env, classRef: NativePointer, na
   return getFieldId.call(this, classRef, name, signature);
 };
 
-// Issue 16 (frida-java-bridge `lib/android.js`: `tryGetEnvJvmti()`):
+// Issue 17 (frida-java-bridge `lib/android.js`: `tryGetEnvJvmti()`):
 //   Symptom: On arm64, the first `Java.use()` throws `Error: access violation accessing 0x0`, and a later one crashes the
 //     app with `SIGSEGV` in `art::FindOatMethodFor()` below `JNI::FindClass()` (seen on Android 16 in an app that starts).
 //   Root cause: On arm64, ART suspends a thread by making compiled Java code read address 0 (`ldr x21, [x21]`), and its
@@ -814,7 +866,7 @@ type SharedQuickCodeEntry = { interceptor: ArtQuickCodeInterceptor; refCount: nu
 const sharedQuickCodeInterceptors = new Map<string, SharedQuickCodeEntry>();
 const sharedQuickCodeKeys = new WeakMap<ArtMethodMangler, string>();
 
-// Issue 17 (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()` / `revert()`, frida/frida-java-bridge#426):
+// Issue 18 (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()` / `revert()`, frida/frida-java-bridge#426):
 //   Symptom: Hooking two methods that share the same AOT `quickCode` entrypoint (e.g. deduplicated `art_jni_trampoline`
 //     stubs on `StrictMath`) and reverting them in FIFO order corrupts the prologue or unhooks the still-active method.
 //   Root cause: `ArtMethodMangler.replace()` instantiates a new `ArtQuickCodeInterceptor` whenever `!isArtQuickEntrypoint(quickCode)`,
@@ -925,12 +977,14 @@ export function revertJavaHook(method: Java.Method): void {
   }
   const api = getApi() as ArtHookApi | null;
   const size = api?.flavor === "art" ? getArtMethodSpec(Java.vm).size : 0;
-  withFaultedInMethod(method, size, () => {
-    method.implementation = null;
-  });
+  withFaultedInMethod(method, size, () =>
+    withThreadsSuspendedForJumps(() => {
+      method.implementation = null;
+    }),
+  );
 }
 
-// Issue 18 (frida-java-bridge `lib/class-factory.js`: `methodPrototype.implementation` setter):
+// Issue 19 (frida-java-bridge `lib/class-factory.js`: `methodPrototype.implementation` setter):
 //   Symptom: The app crashes some time after `method.implementation = null` if another thread was in the method, e.g. in
 //     `StringBuilder.append()`, or if the text of a stack trace with the method is read later.
 //   Root cause: The setter sets `this._r = undefined`, the only reference to the replacement with its `NativeCallback` and the
@@ -982,9 +1036,12 @@ export class RetiredReplacements extends RetiredCalls<RetiredReplacement> {
 
 const MAKE_VISIBLY_INITIALIZED_SYMBOL = "_ZN3art11ClassLinker40MakeInitializedClassesVisiblyInitializedEPNS_6ThreadEb";
 
-let makeVisiblyInitialized: NativeFunction<void, [NativePointer, NativePointer, number]> | null | undefined;
+const makeVisiblyInitialized = lazy(() => {
+  const symbol = Process.findModuleByName("libart.so")?.findExportByName(MAKE_VISIBLY_INITIALIZED_SYMBOL);
+  return symbol && new NativeFunction(symbol, "void", ["pointer", "pointer", "uint8"]);
+});
 
-// Issue 19 (frida-java-bridge `lib/android.js`: `instrumentArtFixupStaticTrampolines()`):
+// Issue 20 (frida-java-bridge `lib/android.js`: `instrumentArtFixupStaticTrampolines()`):
 //   Symptom: On arm64, a hook on a static method never fires, or no longer after a while, if it was installed soon after
 //     its class was initialized (seen on Android 15).
 //   Root cause: ART publishes an initialized class to all threads later, for many classes at once. Until then, a static
@@ -998,18 +1055,14 @@ let makeVisiblyInitialized: NativeFunction<void, [NativePointer, NativePointer, 
 //     on Android 17, and installs the hooks again when ART has verified a class.
 export function publishInitializedClasses(): void {
   const { artClassLinker } = getApi() as { artClassLinker: { address: NativePointer } };
-  if (makeVisiblyInitialized === undefined) {
-    const symbol = Process.findModuleByName("libart.so")?.findExportByName(MAKE_VISIBLY_INITIALIZED_SYMBOL);
-    makeVisiblyInitialized = symbol ? new NativeFunction(symbol, "void", ["pointer", "pointer", "uint8"]) : null;
-  }
-  const publish = makeVisiblyInitialized;
+  const publish = makeVisiblyInitialized();
   if (publish) Java.vm.perform(() => publish(artClassLinker.address, getArtThreadFromEnv(Java.vm.getEnv()), 1));
 }
 
-// Issue 20, only relevant for frooky (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()`):
+// Issue 21, only relevant for frooky (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()`):
 //   Symptom: On Android 12+, the hook on a method of a class that ART hasn't verified yet never fires once the app uses the class,
 //     unless a garbage collection comes first. ART verifies a class at the latest when it initializes it, so
-//     a class of `Java.use()` is verified, but not one of `useUninitialized()` (issue 27).
+//     a class of `Java.use()` is verified, but not one of `useUninitialized()` (issue 28).
 //   Root cause: Until then, the entry point of a method without compiled code is ART's interpreter bridge, which the hook relies on.
 //     `UpdateClassAfterVerification()` replaces it with the one of nterp, but only if it is exactly the interpreter bridge.
 //   Workaround: `jumpInsteadOf()` gives a jump to the interpreter bridge as entry point.
@@ -1042,20 +1095,14 @@ function jumpInsteadOf(quickCode: NativePointer, api: ArtHookApi): NativePointer
   return interpreterBridgeJump.entry;
 }
 
-// Issue 21, no bug (frida-java-bridge `lib/class-factory.js`: `Symbol.for('find')` of `Wrapper`):
+// Issue 22, no bug (frida-java-bridge `lib/class-factory.js`: `Symbol.for('find')` of `Wrapper`):
 //   Need: hook a method by the class that a hook file names, also if only a superclass declares this overload, e.g.
 //     `BufferedInputStream.read(byte[])`, which `FilterInputStream` declares.
 //   Today: a member is looked up by its name in the model of the class, then in that of the superclass, and so on. The search
 //     ends at the first class that declares the name, with the overloads of this class only. The others are in `$super`.
 //   Workaround: `superclassesOf()` gives the superclasses, the nearest first, each of which has its own overloads.
 //   Upstream PR: Add the overloads of the superclasses whose parameters differ to the dispatcher.
-const knownSuperclasses = new WeakMap<Java.Wrapper, readonly Java.Wrapper[]>();
-
-export function superclassesOf(javaClass: Java.Wrapper): readonly Java.Wrapper[] {
-  let superclasses = knownSuperclasses.get(javaClass);
-  if (!superclasses) knownSuperclasses.set(javaClass, (superclasses = findSuperclasses(classObjectOf(javaClass))));
-  return superclasses;
-}
+export const superclassesOf = cachedByObject((javaClass: Java.Wrapper): readonly Java.Wrapper[] => findSuperclasses(classObjectOf(javaClass)));
 
 function findSuperclasses(classObject: Java.Wrapper): Java.Wrapper[] {
   const superclass: Java.Wrapper | null = classObject.getSuperclass();
@@ -1069,7 +1116,7 @@ function findSuperclasses(classObject: Java.Wrapper): Java.Wrapper[] {
   return [wrapper, ...superclassesOf(wrapper)];
 }
 
-// Issue 22, no bug (frida-java-bridge `lib/class-model.js`: `Model`; `lib/class-factory.js`: `$l` of `Wrapper`, `_p` of `Field`):
+// Issue 23, no bug (frida-java-bridge `lib/class-model.js`: `Model`; `lib/class-factory.js`: `$l` of `Wrapper`, `_p` of `Field`):
 //   Need: the names and JNI ids of the fields and methods that a class declares, to read them with one JNI call each. Android
 //     hides private fields of its classes from reflection and `GetFieldID()`, but not from the bridge.
 //   Today: the public `$ownMembers` has the names, but not which are methods, nor the ids. The model of a class has both, but
@@ -1089,7 +1136,7 @@ export function declaredMembersOf({ $l: model }: Java.Wrapper): DeclaredMember[]
 
 export const fieldIdOf = (className: string, name: string): NativePointer => Java.use(className)[name]._p[3];
 
-// Issue 23, no bug (frida-java-bridge `lib/class-factory.js`: `ClassFactory.cast()`, `ClassFactory._getType()`):
+// Issue 24, no bug (frida-java-bridge `lib/class-factory.js`: `ClassFactory.cast()`, `ClassFactory._getType()`):
 //   Need: a wrapper of an object that is only used during a hooked call.
 //   Today: `Java.cast()` creates a global reference, so that the wrapper stays valid. Frida deletes it later on its JS thread,
 //     and the app's threads wait for that: ~30 us per call on ARM64 emulators. `cast()` of a class factory has a parameter
@@ -1111,7 +1158,7 @@ export function wrapPrimitiveArray(reference: NativePointer, type: string): Java
   return classFactory._getType(type).fromJni(reference, Java.vm.getEnv(), false);
 }
 
-// Issue 24, no bug (frida-java-bridge `lib/android.js`: `withRunnableArtThread()`):
+// Issue 25, no bug (frida-java-bridge `lib/android.js`: `withRunnableArtThread()`):
 //   Need: read the memory of a Java object without letting ART's MarkCompact GC unmap the heap underneath the thread.
 //     Between `mremap(..., MREMAP_DONTUNMAP)` and `UFFDIO_REGISTER` in `MarkCompact::CompactionPause()`, `kRunnable`
 //     threads are suspended, and a read from `kNative` faults a zero page into `dalvik-main space`.
@@ -1125,7 +1172,7 @@ export function inRunnableThread<T>(fn: () => T): T {
   return result;
 }
 
-// Issue 25, no bug (frida-java-bridge `lib/types.js`: `fromJni()` of `getArrayType()`):
+// Issue 26, no bug (frida-java-bridge `lib/types.js`: `fromJni()` of `getArrayType()`):
 //   Need: the elements that an array of objects has after the hooked call, e.g. the array that `List.toArray(T[])` fills.
 //   Today: a hook gets this array as a JavaScript array with a copy of the elements from before the call. The array itself is
 //     only in the private `$w`.
@@ -1135,7 +1182,7 @@ export function inRunnableThread<T>(fn: () => T): T {
 export const arrayReference = (value: unknown): NativePointer | undefined =>
   Array.isArray(value) ? (value as { $w?: Java.Wrapper }).$w?.$h : undefined;
 
-// Issue 26, no bug (frida-java-bridge `lib/android.js`: `instrumentArtMethodInvocationFromInterpreter()`):
+// Issue 27, no bug (frida-java-bridge `lib/android.js`: `instrumentArtMethodInvocationFromInterpreter()`):
 //   Need: install the first hook of an app in less time, as a thread of the app that calls a hooked function waits for it.
 //   Today: to find `DoCall()` of ART's interpreter, the bridge lists all exports and symbols of libart.so, about 15,000, and
 //     compares each name with a regular expression.
@@ -1175,14 +1222,14 @@ export function withInterpreterFunctions(installFirstHook: () => void): void {
   }
 }
 
-// Issue 27, no bug (frida-java-bridge `lib/android.js`: `ensureClassInitialized()`):
+// Issue 28, no bug (frida-java-bridge `lib/android.js`: `ensureClassInitialized()`):
 //   Need: look at and hook the methods of a class that the hook file doesn't name, e.g. of an implementation of an interface,
 //     without running its static initializer earlier than the app does. For an activity of an app that doesn't run yet, this can
 //     fail, e.g. as there is no `Application`, and the app then can't use the class any more.
 //   Today: `ClassFactory.use()` initializes each class on purpose, as a script expects that it can read a static field or hook a
 //     static method then. It asks for a field `x`, as ART initializes a class in `GetFieldID()`.
 //   Workaround: `useUninitialized()` leaves this call out. Its wrappers aren't those of `use()`, as others expect that a class is
-//     initialized. Hooks on such a class need the workaround of issue 20.
+//     initialized. Hooks on such a class need the workaround of issue 21.
 //   Upstream PR: https://github.com/frida/frida-java-bridge/pull/424 adds hooks on static initializers, and initializes a class only
 //     when a static member of it is used or hooked.
 const leftUninitialized = new Map<number, string>();
@@ -1196,15 +1243,14 @@ Env.prototype.getFieldId = function (this: Java.Env, classRef: NativePointer, na
 };
 
 type ClassUser = { use(className: string, options: { cache: "skip" }): Java.Wrapper; _classes: Record<string, Java.Wrapper | symbol | undefined> };
-const uninitializedClasses = new WeakMap<Java.ClassFactory, Map<string, Java.Wrapper>>();
+const uninitializedClassesOf = cachedByObject((_factory: Java.ClassFactory) => new Map<string, Java.Wrapper>());
 
 export function useUninitialized(factory: Java.ClassFactory, className: string): Java.Wrapper {
   const user = factory as unknown as ClassUser;
   // Its methods can be hooked by a script of the user. It is a symbol while another thread creates it.
   const used = user._classes[className];
   if (used !== undefined && typeof used !== "symbol") return used;
-  let classes = uninitializedClasses.get(factory);
-  if (!classes) uninitializedClasses.set(factory, (classes = new Map()));
+  const classes = uninitializedClassesOf(factory);
   let javaClass = classes.get(className);
   if (!javaClass) {
     const tid = Process.getCurrentThreadId();
@@ -1230,4 +1276,5 @@ export const ART_FUNCTIONS: readonly { symbols: readonly string[]; without: stri
     symbols: [ENTER_GC_CRITICAL_SECTION_SYMBOL, LEAVE_GC_CRITICAL_SECTION_SYMBOL],
     without: "looking for classes can block the app during a garbage collection",
   },
+  { symbols: [SUSPEND_ALL_SYMBOL, RESUME_ALL_SYMBOL], without: "installing or removing a hook can crash the app" },
 ];

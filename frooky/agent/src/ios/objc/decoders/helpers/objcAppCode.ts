@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { lazy } from "../../../../shared/cache";
 import { moduleRegistry } from "../../../../shared/gum/moduleRegistry";
 import { isAppImage, isInApp } from "../../../appBundle";
 
@@ -8,7 +9,9 @@ const BLOCK_TRAMPOLINES = "libobjc-trampolines.dylib";
 // Of the methods that frooky has swizzled, by the address of its callback.
 export const originalImplementations = new Map<string, NativePointer>();
 
-let implementationOf: NativeFunction<NativePointer, [NativePointer, NativePointer]> | undefined;
+const implementationOf = lazy(
+  () => new NativeFunction(Module.getGlobalExportByName("class_getMethodImplementation"), "pointer", ["pointer", "pointer"]),
+);
 
 // Code in no module was created at runtime, e.g. by a script.
 function isPlatformCode(implementation: NativePointer): boolean {
@@ -24,7 +27,5 @@ export function isAppClass(objcClass: NativePointer): boolean {
 }
 
 // Whether the app has one of these methods in a subclass or a category, or has replaced it.
-export function hasAppCode(objcClass: NativePointer, methods: readonly string[]): boolean {
-  implementationOf ??= new NativeFunction(Module.getGlobalExportByName("class_getMethodImplementation"), "pointer", ["pointer", "pointer"]);
-  return methods.some((name) => !isPlatformCode(implementationOf!(objcClass, ObjC.selector(name))));
-}
+export const hasAppCode = (objcClass: NativePointer, methods: readonly string[]): boolean =>
+  methods.some((name) => !isPlatformCode(implementationOf()(objcClass, ObjC.selector(name))));

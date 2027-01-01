@@ -62,6 +62,8 @@ Hooks don't change the stack traces of each other: a caller that is hooked too s
 
 On Android ARM64, i.e. on phones and on emulators on a Mac with Apple silicon, the native frames after the direct caller are approximate. frooky finds them by scanning the stack for return addresses, and some of them can be addresses that no call returns to. On Android x86_64 and on iOS, frooky follows the real call chain. [How Native Stack Traces Are Captured](./under-the-hood/native.md#how-native-stack-traces-are-captured) explains why.
 
+**On an Android x86_64 emulator,** each new thread with a native stack trace leaves about one file open, until the app ends. An app can only have 32,768 open files, so after about 27,000 such threads, it can't open any more. If an app creates that many threads, record native stack traces only on a few hooks, or use an ARM64 device.
+
 Code outside any module, such as Java code that Android has compiled or Frida's own code, has `null` as its module: `0x5002dc2c (null:0x5002dc2c)`.
 
 ## Skipped Stack Traces

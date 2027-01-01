@@ -347,6 +347,34 @@ describe("installJavaHook() / revertJavaHook()", () => {
     }
   });
 
+  it("changes the code of a compiled method only while the other threads are suspended", () => {
+    const list = Java.use("java.util.ArrayList").$new();
+    const method = Java.use("java.util.ArrayList").hashCode.overload() as Java.Method;
+    const quickCode = resolveArtMethod(method)!.add(getArtMethodSpec(Java.vm).offset.quickCode).readPointer();
+    const code = () => readBytesHex(quickCode, 16);
+    const api = getApi() as unknown as Record<string, (...args: unknown[]) => unknown>;
+    const [suspend, resume] = ["art::ThreadList::SuspendAll", "art::ThreadList::ResumeAll"];
+    const { [suspend]: suspendAll, [resume]: resumeAll } = api;
+    const original = code();
+    // At the start and at the end of each suspension.
+    const observed: string[] = [];
+    let hooked = "";
+    api[suspend] = (...args) => (observed.push(code()), suspendAll(...args));
+    api[resume] = (...args) => (observed.push(code()), resumeAll(...args));
+    try {
+      installJavaHook(method, () => 42);
+      hooked = code();
+      expect(list.hashCode()).toBe(42);
+      revertJavaHook(method);
+    } finally {
+      Object.assign(api, { [suspend]: suspendAll, [resume]: resumeAll });
+      if (method.implementation !== null) revertJavaHook(method);
+    }
+    expect(hooked).not.toBe(original);
+    expect(code()).toBe(original);
+    expect(observed.slice(-4)).toEqual([original, hooked, hooked, original]);
+  });
+
   it("cleans up a half-installed replacement when setting implementation throws", () => {
     const method = Java.use("java.lang.Long").reverseBytes.overload("long").clone();
     const internal = method as Java.Method & { _r?: unknown };

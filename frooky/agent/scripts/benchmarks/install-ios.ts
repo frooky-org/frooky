@@ -1,52 +1,17 @@
-import { isAbstractClass } from "../../src/ios/objc/objcAbstractClasses";
-import { ClassLookup, LoadedClassLists } from "../../src/ios/objc/objcClasses";
-import { ownMethodsOf } from "../../src/ios/objc/objcClassMethods";
 import { iosPlatform } from "../../src/ios/platform";
-import { findTypeMethods } from "../../src/ios/swift/swiftMethodSymbols";
-import { findSwiftTypes } from "../../src/ios/swift/swiftRuntimeTypes";
-import type { FindTypes, InstallCase } from "./installHarness";
+import type { InstallCase } from "./installHarness";
 import { casesOf, createInstallExports, functionCases } from "./installHarness";
 import { IOS_FUNCTIONS, OBJC_METHODS, SWIFT_METHODS } from "./installTargets";
-
-function findTypes({ objcClass, swiftType }: Record<string, unknown>, matchesNothing: boolean): ReturnType<FindTypes> {
-  if (swiftType) {
-    const types = findSwiftTypes(matchesNothing ? "*" : (swiftType as string));
-    if (matchesNothing) return types.size;
-    return [...types.values()].map(({ module, qualifiedName }) => ({ countMembers: () => findTypeMethods(module, qualifiedName).length }));
-  }
-  const lists = new LoadedClassLists();
-  if (matchesNothing) return lists.names.length;
-  const lookup = new ClassLookup(objcClass as string, isAbstractClass);
-  lookup.findLoaded(lists);
-  return lookup.classes.map((handle) => ({ countMembers: () => ownMethodsOf(handle).size }));
-}
 
 const cases: InstallCase[] = [
   ...functionCases(IOS_FUNCTIONS),
   ...casesOf("objc", ["method", "classes"], OBJC_METHODS, (objcClass, hooks) => ({ objcClass, hooks })),
   ...casesOf("swift", ["method", "types"], SWIFT_METHODS, (type, hooks) => ({ swiftType: `Foundation.${type}`, hooks })),
 
-  { name: "native: CC* of libcommonCrypto.dylib", hookCollections: [{ module: "libcommonCrypto.dylib", hooks: ["CC*"] }] },
   { name: "native: CC_SHA* of libcommonCrypto.dylib", hookCollections: [{ module: "libcommonCrypto.dylib", hooks: ["CC_SHA*"] }] },
-  { name: "objc: -* of NSURL", hookCollections: [{ objcClass: "NSURL", hooks: ["-*"] }] },
-  { name: "swift: * of Foundation.URL", hookCollections: [{ swiftType: "Foundation.URL", hooks: ["*"] }] },
-
   { name: "native: 1 function in lib*.dylib", hookCollections: [{ module: "lib*.dylib", hooks: ["CC_SHA256"] }] },
-  { name: "native: library pattern without a match", hookCollections: [{ module: "libfrookymissing*.dylib", hooks: ["*"] }], matchesNothing: true },
   { name: "objc: 1 method in NSURL*", hookCollections: [{ objcClass: "NSURL*", hooks: ["-description"] }] },
-  { name: "objc: -init* in NSURL*", hookCollections: [{ objcClass: "NSURL*", hooks: ["-init*"] }] },
-  { name: "objc: class pattern without a match", hookCollections: [{ objcClass: "FrookyMissing*", hooks: ["-*"] }], matchesNothing: true },
-  {
-    name: "objc: 1 method of NSData and its subclasses",
-    hookCollections: [{ objcClass: "NSData", hooks: ["-writeToFile:atomically:"] }],
-  },
   { name: "swift: 1 method in Foundation.URL*", hookCollections: [{ swiftType: "Foundation.URL*", hooks: ["hash(into:)"] }] },
-  { name: "swift: * in Foundation.URL*", hookCollections: [{ swiftType: "Foundation.URL*", hooks: ["*"] }] },
-  {
-    name: "swift: type pattern without a match",
-    hookCollections: [{ swiftType: "Foundation.FrookyMissing*", hooks: ["*"] }],
-    matchesNothing: true,
-  },
 ];
 
-rpc.exports = createInstallExports(iosPlatform, cases, findTypes);
+rpc.exports = createInstallExports(iosPlatform, cases);

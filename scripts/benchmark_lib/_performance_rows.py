@@ -137,7 +137,3 @@ BANDWIDTH: Rows = {
     "Large events: a text of 1,000 characters": "native: hook with a string of 1000 bytes, 1 thread",
     "Small events from a busy target: 4 threads": "native: hook with an int, 4 threads",
 }
-
-
-# The cases of `benchmark.py hooks` and `benchmark.py install` that the pages show.
-DOCUMENTED = {*(case for cases in INSTALLATION_CASES.values() for case in cases), LONG_JAVA_LIST, *DROPPED_CALLS.values(), *(case for rows in (*END_TO_END.values(), WILDCARDS) for case in rows.values())}

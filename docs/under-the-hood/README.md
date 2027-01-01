@@ -182,7 +182,7 @@ How frooky notices step 3 depends on how the app loads the framework:
 
 Why it works like this:
 
-- **`objc_copyClassNamesForImageHeader()`** answers the question for one library: it returns nothing until the library is registered. Similar functions look up the path of every loaded library, which takes up to 54 ms per call in the Simulator.
+- **`objc_copyClassNamesForImageHeader()`** answers the question for one library: it returns nothing until the library is registered. Similar functions look up the path of every loaded library, which takes much longer.
 - **A library without Objective-C** is never registered, but can have a Swift type. So frooky also searches it, once no library has loaded for 50 ms. In case the runtime only needs longer, it goes on asking for up to 2 s.
 - **`objc_addLoadImageFunc()` can't be used.** iOS would call a function of frooky at the right moment, but with the lock of the Objective-C runtime held. Looking up a class needs the same lock and ends the app. There is also no way to remove the function when frooky detaches.
 - **One module observer stays for the whole session.** Through it, Frida tells frooky about new libraries. Each new observer would first get all loaded ones again.
@@ -448,16 +448,22 @@ The second way needs care in two cases. On iOS, small arguments share a word on 
 
 A hook runs inside a call of the app, often thousands of times per second. So frooky looks up what it can when it installs the hook, and remembers what only shows in a call:
 
-| What                                                                                             | Kept for                                    | Why                                                                              |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------- | -------------------------------------------------------------------------------- |
-| The decoders, the conditions of the filters, and where each argument is passed                   | The hook                                    | A call only has to read and compare                                              |
-| The decoders of [simple values](./decoders.md#decoders-of-a-hook), e.g. numbers                  | All hooks of a language, by type and limits | Creating a decoder takes longer than finding it again                            |
-| The part of an event that names the method or function                                           | The hook                                    | It is the same text in each event of the hook                                    |
-| The name of a native stack frame                                                                 | A return address, up to 10,000              | Looking up a symbol takes about 35 µs, and the same callers come again and again |
-| The bounds of a thread's stack, to detect [`low-stack`](../stack-traces.md#skipped-stack-traces) | A thread, up to 4,096                       | They only have to be read once                                                   |
+| What                                                                                             | Kept for                                                    | Why                                                                       |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The decoders, the conditions of the filters, and where each argument is passed                   | The hook                                                    | A call only has to read and compare                                       |
+| The decoders of [simple values](./decoders.md#decoders-of-a-hook), e.g. numbers                  | All hooks of a language, by type and limits                 | Creating a decoder takes longer than finding it again                     |
+| The part of an event that names the method or function                                           | The hook                                                    | It is the same text in each event of the hook                             |
+| The name of a native stack frame                                                                 | A return address, up to 10,000, until a library is unloaded | Looking up a symbol takes long, and the same callers come again and again |
+| The bounds of a thread's stack, to detect [`low-stack`](../stack-traces.md#skipped-stack-traces) | A thread, up to 4,096                                       | They only have to be read once                                            |
 
-What belongs to a hook goes with it, e.g. when a [changed hook file](#keeping-hooks-current) is loaded. What grows with the addresses and threads of the app is cleared when it reaches its limit. The rest stays as long as the agent.
+What belongs to a hook goes with it, e.g. when a [changed hook file](#keeping-hooks-current) is loaded. What grows with the addresses and threads of the app has a limit: a new entry then takes the place of the oldest one. The rest stays as long as the agent.
+
+Most caches use the same three functions: `cached()` keeps one value per key, `cachedByObject()` one per object, for as long as the object exists, and `lazy()` a single value, which it creates with its first use. So they all follow the same rules:
+
+- **An error isn't kept.** The next call tries again.
+- **"Not found" isn't kept for good** if a library can load later that has the class or type. To look for a type of Swift again takes long, most of all after a library has loaded. So frooky only does it when it installs hooks, and never in a hooked call.
+- **All threads get the same value,** also if two of them create it at the same time: while one calls a function of the system, another one can run JavaScript.
 
 What each hook kind keeps in addition: [native](./native.md#caching), [Java](./java.md#caching), [Objective-C](./objc.md#caching), [Swift](./swift.md#caching).
 
-**Sources:** [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/framework/baseDecoderResolver.ts) (shared decoders), [`hookEvent.ts`](../../frooky/agent/src/shared/event/hookEvent.ts) (the text of an event), [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (the names of frames), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (the bounds of a stack)
+**Sources:** [`cache.ts`](../../frooky/agent/src/shared/cache.ts) (the functions above), [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/framework/baseDecoderResolver.ts) (shared decoders), [`hookEvent.ts`](../../frooky/agent/src/shared/event/hookEvent.ts) (the text of an event), [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (the names of frames), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (the bounds of a stack)

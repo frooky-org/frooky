@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a benchmark or a stress run of frooky, or fill the performance pages from their results (docs/develop.md)."""
+"""Measure how fast frooky is, and fill the performance pages in docs/ with the results (docs/develop.md)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,7 @@ COMMANDS = {
     "compare": "what got slower or faster since an earlier version, once per release",
     "hooks": "what a hooked call costs, per hook kind and setting",
     "install": "how long frooky takes to install hooks",
-    "load": "how many events per second frooky records, sends and writes (--stress: until it fails)",
-    "stress": "start an Android app with many hooks again and again",
+    "load": "how many events per second frooky records, sends and writes",
     "tables": "fill the performance pages in docs/ from the -o files, or run all benchmarks first",
 }
 

@@ -22,14 +22,14 @@ const DARWIN_F_GETPATH = 50;
 
 const fn = (name: string) => Module.getGlobalExportByName(name);
 
-let linuxReadlink: NativeFunction<number, [NativePointer, NativePointer, number]> | null = null;
-let darwinFcntl: NativeFunction<number, [number, number, NativePointer]> | null = null;
+const readlink = new NativeFunction(fn("readlink"), "int", ["pointer", "pointer", "size_t"]);
+// fcntl is variadic, and arm64 Darwin passes variadic arguments on the stack.
+const fcntl = new NativeFunction(fn("fcntl"), "int", ["int", "int", "...", "pointer"]);
 
 const LINUX: FdPlatform = {
   readPath: (fd) => {
-    linuxReadlink ??= new NativeFunction(fn("readlink"), "int", ["pointer", "pointer", "size_t"]);
     const buffer = Memory.alloc(PATH_MAX);
-    const length = linuxReadlink(Memory.allocUtf8String(`/proc/self/fd/${fd}`), buffer, PATH_MAX);
+    const length = readlink(Memory.allocUtf8String(`/proc/self/fd/${fd}`), buffer, PATH_MAX);
     return length < 0 ? null : bytesToString(new Uint8Array(buffer.readByteArray(length)!));
   },
   solSocket: 1,
@@ -41,10 +41,8 @@ const LINUX: FdPlatform = {
 
 const DARWIN: FdPlatform = {
   readPath: (fd) => {
-    // fcntl is variadic, and arm64 Darwin passes variadic arguments on the stack.
-    darwinFcntl ??= new NativeFunction(fn("fcntl"), "int", ["int", "int", "...", "pointer"]);
     const buffer = Memory.alloc(DARWIN_MAXPATHLEN);
-    if (darwinFcntl(fd, DARWIN_F_GETPATH, buffer) === -1) return null;
+    if (fcntl(fd, DARWIN_F_GETPATH, buffer) === -1) return null;
     const bytes = new Uint8Array(buffer.readByteArray(DARWIN_MAXPATHLEN)!);
     const end = bytes.indexOf(0);
     return bytesToString(end === -1 ? bytes : bytes.subarray(0, end));
@@ -129,9 +127,9 @@ export function formatSockaddr(address: NativePointer, length: number, platform:
 
 type SocketFunction = NativeFunction<number, [number, NativePointer, NativePointer]>;
 
-let getsockname: SocketFunction | null = null;
-let getpeername: SocketFunction | null = null;
-let getsockopt: NativeFunction<number, [number, number, number, NativePointer, NativePointer]> | null = null;
+const getsockname: SocketFunction = new NativeFunction(fn("getsockname"), "int", ["int", "pointer", "pointer"]);
+const getpeername: SocketFunction = new NativeFunction(fn("getpeername"), "int", ["int", "pointer", "pointer"]);
+const getsockopt = new NativeFunction(fn("getsockopt"), "int", ["int", "int", "int", "pointer", "pointer"]);
 
 function socketAddress(get: SocketFunction, fd: number, p: FdPlatform): { family: number; address: string | null } | null {
   const address = Memory.alloc(SOCKADDR_SIZE);
@@ -161,12 +159,10 @@ export function decodeFd(fd: number, constants?: SystemConstants): DecodedFd {
   // Linux readlink() returns "socket:[inode]" for sockets; Darwin F_GETPATH returns null. Skip socket syscalls for other fds.
   if (decoded.path !== null && !decoded.path.startsWith("socket:[")) return decoded;
 
-  getsockname ??= new NativeFunction(fn("getsockname"), "int", ["int", "pointer", "pointer"]);
   const local = socketAddress(getsockname, fd, p);
   if (!local) return decoded;
 
   decoded.family = decodeConstant(local.family, constants?.presets.socketDomain.constants ?? NO_CONSTANTS);
-  getsockopt ??= new NativeFunction(fn("getsockopt"), "int", ["int", "int", "int", "pointer", "pointer"]);
   const type = Memory.alloc(4);
   const typeLength = Memory.alloc(4);
   typeLength.writeU32(4);
@@ -174,7 +170,6 @@ export function decodeFd(fd: number, constants?: SystemConstants): DecodedFd {
     decoded.socketType = decodeConstant(type.readS32(), constants?.presets.socketType.enumConstants ?? NO_CONSTANTS);
   }
   decoded.local = local.address;
-  getpeername ??= new NativeFunction(fn("getpeername"), "int", ["int", "pointer", "pointer"]);
   decoded.peer = socketAddress(getpeername, fd, p)?.address ?? null;
   return decoded;
 }

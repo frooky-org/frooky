@@ -1,4 +1,5 @@
 import Java from "frida-java-bridge";
+import { cachedByObject } from "../../shared/cache";
 import { logger } from "../../shared/logger";
 import { logTypeName } from "../../shared/logTypeName";
 import { classObjectOf, declaredMembersOf, methodAccessFlags, superclassesOf, useUninitialized, withClassHandle } from "./javaBridgeWorkarounds";
@@ -14,13 +15,7 @@ const ACC_ABSTRACT = 0x0400;
 const ACC_SYNTHETIC = 0x1000;
 
 const getModifiers = new JavaMethod<number>("java.lang.Class", "getModifiers", "()I", "int32");
-const knownModifiers = new WeakMap<Java.Wrapper, number>();
-
-function modifiersOf(type: Java.Wrapper): number {
-  let modifiers = knownModifiers.get(type);
-  if (modifiers === undefined) knownModifiers.set(type, (modifiers = withClassHandle(type, (handle) => getModifiers.call(handle))));
-  return modifiers;
-}
+const modifiersOf = cachedByObject((type: Java.Wrapper) => withClassHandle(type, (handle) => getModifiers.call(handle)));
 
 export const isInterface = (type: Java.Wrapper): boolean => (modifiersOf(type) & ACC_INTERFACE) !== 0;
 // Also an interface.
@@ -43,28 +38,16 @@ export const isHookable = (method: Java.Method): boolean => !isAbstractMethod(me
 
 export const parameterTypesOf = (method: Java.Method): string[] => method.argumentTypes.map((type) => type.className ?? type.name);
 
-const classReferences = new WeakMap<Java.Wrapper, NativePointer>();
-
 // A JNI global reference, shared by all hooks, as ART only has room for about 51,000. It is never deleted: the class loader keeps the
 // class anyway.
-export function classReferenceOf(type: Java.Wrapper): NativePointer {
-  let reference = classReferences.get(type);
-  if (!reference) classReferences.set(type, (reference = withClassHandle(type, newGlobalRef)));
-  return reference;
-}
-
-const knownInterfaces = new WeakMap<Java.Wrapper, readonly Java.Wrapper[]>();
+export const classReferenceOf = cachedByObject((type: Java.Wrapper) => withClassHandle(type, newGlobalRef));
 
 // Also those of its superclasses, and those that an interface extends.
-export function interfacesOf(type: Java.Wrapper): readonly Java.Wrapper[] {
-  let interfaces = knownInterfaces.get(type);
-  if (!interfaces) {
-    const direct = directInterfacesOf(type);
-    const all = [...direct, ...[...direct, ...superclassesOf(type).slice(0, 1)].flatMap(interfacesOf)];
-    knownInterfaces.set(type, (interfaces = [...new Map(all.map((each) => [String(each.$className), each])).values()]));
-  }
-  return interfaces;
-}
+export const interfacesOf: (type: Java.Wrapper) => readonly Java.Wrapper[] = cachedByObject((type) => {
+  const direct = directInterfacesOf(type);
+  const all = [...direct, ...[...direct, ...superclassesOf(type).slice(0, 1)].flatMap(interfacesOf)];
+  return [...new Map(all.map((each) => [String(each.$className), each])).values()];
+});
 
 function directInterfacesOf(type: Java.Wrapper): Java.Wrapper[] {
   return (classObjectOf(type).getInterfaces() as Java.Wrapper[]).flatMap((classObject) => {
@@ -118,10 +101,6 @@ export function methodNamesOf(type: Java.Wrapper): Set<string> {
   return new Set(owners.flatMap(ownMethodNames));
 }
 
-const knownMethodNames = new WeakMap<Java.Wrapper, readonly string[]>();
-
-export function ownMethodNames(type: Java.Wrapper): readonly string[] {
-  let names = knownMethodNames.get(type);
-  if (!names) knownMethodNames.set(type, (names = declaredMembersOf(type).flatMap(({ name, isMethod }) => (isMethod ? [name] : []))));
-  return names;
-}
+export const ownMethodNames = cachedByObject((type: Java.Wrapper): readonly string[] =>
+  declaredMembersOf(type).flatMap(({ name, isMethod }) => (isMethod ? [name] : [])),
+);

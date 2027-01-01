@@ -1,10 +1,10 @@
+import { cached } from "../../shared/cache";
 import type { NativeArgSlot } from "../../shared/gum/nativeFloatArgs";
 import { planArgSlots } from "../../shared/gum/nativeFloatArgs";
 import type { InputStructField, InputTypeDefinitions } from "../../shared/input/inputStructTypes";
 import type { NativeRegistry } from "../../shared/native/decoders/framework/nativeRegistry";
 import type { TypeShape } from "../../shared/native/nativeTypes";
 import { CTypes, cTypesOf } from "../../shared/native/nativeTypes";
-import { cached } from "../../shared/utils";
 import { CORE_FOUNDATION_TYPE, coreFoundation } from "../native/decoders/helpers/coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../native/decoders/framework/iosNativeRegistry";
 import { objcObjects } from "./decoders/helpers/objcObjects";

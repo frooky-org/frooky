@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { lazy } from "../../../shared/cache";
 import type { NativeCallerFilter } from "../../../shared/gum/nativeCallerFilter";
 import { bitsFromNumber } from "../../../shared/gum/nativeFloatArgs";
 import { swizzledStackFrames } from "../../../shared/gum/nativeStackTrace";
@@ -130,7 +131,9 @@ function takesVariableArgs(implementation: NativePointer): boolean {
 // can read them, as each stack ends with the pthread_t of its thread.
 const VARIABLE_ARG_TYPES = new Array<NativeCallbackArgumentType>(6 + 64).fill("int64");
 
-let replaceMethod: NativeFunction<NativePointer, [NativePointer, NativePointer, NativePointer, NativePointer]> | undefined;
+const replaceMethod = lazy(
+  () => new NativeFunction(Module.getGlobalExportByName("class_replaceMethod"), "pointer", ["pointer", "pointer", "pointer", "pointer"]),
+);
 
 // method_setImplementation() doesn't know the class of the method, so it flushes the method caches of all classes, which
 // takes ~2 ms on an iPhone. class_replaceMethod() only flushes those of the class and its subclasses.
@@ -140,8 +143,7 @@ function setImplementation(method: NativePointer, implementation: NativePointer,
     method_setImplementation(method, implementation);
     return;
   }
-  replaceMethod ??= new NativeFunction(Module.getGlobalExportByName("class_replaceMethod"), "pointer", ["pointer", "pointer", "pointer", "pointer"]);
-  replaceMethod(classHandle, method_getName(method), implementation, method_getTypeEncoding(method));
+  replaceMethod()(classHandle, method_getName(method), implementation, method_getTypeEncoding(method));
 }
 
 // Swizzles via setImplementation(), deferring callback release until no call is in flight and none finished for idleMs.

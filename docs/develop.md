@@ -217,31 +217,33 @@ Run them with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` sel
 
 ### Benchmarks
 
-Run a benchmark before and after a change to the code it measures, with nothing else running on the machine or the device. Compare only the times of one device.
+Run a benchmark before and after a change to the code it measures, with nothing else running on the machine or the device. Compare only the times of one device. The benchmarks measure what [Performance](./performance.md) and the table of [Best Practices](./best-practices.md#keep-the-app-fast-and-stable) show, and nothing else.
 
-| Command                | Measures                                                                                                                      | Run it after a change to                           |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `benchmark.py hooks`   | Median time per hooked call, and of the first call on a new thread, per kind of hook and setting                              | Code that runs on every hooked call                |
-| `benchmark.py install` | Time until all hooks are installed, in a new app each time, and the longest time another thread waits for the JavaScript lock | How hooks are searched or installed                |
-| `benchmark.py load`    | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop                            | The event queue, the events' text, the output file |
+| Command                | Measures                                                                                           | Run it after a change to                           |
+| ---------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `benchmark.py hooks`   | Median time per hooked call, per kind of hook and setting                                          | Code that runs on every hooked call                |
+| `benchmark.py install` | Time until all hooks are installed, in a new app each time, and how long each step takes           | How hooks are searched or installed                |
+| `benchmark.py load`    | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop | The event queue, the events' text, the output file |
 
 `-k <text>` runs only some cases. The results are Markdown tables, and `-o <file>` writes every measurement as JSON.
 
-This command measures all devices, and writes the numbers into [Performance](./performance.md) and the table of [Best Practices](./best-practices.md#keep-the-app-fast-and-stable). Run it again to go on after an interruption:
+This command measures one device for each column of [Performance](./performance.md), and writes the numbers into both pages. Run it again to go on after an interruption:
 
 ```bash
 uv run scripts/benchmark.py tables --measure results
 ```
 
+With `--stability`, the [stability tests](#stability-tests) of all devices follow. Each computer starts them as soon as its own benchmarks are done.
+
 ### Stability Tests
 
-They check whether something gets worse the longer frooky runs, and print what passed and what failed. Run one at a time on a device.
+They check whether something gets worse the longer frooky runs, and print what passed and what failed. `stability.py all -a` runs them all, on every device at the same time, as frooky has to be stable on a busy computer too. Only a benchmark needs a quiet one: while it runs, no stability test starts on this computer.
 
 | Command                | Checks                                                                                                                                                                     | Run it after a change to                            |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | `stability.py session` | Whether frooky, the app and the host need more and more memory, while the app calls the functions of all examples for `-m <minutes>`                                       | Caches, decoders, the event queue; before a release |
 | `stability.py watch`   | Whether each version of a hook file records exactly what it hooks, while the file changes about every 2 seconds, also to one with a mistake                                | `--watch`, how hooks are installed or removed       |
 | `stability.py load`    | Whether the app survives, no event is lost, no thread waits longer than 2 seconds and no memory is kept, while hooks are installed, called and removed as fast as possible | How hooks are installed, removed or called          |
-| `stability.py start`   | Whether an Android app starts `-n <starts>` times (20) with many hooks, with and without `installEarly`                                                                    | Spawning or early hooking                           |
+| `stability.py start`   | Whether an Android app starts `-n <starts>` times (20) with many hooks, with and without `installEarly`, and goes on when frooky stops                                     | Spawning or early hooking                           |
 
 `-k <text>` runs only some cases of `load`, and only some apps of `session` and `watch`. After a change to native hooks, also run `load` with `--runtime v8`, and on iOS with `--without-cmodule`, which hooks as on an iPhone without a jailbreak.

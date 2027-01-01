@@ -59,8 +59,8 @@ def sentences(data: dict[str, Data]) -> list[Sentence]:
         return span(medians(hooks, [f"{kind}: {name} drops" for kind in kinds], "wallNs", 1e3))
 
     def rates_of_host() -> list[str]:
-        short = {name: result["eventsPerSecond"][0] for name, result in host["host"].items()}
-        return [rounded(short["default"] / 1e6), *(rounded(short[f"`{option}`"]) for option in ("--minimal", "--format json", "--print-events"))]
+        fastest = {name: max(result["eventsPerSecond"]) for name, result in host["host"].items()}
+        return [rounded(fastest["default"] / 1e6), *(rounded(fastest[f"`{option}`"]) for option in ("--minimal", "--format json", "--print-events"))]
 
     return [
         Sentence("| A function of 1 µs takes {} times as long with a simple native hook", ("hooks",), lambda: [times_as_long()]),

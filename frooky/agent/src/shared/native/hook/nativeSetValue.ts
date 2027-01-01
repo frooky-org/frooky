@@ -1,3 +1,4 @@
+import { lazy } from "../../cache";
 import type { Param, RetType } from "../../decoders/framework/decodable";
 import type { SetValue } from "../../frookySettings";
 import { integerBits, isSetBytes, setBytes, setInteger, setNotSupported, setNumber } from "../../hook/setValue";
@@ -72,20 +73,15 @@ function pointedBytes(cType: string, fridaType: { pointee: FridaFundamentalType;
   throw setNotSupported(cType, set, "a pointer takes text, bytes, a list of numbers or '~' (NULL)");
 }
 
-let malloc: NativeFunction<NativePointer, [number]> | undefined;
-
 // Never freed: the app can keep the pointer for longer than frooky runs, and Frida frees its own memory with the script.
-function allocForApp(size: number): NativePointer {
-  malloc ??= new NativeFunction(Module.getGlobalExportByName("malloc"), "pointer", ["size_t"]);
-  return malloc(size);
-}
+const malloc = lazy(() => new NativeFunction(Module.getGlobalExportByName("malloc"), "pointer", ["size_t"]));
 
 // All calls get the same memory, which the app may have changed, so each call writes the bytes again. A 0 byte at the end
 // stops a reader that looks for a terminator, e.g. a C string or a decoder without a `slice`.
 export function bytesSource(bytes: Uint8Array): BitsSource {
   const contents = new Uint8Array(bytes.length + 1);
   contents.set(bytes);
-  const buffer = allocForApp(contents.length);
+  const buffer = malloc()(contents.length);
   return () => buffer.writeByteArray(contents.buffer);
 }
 

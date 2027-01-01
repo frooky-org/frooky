@@ -3,6 +3,7 @@ import {
   associatedTypesIn,
   buildGenericSpecialization,
   genericParamName,
+  genericParamsIn,
   mentionsGenericSwiftParam,
   resolveSwiftGenericShape,
   substituteGenericSwiftParams,
@@ -57,6 +58,7 @@ describe("swiftGenerics", () => {
       "Foundation.Data.Element",
       "CryptoKit.SHA256",
     ]);
+    expect(types.map(genericParamsIn)).toEqual([["A.Digest"], ["A.Digest"], ["A1.Element"], ["A"]]);
     expect(types.map(associatedTypesIn)).toEqual([["A.Digest"], ["A.Digest"], [], []]);
   });
 

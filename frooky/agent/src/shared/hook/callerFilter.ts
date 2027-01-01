@@ -1,3 +1,4 @@
+import { cachedByObject } from "../cache";
 import type { CallerFilter } from "../frookySettings";
 import { compileCondition } from "./argFilter";
 
@@ -7,14 +8,7 @@ export type CallerMatcher = {
   negated: boolean;
 };
 
-const matcherCache = new WeakMap<CallerFilter, CallerMatcher>();
-
-export function compileCallerFilter(filter: CallerFilter): CallerMatcher {
-  let matcher = matcherCache.get(filter);
-  if (matcher === undefined) {
-    const negated = "not" in filter;
-    matcher = { matchesName: compileCondition(negated ? filter.not : filter), negated };
-    matcherCache.set(filter, matcher);
-  }
-  return matcher;
-}
+export const compileCallerFilter = cachedByObject((filter: CallerFilter): CallerMatcher => {
+  const negated = "not" in filter;
+  return { matchesName: compileCondition(negated ? filter.not : filter), negated };
+});

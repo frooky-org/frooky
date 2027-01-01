@@ -1,3 +1,4 @@
+import { lazy } from "../cache";
 import type { DecodedException } from "../decoders/framework/decodedValue";
 
 // What a C++ exception says. The layouts are the same in every C++ runtime:
@@ -32,20 +33,18 @@ function isStdException(typeInfo: NativePointer): boolean {
   return false;
 }
 
-let free: ((memory: NativePointer) => void) | undefined;
-let demangle: ((name: NativePointer, buffer: NativePointer, length: NativePointer, status: NativePointer) => NativePointer) | null | undefined;
+const free = lazy(() => new NativeFunction(Module.getGlobalExportByName("free"), "void", ["pointer"]));
+const demangle = lazy(() => {
+  const address = Module.findGlobalExportByName("__cxa_demangle");
+  return address && new NativeFunction(address, "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+});
 
 function readableName(typeInfo: NativePointer): string {
   const mangled = mangledName(typeInfo)!;
-  if (demangle === undefined) {
-    const address = Module.findGlobalExportByName("__cxa_demangle");
-    demangle = address && new NativeFunction(address, "pointer", ["pointer", "pointer", "pointer", "pointer"]);
-  }
-  const readable = demangle?.(Memory.allocUtf8String(mangled), NULL, NULL, NULL);
+  const readable = demangle()?.(Memory.allocUtf8String(mangled), NULL, NULL, NULL);
   if (!readable || readable.isNull()) return mangled;
   const name = readable.readUtf8String()!;
-  free ??= new NativeFunction(Module.getGlobalExportByName("free"), "void", ["pointer"]);
-  free(readable);
+  free()(readable);
   return name;
 }
 

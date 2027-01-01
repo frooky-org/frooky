@@ -1,3 +1,4 @@
+import { lazy } from "../../../../shared/cache";
 import { IMPORTED_C_TYPES } from "../framework/importedCTypes.generated";
 
 // The C type of a C enum, option set or typed constant of the iOS SDK, or an object of Core Foundation, which Swift names
@@ -6,19 +7,17 @@ export type ImportedCKind = "int8" | "uint8" | "int16" | "uint16" | "int32" | "u
 
 const CORE_FOUNDATION_TYPE = /^__C\.(CF|Sec)\w+Ref$/;
 
-let importedCTypesByName: Map<string, ImportedCKind> | undefined;
+const kindsByName = lazy(() => {
+  const kinds = new Map<string, ImportedCKind>();
+  for (const [kind, names] of Object.entries(IMPORTED_C_TYPES)) {
+    for (const name of names.split(" ")) if (name) kinds.set(name, kind as ImportedCKind);
+  }
+  return kinds;
+});
 
 export function importedCKindOf(typeName: string): ImportedCKind | undefined {
   if (!typeName.startsWith("__C.")) return undefined;
-  if (!importedCTypesByName) {
-    importedCTypesByName = new Map();
-    for (const [kind, names] of Object.entries(IMPORTED_C_TYPES)) {
-      for (const name of names.split(" ")) {
-        if (name) importedCTypesByName.set(name, kind as ImportedCKind);
-      }
-    }
-  }
-  return importedCTypesByName.get(typeName.slice(4)) ?? (CORE_FOUNDATION_TYPE.test(typeName) ? "object" : undefined);
+  return kindsByName().get(typeName.slice(4)) ?? (CORE_FOUNDATION_TYPE.test(typeName) ? "object" : undefined);
 }
 
 export function decodeImportedCMemory(kind: ImportedCKind, address: NativePointer): unknown {

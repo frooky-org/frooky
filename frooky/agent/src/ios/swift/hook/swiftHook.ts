@@ -8,6 +8,7 @@ import type { ProtocolCode } from "../swiftBridgeWorkarounds";
 import {
   attachAsyncWithOneContext,
   attachAsyncWithoutNewCode,
+  attachToGenericMethod,
   attachToMethod,
   attachToPlainFunction,
   attachToProtocolCode,
@@ -124,11 +125,12 @@ export function attachSwiftHook(
   { isGeneric, protocolCode, dropsCall }: { isGeneric: boolean; protocolCode?: ProtocolCode; dropsCall: (context: InvocationContext) => boolean },
 ): InvocationListener {
   seedFrozenSdkTypes();
-  return attachWithoutDroppedCalls(dropsCall, () =>
-    protocolCode
-      ? attachToProtocolCode(address, signature, protocolCode, callbacks, (equal, reading) => attachToFunction(address, equal, reading, isGeneric))
-      : attachToMethod(address, mangledSymbol, () => attachToFunction(address, signature, callbacks, isGeneric)),
-  );
+  const attach = (equal: SwiftMethodSignature, reading: SwiftHookCallbacks) => attachToFunction(address, equal, reading, isGeneric);
+  return attachWithoutDroppedCalls(dropsCall, () => {
+    if (protocolCode) return attachToProtocolCode(address, signature, protocolCode, callbacks, attach);
+    if (isGeneric) return attachToGenericMethod(address, mangledSymbol, signature, callbacks, attach);
+    return attachToMethod(address, mangledSymbol, () => attach(signature, callbacks));
+  });
 }
 
 function attachToFunction(

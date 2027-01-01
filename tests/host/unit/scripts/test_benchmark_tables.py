@@ -256,7 +256,7 @@ def test_the_benchmarks_accept_the_options_of_measure():
         "load": benchmark_load,
     }
     for command, *options in BENCHMARKS.values():
-        assert parsers[command].build_parser().parse_args(["-a", *options, "-o", "x.json"]).output == Path("x.json")
+        assert parsers[command].build_parser().parse_args(["-d", "a", "-d", "b", *options, "-o", "x.json"]).output == Path("x.json")
 
 
 def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interruption(tmp_path, monkeypatch):
@@ -269,6 +269,7 @@ def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interru
         def __init__(self, command, **_):
             self.output = Path(command[-1])
             self.devices = 0
+            assert command[3:7] == ["-d", "a", "-d", "b"]
             started.append(command[2])
 
         def poll(self):
@@ -282,7 +283,7 @@ def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interru
     monkeypatch.setattr(generate_benchmark_tables, "change_of", lambda file: next(times) if file.exists() else None)
     updates = []
 
-    measure(tmp_path, None, lambda files: updates.append([file.name for file in files]))
+    measure(tmp_path, None, ["a", "b"], lambda files: updates.append([file.name for file in files]))
     assert started == ["install", "load"]
     # Both at the same time, after each device of each of them.
     unfinished = ["hooks.json", "install.unfinished.json", "load.unfinished.json"]
@@ -290,11 +291,11 @@ def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interru
     assert sorted(file.stem for file in tmp_path.iterdir()) == sorted(BENCHMARKS)
 
     started.clear()
-    measure(tmp_path, ["install"], lambda _: None)
+    measure(tmp_path, ["install"], ["a", "b"], lambda _: None)
     assert started == ["install"]
 
 
-def installation_result(places: int, hooks: int, types: int = 50, values: int = 189, exceptions: float = 0) -> dict[str, Any]:
+def installation_result(places: int, hooks: int, values: int = 189, exceptions: float = 0) -> dict[str, Any]:
     """Of a run in which finding takes 2 ms, 0.5 ms for each class and 0.1 ms for each method, preparing 0.05 ms per hook, and attaching 50 ms plus 0.15 ms per hook."""
     find, decoders, prepare, attach = 2 + 0.5 * places + 0.1 * hooks, 1.5, 0.05 * hooks, 50 + 0.15 * hooks
     install = decoders + prepare + attach
@@ -308,7 +309,7 @@ def installation_result(places: int, hooks: int, types: int = 50, values: int = 
         "decodersNs": decoders,
         "newDecodersNs": 1,
     }
-    return {"name": "java", "hooks": hooks, "types": types, "values": values, **{key: [time * 1e6] * 2 for key, time in times.items()}}
+    return {"name": "java", "hooks": hooks, "values": values, **{key: [time * 1e6] * 2 for key, time in times.items()}}
 
 
 def java_cases(**counts: int) -> dict[str, dict[str, Any]]:
@@ -344,7 +345,7 @@ def test_an_installation_chart_names_the_measured_number_of_hooks():
 
 def test_the_native_chart_starts_with_the_preparation_for_exceptions():
     names = ("native: 1 function", "native: 10 functions of 10 libraries", "native: 100 functions of 10 libraries")
-    results = [installation_result(*counts, exceptions=9) for counts in ((1, 1), (10, 10), (10, 100, 10, 300))]
+    results = [installation_result(*counts, exceptions=9) for counts in ((1, 1), (10, 10), (10, 100, 300))]
     rows = installation_rows({"i": dict(zip(names, results, strict=True))})["i"]
     # The exceptions, 10 libraries, 100 functions, their types, preparing 100 hooks, and installing 100 hooks.
     assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == list(accumulate([9, 2 + 5, 10, 1.5, 5, 50 + 15]))
@@ -358,7 +359,7 @@ def test_a_chart_needs_the_number_of_runs_above_it():
 
 def test_other_charts_of_an_iphone_split_preparing_and_installing_the_hooks():
     names = ("objc: 1 method", "objc: 10 methods of 10 classes", "objc: 100 methods of 10 classes")
-    results = (installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, types=9, values=261) | {"hooks": 156})
+    results = (installation_result(1, 1), installation_result(10, 10), installation_result(10, 100, values=261) | {"hooks": 156})
     rows = installation_rows({"i": dict(zip(names, results, strict=True))})["i"]
     # The search in all classes, 10 classes, 100 methods, their types, preparing 156 hooks, and installing them.
     assert [round(result["stackedNs"][0] / 1e6, 3) for result in rows.values()] == list(accumulate([2, 5, 10, 1.5, 5, 50 + 15]))

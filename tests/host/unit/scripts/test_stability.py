@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -38,7 +39,9 @@ def rounds(*megabytes: float, **counts: int) -> list[dict]:
         {"reloads": 5, "dropped": 0},
         {"eventsPerCall": 0, "recorded": 0, "recordedAfterwards": 0},
         {"meanwhile": 3},
+        {"reloads": 5, "eventsPerCall": 0, "recorded": 0, "dropped": 0, "recordedAfterwards": 0},
         {"unloadedEvents": [7, 9]},
+        {"unloadedEvents": [0, 0], "eventsPerCall": 0},
         {"rounds": rounds(40, 60, 60, 60, 60, 60.9)},
         {"rounds": rounds(40, 60, 61, 62, 63, 64, meanwhile=25)},
     ],
@@ -125,11 +128,12 @@ def test_a_version_must_record_its_own_functions(recorded, problem):
     assert difference(Counter(recorded), VERSION) == problem
 
 
-def test_only_complete_lines_since_the_change_are_read(tmp_path):
+@pytest.mark.parametrize("read_before", ['{"type":"call","method":"old"}\n', '{"type":"ca'])
+def test_only_complete_lines_since_the_change_are_read(tmp_path, read_before):
     output = tmp_path / "output.ndjson"
     before = '{"type":"call","method":"old"}\n'
     output.write_text(before + '{"type":"hook"}\n{"type":"call","method":"a"}\n{"type":"call","symbol":"b"}\n{"type":"ca')
-    assert recorded_since(output, len(before)) == {"a": 1, "b": 1}
+    assert recorded_since(output, len(read_before)) == {"a": 1, "b": 1}
 
 
 @pytest.mark.parametrize("version", [version for _, versions in VERSIONS.values() for version in versions])
@@ -146,5 +150,25 @@ def test_the_hook_files_are_as_valid_as_they_should_be(tmp_path, version):
 def test_a_device_without_a_report_fails_the_starts(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["stability.py", "-a"])
     monkeypatch.setattr(start, "select_devices", lambda *_, **__: [ANDROID, ANDROID])
-    monkeypatch.setattr(start, "measure_devices", lambda *_: [{"device": "a", "results": []}])
+    monkeypatch.setattr(start, "measure_devices", lambda *_, **__: [{"device": "a", "results": []}])
     assert start.main() == 1
+
+
+@pytest.mark.parametrize(("pid", "problem"), [("4711\n", None), ("", "the app ended when frooky stopped")])
+def test_an_app_has_to_go_on_without_frooky(tmp_path, monkeypatch, pid, problem):
+    class Frooky:
+        def __init__(self, *_, **__):
+            (tmp_path / "output.ndjson").write_text(start.RESUMED)
+
+        poll = send_signal = lambda *_: None
+
+        def wait(self, *_):
+            # As it has ended by then.
+            self.poll = lambda: 0
+            return 0
+
+    monkeypatch.setattr(start.subprocess, "Popen", Frooky)
+    monkeypatch.setattr(start, "_adb", lambda *_: subprocess.CompletedProcess([], 0, stdout=pid))
+    monkeypatch.setattr(start, "RUN_SECONDS", 0)
+    monkeypatch.setattr(start, "AFTER_SECONDS", 0)
+    assert start.start_once(ANDROID, False, tmp_path) == problem

@@ -189,7 +189,7 @@ sequenceDiagram
 - **The hook is C code,** as an app can fork, and the child process only has the thread that forked. If another thread held the JavaScript lock at this moment, nothing in the child gives it up, and a hook in JavaScript would hang. So the C code drops the calls of a child.
 - **It also drops** calls for another process, and those with a signal that usually doesn't end an app.
 - **The wait is in C too.** The report is sent with a timer, and Frida only starts a timer once the JavaScript code that set it has returned. A hook that waits in JavaScript would hold up its own report.
-- **The native frames** come from the frame pointers on the stack, as C code can't pass on the registers in the form that Frida's backtracer needs. Frames of ART are left out: they only lead to the Java stack, and the first lookup of a name takes about 400 ms.
+- **The native frames** come from the frame pointers on the stack, as C code can't pass on the registers in the form that Frida's backtracer needs. Frames of ART are left out: they only lead to the Java stack, and the first lookup of a name takes very long.
 - **Each signal is reported once, and so is an exit,** as one function calls the next one, e.g. `raise()` calls `tgkill()`.
 
 **On an iPhone without a jailbreak,** frooky [can't compile C code](./runtime.md#compiled-c-code), so the hook is in JavaScript. This is safe, as an app can't fork there. A nested callback sets the timer, so that Frida starts it while the hook still waits. The hook waits in short sleeps, which give the lock to the thread that sends the report.

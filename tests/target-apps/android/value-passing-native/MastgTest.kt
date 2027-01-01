@@ -11,6 +11,10 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -119,6 +123,8 @@ object Benchmark {
 class MastgTest(private val context: Context) {
 
     companion object {
+        private val openGl by lazy { OpenGl() }
+
         init {
             // before loadTime, which calls it while it loads
             System.loadLibrary("loadStage")
@@ -210,22 +216,30 @@ class MastgTest(private val context: Context) {
         return "${client.session.cipherSuite} ${String(received.array(), 0, received.position())}"
     }
 
-    // OpenGL needs a context. The display isn't terminated, as Android draws the app with it too.
-    private fun useOpenGl(): String? {
-        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        EGL14.eglInitialize(display, IntArray(1), 0, IntArray(1), 0)
-        val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
-        val wanted = intArrayOf(EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE)
-        EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, IntArray(1), 0)
-        val glContext = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
-        val surface = EGL14.eglCreatePbufferSurface(display, configs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
-        EGL14.eglMakeCurrent(display, surface, surface, glContext)
+    // OpenGL needs a context. It's kept, as an emulator can crash if each call of a long test creates another one. The display isn't
+    // terminated, as Android draws the app with it too.
+    private class OpenGl {
+        val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val context: EGLContext
+        val surface: EGLSurface
+
+        init {
+            EGL14.eglInitialize(display, IntArray(1), 0, IntArray(1), 0)
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val wanted = intArrayOf(EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE)
+            EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, IntArray(1), 0)
+            context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+            surface = EGL14.eglCreatePbufferSurface(display, configs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+        }
+    }
+
+    // Only one thread at a time can use the context.
+    private fun useOpenGl(): String? = synchronized(openGl) {
+        EGL14.eglMakeCurrent(openGl.display, openGl.surface, openGl.surface, openGl.context)
         val renderer = GLES20.glGetString(GLES20.GL_RENDERER)
         GLES20.glClearColor(0.5f, 0.25f, 0f, 1f)
-        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-        EGL14.eglDestroySurface(display, surface)
-        EGL14.eglDestroyContext(display, glContext)
-        return renderer
+        EGL14.eglMakeCurrent(openGl.display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        renderer
     }
 
     fun mastgTest(): String {

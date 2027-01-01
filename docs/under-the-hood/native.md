@@ -223,7 +223,7 @@ flowchart TD
 If 3 of 10,000 calls come from `libapp.so`, JavaScript only runs for these 3. [Dropped Calls](../performance.md#dropped-calls) shows how much time this saves.
 
 - **If a function has several hooks,** the C code lets a call through if one of their filters matches. In JavaScript, each hook then checks its own filter again.
-- **The C code is compiled once,** and only if a hook has a `callerFilter`. As this takes more than 10 ms, frooky does it before it installs the first hook, and not while a thread of the app waits.
+- **The C code is compiled once,** and only if a hook has a `callerFilter`. As this takes a while, frooky does it before it installs the first hook, and not while a thread of the app waits.
 
 **Sources:** [`nativeFilteredListener.ts`](../../frooky/agent/src/shared/gum/nativeFilteredListener.ts) (the C code)
 
@@ -480,7 +480,7 @@ Frida has two backtracers for native frames:
 - **At `linker-busy`,** only the accurate one needs the linker. frooky checks this again right before the walk: it reads the Java stack first, which gives up the JavaScript lock, and another thread can enter the linker meanwhile.
 - **The name of a frame** is looked up for the byte before the return address. After a call that never returns, e.g. of `exit()`, the return address can already belong to the next function. On Android, this can wait for the linker (`dladdr()`), but Frida gives up the JavaScript lock meanwhile.
 - **Java frames** come from a [new `Throwable`](./java.md#stack-traces). frooky looks up the Java methods for this once, at `targetReady` at the latest. Otherwise, a walk at `linker-busy` could have to load classes, and wait for the linker.
-- **The end of the stack** is looked up once per thread. On Android, the system counts guard pages as stack, which nobody can use, e.g. 20 KB on Android 15 x86_64. Leaving them out takes 1 to 2 ms, so frooky only does it if less than 320 KB seem to be left, which is rare.
+- **The end of the stack** is looked up once per thread. On Android, the system counts guard pages as stack, which nobody can use, e.g. 20 KB on Android 15 x86_64. Leaving them out takes a while, so frooky only does it if less than 320 KB seem to be left, which is rare.
 
 **Sources:** [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (the native frames), [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts) (which frames a call gets)
 
@@ -488,11 +488,11 @@ Frida has two backtracers for native frames:
 
 Besides the [shared caches](./README.md#caching), frooky keeps:
 
-| What                                               | For how long                                                                  |
-| -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| The exports of a module that is loading            | For all hooks that wait for this module                                       |
-| The sections and the imports of a module           | The session, by the path and the address of the module                        |
-| What the name of a C type stands for, and its form | The session, for all hooks, if `types` of the hook file says nothing about it |
-| The address ranges of a `callerFilter`             | Until a matching module is loaded or unloaded                                 |
+| What                                               | For how long                                                |
+| -------------------------------------------------- | ----------------------------------------------------------- |
+| The exports of a module that is loading            | For all hooks that wait for this module                     |
+| The sections and the imports of a module           | The session, by the path and the address of the module      |
+| What the name of a C type stands for, and its form | For all hooks with the same `types`, or for all without any |
+| The address ranges of a `callerFilter`             | Until a matching module is loaded or unloaded               |
 
 **Sources:** [`nativeAddressResolver.ts`](../../frooky/agent/src/shared/native/hook/nativeAddressResolver.ts) (modules), [`nativeTypes.ts`](../../frooky/agent/src/shared/native/nativeTypes.ts) (types), [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (address ranges)

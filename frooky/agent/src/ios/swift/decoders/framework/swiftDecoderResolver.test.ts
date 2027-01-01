@@ -114,6 +114,12 @@ describe("SwiftDecoderResolver", () => {
     ]).toEqual(["abc", "A", -1, ["a", "b", "[truncated at 2]"]]);
   });
 
+  it("decodes a collection of a generic parameter by the types that it has itself", () => {
+    expect(decode("[A]", [1, 2], {}, "Swift.Array<Swift.Int>")).toEqual([1, 2]);
+    expect(decode("[A]?", ["a", "b"], {}, "Swift.Array<Swift.String>")).toEqual(["a", "b"]);
+    expect(decodeAppValue("dictionary", {}, "[A : B]").value).toEqual(decodeAppValue("dictionary").value);
+  });
+
   it("decodes a generic struct of the standard library, and an Optional of it", () => {
     const range = { lowerBound: 1, upperBound: 32 };
     const optionalRange = optionalMetadata("Swift.Range<Swift.Int>");

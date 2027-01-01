@@ -1,4 +1,5 @@
 import Java from "frida-java-bridge";
+import { cached } from "../../../shared/cache";
 import { compileCModule } from "../../../shared/gum/cModule";
 import type { CallerFilter } from "../../../shared/frookySettings";
 import type { CallerMatcher } from "../../../shared/hook/callerFilter";
@@ -367,7 +368,7 @@ function writeX64Entry(writer: X86Writer, method: NativePointer, enter: NativePo
 type Entry = { code: NativePointer; data: NativePointer };
 const unusedEntries: Entry[] = [];
 const kept: NativePointer[] = [];
-const shorties = new Map<string, NativePointer>();
+const textOf = cached((shorty) => Memory.allocUtf8String(shorty));
 
 function takeEntry({ cm }: Compiled): Entry {
   if (unusedEntries.length === 0) {
@@ -475,8 +476,6 @@ export class JavaNativeFilter implements CallCounts {
     const { data } = this.entry;
     const types = [method.returnType, ...method.argumentTypes].map(({ className, name }) => SHORTY_OF_TYPE[className ?? name] ?? "L");
     this.bridgeEntry = bridgeEntry;
-    const shorty = types.join("");
-    if (!shorties.has(shorty)) shorties.set(shorty, Memory.allocUtf8String(shorty));
     const filters = checks.flatMap(({ callerFilter }) => callerFilter ?? []);
     if (filters.length > 0) this.table = MethodTable.of(module, filters);
     const matchers = this.table?.matchers ?? [];
@@ -487,7 +486,7 @@ export class JavaNativeFilter implements CallCounts {
     data.add(JS_ENTRY).writePointer(bridgeEntry);
     data.add(METHOD).writePointer(method.handle);
     data.add(HOLDER).writePointer(classReferenceOf(method.holder));
-    data.add(SHORTY).writePointer(shorties.get(shorty)!);
+    data.add(SHORTY).writePointer(textOf(types.join("")));
     data.add(HOOKS).writeU64(uint64(2 ** checks.length - 1));
     data.add(FILTERED_HOOKS).writeU64(uint64(2 ** matchers.length - 1));
     data.add(NEGATED).writeU64(uint64(matchers.reduce((bits, { negated }, i) => (negated ? bits + 2 ** i : bits), 0)));

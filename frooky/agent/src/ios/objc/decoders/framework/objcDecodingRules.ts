@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { lazy } from "../../../../shared/cache";
 import type { TypeRule } from "../../../../shared/decoders/framework/decoderTypes";
 import { identity, infoOf, nameOfClass, shownName } from "../helpers/objcClassInfo";
 import { description } from "../helpers/objcValues";
@@ -7,10 +8,12 @@ const SWIFT_ROOT_CLASS = "_TtCs12_SwiftObject";
 // The descriptors of `CustomStringConvertible` and `CustomDebugStringConvertible`.
 const PROTOCOLS_WITH_TEXT = ["$ss23CustomStringConvertibleMp", "$ss28CustomDebugStringConvertibleMp"];
 
-function hasTextInSwift(objcClass: NativePointer): boolean {
-  const conforms = new NativeFunction(Module.getGlobalExportByName("swift_conformsToProtocol"), "pointer", ["pointer", "pointer"]);
-  return PROTOCOLS_WITH_TEXT.some((protocol) => !conforms(objcClass, Module.getGlobalExportByName(protocol)).isNull());
-}
+const conformsToProtocol = lazy(
+  () => new NativeFunction(Module.getGlobalExportByName("swift_conformsToProtocol"), "pointer", ["pointer", "pointer"]),
+);
+
+const hasTextInSwift = (objcClass: NativePointer): boolean =>
+  PROTOCOLS_WITH_TEXT.some((protocol) => !conformsToProtocol()(objcClass, Module.getGlobalExportByName(protocol)).isNull());
 
 // Whether `-description` shows more than the class and the address, as the one of NSObject does. The one of Swift's root class
 // gives the text that the class has in Swift, or else its name.

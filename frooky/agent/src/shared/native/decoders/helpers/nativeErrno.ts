@@ -3,11 +3,10 @@ import type { DecodedErrno } from "../../../decoders/framework/decodedValue";
 import { logger } from "../../../logger";
 import { parseNativeFridaType } from "./nativeFridaType";
 
-let strerror: NativeFunction<NativePointer, [number]> | null = null;
+const strerror = new NativeFunction(Module.getGlobalExportByName("strerror"), "pointer", ["int"]);
 
 function errnoMessage(errno: number): string | null {
   try {
-    strerror ??= new NativeFunction(Module.getGlobalExportByName("strerror"), "pointer", ["int"]);
     return strerror(errno).readUtf8String();
   } catch (e) {
     logger.debug(`strerror(${errno}) failed: ${e}`);

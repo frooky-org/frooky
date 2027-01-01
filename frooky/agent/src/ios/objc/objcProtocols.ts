@@ -8,13 +8,10 @@ export function protocolNamed(name: string): ObjC.Protocol | undefined {
   return protocol instanceof ObjC.Protocol ? protocol : undefined;
 }
 
-let conformsToProtocol: NativeFunction<number, [NativePointer, NativePointer]> | undefined;
+const conformsToProtocol = new NativeFunction(Module.getGlobalExportByName("class_conformsToProtocol"), "bool", ["pointer", "pointer"]);
 
 // Whether the class itself declares the protocol, or one that extends it. Its subclasses implement it too.
-export function declaresProtocol(objcClass: NativePointer, { handle }: ObjC.Protocol): boolean {
-  conformsToProtocol ??= new NativeFunction(Module.getGlobalExportByName("class_conformsToProtocol"), "bool", ["pointer", "pointer"]);
-  return conformsToProtocol(objcClass, handle) !== 0;
-}
+export const declaresProtocol = (objcClass: NativePointer, { handle }: ObjC.Protocol): boolean => conformsToProtocol(objcClass, handle) !== 0;
 
 export function implementsProtocol(objcClass: NativePointer, protocol: ObjC.Protocol): boolean {
   for (let cls = objcClass; !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) if (declaresProtocol(cls, protocol)) return true;

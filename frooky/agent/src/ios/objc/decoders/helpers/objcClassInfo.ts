@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { lazy } from "../../../../shared/cache";
 import { ObjectId } from "../../../../shared/decoders/framework/decodedValue";
 import { OBJC_REGISTRY } from "../framework/objcRegistry";
 import { CERTIFICATE, isCertificate } from "./certificates";
@@ -18,6 +19,8 @@ export type ClassInfo = {
 };
 const infoByAddress = new Map<string, ClassInfo>();
 const infoByName = new Map<string, ClassInfo>();
+// Those that passed the checks of hasClass(), also classes of Swift.
+const checkedClasses = new Set<string>();
 
 // Private subclasses, e.g. __NSCFString, NSTaggedPointerString, NSPathStore2 or NSConcreteNotification, and those that the
 // runtime creates for an observed object, e.g. NSKVONotifying_Session.
@@ -27,13 +30,12 @@ const isPrivateClassName = (name: string): boolean => /^(_|NSTagged|NSPath|NSCon
 // share, and call the ones of the object's own class.
 export const isObservedClass = (name: string): boolean => name.startsWith("NSKVONotifying_");
 
-let classMask: NativePointer | undefined;
+const CLASS_MASK = Module.getGlobalExportByName("objc_debug_isa_class_mask").readPointer();
 
 // NULL for memory that can't be read. object_getClass() would end the app on a device if the memory has no signed class.
 function classOf(object: NativePointer): NativePointer {
-  classMask ??= Module.getGlobalExportByName("objc_debug_isa_class_mask").readPointer();
   try {
-    return object.readPointer().and(classMask);
+    return object.readPointer().and(CLASS_MASK);
   } catch {
     return NULL;
   }
@@ -44,13 +46,16 @@ function classOf(object: NativePointer): NativePointer {
 // this one is its own class, and its superclass is the root class.
 export function hasClass(object: NativePointer): boolean {
   const ownClass: NativePointer = isTaggedPointer(object) ? ObjC.api.object_getClass(object) : classOf(object);
-  if (infoByAddress.has(ownClass.toString())) return true;
+  const key = ownClass.toString();
+  if (checkedClasses.has(key)) return true;
   const metaclass = classOf(ownClass);
   const rootMetaclass = classOf(metaclass);
   const rootClass = classOf(rootMetaclass.add(Process.pointerSize));
   const isRoot = [rootMetaclass, rootClass].every((cls) => classOf(cls).equals(rootMetaclass)) && !rootClass.equals(rootMetaclass);
   // `ownClass` is an instance of the root class, not a class, if its class is no metaclass.
-  return isRoot && !rootMetaclass.isNull() && !metaclass.equals(rootClass);
+  const isClass = isRoot && !rootMetaclass.isNull() && !metaclass.equals(rootClass);
+  if (isClass) checkedClasses.add(key);
+  return isClass;
 }
 
 // Most objects that a hook gets have the class of the last one.
@@ -67,8 +72,8 @@ export function knownClassOf(object: NativePointer): ClassInfo | undefined {
   return lastInfo.className === CORE_FOUNDATION_CLASS ? undefined : lastInfo;
 }
 
-let mallocSize: NativeFunction<number | UInt64, [NativePointer]> | undefined;
-let dladdr: NativeFunction<number, [NativePointer, NativePointer]> | undefined;
+const mallocSize = new NativeFunction(Module.getGlobalExportByName("malloc_size"), "size_t", ["pointer"]);
+const dladdr = new NativeFunction(Module.getGlobalExportByName("dladdr"), "int", ["pointer", "pointer"]);
 const imageInfo = Memory.alloc(4 * Process.pointerSize);
 
 // Whether an address in memory that may not be initialized, e.g. the `NSError *` of a method that failed, is one of an object.
@@ -76,10 +81,8 @@ const imageInfo = Memory.alloc(4 * Process.pointerSize);
 export function isObject(address: NativePointer): boolean {
   if (!hasClass(address)) return false;
   if (isTaggedPointer(address)) return true;
-  mallocSize ??= new NativeFunction(Module.getGlobalExportByName("malloc_size"), "size_t", ["pointer"]);
   if (Number(mallocSize(address)) > 0) return true;
   // A constant, e.g. a string literal, is in the image of its library.
-  dladdr ??= new NativeFunction(Module.getGlobalExportByName("dladdr"), "int", ["pointer", "pointer"]);
   return dladdr(address, imageInfo) !== 0;
 }
 
@@ -124,10 +127,12 @@ const classInfoByName = (className: string): ClassInfo | undefined => infoByName
 
 export const nameOfClass = (cls: NativePointer): string => ObjC.api.class_getName(cls).readUtf8String()!;
 
+const demangle = lazy(
+  () => new NativeFunction(Module.getGlobalExportByName("swift_demangle"), "pointer", ["pointer", "size_t", "pointer", "pointer", "uint32"]),
+);
+
 function swiftNameOf(mangledName: string): string {
-  const address = Module.getGlobalExportByName("swift_demangle");
-  const demangle = new NativeFunction(address, "pointer", ["pointer", "size_t", "pointer", "pointer", "uint32"]);
-  const demangled = demangle(Memory.allocUtf8String(mangledName), mangledName.length, NULL, NULL, 0);
+  const demangled = demangle()(Memory.allocUtf8String(mangledName), mangledName.length, NULL, NULL, 0);
   const name = demangled.readUtf8String() ?? mangledName;
   ObjC.api.free(demangled);
   // A private class is `MyApp.(Hidden in _0123...)`, and one in an extension `(extension in MyApp):Foundation.URL.Entry`.

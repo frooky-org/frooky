@@ -216,13 +216,13 @@ If the type is there when frooky starts, e.g. in the app itself or in a framewor
 
 A `callerFilter` compares the return address of the call with the addresses of the matching modules, as in a [native hook](./native.md#caller-filters). Swift adds a problem: the bridge reads all arguments of a call before it calls the hook, which takes most of the time. For a call that is dropped, this work is wasted.
 
-So frooky puts its own check in front of the listener of the bridge (Issue 9 in [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)). For example, a hook on `URL.init(string:)` has `callerFilter: { startsWith: MyApp }`, and a framework of iOS creates 500 URLs. frooky drops these calls without reading a single text. Only if `MyApp` creates a URL, the listener gets the call and reads the `String`.
+So frooky puts its own check in front of the listener of the bridge (Issue 10 in [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)). For example, a hook on `URL.init(string:)` has `callerFilter: { startsWith: MyApp }`, and a framework of iOS creates 500 URLs. frooky drops these calls without reading a single text. Only if `MyApp` creates a URL, the listener gets the call and reads the `String`.
 
 The check always runs in JavaScript, and not in C as for native hooks, so a dropped call takes [a bit longer](../performance.md#dropped-calls).
 
 `argFilter` and `returnFilter` work [as in all hooks](./README.md#argument-and-return-filters). There are no blocked Swift methods.
 
-**Sources:** [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (compares the address), [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (Issue 9, the check in front of the listener)
+**Sources:** [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (compares the address), [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (Issue 10, the check in front of the listener)
 
 ## Decoders
 
@@ -249,6 +249,8 @@ In generic code, a symbol only has a letter in the place of a type. For `HMAC<SH
 The method doesn't know how large an `A1` is, so the caller passes the address of the value. Behind the normal arguments, it passes what the letters stand for: the metadata of `SHA256` and `Data`. The bridge finds them there, and frooky puts their names in the place of the letters, once for each combination of types.
 
 So the event has the `swiftType` `CryptoKit.HMAC<CryptoKit.SHA256>`, and an argument of the type `Foundation.Data`.
+
+**Some values of a generic method are in registers after all:** an object, if the letter can only be a class, as in `<T: UIViewController>`, and a value that has the same size for every type, e.g. an `UnsafeBufferPointer<A>`. The bridge looks for an address here too. So frooky gives it a signature that has numbers in the place of these values. Once the call has said what the letters stand for, frooky makes the value of these numbers (Issue 4 in [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)).
 
 ### Values and Bridging
 
@@ -324,7 +326,7 @@ So frooky creates the `String` like a text in the source code of an app. Swift n
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (the steps of a call), [`swiftHook.ts`](../../frooky/agent/src/ios/swift/hook/swiftHook.ts) (thrown errors)
-- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (Issues 11 and 15, `async` methods), [`swiftSetValue.ts`](../../frooky/agent/src/ios/swift/hook/swiftSetValue.ts) (setting values)
+- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (Issues 12 and 16, `async` methods), [`swiftSetValue.ts`](../../frooky/agent/src/ios/swift/hook/swiftSetValue.ts) (setting values)
 
 ## Stack Traces
 
@@ -344,6 +346,7 @@ Besides the [shared caches](./README.md#caching):
 | The symbols of a module, and those that each search has found                | While hook files are loaded, as those of a framework take megabytes | `swiftMethodSymbols.ts`                                            |
 | Decoders, also those for each combination of types in generic code           | As long as the hook                                                 | `swiftHookManager.ts`                                              |
 | The parsed name of a type, how its values are read, its fields and its cases | For the session                                                     | `swiftTypeNames.ts`, `swiftMemoryReaders.ts`, `swiftValueTypes.ts` |
+| That a type isn't loaded                                                     | Until hooks are installed again, as a library can bring it          | `swiftValueTypes.ts`                                               |
 | Whether a type converts to a class of Objective-C                            | For the session                                                     | `swiftBridging.ts`                                                 |
 
 A search for a word takes several milliseconds. With the pattern `Foundation.URL*`, frooky only searches once for `URL`, and finds the methods of `URL.Template` in the result.

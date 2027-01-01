@@ -1,3 +1,4 @@
+import { lazy } from "../shared/cache";
 import { moduleRegistry } from "../shared/gum/moduleRegistry";
 import { setTimeoutOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
@@ -21,17 +22,15 @@ type AddedModule = { module: Module; settled: boolean };
 const libraryFunction = (name: string, returnType: NativeFunctionReturnType, argTypes: NativeFunctionArgumentType[]) =>
   new NativeFunction(Module.getGlobalExportByName(name), returnType, argTypes) as NativeFunction<any, any[]>;
 
-let copyClassNames: NativeFunction<any, any[]> | undefined;
-let free: NativeFunction<any, any[]> | undefined;
+const copyClassNames = lazy(() => libraryFunction("objc_copyClassNamesForImageHeader", "pointer", ["pointer", "pointer"]));
+const free = lazy(() => libraryFunction("free", "void", ["pointer"]));
 
 // NULL until the runtime has registered the module, also if it has no classes. Not objc_copyImageNames() or
 // objc_copyClassNamesForImage(), which look up the path of every loaded image: up to 54 ms per call in the Simulator.
 function areClassesRegistered({ base }: Module): boolean {
-  copyClassNames ??= libraryFunction("objc_copyClassNamesForImageHeader", "pointer", ["pointer", "pointer"]);
-  free ??= libraryFunction("free", "void", ["pointer"]);
-  const names: NativePointer = copyClassNames(base, NULL);
+  const names: NativePointer = copyClassNames()(base, NULL);
   if (names.isNull()) return false;
-  free(names);
+  free()(names);
   return true;
 }
 

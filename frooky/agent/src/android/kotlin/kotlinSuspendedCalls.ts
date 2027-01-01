@@ -119,6 +119,9 @@ export class SuspendedCalls<T> {
   private readonly byKey = new Map<number, SuspendedCall<T>[]>();
   // In the order of the calls.
   private readonly all = new Set<SuspendedCall<T>>();
+  // Other threads run while take() compares in Java. ART ends the app if one of them deletes a reference that is compared next.
+  private comparing = 0;
+  private readonly unusedReferences: NativePointer[] = [];
 
   constructor(private readonly limit = 5000) {}
 
@@ -140,18 +143,33 @@ export class SuspendedCalls<T> {
     const others = this.byKey.get(suspended.key)!.filter((other) => other !== suspended);
     if (others.length > 0) this.byKey.set(suspended.key, others);
     else this.byKey.delete(suspended.key);
-    deleteWeakGlobalRef(suspended.continuation);
+    this.unusedReferences.push(suspended.continuation);
+    this.deleteUnusedReferences();
     return true;
+  }
+
+  private deleteUnusedReferences(): void {
+    if (this.comparing === 0) this.unusedReferences.splice(0).forEach(deleteWeakGlobalRef);
   }
 
   // Those that wait for the result of this continuation, the innermost call first.
   take(continuation: NativePointer): T[] {
     if (this.all.size === 0) return [];
-    const waiting = this.byKey.get(identityHashCode(continuation))?.filter((suspended) => isSameObject(suspended.continuation, continuation)) ?? [];
-    return waiting
+    return this.waitingFor(continuation)
       .filter((suspended) => this.remove(suspended))
       .map(({ call }) => call)
       .reverse();
+  }
+
+  private waitingFor(continuation: NativePointer): SuspendedCall<T>[] {
+    const key = identityHashCode(continuation);
+    this.comparing++;
+    try {
+      return (this.byKey.get(key) ?? []).filter((suspended) => isSameObject(suspended.continuation, continuation));
+    } finally {
+      this.comparing--;
+      this.deleteUnusedReferences();
+    }
   }
 
   // The oldest ones beyond the limit, e.g. of coroutines that nothing continues.

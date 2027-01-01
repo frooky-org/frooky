@@ -1,4 +1,18 @@
-import { baseTypeOf, isFunctionType, qualifySwiftType, tupleElementsOf } from "./swiftValueTypes";
+import ObjC from "frida-objc-bridge";
+import Swift from "frida-swift-bridge";
+import { metadataOf } from "frida-swift-bridge/abi";
+import { nameOfType } from "./swiftMetadata";
+import {
+  baseTypeOf,
+  forgetMissingTypes,
+  isClassType,
+  isFunctionType,
+  isObjcClassName,
+  metadataOfType,
+  qualifySwiftType,
+  storedFieldsOf,
+  tupleElementsOf,
+} from "./swiftValueTypes";
 
 describe("swiftValueTypes", () => {
   it("qualifies a type of the standard library declared without its module, and leaves other types as they are", () => {
@@ -43,6 +57,29 @@ describe("swiftValueTypes", () => {
     expect(tupleElementsOf("(Swift.Int)")).toBeUndefined();
     expect(tupleElementsOf("(Swift.Int, Swift.Int) -> ()")).toBeUndefined();
     expect(tupleElementsOf("Swift.Int")).toBeUndefined();
+  });
+
+  it("knows a type whose library has loaded since, once it looks for it again or a value has it", () => {
+    const library = "ManagedSettingsUI";
+    const [struct, swiftClass, objcClass] = [`${library}.ShieldConfiguration`, `${library}.ShieldConfigurationDataSource`, "FrookyLateClass"];
+    const known = () => ({
+      types: [struct, swiftClass, `__C.${objcClass}`].map((type) => metadataOfType(type) !== undefined),
+      fields: storedFieldsOf(struct).length > 0,
+      swiftClass: isClassType(swiftClass),
+      objcClass: isObjcClassName(`__C.${objcClass}`),
+    });
+    const nothing = { types: [false, false, false], fields: false, swiftClass: false, objcClass: false };
+    expect(known()).toEqual(nothing);
+
+    Module.load(`/System/Library/Frameworks/${library}.framework/${library}`);
+    ObjC.registerClass({ name: objcClass });
+
+    // To look for them takes milliseconds, which a hooked call doesn't wait for.
+    expect(known()).toEqual(nothing);
+    nameOfType(metadataOf(Swift.type(swiftClass)!));
+    expect(known()).toEqual({ ...nothing, types: [false, true, false], swiftClass: true });
+    forgetMissingTypes();
+    expect(known()).toEqual({ types: [true, true, true], fields: true, swiftClass: true, objcClass: true });
   });
 
   it("tells a closure by its type, with or without attributes", () => {

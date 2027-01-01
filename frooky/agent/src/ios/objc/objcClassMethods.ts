@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { cached } from "../../shared/cache";
 
 // A name of a method starts with its kind, as the bridge writes it: `- init` of an instance, `+ alloc` of the class.
 export type MethodKind = "-" | "+";
@@ -74,13 +75,7 @@ export function overrideOf(objcClass: NativePointer, name: string): NativePointe
   return method.equals(class_getInstanceMethod(class_getSuperclass(cls), selector)) ? undefined : method;
 }
 
-const registeredSelectors = new Map<string, NativePointer>();
-
-function registeredSelector(name: string): NativePointer {
-  let selector = registeredSelectors.get(name);
-  if (!selector) registeredSelectors.set(name, (selector = selectorOf(name)));
-  return selector;
-}
+const registeredSelector = cached(selectorOf);
 
 // The methods that the class has itself.
 export function ownMethodsOf(objcClass: NativePointer): Map<string, NativePointer> {

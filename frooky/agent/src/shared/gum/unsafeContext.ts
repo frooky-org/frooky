@@ -1,3 +1,4 @@
+import { lazy, LimitedMap } from "../cache";
 import type { Readiness } from "../platform";
 import { CURRENT_PLATFORM, ImmediateReadiness } from "../platform";
 import type { UnsafeContext } from "../platformStackTrace";
@@ -34,28 +35,18 @@ export function findLibcFunction(name: string): NativePointer | null {
 const SS_SIZE_OFFSET = isIos ? Process.pointerSize : Process.pointerSize * 2;
 const SS_FLAGS_OFFSET = isIos ? Process.pointerSize * 2 : Process.pointerSize;
 
-let sigaltstackFn: NativeFunction<number, [NativePointer, NativePointer]> | null = null;
-let sigaltstackResolved = false;
+const sigaltstackAddress = findLibcFunction("sigaltstack");
+const sigaltstack = sigaltstackAddress && new NativeFunction(sigaltstackAddress, "int", ["pointer", "pointer"]);
+
 // Pooled 32-byte `stack_t` output buffers; each call pops its own before releasing the JS lock in sigaltstack().
 const MAX_OSS_POOL_SIZE = 32;
 const ossBufferPool: NativePointer[] = [];
 
 export function isOnSignalStack(ctx?: CpuContext): boolean {
-  if (!sigaltstackResolved) {
-    sigaltstackResolved = true;
-    try {
-      const exportPtr = findLibcFunction("sigaltstack");
-      if (exportPtr) {
-        sigaltstackFn = new NativeFunction(exportPtr, "int", ["pointer", "pointer"]);
-      }
-    } catch (_) {
-      sigaltstackFn = null;
-    }
-  }
-  if (!sigaltstackFn) return false;
+  if (!sigaltstack) return false;
   const ossBuffer = ossBufferPool.pop() ?? Memory.alloc(32);
   try {
-    if (sigaltstackFn(ptr(0), ossBuffer) === 0) {
+    if (sigaltstack(ptr(0), ossBuffer) === 0) {
       const flags = ossBuffer.add(SS_FLAGS_OFFSET).readInt();
       // SS_ONSTACK = 1.
       if ((flags & 1) !== 0) return true;
@@ -123,8 +114,7 @@ type StackBounds = { low: NativePointer; high: NativePointer };
 type CachedStackBounds = StackBounds & { mayIncludeGuard: boolean };
 
 const MAX_CACHED_THREADS = 4096;
-const stackBoundsCache = new Map<number, CachedStackBounds | null>();
-let readThreadStack: (() => StackBounds | null) | null | undefined;
+const stackBoundsCache = new LimitedMap<number, CachedStackBounds | null>(MAX_CACHED_THREADS);
 
 function hasLowStack(tid: number, sp: NativePointer): boolean {
   let bounds = stackBoundsCache.get(tid);
@@ -132,7 +122,6 @@ function hasLowStack(tid: number, sp: NativePointer): boolean {
   if (bounds === undefined || (bounds !== null && (sp.compare(bounds.low) < 0 || sp.compare(bounds.high) >= 0))) {
     const stack = threadStack();
     bounds = stack && { ...stack, mayIncludeGuard: true };
-    if (stackBoundsCache.size >= MAX_CACHED_THREADS) stackBoundsCache.clear();
     stackBoundsCache.set(tid, bounds);
   }
   // Ignore unknown bounds or foreign stacks (e.g. coroutines).
@@ -146,7 +135,7 @@ function hasLowStack(tid: number, sp: NativePointer): boolean {
 }
 
 // On Android, pthread_getattr_np() includes guard pages below the stack.
-function threadStackReader(): (() => StackBounds | null) | null {
+const threadStackReader = lazy((): (() => StackBounds | null) | null => {
   const self = findLibcFunction("pthread_self");
   if (!self) return null;
   const pthreadSelf = new NativeFunction(self, "pointer", []);
@@ -183,13 +172,13 @@ function threadStackReader(): (() => StackBounds | null) | null {
       destroyAttr(attr);
     }
   };
-}
+});
 
 // On Android, with the guard pages.
 export function threadStack(): StackBounds | null {
-  if (readThreadStack === undefined) readThreadStack = threadStackReader();
+  const readStack = threadStackReader();
   try {
-    return readThreadStack?.() ?? null;
+    return readStack?.() ?? null;
   } catch (_) {
     return null;
   }

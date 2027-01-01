@@ -16,13 +16,16 @@ describe("findArtProblems()", () => {
       return ptr(1);
     };
     expect(findArtProblems(find)).toEqual([]);
-    expect(symbols).toHaveLength(4);
+    expect(symbols).toHaveLength(6);
 
     const problemsWithout = (missing: string) => findArtProblems((name) => (name === missing ? null : ptr(1)));
     expect(problemsWithout(symbols[0])).toEqual(["the first hook can crash the app during a garbage collection"]);
     expect(problemsWithout(symbols[1])).toEqual(["hooks on static methods can get lost"]);
-    for (const symbol of symbols.slice(2)) {
+    for (const symbol of symbols.slice(2, 4)) {
       expect(problemsWithout(symbol)).toEqual(["looking for classes can block the app during a garbage collection"]);
+    }
+    for (const symbol of symbols.slice(4)) {
+      expect(problemsWithout(symbol)).toEqual(["installing or removing a hook can crash the app"]);
     }
   });
 

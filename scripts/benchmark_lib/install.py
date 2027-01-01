@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import statistics
-from pathlib import Path
 from typing import Any
 
 from benchmark_lib._benchmark import App, benchmark_parser, measure, run_as_worker, run_cases
@@ -17,32 +16,18 @@ TABLES = {
     "attachNs": "Of this, attaching or replacing in Frida",
     "decodersNs": "Of this, choosing the decoders",
     "newDecodersNs": "Of this, for the first value of each type",
-    "longestWaitNs": "Longest wait of another thread",
 }
 ALL_TIMES = (*TABLES, "firstPrepareNs", "firstAttachNs")
 ROUND_TIMEOUT = 60
 
 
 def install_once(app: App, index: int) -> dict[str, Any]:
-    script = app.session.create_script(Path(app.job["bundle"]).read_text(encoding="utf-8"), runtime=app.job["runtime"])
-    script.load()
-    exports = script.exports_sync
-    if app.job["without_cmodule"]:
-        exports.disable_c_module()
-    with app.detached_after(ROUND_TIMEOUT):
-        try:
-            return exports.install(index)
-        finally:
-            exports.detach()
-            script.unload()
-
-
-def lookup_size(app: App, index: int) -> dict[str, int]:
     script = app.load_script()
     with app.detached_after(ROUND_TIMEOUT):
         try:
-            return script.exports_sync.lookup_size(index)
+            return script.exports_sync.install(index)
         finally:
+            script.exports_sync.detach()
             script.unload()
 
 
@@ -52,8 +37,7 @@ def run_case(app: App, index: int) -> dict[str, Any]:
         # The first hook in a library takes longer, e.g. as the system copies the memory that it changes.
         app.restart()
         rounds.append(install_once(app, index))
-    # Last, as it fills the caches of the system.
-    return {**{count: rounds[0][count] for count in ("hooks", "types", "values")}, **{times: [result[times] for result in rounds] for times in ALL_TIMES}, "lookup": lookup_size(app, index)}
+    return {**{count: rounds[0][count] for count in ("hooks", "values")}, **{times: [result[times] for result in rounds] for times in ALL_TIMES}}
 
 
 def run_worker(job: dict[str, Any]) -> dict[str, Any]:
@@ -74,7 +58,6 @@ def describe(result: dict[str, Any]) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = benchmark_parser(__doc__, case_example="java")
-    parser.add_argument("--documented", action="store_true", help="Only run the cases of docs/performance.md")
     parser.add_argument("--rounds", type=int, default=3, help="Measurements per case, of which the median is shown (default: 3)")
     return parser
 

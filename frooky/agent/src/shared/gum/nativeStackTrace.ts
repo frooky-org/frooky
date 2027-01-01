@@ -1,3 +1,5 @@
+import type { Cached } from "../cache";
+import { byAddress, cached, lazy } from "../cache";
 import { unwoundCalls } from "../hook/unwoundCalls";
 import { moduleRegistry } from "./moduleRegistry";
 import { isLinkerBusy, threadStack } from "./unsafeContext";
@@ -6,27 +8,26 @@ import { isLinkerBusy, threadStack } from "./unsafeContext";
 type BacktraceWithOptions = (context: CpuContext | undefined, options: { backtracer: Backtracer; limit: number }) => NativePointer[];
 const backtrace = Thread.backtrace as unknown as BacktraceWithOptions;
 
-// DebugSymbol.fromAddress() takes ~35 us per frame and return addresses recur.
+// DebugSymbol.fromAddress() takes up to 5 ms per frame on Android, and return addresses recur.
 const MAX_CACHED_SYMBOLS = 10_000;
-const symbolCache = new Map<string, string>();
 
 // Frida names an address "name+0x12" on Android, and "0x12" in a module without a symbol for it.
 const TRAILING_OFFSET = /(^|\+)0x([0-9a-f]+)$/;
 
 // A call that never returns, e.g. of exit(), can be the last instruction of its function. Its return address is then the
 // start of the next function, so the symbol is looked up at the byte before it, which is part of the call.
-export function formatNativeFrame(returnAddress: NativePointer): string {
-  const key = returnAddress.toString();
-  let frame = symbolCache.get(key);
-  if (frame === undefined) {
+export const formatNativeFrame: Cached<NativePointer, string> = cached(
+  (returnAddress: NativePointer) => {
+    forgetUnloadedFrames();
     const { name, moduleName } = DebugSymbol.fromAddress(returnAddress.sub(1));
     const symbol = name?.replace(TRAILING_OFFSET, (_, prefix: string, offset: string) => `${prefix}0x${(parseInt(offset, 16) + 1).toString(16)}`);
-    frame = `${symbol ?? returnAddress} (${moduleName}:${returnAddress})`;
-    if (symbolCache.size >= MAX_CACHED_SYMBOLS) symbolCache.clear();
-    symbolCache.set(key, frame);
-  }
-  return frame;
-}
+    return `${symbol ?? returnAddress} (${moduleName}:${returnAddress})`;
+  },
+  { ...byAddress, maxEntries: MAX_CACHED_SYMBOLS },
+);
+
+// Another library can be loaded at the same address.
+const forgetUnloadedFrames = lazy(() => moduleRegistry.onUnloadSync(() => formatNativeFrame.clear()));
 
 // On Linux/Android arm64 with Frida >= 17.24.0, libunwind's elfxx.c treats DT_HASH, DT_SYMTAB and DT_STRTAB as raw
 // file offsets when unwinding AArch64 frames without .eh_frame, causing SIGSEGV on ART .oat files whose NOBITS

@@ -31,6 +31,7 @@ import { lookUpTypes } from "../../typeLookup";
 import { SwiftDecoderResolver } from "../decoders/framework/swiftDecoderResolver";
 import type { SwiftHookValue } from "../decoders/helpers/swiftValues";
 import { nameOfType } from "../decoders/helpers/swiftMetadata";
+import { forgetMissingTypes } from "../decoders/helpers/swiftValueTypes";
 import { associatedTypeOf, isSwiftBridgeObject, protocolCodeOf, UNOBSERVABLE_RESULT, unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
 import type { SwiftGenericShape } from "../swiftGenerics";
 import {
@@ -41,7 +42,6 @@ import {
   readRuntimeTypeArguments,
   resolveSwiftGenericShape,
   substituteGenericSwiftParams,
-  typeParamCountOf,
 } from "../swiftGenerics";
 import { isInout, isMangledSwiftSymbol, returnsVoid, takesSameValues, withoutInout } from "../swiftMethodDeclaration";
 import { clearSymbolCaches, hasSwiftSymbols, releaseSymbolCaches, retainSymbolCaches } from "../swiftMethodSymbols";
@@ -111,14 +111,10 @@ function objcHint(swiftType: string): string {
   return "";
 }
 
-let swiftAvailable: boolean | undefined;
-
-async function ensureSwiftAvailable(): Promise<boolean> {
-  if (swiftAvailable === undefined) {
-    const { default: Swift } = await import("frida-swift-bridge");
-    swiftAvailable = Swift.available;
-  }
-  return swiftAvailable;
+// An app without Swift code can load a library that has some.
+async function isSwiftAvailable(): Promise<boolean> {
+  const { default: Swift } = await import("frida-swift-bridge");
+  return Swift.available;
 }
 
 type SwiftLeaveResult = { retval: unknown; thrown?: DecodedException };
@@ -299,11 +295,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       `Resolving ${plural(declarations.length, "Swift hook")} in ${plural(new Set(declarations.map((h) => h.swiftType)).size, "type")}${fromSource(source)}`,
     );
 
-    if (!(await ensureSwiftAvailable())) {
+    if (!(await isSwiftAvailable())) {
       logger.warn(`The Swift runtime isn't available: ${plural(declarations.length, "Swift hook")} not installed`);
       return declarations.map(() => null);
     }
 
+    forgetMissingTypes();
     const indicesByType = new Map<string, number[]>();
     declarations.forEach((declaration, i) => {
       let list = indicesByType.get(declaration.swiftType);
@@ -337,6 +334,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           keepMatching: () => lookup.isOpen,
           find: (addedModules) => {
             const found = lookup.find(addedModules);
+            if (addedModules && found.size > 0) forgetMissingTypes();
             if (!addedModules && found.size === 0) {
               const hint = objcHint(swiftType) || " Check its name if the app has loaded it already.";
               logger.warn(
@@ -446,7 +444,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         type: withoutInout(argTypeName),
         ...(name && { name }),
         direction: declared?.direction ?? (isInout(argTypeName) ? "inout" : "in"),
-        declaringClass: codeType,
         ...(settingsByType && { settingsByType }),
         settings: declared?.settings ?? decoderSettings,
       };
@@ -461,7 +458,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       hasObject: owner.kind === "class" && methodType === "instance" && !isInit,
       ...(inheritedBy && { receivers: new SwiftReceivers(inheritedBy) }),
       ...(inheritedBy && declaration.swiftType.includes("*") && { isTypePattern: true }),
-      ...(owner.kind === "protocol" && { protocolCode: protocolCodeOf(owner.descriptor, signature, typeParamCountOf(method.name)) }),
+      ...(owner.kind === "protocol" && { protocolCode: protocolCodeOf(owner.descriptor, signature, method.name) }),
       ...(witnessOf && { witnessReceiver: new SwiftWitnessReceiver(witnessOf.descriptor) }),
       methodName: signature.methodName,
       methodType,
@@ -477,7 +474,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       ...((!returnsVoid(signature) || declaration.returns?.returnFilter) && {
         returns: {
           type: signature.retTypeName,
-          declaringClass: codeType,
           ...(settingsByType && { settingsByType }),
           settings: declaration.returns ?? decoderSettings,
         },
@@ -562,7 +558,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const matchesReturnFilter = this.compileReturnFilter(hook.returns?.settings, retTypeDecoder, returnsVoid(hook.signature));
-    const genericShape = resolveSwiftGenericShape(hook.codeType, hook.methodSymbol, hook.signature.argTypeNames, hook.signature.retTypeName);
+    const { codeType, methodSymbol, signature, protocolCode } = hook;
+    const genericShape = resolveSwiftGenericShape(codeType, methodSymbol, signature.argTypeNames, signature.retTypeName, protocolCode !== undefined);
     const { callerFilter } = hook.hookSettings;
     const installedHook = this.createCallbacks({
       hook,

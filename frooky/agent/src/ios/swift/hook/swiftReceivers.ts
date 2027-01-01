@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { ClassMetadata, Metadata, MetadataKind } from "frida-swift-bridge/abi";
+import { byAddress, cached } from "../../../shared/cache";
 import { nameOfType } from "../decoders/helpers/swiftMetadata";
 import { withoutOrigin } from "../swiftMethodDeclaration";
 
@@ -65,29 +66,15 @@ function* descriptorsOf(type: NativePointer) {
 
 export const classOf = (object: NativePointer): NativePointer => ObjC.api.object_getClass(object);
 
-const classTypes = new Map<string, boolean>();
-
-export function isClass(type: NativePointer): boolean {
-  const key = type.toString();
-  let known = classTypes.get(key);
-  if (known === undefined) classTypes.set(key, (known = new Metadata(type).kind === MetadataKind.Class));
-  return known;
-}
-
-const typeNames = new Map<string, string>();
+export const isClass = cached((type: NativePointer) => new Metadata(type).kind === MetadataKind.Class, byAddress);
 
 // As events name it, with its generic arguments.
-export function nameOfReceiver(type: NativePointer): string {
-  const key = type.toString();
-  let name = typeNames.get(key);
-  if (name === undefined) {
-    let metadata = new Metadata(type);
-    if (metadata.kind === MetadataKind.Class) {
-      let cls: ClassMetadata | null = new ClassMetadata(type);
-      while (cls && !cls.isTypeMetadata) cls = cls.superclass;
-      if (cls) metadata = new Metadata(cls.handle);
-    }
-    typeNames.set(key, (name = withoutOrigin(nameOfType(metadata))));
+export const nameOfReceiver = cached((type: NativePointer): string => {
+  let metadata = new Metadata(type);
+  if (metadata.kind === MetadataKind.Class) {
+    let cls: ClassMetadata | null = new ClassMetadata(type);
+    while (cls && !cls.isTypeMetadata) cls = cls.superclass;
+    if (cls) metadata = new Metadata(cls.handle);
   }
-  return name;
-}
+  return withoutOrigin(nameOfType(metadata));
+}, byAddress);

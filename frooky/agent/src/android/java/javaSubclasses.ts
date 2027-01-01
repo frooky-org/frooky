@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
 import { getApi, withRunnableArtThread } from "frida-java-bridge/lib/android.js";
+import { lazy } from "../../shared/cache";
 import { compileCModule } from "../../shared/gum/cModule";
 import { logger } from "../../shared/logger";
 import { logTypeName } from "../../shared/logTypeName";
@@ -303,12 +304,10 @@ type Search = {
   queriesWithCode: NativeFunction<number, [NativePointer, number, number, NativePointer, NativePointer]>;
   descriptorOf: NativeFunction<NativePointer, [NativePointer, number]>;
 };
-let compiled: Search | undefined;
 
-function search(): Search {
-  if (compiled) return compiled;
+const search = lazy((): Search => {
   const cm = compileCModule(SEARCH_SOURCE);
-  return (compiled = {
+  return {
     cm,
     collectBootDexFiles: new NativeFunction(
       cm.collect_boot_dex_files,
@@ -322,8 +321,8 @@ function search(): Search {
     findSubtypes: new NativeFunction(cm.find_subtypes, "uint32", ["pointer"]),
     queriesWithCode: new NativeFunction(cm.queries_with_code, "uint32", ["pointer", "uint32", "uint32", "pointer", "pointer"]),
     descriptorOf: new NativeFunction(cm.descriptor_of, "pointer", ["pointer", "uint32"]),
-  });
-}
+  };
+});
 
 export type DexFile = {
   address: NativePointer;
@@ -400,21 +399,19 @@ export function openDexFiles(addresses: readonly NativePointer[], loader: Java.W
 const MAX_BOOT_DEX_FILES = 512;
 
 export type BootClassOffsets = { loader: number; dexCache: number; dexFile: number };
-let bootClassOffsets: BootClassOffsets | undefined;
 
-export function offsetsOfBootClasses(): BootClassOffsets {
-  if (bootClassOffsets) return bootClassOffsets;
+export const offsetsOfBootClasses = lazy((): BootClassOffsets => {
   const Unsafe = useJavaClass("sun.misc.Unsafe");
   const theUnsafe = Unsafe.class.getDeclaredField("theUnsafe");
   theUnsafe.setAccessible(true);
   const unsafe = Java.cast(theUnsafe.get(null), Unsafe);
   const offsetOf = (className: string, field: string) => Number(unsafe.objectFieldOffset(useJavaClass(className).class.getDeclaredField(field)));
-  return (bootClassOffsets = {
+  return {
     loader: offsetOf("java.lang.Class", "classLoader"),
     dexCache: offsetOf("java.lang.Class", "dexCache"),
     dexFile: offsetOf("java.lang.DexCache", "dexFile"),
-  });
-}
+  };
+});
 
 type ArtClassesApi = {
   vm: NativePointer;
@@ -480,10 +477,8 @@ const openBootFiles = (paths: readonly string[]): NativePointer[] =>
     return dexFilesOfCookie(file.mCookie.value);
   });
 
-let allBootDexFiles: NativePointer[] | undefined;
-
 // All DEX files of Android, opened again. This takes longer, but needs no class of ART.
-export const openBootDexFiles = (): NativePointer[] => (allBootDexFiles ??= openBootFiles(bootClassPath()));
+export const openBootDexFiles = lazy((): NativePointer[] => openBootFiles(bootClassPath()));
 
 // The sizes of `classes.dex`, `classes2.dex` and so on.
 function dexSizesOf(path: string): number[] {

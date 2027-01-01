@@ -1,3 +1,4 @@
+import { lazy } from "../../../../shared/cache";
 import { readersIn, settingsIn, withDecoders } from "../../../../shared/decoders/framework/decoderChoice";
 import type { KnownType, ValueSettings } from "../../../../shared/decoders/framework/decoderTypes";
 import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
@@ -43,8 +44,6 @@ const SWIFT_TYPES: Readonly<Record<string, KnownType<unknown>>> = {
   "CryptoKit.SHA3_512Digest": { decoder: "hex", bytes: digestBytes(64) },
 };
 
-let registry: Record<string, KnownType<unknown>> | undefined;
-
 // With the generic arguments, or else without them. They aren't at the end of a type in another one, e.g. `Swift.Array<Swift.Int>.Type`.
 function entryIn(table: Readonly<Record<string, KnownType<unknown>>>, type: string): KnownType<unknown> | undefined {
   const name = [type, type.replace(/<.*>$/, "")].find((known) => Object.hasOwn(table, known));
@@ -54,7 +53,9 @@ function entryIn(table: Readonly<Record<string, KnownType<unknown>>>, type: stri
 export const isBuiltInType = (type: string): boolean => entryIn(SWIFT_TYPES, type) !== undefined;
 
 // Built with the first value, as a decoder can need the rules, which need the types above.
-const knownType = (type: string) => entryIn((registry ??= withDecoders(SWIFT_TYPES, SWIFT_DECODERS)), type);
+const registry = lazy(() => withDecoders(SWIFT_TYPES, SWIFT_DECODERS));
+
+const knownType = (type: string) => entryIn(registry(), type);
 
 export const settingsOf = (type: string): ValueSettings | undefined => settingsIn(knownType(type));
 export const readersOf = (type: string): ValueReaders<unknown> | undefined => readersIn(knownType(type));

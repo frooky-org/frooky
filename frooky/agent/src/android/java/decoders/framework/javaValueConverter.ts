@@ -2,7 +2,7 @@ import type { Member } from "../../../../shared/decoders/framework/decoderTypes"
 import { readersIn } from "../../../../shared/decoders/framework/decoderChoice";
 import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
 import { BaseValueConverter } from "../../../../shared/decoders/framework/valueConverter";
-import { cached } from "../../../../shared/utils";
+import { cached } from "../../../../shared/cache";
 import { toJavaTypeName } from "../../../../shared/input/inputJavaNames";
 import { typeNames } from "../helpers/javaAppCode";
 import { inheritedFromObject, javaFields, javaMethods } from "../helpers/javaMembers";

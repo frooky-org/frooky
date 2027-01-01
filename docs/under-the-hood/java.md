@@ -110,7 +110,7 @@ The C code reads all formats of dex files: the standard one, containers with sev
 
 **A new version of Android can keep its classes in another way.** A wrong read would then end the app, or find only some of the classes. So frooky checks what it relies on first:
 
-- **The classes of ART:** the C code reads `java.util.HashMap`, and compares the result with what Java says about this class. If they differ, or if ART no longer has the function that lists its classes, frooky warns, and opens all files of the boot class path. They have the same classes, but opening them takes about 150 to 190 ms on Android 16 emulators instead of 1 to 3 ms, once per run.
+- **The classes of ART:** the C code reads `java.util.HashMap`, and compares the result with what Java says about this class. If they differ, or if ART no longer has the function that lists its classes, frooky warns, and opens all files of the boot class path. They have the same classes, but opening them takes much longer, once per run.
 - **A dex file:** frooky looks up the names of its first and its last class. If it can't read them, e.g. because the app has overwritten the header in memory, it leaves the file out and warns. It also warns if it doesn't know the version of the file.
 - **A damaged dex file** that passes this check can cause an access violation in the search. Frida turns it into an error, so the app goes on, and frooky leaves out only this file, with a warning. The same happens with a file that the app has closed.
 
@@ -163,11 +163,12 @@ The first three lists have bugs that a plain Frida script can have too, e.g. one
 - **The flags of a method,** e.g. the one of a method that is built into ART. frooky compares those of `Integer.bitCount()` and `Optional.get()` with what it expects.
 - **A hook itself:** frooky hooks `OptionalLong.equals()`, which hardly any app uses, calls it from Java, and removes the hook again.
 
-This takes about 2 ms. It can't find every difference, so a build without a warning can still have problems.
+These checks can't find every difference, so a build without a warning can still have problems.
 
 **When a hook is installed or removed:**
 
 - **The first hook of an app** (seen on Android 12, possible on all versions): the app crashes if the garbage collector moves objects meanwhile, as the bridge only watches the collector from this hook on. frooky first hooks a method that nothing calls, and then waits until no garbage collection runs.
+- **Other threads that run Java code meanwhile:** the app can crash, above all on ARM64 when a hook is removed or frooky stops. The bridge changes the first bytes of ART's own code and of compiled methods, through which these threads run. frooky lets ART suspend them for each change, as it does for a garbage collection.
 - **A static method** (ARM64, seen on Android 15): its hook gets lost if the class was initialized just before, as ART completes this later, for many classes at once. frooky lets ART complete it first, which runs no code of the app.
 - **A method of which ART has a special version** (Android 15 and later), i.e. one that is built in (an intrinsic, e.g. `String.equals()`) or marked as precompiled: a call overflows the stack, or the compiler of ART crashes. frooky removes these marks while the method is hooked.
 - **A garbage collection that compacts the memory** (Android 15 and later): installing or removing a hook can fail meanwhile (`access violation`), as Frida takes a signal from ART that comes with the first access to an `ArtMethod`. So frooky first lets `memcpy()` of the system read it, in a way that ART gets the signal.
@@ -203,8 +204,8 @@ This takes about 2 ms. It can't find every difference, so a build without a warn
 - **An overload that only a superclass declares,** e.g. `read(byte[])` of `BufferedInputStream`: the bridge stops at the first class that has a method of this name. frooky looks in the superclasses too.
 - **The ids of fields and methods,** also of hidden ones: the bridge has them, but no public function that returns them. frooky reads its internal list.
 - **Thousands of hooks for one pattern or interface:** the bridge creates a global reference for each method that it looks at, and frees it only once the JavaScript thread is idle. ART ends an app with more than 51,200 of them, so frooky only lets the bridge look at the methods that match.
-- **An object that is only needed during a call:** the bridge creates a global reference, and the threads of the app wait while it is deleted. frooky uses the reference of the call: 19.1 µs instead of 48.3 µs on an Android emulator (ARM64).
-- **A fast first hook,** as threads that call the method wait for it: the bridge searches about 15,000 symbols of `libart.so` for two functions (four before Android 14). frooky looks them up by their names: 63 ms instead of 105 ms on the same emulator.
+- **An object that is only needed during a call:** the bridge creates a global reference, and the threads of the app wait while it is deleted. frooky uses the reference of the call instead.
+- **A fast first hook,** as threads that call the method wait for it: the bridge searches about 15,000 symbols of `libart.so` for two functions (four before Android 14). frooky looks them up by their names, which takes less time.
 - **An array of objects after the call:** the bridge gives a hook a copy from before the call. For `direction: out` and `inout`, frooky reads the array itself.
 - **The memory of an object,** which the garbage collector can move meanwhile: the bridge has a function that prevents this, but it isn't public. frooky uses it.
 
@@ -263,7 +264,7 @@ In this call, the app opens an encrypted file, and a library calls `Cipher.init`
 
 #### Checking Callers in C
 
-The check itself is quick, but getting into JavaScript isn't: Frida creates objects for each call, and only one thread at a time can run JavaScript. On an Android emulator (ARM64), JavaScript takes 65 µs to drop a call, nearly as long as to record one. So C code checks the callers before that, in [about 3 µs](../performance.md#dropped-calls).
+The check itself is quick, but getting into JavaScript isn't: Frida creates objects for each call, and only one thread at a time can run JavaScript. So to drop a call there takes nearly as long as to record it. C code checks the callers before that, which is [much faster](../performance.md#dropped-calls).
 
 The replacement is a native method, so its `ArtMethod` has the address of the native code that ART calls. frooky puts the address of its own code there:
 
@@ -355,7 +356,7 @@ flowchart LR
 
 For example, a parameter has the type `java.util.Map`. In the first call, the app passes a `HashMap`. frooky chooses a decoder for this class, and keeps it for all further calls. If the app passes a `TreeMap` later, this class gets a decoder too. [Interfaces and Superclasses](../decoders/java.md#interfaces-and-superclasses) says which known type fits a class.
 
-- **JNI instead of the bridge:** frooky reads texts, arrays, lists and maps with JNI. The bridge takes 3 to 10 times as long, as it looks up the method in each call and wraps the result. frooky also only asks for the name of a class if the last object had another one.
+- **JNI instead of the bridge:** frooky reads texts, arrays, lists and maps with JNI. The bridge takes several times as long, as it looks up the method in each call and wraps the result. frooky also only asks for the name of a class if none of the last objects had it, see [Caching](#caching).
 - **References:** a thread can only have a limited number of JNI references. So frooky frees those of a value once it is decoded, and in a list or a map after every 32 elements.
 - **Hidden fields:** Android hides many private fields of its classes from the reflection of an app. The bridge gets the fields from ART itself, which has all of them. So frooky can show e.g. the items of a `ClipData`.
 - **Two classes of the same name** can come from two class loaders, but frooky only looks up one class for each name. ART ends the app if a field of an object is read by the wrong class. So frooky checks this first, and decodes an object of the other class as a plain `java.lang.Object`.
@@ -464,11 +465,13 @@ Besides the [shared caches](./README.md#caching), frooky keeps:
 | What                                                                                                     | For each                             |
 | -------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | The decoder of an object                                                                                 | Class, per parameter or return value |
-| The class of the last object                                                                             | Parameter or return value            |
+| The names of the last eight classes of its objects                                                       | Parameter or return value            |
 | The superclasses, interfaces, fields and methods of a class, and whether the methods run code of the app | Class                                |
 | The constants of a class for `constant` and `bitmask`                                                    | Class, pattern and type              |
 | The names of callers, and whether a `callerFilter` matches them                                          | Method, up to about 10,000           |
 | Frames without a file or a line in the text                                                              | Text of the frame, up to 10,000      |
 | How a `Continuation` of Kotlin gets a result                                                             | Class                                |
+
+Most are kept for the name of a class. The constants are kept for the class itself, as another class loader, e.g. of a plugin, can have a class of the same name with other values.
 
 **Sources:** in the order of the table, [`baseDecoderResolver.ts`](../../frooky/agent/src/shared/decoders/framework/baseDecoderResolver.ts), [`jni.ts`](../../frooky/agent/src/android/java/jni.ts), [`javaAppCode.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaAppCode.ts) and [`javaMembers.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaMembers.ts), [`javaConstants.ts`](../../frooky/agent/src/android/java/decoders/helpers/javaConstants.ts), [`javaCallerFilter.ts`](../../frooky/agent/src/android/java/javaCallerFilter.ts), [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`kotlinSuspendedCalls.ts`](../../frooky/agent/src/android/kotlin/kotlinSuspendedCalls.ts)

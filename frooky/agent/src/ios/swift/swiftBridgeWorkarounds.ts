@@ -1,54 +1,64 @@
 import ObjC from "frida-objc-bridge";
 import type { CallResult, SwiftInvocationContext, SwiftObject, SwiftValue, SwiftValueObject } from "frida-swift-bridge";
 import Swift, { isSwiftObject } from "frida-swift-bridge";
-import type { ClassMetadata, TypeExpr } from "frida-swift-bridge/abi";
+import type { ClassMetadata, GenericRequirementDescriptor, TypeExpr } from "frida-swift-bridge/abi";
 import {
   asSwiftObject,
   buildGenericMetadata,
   conformsToProtocol,
   ContextDescriptor,
+  ContextDescriptorKind,
   enumerateClassFields,
   enumerateFields,
   enumerateInstanceFields,
   enumerateTupleElements,
   existentialRepresentation,
   fieldTypeIn,
+  findProtocol,
   findType,
+  GenericRequirementKind,
   Metadata,
   MetadataKind,
   metadataOf,
   getUnlabelledTupleTypeMetadata,
+  parseSwiftSignature,
   parseTypeExpr,
   projectErrorExistential,
   Protocol,
+  readGenericRequirementDescriptors,
   readRequirementSignature,
   readValue,
+  RelativeDirectPointer,
+  RelativeIndirectablePointer,
   resolveType,
   resolveTypeByMangledName,
   setEnumTag,
   shouldPassIndirectly,
   typeName,
   ValueInstance,
+  ValueWitnessTable,
   WitnessTable,
   writeValue,
 } from "frida-swift-bridge/abi";
 import { utf8EncodeLimited } from "../../shared/bytes";
+import { cached, lazy } from "../../shared/cache";
 import { D_REGISTERS, S_REGISTERS } from "../../shared/gum/nativeFloatArgs";
 import type { FridaFundamentalType } from "../../shared/native/decoders/helpers/nativeFridaType";
 import { readNumbers } from "../../shared/native/decoders/helpers/nativeMemory";
-import { typeBridgesToObjc } from "./decoders/helpers/swiftBridging";
+import { bridgesToObjc } from "./decoders/helpers/swiftBridging";
 import type { MemoryReader } from "./decoders/helpers/swiftMemoryReaders";
 import { plainReaderOf, SwiftData, valueAt, valueInOptionalAt } from "./decoders/helpers/swiftMemoryReaders";
+import { metadataNamed } from "./decoders/helpers/swiftMetadata";
 import { classInfo } from "../objc/decoders/helpers/objcClassInfo";
 import { ownFieldsOf } from "../objc/decoders/helpers/objcFields";
 import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks, SwiftHookCallbacks } from "./hook/swiftHook";
 import type { ImportedCKind } from "../native/decoders/helpers/importedCTypes";
 import { decodeImportedCMemory, importedCKindOf } from "../native/decoders/helpers/importedCTypes";
-import { genericParamName, mentionsGenericSwiftParam, substituteGenericSwiftParams } from "./swiftGenerics";
+import { genericParamName, genericParamsIn, mentionsGenericSwiftParam, substituteGenericSwiftParams, typeParamCountOf } from "./swiftGenerics";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
-import { isInout, returnsVoid, withoutInout, withoutOrigin } from "./swiftMethodDeclaration";
-import { parseSwiftType, unwrapOptionalTypeDeclaration } from "./swiftTypeNames";
+import { isInout, returnsVoid, withoutInout, withoutOrigin, withoutStatic } from "./swiftMethodDeclaration";
+import { parseSwiftType, unwrapOptionalTypeDeclaration, withoutOptionalLayers } from "./swiftTypeNames";
 
 // Numbered workarounds for what only frida-swift-bridge (4.0.0-preview.1) can really solve, as the basis of pull requests.
 // Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause or
@@ -59,22 +69,23 @@ import { parseSwiftType, unwrapOptionalTypeDeclaration } from "./swiftTypeNames"
 //   - Issue 1: `parsedSignatureAt()` takes the name of a function from its address, and can't parse some names
 //   - Issue 2: `resolveObjCType()` fails on metadata-less `__C.*` C enums, option sets, and typed constants
 //   - Issue 3: `parseTypeExpr()` and `parseSwiftSignature()` reject private types and misread `sending` closures
-//   - Issue 4: `projectErrorExistential()` gives an address that is freed for an `NSError`
-//   - Issue 5: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
-//   - Issue 6: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
-//   - Issue 7: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
+//   - Issue 4: `planType()` takes some values of generic functions for the address of one
+//   - Issue 5: `projectErrorExistential()` gives an address that is freed for an `NSError`
+//   - Issue 6: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
+//   - Issue 7: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
+//   - Issue 8: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
 // Not bugs, but additions for frooky. The bridge works as designed:
-//   - Issue 8: Read a `Swift.Character` as a string and a `CGFloat` as a number, not as their fields
-//   - Issue 9: Skip a call before its arguments are decoded
-//   - Issue 10: Hook functions with simple values in less time per call
-//   - Issue 11: See an `async` call complete on an iPhone without a jailbreak
-//   - Issue 12: Call Swift functions and write values on an iPhone without a jailbreak
-//   - Issue 13: Get an object with methods for a struct of `String`s
-//   - Issue 14: Read only the first elements of a collection
-//   - Issue 15: Keep the state of an `async` call until it completes
-//   - Issue 16: Check any value for an object of the bridge
-//   - Issue 17: Read a weak reference in a field
-//   - Issue 18: Hook a method in an extension of a protocol
+//   - Issue 9: Read a `Swift.Character` as a string and a `CGFloat` as a number, not as their fields
+//   - Issue 10: Skip a call before its arguments are decoded
+//   - Issue 11: Hook functions with simple values in less time per call
+//   - Issue 12: See an `async` call complete on an iPhone without a jailbreak
+//   - Issue 13: Call Swift functions and write values on an iPhone without a jailbreak
+//   - Issue 14: Get an object with methods for a struct of `String`s
+//   - Issue 15: Read only the first elements of a collection
+//   - Issue 16: Keep the state of an `async` call until it completes
+//   - Issue 17: Check any value for an object of the bridge
+//   - Issue 18: Read a weak reference in a field
+//   - Issue 19: Hook a method in an extension of a protocol
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `parsedSignatureAt()`):
 //   Symptom: `Swift.Interceptor.attach()` throws `Error: could not parse signature: <name>` for the dispatch thunk (`...Tj`)
@@ -227,6 +238,8 @@ function loweredScalarsOf(metadata: Metadata): FallbackScalar[] {
 const MANGLED_NAMES: Record<string, string> = { Any: "yp", "Swift.AnyObject": "yXl" };
 
 function resolveMetadataExpr(expr: TypeExpr): Metadata | null {
+  const named = metadataNamed(expr.text);
+  if (named) return named;
   if (expr.kind === "nominal") {
     const mangledName = MANGLED_NAMES[expr.name];
     if (mangledName) return resolveTypeByMangledName({ address: Memory.allocUtf8String(mangledName), length: mangledName.length });
@@ -423,7 +436,182 @@ export function parsedByBridge<T>(text: string, parse: (parseable: string) => T)
   return parseable.includes("$in$") ? unmasked(parsed) : parsed;
 }
 
-// Issue 4 (frida-swift-bridge `abi/existential.ts`: `projectErrorExistential()`):
+// Issue 4 (frida-swift-bridge `runtime/interceptor.ts`: `planType()`, `runtime/symbolication.ts`: `hasOpaqueLayout()`):
+//   Symptom: `Swift.Interceptor` gives wrong arguments and results of generic functions: for a `T` that can only be a class, as in
+//     `<T: UIViewController>`, what is at the start of the object, and for an `UnsafeBufferPointer<T>` what is at a random address. If
+//     such an argument takes more than one register, each call throws, as the types of the call are then read from the wrong ones.
+//   Root cause: it takes each value whose type has a type parameter for one that Swift passes by its address, except for an `Array`, a
+//     `Dictionary`, a `Set` and an object. But Swift only does so if the layout of the value depends on the parameter.
+//     `planGenericType()` in `runtime/method.ts`, for calls of generic functions, has this rule.
+//   Workaround: The bridge gets a signature with numbers in these registers (see issue 1). frooky makes the value of them, as only
+//     the call says which type it has.
+//   Upstream PR: Use the rule of `planGenericType()` in `planType()`, also for the parameters that the type of the function has.
+export class PassedValue {
+  private readonly address = Memory.alloc(MAX_DIRECT_SIZE + Process.pointerSize);
+
+  constructor(scalars: readonly FallbackScalar[], raw: unknown) {
+    const numbers = (scalars.length === 1 ? [raw] : raw) as number[];
+    scalars.forEach(({ offset, cls }, i) => {
+      const at = this.address.add(offset);
+      if (cls === "int") at.writeU64(numbers[i]);
+      else if (cls === "double") at.writeDouble(numbers[i]);
+      else at.writeFloat(numbers[i]);
+    });
+  }
+
+  // Of an unknown type, it is the first word, which mostly is an address.
+  read(type: Metadata | undefined): unknown {
+    return type ? valueAt(type, this.address) : this.address.readPointer();
+  }
+}
+
+// Where the generic context is in the descriptor of a class, and of a struct or an enum, the parameters in it, and the witnesses in
+// the pattern for the metadata: https://github.com/swiftlang/swift/blob/main/include/swift/ABI/Metadata.h
+const GENERIC_CONTEXT_OF_CLASS = 0x34;
+const GENERIC_CONTEXT_OF_VALUE = 0x24;
+const GENERIC_PARAMS_OFFSET = 8;
+const PATTERN_WITNESSES_OFFSET = 0xc;
+
+// The witnesses in the pattern are complete if they are the same for every type argument.
+function hasFixedLayout(type: ContextDescriptor): boolean {
+  const pattern = RelativeDirectPointer.resolve(type.handle.add(GENERIC_CONTEXT_OF_VALUE - RelativeDirectPointer.sizeOf));
+  const witnesses = pattern && RelativeIndirectablePointer.resolve(pattern.add(PATTERN_WITNESSES_OFFSET));
+  return witnesses !== null && !new ValueWitnessTable(witnesses, NULL).isIncomplete;
+}
+
+const isClassRequirement = ({ kind, isObjCProtocol, protocol }: GenericRequirementDescriptor): boolean =>
+  kind === GenericRequirementKind.Layout ||
+  kind === GenericRequirementKind.BaseClass ||
+  isObjCProtocol ||
+  (protocol !== null && new Protocol(protocol).isClassOnly);
+
+// The type parameters that can only be a class, e.g. the `A` of `Unmanaged<A>`.
+const classParamsOf = (requirements: GenericRequirementDescriptor[]): string[] =>
+  requirements.filter(isClassRequirement).flatMap(({ param }) => {
+    const mangledName = String.fromCharCode(...new Uint8Array(param.address.readByteArray(param.length)!));
+    return Swift.demangle(`$s${mangledName}D`) ?? [];
+  });
+
+function requirementsOf(type: ContextDescriptor): GenericRequirementDescriptor[] {
+  const context = type.handle.add(type.kind === ContextDescriptorKind.Class ? GENERIC_CONTEXT_OF_CLASS : GENERIC_CONTEXT_OF_VALUE);
+  const [paramCount, requirementCount] = [context.readU16(), context.add(2).readU16()];
+  return readGenericRequirementDescriptors(context.add(GENERIC_PARAMS_OFFSET + Math.ceil(paramCount / 4) * 4), requirementCount);
+}
+
+const isClassBound = cached((bound) => {
+  if (/^(?:Swift\.)?AnyObject$|^__C\./.test(bound)) return true;
+  const protocol = findProtocol(bound);
+  return protocol ? new Protocol(protocol).isClassOnly : findType(bound.replace(/<.*/, ""))?.kind === ContextDescriptorKind.Class;
+});
+
+// The type or the protocol of a method, and the type parameters in its symbol that can only be a class, with their associated types.
+function contextOf(demangledName: string): { name: string; classParams: string[] } {
+  const signature = parsedByBridge(demangledName, parseSwiftSignature);
+  if (signature?.kind !== "function") return { name: "", classParams: [] };
+  const ofExtension = signature.contextConstraints.flatMap((constraint) => {
+    const [subject, bounds] = constraint.split(": ");
+    return (bounds?.split(" & ") ?? []).map((protocol) => ({ subject, protocol }));
+  });
+  const constraints = [...signature.conformanceRequirements, ...ofExtension].filter(({ protocol }) => isClassBound(protocol));
+  return { name: withoutStatic(signature.context), classParams: constraints.map(({ subject }) => subject) };
+}
+
+// One of them fulfills most constraints, e.g. `Hashable`, or `Error` and `View`.
+const ANY_ARGUMENTS = ["Swift.Int", "Swift.Never"];
+const ANY_CLASS = "__C.NSObject";
+
+function withAnyArguments(type: string, classParams: readonly string[]): Metadata | undefined {
+  const params = genericParamsIn(type);
+  for (let choice = 0; choice < 2 ** params.length; choice++) {
+    const args = params.map((param, i): [string, string] => [param, classParams.includes(param) ? ANY_CLASS : ANY_ARGUMENTS[(choice >> i) & 1]]);
+    const metadata = resolveSwiftType(substituteGenericSwiftParams(type, new Map(args)));
+    if (metadata) return metadata;
+  }
+  return undefined;
+}
+
+// Of a value whose type has a type parameter. Undefined for one that Swift passes by its address.
+function passedScalarsOf(type: string, classParams: readonly string[]): FallbackScalar[] | undefined {
+  const parsed = isInout(type) || !mentionsGenericSwiftParam(type) ? null : parseSwiftType(type);
+  if (!parsed) return undefined;
+  const value = withoutOptionalLayers(parsed);
+  if (classParams.includes(value.text)) return [{ offset: 0, size: Process.pointerSize, cls: "int" }];
+  const descriptor = value.kind === "nominal" ? findType(value.name) : null;
+  if (!descriptor?.isGeneric || descriptor.kind === ContextDescriptorKind.Class || !hasFixedLayout(descriptor)) return undefined;
+  const metadata = withAnyArguments(type, classParams);
+  return metadata && !isPassedByAddress(metadata) ? loweredScalarsOf(metadata) : undefined;
+}
+
+function numbersIn(scalars: readonly FallbackScalar[]): string {
+  const types = scalars.map(({ cls, size }) => (cls === "int" ? `Swift.UInt${size * 8}` : cls === "double" ? "Swift.Double" : "Swift.Float"));
+  return types.length === 1 ? types[0] : `(${types.join(", ")})`;
+}
+
+type Attachable = { signature: SwiftMethodSignature; callbacks: SwiftHookCallbacks };
+
+function withPassedValues({ signature, callbacks }: Attachable, classParams: readonly string[]): Attachable {
+  const argScalars = signature.argTypeNames.map((type) => passedScalarsOf(type, classParams));
+  const resultScalars = passedScalarsOf(signature.retTypeName, classParams);
+  if (!resultScalars && !argScalars.some(Boolean)) return { signature, callbacks };
+  const { onEnter, onLeave } = callbacks;
+  return {
+    signature: {
+      ...signature,
+      argTypeNames: signature.argTypeNames.map((type, i) => (argScalars[i] ? numbersIn(argScalars[i]) : type)),
+      retTypeName: resultScalars ? numbersIn(resultScalars) : signature.retTypeName,
+    },
+    callbacks: {
+      ...(onEnter && {
+        onEnter(args) {
+          const values = args.map((arg, i) => (argScalars[i] ? new PassedValue(argScalars[i], arg) : arg));
+          onEnter.call(this, values);
+        },
+      }),
+      ...(onLeave && {
+        onLeave(result, thrown) {
+          const isPassed = resultScalars !== undefined && !thrown && result !== UNOBSERVABLE_RESULT;
+          onLeave.call(this, isPassed ? new PassedValue(resultScalars, result) : result, thrown);
+        },
+      }),
+    },
+  };
+}
+
+const typesOf = ({ argTypeNames, retTypeName }: SwiftMethodSignature): string[] => [...argTypeNames, retTypeName];
+
+// The symbol of a method with other types. Searched from the end, as the names before a type can have the same letters.
+function withTypesOf(other: SwiftMethodSignature, signature: SwiftMethodSignature, demangledName: string): string {
+  const otherTypes = typesOf(other);
+  let name = demangledName;
+  let end = name.length;
+  for (const [i, type] of [...typesOf(signature).entries()].reverse()) {
+    const start = name.lastIndexOf(type, end - type.length);
+    if (start === -1) continue;
+    name = name.slice(0, start) + otherTypes[i] + name.slice(start + type.length);
+    end = start;
+  }
+  return name;
+}
+
+// `attach` gets the signature and the callbacks for the bridge.
+export function attachToGenericMethod(
+  address: NativePointer,
+  mangledName: string,
+  signature: SwiftMethodSignature,
+  callbacks: SwiftHookCallbacks,
+  attach: (signature: SwiftMethodSignature, callbacks: SwiftHookCallbacks) => InvocationListener,
+): InvocationListener {
+  const name = withoutOrigin(Swift.demangle(mangledName.replace(DISPATCH_THUNK_SUFFIX, "")) ?? "");
+  const context = contextOf(name);
+  const type = findType(context.name);
+  const classParams = [...context.classParams, ...(type?.isGeneric ? classParamsOf(requirementsOf(type)) : [])];
+  const passed = withPassedValues({ signature, callbacks }, classParams);
+  const attachPassed = () => attach(passed.signature, passed.callbacks);
+  if (passed.signature === signature) return attachToMethod(address, mangledName, attachPassed);
+  return withSymbolAt(address, symbolOf(withTypesOf(passed.signature, signature, name)), attachPassed);
+}
+
+// Issue 5 (frida-swift-bridge `abi/existential.ts`: `projectErrorExistential()`):
 //   Symptom: the value of an `any Error` that is an `NSError` is wrong or an access violation, as its address is freed.
 //   Root cause: a Swift error is in a box, but an `NSError` is the object itself. `swift_getErrorValue()` then writes the object
 //     into the memory of its second argument and returns the address of that. The bridge allocates this memory in
@@ -436,7 +624,7 @@ export function errorValueAt(address: NativePointer): { type: Metadata; value: N
   return { type, value: isBoxed ? value : address };
 }
 
-// Issue 5 (frida-swift-bridge `abi/class-metadata.ts`: `enumerateClassFields()`, also behind `readObject()`):
+// Issue 6 (frida-swift-bridge `abi/class-metadata.ts`: `enumerateClassFields()`, also behind `readObject()`):
 //   Symptom: the fields of a Swift class with a superclass of Objective-C are read a few bytes too early, e.g. those of
 //     `SwiftUI.AppSceneDelegate` on a device, which shows wrong values or ends the app.
 //   Root cause: if the superclass is larger than in the SDK that the class was built with, the Objective-C runtime moves
@@ -449,7 +637,7 @@ export function fieldsOfSwiftClass(cls: ClassMetadata) {
   return [...enumerateClassFields(cls)].map(({ field, offset }) => ({ field, offset: offsets.get(field.name) ?? offset }));
 }
 
-// Issue 6 (frida-swift-bridge `abi/instance.ts`: `readValue()`, also behind `Swift.Interceptor`):
+// Issue 7 (frida-swift-bridge `abi/instance.ts`: `readValue()`, also behind `Swift.Interceptor`):
 //   Symptom: an `UnsafePointer<T>` arrives as `{ _rawValue: null }`, as an argument and in a field, e.g. in the class behind
 //     `CryptoKit.Insecure.MD5`. A closure or a Core Foundation object in a field or an array arrives as `null`.
 //   Root cause: `PRIMITIVE_READERS` has the raw pointers but not the typed ones, whose only field is a `Builtin.RawPointer`.
@@ -477,7 +665,7 @@ export function addressReaderOf(metadata: Metadata): ((address: NativePointer) =
   return isPointer ? (address) => address.readPointer() : undefined;
 }
 
-// Issue 7 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
+// Issue 8 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
 //     POD payloads and as an un-unwrapped `SwiftValueObject` of `Swift.Optional<T>` for non-POD payloads (e.g. `URL?`),
 //     inconsistent with `decodeReturn()` in `runtime/method.ts` (which returns `null` or the unwrapped `T`).
@@ -505,7 +693,7 @@ export function unwrapInterceptorValue(raw: unknown, declaredType: string): unkn
   return raw;
 }
 
-// Issue 8, no bug (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
+// Issue 9, no bug (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
 //   Need: a `Swift.Character` as a JS string and a `CGFloat` as a number.
 //   Today: `readValue()`, `$fields` and `$container()` give the fields of every struct that isn't in `PRIMITIVE_READERS`. These
 //     two are structs with one field, so they arrive as `{ _str: "A" }` and `{ native: 1.5 }`.
@@ -524,7 +712,7 @@ export function unwrapSwiftCharacter(raw: unknown): string | undefined {
 
 export const unwrapCGFloat = (value: unknown): number => (typeof value === "number" ? value : (value as { native: number }).native);
 
-// Issue 9, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attach()` and `attachAsync()`):
+// Issue 10, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attach()` and `attachAsync()`):
 //   Need: skip a call that a hook's `callerFilter` drops before its arguments are decoded.
 //   Today: the bridge's own `onEnter` locates the generics and `self` and decodes all arguments (`materializeArgs()`) before
 //     it calls `callbacks.onEnter`, the first place where a hook can see the return address. It has no option to skip a call.
@@ -577,7 +765,7 @@ function withoutDroppedCalls(listener: InterceptorListener, dropsCall: (context:
   };
 }
 
-// Issue 10, no bug (frida-swift-bridge `runtime/interceptor.ts`: `materializeArgs()`, `materializeReturn()`, `exposeSelf()`):
+// Issue 11, no bug (frida-swift-bridge `runtime/interceptor.ts`: `materializeArgs()`, `materializeReturn()`, `exposeSelf()`):
 //   Need: less time per call for functions that apps call often and that only take and return simple values, e.g. an `Int`.
 //   Today: the bridge reads any value in the same way, in each call: it goes through the metadata of every
 //     type (`valueWitnesses`, `loweredScalars()`, allocator, scratch memory) and defines `self` and `typeArguments` as new
@@ -614,7 +802,7 @@ export function resolveSwiftType(type: string): Metadata | null {
 function borrowingReaderOf(metadata: Metadata): ((address: NativePointer) => unknown) | undefined {
   const payload = metadata.kind === MetadataKind.Optional ? new Metadata(metadata.genericArguments.readPointer()) : metadata;
   const isAny = payload.kind === MetadataKind.Existential && existentialRepresentation(payload) === "opaque";
-  const isBridged = payload.kind === MetadataKind.Struct && !payload.valueWitnesses.isPOD && typeBridgesToObjc(typeName(payload));
+  const isBridged = payload.kind === MetadataKind.Struct && !payload.valueWitnesses.isPOD && bridgesToObjc(payload);
   if (!isAny && !isBridged) return undefined;
   const { size } = metadata.typeLayout;
   return (address) => {
@@ -714,7 +902,7 @@ export function attachToPlainFunction(
   });
 }
 
-// Issue 11, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`, `getCompletionTrampoline()`):
+// Issue 12, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`, `getCompletionTrampoline()`):
 //   Need: `onComplete` on an iPhone without a jailbreak (`Process.codeSigningPolicy === "required"`).
 //   Today: the bridge replaces the address where the caller continues (`ResumeParent` of the call's async context) by a
 //     trampoline that it writes at runtime with `Memory.patchCode()`. iOS ends an app without a jailbreak that runs new code.
@@ -734,7 +922,7 @@ const SAVED_X20_OFFSET = 0x80;
 const SAVED_REGISTERS_SIZE = 0x90;
 
 let completeAsyncCall: AsyncCompletion | undefined;
-let savedRegisters: NativePointer | undefined;
+const savedRegisters = Memory.alloc(SAVED_REGISTERS_SIZE);
 const callsToComplete = new Set<string>();
 const hookedContinuations = new Map<string, boolean>();
 
@@ -751,7 +939,6 @@ function hookContinuation(continuation: NativePointer): boolean {
         const registers = this.context as unknown as Registers;
         const asyncContext = registers.x22;
         if (!callsToComplete.delete(asyncContext.toString())) return;
-        savedRegisters ??= Memory.alloc(SAVED_REGISTERS_SIZE);
         for (let i = 0; i < 8; i++) {
           savedRegisters.add(i * 8).writePointer(registers[ARM64_X[i]]);
           savedRegisters.add(SAVED_D_OFFSET + i * 8).writeDouble(registers[D_REGISTERS[i]]);
@@ -825,7 +1012,7 @@ export function attachAsyncWithoutNewCode(
   );
 }
 
-// Issue 12, no bug (frida-swift-bridge `runtime/calling-convention.ts`: `makeSwiftNativeFunction()`, behind `$call()`, `init()`
+// Issue 13, no bug (frida-swift-bridge `runtime/calling-convention.ts`: `makeSwiftNativeFunction()`, behind `$call()`, `init()`
 // and, for a `String` or an array, `writeValue()`; `abi/instance.ts`: `planWrite()`):
 //   Need: `value.$call("_bridgeToObjectiveC")` and `writeValue()` of a `String` on an iPhone without a jailbreak
 //     (`Process.codeSigningPolicy === "required"`), and `writeValue()` of a tuple, e.g. in a `Foundation.UUID`.
@@ -840,54 +1027,39 @@ const BRIDGE_ANYTHING_SYMBOL = "$ss27_bridgeAnythingToObjectiveCyyXlxlF";
 const STRING_CSTRING_INIT_SYMBOL = "$sSS7cStringSSSPys5UInt8VG_tcfC";
 const ALLOCATE_ARRAY_SYMBOL = "$ss27_allocateUninitializedArrayySayxG_BptBwlF";
 
-let bridgeAnythingFn: NativeFunction<NativePointer, [NativePointerValue, NativePointerValue]> | null | undefined;
-let stringInitFn: NativeFunction<[UInt64, NativePointer], [NativePointerValue]> | null | undefined;
-let allocateArrayFn: NativeFunction<[NativePointer, NativePointer], [number | UInt64, NativePointerValue]> | null | undefined;
-
-let objcRelease: NativeFunction<void, [NativePointerValue]> | undefined;
-
-function releaseObject(object: NativePointer): void {
-  objcRelease ??= new NativeFunction(Module.getGlobalExportByName("objc_release"), "void", ["pointer"]);
-  objcRelease(object);
-}
-
 function findSwiftExport(symbol: string): NativePointer | null {
   return Module.findGlobalExportByName(symbol) ?? Module.findGlobalExportByName(`_${symbol}`);
 }
 
-function getBridgeAnythingFn(): NativeFunction<NativePointer, [NativePointerValue, NativePointerValue]> | null {
-  if (bridgeAnythingFn !== undefined) return bridgeAnythingFn;
-  const sym = findSwiftExport(BRIDGE_ANYTHING_SYMBOL);
-  bridgeAnythingFn = sym ? new NativeFunction(sym, "pointer", ["pointer", "pointer"]) : null;
-  return bridgeAnythingFn;
-}
+const objcRelease = new NativeFunction(Module.getGlobalExportByName("objc_release"), "void", ["pointer"]);
 
-function getStringInitFn(): NativeFunction<[UInt64, NativePointer], [NativePointerValue]> | null {
-  if (stringInitFn !== undefined) return stringInitFn;
-  const sym = findSwiftExport(STRING_CSTRING_INIT_SYMBOL);
-  stringInitFn = sym ? new NativeFunction(sym, ["uint64", "pointer"], ["pointer"]) : null;
-  return stringInitFn;
-}
+const bridgeAnything = lazy(() => {
+  const symbol = findSwiftExport(BRIDGE_ANYTHING_SYMBOL);
+  return symbol && new NativeFunction(symbol, "pointer", ["pointer", "pointer"]);
+});
 
-function getAllocateArrayFn(): NativeFunction<[NativePointer, NativePointer], [number | UInt64, NativePointerValue]> | null {
-  if (allocateArrayFn !== undefined) return allocateArrayFn;
-  const sym = findSwiftExport(ALLOCATE_ARRAY_SYMBOL);
-  allocateArrayFn = sym ? new NativeFunction(sym, ["pointer", "pointer"], ["size_t", "pointer"]) : null;
-  return allocateArrayFn;
-}
+const initString = lazy(() => {
+  const symbol = findSwiftExport(STRING_CSTRING_INIT_SYMBOL);
+  return symbol && new NativeFunction(symbol, ["uint64", "pointer"], ["pointer"]);
+});
+
+const allocateArray = lazy(() => {
+  const symbol = findSwiftExport(ALLOCATE_ARRAY_SYMBOL);
+  return symbol && new NativeFunction(symbol, ["pointer", "pointer"], ["size_t", "pointer"]);
+});
 
 // `_bridgeAnythingToObjectiveC()` returns an object that the caller has to release.
 function withObjectOf<T>(value: SwiftValueObject, use: (object: NativePointer) => T): T | undefined {
-  if (!ObjC.available || !typeBridgesToObjc(value.$type.name)) return undefined;
   try {
-    const bridgeFn = getBridgeAnythingFn();
-    if (!bridgeFn) return undefined;
-    const object = bridgeFn(value.$handle, metadataOf(value.$type).handle);
+    const type = metadataOf(value.$type);
+    const bridge = bridgeAnything();
+    if (!ObjC.available || !bridge || !bridgesToObjc(type)) return undefined;
+    const object = bridge(value.$handle, type.handle);
     if (object.isNull()) return undefined;
     try {
       return use(object);
     } finally {
-      releaseObject(object);
+      objcRelease(object);
     }
   } catch {
     return undefined;
@@ -930,32 +1102,30 @@ export function placesOfValues(types: readonly string[]): ValuePlace[] {
 
 const STRING_LITERAL_INIT_SYMBOL = "$sSS21_builtinStringLiteral17utf8CodeUnitCount7isASCIISSBp_BwBi1_tcfC";
 
-let stringLiteralInit: NativeFunction<[NativePointer, NativePointer], [NativePointerValue, NativePointerValue, number]> | undefined;
-let malloc: NativeFunction<NativePointer, [number]> | undefined;
-let bridgeObjectRelease: NativeFunction<void, [NativePointerValue]> | undefined;
+const initStringLiteral = lazy(() => {
+  const symbol = findSwiftExport(STRING_LITERAL_INIT_SYMBOL);
+  if (!symbol) throw new Error("this version of Swift has no String.init(_builtinStringLiteral:)");
+  return new NativeFunction(symbol, ["pointer", "pointer"], ["pointer", "pointer", "int"]);
+});
+const malloc = lazy(() => new NativeFunction(Module.getGlobalExportByName("malloc"), "pointer", ["size_t"]));
+const bridgeObjectRelease = lazy(() => new NativeFunction(Module.getGlobalExportByName("swift_bridgeObjectRelease"), "void", ["pointer"]));
 
 // The two words of a String that is a literal: Swift neither counts references to it nor frees it, so it doesn't matter
 // whether a function takes over its arguments. The app can keep it for longer than frooky runs, so its text stays in memory.
 export function immortalString(text: string): ArrayBuffer {
-  const symbol = findSwiftExport(STRING_LITERAL_INIT_SYMBOL);
-  if (!symbol) throw new Error("this version of Swift has no String.init(_builtinStringLiteral:)");
-  stringLiteralInit ??= new NativeFunction(symbol, ["pointer", "pointer"], ["pointer", "pointer", "int"]);
-  malloc ??= new NativeFunction(Module.getGlobalExportByName("malloc"), "pointer", ["size_t"]);
+  const initialize = initStringLiteral();
   const [bytes] = utf8EncodeLimited(text, Infinity);
-  const utf8 = malloc(bytes.length + 1);
+  const utf8 = malloc()(bytes.length + 1);
   utf8.writeByteArray(Array.from(bytes));
   utf8.add(bytes.length).writeU8(0);
   const isAscii = bytes.every((byte) => byte < 0x80);
   const words = Memory.alloc(2 * Process.pointerSize);
-  stringLiteralInit(utf8, ptr(bytes.length), isAscii ? 1 : 0).forEach((word, i) => words.add(i * Process.pointerSize).writePointer(word));
+  initialize(utf8, ptr(bytes.length), isAscii ? 1 : 0).forEach((word, i) => words.add(i * Process.pointerSize).writePointer(word));
   return words.readByteArray(2 * Process.pointerSize)!;
 }
 
 // Of a String: `swift_bridgeObjectRelease()` ignores `nil`, and texts that are in the String itself or literals.
-export function releaseBridgeObject(object: NativePointer): void {
-  bridgeObjectRelease ??= new NativeFunction(Module.getGlobalExportByName("swift_bridgeObjectRelease"), "void", ["pointer"]);
-  bridgeObjectRelease(object);
-}
+export const releaseBridgeObject = (object: NativePointer): void => bridgeObjectRelease()(object);
 
 function writeSwiftValue(metadata: Metadata, dest: NativePointer, value: SwiftValue): void {
   if (metadata.kind === MetadataKind.Tuple) {
@@ -967,20 +1137,20 @@ function writeSwiftValue(metadata: Metadata, dest: NativePointer, value: SwiftVa
   if (metadata.kind === MetadataKind.Struct) {
     const name = metadata.description.fullTypeName ?? "";
     if (name === "Swift.String" && typeof value === "string") {
-      const initStr = getStringInitFn();
-      if (!initStr) throw new Error("Swift.String.init(cString:) not found");
+      const initialize = initString();
+      if (!initialize) throw new Error("Swift.String.init(cString:) not found");
       const utf8 = Memory.allocUtf8String(value);
-      const [w0, w1] = initStr(utf8);
+      const [w0, w1] = initialize(utf8);
       dest.writeU64(w0);
       dest.add(Process.pointerSize).writePointer(w1);
       return;
     }
     if (name === "Swift.Array" && Array.isArray(value)) {
-      const allocArr = getAllocateArrayFn();
-      if (!allocArr) throw new Error("_allocateUninitializedArray not found");
+      const allocate = allocateArray();
+      if (!allocate) throw new Error("_allocateUninitializedArray not found");
       const element = new Metadata(metadata.genericArguments.readPointer());
       const stride = element.typeLayout.stride;
-      const [storageObj, elementsPtr] = allocArr(value.length, element.handle);
+      const [storageObj, elementsPtr] = allocate(value.length, element.handle);
       for (let i = 0; i < value.length; i++) {
         writeSwiftValue(element, elementsPtr.add(i * stride), value[i]);
       }
@@ -1036,7 +1206,7 @@ export function instanceFromJSNoJit(metadata: Metadata, value: SwiftValue): Valu
   return ValueInstance.adopt(metadata, storage);
 }
 
-// Issue 13, no bug (frida-swift-bridge `abi/instance.ts`: `embedsManagedReference()`, `runtime/interceptor.ts`:
+// Issue 14, no bug (frida-swift-bridge `abi/instance.ts`: `embedsManagedReference()`, `runtime/interceptor.ts`:
 // `decodeBorrowedValue()`):
 //   Need: a `SwiftValueObject` for a struct whose fields are only `String`s and primitives, e.g. a `Foundation.URLQueryItem`, to
 //     convert it to its object of Objective-C.
@@ -1066,7 +1236,7 @@ export function withBridgedObject<T>(value: unknown, type: string, use: (object:
   return withReconstructedSwiftStruct(type, value as Record<string, unknown>, (struct) => withObjectOf(struct, use));
 }
 
-// Issue 14, no bug (frida-swift-bridge `abi/container.ts`: `decodeBridgedContainer()`, behind `$container()`):
+// Issue 15, no bug (frida-swift-bridge `abi/container.ts`: `decodeBridgedContainer()`, behind `$container()`):
 //   Need: the first `maxItems` elements of an array, a set or a dictionary, e.g. of a buffer of a million bytes, without
 //     letting the thread of the app wait for the others.
 //   Today: `$container()` reads all elements before it returns.
@@ -1186,7 +1356,7 @@ export class SwiftHashTable {
   }
 }
 
-// Issue 15, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`):
+// Issue 16, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`):
 //   Need: what `onEnter` has read of a call when it completes, as with `onEnter` and `onLeave` of `attach()`.
 //   Today: `onComplete` gets a new `this`, as it can run on another thread.
 //   Workaround: `attachAsyncWithOneContext()` keeps the state under the async context of the call, which `onEnter` gets as an
@@ -1235,7 +1405,7 @@ export function attachAsyncWithOneContext(
   });
 }
 
-// Issue 16, no bug (frida-swift-bridge `runtime/method.ts`: `isSwiftObject()`):
+// Issue 17, no bug (frida-swift-bridge `runtime/method.ts`: `isSwiftObject()`):
 //   Need: check a value that a callback of a hook gets, whose type is `unknown`.
 //   Today: the type of the parameter is `CallResult`, as the function is meant for the result of a call.
 //   Workaround: `isSwiftBridgeObject()` casts the value.
@@ -1244,31 +1414,30 @@ export function isSwiftBridgeObject(value: unknown): value is SwiftObject {
   return isSwiftObject(value as CallResult);
 }
 
-// Issue 17, no bug (frida-swift-bridge `abi/instance.ts`: `readField()`):
+// Issue 18, no bug (frida-swift-bridge `abi/instance.ts`: `readField()`):
 //   Need: the object of a weak reference in one field, which isn't the address of its object.
 //   Today: `readField()` reads it, but `/abi` doesn't export it, only `readObject()`, which reads all fields of an object.
 //   Workaround: `weakValueAt()` does the same with functions of the Swift runtime.
 //   Upstream PR: Export `readField()`.
+const loadWeak = lazy(() => new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectWeakLoadStrong"), "pointer", ["pointer"]));
+const releaseUnknownObject = lazy(() => new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectRelease"), "void", ["pointer"]));
+
 export function weakValueAt(type: Metadata, address: NativePointer): unknown {
-  const [load, release] = [
-    new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectWeakLoadStrong"), "pointer", ["pointer"]),
-    new NativeFunction(Module.getGlobalExportByName("swift_unknownObjectRelease"), "void", ["pointer"]),
-  ];
-  const object = load(address);
+  const object = loadWeak()(address);
   try {
     return readValue(type, Memory.alloc(type.typeLayout.stride).writePointer(object));
   } finally {
-    release(object);
+    releaseUnknownObject()(object);
   }
 }
 
-// Issue 18, no bug (frida-swift-bridge `runtime/interceptor.ts`: `callShape()`, `genericEnvironment()`):
+// Issue 19, no bug (frida-swift-bridge `runtime/interceptor.ts`: `callShape()`, `genericEnvironment()`):
 //   Need: hook a method in an extension of a protocol, e.g. `HashFunction.hash(data:)`, whose code runs for every type that implements it.
 //   Today: `Swift.Interceptor.attach()` throws `Error: could not resolve type: A1`. The bridge knows the type parameters of a generic type
 //     and of the method, but not the first one here, which the demangler calls `A`: the type that implements the protocol. Swift passes it
 //     behind the arguments, before those of the method. It doesn't pass its associated types, e.g. `A.Digest`.
 //   Workaround: The bridge gets the signature of a function that takes the same values, with `A` as a type parameter of its own (see issue
-//     4). It reads an associated type as an address, and frooky the value there, as only the call says which type it is.
+//     1). It reads an associated type as an address, and frooky the value there, as only the call says which type it is.
 //   Upstream PR: Add the type parameter of a protocol in `genericEnvironment()`, and resolve associated types in `planMetadata()`.
 export type ProtocolCode = {
   protocol: ContextDescriptor;
@@ -1278,16 +1447,21 @@ export type ProtocolCode = {
   isClassOnly: boolean;
   // Of the method itself.
   typeParamCount: number;
+  // The parameters that can only be a class, see issue 4.
+  classParams: string[];
 };
 
 const SELF = "A";
 
-export function protocolCodeOf(descriptor: NativePointer, signature: SwiftMethodSignature, typeParamCount: number): ProtocolCode {
+export function protocolCodeOf(descriptor: NativePointer, declared: SwiftMethodSignature, demangledName: string): ProtocolCode {
+  const protocol = new ContextDescriptor(descriptor);
+  const classParams = [...contextOf(demangledName).classParams, ...classParamsOf(readRequirementSignature(protocol))];
+  const { signature } = withPassedValues({ signature: declared, callbacks: {} }, classParams);
   const isResultFirst = signature.isAsync === true && !returnsVoid(signature) && passesByAddress(signature.retTypeName);
   const index = signature.argTypeNames.reduce((count, type) => count + generalRegistersOf(type), isResultFirst ? 1 : 0);
   if (index >= ARM64_X.length) throw new Error("it takes so many arguments that the type of the protocol is on the stack");
-  const protocol = new ContextDescriptor(descriptor);
-  return { protocol, typeRegister: ARM64_X[index], isClassOnly: new Protocol(protocol).isClassOnly, typeParamCount };
+  const { isClassOnly } = new Protocol(protocol);
+  return { protocol, typeRegister: ARM64_X[index], isClassOnly, typeParamCount: typeParamCountOf(demangledName), classParams };
 }
 
 function passesByAddress(type: string): boolean {
@@ -1360,11 +1534,12 @@ function withTypesOfAsyncCall({ onEnter, ...others }: SwiftHookCallbacks, { type
 // `attachToFunction` gets the signature and the callbacks for the bridge.
 export function attachToProtocolCode(
   address: NativePointer,
-  signature: SwiftMethodSignature,
+  declared: SwiftMethodSignature,
   protocolCode: ProtocolCode,
-  callbacks: SwiftHookCallbacks,
+  declaredCallbacks: SwiftHookCallbacks,
   attachToFunction: (signature: SwiftMethodSignature, callbacks: SwiftHookCallbacks) => InvocationListener,
 ): InvocationListener {
+  const { signature, callbacks } = withPassedValues({ signature: declared, callbacks: declaredCallbacks }, protocolCode.classParams);
   if (signature.thrownTypeName) throw new Error("frooky can't read the error of a method in a protocol that throws only one type of error");
   const { protocol, typeParamCount } = protocolCode;
   const attach = (equal: SwiftMethodSignature, reading: SwiftHookCallbacks) =>

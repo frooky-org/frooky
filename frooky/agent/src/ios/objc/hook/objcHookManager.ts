@@ -317,7 +317,6 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     // The Interceptor path knows Apple's arm64 registers only.
     const structLayouts = Process.arch === "arm64" ? signature.structLayouts : undefined;
     const ofValue = (structLayout: StructLayout | undefined) => ({
-      declaringClass: objcClassName,
       ...(types && { types: types.definitions, settingsByType: types.settings }),
       ...(structLayout && { structLayout }),
     });

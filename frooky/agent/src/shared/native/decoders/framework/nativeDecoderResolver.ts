@@ -1,3 +1,4 @@
+import { cachedByObject } from "../../../cache";
 import { BaseDecoderResolver, OBJECT_LIMITS } from "../../../decoders/framework/baseDecoderResolver";
 import type { ConstantSet, SystemConstants } from "../../../decoders/framework/constantNames";
 import type { Decodable } from "../../../decoders/framework/decodable";
@@ -13,17 +14,14 @@ import type { NativeObjects, NativeRegistry } from "./nativeRegistry";
 import { NativeValueConverter } from "./nativeValueConverter";
 
 const EMPTY: DecoderClasses = {};
-const decodersByPlatform = new WeakMap<DecoderClasses, { all: DecoderClasses; byType: SettingsByType }>();
 
 // Those of every platform and those of this one, and the types that they name.
-function decodersOf({ decoders = EMPTY }: NativeRegistry) {
-  let known = decodersByPlatform.get(decoders);
-  if (!known) {
-    const all = { ...NATIVE_DECODERS, ...decoders };
-    decodersByPlatform.set(decoders, (known = { all, byType: withDecoders({}, all) }));
-  }
-  return known;
-}
+const decodersWith = cachedByObject((ofPlatform: DecoderClasses): { all: DecoderClasses; byType: SettingsByType } => {
+  const all = { ...NATIVE_DECODERS, ...ofPlatform };
+  return { all, byType: withDecoders({}, all) };
+});
+
+const decodersOf = ({ decoders = EMPTY }: NativeRegistry) => decodersWith(decoders);
 
 // Whether a decoder with code is for a type of this name.
 export const hasDecoder = (registry: NativeRegistry, name: string): boolean => Object.hasOwn(decodersOf(registry).byType, name);

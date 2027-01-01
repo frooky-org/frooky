@@ -25,8 +25,6 @@ from device_lib._device import AGENT_DIR, DEFAULT_IOS_BUNDLE_ID, ROOT, Device
 from device_lib._device_selection import add_common_args, add_selection_args, apply_adb_host, ready_appium_url, select_devices
 from device_lib._frida_gadget import add_gadget_device
 
-from benchmark_lib._performance_rows import DOCUMENTED
-
 ANDROID_APP = "value_passing_native.frooky.target.app"
 APP_START_SECONDS = 3
 STOP_TIMEOUT = 10
@@ -41,6 +39,7 @@ class AppHangs(Exception):
 def compile_benchmark(platform: str) -> Path:
     bundle = AGENT_DIR / "dist" / f"benchmark-{platform}.js"
     cli = AGENT_DIR / "node_modules" / "frida-compile" / "dist" / "cli.js"
+    bundle.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=bundle.parent) as folder:
         # Another benchmark that runs can read the same bundle.
         unfinished = Path(folder) / bundle.name
@@ -75,10 +74,10 @@ class App:
         self.exports = self.script.exports_sync
 
     def load_script(self) -> frida.Script:
-        script = self.session.create_script(Path(self.job["bundle"]).read_text(encoding="utf-8"), runtime=self.job["runtime"])
+        script = self.session.create_script(Path(self.job["bundle"]).read_text(encoding="utf-8"), runtime=self.job.get("runtime", "qjs"))
         script.on("message", lambda message, _: print(message.get("stack", message["description"]), file=sys.stderr) if message["type"] == "error" else None)
         script.load()
-        if self.job["without_cmodule"]:
+        if self.job.get("without_cmodule"):
             script.exports_sync.disable_c_module()
         return script
 
@@ -139,7 +138,7 @@ def run_cases(app: App, cases: Iterable[Case], describe: Callable[[dict[str, Any
     pattern = (app.job["pattern"] or "").lower()
     results = []
     for name, run in cases:
-        if pattern not in name.lower() or (app.job["documented"] and name not in DOCUMENTED):
+        if pattern not in name.lower():
             continue
         try:
             results.append({**run(), "name": name})
@@ -167,10 +166,7 @@ def job_of(device: Device, args: argparse.Namespace, bundle: Path) -> dict[str, 
         "frida_target": device.frida_target or "Gadget",
         "appium_url": ready_appium_url(args, device) if gadget else "",
         "bundle": str(bundle),
-        "runtime": args.runtime,
-        "without_cmodule": args.without_cmodule,
         "pattern": args.pattern,
-        "documented": getattr(args, "documented", False),
     }
 
 
@@ -193,11 +189,25 @@ def machine_of(device: Device) -> str:
 
 
 @contextmanager
+def _locked(name: str, mode: int) -> Iterator[None]:
+    """Also between processes."""
+    digest = hashlib.sha256(name.encode()).hexdigest()[:12]
+    with (Path(tempfile.gettempdir()) / f"frooky-benchmark-{digest}.lock").open("w") as file:
+        fcntl.flock(file, mode)
+        yield
+
+
+@contextmanager
 def alone_on(machine: str) -> Iterator[None]:
-    """Waits for the other benchmarks on this machine, also those of another process, as they would slow each other down."""
-    name = hashlib.sha256(machine.encode()).hexdigest()[:12]
-    with (Path(tempfile.gettempdir()) / f"frooky-benchmark-{name}.lock").open("w") as file:
-        fcntl.flock(file, fcntl.LOCK_EX)
+    """For a benchmark: waits until no other one and no stability test runs on this machine, as they would slow it down."""
+    with _locked(machine, fcntl.LOCK_EX):
+        yield
+
+
+@contextmanager
+def next_to_others(device: Device) -> Iterator[None]:
+    """For a stability test: only waits until its device is free, and until no benchmark runs on the machine of the device and on this one, where frooky runs."""
+    with _locked(f"device {device.id}", fcntl.LOCK_EX), _locked(machine_of(device), fcntl.LOCK_SH), _locked(LOCAL_MACHINE, fcntl.LOCK_SH):
         yield
 
 
@@ -218,8 +228,8 @@ def write_reports(output: Path | None, reports: list[dict[str, Any]]) -> None:
         unfinished.replace(output)
 
 
-def measure_devices(devices: list[Device], run: Callable[[Device], dict[str, Any] | None], output: Path | None, first_reports: Iterable[dict[str, Any]] = ()) -> list[dict[str, Any]]:
-    """The reports of the devices, in their order. The output file gets each of them as soon as its device is done."""
+def measure_devices(devices: list[Device], run: Callable[[Device], dict[str, Any] | None], output: Path | None, first_reports: Iterable[dict[str, Any]] = (), *, needs_quiet: bool = True) -> list[dict[str, Any]]:
+    """The reports of the devices, in their order. The output file gets each of them as soon as its device is done. Without `needs_quiet`, all devices run at the same time."""
     by_device: dict[str, dict[str, Any]] = {}
     lock = threading.Lock()
 
@@ -229,7 +239,7 @@ def measure_devices(devices: list[Device], run: Callable[[Device], dict[str, Any
     def run_group(group: list[Device]) -> None:
         for device in group:
             try:
-                with alone_on(machine_of(device)):
+                with alone_on(machine_of(device)) if needs_quiet else next_to_others(device):
                     report = run(device)
             # A device that fails must not hide the results of the others.
             except Exception as err:
@@ -240,7 +250,7 @@ def measure_devices(devices: list[Device], run: Callable[[Device], dict[str, Any
                     by_device[device.id] = report
                     write_reports(output, [*first_reports, *finished_reports()])
 
-    groups = by_machine(devices)
+    groups = by_machine(devices) if needs_quiet else [[device] for device in devices]
     with ThreadPoolExecutor(max_workers=max(1, len(groups))) as pool:
         list(pool.map(run_group, groups))
     return finished_reports()
@@ -250,13 +260,13 @@ def measure(command: str, args: argparse.Namespace, bundle_name: str = "{platfor
     """The reports of the selected devices, and whether every device has one."""
     apply_adb_host(args.adb_host)
     devices = select_devices(args, default_all=False)
-    if args.runtime == "v8" and any(device.kind == "simulator" for device in devices):
+    if job_options.get("runtime") == "v8" and any(device.kind == "simulator" for device in devices):
         print("Without the iOS Simulator, where V8 doesn't work", file=sys.stderr)
         devices = [device for device in devices if device.kind != "simulator"]
     if not devices:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
     bundles = {platform: compile_benchmark(bundle_name.format(platform=platform)) for platform in sorted({device.platform for device in devices})}
-    reports = measure_devices(devices, lambda device: _run_in_worker(script, command, device, job_of(device, args, bundles[device.platform]) | job_options), args.output, first_reports)
+    reports = measure_devices(devices, lambda device: _run_in_worker(script, command, device, job_of(device, args, bundles[device.platform]) | job_options), args.output, first_reports, needs_quiet=script == "benchmark.py")
     return reports, len(reports) == len(devices)
 
 
@@ -268,12 +278,10 @@ def device_table(reports: list[dict[str, Any]], title: str, unit: str, cell: Cal
     return "\n".join(lines)
 
 
-def benchmark_parser(description: str | None, *, case_example: str, without_cmodule: str = "swizzled Objective-C methods") -> argparse.ArgumentParser:
+def benchmark_parser(description: str | None, *, case_example: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=description)
     add_common_args(parser)
     add_selection_args(parser, allow_all=True)
     parser.add_argument("-k", dest="pattern", help=f"Only run the cases whose name contains this text, e.g. {case_example}")
-    parser.add_argument("--runtime", choices=("qjs", "v8"), default="qjs", help="JavaScript runtime (default: qjs, as frooky's)")
-    parser.add_argument("--without-cmodule", action="store_true", help=f"Hook as on an iPhone without a jailbreak: {without_cmodule}")
     parser.add_argument("-o", "--output", type=Path, help="Write every measurement to this JSON file")
     return parser

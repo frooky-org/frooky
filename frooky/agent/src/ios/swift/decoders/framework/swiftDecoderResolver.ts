@@ -20,7 +20,7 @@ import { hasAppCode } from "../../../objc/decoders/helpers/objcAppCode";
 import { classOfType, objcObjects, typeOfClass, typeOfObject } from "../../../objc/decoders/helpers/objcObjects";
 import { matchesSwiftType } from "../../swiftTypeNames";
 import { isSwiftBridgeObject, withBridgedObject } from "../../swiftBridgeWorkarounds";
-import { retainAutorelease, typeBridgesToObjc } from "../helpers/swiftBridging";
+import { bridgesToObjc, retainAutorelease } from "../helpers/swiftBridging";
 import { hasFields, isMemoryPointer, ruleFor, slicedPointerDecoder, valueOfType } from "./swiftDecodingRules";
 import { AnyValue } from "../helpers/swiftMemoryReaders";
 import { SWIFT_DECODERS } from "./decoders.generated";
@@ -59,7 +59,7 @@ function objcTypeOf(type: string): string | undefined {
   const metadata = metadataOfType(name);
   if (metadata?.kind === MetadataKind.Class) return typeOfClass(metadata.handle);
   // E.g. NSURL for Foundation.URL.
-  const bridged = typeBridgesToObjc(name) ? ObjC.classes[name.replace(/^.*\./, "NS")] : undefined;
+  const bridged = metadata && bridgesToObjc(metadata) ? ObjC.classes[name.replace(/^.*\./, "NS")] : undefined;
   return bridged && typeOfClass(bridged.handle);
 }
 

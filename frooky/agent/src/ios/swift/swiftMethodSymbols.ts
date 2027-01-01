@@ -1,4 +1,5 @@
 import Swift, { isSwiftSymbol } from "frida-swift-bridge";
+import { cached, cachedByObject } from "../../shared/cache";
 import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { isInApp } from "../appBundle";
@@ -42,21 +43,12 @@ const MAX_CACHED_MODULES = 8;
 // In a symbol: a protocol (`P`) with an extension (`E`) in its own module, which is `s` for the standard library. Its most common protocols
 // have a code of two letters, e.g. `ST` for Sequence.
 const PROTOCOL_EXTENSION = /PAAE|sE/;
-const moduleSymbolsCache = new Map<string, ModuleSymbols>();
-const typeMethodsCache = new Map<string, SwiftMethodDetails[]>();
-const protocolExportsCache = new Map<string, ProtocolExports>();
-const ambiguousTypesCache = new Map<string, boolean>();
-const namedWitnessesCache = new Map<string, boolean>();
-const signatures = new WeakMap<SwiftMethodDetails, { signature: SwiftMethodSignature | undefined }>();
+const pathOf = ({ path }: Module): string => path;
 let activeSymbolLookups = 0;
 let cacheReleaseScheduled = false;
 
 export function clearSymbolCaches(): void {
-  moduleSymbolsCache.clear();
-  typeMethodsCache.clear();
-  protocolExportsCache.clear();
-  ambiguousTypesCache.clear();
-  namedWitnessesCache.clear();
+  for (const cache of [moduleSymbols, typeMethods, protocolExportsOf, isAmbiguous, hasNamedWitnesses]) cache.clear();
 }
 
 export function retainSymbolCaches(): void {
@@ -85,18 +77,10 @@ function toModuleSymbols(symbols: NamedAddress[]): ModuleSymbols {
 }
 
 // Includes function exports because dyld shared cache frameworks omit public methods from their symbol tables.
-function moduleSymbols(module: Module): ModuleSymbols {
-  let cached = moduleSymbolsCache.get(module.path);
-  if (!cached) {
-    cached = toModuleSymbols([...module.enumerateSymbols(), ...module.enumerateExports().filter(({ type }) => type === "function")]);
-    if (moduleSymbolsCache.size >= MAX_CACHED_MODULES) {
-      const oldest = moduleSymbolsCache.keys().next().value;
-      if (oldest !== undefined) moduleSymbolsCache.delete(oldest);
-    }
-    moduleSymbolsCache.set(module.path, cached);
-  }
-  return cached;
-}
+const moduleSymbols = cached(
+  (module: Module) => toModuleSymbols([...module.enumerateSymbols(), ...module.enumerateExports().filter(({ type }) => type === "function")]),
+  { keyOf: pathOf, maxEntries: MAX_CACHED_MODULES },
+);
 
 function lineAt(starts: Uint32Array, offset: number): number {
   let low = 0;
@@ -140,14 +124,13 @@ export function hasSwiftSymbols(module: Module): boolean {
 }
 
 // Of the functions that Swift calls through a protocol, whose names a build for release strips, also from a framework that exports its API.
-export function hasNamedWitnesses(module: Module): boolean {
-  let hasNames = namedWitnessesCache.get(module.path);
-  if (hasNames === undefined) {
-    const symbols = moduleSymbolsCache.get(module.path)?.symbols ?? module.enumerateSymbols();
-    namedWitnessesCache.set(module.path, (hasNames = symbols.some(({ name }) => name.endsWith("TW") && isSwiftSymbol(name))));
-  }
-  return hasNames;
-}
+export const hasNamedWitnesses = cached(
+  (module: Module) => {
+    const symbols = moduleSymbols.peek(module)?.symbols ?? module.enumerateSymbols();
+    return symbols.some(({ name }) => name.endsWith("TW") && isSwiftSymbol(name));
+  },
+  { keyOf: pathOf },
+);
 
 // Undefined for a method of an extension with a `where` clause, `Type< where A: P>.method()`: the bridge doesn't know what
 // such a method takes behind its arguments.
@@ -242,12 +225,14 @@ function symbolsOfMethod(symbols: ModuleSymbols, typeName: string, methodName = 
 
 // Scans the symbol table too: the bridge's member index (`enumerateMethods()`) only reads exports and initializers,
 // which misses an app's `internal` and `private` methods. With `methodName`, it can leave out other methods.
-export function findTypeMethods(module: Module, typeName: string, methodName?: string): SwiftMethodDetails[] {
-  const cacheKey = `${module.path}:${typeName}:${methodName ?? ""}`;
-  let methods = typeMethodsCache.get(cacheKey);
-  if (!methods) typeMethodsCache.set(cacheKey, (methods = methodsIn(symbolsOfMethod(moduleSymbols(module), typeName, methodName), typeName)));
-  return methods;
-}
+export const findTypeMethods = (module: Module, typeName: string, methodName?: string): SwiftMethodDetails[] =>
+  typeMethods({ module, typeName, methodName });
+
+const typeMethods = cached(
+  ({ module, typeName, methodName }: { module: Module; typeName: string; methodName?: string }) =>
+    methodsIn(symbolsOfMethod(moduleSymbols(module), typeName, methodName), typeName),
+  { keyOf: ({ module, typeName, methodName = "" }) => `${module.path}:${typeName}:${methodName}` },
+);
 
 function methodsIn(symbols: readonly NamedAddress[], typeName: string): SwiftMethodDetails[] {
   // Exclude nested types and property accessors.
@@ -349,19 +334,18 @@ export const findRequirements = (module: Module, protocolName: string): readonly
 
 const REQUIREMENT = /^method descriptor for (static )?((.+?)\.\w+(?:<.*?>)?\(.*)$/;
 
-function protocolExportsOf(module: Module): ProtocolExports {
-  let found = protocolExportsCache.get(module.path);
-  if (!found) {
+const protocolExportsOf = cached(
+  (module: Module): ProtocolExports => {
     const code: NamedAddress[] = [];
     const requirements: ProtocolExports["requirements"] = new Map();
     for (const symbol of module.enumerateExports()) {
       if (symbol.name.endsWith("Tq")) addRequirement(symbol, requirements);
       else if (symbol.type === "function" && PROTOCOL_EXTENSION.test(symbol.name)) code.push(symbol);
     }
-    protocolExportsCache.set(module.path, (found = { code: toModuleSymbols(code), requirements }));
-  }
-  return found;
-}
+    return { code: toModuleSymbols(code), requirements };
+  },
+  { keyOf: pathOf },
+);
 
 function addRequirement(symbol: NamedAddress, requirements: ProtocolExports["requirements"]): void {
   const mangledName = withoutSymbolPrefix(symbol.name);
@@ -389,20 +373,14 @@ export function findDeclaredMethods(module: Module, protocolName: string, implem
 }
 
 // Parsed once, as each hook of a type is compared with all methods of the type.
-export function signatureOf(method: SwiftMethodDetails): SwiftMethodSignature | undefined {
-  let parsed = signatures.get(method);
-  if (!parsed) signatures.set(method, (parsed = { signature: parseSwiftMethodSignature(method.name) }));
-  return parsed.signature;
-}
+export const signatureOf = cachedByObject(({ name }: SwiftMethodDetails) => parseSwiftMethodSignature(name));
+
+const isAmbiguous = cached((typeName) => isAmbiguousTypeName(typeName));
 
 // A type in the symbol of a method that isn't the only one with its name.
 export function ambiguousTypeOf({ mangledName }: SwiftMethodDetails): string | undefined {
   const demangled = Swift.demangle(mangledName)!.replace(DISPATCH_THUNK_PREFIX, "");
-  return typesWithOrigin(withoutStatic(demangled)).find((typeName) => {
-    let isAmbiguous = ambiguousTypesCache.get(typeName);
-    if (isAmbiguous === undefined) ambiguousTypesCache.set(typeName, (isAmbiguous = isAmbiguousTypeName(typeName)));
-    return isAmbiguous;
-  });
+  return typesWithOrigin(withoutStatic(demangled)).find(isAmbiguous);
 }
 
 function findSymbolInApp(name: string): NativePointer | null {

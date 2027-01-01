@@ -1,4 +1,4 @@
-"""Start an Android app with frooky again and again, with many hooks, and check that it always starts (docs/develop.md)."""
+"""Start an Android app with frooky again and again, with many hooks, and check that it always starts, and goes on without frooky (docs/develop.md)."""
 
 from __future__ import annotations
 
@@ -13,12 +13,15 @@ from typing import Any
 
 from benchmark_lib._benchmark import ANDROID_APP, measure_devices
 from device_lib._device import Device
+from device_lib._device_apps import _adb
 from device_lib._device_selection import add_common_args, add_selection_args, apply_adb_host, select_devices
 
 START_TIMEOUT = 40
 STOP_TIMEOUT = 30
 # Time for what the app does after its first screen.
 RUN_SECONDS = 1
+# A thread that was in a hook when frooky stopped returns to the app.
+AFTER_SECONDS = 0.5
 RESUMED = '"method":"onResume"'
 NO_ANSWER = "The agent didn't respond within"
 
@@ -49,6 +52,11 @@ hookCollections:
 """
 
 
+def can_spawn(device: Device) -> bool:
+    # Frida can't spawn an app with Gadget, e.g. on iOS.
+    return device.platform == "android" and device.frida_mode != "gadget"
+
+
 def start_once(device: Device, install_early: bool, directory: Path) -> str | None:
     """Start the app with frooky and stop frooky again. Returns what went wrong."""
     hook_file, output, log_file = directory / "hooks.yaml", directory / "output.ndjson", directory / "frooky.log"
@@ -75,6 +83,9 @@ def start_once(device: Device, install_early: bool, directory: Path) -> str | No
                 return failure(f"frooky didn't stop within {STOP_TIMEOUT} s", log_file)
             if code != 0 or NO_ANSWER in log_file.read_text(encoding="utf-8", errors="replace"):
                 return failure(f"frooky stopped with exit code {code}", log_file)
+            time.sleep(AFTER_SECONDS)
+            if not _adb(device, "shell", "pidof", ANDROID_APP).stdout.strip():
+                return failure("the app ended when frooky stopped", log_file)
             return None
         finally:
             if process.poll() is None:
@@ -114,10 +125,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     apply_adb_host(args.adb_host)
-    # Frida can't spawn an app with Gadget, e.g. on iOS.
-    devices = [device for device in select_devices(args, default_all=False) if device.platform == "android" and device.frida_mode != "gadget"]
+    devices = [device for device in select_devices(args, default_all=False) if can_spawn(device)]
     if not devices:
         print("No Android device with frida-server selected", file=sys.stderr)
         return 1
-    reports = measure_devices(devices, lambda device: start_repeatedly(device, args.starts), args.output)
+    reports = measure_devices(devices, lambda device: start_repeatedly(device, args.starts), args.output, needs_quiet=False)
     return 1 if len(reports) < len(devices) or any(result["passed"] < result["starts"] for report in reports for result in report["results"]) else 0

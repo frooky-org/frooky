@@ -1,7 +1,7 @@
+import { cached, cachedByObject } from "../cache";
 import type { CountIn } from "../decoders/framework/decoderChain";
 import type { SettingsOrigin } from "../decoders/framework/decoderTypes";
 import type { InputTypeDefinitions } from "../input/inputStructTypes";
-import { cached } from "../utils";
 import type { FridaFundamentalType } from "./decoders/helpers/nativeFridaType";
 import { basicType } from "./decoders/helpers/nativeFridaType";
 import type { NativeRegistry } from "./decoders/framework/nativeRegistry";
@@ -126,12 +126,12 @@ export class CTypes {
   }
 }
 
-const withoutDefinitions = new WeakMap<NativeRegistry, CTypes>();
+const NO_DEFINITIONS: Readonly<InputTypeDefinitions> = {};
 
-// All values that need nothing from `types` of the hook file share one, as it remembers what each type is.
-export function cTypesOf(registry: NativeRegistry, definitions: Readonly<InputTypeDefinitions> = {}): CTypes {
-  if (Object.keys(definitions).length > 0) return new CTypes(registry, definitions);
-  let types = withoutDefinitions.get(registry);
-  if (!types) withoutDefinitions.set(registry, (types = new CTypes(registry)));
-  return types;
-}
+// All hooks of a hook file share one, as it remembers what each type is, and all values that need nothing from its `types`.
+const typesOf = cachedByObject((registry: NativeRegistry) =>
+  cachedByObject((definitions: Readonly<InputTypeDefinitions>) => new CTypes(registry, definitions)),
+);
+
+export const cTypesOf = (registry: NativeRegistry, definitions = NO_DEFINITIONS): CTypes =>
+  typesOf(registry)(Object.keys(definitions).length > 0 ? definitions : NO_DEFINITIONS);

@@ -1,5 +1,5 @@
 import type Java from "frida-java-bridge";
-import type { Param, RetType } from "../../../shared/decoders/framework/decodable";
+import type { Param } from "../../../shared/decoders/framework/decodable";
 import type { MethodType } from "../../../shared/hook/hook";
 import { runAsHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
@@ -11,6 +11,7 @@ import { logTypeName, logTypeNames } from "../../../shared/logTypeName";
 import type { NamePattern } from "../../../shared/namePattern";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { errorMessage, plural } from "../../../shared/utils";
+import type { JavaDecodable } from "../decoders/framework/javaDecoderResolver";
 import { superclassesOf, withClassHandle } from "../javaBridgeWorkarounds";
 import {
   interfacesOf,
@@ -227,7 +228,7 @@ class MethodResolution {
       return;
     }
     if (holder === className) {
-      this.add(member, name, className);
+      this.add(member, name, type);
       return;
     }
     if (hookedElsewhere.has(holder)) return;
@@ -243,9 +244,8 @@ class MethodResolution {
   private hookImplementation(type: Java.Wrapper, subtype: Java.Wrapper, name: string): void {
     const wanted = this.overridableMembersOf(type, name);
     if (wanted.length === 0) return;
-    const className = String(subtype.$className);
     const own = implementationsIn(subtype, name, wanted);
-    for (const method of own) this.add(method, name, this.hasClassPattern ? className : String(type.$className));
+    for (const method of own) this.add(method, name, this.hasClassPattern ? subtype : type);
     if (own.length > 0 || !isInterface(type)) return;
 
     // The first class to implement the interface can inherit the code from a superclass that doesn't implement it.
@@ -275,7 +275,7 @@ class MethodResolution {
   }
 
   // For the calls on every object that runs this code.
-  private add(method: Java.Method, name: string, declaringClass: string): void {
+  private add(method: Java.Method, name: string, declaringClass: Java.Wrapper): void {
     const known = this.hooks.get(method.handle.toString());
     if (known) known.inheritedBy = known.classPattern = undefined;
     else this.create(method, name, declaringClass);
@@ -285,12 +285,17 @@ class MethodResolution {
     const known = this.hooks.get(method.handle.toString());
     if (!known) {
       // Constants are those of the class in the hook file.
-      const declaringClass = String((this.hasClassPattern ? method.holder : type).$className);
+      const declaringClass = this.hasClassPattern ? method.holder : type;
       this.create(method, name, declaringClass, { inheritedBy: [type], ...(this.hasClassPattern && { classPattern: this.declaration.javaClass }) });
     } else if (known.inheritedBy && !known.inheritedBy.includes(type)) known.inheritedBy = [...known.inheritedBy, type];
   }
 
-  private create(method: Java.Method, methodName: string, declaringClass: string, inherited?: Pick<JavaHook, "inheritedBy" | "classPattern">): void {
+  private create(
+    method: Java.Method,
+    methodName: string,
+    declaringClass: Java.Wrapper,
+    inherited?: Pick<JavaHook, "inheritedBy" | "classPattern">,
+  ): void {
     const { declaration } = this;
     const holder = String(method.holder.$className);
     const paramTypes = parameterTypesOf(method);
@@ -424,14 +429,14 @@ function overloadsWith(members: readonly Java.Method[], paramTypes: string[]): J
 }
 
 // With the types of the method, as those of the hook file can lack their package.
-function buildParams(method: Java.Method, declaration: JavaHookDeclaration, declaringClass: string): Param[] {
+function buildParams(method: Java.Method, declaration: JavaHookDeclaration, declaringClass: Java.Wrapper): JavaHook["params"] {
   const { params, decoderSettings, settingsByType } = declaration;
   const ofType = { declaringClass, ...(settingsByType && { settingsByType }) };
   if (params) {
     const types = parameterTypesOf(method);
     return params.map((param, i) => ({ ...param, type: types[i], ...ofType }));
   }
-  return method.argumentTypes.flatMap((type): Param[] => {
+  return method.argumentTypes.flatMap((type): (Param & JavaDecodable)[] => {
     if (type.className) return [{ type: type.className, direction: "in", ...ofType, settings: decoderSettings }];
     logger.warn(`No Frida type name for the VM type ${type.name} found.`);
     return [];
@@ -441,8 +446,8 @@ function buildParams(method: Java.Method, declaration: JavaHookDeclaration, decl
 function buildRetType(
   method: Java.Method,
   { returns, decoderSettings, settingsByType }: JavaHookDeclaration,
-  declaringClass: string,
-): RetType | undefined {
+  declaringClass: Java.Wrapper,
+): JavaHook["returns"] {
   const type = method.returnType.className;
   return type ? { type, declaringClass, ...(settingsByType && { settingsByType }), settings: returns ?? decoderSettings } : undefined;
 }

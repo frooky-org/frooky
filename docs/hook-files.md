@@ -227,7 +227,7 @@ frooky --validate hooks.yaml crypto.yaml
 
 ```text
 Valid hook file hooks.yaml
-Invalid hook file crypto.yaml: hookCollections[0].settings: Additional properties are not allowed ('callerFilters' was unexpected)
+Invalid hook file crypto.yaml: hookCollections[0].settings: 'callerFilters' is unknown, did you mean 'callerFilter'?
 ```
 
 It exits with `1` if a file is invalid. A valid file can still have mistakes that only show when frooky runs, e.g. a class that the app doesn't have or an unknown C type, see [If Nothing Is Recorded](./cli.md#if-nothing-is-recorded).

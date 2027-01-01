@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { cachedByObject, lazy } from "../../shared/cache";
 import type { NamePattern } from "../../shared/namePattern";
 import { compileNamePattern } from "../../shared/namePattern";
 import { isAbstractClass } from "./objcAbstractClasses";
@@ -15,15 +16,16 @@ export function classNamed(name: string): NativePointer | undefined {
   return objcClass.isNull() ? undefined : objcClass;
 }
 
-let copyClassNames: NativeFunction<NativePointer, [NativePointer, NativePointer]> | undefined;
-
 // Not objc_copyClassNamesForImage(), which first looks up the path of every loaded image.
+const copyClassNames = lazy(
+  () => new NativeFunction(Module.getGlobalExportByName("objc_copyClassNamesForImageHeader"), "pointer", ["pointer", "pointer"]),
+);
+
 export function objcClassNamesInModules(modules: readonly Module[]): string[] {
-  copyClassNames ??= new NativeFunction(Module.getGlobalExportByName("objc_copyClassNamesForImageHeader"), "pointer", ["pointer", "pointer"]);
   const count = Memory.alloc(4);
   const names: string[] = [];
   for (const { base } of modules) {
-    const list = copyClassNames(base, count);
+    const list = copyClassNames()(base, count);
     if (list.isNull()) continue;
     try {
       for (let i = 0; i < count.readU32(); i++) {
@@ -42,28 +44,23 @@ export function objcClassNamesInModules(modules: readonly Module[]): string[] {
 
 type LoadedClass = { name: string; handle: NativePointer };
 type ClassesOfModules = { classes: LoadedClass[]; bySuperclass: Map<string, LoadedClass[]> };
-const classesOfLoad = new WeakMap<readonly Module[], ClassesOfModules>();
 
 // Once per load, as every lookup asks for them. A library can bring thousands of classes.
-function classesInModules(modules: readonly Module[]): ClassesOfModules {
-  let found = classesOfLoad.get(modules);
-  if (!found) {
-    const classes = objcClassNamesInModules(modules).flatMap((name) => {
-      const handle = classNamed(name);
-      return handle ? [{ name, handle }] : [];
-    });
-    const bySuperclass = new Map<string, LoadedClass[]>();
-    for (const loaded of classes) {
-      for (let cls = ObjC.api.class_getSuperclass(loaded.handle); !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) {
-        const subclasses = bySuperclass.get(cls.toString());
-        if (subclasses) subclasses.push(loaded);
-        else bySuperclass.set(cls.toString(), [loaded]);
-      }
+const classesInModules = cachedByObject((modules: readonly Module[]): ClassesOfModules => {
+  const classes = objcClassNamesInModules(modules).flatMap((name) => {
+    const handle = classNamed(name);
+    return handle ? [{ name, handle }] : [];
+  });
+  const bySuperclass = new Map<string, LoadedClass[]>();
+  for (const loaded of classes) {
+    for (let cls = ObjC.api.class_getSuperclass(loaded.handle); !cls.isNull(); cls = ObjC.api.class_getSuperclass(cls)) {
+      const subclasses = bySuperclass.get(cls.toString());
+      if (subclasses) subclasses.push(loaded);
+      else bySuperclass.set(cls.toString(), [loaded]);
     }
-    classesOfLoad.set(modules, (found = { classes, bySuperclass }));
   }
-  return found;
-}
+  return { classes, bySuperclass };
+});
 
 // How the hook file means a class: by its name or a pattern, as one that implements the protocol of this name, or only as a subclass of
 // such a class.

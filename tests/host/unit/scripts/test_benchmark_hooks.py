@@ -27,11 +27,6 @@ def test_problem_of_reports_calls_the_hook_missed(calls, recorded, dropped, reli
     assert (problem_of(result) is None) == reliable
 
 
-@pytest.mark.parametrize(("name", "frames", "reliable"), [("native: 16 frames", 16, True), ("native: 16 frames", 13, False), ("objc: 16 frames", 3, True), ("objc: 5 frames", 0, False)])
-def test_problem_of_reports_a_short_stack(name, frames, reliable):
-    assert (problem_of({"name": name, "frames": frames, "stackTraceNs": [1]}) is None) == reliable
-
-
 def test_markdown_table_states_the_unit_in_the_header_only():
     report = {"device": "emulator (API 36)", "results": [{"name": "java", "installNs": [1_500_000, 2_500_000, 1_500_000]}, {"name": "swift", "error": "no hook"}]}
 
@@ -61,7 +56,7 @@ def test_the_cases_run_once_per_round(monkeypatch, capsys):
         def run():
             order.append(name)
             number = order.count(name)
-            return {"error": "the app ended"} if number == fails_in_round else {"calls": "recorded", "count": 10, "recorded": 10, "dropped": 0, "wallNs": [99, number], "firstCallNs": [99, number]}
+            return {"error": "the app ended"} if number == fails_in_round else {"calls": "recorded", "count": 10, "recorded": 10, "dropped": 0, "wallNs": [99, number]}
 
         return name, run
 

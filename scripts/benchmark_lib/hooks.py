@@ -16,13 +16,10 @@ from device_lib._device import ROOT
 from benchmark_lib._benchmark import App, Case, benchmark_parser, device_table, measure, run_as_worker, run_cases
 
 CASE_TIMEOUT = 90
-FRAMES = re.compile(r"(\d+) frames$")
 CHART_ROW = re.compile(r"(\w+) end to end: (.+)")
 NOT_HOOKED, FRIDA_ALONE = "not hooked", "Frida alone"
 # A processor that was idle before a turn is slow at first, on an iPhone half as fast, so only the last run of a turn counts.
 RUNS_PER_TURN = 4
-# On an iPhone without a jailbreak, Frida's own frames take most of the 16 that a stack trace of an Objective-C hook can have.
-MIN_SWIZZLED_FRAMES = 3
 
 
 def run_case(app: App, index: int, rounds: int) -> dict[str, Any]:
@@ -34,9 +31,8 @@ def merge_rounds(results: list[dict[str, Any]]) -> dict[str, Any]:
     """One result of a case that was run once per round."""
     if "error" in results[-1]:
         return results[-1]
-    lists = {key: [result[key][-1] for result in results] for key in ("wallNs", "firstCallNs")}
     sums = {key: sum(result[key] for result in results) for key in ("count", "recorded", "dropped") if key in results[-1]}
-    return {**results[-1], **lists, **sums}
+    return {**results[-1], "wallNs": [result["wallNs"][-1] for result in results], **sums}
 
 
 def run_in_turns(app: App, cases: list[Case], rounds: int) -> list[dict[str, Any]]:
@@ -86,7 +82,6 @@ def run_worker(job: dict[str, Any]) -> dict[str, Any]:
 
 
 NANOSECONDS = {"µs": 1e3, "ms": 1e6}
-PARTS = {"decodingNs": "Decoding", "stackTraceNs": "Stack trace"}
 
 
 def format_ns(ns: float) -> str:
@@ -96,13 +91,9 @@ def format_ns(ns: float) -> str:
 
 
 def problem_of(result: dict[str, Any]) -> str | None:
-    """Why the times of a case can't be trusted: its calls weren't all recorded or all dropped, or its stack was too short."""
+    """Why the times of a case can't be trusted: its calls weren't all recorded or all dropped."""
     if error := result.get("error"):
         return error
-    if frames := FRAMES.search(name := result.get("name", "")):
-        recorded = result.get("frames", 0)
-        if recorded != int(frames[1]) and not (name.startswith("objc") and recorded >= MIN_SWIZZLED_FRAMES):
-            return f"{recorded} frames"
     if "recorded" not in result:
         return None
     calls = result["count"]
@@ -115,11 +106,9 @@ def problem_of(result: dict[str, Any]) -> str | None:
 def describe(result: dict[str, Any]) -> str:
     if error := result.get("error"):
         return f"{result['name']}: {error}"
-    parts = [f"{title.lower()} {format_ns(statistics.median(result[times]))}" for times, title in PARTS.items() if times in result]
-    if "wallNs" in result:
-        parts.insert(0, f"{format_ns(statistics.median(result['wallNs']))} ({format_ns(min(result['wallNs']))} to {format_ns(max(result['wallNs']))})")
-    if "frames" in result:
-        parts.append(f"{result['frames']} frames")
+    parts = [f"{format_ns(statistics.median(result['wallNs']))} ({format_ns(min(result['wallNs']))} to {format_ns(max(result['wallNs']))})"]
+    if "decodingNs" in result:
+        parts.append(f"decoding {format_ns(statistics.median(result['decodingNs']))}")
     if problem := problem_of(result):
         parts.append(f"UNRELIABLE: {problem}")
     return f"{result['name']}: {', '.join(parts)}"
@@ -136,8 +125,7 @@ def markdown_table(reports: list[dict[str, Any]], title: str, times: str, unit: 
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = benchmark_parser(__doc__, case_example="callerFilter", without_cmodule="no caller filter in C, swizzled Objective-C methods")
-    parser.add_argument("--documented", action="store_true", help="Only run the cases of docs/performance.md")
+    parser = benchmark_parser(__doc__, case_example="callerFilter")
     parser.add_argument("--rounds", type=int, default=5, help="Measurements per case, of which the median is shown (default: 5)")
     parser.add_argument("--round-ms", type=int, default=60, help="Milliseconds per measurement (default: 60)")
     return parser
@@ -149,9 +137,5 @@ def main() -> int:
     args = build_parser().parse_args()
     reports, complete = measure("hooks", args, rounds=args.rounds, round_ms=args.round_ms)
     print(markdown_table(reports, "Time per call", "wallNs", "µs"))
-    print()
-    for times, title in PARTS.items():
-        print(markdown_table(reports, title, times, "µs"))
-        print()
-    print(markdown_table(reports, "First call on a thread", "firstCallNs", "µs"))
+    print("\n" + markdown_table(reports, "Decoding", "decodingNs", "µs"))
     return 0 if complete else 1

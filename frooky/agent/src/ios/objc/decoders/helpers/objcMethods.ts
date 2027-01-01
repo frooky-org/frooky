@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { byAddress, cached, lazy } from "../../../../shared/cache";
 import { bitsFromNumber } from "../../../../shared/gum/nativeFloatArgs";
 import type { ValueLayout } from "../../objcBridgeWorkarounds";
 import { fridaTypeOf, layoutOfValue, objcMessages, returnEncodingOf, writeStruct } from "../../objcBridgeWorkarounds";
@@ -19,8 +20,11 @@ const MANAGES_MEMORY = /^(dealloc|finalize|release|autorelease|retain|init|copy|
 const RETURNS_OWNED = /^_*(alloc|copy|init|mutableCopy|new)(?![a-z])/;
 
 function runtimeFunction(name: string, argCount: number): (...args: NativePointer[]) => NativePointer {
-  let call: NativeFunction<NativePointer, NativePointer[]> | undefined;
-  return (...args) => (call ??= new NativeFunction(Module.getGlobalExportByName(name), "pointer", new Array(argCount).fill("pointer")))(...args);
+  const call = lazy(
+    (): NativeFunction<NativePointer, NativePointer[]> =>
+      new NativeFunction(Module.getGlobalExportByName(name), "pointer", new Array(argCount).fill("pointer")),
+  );
+  return (...args) => call()(...args);
 }
 
 const propertyNamed = runtimeFunction("class_getProperty", 2);
@@ -32,18 +36,14 @@ const nameOfProtocol = runtimeFunction("protocol_getName", 1);
 const attributesOfProperty = runtimeFunction("property_getAttributes", 1);
 const nameOfProperty = runtimeFunction("property_getName", 1);
 
-let cachedProtocolMethodDesc: NativeFunction<[NativePointer, NativePointer], [NativePointer, NativePointer, number, number]> | undefined;
-let cachedCopyProtocolPropertyList2: NativeFunction<NativePointer, [NativePointer, NativePointer, number, number]> | null | undefined;
-const protocolPropertiesCache = new Map<string, PropertyInfo[]>();
+const methodDescription = lazy(
+  () =>
+    new NativeFunction(Module.getGlobalExportByName("protocol_getMethodDescription"), ["pointer", "pointer"], ["pointer", "pointer", "bool", "bool"]),
+);
 
 function protocolMethodEncoding(protocol: NativePointer, selector: NativePointer): string | undefined {
-  cachedProtocolMethodDesc ??= new NativeFunction(
-    Module.getGlobalExportByName("protocol_getMethodDescription"),
-    ["pointer", "pointer"],
-    ["pointer", "pointer", "bool", "bool"],
-  );
   for (const req of [1, 0]) {
-    const [sel, types] = cachedProtocolMethodDesc(protocol, selector, req, 1);
+    const [sel, types] = methodDescription()(protocol, selector, req, 1);
     if (!sel.isNull() && !types.isNull()) return types.readUtf8String() ?? undefined;
   }
   return undefined;
@@ -82,26 +82,18 @@ const toPropertyInfo = (property: NativePointer): PropertyInfo => {
 
 const classPropertiesOf = (cls: NativePointer): PropertyInfo[] => readPointerList((count) => copyPropertyList(cls, count)).map(toPropertyInfo);
 
-function protocolPropertiesOf(protocol: NativePointer): PropertyInfo[] {
-  const key = protocol.toString();
-  const cached = protocolPropertiesCache.get(key);
-  if (cached) return cached;
-  if (cachedCopyProtocolPropertyList2 === undefined) {
-    const addr = Module.findGlobalExportByName("protocol_copyPropertyList2");
-    cachedCopyProtocolPropertyList2 = addr ? new NativeFunction(addr, "pointer", ["pointer", "pointer", "bool", "bool"]) : null;
-  }
-  const props = [1, 0].flatMap((req) =>
-    readPointerList((count) =>
-      cachedCopyProtocolPropertyList2
-        ? cachedCopyProtocolPropertyList2(protocol, count, req, 1)
-        : req
-          ? copyProtocolPropertyList(protocol, count)
-          : NULL,
-    ).map(toPropertyInfo),
+// Also gives the optional ones.
+const copyPropertyList2 = lazy(() => {
+  const address = Module.findGlobalExportByName("protocol_copyPropertyList2");
+  return address && new NativeFunction(address, "pointer", ["pointer", "pointer", "bool", "bool"]);
+});
+
+const protocolPropertiesOf = cached((protocol: NativePointer): PropertyInfo[] => {
+  const copy = copyPropertyList2();
+  return [1, 0].flatMap((req) =>
+    readPointerList((count) => (copy ? copy(protocol, count, req, 1) : req ? copyProtocolPropertyList(protocol, count) : NULL)).map(toPropertyInfo),
   );
-  protocolPropertiesCache.set(key, props);
-  return props;
-}
+}, byAddress);
 
 function declaredTypeOf(objcClass: NativePointer, name: string): string | undefined {
   const property = propertyNamed(objcClass, Memory.allocUtf8String(name));

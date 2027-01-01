@@ -77,7 +77,7 @@ const XMM_REGISTERS = ["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "
 export const S_REGISTERS = ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"];
 export const D_REGISTERS = ["d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7"];
 
-let floatScratch: NativePointer | undefined;
+const floatScratch = Memory.alloc(8);
 
 function bitsFromArrayBuffer(buffer: ArrayBuffer, byteLength: 4 | 8): NativePointer {
   // XMM registers are little-endian with the scalar in the low bytes.
@@ -89,7 +89,6 @@ function bitsFromArrayBuffer(buffer: ArrayBuffer, byteLength: 4 | 8): NativePoin
 }
 
 export function bitsFromNumber(value: number, byteLength: 4 | 8): NativePointer {
-  floatScratch ??= Memory.alloc(8);
   if (byteLength === 4) {
     floatScratch.writeFloat(value);
     return ptr(floatScratch.readU32());

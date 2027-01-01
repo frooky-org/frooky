@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { cached } from "../../../../shared/cache";
 import type { DecodedException } from "../../../../shared/decoders/framework/decodedValue";
 import { decoderParts, readersIn, settingsIn } from "../../../../shared/decoders/framework/decoderChoice";
 import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
@@ -81,11 +82,12 @@ export const objcObjects: NativeObjects & { identity: typeof identity } = {
   identity,
 };
 
+const readersOfType = cached((type): ValueReaders<NativePointer> =>
+  Object.assign({}, ruleFor(type), ...(objcObjects.typeNames!(type) ?? []).map(readersOf).reverse()),
+);
+
 // How an object is read, e.g. the NSArray behind an array of Swift.
-export function readersOfObject(object: NativePointer): ValueReaders<NativePointer> {
-  const type = typeOfObject(object);
-  return Object.assign({}, ruleFor(type), ...(objcObjects.typeNames!(type) ?? []).map(readersOf).reverse());
-}
+export const readersOfObject = (object: NativePointer): ValueReaders<NativePointer> => readersOfType(typeOfObject(object));
 
 // Any object can be thrown. The name of an NSException says what it is, as most have no class of their own.
 export function objcException(thrown: NativePointer): DecodedException {

@@ -1,3 +1,4 @@
+import { lazy } from "../cache";
 import type { DecodedException } from "../decoders/framework/decodedValue";
 import { closeCallGroup, openCallGroup } from "../event/callGroup";
 import { stackBounds } from "../gum/unsafeContext";
@@ -33,7 +34,7 @@ const CHECK_INTERVAL_MS = 10;
 // Then only the next hooked call of the thread shows where it is.
 const MAX_CHECKS = 100;
 
-let parkingFunction: NativePointer | null | undefined;
+const parkingFunction = lazy(() => Module.findGlobalExportByName("__workq_kernreturn"));
 const SYSCALL_SIZE = 16;
 // WQOPS_THREAD_RETURN, WQOPS_THREAD_KEVENT_RETURN and WQOPS_THREAD_WORKLOOP_RETURN:
 // https://github.com/apple-oss-distributions/xnu/blob/main/bsd/pthread/workqueue_syscalls.h
@@ -41,10 +42,10 @@ const PARKING_OPERATIONS = [0x4, 0x40, 0x100];
 
 // iOS keeps a thread of a dispatch queue without work deeper on its stack than a call that it has just run.
 function isParked({ context }: ThreadDetails): boolean {
-  parkingFunction ??= Module.findGlobalExportByName("__workq_kernreturn");
+  const parking = parkingFunction();
   const { pc, x0 } = context as Arm64CpuContext;
-  if (!parkingFunction || !x0) return false;
-  const offset = pc.strip().sub(parkingFunction.strip());
+  if (!parking || !x0) return false;
+  const offset = pc.strip().sub(parking.strip());
   return offset.compare(SYSCALL_SIZE) < 0 && PARKING_OPERATIONS.some((operation) => x0.equals(operation));
 }
 

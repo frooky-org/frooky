@@ -56,6 +56,10 @@ describeWithCModule("nativeStackFrames()", () => {
   });
 });
 
+// Android doesn't load it for each app, as most others.
+const UNUSED_LIBRARY = "libneuralnetworks.so";
+const RTLD_NOW = 2;
+
 describe("formatNativeFrame()", () => {
   const atoi = Module.getGlobalExportByName("atoi");
 
@@ -71,6 +75,20 @@ describe("formatNativeFrame()", () => {
     const frame = formatNativeFrame(atoi);
     expect(frame).not.toMatch(/^atoi\b/);
     expect(frame.endsWith(`:${atoi})`)).toBe(true);
+  });
+
+  // iOS never unloads the libraries of its shared cache.
+  (onAndroid ? it : it.skip)("names no function of a library that was unloaded, as another one can take its address", () => {
+    const dlopen = new NativeFunction(Module.getGlobalExportByName("dlopen"), "pointer", ["pointer", "int"]);
+    const dlclose = new NativeFunction(Module.getGlobalExportByName("dlclose"), "int", ["pointer"]);
+    const handle = dlopen(Memory.allocUtf8String(UNUSED_LIBRARY), RTLD_NOW);
+    const address = Process.getModuleByName(UNUSED_LIBRARY).base.add(4);
+
+    expect(formatNativeFrame(address)).toContain(UNUSED_LIBRARY);
+    dlclose(handle);
+
+    expect(Process.findModuleByName(UNUSED_LIBRARY)).toBeNull();
+    expect(formatNativeFrame(address)).not.toContain(UNUSED_LIBRARY);
   });
 });
 

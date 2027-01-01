@@ -4,7 +4,7 @@ import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_S
 import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { normalizeInputParams } from "../../../shared/input/inputDecodableTypes";
 import type { JavaHook } from "./javaHook";
-import type { HookSettings } from "../../../shared/frookySettings";
+import type { DecoderChoice, HookSettings } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { FilterMismatchError, formatHashCode, sleepMilliseconds } from "../../../shared/utils";
@@ -396,7 +396,7 @@ describe("JavaHookManager", () => {
       expect(hooks).toHaveLength(1);
       expect(hooks[0].returns).toEqual({
         type: "int",
-        declaringClass: "java.lang.String",
+        declaringClass: Java.use("java.lang.String"),
         settings: returnSettings,
       });
     });
@@ -417,7 +417,7 @@ describe("JavaHookManager", () => {
       expect(hooks).toHaveLength(1);
       expect(hooks[0].returns).toEqual({
         type: "int",
-        declaringClass: "java.lang.String",
+        declaringClass: Java.use("java.lang.String"),
         settings: DEFAULT_BASE_DECODER_SETTINGS,
       });
     });
@@ -574,6 +574,49 @@ describe("JavaHookManager", () => {
         }
       }
       await manager.prepareDetach();
+    });
+
+    it("names the constants as the hooked class has them if several class loaders have a class of this name", async () => {
+      // package frooky.test.plugin;
+      // interface Flags { int FIRST = 1; int SECOND = 2; }
+      // class Api {
+      //   static final int READ = 1;
+      //   static final int WRITE = 2;
+      //   static int open(int mode) { return mode; }
+      //   static int send(int flag) { return flag; }
+      // }
+      // And the same with 2, 1, 2 and 1.
+      const plugins = [
+        "ZGV4CjAzOADVe/MiVaa/5NtWLFfeiD6P76D2rsKA2S9MAwAAcAAAAHhWNBIAAAAAAAAAAKwCAAAOAAAAcAAAAAUAAACoAAAAAgAAALwAAAAEAAAA1AAAAAQAAAD0AAAAAgAAABQBAAD4AQAAVAEAAJoBAACiAQAAqQEAAKwBAACwAQAAygEAAOYBAAD6AQAAAAIAAAgCAAALAgAAEgIAABgCAAAeAgAAAgAAAAQAAAAFAAAABgAAAAkAAAADAAAAAAAAAJQBAAAJAAAABAAAAAAAAAABAAAABwAAAAEAAAAKAAAAAgAAAAEAAAACAAAACAAAAAEAAQAAAAAAAQAAAAsAAAABAAAADAAAAAMAAQAAAAAAAQAAAAAAAAADAAAAAAAAAP////8AAAAAiAIAAKYCAAACAAAAAAYAAAMAAAAAAAAA/////wAAAACeAgAApgIAAAEAAQAAAAAAAAAAAAEAAAAPAAAAAQABAAAAAAAAAAAAAQAAAA8AAAABAAEAAQAAAAAAAAAEAAAAcBADAAAADgABAAAAAAAGPGluaXQ+AAVGSVJTVAABSQACSUkAGExmcm9va3kvdGVzdC9wbHVnaW4vQXBpOwAaTGZyb29reS90ZXN0L3BsdWdpbi9GbGFnczsAEkxqYXZhL2xhbmcvT2JqZWN0OwAEUkVBRAAGU0VDT05EAAFWAAVXUklURQAEb3BlbgAEc2VuZABofn5EOHsiYmFja2VuZCI6ImRleCIsImNvbXBpbGF0aW9uLW1vZGUiOiJyZWxlYXNlIiwiaGFzLWNoZWNrc3VtcyI6ZmFsc2UsIm1pbi1hcGkiOjI2LCJ2ZXJzaW9uIjoiOS4zLjE2In0AAgADAAAYARgAgIAE/AIBCNQCAQjoAgIAAAACGQEZAgQBBAIADQAAAAAAAAABAAAAAAAAAAEAAAAOAAAAcAAAAAIAAAAFAAAAqAAAAAMAAAACAAAAvAAAAAQAAAAEAAAA1AAAAAUAAAAEAAAA9AAAAAYAAAACAAAAFAEAAAEgAAADAAAAVAEAAAEQAAABAAAAlAEAAAIgAAAOAAAAmgEAAAAgAAACAAAAiAIAAAUgAAABAAAApgIAAAAQAAABAAAArAIAAA==",
+        "ZGV4CjAzOADYdpMXjB08OjgvI1DaDVSRoTrBZSA1i19MAwAAcAAAAHhWNBIAAAAAAAAAAKwCAAAOAAAAcAAAAAUAAACoAAAAAgAAALwAAAAEAAAA1AAAAAQAAAD0AAAAAgAAABQBAAD4AQAAVAEAAJoBAACiAQAAqQEAAKwBAACwAQAAygEAAOYBAAD6AQAAAAIAAAgCAAALAgAAEgIAABgCAAAeAgAAAgAAAAQAAAAFAAAABgAAAAkAAAADAAAAAAAAAJQBAAAJAAAABAAAAAAAAAABAAAABwAAAAEAAAAKAAAAAgAAAAEAAAACAAAACAAAAAEAAQAAAAAAAQAAAAsAAAABAAAADAAAAAMAAQAAAAAAAQAAAAAAAAADAAAAAAAAAP////8AAAAAiAIAAKYCAAACAAAAAAYAAAMAAAAAAAAA/////wAAAACeAgAApgIAAAEAAQAAAAAAAAAAAAEAAAAPAAAAAQABAAAAAAAAAAAAAQAAAA8AAAABAAEAAQAAAAAAAAAEAAAAcBADAAAADgABAAAAAAAGPGluaXQ+AAVGSVJTVAABSQACSUkAGExmcm9va3kvdGVzdC9wbHVnaW4vQXBpOwAaTGZyb29reS90ZXN0L3BsdWdpbi9GbGFnczsAEkxqYXZhL2xhbmcvT2JqZWN0OwAEUkVBRAAGU0VDT05EAAFWAAVXUklURQAEb3BlbgAEc2VuZABofn5EOHsiYmFja2VuZCI6ImRleCIsImNvbXBpbGF0aW9uLW1vZGUiOiJyZWxlYXNlIiwiaGFzLWNoZWNrc3VtcyI6ZmFsc2UsIm1pbi1hcGkiOjI2LCJ2ZXJzaW9uIjoiOS4zLjE2In0AAgADAAAYARgAgIAE/AIBCNQCAQjoAgIAAAACGQEZAgQCBAEADQAAAAAAAAABAAAAAAAAAAEAAAAOAAAAcAAAAAIAAAAFAAAAqAAAAAMAAAACAAAAvAAAAAQAAAAEAAAA1AAAAAUAAAAEAAAA9AAAAAYAAAACAAAAFAEAAAEgAAADAAAAVAEAAAEQAAABAAAAlAEAAAIgAAAOAAAAmgEAAAAgAAACAAAAiAIAAAUgAAABAAAApgIAAAAQAAABAAAArAIAAA==",
+      ];
+      const load = (dex: string) => {
+        const bytes = Java.use("java.nio.ByteBuffer").wrap(Java.use("android.util.Base64").decode(dex, 0));
+        return Java.ClassFactory.get(Java.use("dalvik.system.InMemoryDexClassLoader").$new(bytes, null)).use("frooky.test.plugin.Api");
+      };
+      const { manager, addEventToLog } = setup();
+      const later = removableLaterHooks();
+      const declare = (method: string, decoder: DecoderChoice) => ({
+        ...javaHook("frooky.test.plugin.A*", method),
+        params: normalizeInputParams([["int", "value", { decoder }]]),
+      });
+      const declarations = [declare("open", "constant"), declare("send", { constant: { class: "frooky.test.plugin.Flags" } })];
+      const first = load(plugins[0]);
+      const hooks = (await resultsOf(await manager.resolveHooks(declarations, undefined, later))).flatMap((found) => found ?? []);
+      manager.registerHooks(hooks);
+      try {
+        const second = load(plugins[1]);
+        for (const plugin of [first, second]) {
+          plugin.open(1);
+          plugin.send(1);
+        }
+
+        const named = addEventToLog.mock.calls.map(([event]) => (event as JavaHookEvent).argsIn![0].value);
+        expect(named).toEqual(["READ", "FIRST", "WRITE", "SECOND"]);
+      } finally {
+        manager.unregisterHooks([...hooks, ...later.added.flatMap(([, added]) => added)]);
+        await manager.prepareDetach();
+      }
     });
 
     it("drops a call that throws if the hook has a returnFilter", async () => {
@@ -1859,7 +1902,7 @@ describe("JavaHookManager", () => {
         methodType: "instance",
         method: (StringBuilder.toString as unknown as Java.MethodDispatcher).overload(),
         params: [],
-        returns: { type: "java.lang.String", declaringClass: "java.lang.StringBuilder", settings: DEFAULT_DECODER_SETTINGS },
+        returns: { type: "java.lang.String", declaringClass: Java.use("java.lang.StringBuilder"), settings: DEFAULT_DECODER_SETTINGS },
         hookSettings: DEFAULT_HOOK_SETTINGS,
         decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
       };

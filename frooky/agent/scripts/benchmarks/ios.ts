@@ -1,63 +1,13 @@
 import ObjC from "frida-objc-bridge";
-import type { SwiftValue } from "frida-swift-bridge";
 import Swift from "frida-swift-bridge";
-import type { Metadata } from "frida-swift-bridge/abi";
-import {
-  metadataFor,
-  metadataOf,
-  MetadataKind,
-  enumerateTupleElements,
-  asSwiftObject,
-  ClassInstance,
-  ValueInstance,
-  readValue,
-} from "frida-swift-bridge/abi";
+import { metadataFor } from "frida-swift-bridge/abi";
 import { iosPlatform } from "../../src/ios/platform";
 import { instanceFromJSNoJit } from "../../src/ios/swift/swiftBridgeWorkarounds";
-import { memoryOfIosApp } from "../stability/memoryOfIosApp";
 import type { InputSettings } from "../../src/shared/input/inputSettings";
+import { memoryOfIosApp } from "../stability/memoryOfIosApp";
 import type { BenchmarkCase, PrepareCalls, StressCase } from "./harness";
-import { callFromDeepStack, createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";
-import { callThroughLfind, MANY_MODULES, MATCHING, NEGATED, nativeCases, nativeRequestCases, NOT_MATCHING } from "./nativeCases";
-import type { DecoderSettings } from "../../src/shared/frookySettings";
-import { SwiftDecoderResolver } from "../../src/ios/swift/decoders/framework/swiftDecoderResolver";
-import { DEFAULT_DECODER_SETTINGS } from "../../src/shared/defaultValues";
-
-const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
-  new SwiftDecoderResolver({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } }).resolveDecoder();
-
-function swiftMetadata(typeName: string): Metadata {
-  const type = Swift.type(typeName);
-  if (type === null) throw new Error(`no Swift type ${typeName}`);
-  return metadataOf(type);
-}
-
-// What Swift.Interceptor passes a hook for the value at `address`: decodeBorrowedValue() of frida-swift-bridge's
-// runtime/interceptor.ts, which it doesn't export. Its embedsManagedReference() check is left out: a value type that
-// isn't POD holds a reference unless it only has weak or unowned fields, which no value of these tests has.
-function asInterceptorValue(metadata: Metadata, address: NativePointer): unknown {
-  if (metadata.kind === MetadataKind.Tuple) {
-    return [...enumerateTupleElements(metadata)].map((element) => asInterceptorValue(element.type, address.add(element.offset)));
-  }
-  if (metadata.kind === MetadataKind.Class) return asSwiftObject(new ClassInstance(address.readPointer()));
-  if (metadata.kind === MetadataKind.ObjCClassWrapper) return address.readPointer();
-  if (!metadata.valueWitnesses.isPOD && metadata.kind !== MetadataKind.Existential) {
-    return asSwiftObject(ValueInstance.borrow(metadata, address));
-  }
-  return readValue(metadata, address);
-}
-
-// Writes `value` as a Swift value of the type into memory (retaining its strings and buffers) and passes `use` what a
-// hook gets for it.
-function withSwiftValue<T>(type: string | Metadata, value: SwiftValue, use: (hookValue: unknown) => T): T {
-  const metadata = typeof type === "string" ? swiftMetadata(type) : type;
-  const instance = instanceFromJSNoJit(metadata, value);
-  try {
-    return use(asInterceptorValue(metadata, instance.handle));
-  } finally {
-    instance.dispose();
-  }
-}
+import { createBenchmarkExports, endToEndCases, onReloadsAndNewThreads, runOnNewThread } from "./harness";
+import { callThroughLfind, nativeCases, nativeEndToEndCases, nativeLoadCases, nativeStressCase, NOT_MATCHING } from "./nativeCases";
 
 // Returns its argument, in the iOS target app (tests/target-apps/ios/value-passing).
 const PASS_INT = "$s10MASTestApp15MastgAbiCatalogO7passIntyS2iFZ";
@@ -65,10 +15,10 @@ const PASS_INT = "$s10MASTestApp15MastgAbiCatalogO7passIntyS2iFZ";
 // Works for 1 us, as the Swift method of the same cases does.
 const RECEIVE_REQUEST = "receive_request";
 
-function appFunction(symbolName: string): { module: Module; address: NativePointer } {
+function appFunction(symbolName: string): [Module, NativePointer] {
   for (const module of Process.enumerateModules().filter(({ name }) => name.startsWith("MASTestApp"))) {
     const symbol = module.enumerateSymbols().find(({ name, address }) => name === symbolName && !address.isNull());
-    if (symbol) return { module, address: symbol.address };
+    if (symbol) return [module, symbol.address];
   }
   throw new Error(`${symbolName} isn't in the app: build and install the target app value-passing`);
 }
@@ -101,177 +51,59 @@ function callOnCopies(receiver: ObjC.Object, selector: string, argument = NULL):
   };
 }
 
-const urlRequest = () => {
-  const { NSString, NSURL, NSURLRequest } = ObjC.classes;
-  return NSURLRequest.requestWithURL_(NSURL.URLWithString_(NSString.stringWithString_("https://mas.owasp.org"))).retain();
-};
+const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithString_(text);
+
+const receiveInt = () => performSelector("receiveInt:", NULL);
+
+const hookReceiveInt = (settings: InputSettings = {}, declaration: object = {}) => ({
+  config: { hookCollections: [{ objcClass: "MastgObjcTest", hooks: [{ method: "-receiveInt:", settings, ...declaration }] }] },
+});
 
 function objcCases(): BenchmarkCase[] {
-  const prepareCalls = performSelector("receiveInt:", NULL);
-  const { NSArray, NSNumber, NSString, NSURL } = ObjC.classes;
-  const string = NSString.stringWithString_("frooky-secret-42").retain();
-  const { NSMutableArray, NSMutableDictionary } = ObjC.classes;
-  const text = (i: number) => NSString.stringWithString_(`frooky-value-${i}`);
-  const arrayOf = (size: number) => {
-    const array = NSMutableArray.array();
-    for (let i = 0; i < size; i++) array.addObject_(text(i));
-    return array;
-  };
-  const dictionaryOf = (size: number, valueOf: (i: number) => ObjC.Object = text) => {
-    const dictionary = NSMutableDictionary.dictionary();
-    for (let i = 0; i < size; i++) dictionary.setObject_forKey_(valueOf(i), NSString.stringWithString_(`key-${i}`));
-    return dictionary;
-  };
-  const nestedArray = (size: number, levels: number): ObjC.Object => {
-    if (levels === 1) return arrayOf(size);
-    const array = NSMutableArray.array();
-    for (let i = 0; i < size; i++) array.addObject_(nestedArray(size, levels - 1));
-    return array;
-  };
-  const nested = dictionaryOf(10, () => dictionaryOf(10)).retain();
-  const callNested = performSelector("receiveDictionary:", nested.handle);
-  const hookNested = (decoderSettings: object) => hook({}, "-receiveDictionary:", { params: [["NSDictionary *", "value", decoderSettings]] });
-  const objects: [type: string, method: string, object: ObjC.Object][] = [
-    ["NSString", "receiveString:", string],
-    ...[10, 100, 1000].map((length): [string, string, ObjC.Object] => [
-      `NSString of ${length} characters`,
-      "receiveString:",
-      NSString.stringWithString_("x".repeat(length)),
-    ]),
-    ["NSData", "receiveData:", string.dataUsingEncoding_(4)],
-    ["NSNumber", "receiveNumber:", NSNumber.numberWithInteger_(42)],
-    ["NSURL", "receiveURL:", NSURL.URLWithString_(NSString.stringWithString_("https://mas.owasp.org"))],
-    ["NSArray", "receiveArray:", NSArray.arrayWithObject_(string).arrayByAddingObject_(string)],
-    ["NSURLRequest", "receiveNumber:", urlRequest()],
-    ...[1, 10, 100].map((size): [string, string, ObjC.Object] => [`NSArray of ${size} strings`, "receiveArray:", arrayOf(size)]),
-    ...[
-      [10, 2],
-      [10, 3],
-      [1, 5],
-      [1, 10],
-    ].map(([size, levels]): [string, string, ObjC.Object] => [
-      `NSArray of ${size} elements per level, ${levels} levels`,
-      // Takes any object, while an array of -receiveArray: has only strings.
-      "receiveNumber:",
-      nestedArray(size, levels),
-    ]),
-    ["NSDictionary of 10 strings", "receiveDictionary:", dictionaryOf(10)],
-    ["NSDictionary of 100 strings", "receiveDictionary:", dictionaryOf(100)],
-    ["NSDictionary of 10 NSDictionaries of 10 strings", "receiveDictionary:", nested],
+  const prepareCalls = receiveInt();
+  const cases: Omit<BenchmarkCase, "runOnThread">[] = [
+    {
+      name: "hook with an NSString",
+      calls: "recorded",
+      timesDecoding: true,
+      prepareCalls: performSelector("receiveString:", nsString("frooky-secret-42").retain().handle),
+      config: { hookCollections: [{ objcClass: "MastgObjcTest", hooks: ["-receiveString:"] }] },
+    },
+    {
+      name: "argFilter drops",
+      calls: "dropped",
+      prepareCalls,
+      ...hookReceiveInt({}, { params: [["NSInteger", "value", { argFilter: { equals: 1 } }]] }),
+    },
+    { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hookReceiveInt({ callerFilter: { equals: "libobjc.A.dylib" } }) },
+    {
+      name: "inherited method of another class drops",
+      calls: "dropped",
+      prepareCalls,
+      config: { hookCollections: [{ objcClass: "MastgObjcChild", hooks: ["-receiveInt:"] }] },
+    },
   ];
-  const hook = (settings: InputSettings = {}, method = "-receiveInt:", declaration: object = {}) => ({
-    config: { hookCollections: [{ objcClass: "MastgObjcTest", hooks: [{ method, settings, ...declaration }] }] },
-  });
-  const argFilter = (equals: number) => ({ params: [["NSInteger", "value", { argFilter: { equals } }]] });
-  const otherInt = argFilter(1);
-  const matching = { callerFilter: { equals: OBJC_CALLING_MODULE } };
-  const notMatching = { callerFilter: { equals: "libobjc.A.dylib" } };
-  return (
-    [
-      { name: "not hooked", calls: "notHooked", prepareCalls },
-      { name: "hook with nil", calls: "recorded", prepareCalls: performSelector("receiveNumber:", NULL), ...hook({}, "-receiveNumber:") },
-      { name: "hook with an int", calls: "recorded", prepareCalls, ...hook() },
-      ...objects.map(([type, method, object]) => ({
-        name: `hook with an ${type}`,
-        calls: "recorded",
-        prepareCalls: performSelector(method, object.retain().handle),
-        ...hook({}, `-${method}`),
-      })),
-      {
-        name: "hook with an NSDictionary of 10 NSDictionaries of 10 strings, maxItems 3",
-        calls: "recorded",
-        prepareCalls: callNested,
-        ...hookNested({ maxItems: 3 }),
-      },
-      {
-        name: "hook with an NSDictionary of 10 NSDictionaries of 10 strings, maxDepth 1",
-        calls: "recorded",
-        prepareCalls: callNested,
-        ...hookNested({ maxDepth: 1 }),
-      },
-      { name: "hook with an int, nativeStackTrace", calls: "recorded", prepareCalls, ...hook({ nativeStackTrace: true }) },
-      ...[5, 16].map((maxStackFrames) => ({
-        name: `hook with an int, nativeStackTrace, deep stack, ${maxStackFrames} frames`,
-        calls: "recorded",
-        onlyParts: true,
-        prepareCalls: receiveIntFromDeepStack(),
-        ...hook({ nativeStackTrace: true, maxStackFrames }),
-      })),
-      { name: "argFilter matches", calls: "recorded", prepareCalls, ...hook({}, "-receiveInt:", argFilter(0)) },
-      { name: "argFilter drops", calls: "dropped", prepareCalls, ...hook({}, "-receiveInt:", otherInt) },
-      {
-        name: "argFilter drops, nativeStackTrace",
-        calls: "dropped",
-        prepareCalls,
-        ...hook({ nativeStackTrace: true }, "-receiveInt:", otherInt),
-      },
-      { name: "callerFilter matches", calls: "recorded", prepareCalls, ...hook(matching) },
-      { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hook(notMatching) },
-      { name: "callerFilter drops, not", calls: "dropped", prepareCalls, ...hook({ callerFilter: { not: matching.callerFilter } }) },
-      {
-        name: "callerFilter drops, all other modules",
-        calls: "dropped",
-        prepareCalls,
-        ...hook({ callerFilter: { matches: "^(?!CoreFoundation$)" } }),
-      },
-      {
-        name: "inherited method of another class drops",
-        calls: "dropped",
-        prepareCalls,
-        config: { hookCollections: [{ objcClass: "MastgObjcChild", hooks: ["-receiveInt:"] }] },
-      },
-    ] as BenchmarkCase[]
-  ).map((benchmarkCase) => ({ ...benchmarkCase, name: `objc: ${benchmarkCase.name}`, runOnThread: runOnNewThread }));
+  return cases.map((benchmarkCase) => ({ ...benchmarkCase, name: `objc: ${benchmarkCase.name}`, runOnThread: runOnNewThread }));
 }
 
-function swiftCases(target: NativePointer): BenchmarkCase[] {
-  const prepareCalls = callThroughLfind(target, ptr(42));
-  const hook = (settings: InputSettings = {}, declaration: object = {}) => ({
-    prepareCalls,
-    config: { hookCollections: [{ swiftType: "MASTestApp.MastgAbiCatalog", hooks: [{ method: "passInt(_:)", settings, ...declaration }] }] },
-  });
-  const argFilter = (equals: number) => ({ params: [["Int", "value", { argFilter: { equals } }]] });
-  const otherInt = argFilter(1);
-  const callTarget = new NativeFunction(target, "pointer", ["pointer"]);
-  return (
-    [
-      { name: "not hooked", calls: "notHooked", prepareCalls },
-      { name: "hook with an Int", calls: "recorded", ...hook() },
-      { name: "hook with an Int, nativeStackTrace", calls: "recorded", ...hook({ nativeStackTrace: true }) },
-      ...[5, 16].map((maxStackFrames) => ({
-        name: `hook with an Int, nativeStackTrace, deep stack, ${maxStackFrames} frames`,
-        calls: "recorded",
-        onlyParts: true,
-        ...hook({ nativeStackTrace: true, maxStackFrames }),
-        prepareCalls: callFromDeepStack(() => callTarget(ptr(42))),
-      })),
-      { name: "argFilter matches", calls: "recorded", ...hook({}, argFilter(42)) },
-      { name: "argFilter drops", calls: "dropped", ...hook({}, otherInt) },
-      { name: "argFilter drops, nativeStackTrace", calls: "dropped", ...hook({ nativeStackTrace: true }, otherInt) },
-      { name: "callerFilter matches", calls: "recorded", ...hook(MATCHING) },
-      { name: "callerFilter drops", calls: "dropped", ...hook(NOT_MATCHING) },
-      { name: "callerFilter drops, not", calls: "dropped", ...hook(NEGATED) },
-      { name: "callerFilter drops, all other modules", calls: "dropped", ...hook(MANY_MODULES) },
-      {
-        name: "inherited method of another class drops",
-        calls: "dropped",
-        prepareCalls: performSelector("receiveInt:", NULL),
-        config: { hookCollections: [{ swiftType: "MASTestApp.MastgObjcChild", hooks: ["receiveInt"] }] },
-      },
-    ] as BenchmarkCase[]
-  ).map((benchmarkCase) => ({ ...benchmarkCase, name: `swift: ${benchmarkCase.name}`, runOnThread: runOnNewThread }));
+// Of a function of the app that takes and returns a Swift value of one or two words.
+function swiftFunction(module: Module, type: string, method: string): NativePointer {
+  const symbols = module.enumerateSymbols().filter(({ name, address }) => name.includes(type) && !address.isNull());
+  const symbol = symbols.find(({ name }) => Swift.demangle(name)?.startsWith(`static MASTestApp.${type}.${method}(`));
+  if (!symbol) throw new Error(`no symbol of ${type}.${method}`);
+  return symbol.address;
 }
 
-type Words = [NativePointer, NativePointer];
-
-// Calls the target with the same two words each time.
-function callThroughCFArray(target: NativePointer, words: () => Words): PrepareCalls {
+// CFArrayApplyFunction() calls a function with an element and a pointer of its caller, here the two words of a Swift String.
+function callWithString(target: NativePointer, text: string): PrepareCalls {
   const coreFoundation = (name: string, returnType: NativeFunctionReturnType, ...args: NativeFunctionArgumentType[]) =>
     new NativeFunction(Module.getGlobalExportByName(name), returnType, args as any);
   const createArray = coreFoundation("CFArrayCreate", "pointer", "pointer", "pointer", "long", "pointer");
   const applyFunction = coreFoundation("CFArrayApplyFunction", "void", "pointer", ["long", "long"] as any, "pointer", "pointer");
+  // It releases the text when it is collected.
+  const string = instanceFromJSNoJit(metadataFor("Swift.String")!, text);
   return (count) => {
-    const [first, second] = words();
+    const [first, second] = [0, 8].map((offset) => string.handle.add(offset).readPointer());
     const values = Memory.alloc(Math.max(1, count) * Process.pointerSize);
     for (let i = 0; i < count; i++) values.add(i * Process.pointerSize).writePointer(first);
     const array = (createArray as any)(NULL, values, count, NULL) as NativePointer;
@@ -279,124 +111,32 @@ function callThroughCFArray(target: NativePointer, words: () => Words): PrepareC
   };
 }
 
-function dataWords(length: number): Words {
-  const fromNSData = new NativeFunction(
-    Module.getGlobalExportByName("$s10Foundation4DataV36_unconditionallyBridgeFromObjectiveCyACSo6NSDataCSgFZ"),
-    ["pointer", "pointer"],
-    ["pointer"],
-  );
-  const bytes = ObjC.classes.NSData.dataWithBytes_length_(Memory.allocUtf8String("x".repeat(length)), length).retain();
-  return fromNSData(bytes.handle);
-}
+const PASSED_INT = ptr(42);
 
-// A value releases what it refers to, e.g. the text of a string, when its wrapper is collected.
-const retainedValues: ValueInstance[] = [];
+const hookPassInt = (target: NativePointer, settings: InputSettings = {}, declaration: object = {}) => ({
+  prepareCalls: callThroughLfind(target, PASSED_INT),
+  config: { hookCollections: [{ swiftType: "MASTestApp.MastgAbiCatalog", hooks: [{ method: "passInt(_:)", settings, ...declaration }] }] },
+});
 
-function swiftWords(metadata: Metadata | null, value: SwiftValue): Words {
-  const instance = instanceFromJSNoJit(metadata!, value);
-  retainedValues.push(instance);
-  const { handle } = instance;
-  return [handle.readPointer(), metadata!.valueWitnesses.size > 8 ? handle.add(8).readPointer() : NULL];
-}
-
-function swiftValueCases(module: Module): BenchmarkCase[] {
-  const [string, int, int8] = ["Swift.String", "Swift.Int", "Swift.Int8"].map((name) => metadataFor(name)!);
-  const array = (element: Metadata) => metadataFor("Swift.Array", [element]);
-  const optional = (wrapped: Metadata) => metadataFor("Swift.Optional", [wrapped]);
-  const texts = (size: number) => Array.from({ length: size }, (_, i) => `frooky-value-${i}`);
-  const values: [label: string, type: string, method: string, words: () => Words][] = [
-    ["a String", "MastgAbiCatalog", "passString", () => swiftWords(string, "frooky-secret-42")],
-    ...[10, 100, 1000].map((length): [string, string, string, () => Words] => [
-      `a String of ${length} characters`,
-      "MastgAbiCatalog",
-      "passString",
-      () => swiftWords(string, "x".repeat(length)),
-    ]),
-    ["an Int?", "MastgAbiCatalog", "passOptionalInt", () => swiftWords(optional(int), { some: 42 })],
-    ["a String?", "MastgAbiCatalog", "passOptionalString", () => swiftWords(optional(string), { some: "frooky-secret-42" })],
-    ["a Data of 16 bytes", "MastgAbiCatalog", "passData", () => dataWords(16)],
-    ["a Data of 1000 bytes", "MastgAbiCatalog", "passData", () => dataWords(1000)],
-    ["a [String] of 2", "MastgAbiCatalog", "passStringArray", () => swiftWords(array(string), ["frooky", "secret"])],
-    ...[1, 10, 100].map((size): [string, string, string, () => Words] => [
-      `a [String] of ${size}`,
-      "MastgAbiCatalog",
-      "passStringArray",
-      () => swiftWords(array(string), texts(size)),
-    ]),
-    ["an [Int8] of 16", "MastgTest", "passInt8Array", () => swiftWords(array(int8), Array(16).fill(42))],
+function swiftCases(module: Module, passInt: NativePointer): BenchmarkCase[] {
+  const cases: Omit<BenchmarkCase, "runOnThread">[] = [
+    {
+      name: "hook with a String",
+      calls: "recorded",
+      timesDecoding: true,
+      prepareCalls: callWithString(swiftFunction(module, "MastgAbiCatalog", "passString"), "frooky-secret-42"),
+      config: { hookCollections: [{ swiftType: "MASTestApp.MastgAbiCatalog", hooks: [{ method: "passString" }] }] },
+    },
+    { name: "argFilter drops", calls: "dropped", ...hookPassInt(passInt, {}, { params: [["Int", "value", { argFilter: { equals: 1 } }]] }) },
+    { name: "callerFilter drops", calls: "dropped", ...hookPassInt(passInt, NOT_MATCHING) },
+    {
+      name: "inherited method of another class drops",
+      calls: "dropped",
+      prepareCalls: receiveInt(),
+      config: { hookCollections: [{ swiftType: "MASTestApp.MastgObjcChild", hooks: ["receiveInt"] }] },
+    },
   ];
-  const symbols = module.enumerateSymbols().filter(({ name, address }) => name.includes("pass") && !address.isNull());
-  return values.map(([label, type, method, words]) => {
-    const target = symbols.find(({ name }) => Swift.demangle(name)?.startsWith(`static MASTestApp.${type}.${method}(`));
-    if (!target) throw new Error(`no symbol of ${type}.${method}`);
-    return {
-      name: `swift: hook with ${label}`,
-      calls: "recorded",
-      prepareCalls: callThroughCFArray(target.address, words),
-      runOnThread: runOnNewThread,
-      config: { hookCollections: [{ swiftType: `MASTestApp.${type}`, hooks: [{ method }] }] },
-    };
-  });
-}
-
-// Each `call...` function of the app makes a value and passes it to its `pass...` function, so the times include both.
-const PASSED_VALUES: [label: string, method: string, caller?: string][] = [
-  ["a Character", "passCharacter"],
-  ["an [Int] of 2", "passArray"],
-  ["a Set<Int> of 2", "passSet"],
-  ["an [Int: Int] of 1", "passDictionary"],
-  ["a URL", "passURL", "callPassURL"],
-  ["a Date", "passDate", "callPassDate"],
-  ["an enum case", "passColor"],
-  ["an enum case with two Ints", "passPayload", "callPayloadPair"],
-  ["a tuple", "passTuple"],
-  ["a struct of 4 Ints", "passFourInts"],
-  ["a class instance", "passBox"],
-  ["9 Ints", "passNineInts"],
-  ["an inout Int", "passInout"],
-  ["a struct in a struct", "passLabeled"],
-];
-
-function passedValueCases(module: Module): BenchmarkCase[] {
-  const symbols = module.enumerateSymbols().filter(({ name, address }) => name.includes("MastgAbiCatalogO") && !address.isNull());
-  return PASSED_VALUES.map(([label, method, caller = method.replace("pass", "call")]) => {
-    const symbol = symbols.find(({ name }) => Swift.demangle(name) === `static MASTestApp.MastgAbiCatalog.${caller}() -> Swift.Int`);
-    if (!symbol) throw new Error(`no symbol of ${caller}`);
-    const pass = new NativeFunction(symbol.address, "int64", []);
-    return {
-      name: `swift: hook with ${label}`,
-      calls: "recorded",
-      prepareCalls: (count) => ({
-        call() {
-          for (let i = 0; i < count; i++) pass();
-        },
-      }),
-      runOnThread: runOnNewThread,
-      config: { hookCollections: [{ swiftType: "MASTestApp.MastgAbiCatalog", hooks: [{ method }] }] },
-    };
-  });
-}
-
-// No function of the app takes such a list.
-function nestedArrayCases(): BenchmarkCase[] {
-  const texts = (levels: number): SwiftValue =>
-    Array.from({ length: 10 }, (_, i) => (levels === 1 ? `frooky-value-${i}` : texts(levels - 1))) as SwiftValue;
-  return [2, 3].map((levels) => {
-    const type = `${"[".repeat(levels)}String${"]".repeat(levels)}`;
-    let metadata = metadataFor("Swift.String")!;
-    for (let level = 0; level < levels; level++) metadata = metadataFor("Swift.Array", [metadata])!;
-    return {
-      name: `swift: a ${type} of 10 elements per level`,
-      calls: "notHooked",
-      prepareCalls: () => ({ call() {} }),
-      runOnThread: runOnNewThread,
-      decodeAlone: (measure) =>
-        withSwiftValue(metadata, texts(levels), (value) => {
-          const decoder = decoderFor(type);
-          return measure(() => decoder.decode(value));
-        }),
-    };
-  });
+  return cases.map((benchmarkCase) => ({ ...benchmarkCase, name: `swift: ${benchmarkCase.name}`, runOnThread: runOnNewThread }));
 }
 
 // CFDictionaryApplyFunction() calls a function with a key, a value and a pointer of its caller.
@@ -427,6 +167,11 @@ function callThroughCFDictionary(target: NativePointer, value: NativePointer, co
   };
 }
 
+const urlRequest = () => {
+  const { NSURL, NSURLRequest } = ObjC.classes;
+  return NSURLRequest.requestWithURL_(NSURL.URLWithString_(nsString("https://mas.owasp.org"))).retain();
+};
+
 const REQUEST_SELECTOR = "receive:request:buffer:";
 // The invocation doesn't keep it alive.
 const REQUEST_BUFFER = Memory.alloc(16);
@@ -438,15 +183,6 @@ function invocationOf(target: ObjC.Object, selector: string, values: NativePoint
   invocation.setSelector_(ObjC.selector(selector));
   values.forEach((value, i) => invocation.setArgument_atIndex_(Memory.alloc(Process.pointerSize).writePointer(value), i + 2));
   return invocation;
-}
-
-const INVOCATIONS_OF_DEEP_STACK = 12;
-
-// Each invocation calls the next one, which adds frames of CoreFoundation to the stack.
-function receiveIntFromDeepStack(): PrepareCalls {
-  let invocation = invocationOf(ObjC.classes.MastgObjcTest.new(), "receiveInt:", [NULL]);
-  for (let i = 0; i < INVOCATIONS_OF_DEEP_STACK; i++) invocation = invocationOf(invocation, "invoke", []);
-  return callOnCopies(invocation, "invoke");
 }
 
 function objcEndToEndCases(receiveRequest: NativePointer): BenchmarkCase[] {
@@ -497,18 +233,12 @@ function objcEndToEndCases(receiveRequest: NativePointer): BenchmarkCase[] {
 }
 
 function swiftEndToEndCases(module: Module): BenchmarkCase[] {
-  const symbols = module.enumerateSymbols().filter(({ name, address }) => name.includes("MastgBenchmark") && !address.isNull());
-  const addressOf = (method: string) => {
-    const symbol = symbols.find(({ name }) => Swift.demangle(name)?.startsWith(`static MASTestApp.MastgBenchmark.${method}(`));
-    if (!symbol) throw new Error(`no symbol of ${method}`);
-    return symbol.address;
-  };
-  const target = addressOf("receive");
+  const target = swiftFunction(module, "MastgBenchmark", "receive");
   return endToEndCases(
     "swift",
     {
       // It returns 1, so lfind() doesn't stop.
-      prepareCalls: callThroughLfind(addressOf("callReceive")),
+      prepareCalls: callThroughLfind(swiftFunction(module, "MastgBenchmark", "callReceive")),
       runOnThread: runOnNewThread,
       attach() {
         const listener = Interceptor.attach(target, { onEnter() {}, onLeave() {} });
@@ -530,7 +260,12 @@ function swiftEndToEndCases(module: Module): BenchmarkCase[] {
   );
 }
 
-const stressCases = (): StressCase[] => [
+const stressCases = (module: Module, passInt: NativePointer): StressCase[] => [
+  ...[
+    nativeStressCase(module, passInt),
+    { name: "objc: hook with an int", prepareCalls: receiveInt(), eventsPerCall: 1, ...hookReceiveInt() },
+    { name: "swift: hook with an Int", eventsPerCall: 1, ...hookPassInt(passInt) },
+  ].flatMap(onReloadsAndNewThreads),
   {
     name: "objc: argFilter keeps the calls of the test, nativeStackTrace",
     prepareCalls: performSelector("receiveInt:", ptr(4321)),
@@ -550,7 +285,7 @@ const stressCases = (): StressCase[] => [
   },
   {
     name: "objc and swift: patterns for NSURL, the app's test class and Swift type",
-    prepareCalls: performSelector("receiveInt:", NULL),
+    prepareCalls: receiveInt(),
     eventsPerCall: 1,
     ownEvent: /receiveInt:/,
     hooksMayWait: true,
@@ -564,33 +299,25 @@ const stressCases = (): StressCase[] => [
   },
 ];
 
-rpc.exports = createBenchmarkExports(
-  iosPlatform,
-  () => {
-    const { module, address } = appFunction(PASS_INT);
-    const receiveRequest = appFunction(RECEIVE_REQUEST).address;
-    const callRequest = new NativeFunction(receiveRequest, "int", ["int", "pointer", "pointer"]);
-    const requestTarget = {
-      address: receiveRequest,
-      caller: "CoreFoundation",
-      prepareCalls: (_number: number, socketAddress: NativePointer, buffer: NativePointer) =>
-        callThroughCFDictionary(receiveRequest, socketAddress, buffer),
-      runOnThread: runOnNewThread,
-      prepareDeepCalls: callFromDeepStack(() => callRequest(42, NULL, NULL)),
-      hasJavaStack: false,
-    };
+rpc.exports = createBenchmarkExports(iosPlatform, memoryOfIosApp, {
+  calls() {
+    const [module, passInt] = appFunction(PASS_INT);
+    const [, receiveRequest] = appFunction(RECEIVE_REQUEST);
     return [
-      ...nativeCases(module, address),
-      ...nativeRequestCases(requestTarget),
+      ...nativeCases(module, passInt),
+      ...nativeEndToEndCases({
+        address: receiveRequest,
+        caller: OBJC_CALLING_MODULE,
+        prepareCalls: (_, socketAddress, buffer) => callThroughCFDictionary(receiveRequest, socketAddress, buffer),
+        runOnThread: runOnNewThread,
+        hasJavaStack: false,
+      }),
       ...objcCases(),
       ...objcEndToEndCases(receiveRequest),
-      ...swiftCases(address),
-      ...swiftValueCases(module),
-      ...passedValueCases(module),
-      ...nestedArrayCases(),
+      ...swiftCases(module, passInt),
       ...swiftEndToEndCases(module),
     ];
   },
-  stressCases,
-  memoryOfIosApp,
-);
+  loads: () => nativeLoadCases(...appFunction(PASS_INT)),
+  stress: () => stressCases(...appFunction(PASS_INT)),
+});

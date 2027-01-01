@@ -1,3 +1,4 @@
+import { cachedByObject } from "../../cache";
 import type { DecoderChoice, NativeBitmaskPresetName, NativeConstantsPresetName } from "../../frookySettings";
 import type { BaseDecoderResolver } from "./baseDecoderResolver";
 import { constantsWithValues, decoderParts } from "./decoderChoice";
@@ -58,17 +59,14 @@ function popcount32(n: number): number {
 
 const keyOf = (value: Constant): string => String(typeof value === "boolean" ? Number(value) : value);
 
-function nameByValue(constants: Constants): Map<string, string> {
+const nameByValue = cachedByObject((constants: Constants): Map<string, string> => {
   const names = new Map<string, string>();
   for (const [name, value] of Object.entries(constants)) {
     const key = keyOf(value);
     if (!names.has(key)) names.set(key, name);
   }
   return names;
-}
-
-const nameCache = new WeakMap<Constants, Map<string, string>>();
-const setCache = new WeakMap<ConstantSet, CompiledConstantSet>();
+});
 
 function compileFlags(constants: Constants, size: number): Flag[] {
   return Object.entries(constants)
@@ -79,7 +77,7 @@ function compileFlags(constants: Constants, size: number): Flag[] {
     .map(({ flag }) => flag);
 }
 
-function compileConstantSet(set: ConstantSet): CompiledConstantSet {
+const compileConstantSet = cachedByObject((set: ConstantSet): CompiledConstantSet => {
   const compiled: CompiledConstantSet = {
     flagsBySize: new Map(),
     zeroName: Object.entries(set.constants).find(([, value]) => value === 0)?.[0],
@@ -92,15 +90,11 @@ function compileConstantSet(set: ConstantSet): CompiledConstantSet {
     }
   }
   return compiled;
-}
+});
 
 // `size` is the one of the type of the value, in bits.
 export function decodeConstant<T extends number | string | boolean>(value: T, constants: Constants, size?: number): T | string {
-  let names = nameCache.get(constants);
-  if (!names) {
-    names = nameByValue(constants);
-    nameCache.set(constants, names);
-  }
+  const names = nameByValue(constants);
   return names.get(keyOf(value)) ?? names.get(sameBits(value, size) ?? "") ?? value;
 }
 
@@ -122,11 +116,7 @@ export function same64Bits(value: Constant): string | undefined {
 
 // Matches flags with more bits first so composite flags (e.g. O_SYNC) consume their subset flags.
 export function decodeBitmask(bits: UInt64, set: ConstantSet, size: number): string[] {
-  let compiled = setCache.get(set);
-  if (!compiled) {
-    compiled = compileConstantSet(set);
-    setCache.set(set, compiled);
-  }
+  const compiled = compileConstantSet(set);
   const names: string[] = [];
   let { lo, hi } = uint64Bits(bits);
   let flags = compiled.flagsBySize.get(size);

@@ -1,4 +1,6 @@
 import Java from "frida-java-bridge";
+import { getArtMethodSpec } from "frida-java-bridge/lib/android.js";
+import { resolveArtMethod } from "../../src/android/java/javaBridgeWorkarounds";
 import type { PrepareCalls, RunOnThread, StressCase } from "./harness";
 import { callThroughLfind } from "./nativeCases";
 
@@ -144,7 +146,43 @@ export function javaStressCases(runOnOwnThread: RunOnThread): StressCase[] {
       },
     },
     ...suspendCases(runOnOwnThread),
+    busyCase(runOnOwnThread),
   ];
+}
+
+const kAccCompileDontBother = 0x02000000;
+
+// The threads hardly do anything else than to run through the code that the Java bridge changes for a hook: the start of a compiled
+// method that is hooked, and of ART's entry points, through which compiled code calls a method that isn't compiled.
+function busyCase(runOnOwnThread: RunOnThread): StressCase {
+  const HASHES_PER_CALL = 2000;
+  // Without a pause, the threads take all cores of an emulator, and the connection to it breaks.
+  const PAUSE_US = 500;
+  const usleep = new NativeFunction(Module.getGlobalExportByName("usleep"), "int", ["uint"]);
+  const [ArrayList, Collections, Point] = ["java.util.ArrayList", "java.util.Collections", "android.graphics.Point"].map((name) => Java.use(name));
+  const flags = resolveArtMethod(Point.hashCode.overload())!.add(getArtMethodSpec(Java.vm).offset.accessFlags);
+  flags.writeU32((flags.readU32() | kAccCompileDontBother) >>> 0);
+  return {
+    name: "java: busy method, callerFilter drops, hooks reloaded",
+    prepareCalls() {
+      // ArrayList.hashCode() calls hashCode() of each element.
+      const list = Java.retain(ArrayList.$new(Collections.nCopies(HASHES_PER_CALL, ArrayList.$new())));
+      list.addAll(Collections.nCopies(HASHES_PER_CALL, Point.$new(1, 2)));
+      return {
+        call() {
+          list.hashCode();
+          usleep(PAUSE_US);
+        },
+        dispose: () => list.$dispose(),
+      };
+    },
+    runOnOwnThread,
+    eventsPerCall: 0,
+    reloads: true,
+    config: {
+      hookCollections: [{ javaClass: "java.util.ArrayList", settings: { callerFilter: { startsWith: "com.example." } }, hooks: ["hashCode"] }],
+    },
+  };
 }
 
 // A `suspend` function that gets its result in another thread, often before it has returned.

@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { lazy } from "../../shared/cache";
 
 // Numbered workarounds for what only frida-objc-bridge (8.0.6) can really solve, as the basis of pull requests.
 // Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause or
@@ -22,13 +23,10 @@ import ObjC from "frida-objc-bridge";
 let cachedState: string | undefined;
 let cachedClassNames: string[] = [];
 
-let imageCount: NativeFunction<number, []> | undefined;
+const imageCount = lazy(() => new NativeFunction(Module.getGlobalExportByName("_dyld_image_count"), "uint32", []));
 
 // Changes when a library is loaded, also if as many classes have been disposed as it adds.
-export function classListState(): string {
-  imageCount ??= new NativeFunction(Module.getGlobalExportByName("_dyld_image_count"), "uint32", []);
-  return `${ObjC.api.objc_getClassList(NULL, 0)}:${imageCount()}`;
-}
+export const classListState = (): string => `${ObjC.api.objc_getClassList(NULL, 0)}:${imageCount()()}`;
 
 export function loadedObjcClassNames(): readonly string[] {
   const api = ObjC.api;

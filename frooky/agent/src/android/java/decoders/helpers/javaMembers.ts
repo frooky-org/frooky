@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
+import { cached, lazy } from "../../../../shared/cache";
 import type { Member } from "../../../../shared/decoders/framework/decoderTypes";
 import { withClassOfHiddenFields } from "../../../../shared/decoders/framework/memberChoice";
-import { cached } from "../../../../shared/utils";
 import { classObjectOf, declaredMembersOf } from "../../javaBridgeWorkarounds";
 import type { JniReturnType } from "../../jni";
 import { callerOf, inLocalFrame, JAVA_OBJECT, JavaMethod, readJavaString } from "../../jni";
@@ -127,7 +127,7 @@ export const javaMethods = cached((className) => {
 });
 
 // What every object has. Not in the list above, as it says nothing about a class.
-const methodsOfObject = cached(() => instanceMembers(useJavaClass(JAVA_OBJECT), true, methodMember));
+const methodsOfObject = lazy(() => instanceMembers(useJavaClass(JAVA_OBJECT), true, methodMember));
 
 export const inheritedFromObject = (name: string): Member<any> | undefined =>
-  ["getClass", "hashCode", "toString"].includes(name) ? methodsOfObject("").find((method) => method.name === name) : undefined;
+  ["getClass", "hashCode", "toString"].includes(name) ? methodsOfObject().find((method) => method.name === name) : undefined;

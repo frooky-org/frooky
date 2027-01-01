@@ -2,6 +2,7 @@ import type { SwiftObject } from "frida-swift-bridge";
 import { dynamicTypeOf, MetadataKind, metadataOf } from "frida-swift-bridge/abi";
 import { importedCKindOf } from "../../../native/decoders/helpers/importedCTypes";
 import { utf8EncodeLimited } from "../../../../shared/bytes";
+import { cached } from "../../../../shared/cache";
 import { cutText } from "../../../../shared/utils";
 import type { TypeRule } from "../../../../shared/decoders/framework/decoderTypes";
 import type { ValueReaders } from "../../../../shared/decoders/framework/valueConverter";
@@ -13,7 +14,7 @@ import { isSwiftBridgeObject, SwiftArray, SwiftHashTable, unwrapInterceptorValue
 import { unwrapOptionalTypeDeclaration } from "../../swiftTypeNames";
 import { AnyValue, plainReaderOf, SwiftData } from "./swiftMemoryReaders";
 import { nameOfType } from "./swiftMetadata";
-import { cachedByType, isClassType, isObjcClassName } from "./swiftValueTypes";
+import { isClassType, isObjcClassName } from "./swiftValueTypes";
 
 // A value of Swift as a hook gets it: a number or a text of JavaScript, a class of swiftMemoryReaders.ts, the fields of a
 // struct, or an object of the bridge. An Objective-C object is a pointer.
@@ -109,7 +110,7 @@ export const isoTime: Read<"text"> = (value) => [isoTimeOf(typeof value === "num
 const itself = (value: unknown) => value;
 
 // Of an element of a collection, whose readers only leave its Optional in it.
-const elementReader = cachedByType((type) =>
+const elementReader = cached((type) =>
   unwrapOptionalTypeDeclaration(type) === undefined ? itself : (value: unknown) => unwrapInterceptorValue(value, type),
 );
 
@@ -153,7 +154,7 @@ export function addressText(value: unknown): string {
   if (isSwiftBridgeObject(value)) return value.$handle.toString();
   const { function: code } = value as { function?: NativePointer };
   if (code) return code.toString();
-  // A pointer that the bridge has read, see issue 6 in swiftBridgeWorkarounds.ts.
+  // A pointer that the bridge has read, see issue 7 in swiftBridgeWorkarounds.ts.
   return typeof value === "object" ? "unknown address" : String(value);
 }
 

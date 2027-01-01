@@ -1,4 +1,5 @@
 import Java from "frida-java-bridge";
+import { LimitedMap } from "../shared/cache";
 import { nativeStackFrames } from "../shared/gum/nativeStackTrace";
 import type { CallerFilter, HookSettings } from "../shared/frookySettings";
 import type { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
@@ -20,7 +21,7 @@ const FRAME_WITH_LINE = /^([^(]+)\((?:Unknown Source|(.*)):(\d+)\)$/s;
 
 // Frames whose text leaves out the file or the line, e.g. `(Native Method)`. Both are the same for every call.
 const MAX_CACHED_FRAMES = 10_000;
-const elementFrameCache = new Map<string, string>();
+const elementFrameCache = new LimitedMap<string, string>(MAX_CACHED_FRAMES);
 
 // Stacks that are captured but not read yet, each a global reference, of which Android allows ~50,000 per app.
 const MAX_UNREAD_STACKS = 2000;
@@ -121,7 +122,6 @@ export function formatJavaFrames({ throwable, frames, hookFrames }: JavaStack, {
         elements ??= Java.cast(throwable, Java.use("java.lang.Throwable")).getStackTrace() as Java.Wrapper[];
         formatted = formatStackTraceElement(elements[i]);
       });
-      if (elementFrameCache.size >= MAX_CACHED_FRAMES) elementFrameCache.clear();
       elementFrameCache.set(frame, formatted!);
     }
     return formatted!;
