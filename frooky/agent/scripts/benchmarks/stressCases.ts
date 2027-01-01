@@ -205,7 +205,7 @@ function suspendCases(runOnOwnThread: RunOnThread): StressCase[] {
 }
 
 // Copies of a small library, each of which the linker loads as a library of its own. None is unloaded, as apps hardly ever
-// do that: while libraries unload, Frida's DebugSymbol.fromAddress() can hang (Android 16, x86_64).
+// do that.
 function loadingCase(libc: Module): StressCase {
   const LIBRARIES = 100;
   const PAUSE_US = 40_000;

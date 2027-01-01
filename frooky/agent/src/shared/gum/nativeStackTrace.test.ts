@@ -65,9 +65,7 @@ describe("formatNativeFrame()", () => {
 
   it("names the function that a return address belongs to, with the address and, on Android, its offset", () => {
     const address = atoi.add(8);
-    const { name, moduleName } = DebugSymbol.fromAddress(address);
-    expect(name).toBe(onAndroid ? "atoi+0x8" : "atoi");
-    expect(formatNativeFrame(address)).toBe(`${name} (${moduleName}:${address})`);
+    expect(formatNativeFrame(address)).toBe(onAndroid ? `atoi+0x8 (libc.so:${address})` : `atoi (libsystem_c.dylib:${address})`);
   });
 
   // The compiler puts nothing after a call that never returns, e.g. exit().

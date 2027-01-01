@@ -1,5 +1,6 @@
 import type { NativeCrash } from "./gum/androidCrashHandler";
 import { watchCrashes } from "./gum/androidCrashHandler";
+import { describeAddress, symbolAt } from "./gum/symbolNames";
 import { logger } from "./logger";
 import { CURRENT_PLATFORM } from "./platform";
 
@@ -70,15 +71,15 @@ export function installCrashReporter(hooks: CrashHookLookup, report: (crash: Cra
         // Report without a backtrace.
       }
       // Backtrace omits the faulting instruction; keep frames in modules or out-of-module hook callbacks.
-      const addresses = [address, ...frames].filter((each) => DebugSymbol.fromAddress(each).moduleName !== null || hooks.isInHookedCode(each));
+      const addresses = [address, ...frames].filter((each) => symbolAt(each).moduleName !== null || hooks.isInHookedCode(each));
       const hookedCode = hooks.describeHooksInModulesOf(addresses);
       reported = true;
       report({
         type,
-        address: DebugSymbol.fromAddress(address).toString(),
+        address: describeAddress(address),
         backtrace: addresses
           .slice(0, MAX_BACKTRACE_FRAMES)
-          .map((each) => ({ frame: DebugSymbol.fromAddress(each).toString(), hook: hooks.describeHookedFunctionAt(each) })),
+          .map((each) => ({ frame: describeAddress(each), hook: hooks.describeHookedFunctionAt(each) })),
         hooks: hookedCode,
       });
     } catch (_) {

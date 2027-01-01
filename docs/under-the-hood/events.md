@@ -34,7 +34,7 @@ The native frames come from a stack walk that starts at the registers of the cal
 **Sources:**
 
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts) (which frames a call gets), [`platformStackTrace.ts`](../../frooky/agent/src/shared/platformStackTrace.ts) (what both platforms share)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (native frames and their names), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (the check of the call)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (native frames), [`symbolNames.ts`](../../frooky/agent/src/shared/gum/symbolNames.ts) (their names), [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (the check of the call)
 
 ## Collecting Events
 

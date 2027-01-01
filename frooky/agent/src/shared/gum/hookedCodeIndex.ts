@@ -2,6 +2,8 @@ import type { CrashHookLookup } from "../crashReporter";
 import type { HookKind } from "../hook/hook";
 import { hookedAddresses } from "./hookedAddresses";
 import { moduleRegistry } from "./moduleRegistry";
+import type { SymbolName } from "./symbolNames";
+import { symbolAt } from "./symbolNames";
 
 // Maximum bytes Interceptor overwrites at a hooked entry (absolute jump on x86_64/arm64).
 export const INTERCEPTOR_PATCH_BYTES = 16;
@@ -38,8 +40,8 @@ function toRange(start: NativePointer, size: number): AddressRange {
   return { start: stripped, end: stripped.add(size) };
 }
 
-function functionName(symbol: DebugSymbol): string | null {
-  return symbol.name === null || symbol.name.startsWith("0x") ? null : symbol.name.replace(/\+0x[0-9a-f]+$/, "");
+function functionName({ name }: SymbolName): string | null {
+  return name === null || name.startsWith("0x") ? null : name.replace(/\+0x[0-9a-f]+$/, "");
 }
 
 export class HookedCodeIndex<THook extends object> implements CrashHookLookup {
@@ -112,14 +114,14 @@ export class HookedCodeIndex<THook extends object> implements CrashHookLookup {
   }
 
   describeHookedFunctionAt(address: NativePointer): string | undefined {
-    let symbol: DebugSymbol | undefined;
+    let symbol: SymbolName | undefined;
     for (const entry of this.entries.values()) {
       if (entry.ranges.some((range) => contains(range, address))) return entry.description;
       if (entry.moduleRange === undefined || !contains(entry.moduleRange, address)) continue;
-      symbol ??= DebugSymbol.fromAddress(address);
+      symbol ??= symbolAt(address);
       const name = functionName(symbol);
       if (name === null) continue;
-      if (entry.functionName === undefined) entry.functionName = functionName(DebugSymbol.fromAddress(entry.address));
+      if (entry.functionName === undefined) entry.functionName = functionName(symbolAt(entry.address));
       if (entry.functionName === name) return entry.description;
     }
     return undefined;

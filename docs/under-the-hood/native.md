@@ -452,7 +452,7 @@ So as long as another thread is in the linker, frooky walks the stack in [anothe
 
 **On iOS,** dyld has such a lock too, but there is no `linker-busy`. The stack walk only follows the frame pointers on the stack. The names of the frames come from CoreSymbolication, a library of iOS that Frida loads when it is needed. This can wait for dyld, but Frida gives up the JavaScript lock meanwhile, so the other thread can go on.
 
-**The checks only cover the known cases.** So frooky still warns about stack traces on functions such as `read` or `malloc`. Two rare cases have no workaround: the [deadlock on iOS](#known-deadlock-on-ios) below, and a hang on Android if a library is unloaded while Frida looks up the name of a frame. The second one was only seen in a stress test (Android 16, x86_64).
+**The checks only cover the known cases.** So frooky still warns about stack traces on functions such as `read` or `malloc`. One rare case has no workaround: the [deadlock on iOS](#known-deadlock-on-ios) below.
 
 **Sources:** [`unsafeContext.ts`](../../frooky/agent/src/shared/gum/unsafeContext.ts) (all checks: start at `detectUnsafeContext()`)
 
@@ -478,21 +478,23 @@ Frida has two backtracers for native frames:
 
 - **On Android ARM64,** the accurate one crashes the app (`SIGSEGV`) since Frida 17.24.0, in code that ART has compiled in advance (`.oat` files) if it has no unwind information.
 - **At `linker-busy`,** only the accurate one needs the linker. frooky checks this again right before the walk: it reads the Java stack first, which gives up the JavaScript lock, and another thread can enter the linker meanwhile.
-- **The name of a frame** is looked up for the byte before the return address. After a call that never returns, e.g. of `exit()`, the return address can already belong to the next function. On Android, this can wait for the linker (`dladdr()`), but Frida gives up the JavaScript lock meanwhile.
+- **The name of a frame** is looked up for the byte before the return address. After a call that never returns, e.g. of `exit()`, the return address can already belong to the next function.
+- **On Android, frooky finds the name itself.** With the first address in a module, it reads the functions of this module, also those that it doesn't export, and sorts them by address. `DebugSymbol.fromAddress()` of Frida reads the functions of all loaded modules for that, which takes much more memory, and searches all of them for each address. On iOS, frooky uses it, as it asks CoreSymbolication there.
 - **Java frames** come from a [new `Throwable`](./java.md#stack-traces). frooky looks up the Java methods for this once, at `targetReady` at the latest. Otherwise, a walk at `linker-busy` could have to load classes, and wait for the linker.
 - **The end of the stack** is looked up once per thread. On Android, the system counts guard pages as stack, which nobody can use, e.g. 20 KB on Android 15 x86_64. Leaving them out takes a while, so frooky only does it if less than 320 KB seem to be left, which is rare.
 
-**Sources:** [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (the native frames), [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts) (which frames a call gets)
+**Sources:** [`nativeStackTrace.ts`](../../frooky/agent/src/shared/gum/nativeStackTrace.ts) (the native frames), [`symbolNames.ts`](../../frooky/agent/src/shared/gum/symbolNames.ts) (their names), [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts) (which frames a call gets)
 
 ## Caching
 
 Besides the [shared caches](./README.md#caching), frooky keeps:
 
-| What                                               | For how long                                                |
-| -------------------------------------------------- | ----------------------------------------------------------- |
-| The exports of a module that is loading            | For all hooks that wait for this module                     |
-| The sections and the imports of a module           | The session, by the path and the address of the module      |
-| What the name of a C type stands for, and its form | For all hooks with the same `types`, or for all without any |
-| The address ranges of a `callerFilter`             | Until a matching module is loaded or unloaded               |
+| What                                                         | For how long                                                |
+| ------------------------------------------------------------ | ----------------------------------------------------------- |
+| The exports of a module that is loading                      | For all hooks that wait for this module                     |
+| The sections and the imports of a module                     | The session, by the path and the address of the module      |
+| The functions of a module, for the names of frames (Android) | Until the module is unloaded                                |
+| What the name of a C type stands for, and its form           | For all hooks with the same `types`, or for all without any |
+| The address ranges of a `callerFilter`                       | Until a matching module is loaded or unloaded               |
 
 **Sources:** [`nativeAddressResolver.ts`](../../frooky/agent/src/shared/native/hook/nativeAddressResolver.ts) (modules), [`nativeTypes.ts`](../../frooky/agent/src/shared/native/nativeTypes.ts) (types), [`nativeCallerFilter.ts`](../../frooky/agent/src/shared/gum/nativeCallerFilter.ts) (address ranges)

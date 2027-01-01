@@ -2,16 +2,17 @@ import type { Cached } from "../cache";
 import { byAddress, cached, lazy } from "../cache";
 import { unwoundCalls } from "../hook/unwoundCalls";
 import { moduleRegistry } from "./moduleRegistry";
+import { symbolAt } from "./symbolNames";
 import { isLinkerBusy, threadStack } from "./unsafeContext";
 
 // Frida 17 accepts { backtracer, limit } (not in @types/frida-gum yet).
 type BacktraceWithOptions = (context: CpuContext | undefined, options: { backtracer: Backtracer; limit: number }) => NativePointer[];
 const backtrace = Thread.backtrace as unknown as BacktraceWithOptions;
 
-// DebugSymbol.fromAddress() takes up to 5 ms per frame on Android, and return addresses recur.
+// Return addresses recur.
 const MAX_CACHED_SYMBOLS = 10_000;
 
-// Frida names an address "name+0x12" on Android, and "0x12" in a module without a symbol for it.
+// An address is named "name+0x12" on Android, and "0x12" in a module without a symbol for it.
 const TRAILING_OFFSET = /(^|\+)0x([0-9a-f]+)$/;
 
 // A call that never returns, e.g. of exit(), can be the last instruction of its function. Its return address is then the
@@ -19,7 +20,7 @@ const TRAILING_OFFSET = /(^|\+)0x([0-9a-f]+)$/;
 export const formatNativeFrame: Cached<NativePointer, string> = cached(
   (returnAddress: NativePointer) => {
     forgetUnloadedFrames();
-    const { name, moduleName } = DebugSymbol.fromAddress(returnAddress.sub(1));
+    const { name, moduleName } = symbolAt(returnAddress.sub(1));
     const symbol = name?.replace(TRAILING_OFFSET, (_, prefix: string, offset: string) => `${prefix}0x${(parseInt(offset, 16) + 1).toString(16)}`);
     return `${symbol ?? returnAddress} (${moduleName}:${returnAddress})`;
   },
