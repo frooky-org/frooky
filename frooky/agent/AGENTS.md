@@ -75,6 +75,7 @@ Settled with the maintainer. Don't propose the opposite again without a new reas
 - **Settings are merged, not replaced.** The closest level wins, see `docs/hook-files.md#settings-precedence`, `FrookyAgent.ts` and `input/input*HookCollection.ts`.
 - **Hot paths.** Hooks and decoders run on every hooked call. Look up classes, methods and members once per type, in the factory of a decoder or at module level, avoid per-call Frida↔Java round-trips, and respect `maxDepth` and `maxItems`.
 - **C code is compiled with `compileCModule()`** (`src/shared/gum/cModule.ts`), never with `new CModule()`: on an iPhone without a jailbreak, `new CModule()` ends the app instead of throwing. Code that adds a CModule also needs:
+  - `/* c */` in front of its source, e.g. ``const SOURCE = /* c */ `...` ``, for which the recommended extension `bierner.comment-tagged-templates` of VS Code shows it in the colors of C
   - its replacement in JS for that device, with tests of both (the `inJs` loop of `selfTermination.test.ts`)
   - a row in "Compiled C Code" of `docs/under-the-hood/runtime.md`
   - if a user notices the difference, a row in "Features That Work Differently" of `docs/ios.md`

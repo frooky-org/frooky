@@ -3,7 +3,7 @@ import { cModuleUnavailableReason, compileCModule } from "./cModule";
 
 // Filters calls by return address in native code before entering JS (~0.2 us vs ~2 us per call).
 // Does not provide Frida's CpuContext, so hooks needing stack traces fall back to a JS listener.
-const SOURCE = `
+const SOURCE = /* c */ `
 #include <glib.h>
 #include <gum/guminterceptor.h>
 

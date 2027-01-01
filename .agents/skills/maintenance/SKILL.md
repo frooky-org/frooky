@@ -80,6 +80,8 @@ Then run the suites that the root `AGENTS.md` ("Testing Guide") asks for.
 | Long sessions: memory, and changes with `--watch`                       | `uv run scripts/stability.py session -m 10`, `watch`   |
 | The header of the README, the versions, the release notes               | root `AGENTS.md`, `write-messages` skill               |
 
+**A new version of Android,** also a minor one such as API 36.1, or a preview: set up an emulator with it, and run the agent tests, the examples and the integration tests there before you call it supported. A changed ART can break a documented function that no check of frooky looks at. Then add its build of ART to [Tested Versions of ART](../../../docs/android.md#tested-versions-of-art).
+
 They report. What to do about a difference is again a decision of the developer.
 
 ## Working safely

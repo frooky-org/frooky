@@ -17,7 +17,7 @@ export const classNameToDescriptor = (name: string): string => `L${name.replace(
 
 // Searches the class definitions of the DEX files in memory: they also have the classes that aren't loaded yet, and reading them
 // neither loads a class nor runs its static initializer. Several queries share one search, each with a bit in the masks.
-const SEARCH_SOURCE = `
+const SEARCH_SOURCE = /* c */ `
 #include <stdint.h>
 #include <string.h>
 

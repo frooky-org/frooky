@@ -17,7 +17,7 @@ import { throwableIds } from "../jni";
 // ART calls the replacement of a hooked method through its JNI entry. An entry of frooky's own (writeEntry()) saves the registers with
 // the arguments and calls enter(). It returns the entry of the bridge for a call that JavaScript has to see, also if a method on the
 // stack isn't known yet: JavaScript then reads its name, and reports it here (javaCallerFilter.ts).
-const SOURCE = `
+const SOURCE = /* c */ `
 #include <glib.h>
 #include <gum/gumtls.h>
 

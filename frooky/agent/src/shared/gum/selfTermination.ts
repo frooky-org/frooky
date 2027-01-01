@@ -40,7 +40,7 @@ type ReportCall = (
 type Watch = Required<Pick<SelfTerminationOptions, "deliver" | "terminators" | "receiptTimeoutMs">> & { reportCall: ReportCall };
 
 // Filters in native code: a forked child has no thread that could release the JS lock, so entering JS there can hang it.
-const SOURCE = `
+const SOURCE = /* c */ `
 #include <glib.h>
 #include <gum/guminterceptor.h>
 

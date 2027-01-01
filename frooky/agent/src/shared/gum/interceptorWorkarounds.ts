@@ -28,7 +28,7 @@ export const KEEP_LAST_LISTENER = Process.codeSigningPolicy === "required";
 //     module made by frooky. Its unwind information has one rule: the caller is at the address that belongs there. frooky also
 //     learns that way which hooked functions an exception leaves (`unwoundCalls`).
 //   Upstream PR: do the same in the unwind broker on Android, with the call stack that Gum has already.
-const UNWINDING_SOURCE = `
+const UNWINDING_SOURCE = /* c */ `
 #include <glib.h>
 #include <gum/guminterceptor.h>
 #include <string.h>

@@ -4,7 +4,7 @@ import { classListState } from "./objcBridgeWorkarounds";
 
 // Indexes the classes in native code: for ~100,000 classes about 15 times as fast as the JS index, which is built
 // where C code can't be compiled. The index is rebuilt whenever the number of classes changes or a library is loaded.
-const SUBCLASS_INDEX_SOURCE = `
+const SUBCLASS_INDEX_SOURCE = /* c */ `
 #include <stdint.h>
 
 extern int objc_getClassList (void **buffer, int buffer_count);
