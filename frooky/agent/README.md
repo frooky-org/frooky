@@ -77,3 +77,5 @@ frida -U -f org.owasp.mytargetapp -l dist/agent-android.js
 ```
 
 `node scripts/build.js --help` lists all build options.
+
+Without the `frooky` command, a Swift hook only shows the names of [Apple's enums](../../docs/decoders/named-decoders.md#ios-hooks-apples-enums) for the types that its `params` declare or a `decoder` names, and a number for all others.

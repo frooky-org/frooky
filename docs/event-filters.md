@@ -32,11 +32,11 @@ With three settings, one for each part of a call:
 | The return value | [`returnFilter`](#return-filters)   | On `returns`                                        | Calls that failed                             |
 | The caller       | [`callerFilter`](#filter-by-caller) | In the `settings` of a file, a collection or a hook | Calls from the app's own code, or from an SDK |
 
-- **With several filters,** a call is only recorded if all of them match. To record it if one of them matches, declare the hook once for each filter: a call that several of these hooks record in the same way still has one event.
-- **A dropped call still runs in the app,** but has no event. The [hook statistics](./cli.md#hook-statistics) (key `s`) count it as `Filtered`.
-- **Only these three settings drop calls.** Decoders such as `fields` and `call`, and options such as `names`, change how a value is shown. If [no constant has the value](./decoders/named-decoders.md#constant-and-bitmask-decode-named-constants), the call is still recorded, with the number (`constant`) or the bits without a name as hex (`bitmask`).
-- **Also without a filter,** a hooked method that calls another overload of itself or `super` on the same object has one event, for the outer call, if one hook matches both. With a hook for each of them, both calls have an event. See [Capture an Event](./under-the-hood/events.md#capture-an-event).
-- **The fastest filter** is a `callerFilter`, as frooky checks it before it decodes anything. See [Best Practices](./best-practices.md#keep-the-app-fast-and-stable) for the times.
+- **With several filters,** a call is only recorded if all of them match. To record it if one of them matches, declare the hook once for each filter.
+- **A dropped call still runs in the app,** but has no event. The [hook statistics](./cli.md#hook-statistics) (key `s`) count it as `Filtered`. Nothing else drops calls: a decoder, also the `names` of one, only changes how a value is shown.
+- **A `callerFilter` is the fastest,** as frooky checks it before it decodes anything. See [Best Practices](./best-practices.md#keep-the-app-fast-and-stable) for the times.
+
+**Also without a filter, an inner call of the same hook isn't recorded:** if a hooked method calls another overload of itself, or `super` on the same object, and one hook matches both, only the outer call has an event. With a hook for each of them, both have one. See [Capture an Event](./under-the-hood/events.md#capture-an-event).
 
 To see where a call comes from without filtering, record a [stack trace](./stack-traces.md).
 
@@ -123,11 +123,9 @@ hooks:
 
 A native hook declares the type of the return value with it. The other hooks only have settings, e.g. `returns: { returnFilter: { equals: false } }`.
 
-- **A call that throws isn't recorded,** as it has no return value.
-- **A method or function that returns nothing** can't have a `returnFilter`: frooky doesn't install the hook, and logs a warning.
-- **It makes the output smaller, but hardly saves time.** The return value is only known after the call, when the arguments and the stack trace are already recorded. Add an `argFilter` or a `callerFilter` if one of them can drop the call too.
+- **A call without a return value isn't recorded,** i.e. one that throws. If a method or function never returns anything, frooky skips the hook with a warning.
+- **It makes the output smaller, but hardly saves time,** as the arguments and the stack trace are already recorded when the call returns. Add an `argFilter` or a `callerFilter` if one of them can drop the call too.
 - **It doesn't see the [`errno`](./decoders/settings.md#errno-add-the-error-code-of-a-failed-call).** For example, a `connect` on a non-blocking socket returns `-1` with `EINPROGRESS` while it goes on. Leave such events out afterwards: `jq -c 'select(.returnValue.errno.name != "EINPROGRESS")' output.ndjson`.
-- **With [`set`](./set-values.md#where-set-applies),** it compares the value that the method or function returned, not the one the app gets.
 
 Examples: [Java](./examples/android/java/04_decoder_settings/06_return_filter.yaml), [native](./examples/android/native/04_decoder_settings/04_return_filter.yaml), [Objective-C](./examples/ios/objc/04_decoder_settings/05_return_filter.yaml), [Swift](./examples/ios/swift/04_decoder_settings/05_return_filter.yaml)
 
@@ -149,9 +147,7 @@ hooks:
 | Only after the first 100 characters | Dropped                  | Recorded                          |
 | Not at all                          | Dropped                  | Recorded                          |
 
-- **The same applies** to the elements of a list and the entries of a map after `maxItems`, and to the fields of a nested value below `maxDepth`.
-- **The defaults** apply too, if the hook file sets no limit, see [All Settings](./hook-files.md#all-settings).
-- **To compare more of a value,** raise the limit on this parameter or return value only. frooky then decodes more on every call.
+The same applies to the elements of a list and the entries of a map after `maxItems`, and to the fields of a nested value below `maxDepth`, also with the [default limits](./hook-files.md#all-settings). To compare more of a value, raise the limit on this parameter or return value only, as frooky then decodes more on every call.
 
 ### How Values Are Compared
 
@@ -199,8 +195,7 @@ This records the `trackEvent` calls that go through an SDK, but not those the ap
 
 The [conditions](#conditions) compare the name of each method on the stack, `<class>.<method>`, e.g. `com.myapp.LoginActivity.onCreate`:
 
-- **End a package or a class with a dot:** `startsWith: com.myapp.` matches the package with its subpackages, and `startsWith: com.myapp.LoginActivity.` the class with its nested classes. Without the dot, `com.myapp` also matches `com.myapp2`. This is the package of the classes, which can differ from the package name that `-f` takes.
-- **A constructor** is `$init`, and a nested class has a `.` or `$`: `com.myapp.PluginLoader.$init`, `com.myapp.Outer.Inner.run`. File and line aren't compared.
+- **End a package or a class with a dot:** `startsWith: com.myapp.` matches the package with its subpackages, and `startsWith: com.myapp.LoginActivity.` the class with its nested classes. Without the dot, `com.myapp` also matches `com.myapp2`. This is the package of the classes, which can differ from the package name that `-f` takes. A constructor is `$init`, e.g. `com.myapp.PluginLoader.$init`.
 - **To record the calls of all code except that of the platform, AndroidX and Kotlin,** e.g. if you don't know the packages of the app, use a regular expression. Keep `com.android.internal` in it, as it is on every stack of the main thread:
 
   ```yaml
@@ -208,16 +203,13 @@ The [conditions](#conditions) compare the name of each method on the stack, `<cl
     callerFilter: { matches: '^(?!(android|androidx|com\.android\.internal|java|javax|kotlin|kotlinx|dalvik|libcore|sun)\.)' }
   ```
 
-- **The filter says where a call comes from, and not which class it reaches,** see [below](#the-caller-and-the-called-class).
 - **Indirect calls count.** If the app calls OkHttp and that calls `Cipher.init`, a filter on the app's package records the call. A call on a framework thread without any method of the app on its stack is dropped.
 - **With `not`, no method on the stack may match.** `{ not: { startsWith: com.sdk. } }` drops the calls an SDK causes, but `{ not: { startsWith: android. } }` drops nearly all calls, as the framework is at the bottom of most stacks.
 - **In a coroutine of Kotlin,** name a class or a package, and not a method: after the coroutine has waited, its callers [aren't on the stack anymore](./stack-traces.md#java-stack-traces-in-coroutines).
-- **Calls whose stack can't be read** are dropped, see [Skipped Stack Traces](./stack-traces.md#skipped-stack-traces).
-- **With an `argFilter` too,** the `callerFilter` is checked first. If another hook of the method has no `callerFilter`, frooky decodes and checks the arguments with an `argFilter` before that. The first calls from a new place in the app take longest, as frooky then reads the names of the methods on the stack.
 
 #### The Caller and the Called Class
 
-An app checks the certificates of its servers with an `X509TrustManager`. This is a class of the app or, by default, one of Android. This hook records each check that the code of the app causes, whichever class does it:
+The filter says where a call comes from, and not which class it reaches. For example, an app checks the certificates of its servers with an `X509TrustManager`. This is a class of the app or, by default, one of Android. This hook records each check that the code of the app causes, whichever class does it:
 
 ```yaml
 javaClass: javax.net.ssl.X509TrustManager
@@ -259,10 +251,8 @@ hooks:
 | `delete_cache()` → `unlink`          | `libreceiveString.so`                     |    ✅    |
 | ART or a framework library → `fopen` | e.g. `libart.so`, `libandroid_runtime.so` |    ❌    |
 
-- **Only the module that calls directly is compared,** by its name and not its path. The filter needs no stack walk, so it is cheap and also works in calls whose stack trace is [skipped](./stack-traces.md#skipped-stack-traces). It runs before any value is decoded.
+- **Only the module that calls directly is compared,** by its name and not its path. On iOS, the caller of an Objective-C method is the module that sends the message. The filter needs no stack walk, so it also works in calls whose stack trace is [skipped](./stack-traces.md#skipped-stack-traces).
 - **Java callers aren't seen.** If Java code causes a native call, the caller is `libart.so`, the library of the JNI method or JIT-compiled code. Hook the Java API instead, e.g. `FileInputStream`, or record the `javaStackTrace` and filter the events afterwards.
-- **On iOS,** the caller of an Objective-C method is the module that sends the message. A call from inside a framework has that framework as its caller.
-- **With `not`,** all other callers are recorded, also code outside any module.
 - **frooky warns if the filter matches no loaded module,** e.g. because of a misspelled name. No call is recorded until a matching module is loaded.
 
 ### Pitfalls

@@ -126,9 +126,7 @@ An object without a known type is decoded by its `toString()`. If its class only
 | A `data class` of Kotlin, which gets a `toString()` from the compiler | `"User(name=alice, isAdmin=true)"`                          |
 | Any other class of the app                                            | `{ "token": "eyJhbGciOi...", "user": { "name": "alice" } }` |
 
-- **All fields with a value** are shown, also private and inherited ones, but no static ones.
-- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, or if no field has a value, you see the class and the [`objectId`](../output.md#objectid), e.g. `com.example.Session@75da55a`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
-- **If the `toString()` hides something,** e.g. a password as `***`, use `decoder: fields`.
-- **In an app minified with R8,** fields have names such as `a`. Give them a name with `fields: [[a, token]]`. If a superclass has an `a` too, it is shown with its class, e.g. `com.example.Base.a`.
-- **Objects without data of their own,** e.g. a `WebView` or a `Handler`, are only shown by their class and `objectId`.
+- **All fields with a value** are shown, also private and inherited ones, but no static ones. In an app minified with R8, they have names such as `a`: give them a name with `fields: [[a, token]]`.
+- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, or if there is nothing to show, e.g. for a `WebView` or a `Handler`, you see the class and the [`objectId`](../output.md#objectid), e.g. `com.example.Session@75da55a`.
+- **[`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode)** shows the fields also if there is a `toString()`, e.g. one that hides a password as `***`. The object itself then has no such limits, but the objects in it still do.
 - **`"[not unpacked yet]"`** stands for a value of a received `Bundle` that the app hasn't read yet, and **`"[not read yet]"`** for the rows of a cursor before the app reads the first one. frooky [doesn't read them itself](../under-the-hood/java.md#decoding-without-side-effects), as this could change what the app does.

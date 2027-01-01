@@ -24,9 +24,7 @@ These devices were measured. The charts show four of them, as the other two have
 | iPhone                       | iPhone 16 without a jailbreak           | Apple A18                     |
 | iOS Simulator                | iOS Simulator                           | Apple M1 Pro (MacBook)        |
 
-- **Compare the rows of a chart, not the devices:** they are different hardware. No real Android phone was measured: its times can differ from those of an emulator.
-- **The hooked apps are small test apps,** and no other programs were in use.
-- **Versions:** frooky at commit `58dbf75`, Frida 17.32.3 and QuickJS, the default runtime.
+Compare the rows of a chart, not the devices, as they are different hardware. No real Android phone was measured: its times can differ from those of an emulator. The hooked apps are small test apps, and no other programs were in use. The versions were frooky at commit `58dbf75`, Frida 17.32.3 and QuickJS, the default runtime.
 
 ## Hook Installation
 
@@ -384,8 +382,8 @@ The bandwidth is how much arrives in this file while the app calls a hook as oft
 
 <sub>The values are medians of 3 runs of 5 seconds each.</sub>
 
-- **These are native hooks,** as they are the fastest and so produce the most events. Events are sent the same way in all languages, but a Java hook takes longer per call and so produces fewer events, see the charts above.
-- **No events were dropped** in any of these cases, on any device. If an app produces more events than frooky can send, it is slowed down, and then [events are dropped](./output.md#calls-without-an-event).
+- **These are native hooks,** as they are the fastest and so produce the most events. Events are sent the same way in all languages.
+- **No events were dropped** in any of these cases. If an app produces more events than frooky can send, it is slowed down, and then [events are dropped](./output.md#calls-without-an-event).
 - **More threads don't record more events,** as only one thread at a time runs a hook's JavaScript.
 - **The host is only the limit with `--print-events`.** On the desktop, frooky writes 2.5 million short events per second to `output.ndjson`, 200,000 with `--minimal`, 97,000 with `--format json`, and 33,000 with `--print-events` (the fastest of 3 runs).
 

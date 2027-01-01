@@ -60,17 +60,11 @@ frooky -U -f com.example.app hooks.yaml -l my.js  # both together
 What you otherwise write yourself in a Frida script:
 
 - **Classes and libraries that load later:** a hook waits for its class, class loader or module, and is installed when it loads. No `Java.perform`, `setTimeout` or `dlopen` hook is needed.
-- **Hooks before the app's code runs:** with `-f`, see [Hook Installation Timing](./hook-installation-timing.md).
 - **Functions that are dangerous to hook:** frooky skips functions that break the app when hooked, and stack traces where a stack walk can crash it, see [frooky and App Stability](./app-stability.md).
-- **Changes while the app runs:** `-w` applies changes of the hook files, see [Watch Mode](./cli.md#watch-mode).
-- **A report of each hook:** press `s` to see which hooks were installed, are waiting or weren't found, see [Hook Statistics](./cli.md#hook-statistics).
+- **Changes while the app runs:** `-w` applies changes of the hook files, see [Watch Mode](./cli.md#watch-mode), and `s` shows [what each hook does](./cli.md#hook-statistics).
 
 ## What Stays in a Frida Script
 
-frooky is meant to record calls. To change what the app does, a hook file can only [set](./set-values.md) an argument or a return value to a fixed value. Load your own script with `-l` for:
-
-- every other change, e.g. a computed value, or to bypass root detection or certificate pinning
-- calling functions of the app
-- anything else that isn't a hook, e.g. reading memory or enumerating objects
+frooky is meant to record calls. To change what the app does, a hook file can only [set](./set-values.md) an argument or a return value to a fixed value. Load your own script with `-l` for everything else, e.g. to bypass root detection or certificate pinning, to call functions of the app, or to enumerate objects.
 
 frooky loads the scripts before its hooks. If you start the app with `-f`, the scripts run during its startup too. See [Custom Scripts](./cli.md#custom-scripts).

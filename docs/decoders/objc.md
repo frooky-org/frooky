@@ -45,7 +45,7 @@ You don't have to declare the types of objects. **Declare a type in `params` for
 
 **C values** such as `int`, `NSInteger` or `const char *` are decoded as in [native hooks](./native.md), with all the decoders and settings that they have there, except [`errno`](./settings.md#errno-add-the-error-code-of-a-failed-call).
 
-**Other types of Objective-C:** a `SEL` or a `Class` is decoded as its name, and a block as its address. Its type can be written as in the header or as `block`. What is passed to the block when it is called, e.g. whether the user was authenticated, isn't recorded. An `NSError **` is decoded as the error that it points to, so declare it with [`direction: out`](./settings.md#direction-declare-the-time-of-decoding).
+**Other types of Objective-C:** a `SEL` or a `Class` is decoded as its name, and a block as its address. What is passed to the block when it is called, e.g. whether the user was authenticated, isn't recorded. An `NSError **` is decoded as the error that it points to, so declare it with [`direction: out`](./settings.md#direction-declare-the-time-of-decoding).
 
 ## Known Types
 
@@ -101,10 +101,11 @@ types:
   MyApp.Session: { decoder: fields } # its fields, although it has a `-description`
 ```
 
-- **The fields are the instance variables,** also those of the superclasses. The one of a `@property` starts with a `_`, so you write `fields: [_token]` in a hook file. If a superclass has a field of the same name, it is shown with its class, e.g. `Base._token`. One with a union, a bit field or a C++ class is left out.
+- **The fields are the instance variables,** also those of the superclasses. The one of a `@property` starts with a `_`, so you write `fields: [_token]` in a hook file.
 - **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. With `decoder: fields`, the object itself has no such limits, but the objects in it still do.
 - **Apple's own classes** don't always store what their fields say, e.g. an `NSURL`, so `fields` can show wrong values. Use [`call`](./named-decoders.md#call-call-methods-of-an-object) for them, e.g. `{ call: [host, path] }`.
-- **A class written in Swift** is decoded as in a [Swift hook](./swift.md#objects-and-fields).
+
+A class written in Swift is decoded as in a [Swift hook](./swift.md#objects-and-fields).
 
 See [`07_fields.yaml`](../examples/ios/objc/03_decoders/07_fields.yaml).
 

@@ -82,9 +82,7 @@ metadata:
     owner: team-crypto
 ```
 
-- **Every event names its hook files** in [`hookFiles`](./output.md#hookfiles), by their `id`. A hook file without one is named by its path as given on the command line, which changes when the file moves.
-- **An `id` is unique in a run:** frooky rejects two hook files with the same one.
-- **Describe what doesn't depend on the app,** e.g. the weakness (CWE) that the hooks look for. What a call means in one app is decided by whoever reads the events, see [Non-Goals](./design-goals.md#non-goals).
+**The `id` names the hook file in each event,** in [`hookFiles`](./output.md#hookfiles), and has to be unique in a run. A hook file without one is named by its path as given on the command line, which changes when the file moves.
 
 ## `types`
 
@@ -162,9 +160,7 @@ The last four columns say where you can write a setting:
 
 ¹ Android only. ² Not for Java hooks. ³ Android native hooks only. ⁴ Only for C types, and only with numbers, not with the name of a parameter. ⁵ Native hooks only. ⁶ In Swift hooks, `slice` only works on [pointers](./decoders/swift.md#pointers), and `set` only on [some types](./set-values.md#swift).
 
-- **frooky rejects a setting in a place where it can't work,** and says where it belongs. A hook collection or a hook also can't have a setting that its kind of hook doesn't know, e.g. `installEarly` in Java hooks.
-- **The `settings` of the file** can have settings for all kinds of hooks. Each hook uses those that it knows.
-- **Some mistakes only show at runtime,** as they depend on the type of the value. frooky then logs a warning: it skips a hook with a [`slice`](./decoders/settings.md#slice-decode-only-the-part-with-the-data) that can't be used, and ignores a `set` that it can't write.
+frooky rejects a setting in a place where it can't work, and says where it belongs. Only the `settings` of the file can have settings for all kinds of hooks, as each hook uses those that it knows. What depends on the type of a value only shows at runtime: frooky then logs a warning, and skips the hook or ignores the setting.
 
 ### Settings Precedence
 
@@ -203,8 +199,8 @@ hookCollections:
 An event of `decode` has up to 3 Java stack frames: `maxStackFrames` comes from the hook, `javaStackTrace` from the file. The argument has up to 25 characters, the return value up to 30.
 
 - **Each setting is looked up on its own.** A parameter with only `{ maxLength: 20 }` keeps the decoder that `types`, a known type or a rule gives it, see [How frooky Chooses a Decoder](./decoders/README.md#how-frooky-chooses-a-decoder).
-- **Nested values:** `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat` of a value also apply to the values in it. An entry in `types` for the type of such a nested value is closer, so it wins. What a pointer of C points to isn't nested: the settings of a `struct point *` are those of the struct. All other settings of a value are only for the value itself, except a `decoder` that only fits the elements: it is used for them, see [Nested Values](./decoders/README.md#nested-values).
-- **One hook file at a time:** `settings` and `types` don't change what another hook file records in the [same run](./cli.md#several-hook-files). Two hook files can decode the same type differently, see [Multiple Hooks on the Same Method or Function](./multiple-hooks.md).
+- **Nested values** get the `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead` and `byteFormat` of the value that they are in, unless `types` has an entry for their own type. All other settings are only for the value itself, except a `decoder` that [only fits the elements](./decoders/README.md#nested-values).
+- **Each hook file has a scope of its own:** its `settings` and `types` don't change what another one records in the [same run](./cli.md#several-hook-files).
 
 Examples: [Java](./examples/android/java/06_settings_precedence/), [native](./examples/android/native/06_settings_precedence/), [Objective-C](./examples/ios/objc/06_settings_precedence/), [Swift](./examples/ios/swift/06_settings_precedence/)
 
@@ -234,7 +230,7 @@ Valid hook file hooks.yaml
 Invalid hook file crypto.yaml: hookCollections[0].settings: Additional properties are not allowed ('callerFilters' was unexpected)
 ```
 
-It exits with `1` if a file is invalid. A valid file can still name a class, method or symbol that the app doesn't have: frooky reports those as [`not found` or `waiting`](./cli.md#if-nothing-is-recorded) when it runs. The same is true for what only the agent knows, e.g. whether a C type exists or what a Java method returns: frooky then skips the hook or the setting with a warning.
+It exits with `1` if a file is invalid. A valid file can still have mistakes that only show when frooky runs, e.g. a class that the app doesn't have or an unknown C type, see [If Nothing Is Recorded](./cli.md#if-nothing-is-recorded).
 
 Editors can use the schema for autocompletion, e.g. VS Code with the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) and this first line in the hook file:
 

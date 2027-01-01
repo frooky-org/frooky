@@ -171,12 +171,10 @@ uv run scripts/generate_frida_credentials.py
 
 The tests and benchmarks then use both for every `gadget` entry. If `devices.py list` shows `other token or certificate in the app`, build and install the app again.
 
-- **The token and the private key are in the file as plain text,** so only use them for test devices. To keep the token out of it, use `--print-token`, and set it as `FRIDA_TOKEN` where you build and test.
-- **A built app has the token and the private key in it,** so don't pass it on. `devices.py install` removes them from the built app once it is installed. For another device, build it again, or install it with `--keep-build`. The build deletes the build folder on Android, as it has copies of them.
-- **To store the files yourself,** use `-o <folder>`. `certificate` and `private-key` can also be paths.
+- **The token and the private key are in the file as plain text,** and in every built app, so only use them for test devices, and don't pass such an app on. `devices.py install` removes them from the built app once it is installed: for another device, build it again, or install it with `--keep-build`.
+- **To keep the token out of the file,** use `--print-token`, and set it as `FRIDA_TOKEN` where you build and test. To store the files yourself, use `-o <folder>`: `certificate` and `private-key` can also be paths.
 - **For `frida`, `frida-test` and frooky,** set `FRIDA_TOKEN` and `FRIDA_CERTIFICATE`, see [Security](./security.md#remote-frida-server).
-- **The local setup stays open,** so that other Frida tools can use it too: a Gadget on `127.0.0.1`, which is the default, and `frida-server` on Android, which is only reached through adb.
-- **WebDriverAgent stays open:** it has no authentication, so the warning above still holds for an iPhone.
+- **Not protected** are a Gadget on `127.0.0.1`, which is the default, `frida-server` on Android, which is only reached through adb, and WebDriverAgent, which has no authentication.
 
 ### Writing Tests With frida-test
 
@@ -197,8 +195,7 @@ In frooky's tests:
 
 - **One test file per source file, next to it:** `namePattern.test.ts` tests `namePattern.ts`. It has its own helper functions and test data, and imports no other test file.
 - **Assert on the values,** e.g. with `toEqual()`, not `expect(...).toBe(true)`, so that a failure shows them.
-- **Don't use the target app** in Android and shared tests, but classes of the platform, `libc` or an inline `CModule`. Only the tests in `src/ios` can use its Objective-C and Swift types.
-- **Shared tests run on Android and iOS:** find the module of a C function with `Process.getModuleByAddress()`, as `libc.so` has another name on iOS.
+- **Don't use the target app** in Android and shared tests, but classes of the platform, `libc` or an inline `CModule`. Only the tests in `src/ios` can use its Objective-C and Swift types. Shared tests run on both platforms: find the module of a C function with `Process.getModuleByAddress()`, as `libc.so` has another name on iOS.
 - **For a test that can't run everywhere,** use `it.skip` under the name `itOnAndroid`, `itOnIos` or `itWithCModule`, as in [`selfTermination.test.ts`](../frooky/agent/src/shared/gum/selfTermination.test.ts). The **Testing** view of VS Code only finds these names, and only if the line starts with them and has the title.
 - **Detach fast:** give a `JavaHookManager` 100 ms as its third argument, so that `prepareDetach()` takes 0.1 s instead of 1 s.
 

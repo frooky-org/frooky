@@ -230,16 +230,15 @@ Where frooky normally uses compiled C code, it uses JavaScript here. The last ro
 
 ### What Crashes the App
 
-**An exception that leaves a function with a native hook ends the app,** also if the app would have caught it. Without a jailbreak, Frida can't tell the unwinder of iOS where a hooked function returns to. This was measured with an Objective-C exception, and C++ exceptions use the same unwinder.
+**An exception that leaves a function with a native or Swift hook ends the app,** also if the app would have caught it. Without a jailbreak, Frida can't tell the unwinder of iOS where a hooked function returns to. This was measured with an Objective-C exception, and C++ exceptions use the same unwinder.
 
-- **Don't hook a function that throws, or one that an exception passes on its way.** Hook the function that catches it, or one further up.
-- **Swift hooks work in the same way,** so don't use them on such functions either. Swift errors (`throws`) aren't exceptions, so they don't end the app.
+- **Don't hook a function that throws, or one that an exception passes on its way,** with a native or Swift hook. Hook the function that catches it, or one further up. Swift errors (`throws`) aren't exceptions, so they don't end the app.
 - **Objective-C hooks aren't affected** if the method is [swizzled](./under-the-hood/objc.md#swizzling), as nearly all are. They record the [exception](./output.md#exceptions).
 
 iOS also ends the app without an error message if something creates machine code:
 
-- **Your own scripts (`-l`):** `new CModule(...)` ends the app immediately. So do calls of Swift functions with `frida-swift-bridge`, functions that compile C code themselves, such as `ObjC.choose()`, and code you write into memory, as soon as it runs. frooky can't prevent this. `NativeCallback`, `NativeFunction` and `Interceptor.attach()` work, the last one with the same [missing calls](#missing-events) as a hook.
-- **A wrong Gadget setting:** Frida Gadget needs `"code_signing": "required"` in `FridaGadget.config`, see [Frida Gadget With `gum-graft`](#frida-gadget-with-gum-graft). Its default is `"optional"`, and frooky then can't know that it has to avoid creating code.
+- **Your own scripts (`-l`):** `new CModule(...)` ends the app immediately. So do calls of Swift functions with `frida-swift-bridge`, functions that compile C code themselves, such as `ObjC.choose()`, and code you write into memory, as soon as it runs. `NativeCallback`, `NativeFunction` and `Interceptor.attach()` work, the last one with the same [missing calls](#missing-events) as a hook.
+- **A wrong Gadget setting:** Frida Gadget needs `"code_signing": "required"` in `FridaGadget.config`, see [Frida Gadget With `gum-graft`](#frida-gadget-with-gum-graft). With its default `"optional"`, frooky can't know that it has to avoid creating code.
 
 ## Release Builds
 
@@ -252,12 +251,10 @@ A release build contains no names of the app's own Swift methods, so frooky can'
 
 ## Timing
 
-- **`-f` in the Simulator** doesn't suspend the app, so its very first calls can be missed.
-- **Frida Gadget** can't start apps, so frooky attaches after the startup and doesn't record it, unless the [app waits for frooky](#apps-that-wait-for-frooky).
-- **The app can freeze, which is rare,** if frooky looks up the names for a stack trace (`-v`, `nativeStackTrace`) while the app loads a library. This is a [deadlock in Frida](./under-the-hood/native.md#known-deadlock-on-ios): restart the app.
+- **The startup isn't always recorded.** `-f` in the Simulator doesn't suspend the app, so its very first calls can be missed. Frida Gadget can't start apps, so frooky attaches after the startup, unless the [app waits for frooky](#apps-that-wait-for-frooky).
+- **Objective-C and Swift hooks on frameworks that load later** miss what the framework does while it loads, see [When frooky Installs Each Hook](./hook-installation-timing.md#when-frooky-installs-each-hook). Native hooks are installed while it loads. `targetReady` and `installEarly` [only exist on Android](./hook-installation-timing.md#hook-installation-on-android).
 - **Only one Gadget app per port** can run at a time (default `27042`). Close the other one first, as it keeps the port in the background too.
-- **Objective-C and Swift hooks on frameworks that load later** are installed once iOS has registered their classes. What a framework does while it loads is missed, see [When frooky Installs Each Hook](./hook-installation-timing.md#when-frooky-installs-each-hook). Native hooks are installed while it loads.
-- **iOS has no `targetReady`** and no `installEarly`: both [only exist on Android](./hook-installation-timing.md#hook-installation-on-android).
+- **The app can freeze, which is rare,** if frooky looks up the names for a stack trace (`-v`, `nativeStackTrace`) while the app loads a library. This is a [deadlock in Frida](./under-the-hood/native.md#known-deadlock-on-ios): restart the app.
 
 ### Apps That Wait for frooky
 
@@ -277,7 +274,6 @@ frooky -H <host:port> -f re.frida.Gadget hooks.yaml
 ```
 
 - **Not with `-n Gadget`:** the app then goes on as soon as frooky attaches, before the hooks are installed.
-- **Keep `"code_signing": "required"` on an iPhone:** without it, frooky creates code, and iOS ends the app, see [What Crashes the App](#what-crashes-the-app). Leave it out in the Simulator, which has no such limit.
-- **On an iPhone, connect within about 20 seconds:** iOS ends an app that takes longer to start. The Simulator waits.
+- **On an iPhone, connect within about 20 seconds,** as iOS ends an app that takes longer to start, and keep `"code_signing": "required"`. In the Simulator, the app waits without a limit, and needs no `code_signing`.
 
 Let the app wait too if it ends itself while it starts, see [If the App Ends Itself](./app-stability.md#if-the-app-ends-itself) for what frooky then shows.

@@ -24,7 +24,7 @@ By default, an argument is decoded when the function or method is called. Buffer
 | `out`          | Return, for output buffers         | `argsOut`              |
 | `inout`        | Both, to see how the value changed | `argsIn` and `argsOut` |
 
-Swift has a keyword for this: a method can change the variable that it gets for an `inout` parameter, e.g. `func add(_ item: String, to list: inout [String])`. frooky sees this in the symbol of the method, so such a parameter has `direction: inout` [by default](../hook-declaration.md#swift-types). All others have `in`.
+Swift has a keyword for this: a method can change the variable that it gets for an `inout` parameter, e.g. `func add(_ item: String, to list: inout [String])`. Such a parameter has `direction: inout` by default, as frooky sees it in the symbol of the method.
 
 **Native output buffer (`direction: out`):**
 
@@ -90,8 +90,8 @@ Often only a part of a buffer or an array holds data, and another value of the c
 
 Both count elements, e.g. the bytes of a `byte[]` or a `void *`, and the numbers of an `int[]` or an `int *`. Each of them is one of:
 
-- **The name of another parameter,** which has to be unique in the hook. It is an integer or, in C, a pointer to one, of which frooky takes the number that it points to.
-- **`$ret`, the return value.** Only for a parameter with `direction: out`. No parameter can have this name. A native hook also needs a `returns`, unless frooky [knows the function](../hook-declaration.md#known-functions).
+- **The name of another parameter** of the hook, which is an integer or, in C, a pointer to one.
+- **`$ret`, the return value.** Only for a parameter with `direction: out`. A native hook also needs a `returns`, unless frooky [knows the function](../hook-declaration.md#known-functions).
 - **A number** without quotes, e.g. `32`.
 
 For example, [`EVP_EncryptUpdate`](https://docs.openssl.org/3.0/man3/EVP_EncryptInit/) of OpenSSL, another function that frooky knows, encrypts `inl` bytes of `in`, and writes to `*outl` how many bytes the result in `out` has:
@@ -109,11 +109,8 @@ hooks:
     returns: int
 ```
 
-- **It works with every decoder,** and together with the limits: `{ slice: { length: len }, maxLength: 256 }` shows at most 256 of the `len` bytes.
-- **It needs a value with parts,** i.e. an array or a pointer, in Swift only a [pointer](./swift.md#pointers).
-- **An array ends where its type says,** e.g. a `uint8_t[16]` after 16 bytes, also if the `length` is larger. A `void *` without a `length` stays an address, whatever its `offset` is.
-- **For a text that the caller passes,** a negative `length` means "up to the end", as in many C functions.
-- **On a return value,** it isn't allowed. For a returned buffer of a fixed length, see [Return Values](./native.md#return-values) in native hooks.
+- **A `slice` needs an array or a pointer,** in Swift a [pointer](./swift.md#pointers). A return value can't have one: for a returned buffer of a fixed length, see [Return Values](./native.md#return-values) in native hooks.
+- **A negative `length`** of a text that the caller passes means "up to the end", as in many C functions.
 - **[`nullTerminatedArray`](./named-decoders.md#nullterminatedarray-decode-an-array-that-ends-with-null)** finds the end itself, so it only takes an `offset`, e.g. to skip `argv[0]`.
 
 What frooky does if a `slice` can't be used:
@@ -147,12 +144,9 @@ hooks:
 
 For example, `{ maxItems: 5, maxLength: 500 }` on a `List<String>` shows at most 5 elements with at most 500 characters each. The fields of objects also have [limits of their own](./java.md#objects-and-fields).
 
-- **The highest value** also counts if a hook file has a larger one, as more could freeze or end the app.
-- **A type that contains itself,** e.g. a `struct node` with a `struct node *next`: a `maxDepth` in `types` counts from the first one.
-- **Names are never cut** by `maxLength`, e.g. the one of a constant or of a value of an enum.
-- **Filters only see what the limits leave.** An `argFilter` finds nothing after `maxLength`, see [Limits Come Before Filters](../event-filters.md#limits-come-before-filters).
+A hook file with a larger value than the highest one gets this one. Filters only see what the limits leave: an `argFilter` finds nothing after `maxLength`, see [Limits Come Before Filters](../event-filters.md#limits-come-before-filters).
 
-In addition, frooky decodes at most 20,000 elements of one value in total. Each array, list, map, object or struct in it counts as `maxItems` elements, also if it has fewer. So with `maxItems: 100`, frooky decodes 200 of them, and replaces each further one by `"[max items per value reached]"`. This keeps a list that contains itself from hanging or crashing the app.
+In addition, frooky decodes at most 20,000 elements of one value in total, and replaces each further one by `"[max items per value reached]"`. Each array, list, map, object or struct in the value counts as `maxItems` elements, also if it has fewer. This keeps a list that contains itself from hanging or crashing the app.
 
 Examples: Java [`maxItems` and `maxLength`](../examples/android/java/04_decoder_settings/01_max_items.yaml) and [`maxDepth`](../examples/android/java/04_decoder_settings/02_max_depth.yaml), native [`maxItems` and `maxLength`](../examples/android/native/04_decoder_settings/01_max_items.yaml), Objective-C [`maxItems` and `maxLength`](../examples/ios/objc/04_decoder_settings/01_max_items.yaml) and [`maxDepth`](../examples/ios/objc/04_decoder_settings/02_max_depth.yaml), Swift [`maxLength`](../examples/ios/swift/04_decoder_settings/01_max_items.yaml) and [`maxDepth`](../examples/ios/swift/04_decoder_settings/02_max_depth.yaml)
 
@@ -168,9 +162,7 @@ hooks:
 ```
 
 - **The app waits** while frooky reads and hashes the value: about 2 ms per MB on an iPhone, and 4 to 7 ms on an Android emulator. The copy also takes memory of the app.
-- **A larger value** gets no checksum: frooky logs a warning, and the next [level](./README.md#how-frooky-chooses-a-decoder) decides.
-- **The highest value** is 268435456 (256 MB), also if a hook file has a larger one.
-- **It also limits certificates,** which are far smaller. Everything else that frooky shows only reads what [`maxLength`](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) allows.
+- **A larger value** gets no checksum: frooky logs a warning, and the next [level](./README.md#how-frooky-chooses-a-decoder) decides. `maxBytesRead` itself can be at most 268435456 (256 MB).
 
 ## `byteFormat`: Choose How Byte Buffers Are Decoded
 
@@ -191,10 +183,8 @@ hooks:
 | `hex`            | Always hex                                                                                               | `"0x"`       |
 | `string`         | Always text, as [`decoder: string`](./named-decoders.md#string-decode-bytes-as-text) shows a `byte[]`    | `""`         |
 
-- **Buffers inside a value,** e.g. in a `Bundle`, a `Map` or an `NSDictionary`, are shown in the same way.
-- **A `decoder`** such as `hex` or `string` wins over it.
-- **Keys, IVs and salts** in an object that frooky knows, e.g. in a `java.security.Key`, are always hex, as their bytes can look like text. Only `types` or a setting of the value itself changes that.
-- **A `byte[]` that is a parameter or a return value itself,** e.g. of `getEncoded()`, can hold a key too, but frooky can't know that. Set `byteFormat: hex` or `decoder: hex` to always get hex.
+- **It also applies to buffers inside a value,** e.g. in a `Bundle`, a `Map` or an `NSDictionary`. A `decoder` such as `hex` or `string` wins over it.
+- **Keys, IVs and salts can look like text.** In an object that frooky knows, e.g. a `java.security.Key`, they are always hex, unless `types` or a setting of the value itself changes that. Of a `byte[]` that is a parameter or a return value itself, e.g. of `getEncoded()`, frooky can't know it: set `byteFormat: hex` or `decoder: hex`.
 
 ```yaml
 settings:
@@ -264,12 +254,9 @@ The two events, without their other fields and arguments:
 | Swift (preview) | An instance of a class, also of an Objective-C class                                                                                    |
 
 - **In the settings of the file, a hook collection or a hook,** it applies to every parameter and return value that is an object. It is off by default, as asking Java for an id takes time.
-- **It is about the value itself,** not about the objects in it. A field, a method in `call` or a type in `types` can have the setting too, e.g. `types: { java.security.PrivateKey: { objectId: true } }`. The event then has e.g. `{ "value": ..., "objectId": "75da55a" }` for the field.
-- **An object that frooky otherwise only shows by its address, or by its class and id,** e.g. a `jobject` of JNI, is shown by its class. The address of a `jobject` is another one in each call.
-- **Values without an identity** have none: Java primitives, a `String` or a number such as an `Integer`, arrays of objects such as `String[]`, Swift structs and enums, native pointers such as `SSL *`, whose address is their `value` and enough to compare, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`. frooky logs a warning if the setting is on such a parameter or return value itself.
-- **Objects [without data of their own](./java.md#objects-and-fields),** e.g. a `WebView`, have one without the setting, as you only see their class.
-- **A Java method that returns the object it was called on,** e.g. of a builder: its return value has one without the setting too, and you only see its class. The arguments already show what such a call changed. `returns: { decoder: fields }` shows the object. A returned object with a text or elements, e.g. a `StringBuilder`, is decoded as usual.
-- **[`--minimal`](../output.md#minimal-output)** keeps it.
+- **It is about the value itself,** not about the objects in it. A field, a method in `call` or a type in `types` can have the setting too, e.g. `types: { java.security.PrivateKey: { objectId: true } }`.
+- **Values without an identity** have none, e.g. a number, a text, a `String[]`, or a struct or an enum of Swift. A native pointer such as `SSL *` doesn't need one, as its `value` is an address and enough to compare.
+- **Some Java objects have one without the setting,** as the event only shows their class: those [without data of their own](./java.md#objects-and-fields), e.g. a `WebView`, and the return value of a method that returns the object it was called on, e.g. of a builder. `returns: { decoder: fields }` shows this object.
 
 [Output Format](../output.md#objectid) says how long an `objectId` identifies an object.
 
@@ -304,10 +291,9 @@ An app that looks for other installed apps in `/data/app` isn't allowed to read 
 }
 ```
 
-- It is only added if the call failed, i.e. returned `-1`, `NULL` or `MAP_FAILED`. On a `void`, `float` or `double`, it has no effect, and frooky logs a warning.
-- `name` is `null` for a number that frooky has no name for.
-- It is a setting and not a decoder, as it doesn't change how the value itself is decoded. So it can be combined with a `decoder`, e.g. `returns: [int, { decoder: fd, errno: true }]`. [Known functions](../hook-declaration.md#known-functions) of libc have it without a declaration.
-- Functions that return the error number, e.g. `pthread_create`, don't set `errno`. Name the numbers with a map, on Android e.g. `{ decoder: { constant: { OK: 0, EAGAIN: 11, EINVAL: 22 } } }`. On iOS, `EAGAIN` is 35.
+- **Only a failed call has it,** i.e. one that returned `-1`, `NULL` or `MAP_FAILED`. [Known functions](../hook-declaration.md#known-functions) of libc have it without a declaration.
+- **It can be combined with a `decoder`,** as it doesn't change how the value itself is decoded: `returns: [int, { decoder: fd, errno: true }]`.
+- **Some functions return the error number,** e.g. `pthread_create`, and don't set `errno`. Name the numbers with a map, on Android e.g. `{ decoder: { constant: { OK: 0, EAGAIN: 11, EINVAL: 22 } } }`. On iOS, `EAGAIN` is 35.
 
 This lists the failed calls:
 

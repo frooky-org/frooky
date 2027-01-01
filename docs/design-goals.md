@@ -40,11 +40,9 @@ Malware often detects Frida, checks its own integrity or is obfuscated, and it c
 
 ### Tools That Read the Events
 
-Other tools can write the hook files and read the events. frooky itself doesn't [judge what it records](#non-goals). These are ideas for such tools, not parts of frooky:
+Other tools can write the hook files and read the events. frooky itself doesn't [judge what it records](#non-goals).
 
-- **Vulnerability scanner (DAST):** hook files per risk, and rules that find patterns in the events, e.g. plaintext or a weak cipher.
-- **Check in CI:** the same rules, as pass or fail for every build of an app.
-- **Event viewer:** a timeline of the events while the app runs.
+These are ideas for such tools, not parts of frooky: a **vulnerability scanner** (DAST) has hook files per risk, and rules that find patterns in the events, e.g. plaintext or a weak cipher. A **check in CI** uses the same rules, as pass or fail for every build of an app. An **event viewer** shows a timeline of the events while the app runs.
 
 For such tools, a hook file describes itself in its [`metadata`](./hook-files.md#metadata), e.g. with an `id`, `tags` and a `severity`. The output passes it on, names the hook files of every event and says which hooks were active, see [Records](./output.md#records).
 
@@ -54,17 +52,11 @@ For such tools, a hook file describes itself in its [`metadata`](./hook-files.md
 
 This is the main goal. The input is a declaration of what to record, the output is data that other tools can process.
 
-How:
-
-- Hook files follow a [JSON schema](./schema/frooky-config.schema.json), and are checked before frooky connects to the device.
-- Events have a [documented structure](./output.md), which is the same for every hook of a kind.
-- The output file has one event per line by default, so tools can read it while frooky is running.
+Hook files follow a [JSON schema](./schema/frooky-config.schema.json), and are checked before frooky connects to the device. Events have a [documented structure](./output.md), which is the same for every hook of a kind, and by default one line each, so tools can read them while frooky is running.
 
 ### Handle Known Quirks and Pitfalls
 
 Hooking changes the process of an app and can crash or hang it, which makes the result of a test uncertain. frooky should avoid such crashes. To write a hook, a user shouldn't need to know when classes load, how ART or iOS run an app, or which calls are unsafe to hook. frooky should handle as much of this as possible, in one place.
-
-How:
 
 | Problem                                                  | Approach                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -90,35 +82,23 @@ hooks:
       - [int, flags, { decoder: { bitmask: { names: "FLAG_GRANT_*" } } }]
 ```
 
-How:
-
-- Types and names are written as in the documentation of the platform, e.g. `byte[]`, `const char *` or `-setObject:forKey:`.
-- A hook file says what to record. How to install the hook and read the values is left to frooky.
+So types and names are written as in the documentation of the platform, e.g. `byte[]`, `const char *` or `-setObject:forKey:`. A hook file says what to record. How to install the hook and read the values is left to frooky.
 
 ### Get What You Expect
 
 A hook should record the calls that a developer expects from reading it: every call that runs the method in the hook file, and no others.
 
-How:
-
-- A hook file names a class and a method. Finding the class that has the code, e.g. a superclass or a private class of the platform, [is left to frooky](./hook-declaration.md#general-rules).
-- What the names don't say has to be written, e.g. [`includeSubclasses`](./hook-declaration.md#includesubclasses). frooky also leaves out no calls on its own, e.g. those that Android makes itself: whoever writes the hook file chooses the [filter](./event-filters.md).
+A hook file names a class and a method. Finding the class that has the code, e.g. a superclass or a private class of the platform, [is left to frooky](./hook-declaration.md#general-rules). What the names don't say has to be written, e.g. [`includeSubclasses`](./hook-declaration.md#includesubclasses). frooky also leaves out no calls on its own, e.g. those that Android makes itself: whoever writes the hook file chooses the [filter](./event-filters.md).
 
 ### Reusable Hook Files
 
 A hook file should describe an API, and work with every app that uses this API.
 
-How:
-
-- Hook files contain [no code](./security.md#hook-files-are-data), so they can be shared and reviewed.
-- One run can combine several hook files, and several hooks can be on the same method or function.
-- Hooks by name are preferred, because an `offset` fits only one build of a library.
+Hook files contain [no code](./security.md#hook-files-are-data), so they can be shared and reviewed. One run can combine several of them, also with hooks on the same method or function. Hooks by name are preferred, because an `offset` fits only one build of a library.
 
 ### Simple by Default, Detailed When Needed
 
 A hook should be quick to write, e.g. during a penetration test or while exploring an app. When a task needs more, the same hook can be extended step by step, without switching to another format.
-
-How:
 
 - **Simple:** [short forms](./hook-declaration.md#structure), where `- doFinal` is a complete hook, wildcards, defaults for all settings, and [watch mode](./cli.md#watch-mode).
 - **Detailed:** declared parameters and overloads, [filters](./event-filters.md), and [decoder settings](./decoders/settings.md) for single values.
@@ -160,12 +140,7 @@ hooks:
 
 This shows the address in the same way, the file descriptor with its socket, and the `errno` of a failed call, e.g. `ECONNREFUSED`.
 
-How:
-
-- **Declarations as in the specification:** a parameter has the type of the documentation, e.g. `const char *`, `LAPolicy` or `java.security.Key`. A [decoder](./decoders/README.md#decoder-override-the-default-decoder) is only needed for what a type doesn't say, e.g. that an `int` is a file descriptor.
-- **Types:** [decoders](./decoders/README.md) for common classes and data types of Java, Android, Foundation, Swift and C, e.g. `struct sockaddr`.
-- **Constants:** [names](./decoders/named-decoders.md#constant-and-bitmask-decode-named-constants) from the Java class, the iOS SDK or the system headers.
-- **Functions:** [known parameters](./known-functions.md) of common functions, e.g. of libc, OpenSSL and SQLite.
+frooky also has [decoders](./decoders/README.md) for common classes and data types of Java, Android, Foundation, Swift and C, and the [names of constants](./decoders/named-decoders.md#constant-and-bitmask-decode-named-constants) from the Java class, the iOS SDK or the system headers. A [`decoder`](./decoders/README.md#decoder-override-the-default-decoder) in the hook file is only needed for what a type doesn't say, e.g. that an `int` is a file descriptor.
 
 What has no common definition, e.g. the meaning of an app's own numbers, belongs in the hook file.
 
@@ -173,11 +148,7 @@ What has no common definition, e.g. the meaning of an app's own numbers, belongs
 
 The behavior of a hook depends on the operating system, its version and the architecture. Tests should run where the hooks run.
 
-How:
-
-- **Agent tests** run inside an app process on a device, an Android emulator or the iOS Simulator.
-- **Host tests** cover the command line, the hook files and the output, without a device.
-- **Integration tests** run frooky against [target apps](../tests/target-apps/README.md) made for this purpose.
+So the agent tests run inside an app on a device, an Android emulator or the iOS Simulator, and the integration tests run frooky against [target apps](../tests/target-apps/README.md) made for this purpose. Only the tests of the command line, the hook files and the output need no device.
 
 See [Supported Platforms](../README.md#supported-platforms) for the Android and iOS versions.
 

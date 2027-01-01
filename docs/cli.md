@@ -100,11 +100,11 @@ Run all hook files for an app together: starting the app takes most of the time 
 frooky -U -f com.example.app hooks/*.yaml
 ```
 
-- **Each event names its hook files** in [`hookFiles`](./output.md#hookfiles), so the output can be split by hook file, and [`session-end`](./output.md#session-end) counts the events of each hook.
-- **Each hook file has its own scope for `settings` and `types`.** They don't change what the other files record, see [Settings Precedence](./hook-files.md#settings-precedence) and [Multiple Hooks on the Same Method or Function](./multiple-hooks.md).
+- **Each event names its hook files** in [`hookFiles`](./output.md#hookfiles), so the output can be split by hook file. The [`settings` and `types`](./hook-files.md#settings-precedence) of a file don't change what the others record, also if [several hook the same method](./multiple-hooks.md).
 - **Hook files that [set values](./set-values.md) and [custom scripts](#custom-scripts)** change what the app does, and so what the other hook files record: run them on their own.
-- **If one hook file is invalid,** frooky doesn't start. [`--validate`](./hook-files.md#validation-and-autocompletion) shows the errors of all of them.
-- **Don't start a second run on the same app and device:** `-f` restarts the app, which ends the first run. Runs on other devices or of other apps can go on at the same time, but each needs its own output file (`-o`), as all write to `output.ndjson` by default.
+- **Don't start a second run on the same app and device:** `-f` restarts the app, which ends the first run. Runs on other devices or of other apps can go on at the same time, but each needs its own output file (`-o`).
+
+If one hook file is invalid, frooky doesn't start. [`--validate`](./hook-files.md#validation-and-autocompletion) shows the errors of all of them.
 
 ## While frooky Runs
 
@@ -114,7 +114,9 @@ A status bar at the bottom of the terminal shows the hooks and the events:
  # Hooks   7 (1 waiting, 1 not found)  │  Last Event Waiting for events...   # Events       0  │  Event Rate     0/s  │  Running 00:06
 ```
 
-`# Hooks` counts each hooked function and method, and each overload on its own. `waiting` counts the classes and modules that hooks wait for, `not found` the hooks whose method or function wasn't found, and `skipped` those that frooky [didn't install](#if-nothing-is-recorded). While frooky looks up the hooks, the bar shows `Loading hooks...` and then `Resolving hooks`. Warnings, e.g. for a hook that wasn't found, are printed above it. At the end, i.e. after `q` or `^C` or when the app ends, frooky prints a summary:
+`# Hooks` counts each hooked function and method, and each overload on its own. `waiting` counts the classes and modules that hooks wait for, `not found` the hooks whose method or function wasn't found, and `skipped` those that frooky [didn't install](#if-nothing-is-recorded). Warnings, e.g. for a hook that wasn't found, are printed above the bar.
+
+At the end, i.e. after `q` or `^C` or when the app ends, frooky prints a summary:
 
 ```text
   Stopped: stopped by user
@@ -159,11 +161,11 @@ With `-w`, frooky applies every change you save to a hook file while the app kee
 frooky -U -f com.example.app -w hooks.yaml
 ```
 
-- **Unchanged hooks** stay installed, **removed hooks** are detached, and **new or changed hooks** are installed.
-- **If the file is invalid** or takes the [`id`](./hook-files.md#metadata) of another hook file, frooky shows the error and keeps the previous hooks.
-- **Only the hook files of the command line** are read again, also with `r`. A new file or a changed `-l` script needs a new run.
-- **The output** has a [`hook-file`](./output.md#hook-file) record for each version of a hook file.
-- **Without `-w`,** press `r` to reload. This also looks again for the methods and functions that weren't found, even if their hooks haven't changed. Hooks that wait for their class or library keep waiting.
+- **Only what has changed is installed or removed.** If the file is invalid, frooky shows the error and keeps the previous hooks.
+- **Only the hook files of the command line** are read again. A new file or a changed `-l` script needs a new run.
+- **Without `-w`,** press `r` to reload. This also looks again for the methods and functions that weren't found.
+
+The output has a [`hook-file`](./output.md#hook-file) record for each version of a hook file.
 
 ## Hook Statistics
 
@@ -232,10 +234,8 @@ const isJailbroken = ObjC.classes.JailbreakDetector["- isJailbroken"];
 isJailbroken.implementation = ObjC.implement(isJailbroken, () => 0);
 ```
 
-- **Bridges:** `frida-java-bridge` on Android, `frida-objc-bridge` and `frida-swift-bridge` (preview) on iOS. A bridge of the other platform fails with `Dynamic require of "<bridge>" is not supported`.
-- **Every import style works:** the default import, `import { Java } from ...`, single functions (`import { perform, use } from ...`), `import * as Java from ...`, `require(...)`, and the globals `Java`, `ObjC` and `Swift` without an import.
-- **Output** of `console.log()` and `send()` is tagged with the file name, e.g. `[unlock.ts]`. It is only shown in the terminal, and isn't in the output file.
-- **`rpc.exports` are ignored,** as they would replace the agent's.
+- **Bridges:** `frida-java-bridge` on Android, `frida-objc-bridge` and `frida-swift-bridge` (preview) on iOS. A script can import them in any way that JavaScript has, or use the globals `Java`, `ObjC` and `Swift`. A bridge of the other platform fails with `Dynamic require of "<bridge>" is not supported`.
+- **Output** of `console.log()` and `send()` is only shown in the terminal, with the file name, e.g. `[unlock.ts]`. `rpc.exports` are ignored, as they would replace the agent's.
 
 > [!WARNING]
 > Don't hook a Java method that your script replaces. A Java method has one replacement at a time, so the one installed later wins, and frooky warns. In a spawned app, that is the script for framework classes and frooky for the app's own classes. On iOS, frooky hooks the script's replacement and both run, if the script replaces the method while it loads.
@@ -257,8 +257,7 @@ frooky -U -f com.example.app --deoptimize-java hooks.yaml
 
 - **The app gets slower.** In a test on emulators with Android 15 and 16, Java code that sorts a list or fills a map took about 30 to 100 times as long. Native code, e.g. that of a cipher, took the same time. So use the option only if calls are missing.
 - **It applies to the whole app** until the app ends, also after frooky has stopped. Restart the app to get its speed back.
-- **Native functions** aren't affected. The compiler of a library copies short functions too, and nothing can undo this in the app.
-- **On iOS,** frooky stops with an error, as there is no ART.
+- **Don't use `Java.deoptimizeBootImage()`** in a script instead: it can remove hooks on classes of Android that frooky has already installed.
 
 ## JavaScript Runtime: QuickJS or V8
 

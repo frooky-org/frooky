@@ -3,8 +3,7 @@
 The C functions whose arguments and return values frooky decodes without a declaration. [Hook Declaration](./hook-declaration.md#known-functions) explains how to use them.
 
 - **The list is a selection** of common functions, not the whole API of a library. [Declare](./hook-declaration.md#c-functions) any other function.
-- **The functions of OpenSSL and SQLite are known in every module,** as many apps ship their own copy. So the list only has names that clearly belong to them, and e.g. no `SHA256` or `RAND_bytes`, as a library of the app can have a function of that name with other parameters.
-- **Only an exported function is found by its name.** A library of the app can contain a copy of OpenSSL without exporting its functions: hook these by their [offset](./hook-declaration.md#functions-that-arent-exported), and declare the `params` and `returns` yourself.
+- **The functions of OpenSSL and SQLite are known in every module,** as many apps ship their own copy. So the list only has names that clearly belong to them, and e.g. no `SHA256` or `RAND_bytes`, as a library of the app can have a function of that name with other parameters. If a library of the app contains a copy without exporting its functions, hook these by their [offset](./hook-declaration.md#functions-that-arent-exported), and declare the `params` and `returns` yourself.
 
 <!-- TOC -->
 

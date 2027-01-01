@@ -76,7 +76,7 @@ In some calls, walking the stack could crash or hang the app. frooky then record
 | `before-ready` | Android      | A spawned app is still starting (before [`targetReady`](./hook-installation-timing.md#targetready)), and the thread may still be connecting to the Java VM | Java frames of native hooks                          |
 
 - **A `callerFilter`** of a native, Objective-C or Swift hook works in these calls too, as it needs no stack walk. A Java hook with one drops the calls whose Java stack can't be read.
-- **While another thread loads a library on Android,** native frames are approximate, also without `skipped`: some can be addresses that no call returns to. The code that the library runs while it loads, e.g. its constructors, isn't affected.
-- **Java hooks don't check for `low-stack`:** near the end of the stack, e.g. deep in a recursion, the hook itself can already crash the app, [also without a stack trace](./under-the-hood/java.md#stack-traces). So don't hook a method that the app calls [recursively and very deeply](./hook-declaration.md#limits-of-java-hooks).
+- **While another thread loads a library on Android,** native frames are approximate, also without `skipped`: some can be addresses that no call returns to.
+- **Java hooks don't check for `low-stack`:** near the end of the stack, the hook itself can already crash the app, [also without a stack trace](./under-the-hood/java.md#stack-traces). So don't hook a method that the app calls [recursively and very deeply](./hook-declaration.md#limits-of-java-hooks).
 
 [Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces) in Under the Hood explains how frooky detects these calls.

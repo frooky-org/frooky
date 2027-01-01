@@ -17,16 +17,14 @@ Which functions need special care or can't be hooked, and what to do if the app 
 Everything in the process calls functions such as `open`, `read`, `write`, `malloc`, `free` or `memcpy`, also the system itself. A hook on them can cause:
 
 - **Crashes:** they often run on small stacks (512 KB to 1 MB) or in signal handlers (32-64 KB), which the hook or a stack walk can overflow (`SIGSEGV` / `SEGV_ACCERR`).
-- **Freezes:** `javaStackTrace` in a native hook enters the Java VM. If the caller holds a lock that the VM waits for, the app stops responding. On Android, a hook on `write` can freeze the app too, as Frida calls `write` itself while it holds a lock. frooky warns if the hook has no `callerFilter`: `{ matches: . }` leaves out the calls of Frida, whose code is in no module.
+- **Freezes:** `javaStackTrace` in a native hook enters the Java VM. If the caller holds a lock that the VM waits for, the app stops responding. A hook on `write` can also freeze an Android app without a stack trace, as Frida calls `write` itself while it holds a lock. `callerFilter: { matches: . }` leaves out the calls of Frida, whose code is in no module.
 - **A slow app,** as thousands of calls per second add up.
 
 So for these functions:
 
-1. **Set a `callerFilter`** to the app's own libraries, e.g. `{ equals: libapp.so }`.
-2. **Leave stack traces off.**
-3. **Leave [`installEarly`](./hook-installation-timing.md#installearly-hook-before-targetready) off** (Android), unless you need it.
-4. **Add an `argFilter`,** e.g. `{ startsWith: /data/ }` on a path. It is checked before a stack trace is captured.
-5. **Try [V8](./cli.md#javascript-runtime-quickjs-or-v8)** (`--runtime v8`), which uses less of the stack.
+1. **Set a `callerFilter`** to the app's own libraries, e.g. `{ equals: libapp.so }`, and if you can an `argFilter`, e.g. `{ startsWith: /data/ }` on a path.
+2. **Leave stack traces and [`installEarly`](./hook-installation-timing.md#installearly-hook-before-targetready) off.**
+3. **Try [V8](./cli.md#javascript-runtime-quickjs-or-v8)** (`--runtime v8`), which uses less of the stack.
 
 See [`03_low_level_functions.yaml`](./examples/android/native/05_hook_settings/03_low_level_functions.yaml).
 
@@ -78,17 +76,13 @@ A hook on every overload, e.g. `- forName`, only leaves out the blocked one.
 
 If you can't tell which hook it is, run half of them, then half of the half that fails. If the app also fails with a file that only has `hookCollections: []`, no hook is the cause: compare the [versions of Frida](./android.md#requirements), or see [If the App Ends Itself](#if-the-app-ends-itself).
 
-**If frooky warns that it doesn't know this build of ART,** the Java runtime of Android, the warning says what can go wrong with Java hooks on this device. Hooks that work are fine to use. Please [open an issue](https://github.com/frooky-org/frooky/issues) with the version in the warning.
-
-**If an Android app crashes before the hooks are ready,** frooky names the build of ART in its summary. Start the app without frooky: if it doesn't crash then, frooky may not support this build yet. Please open an issue with the version.
+**If frooky warns that it doesn't know this build of ART,** the Java runtime of Android, the warning says what can go wrong with Java hooks. Hooks that work are fine to use. An app that crashes before the hooks are ready, but not without frooky, can have the same reason. In both cases, please [open an issue](https://github.com/frooky-org/frooky/issues) with the version of ART, which is in the warning and in the summary.
 
 **If native code crashes the app** (`SIGSEGV`, `SIGBUS`, `SIGABRT`, `SIGILL` or `SIGFPE`), frooky logs the reason, the backtrace and the hooks involved:
 
-- **If the crash is in a hooked function or method,** frooky names the hook, e.g. `libfoo.so+0x1a2b4` or `-[NSUserDefaults setObject:forKey:]`. Otherwise it names the hooks in the modules on the crashing stack.
-- **Some frames of the backtrace can be wrong,** as Frida guesses them from what is on the stack.
-- **An access violation** is only reported if it happens in a module with a hook, as ART causes and handles many itself. On iOS, hooked methods are often in system frameworks, so one that is handled there is reported too.
-- **Java hooks** aren't named, and a Java exception isn't a native crash. On Android, `adb logcat -d -b crash` has the full report.
-- **With V8,** frooky names no hooks. Frida still reports the signal.
+- **If the crash is in a hooked function or method,** frooky names the hook, e.g. `libfoo.so+0x1a2b4` or `-[NSUserDefaults setObject:forKey:]`. Otherwise it names the hooks in the modules on the crashing stack. Some frames of the backtrace can be wrong, as Frida guesses them from what is on the stack.
+- **An access violation** is only reported if it happens in a module with a hook. On iOS, this can be one that a system framework handles itself.
+- **Java hooks and Java exceptions** aren't in this report, and with V8 no hooks at all. On Android, `adb logcat -d -b crash` has the full report.
 
 [Crash Reporter](./under-the-hood/events.md#crash-reporter) in Under the Hood explains how this works.
 
@@ -109,11 +103,11 @@ INFO   No crash reported by Frida or the agent
 
 The code in the stack trace ended the app, but the log doesn't say what it detected. To find out, hook what the app may check, e.g. the files it reads.
 
-- **What is reported:** `kill`, `tgkill`, `raise`, `exit`, `_exit`, `_Exit` and `quick_exit` of the C library, which `Process.killProcess()`, `System.exit()` and Swift's `exit()` end up in. An uncaught Java exception is reported too, and has `RuntimeInit$KillApplicationHandler` in its stack trace.
+- **What is reported:** `kill`, `tgkill`, `raise`, `exit`, `_exit`, `_Exit` and `quick_exit` of the C library, which `Process.killProcess()`, `System.exit()` and Swift's `exit()` end up in. So does an uncaught Java exception, which has `RuntimeInit$KillApplicationHandler` in its stack trace.
 - **What isn't:** direct system calls, and apps ended by the system or another process. On an iPhone without a jailbreak, only calls from the app's own binaries are reported, see [frooky on iOS](./ios.md#features-that-work-differently).
 - **The app ends slightly later,** usually by about 20 ms for a call from Java code and 400 ms for one from native code, at most 1 s. Meanwhile, frooky saves the last events. The app can detect this, like any native hook.
-- **A hook on the call that ends the app,** e.g. `Process.killProcess()`, records no event, as this call never returns, see [Calls Without an Event](./output.md#calls-without-an-event).
-- **More details:** the last record of the output file, [`session-end`](./output.md#session-end), says that the app is gone (`process-terminated`), but not which call ended it. `-vv` adds the full crash report, the last message of the agent, i.e. of the part of frooky that runs in the app, and which calls of frooky to it failed.
+
+A hook on the call that ends the app, e.g. `Process.killProcess()`, records no event, as this call [never returns](./output.md#calls-without-an-event). `-vv` adds the full crash report and the last message of frooky's agent.
 
 **To let the app go on,** stop the call, or better the check before it, with a [script of your own](./cli.md#custom-scripts):
 
@@ -137,15 +131,15 @@ What you get with each option, if you spawn the app with `-f`:
 | **The same, with [`installEarly: true`](./hook-installation-timing.md#installearly-hook-before-targetready)** | 💀 App ends<br>❌ Event<br>❌ Reason | 💀 App ends<br>✅ Event<br>✅ Reason | 🟢 App goes on<br>✅ Event<br>❌ Reason | 🟢 App goes on<br>✅ Event<br>✅ Reason |
 | **Later,** while it starts or runs                                                                            | 💀 App ends<br>❌ Event<br>❌ Reason | 💀 App ends<br>✅ Event<br>✅ Reason | 🟢 App goes on<br>✅ Event<br>❌ Reason | 🟢 App goes on<br>✅ Event<br>✅ Reason |
 
-- **Event:** the output has the hooked calls right before the end. Without `-v`, they are lost if the app ends, as frooky sends events in batches.
-- **Reason:** frooky logs the call that ends the app, also if your script stops it. If the script stops the check instead, the app never makes this call, so there is nothing to log.
-- **On iOS,** `-f` only holds the app back at its start on a jailbroken iPhone, or if a [Frida Gadget waits for frooky](./ios.md#apps-that-wait-for-frooky).
+**Event** means that the output has the hooked calls right before the end. Without `-v`, they are lost if the app ends, as frooky sends events in batches. **Reason** means that frooky logs the call that ends the app, also if your script stops it. If the script stops the check instead, the app never makes this call.
+
+On iOS, `-f` only holds the app back at its start on a jailbroken iPhone, or if a [Frida Gadget waits for frooky](./ios.md#apps-that-wait-for-frooky).
 
 ## How frooky Is Tested
 
 Two [benchmarks](./develop.md#benchmarks) check that apps survive frooky, on emulators, the Simulator and an iPhone:
 
-- **Under load:** four threads call hooked functions without a break, also `open`, `read`, `malloc` and `HashMap.put()`. Meanwhile, hooks are removed and installed again, libraries load, threads end and hooked functions throw. The app has to survive, no event may get lost unless the [event queue](./output.md#calls-without-an-event) is full, and no thread may wait longer than 2 seconds.
+- **Under load:** four threads call hooked functions without a break, also `open`, `read`, `malloc` and `HashMap.put()`, while hooks are removed and installed again, libraries load and hooked functions throw. The app has to survive, no event may get lost unless the [event queue](./output.md#calls-without-an-event) is full, and no thread may wait longer than 2 seconds.
 - **While the app starts** (Android): with hundreds of hooks on Java classes and native libraries, with and without `installEarly`.
 
 They use small test apps and don't cover every app, so a hook on a [low-level function](#low-level-functions) is still a risk.

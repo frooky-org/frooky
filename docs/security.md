@@ -16,9 +16,9 @@ What frooky trusts, what it doesn't, and what you need to look after yourself.
 
 A hook file only declares what to hook and how to decode values. frooky never runs anything from it as code:
 
-- YAML is read with a safe loader: tags such as `!!python/object` are rejected, and so are aliases (`*name`), which could repeat a value exponentially often in a few bytes. Quote a value that starts with `*`, e.g. `"*Session"`.
-- Every hook file is checked against the [JSON schema](./schema/frooky-config.schema.json) before frooky connects to the device, and is at most 4 MiB and nested at most 100 levels deep. Names of classes, methods, modules and symbols can't contain control characters.
-- The agent, i.e. the part of frooky that runs in the app, doesn't run anything from a hook file as code either. It matches names, also those with a wildcard, as text, and its native code for `callerFilter` is the same for every hook file.
+- **YAML is read with a safe loader.** It rejects tags such as `!!python/object`, and aliases (`*name`), which could repeat a value exponentially often in a few bytes. Quote a value that starts with `*`, e.g. `"*Session"`.
+- **Every hook file is checked** against the [JSON schema](./schema/frooky-config.schema.json) before frooky connects to the device. It can have at most 4 MiB and 100 nested levels.
+- **The agent,** i.e. the part of frooky that runs in the app, only compares names as text, also those with a wildcard. Its native code for `callerFilter` is the same for every hook file.
 
 A hook file from someone else can still hook and slow down any function of the app, call methods of its objects with [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object) or [`elements`](./decoders/named-decoders.md#elements-decode-each-element), and change arguments or return values with [`set`](./set-values.md). Read it before you run it against an app with data you care about.
 
@@ -28,31 +28,30 @@ A [custom script](./cli.md#custom-scripts) runs inside the app and can do everyt
 
 ## The App Is Not Trusted
 
-The analyzed app shares its process with the frooky agent. It can detect frooky, and change what the agent records or sends. It can also make calls that frooky doesn't record: while a decoder runs code of the app, e.g. a `toString()`, a `-description` or a method that a hook file names with [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object), the hooked methods that this code calls have no event. The [`session-end`](./output.md#session-end) record counts these calls (`unrecorded`), but [not all of them](./output.md#calls-without-an-event).
+The analyzed app shares its process with the frooky agent, so it can detect frooky, and change what the agent records or sends. It can also hide calls: while a decoder runs code of the app, e.g. a `toString()` or a method that a hook file names with [`call`](./decoders/named-decoders.md#call-call-methods-of-an-object), the hooked methods that this code calls have no event. [`session-end`](./output.md#session-end) counts these calls (`unrecorded`), but [not all of them](./output.md#calls-without-an-event).
 
 frooky can show you what an app does, not prove what it doesn't do.
 
 The agent limits what values of the app can make it do:
 
-- A decoded value expands at most 20,000 elements in all (see [limits](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)), so a collection that contains itself can't hang or crash the app.
-- At most 10,000 events wait in the app's memory, with at most 256 MB of text in all of them together, so large values can't fill it. frooky slows the app down before this limit, and at the limit, it drops events with an error, see [Calls Without an Event](./output.md#calls-without-an-event).
-- Keys of maps and dictionaries are kept as they are, also `__proto__`. Keys whose text is equal get a number, e.g. `null #2`, instead of replacing each other.
-- Names are matched against wildcard patterns in time proportional to the length of the pattern times the length of the name, so that no name of the app can make this take very long.
+- **Large values:** a decoded value has at most [20,000 elements](./decoders/settings.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) in all, so a collection that contains itself can't hang or crash the app.
+- **Many events:** at most 10,000 wait in the app's memory, with at most 256 MB of text in all of them together. frooky slows the app down before this limit, and then [drops events](./output.md#calls-without-an-event) with an error.
+- **Names:** the keys of maps are kept as they are, also `__proto__`, and keys with the same text get a number, e.g. `null #2`, instead of replacing each other.
 
 The regular expressions you write in the `matches` of a `callerFilter`, an `argFilter` or a `returnFilter` run on the app's data. Avoid nested quantifiers such as `(a+)+`: a value of the app can make them backtrack for a very long time.
 
 The host, i.e. frooky on your computer, treats everything that it receives as untrusted:
 
-- Text from the agent is printed with control characters escaped, e.g. `\x1b`, so it can't move the cursor, change the window title or write to the clipboard (OSC 52). Only the console output of `-l` scripts keeps its colors.
-- The events are written to the output file as JSON. Treat the file as untrusted input in the tools that read it.
+- **The terminal:** control characters are escaped, e.g. `\x1b`, so the app can't move the cursor, change the window title or write to the clipboard (OSC 52). Only the console output of `-l` scripts keeps its colors.
+- **The output file** has the events as JSON. Treat it as untrusted input in the tools that read it.
 
 ## The Output File
 
 The events hold what the app passes to the hooked functions: keys, passwords, tokens and personal data. Store, share and delete the output file (`-o`, default `output.ndjson` or `output.json` in the working directory) like the data of the app.
 
-- **Only you can read it.** frooky gives the file the permissions `0600` at the start of each run, also a file that exists already. To share a recording, copy it or run `chmod` after the run. Windows, and file systems without permissions such as FAT or some network shares, keep their own rules. frooky warns if others can still read the file, e.g. because it belongs to another user.
+- **Only you can read it.** frooky gives the file the permissions `0600` at the start of each run, also a file that exists already, and warns if others can still read it, e.g. on a file system without permissions such as FAT. Windows keeps its own rules, which frooky doesn't check. To share a recording, copy it or run `chmod` after the run.
 - **It is only overwritten once frooky is attached to the app.** If the device is unplugged or the app isn't found, the recording of the last run stays. Use another `-o` to keep more than one.
-- **It isn't written through a link.** frooky refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. A shared folder or repository can't make it overwrite e.g. `~/.bashrc` by containing an `output.ndjson` that links there. To write through a link on purpose, give the file it links to.
+- **It isn't written through a link.** frooky refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. So a shared folder or repository can't make it overwrite e.g. `~/.bashrc` with an `output.ndjson` that links there.
 
 > [!WARNING]
 > The file isn't encrypted, and an administrator of the computer can read it. With `-e` or `-vv`, the terminal shows recorded values too. They are then also in everything that saves its output, e.g. the log of a CI job or a log that you attach to a public issue.

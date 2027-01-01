@@ -114,14 +114,9 @@ hookCollections:
 }
 ```
 
-Here, [`fields`](./named-decoders.md#fields-choose-the-fields-to-decode) shows the field `mAction` under the name `action`, and [`bitmask`](./named-decoders.md#constant-and-bitmask-decode-named-constants) shows the flags by the names in its map.
-
-- **Level 1 counts for one value only:** `requestCode` and `flags` are both an `int`, but only `flags` has a `decoder`.
-- **Level 2 wins over level 3:** frooky knows an `Intent` too. Without the entry in `types`, the event would have more of it, e.g. its extras.
+Here, [`fields`](./named-decoders.md#fields-choose-the-fields-to-decode) shows the field `mAction` under the name `action`, and [`bitmask`](./named-decoders.md#constant-and-bitmask-decode-named-constants) shows the flags by the names in its map. frooky knows an `Intent` too, but the entry in `types` wins: without it, the event would have more of the `Intent`, e.g. its extras.
 
 See [`04_decoder_resolution.yaml`](../examples/android/java/03_decoders/04_decoder_resolution.yaml).
-
-The next chapters explain the two levels that you control: [`decoder`](#decoder-override-the-default-decoder) for one value (level 1), and [`types`](#types-decode-all-values-of-a-type) for all values of a type (level 2).
 
 ## Choose a Decoder Yourself
 
@@ -180,10 +175,8 @@ hookCollections:
 | An Objective-C class         | `NSData`, without a `*`                                                                                    | Its settings                                                                                                                                 |
 | A Swift type                 | `Foundation.Data` or `Data`, `"[UInt8]"`, or `Array` for every array                                       | Its settings                                                                                                                                 |
 
-- **Settings:** `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and `objectId`. In C, the form `[type, { settings }]` also takes a `slice` with numbers.
-- **Precedence:** they win over the settings of the file, the collection and the hook, and over what frooky knows about the type. Those of a parameter or a return value win over them.
-- **Subclasses:** an entry also applies to the classes that extend or implement the type. If several entries fit, the closest one wins.
-- **The keys of a map** don't change, see [Nested Values](#nested-values).
+- **An entry can have** a `decoder`, `maxLength`, `maxItems`, `maxDepth`, `maxBytesRead`, `byteFormat` and `objectId`. In C, the form `[type, { settings }]` also takes a `slice` with numbers. [Settings Precedence](../hook-files.md#settings-precedence) says over which other settings they win.
+- **It also applies to the classes that extend or implement the type.** If several entries fit, the closest one wins.
 
 Examples: [Java](../examples/android/java/03_decoders/07_types.yaml), [native](../examples/android/native/03_decoders/11_types_with_settings.yaml), [Objective-C](../examples/ios/objc/03_decoders/05_types.yaml), [Swift](../examples/ios/swift/03_decoders/06_types.yaml)
 
@@ -236,8 +229,8 @@ hooks:
 Numbers, texts and buffers have nothing inside, so they don't add to the depth.
 
 - **A decoder that only fits the elements is used for them,** at any of the four levels. `decoder: hex` on a `List<byte[]>`, an `NSArray` or a `char **` decodes each element as hex.
-- **The keys of a map are names.** Nothing in the hook file changes them, not even `maxLength`. Settings only apply to the values, e.g. `decoder: hex` decodes an `NSDictionary` as `{ "user": { "type": "NSString", "value": "0x61646d696e" } }`.
-- **A field can have a decoder of its own,** e.g. in [`decoder: { fields: [[key, { decoder: hex }]] }`](./named-decoders.md#fields-choose-the-fields-to-decode) or in the `fields` of a [struct](./native.md#structs). It is level 1 for this field, or level 3 for a field of a struct or a class that frooky knows.
+- **The keys of a map are names,** which no setting changes, not even `maxLength`. So `decoder: hex` decodes an `NSDictionary` as `{ "user": { "type": "NSString", "value": "0x61646d696e" } }`.
+- **A field can have a decoder of its own,** e.g. in [`decoder: { fields: [[key, { decoder: hex }]] }`](./named-decoders.md#fields-choose-the-fields-to-decode) or in the `fields` of a [struct](./native.md#structs).
 
 ## Decoder Settings
 

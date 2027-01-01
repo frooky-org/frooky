@@ -10,7 +10,7 @@ Each folder shows one topic, and each file one feature, with the events it produ
 | Native (iOS)     | [`ios/native/`](./ios/native/)         | `value-passing`                                                                                                           |
 | Swift (preview)  | [`ios/swift/`](./ios/swift/)           | `value-passing`, and [`value-passing-release`](../../tests/target-apps/ios/value-passing-release/) for `08_stripped_apps` |
 
-**To start your own hook file, take the example of the feature you need.** Hooks on public APIs, such as `java.io.FileOutputStream`, libc's `read` or `CryptoKit`, work with any app that uses them. Others hook the target app's own code, e.g. `org.owasp.mastestapp.MastgTest`, most of them for iOS: replace these names with those of your app. Leave out what fits only the target app, e.g. a `callerFilter` with its package or library. [Best Practices](../best-practices.md) has the rules for a good hook file.
+**To start your own hook file, take the example of the feature you need.** Hooks on public APIs, such as `java.io.FileOutputStream`, libc's `read` or `CryptoKit`, work with any app that uses them. Others hook the target app's own code, e.g. `org.owasp.mastestapp.MastgTest`, most of them for iOS: replace these names with those of your app, also in a `callerFilter`. [Best Practices](../best-practices.md) has the rules for a good hook file.
 
 ## Topics
 
@@ -54,9 +54,8 @@ For an iPhone or Frida Gadget, see [frooky on iOS](../ios.md).
 
 ## How the Examples Are Tested
 
-- **The host unit tests** check that every example is a valid hook file.
-- **The integration tests** for [Android](../../tests/host/integration/android/test_examples.py) and [iOS](../../tests/host/integration/ios/test_examples.py) check that the hooks of the examples are found in the target apps. They leave out the crash example, and an `offset` that doesn't fit the tested build.
-- **The agent tests** check how values are recorded.
-- **`scripts/record_examples.py`** compares the `# Expected` comments with the events of a run. Run it with `-k` after you change an example or its app.
+The host unit tests check that every example is a valid hook file, and the integration tests for [Android](../../tests/host/integration/android/test_examples.py) and [iOS](../../tests/host/integration/ios/test_examples.py) that its hooks are found in the target apps. They leave out the crash example, and an `offset` that doesn't fit the tested build. How values are recorded is checked by the agent tests.
+
+`scripts/record_examples.py` compares the `# Expected` comments with the events of a run. Run it with `-k` after you change an example or its app.
 
 To add an example, follow the [rules for examples](../../.agents/skills/write-docs/SKILL.md#examples). If the target app doesn't call what it hooks, [add a method or function to the app](../../.agents/skills/target-apps/SKILL.md#add-a-test-situation) first.

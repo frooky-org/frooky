@@ -28,9 +28,9 @@ A value of C has no type at runtime, it is only a number or an address. So **the
 
 Write the type as in the declaration of the function. You can leave out all types for [known functions](../hook-declaration.md#known-functions), e.g. `open` or `SSL_write`.
 
-- **frooky skips a hook with a type that it doesn't know,** as a wrong guess can also make the values after it wrong. Say in [`types`](./README.md#types-decode-all-values-of-a-type) what the name stands for, e.g. `GLfloat: float`, as in [`06_own_type_names.yaml`](../examples/android/native/03_decoders/06_own_type_names.yaml). The entry also applies to pointers and arrays, e.g. a `GLfloat *`. A pointer to an unknown type is fine, e.g. `SSL *`: you see its address.
+- **frooky skips a hook with a type that it doesn't know,** as a wrong guess can also make the values after it wrong. Say in [`types`](./README.md#types-decode-all-values-of-a-type) what the name stands for, e.g. `GLfloat: float`, as in [`06_own_type_names.yaml`](../examples/android/native/03_decoders/06_own_type_names.yaml). A pointer to an unknown type is fine, e.g. `SSL *`: you see its address.
 - **A struct passed or returned by value** can't be decoded, only a pointer to it. Leave out this parameter and all after it, or the `returns`. In an x86_64 emulator, a function that returns a struct of more than 16 bytes also has a hidden first parameter: declare it as a `void *`, or all arguments are shifted by one.
-- **An object of a C++ class,** e.g. a `const std::string &`, is shown by its address, as frooky has no decoder for it. If the library has one, hook a function that gets the text as a `const char *`.
+- **An object of a C++ class,** e.g. a `const std::string &`, is shown by its address. If the library has one, hook a function that gets the text as a `const char *`.
 
 ## Pointers and Arrays
 
@@ -61,21 +61,20 @@ See [`02_pointers_and_arrays.yaml`](../examples/android/native/03_decoders/02_po
 
 frooky knows the basic types of C, many type names of POSIX, JNI and Apple, and common structs. For example:
 
-| Type                                                        | Decoded as                                                   |
-| ----------------------------------------------------------- | ------------------------------------------------------------ |
-| `pid_t`, `mode_t`, `jint`, `NSInteger`                      | A number                                                     |
-| `struct stat *`, `struct tm *`                              | Its fields                                                   |
-| `struct sockaddr *`                                         | The address: `"192.0.2.1:443"`                               |
-| `jstring`, `jbyteArray` (Android)                           | Its text or bytes, as in Java                                |
-| `CFStringRef`, `CFDictionaryRef`, `SecCertificateRef` (iOS) | The object, as in [Objective-C hooks](./objc.md#known-types) |
-| `[LAPolicy, policy]` and other enums of Apple's (iOS)       | The [name](./named-decoders.md#ios-hooks-apples-enums)       |
+| Type                                                        | Decoded as                                                                      |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `pid_t`, `mode_t`, `jint`, `NSInteger`                      | A number. An `in_port_t` is in network byte order, as in C: port 443 is `47873` |
+| `struct stat *`, `struct tm *`                              | Its fields                                                                      |
+| `struct sockaddr *`                                         | The address: `"192.0.2.1:443"`                                                  |
+| `jstring`, `jbyteArray` (Android)                           | Its text or bytes, as in Java                                                   |
+| `CFStringRef`, `CFDictionaryRef`, `SecCertificateRef` (iOS) | The object, as in [Objective-C hooks](./objc.md#known-types)                    |
+| `[LAPolicy, policy]` and other enums of Apple's (iOS)       | The [name](./named-decoders.md#ios-hooks-apples-enums)                          |
 
 All type names are in [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/framework/androidNativeRegistry.ts) and [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts).
 
-- **On iOS,** every name like `CF...Ref` or `Sec...Ref` works. Declare another object of Core Foundation in `types`, e.g. `CGImageRef: CFTypeRef`.
-- **Other objects** are addresses, e.g. a `jobject`, an `id` or an `NSString *`. [`objectId: true`](./settings.md#objectid-follow-an-object) shows the class of a `jobject` or an `id`. For an `NSString *`, declare `CFStringRef` instead.
-- **A socket address** is sometimes only a `void *` in a header. Declare it as a `struct sockaddr *` anyway, and you see e.g. `"192.0.2.1:443"`, `"[::1]:443"` or the path of a Unix socket, see [`13_socket_addresses.yaml`](../examples/android/native/03_decoders/13_socket_addresses.yaml).
-- **`in_port_t` and `in_addr_t`** are in network byte order, as in C: port 443 is `47873`.
+- **On iOS,** every name like `CF...Ref` or `Sec...Ref` works. Declare another object of Core Foundation in `types`, e.g. `CGImageRef: CFTypeRef`, and an `NSString *` as a `CFStringRef`.
+- **Other objects** are shown by their address, e.g. a `jobject` or an `id`. [`objectId: true`](./settings.md#objectid-follow-an-object) shows their class.
+- **A socket address** is sometimes only a `void *` in a header. Declare it as a `struct sockaddr *` anyway, and you see e.g. `"[::1]:443"` or the path of a Unix socket, see [`13_socket_addresses.yaml`](../examples/android/native/03_decoders/13_socket_addresses.yaml).
 
 ### Known Structs
 
@@ -155,11 +154,8 @@ hookCollections:
 ```
 
 - **frooky calculates where each field is,** as a C compiler does. So it needs all fields, or an [`offset`](#structs-with-unknown-fields).
-- **A field can have settings,** e.g. a `decoder` or a `slice`. A name in `slice` is another field of the struct, an integer or a pointer to one.
 - **To see only some fields,** add a `decoder` next to `fields`: `decoder: { fields: [version, label] }`.
-- **A list of structs** is a `struct point *` with a `slice`.
 - **Not supported:** unions, bit fields and packed structs. Leave out a union or a bit field, and give the next field an `offset`. In a packed struct, give every field one.
-- **If frooky can't read what a field points to,** you see the address in the field. If it can't read the struct, or doesn't know the type of a field, you see the address of the struct. The log says why.
 
 Examples: [Android](../examples/android/native/03_decoders/08_structs.yaml), [iOS](../examples/ios/native/03_decoders/08_structs.yaml)
 
@@ -209,9 +205,7 @@ types:
     };
 ```
 
-- **Names that frooky doesn't know,** such as `u32` or `undefined4`, need an entry of their own.
-- **C text can't have a `slice` or a `decoder`.** Write the struct with `fields` if you need them.
-- **Not supported:** a struct or union that is declared inside the struct, a macro as the length of an array, and lines such as `#ifdef`.
+A name that frooky doesn't know, such as `u32` or `undefined4`, needs an entry of its own. C text can't have a `slice` or a `decoder`, so write the struct with `fields` if you need them. frooky doesn't support a struct or union that is declared inside the struct, a macro as the length of an array, and lines such as `#ifdef`.
 
 See [`10_structs_from_c.yaml`](../examples/android/native/03_decoders/10_structs_from_c.yaml).
 

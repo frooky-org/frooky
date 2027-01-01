@@ -134,9 +134,7 @@ With `-e`/`--print-events`, frooky also prints the events, but not the other rec
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- `time` is in the time zone of the computer that runs frooky, while the output file has UTC.
-- The box has no hook file, and doesn't say if a value has another type than the declared one.
-- If events arrive faster than the terminal prints them, frooky skips the oldest ones and says how many. The output file has the skipped ones too.
+`time` is in the time zone of the computer that runs frooky, while the output file has UTC. If events arrive faster than the terminal prints them, frooky skips the oldest ones and says how many. The output file has the skipped ones too.
 
 ### JSON Output
 
@@ -228,9 +226,7 @@ jq -r 'select(.type == "call") | "\(.javaClass // .objcClass // .swiftType // .m
 jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0)' output.ndjson
 ```
 
-- **While the app runs,** use `tail -f output.ndjson | jq ...`.
-- **With `--format json`,** start with `.[] |`, e.g. `jq '.[] | select(.type == "call")' output.json`.
-- **With `--minimal`,** the events have no `type` and no `hookFiles`, so leave these conditions out.
+- **While the app runs,** use `tail -f output.ndjson | jq ...`. With `--format json`, start with `.[] |`, e.g. `jq '.[] | select(.type == "call")' output.json`. With `--minimal`, leave out the conditions on `type` and `hookFiles`.
 - **An event names the class whose code ran,** and not always the name in the hook file: with a wildcard, for an [interface, a protocol or an abstract class](./hook-declaration.md#interfaces-and-abstract-classes), and with [`includeSubclasses`](./hook-declaration.md#includesubclasses). The class of the object is in `objectClass`, if it is another one.
 
 ## Understand the Values
@@ -367,14 +363,10 @@ Events with the same `objectId` are about the same object. It is the number by w
 
 So an object can also be found in what the app logs, in a crash report or in a debugger. In a Frida script, `new ObjC.Object(ptr("0x283f2a0c0"))` is the object of an Objective-C event.
 
-An argument or return value with the setting [`objectId: true`](./decoders/settings.md#objectid-follow-an-object) has an `objectId` too, e.g. a key that is passed to a `Cipher`. It is the same text as in the events about that object. [Decoder Settings](./decoders/settings.md#objectid-follow-an-object) says which values can have one.
+An argument or return value with the setting [`objectId: true`](./decoders/settings.md#objectid-follow-an-object) has an `objectId` too, e.g. a key that is passed to a `Cipher`. It is the same text as in the events about that object. Some Java objects [have one without the setting](./decoders/settings.md#objectid-follow-an-object).
 
-Some Java objects [have one without the setting](./decoders/settings.md#objectid-follow-an-object), as the event only shows their class: those without data of their own, e.g. a `WebView`, and the return value of a method that returns the object it was called on, unless it has a text or elements, e.g. a `StringBuilder`.
-
-- **It isn't Java's `hashCode()`,** which many classes calculate from their content: two equal keys have the same one, and that of a list changes with every element. For a class without a `hashCode()` of its own, both are the same number.
-- **One run:** the same object has another `objectId` in the next run.
-- **Two objects can have the same one:** on Android in rare cases, as it only has 28 bits. On iOS, a new object can get the address of one that was freed.
-- **Pointers on iOS:** a native hook shows an object that is only declared as a pointer, e.g. as `void *`, by its address, which is its `objectId`.
+- **It isn't Java's `hashCode()`,** which many classes calculate from their content: two equal keys have the same one, and that of a list changes with every element.
+- **It only identifies an object in one run,** and two objects can have the same one: on Android in rare cases, as it only has 28 bits, and on iOS if a new object gets the address of one that was freed.
 
 ### Exceptions
 
@@ -398,13 +390,12 @@ If a method or function throws, its event has an `exception` instead of a `retur
 | Objective-C     | The name, e.g. `NSInvalidArgumentException`                                                              | The reason, e.g. `'not-a-port' is no port`                                      | [Objective-C](./examples/ios/objc/02_parameters_and_return_values/04_exceptions.yaml)  |
 | Swift (preview) | The type of the error, e.g. `MyApp.LoginError`, or the domain of an `NSError`, e.g. `NSCocoaErrorDomain` | Its description, for an `NSError` with the code, e.g. `Code=260 "The file ..."` | [Swift](./examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml)       |
 
-- **`value` is missing** if the exception says nothing, e.g. a Java exception without a message or a thrown C++ `int`.
 - **A native hook needs `returns` or an `out` or `inout` parameter** to record an exception. With none of them, the call is recorded when the function is entered.
-- **The event of a native or Objective-C hook can come later,** also with a later `timestamp`: usually by some milliseconds, and at the latest when frooky stops. Nothing tells frooky that an exception has left a function, so it finds out by looking at the stack of the thread.
+- **The event of a native or Objective-C hook can come later,** also with a later `timestamp`: usually by some milliseconds, and at the latest when frooky stops. If nothing catches the exception, it ends the app, and the last events of these hooks can be lost.
 - **A function that catches an exception itself can lack its `returnValue`** in the iOS Simulator and on a jailbroken iPhone, as Frida doesn't see it return.
 - **On an iPhone without a jailbreak,** only Objective-C hooks record exceptions. One that leaves a function with a native or Swift hook [ends the app](./ios.md#what-crashes-the-app). Swift errors (`throws`) aren't exceptions in this sense: Swift hooks record them there too.
-- **If nothing catches the exception, it ends the app,** and the last events of native and Objective-C hooks can be lost.
-- **Not tested on Android:** C++ exceptions in a library that uses the older C++ runtime of GCC (`libgcc`).
+
+The `value` is missing if the exception says nothing, e.g. a Java exception without a message or a thrown C++ `int`. C++ exceptions in an Android library that uses the older C++ runtime of GCC (`libgcc`) aren't tested.
 
 ### Numbers and Null
 
@@ -629,9 +620,7 @@ One record for each hook file at the start, and one whenever frooky applies a ch
 }
 ```
 
-- **The last record of a `path` is the current version.** The `path` stays the same, while `hookFile` changes with the `id` of the `metadata`.
-- **The [`hook`](#hook) records of a reload follow it,** and show which hooks were removed and added. A few events from just before the reload can come after it too.
-- **A file that isn't applied has no new record,** e.g. an invalid one, or one in which only comments changed.
+The last record of a `path` is the current version. The `path` stays the same, while `hookFile` changes with the `id` of the `metadata`. The [`hook`](#hook) records of a reload follow it, and show which hooks were removed and added. A few events from just before the reload can come after it too. A file that isn't applied has no new record, e.g. an invalid one.
 
 ### `hook`
 

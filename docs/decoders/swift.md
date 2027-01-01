@@ -81,9 +81,9 @@ An instance of a class is decoded by its `description` or `debugDescription`. If
 }
 ```
 
-- **All stored properties with a value** are shown, also private and inherited ones.
-- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, or if no field has a value, you see the class and the address, e.g. `MyApp.Session@0x283f2a0c0`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
-- **A class that extends `NSObject`** is only decoded by its text if it, or a superclass other than `NSObject`, overrides `description`. A `debugDescription` isn't enough.
+All stored properties with a value are shown, also private and inherited ones. A class that extends `NSObject` is only decoded by its text if it overrides `description`: a `debugDescription` isn't enough.
+
+**Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, or if no field has a value, you see the class and the address, e.g. `MyApp.Session@0x283f2a0c0`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
 
 See [`08_fields.yaml`](../examples/ios/swift/03_decoders/08_fields.yaml).
 
@@ -98,7 +98,6 @@ params:
 ```
 
 - **`slice` works on** `UnsafePointer`, `UnsafeRawPointer` and their mutable forms, but not on an `OpaquePointer`. An `UnsafeBufferPointer` is a struct, so you see its address and size, but not the data.
-- **A decoder needs it too:** `hex` on a pointer without a `length` only shows the address, with a warning.
 - **In some methods, e.g. an `async` or a generic one,** the address of a typed pointer, e.g. an `UnsafePointer<Int>`, can be missing. You then see `"unknown address"`.
 
 ## Option Sets

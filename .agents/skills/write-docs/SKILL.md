@@ -65,6 +65,7 @@ Say what to do before why. Leave internals, e.g. class names of the agent, to Un
 
 - **Short:** one idea per sentence. Split or cut a paragraph or bullet of more than about 60 words. If you add a paragraph, look for one to remove.
 - **Table** for things with the same attributes, **list** for independent facts with the key point in bold first, **text** for an argument.
+- **Few list items, each of them worth reading.** A list outside Under the Hood has about two to five. Before you add one, check whether it fits into an existing one on the same topic. Leave out what is obvious, what the example or the table above already shows, and what another page says. A rare case that only needs an explanation belongs into Under the Hood, which can have more detail. A single item is text, not a list.
 - **Neutral and technical:** state what frooky does, in plain English. Not allowed:
   - Marketing and praise, of frooky or of Frida: "powerful", "simply", "easily", "seamless", or numbers of tests and features to impress.
   - Slogans, aphorisms and contrasts for effect: "easy to start, deep when needed", "a wrong value is worse than a missing one", "X is powerful, but ...".

@@ -61,9 +61,8 @@ sequenceDiagram
     R->>A: Start the first Activity
 ```
 
-- **Java hooks on classes of the app** can't be installed before, as only the app's class loader finds these classes. The same holds for hooks that search all classes: with a [class wildcard](./hook-declaration.md#class-wildcards) or a `classLoader`, for the classes below an [interface or an `abstract` class](./hook-declaration.md#interfaces-and-abstract-classes), and for those that [`includeSubclasses`](./hook-declaration.md#includesubclasses) adds.
+- **Java hooks on classes of the app** can't be installed before, as only the app's class loader finds these classes. The same holds for hooks that search all classes: with a [class wildcard](./hook-declaration.md#class-wildcards), a `classLoader` or [`includeSubclasses`](./hook-declaration.md#includesubclasses), and on an [interface or an `abstract` class](./hook-declaration.md#interfaces-and-abstract-classes).
 - **Native hooks** could be installed before, but a hook on a function like `read` or `close` can deadlock the runtime while it starts.
-- **Java frames in the stack traces of native hooks** are left out before, as reading them can crash the app.
 
 Of the Java hooks, only those that name a class of the framework exactly, e.g. `javax.crypto.Cipher`, don't wait: frooky installs them before the app starts.
 
@@ -94,9 +93,9 @@ You need `installEarly` for what runs before `targetReady`:
 
 Only native hooks have this setting. It has no effect on iOS or when you attach. When you use it:
 
-- **Give hooks on frequent libc functions a `callerFilter`,** e.g. on `open`, `read` or `malloc`. Otherwise they also run on the threads of the runtime and on those that load a library, which can deadlock the app. A `not` filter isn't enough, as it lets code outside any module through. frooky warns about both.
-- **Expect no Java frames** before `targetReady`, see [Skipped Stack Traces](./stack-traces.md#skipped-stack-traces).
+- **Give hooks on frequent libc functions a `callerFilter`,** e.g. on `open`, `read` or `malloc`. Otherwise they also run on the threads of the runtime and on those that load a library, which can deadlock the app. A `not` filter isn't enough, as it lets code outside any module through.
 - **Hook the loader with care.** A hook on `android_dlopen_ext` shows which libraries the app loads with `System.loadLibrary()`, but can break loads across linker namespaces.
+- **Expect no Java frames** before `targetReady`, see [Skipped Stack Traces](./stack-traces.md#skipped-stack-traces).
 
 See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/04_before_target_ready.yaml). [Native Hooks: Timing on Android](./under-the-hood/native.md#timing-on-android) in Under the Hood explains the startup in detail.
 
@@ -110,9 +109,7 @@ This helps if the hooks make the startup slow, if the app checks for hooks only 
 frooky -U -f com.example.app --delay 0.1 hooks.yaml
 ```
 
-- **The app never waits for the hooks,** also if the delay ends before [`targetReady`](#targetready).
-- **It applies to all hooks,** also to those with `installEarly: true`. Calls before that aren't recorded.
-- **The hooks are ready a bit later than the delay,** as frooky needs time to install them, see [Hook Installation](./performance.md#hook-installation).
+- **The app never waits for the hooks,** so they are ready a bit later than the delay, as frooky needs [time to install them](./performance.md#hook-installation). All calls before that aren't recorded, also those of hooks with `installEarly: true`.
 - **Frida and frooky's agent are in the app from the start,** but the agent does nothing until the delay is over. With `-v`, a call that ends the app is also only logged from then on.
 - **[Scripts of your own](./cli.md#custom-scripts) (`-l`) aren't delayed,** e.g. one that keeps the app from ending itself.
 
