@@ -127,7 +127,7 @@ def test_stale_sdk_tables_names_the_table_and_its_generator(tmp_path):
     ios = [table for table, (platform, _) in SDK_TABLES.items() if platform == "ios"]
     stale, output = stale_sdk_tables(tmp_path, lists)
     assert stale is False
-    assert output.splitlines()[0] == f"{ios[0]} is older than platform.yaml, third_party.yaml of scripts/native_functions/: run `uv run scripts/generate_ios_sdk_tables.py` on a Mac"
+    assert output.splitlines()[0] == f"{ios[0]} is older than platform.yaml, third_party.yaml of known-c-apis/: run `uv run scripts/generate_ios_sdk_tables.py` on a Mac"
     assert [line.split(" ")[0] for line in output.splitlines()] == ios
     (tmp_path / ios[0]).unlink()
     assert stale_sdk_tables(tmp_path, lists)[0] is False

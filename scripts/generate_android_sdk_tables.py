@@ -3,7 +3,7 @@
 
 Usage: uv run scripts/generate_android_sdk_tables.py [--ndk <path>] [--check]
 
-Writes three tables from the lists in scripts/native_functions/ and the NDK's headers:
+Writes three tables from the lists in known-c-apis/ and the NDK's headers:
 - frooky/agent/src/android/native/decoders/framework/androidKnownFunctions.generated.ts: the C functions with their types, which native hooks
   without `params` and `returns` are decoded with.
 - frooky/agent/src/android/native/decoders/framework/androidSystemConstants.generated.ts: the constants of system calls and the errno names,
@@ -13,7 +13,7 @@ Writes three tables from the lists in scripts/native_functions/ and the NDK's he
 
 The default NDK is $ANDROID_NDK_HOME, else the newest one in $ANDROID_HOME/ndk or $ANDROID_SDK_ROOT/ndk.
 
-Run it with a new NDK or after changing a file of scripts/native_functions/. It downloads the headers the NDK lacks. With --check, exits with 1 if a table differs from what it would
+Run it with a new NDK or after changing a file of known-c-apis/. It downloads the headers the NDK lacks. With --check, exits with 1 if a table differs from what it would
 write, without writing them. The iOS counterpart is generate_ios_sdk_tables.py.
 """
 

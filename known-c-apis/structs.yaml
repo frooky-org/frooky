@@ -162,6 +162,12 @@ structs:
       headers: [sys/sysinfo.h]
       fields: [uptime, loads, totalram, freeram, sharedram, bufferram, totalswap, freeswap, procs, mem_unit]
 
+  # What __android_log_logd_logger() gets.
+  struct __android_log_message:
+    android:
+      headers: [android/log.h]
+      fields: [buffer_id, priority, tag, message, file, line]
+
   struct dl_phdr_info:
     android:
       headers: [link.h]

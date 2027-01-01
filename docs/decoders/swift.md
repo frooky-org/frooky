@@ -81,7 +81,7 @@ An instance of a class is decoded by its `description` or `debugDescription`. If
 }
 ```
 
-All stored properties with a value are shown, also private and inherited ones. If frooky can't find the type of one, you see `[unknown type not decoded]`. A class that extends `NSObject` is only decoded by its text if it overrides `description`: a `debugDescription` isn't enough.
+All stored properties with a value are shown, also private and inherited ones. If frooky can't find the type of one, you see `[type not found, not decoded]`. A class that extends `NSObject` is only decoded by its text if it overrides `description`: a `debugDescription` isn't enough.
 
 **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, or if no field has a value, you see the class and the address, e.g. `MyApp.Session@0x283f2a0c0`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
 

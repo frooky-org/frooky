@@ -139,4 +139,4 @@ def test_functions_known_in_every_module_have_a_prefix_of_their_library() -> Non
     libraries = [library for file in SPECIFICATIONS for library in yaml.safe_load((FUNCTIONS_DIR / file).read_text())["libraries"].values()]
     names = [name for library in libraries if "modules" not in library for name in functions_of(library, "android")]
     assert names
-    assert [name for name in names if not name.startswith(("SSL_", "EVP_", "sqlite3_"))] == []
+    assert [name for name in names if not name.startswith(("SSL_", "EVP_", "PKCS5_", "sqlite3_"))] == []

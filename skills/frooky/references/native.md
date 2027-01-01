@@ -44,7 +44,7 @@ hookCollections:
 
 ## Known Functions
 
-frooky knows the parameters and return values of common C functions: the C library (`open`, `read`, `connect`, ...), OpenSSL and BoringSSL (`SSL_`, `EVP_`), SQLite (`sqlite3_`), and on iOS CommonCrypto and the Security framework. [Known Functions](https://github.com/frooky-org/frooky/blob/main/docs/known-functions.md) lists them.
+frooky has a frooky signature for common C functions, with the types and the meaning of their parameters and return values: the C library (`open`, `read`, `connect`, ...), OpenSSL and BoringSSL (`SSL_`, `EVP_`), SQLite (`sqlite3_`), and on iOS CommonCrypto and the Security framework. [Known Functions](https://github.com/frooky-org/frooky/blob/main/docs/known-functions.md) lists them.
 
 - **Use the short form for them.** Their arguments have names, buffers have their `slice`, and failed calls of the C library their `errno`.
 - **Your declaration wins, and frooky fills in the rest.** To change one argument, e.g. with an `argFilter` or a `decoder`, declare the `params` up to it, and every later one you want to see: only declared parameters are decoded. Leave `returns` out, so that frooky still decodes the return value with `errno`.

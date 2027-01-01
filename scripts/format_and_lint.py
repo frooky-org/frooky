@@ -35,7 +35,7 @@ JSDOC_FILES = (
     "frooky/agent/src/shared/input/*.ts",
     "frooky/agent/src/shared/output/*.ts",
 )
-# The tables generated from scripts/native_functions/: the platform and the lists each one is made from.
+# The tables generated from known-c-apis/: the platform and the lists each one is made from.
 SDK_TABLES = {
     "frooky/agent/src/android/native/decoders/framework/androidKnownFunctions.generated.ts": ("android", SPECIFICATIONS),
     "frooky/agent/src/ios/native/decoders/framework/iosKnownFunctions.generated.ts": ("ios", SPECIFICATIONS),
@@ -94,7 +94,7 @@ def stale_sdk_tables(root: Path = REPOSITORY, directory: Path | None = None) -> 
         expected = specifications_hash(platform, lists, directory) if directory else specifications_hash(platform, lists)
         if hash_of_table(root / table) != expected:
             mac = " on a Mac" if platform == "ios" else ""
-            stale.append(f"{table} is older than {', '.join(lists)} of scripts/native_functions/: run `uv run scripts/generate_{platform}_sdk_tables.py`{mac}")
+            stale.append(f"{table} is older than {', '.join(lists)} of known-c-apis/: run `uv run scripts/generate_{platform}_sdk_tables.py`{mac}")
     return not stale, "\n".join(stale)
 
 
@@ -123,7 +123,7 @@ CHECKS = (
     Check("docs", "links and tables of contents of the Markdown files", command(sys.executable, ".agents/skills/write-docs/check_docs.py")),
     Check("schema", "the generated JSON schemas match the input and output types", command("tsx", "scripts/generateJsonSchema.ts", "--check", cwd=AGENT_DIR)),
     Check("decoder-lists", "the generated lists of the decoder classes match the decoders/ folders", command("node", "scripts/generateDecoderLists.js", "--check", cwd=AGENT_DIR)),
-    Check("sdk-tables", "the tables of known C functions, structs and system constants are generated from the current scripts/native_functions/", stale_sdk_tables),
+    Check("sdk-tables", "the tables of known C functions, structs and system constants are generated from the current known-c-apis/", stale_sdk_tables),
     Check("jsdoc", "JSDoc comments only in the input and output schema types", rule(misplaced_jsdoc, "frooky/agent/*.ts", fix="Use // comments: JSDoc is for the input and output types, which become the JSON schemas.")),
 )
 

@@ -15,8 +15,8 @@ import { classOfType } from "../helpers/objcObjects";
 
 // Of a type that `typeOfField()` doesn't know. Without the hint, an event would say nothing about what the object has there.
 function undecodableField(encoding: string): Omit<Member<NativePointer>, "name"> {
-  const type = encoding === "" ? "unknown type" : objcTypeNameFromEncoding(encoding);
-  const hint = new Placeholder(`[${type} not decoded]`);
+  const type = objcTypeNameFromEncoding(encoding);
+  const hint = new Placeholder(encoding === "" ? "[type not found, not decoded]" : `[${type} not decoded]`);
   return { type, isUndecodable: true, read: () => hint };
 }
 

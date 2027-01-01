@@ -1,6 +1,14 @@
 # Lists of Known C Functions, Structs and Constants
 
-These files map the public C APIs of Android and iOS, and of a few third-party libraries, to frooky. With them, frooky decodes [known functions](../../docs/known-functions.md) without a declaration in the hook file. This page explains where the information comes from, what the scripts do with it, and what a developer has to add.
+These files map the public C APIs of Android and iOS, and of a few third-party libraries, to frooky. With them, frooky decodes [known functions](../docs/known-functions.md) without a declaration in the hook file. This page explains where the information comes from, what the scripts do with it, and what a developer has to add.
+
+The result for each function is its **frooky signature:** the types, the names of the parameters and what they mean. A developer writes the **mapping** that leads from the public specification to it, and a script adds the types:
+
+```text
+Public specification  int open(const char *path, int flags, ...);   and the text of its man page
+Mapping               open: { params: [path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
+frooky signature      open: { params: [["const char *", "path"], ["int", "flags", { decoder: { bitmask: "openFlags" } }]], returns: ["int", { decoder: "fd", errno: true }] }
+```
 
 <!-- TOC -->
 
@@ -18,7 +26,7 @@ These files map the public C APIs of Android and iOS, and of a few third-party l
 ## The Process
 
 ```text
-1. PUBLIC SPECIFICATION         2. OUR MAPPING               3. TABLE OF THE AGENT
+1. PUBLIC SPECIFICATION         2. MAPPING                   3. FROOKY SIGNATURE
 
    header: types, values  ----------------- script --------->  types and values
    text:   the meaning    --->  *.yaml  --- script --------->  the meaning
@@ -30,17 +38,18 @@ These files map the public C APIs of Android and iOS, and of a few third-party l
 
 ## The Sources
 
-| Library                             | Types and values (scripts)                             | Meaning (developer)                                                                                                         |
-| ----------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| C library, dynamic linker           | Headers of the NDK and the iOS SDK                     | [man7.org](https://man7.org/linux/man-pages/), where the headers of the NDK link to as well                                 |
-| C library, only on Android          | Headers of the NDK                                     | man7.org, or the header in the [source of Android](https://android.googlesource.com/platform/bionic/)                       |
-| C library, only on iOS              | Headers of the iOS SDK, `ptrace.h` from Apple's source | [Apple's man pages for iOS](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/) |
-| Log, `android_dlopen_ext` (Android) | Headers of the NDK                                     | [NDK reference](https://developer.android.com/ndk/reference)                                                                |
-| CommonCrypto (iOS)                  | Headers of the iOS SDK                                 | The comments in [Apple's headers](https://github.com/apple-oss-distributions/CommonCrypto)                                  |
-| Security framework (iOS)            | Headers of the iOS SDK                                 | [Apple's documentation](https://developer.apple.com/documentation/security)                                                 |
-| BoringSSL and OpenSSL               | Headers of Android's BoringSSL                         | [Documentation of OpenSSL](https://docs.openssl.org/3.0/man3/)                                                              |
-| SQLite                              | Header of Android's SQLite                             | [Documentation of SQLite](https://www.sqlite.org/c3ref/funclist.html)                                                       |
-| SQLCipher                           | Header of WCDB's copy                                  | The comments in the same header                                                                                             |
+| Library                             | Types and values (scripts)                             | Meaning (developer)                                                                                                                                              |
+| ----------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C library, dynamic linker           | Headers of the NDK and the iOS SDK                     | [man7.org](https://man7.org/linux/man-pages/), where the headers of the NDK link to as well                                                                      |
+| C library, only on Android          | Headers of the NDK                                     | man7.org, or the header in the [source of Android](https://android.googlesource.com/platform/bionic/)                                                            |
+| C library, only on iOS              | Headers of the iOS SDK, `ptrace.h` from Apple's source | [Apple's man pages for iOS](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/)                                      |
+| Log, `android_dlopen_ext` (Android) | Headers of the NDK                                     | [NDK reference](https://developer.android.com/ndk/reference)                                                                                                     |
+| CommonCrypto (iOS)                  | Headers of the iOS SDK                                 | The comments in [Apple's headers](https://github.com/apple-oss-distributions/CommonCrypto)                                                                       |
+| Security framework (iOS)            | Headers of the iOS SDK                                 | [Apple's documentation](https://developer.apple.com/documentation/security)                                                                                      |
+| Core Foundation, Network (iOS)      | Headers of the iOS SDK                                 | Apple's documentation: [Core Foundation](https://developer.apple.com/documentation/corefoundation), [Network](https://developer.apple.com/documentation/network) |
+| BoringSSL and OpenSSL               | Headers of Android's BoringSSL                         | [Documentation of OpenSSL](https://docs.openssl.org/3.0/man3/)                                                                                                   |
+| SQLite                              | Header of Android's SQLite                             | [Documentation of SQLite](https://www.sqlite.org/c3ref/funclist.html)                                                                                            |
+| SQLCipher                           | Header of WCDB's copy                                  | The comments in the same header                                                                                                                                  |
 
 man7.org documents Linux, so it can differ from Android and iOS:
 
@@ -57,22 +66,21 @@ int open(const char* _Nonnull __path, int __flags, ...);
 
 The script takes `const char *`, `int`, and `int` for the return value. The rest is in the text of [`open(2)`](https://man7.org/linux/man-pages/man2/open.2.html):
 
-| The text says                                                                        | The developer writes                                      |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| The first parameter is `path`. Its type already says that it is text                 | `path`                                                    |
-| `flags` has one access mode, and other flags that are "bitwise ORed"                 | `[flags, { decoder: { bitmask: openFlags } }]`            |
-| `...`: [optional arguments](../../docs/hook-declaration.md#c-functions), here `mode` | Nothing. frooky can't know whether the caller passed them |
-| "return the new file descriptor"                                                     | `decoder: fd`                                             |
-| "On error, -1 is returned and `errno` is set"                                        | `errno: true`                                             |
+| The text says                                                                     | The developer writes                                      |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| The first parameter is `path`. Its type already says that it is text              | `path`                                                    |
+| `flags` has one access mode, and other flags that are "bitwise ORed"              | `[flags, { decoder: { bitmask: openFlags } }]`            |
+| `...`: [optional arguments](../docs/hook-declaration.md#c-functions), here `mode` | Nothing. frooky can't know whether the caller passed them |
+| "return the new file descriptor"                                                  | `decoder: fd`                                             |
+| "On error, -1 is returned and `errno` is set"                                     | `errno: true`                                             |
 
-This is the entry in [`platform.yaml`](./platform.yaml), with the link to the text above it:
+This is the mapping in [`platform.yaml`](./platform.yaml):
 
 ```yaml
-# https://man7.org/linux/man-pages/man2/open.2.html
 open: { params: [path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
 ```
 
-The script puts both together for the agent. You don't edit this line:
+The script puts both together. The result is the frooky signature, in the table of the agent. You don't edit this line:
 
 ```typescript
 open: { params: [["const char *", "path"], ["int", "flags", { decoder: { bitmask: "openFlags" } }]], returns: ["int", { decoder: "fd", errno: true }] },
@@ -121,7 +129,7 @@ Only add what is public and stable, as the tables serve every version of Android
 ## Add a Function
 
 1. **Find its text** in one of [the sources](#the-sources), and check that the headers of the platform declare it.
-2. **Write the entry,** with the link to the text as a comment above it. If its library isn't in the file yet, or its header isn't, add them too:
+2. **Write its mapping** below its library. If the library isn't in the file yet, add it with a `# Source:` comment above it that links to its documentation, once for all of its functions. A library has:
 
    | Key         | What it has                                                                                                    |
    | ----------- | -------------------------------------------------------------------------------------------------------------- |
@@ -139,8 +147,8 @@ Only add what is public and stable, as the tables serve every version of Android
 
    An entry in an `android:` block only changes the Android tables. An entry for iOS or for both platforms needs the Mac: without one, the `sdk-tables` check fails until somebody has generated the iOS tables.
 
-4. **Compare the new line of the table with the specification.** Never edit a `*.generated.ts` file.
-5. **Test it on a device,** with an agent test that calls the function. For Android (iOS: see [Testing](../../docs/develop.md#testing)):
+4. **Compare the new frooky signature in the table with the specification.** Never edit a `*.generated.ts` file.
+5. **Test it on a device,** with an agent test that calls the function. For Android (iOS: see [Testing](../docs/develop.md#testing)):
 
    ```bash
    cd frooky/agent
@@ -148,18 +156,18 @@ Only add what is public and stable, as the tables serve every version of Android
    ```
 
 6. **Build the agent** with `uv run scripts/compile_agent.py --dev` before you try the function with `frooky`. The agent tests don't need it.
-7. **Add it to [Known Functions](../../docs/known-functions.md)** by hand.
+7. **Add it to [Known Functions](../docs/known-functions.md)** by hand.
 8. **Commit the list and the tables together.** CI doesn't generate them, but it runs the `sdk-tables` check, which fails if a table is older than its list.
 
 Generate the tables after a new NDK or Xcode too, as the `sdk-tables` check doesn't notice it. With `--check`, the scripts only compare and write nothing.
 
-A new set in `system_constants.yaml` is also a new name in the hook-file format: follow the [`change-hook-schema`](../../.agents/skills/change-hook-schema/SKILL.md) skill.
+A new set in `system_constants.yaml` is also a new name in the hook-file format: follow the [`change-hook-schema`](../.agents/skills/change-hook-schema/SKILL.md) skill.
 
 ## What the Scripts Can't Check
 
-The scripts stop if an entry doesn't fit the header: an unknown function, constant, field or setting, another number of parameters, a `slice` with an unknown name, or a `char *` that isn't `const` and has no `slice`, `direction` or `address`.
+The scripts stop if a mapping doesn't fit the header: an unknown function, constant, field or setting, another number of parameters, a `slice` with an unknown name, or a `char *` that isn't `const` and has no `slice`, `direction` or `address`.
 
-They don't read the text, so they accept all of these. Compare the entry with the linked page:
+They don't read the text, so they accept all of these. Compare the mapping with the documentation of the function:
 
 - Names in the wrong order: a parameter is matched to the header only by its position.
 - A wrong or missing `direction`, `decoder` or `errno`.
@@ -170,5 +178,5 @@ They don't read the text, so they accept all of these. Compare the entry with th
 
 ## Related Pages
 
-- [Generated SDK Tables](../AGENTS.md#generated-sdk-tables): every table, its source and its rules, also the tables of iOS that need no list
-- [Known Functions](../../docs/under-the-hood/native.md#known-functions) and [Structs](../../docs/under-the-hood/native.md#structs) in Under the Hood: how the agent uses the tables
+- [Generated SDK Tables](../scripts/AGENTS.md#generated-sdk-tables): every table, its source and its rules, also the tables of iOS that need no list
+- [Known Functions](../docs/under-the-hood/native.md#known-functions) and [Structs](../docs/under-the-hood/native.md#structs) in Under the Hood: how the agent uses the tables

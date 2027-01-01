@@ -194,6 +194,11 @@ describe("KNOWN_FUNCTIONS of iOS", () => {
     expect(shown("Security", "SecItemCopyMatching", "$ret", [0, -25299, -25300, -34018])).toEqual(
       ["Success", "DuplicateItem", "ItemNotFound", "MissingEntitlement"].map((name) => `errSec${name}`),
     );
+    const trustResult = (number: number) => {
+      const result = declarationOf("Security", "SecTrustGetTrustResult").params![1];
+      return new NativeDecoderResolver(result, registry).resolveDecoder().decode(Memory.alloc(4).writeU32(number)).value;
+    };
+    expect([1, 4, 5].map(trustResult)).toEqual(["Proceed", "Unspecified", "RecoverableTrustFailure"].map((name) => `kSecTrustResult${name}`));
   });
 
   it("names the parameters in the order of the function", () => {

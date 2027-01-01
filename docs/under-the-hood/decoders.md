@@ -183,7 +183,7 @@ What every decoder has to meet, e.g. that it doesn't change the app and respects
 | Show a class of Android or Java in another way           | Its entry in `javaRegistry.ts`                                                                                                                       |
 | Decode a type with code                                  | A new `<language><Name>Decoder.ts` with its `types`                                                                                                  |
 | Read a new kind of map, list or text                     | An entry in the registry with a function, e.g. `map: mapEntries`. The functions are in `helpers/<language>Values.ts`                                 |
-| Add a C function, struct or constant                     | The [lists](../../scripts/native_functions/README.md) in `scripts/native_functions/`, then run the two [SDK scripts](../../scripts/AGENTS.md)        |
+| Add a C function, struct or constant                     | The [lists](../../known-c-apis/README.md) in `known-c-apis/`, then run the two [SDK scripts](../../scripts/AGENTS.md)                                |
 | Add the name of a C type                                 | `types` in `androidNativeRegistry.ts`, `iosNativeRegistry.ts` or both                                                                                |
 | Show an Objective-C class or a Swift type in another way | Its entry in `objcRegistry.ts` or `swiftRegistry.ts`                                                                                                 |
 | Add a decoder with a name for hook files                 | A new `<name>Decoder.ts` with its `decoderName`, the name in `frookySettings.ts`, its options in `inputSettings.ts`, then `npm run build:jsonSchema` |
@@ -344,7 +344,7 @@ For example, the agent gets `[LAPolicy, policy]` with all constants of `LAPolicy
 - **The agent has no table,** only the constants of the enums that the hook file uses. An agent that runs without the host gets these when it is built, but nothing does the second step for it. Those events keep the numbers.
 - **`constant` or `bitmask`:** the table marks the enums declared as options, whose values can be combined. They get `bitmask`, the others `constant`. A `decoder` in the hook file overrides this.
 - **A value inside another one** keeps its number if only the event names its enum, e.g. an element of a list. The host only looks at the arguments and the return value themselves.
-- **A constant whose name could be wrong** isn't in the table: only a person can tell whether two constants with the same value mean the same, so [`enums.yaml`](../../scripts/native_functions/enums.yaml) lists the enums in which they don't.
+- **A constant whose name could be wrong** isn't in the table: only a person can tell whether two constants with the same value mean the same, so [`enums.yaml`](../../known-c-apis/enums.yaml) lists the enums in which they don't.
 - **An enum or constant that isn't in the table,** e.g. of a newer iOS version, has no name: the event keeps the number, and options show the unknown bits in hex. A native hook that declares an unknown enum as a type is skipped, see [Native Hooks: Decoders](./native.md#decoders).
 
 **Sources:**

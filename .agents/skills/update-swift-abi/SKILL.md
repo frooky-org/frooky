@@ -34,7 +34,7 @@ git --no-pager diff --stat frooky/ios-enums.json 'frooky/agent/src/ios/*.generat
 - **Use the final version of the newest Xcode,** as Apple can change new enums until a beta ends. One table serves every iOS version: a new SDK only adds types, and what is `@frozen` stays so.
 - **C types that were left out:** add each to `C_TYPE_KINDS` with its kind, and run the script again.
 - **`Changed: ...`** names what an existing hook file would notice, e.g. a renamed constant: mention it in the release notes.
-- **`Same value, compare the meaning: ...`:** frooky shows the first constant. If they don't mean the same, add the enum to `scripts/native_functions/enums.yaml`, and run the script again.
+- **`Same value, compare the meaning: ...`:** frooky shows the first constant. If they don't mean the same, add the enum to `known-c-apis/enums.yaml`, and run the script again.
 - **Read the diff.** New types and types that move between modules (`SwiftUI` to `SwiftUICore`) are fine. One that disappears from `frozenSwiftTypes` although the SDK has it is a bug of the parser, as a new compiler can write declarations differently, e.g. `extension Combine::Subscribers`. Compare with `<sdk>/System/Library/Frameworks/<Module>.framework/Modules/<Module>.swiftmodule/arm64-apple-ios-simulator.swiftinterface`, and fix `frozen_types()` in the script.
 
 ## 2. Measure with the probe

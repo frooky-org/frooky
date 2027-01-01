@@ -62,7 +62,7 @@ It has the form of `types` in a hook file: try it there first, with a real app. 
 - **A new kind of list, map, text or number** needs a function in its entry, e.g. `{ decoder: "elements", map: mapEntries }`, from `helpers/<language>Values.ts`. Read Objective-C objects with `objcMessages` (`objc/objcBridgeWorkarounds.ts`), not with the much slower `new ObjC.Object()`.
 - **The key in Swift** is the type with its module, without generic arguments. A Swift type that is a class in Objective-C too needs no entry: it is shown by the text of that class.
 - **The name of a basic C type** is only for one with the same size and sign on every architecture of the platform.
-- **A struct of the C library** is an entry in `scripts/native_functions/structs.yaml`. **Constants of a system call** are one in `system_constants.yaml`, with their name in `NativeBitmaskPresetName` or `NativeConstantsPresetName` (`frookySettings.ts`). Then run both generators (`scripts/AGENTS.md`).
+- **A struct of the C library** is an entry in `known-c-apis/structs.yaml`. **Constants of a system call** are one in `system_constants.yaml`, with their name in `NativeBitmaskPresetName` or `NativeConstantsPresetName` (`frookySettings.ts`). Then run both generators (`scripts/AGENTS.md`).
 - **Test** a real object and its exact output: `javaRegistry.test.ts`, which also checks that the class and its members exist, `objcDecoderResolver.test.ts`, `swiftDecodingRules.test.ts` or `swiftDecoderResolver.test.ts`.
 
 The pages of the languages only have a few examples of known types: a new entry needs no row there.

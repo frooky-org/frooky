@@ -1,12 +1,12 @@
-# Common C functions of the public API of Android (NDK) and iOS (SDK), which a native hook decodes without `params` and
-# `returns` (docs/hook-declaration.md#known-functions).
+# The mapping from the public specification to the frooky signature, for common C functions of Android (NDK) and iOS
+# (SDK). A native hook decodes them without `params` and `returns` (docs/hook-declaration.md#known-functions).
 #
 # The types and the values of the constants come from the headers of the NDK and the iOS SDK, which
 # scripts/generate_android_sdk_tables.py and scripts/generate_ios_sdk_tables.py read. This file only has what headers
 # don't say: which functions, the names of their parameters, and their meaning, with the settings of a hook file
 # (`decoder`, `byteFormat`, `direction`, `slice`). Bytes of keys and salts can look like text, so they are always hex. Only add public functions, as their signature can't change.
 #
-# The link above a function is the text that its entry is based on, see README.md.
+# `Source` above a library is where its functions are documented, see README.md.
 #
 # A library has:
 #   modules:       the file that exports it on each platform
@@ -33,6 +33,10 @@ constants:
     [PR_SET_PDEATHSIG, PR_GET_DUMPABLE, PR_SET_DUMPABLE, PR_SET_NAME, PR_GET_NAME, PR_SET_SECCOMP, PR_SET_NO_NEW_PRIVS, PR_SET_PTRACER]
   logPriority:
     [ANDROID_LOG_VERBOSE, ANDROID_LOG_DEBUG, ANDROID_LOG_INFO, ANDROID_LOG_WARN, ANDROID_LOG_ERROR, ANDROID_LOG_FATAL]
+  fcntlCommand: [F_DUPFD, F_DUPFD_CLOEXEC, F_GETFD, F_SETFD, F_GETFL, F_SETFL, F_GETLK, F_SETLK, F_SETLKW, F_GETOWN, F_SETOWN]
+  socketLevel: [SOL_SOCKET, IPPROTO_IP, IPPROTO_IPV6, IPPROTO_TCP, IPPROTO_UDP]
+  epollOperation: [EPOLL_CTL_ADD, EPOLL_CTL_MOD, EPOLL_CTL_DEL]
+  vmProtection: [VM_PROT_READ, VM_PROT_WRITE, VM_PROT_EXECUTE, VM_PROT_COPY]
   ccStatus:
     [kCCSuccess, kCCParamError, kCCBufferTooSmall, kCCMemoryFailure, kCCAlignmentError, kCCDecodeError, kCCUnimplemented, kCCOverflow, kCCRNGFailure]
   ccOperation: [kCCEncrypt, kCCDecrypt]
@@ -43,6 +47,16 @@ constants:
   ccHmac: [kCCHmacAlgSHA1, kCCHmacAlgMD5, kCCHmacAlgSHA256, kCCHmacAlgSHA384, kCCHmacAlgSHA512, kCCHmacAlgSHA224]
   ccKdf: [kCCPBKDF2]
   ccPrf: [kCCPRFHmacAlgSHA1, kCCPRFHmacAlgSHA224, kCCPRFHmacAlgSHA256, kCCPRFHmacAlgSHA384, kCCPRFHmacAlgSHA512]
+  inotifyEvents:
+    [IN_ACCESS, IN_MODIFY, IN_ATTRIB, IN_CLOSE_WRITE, IN_CLOSE_NOWRITE, IN_OPEN, IN_MOVED_FROM, IN_MOVED_TO, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_MOVE_SELF]
+  trustResult:
+    [kSecTrustResultInvalid, kSecTrustResultProceed, kSecTrustResultDeny, kSecTrustResultUnspecified, kSecTrustResultRecoverableTrustFailure, kSecTrustResultFatalTrustFailure, kSecTrustResultOtherError]
+  secPadding:
+    [kSecPaddingNone, kSecPaddingPKCS1, kSecPaddingOAEP, kSecPaddingSigRaw, kSecPaddingPKCS1SHA1, kSecPaddingPKCS1SHA224, kSecPaddingPKCS1SHA256, kSecPaddingPKCS1SHA384, kSecPaddingPKCS1SHA512]
+  sslProtocolSide: [kSSLServerSide, kSSLClientSide]
+  sslConnectionType: [kSSLStreamType, kSSLDatagramType]
+  sslSessionOption:
+    [kSSLSessionOptionBreakOnServerAuth, kSSLSessionOptionBreakOnCertRequested, kSSLSessionOptionBreakOnClientAuth, kSSLSessionOptionFalseStart, kSSLSessionOptionSendOneByteRecord, kSSLSessionOptionAllowServerIdentityChange, kSSLSessionOptionFallback, kSSLSessionOptionBreakOnClientHello, kSSLSessionOptionAllowRenegotiation, kSSLSessionOptionEnableSessionTickets]
   accessControl:
     [kSecAccessControlUserPresence, kSecAccessControlBiometryAny, kSecAccessControlBiometryCurrentSet, kSecAccessControlDevicePasscode, kSecAccessControlCompanion, kSecAccessControlOr, kSecAccessControlAnd, kSecAccessControlPrivateKeyUsage, kSecAccessControlApplicationPassword]
   osStatus:
@@ -56,125 +70,91 @@ downloads:
     path: sys/ptrace.h
 
 libraries:
+  # Source: https://man7.org/linux/man-pages/dir_all_alphabetic.html
+  # Source: https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/ (Android: `__system_property_*`, `__*_chk`, `__*_2`)
+  # Source: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/ (iOS)
+  # Source: https://developer.apple.com/documentation/kernel (iOS: `task_*`)
   C library:
     modules: { android: [libc.so], ios: ["libsystem_*.dylib", libSystem.B.dylib] }
     headers:
-      [fcntl.h, unistd.h, stdio.h, stdlib.h, dirent.h, netdb.h, signal.h, sys/mman.h, sys/socket.h, sys/stat.h, arpa/inet.h, time.h, poll.h, pwd.h, grp.h, ifaddrs.h, sys/time.h, sys/uio.h, sys/utsname.h, sys/resource.h, sys/statvfs.h]
+      [fcntl.h, unistd.h, stdio.h, stdlib.h, dirent.h, netdb.h, signal.h, string.h, strings.h, pthread.h, spawn.h, netinet/in.h, sys/ioctl.h, sys/select.h, sys/wait.h, sys/xattr.h, sys/mman.h, sys/socket.h, sys/stat.h, arpa/inet.h, time.h, poll.h, pwd.h, grp.h, ifaddrs.h, sys/time.h, sys/uio.h, sys/utsname.h, sys/resource.h, sys/statvfs.h]
     functions:
       # Files
-      # https://man7.org/linux/man-pages/man2/open.2.html
       open: { params: [path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
-      # https://man7.org/linux/man-pages/man2/openat.2.html
       openat: { params: [dirfd, path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
-      # https://man7.org/linux/man-pages/man2/creat.2.html
       creat: { params: [path, mode], returns: { decoder: fd, errno: true } }
-      # https://man7.org/linux/man-pages/man2/close.2.html
       close: { params: [[fd, { decoder: fd }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/read.2.html
       read: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/pread.2.html
       pread: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, offset], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/write.2.html
       write: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/pwrite.2.html
       pwrite: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, offset], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/lseek.2.html
       lseek: { params: [[fd, { decoder: fd }], offset, [whence, { decoder: { constant: seekWhence } }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/access.2.html
       access: { params: [path, [mode, { decoder: { bitmask: accessMode } }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/faccessat.2.html
       faccessat: { params: [dirfd, path, [mode, { decoder: { bitmask: accessMode } }], flags], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/stat.2.html
       stat: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/lstat.2.html
       lstat: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/fstat.2.html
+      fstatat: { params: [dirfd, path, [buf, { direction: out }], flags], returns: { errno: true } }
       fstat: { params: [[fd, { decoder: fd }], [buf, { direction: out }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/readlink.2.html
       readlink: { params: [path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/readlinkat.2.html
       readlinkat: { params: [dirfd, path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/realpath.3.html
       realpath: { params: [path, [resolved, { address: true }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/unlink.2.html
       unlink: { params: [path], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/unlinkat.2.html
       unlinkat: { params: [dirfd, path, flags], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/remove.3.html
       remove: { params: [path], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/rename.2.html
       rename: { params: [oldpath, newpath], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/renameat.2.html
       renameat: { params: [olddirfd, oldpath, newdirfd, newpath], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/link.2.html
       link: { params: [oldpath, newpath], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/symlink.2.html
       symlink: { params: [target, linkpath], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/mkdir.2.html
       mkdir: { params: [path, mode], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/rmdir.2.html
       rmdir: { params: [path], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/chdir.2.html
       chdir: { params: [path], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/chmod.2.html
       chmod: { params: [path, mode], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/fchmod.2.html
       fchmod: { params: [[fd, { decoder: fd }], mode], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/chown.2.html
       chown: { params: [path, owner, group], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/truncate.2.html
       truncate: { params: [path, length], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/ftruncate.2.html
       ftruncate: { params: [[fd, { decoder: fd }], length], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/dup.2.html
       dup: { params: [[oldfd, { decoder: fd }]], returns: { decoder: fd, errno: true } }
-      # https://man7.org/linux/man-pages/man2/dup2.2.html
       dup2: { params: [[oldfd, { decoder: fd }], newfd], returns: { decoder: fd, errno: true } }
-      # https://man7.org/linux/man-pages/man3/opendir.3.html
       opendir: { params: [path], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/fopen.3.html
       fopen: { params: [path, mode], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/fdopen.3.html
       fdopen: { params: [[fd, { decoder: fd }], mode], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/freopen.3.html
       freopen: { params: [path, mode, stream], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/fputs.3.html
       fputs: { params: [text, stream], returns: {} }
-      # https://man7.org/linux/man-pages/man3/popen.3.html
+      # The return value has the text, as `s` stays as it was at the end of the file.
+      fgets: { params: [[s, { address: true }], size, stream], returns: {} }
+      # Only the addresses, as the length of `ptr` is the product of two parameters.
+      fread: { params: [[ptr, { address: true }], size, nmemb, stream], returns: {} }
+      fwrite: { params: [[ptr, { address: true }], size, nmemb, stream], returns: {} }
+      getline: { params: [[lineptr, { direction: out }], [n, { direction: inout }], stream], returns: { errno: true } }
+      # Only the format
+      fscanf: { params: [stream, format], returns: {} }
+      sscanf: { params: [str, format], returns: {} }
+      fclose: { params: [stream], returns: { errno: true } }
+      fcntl: { params: [[fd, { decoder: fd }], [cmd, { decoder: { constant: fcntlCommand } }]], returns: { errno: true } }
+      ioctl: { params: [[fd, { decoder: fd }], request], returns: { errno: true } }
       popen: { params: [command, mode], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/mkstemp.3.html
       mkstemp: { params: [[template, { direction: out }]], returns: { decoder: fd, errno: true } }
       # Network
-      # https://man7.org/linux/man-pages/man2/socket.2.html
       socket:
         { params: [[domain, { decoder: { constant: socketDomain } }], [type, { decoder: { bitmask: socketType } }], protocol], returns: { decoder: fd, errno: true } }
-      # https://man7.org/linux/man-pages/man2/connect.2.html
       connect:
         { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/bind.2.html
       bind: { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/listen.2.html
       listen: { params: [[fd, { decoder: fd }], backlog], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/accept.2.html
       accept:
         {
           params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
           returns: { decoder: fd, errno: true },
         }
-      # https://man7.org/linux/man-pages/man2/shutdown.2.html
       shutdown: { params: [[fd, { decoder: fd }], how], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/send.2.html
       send: { params: [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, flags], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/sendto.2.html
       sendto:
         {
           params:
             [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, flags, [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen],
           returns: { errno: true },
         }
-      # https://man7.org/linux/man-pages/man2/recv.2.html
       recv: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], len, flags], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/recvfrom.2.html
       recvfrom:
         {
           params:
@@ -188,152 +168,191 @@ libraries:
             ],
           returns: { errno: true },
         }
-      # https://man7.org/linux/man-pages/man2/getsockname.2.html
       getsockname:
         {
           params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
           returns: { errno: true },
         }
-      # https://man7.org/linux/man-pages/man2/getpeername.2.html
       getpeername:
         {
           params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
           returns: { errno: true },
         }
-      # https://man7.org/linux/man-pages/man3/getaddrinfo.3.html
+      setsockopt:
+        {
+          params: [[fd, { decoder: fd }], [level, { decoder: { constant: socketLevel } }], optname, [optval, { slice: { length: optlen } }], optlen],
+          returns: { errno: true },
+        }
+      getsockopt:
+        {
+          params:
+            [
+              [fd, { decoder: fd }],
+              [level, { decoder: { constant: socketLevel } }],
+              optname,
+              [optval, { direction: out, slice: { length: optlen } }],
+              [optlen, { direction: inout }],
+            ],
+          returns: { errno: true },
+        }
+      select: { params: [nfds, readfds, writefds, exceptfds, timeout], returns: { errno: true } }
+      getnameinfo:
+        {
+          params:
+            [[addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen, [host, { direction: out }], hostlen, [serv, { direction: out }], servlen, flags],
+          returns: {},
+        }
       getaddrinfo: { params: [node, service, hints, [res, { direction: out }]], returns: {} }
-      # https://man7.org/linux/man-pages/man3/gethostbyname.3.html
       gethostbyname: { params: [name], returns: {} }
-      # https://man7.org/linux/man-pages/man3/inet_pton.3.html
+      inet_ntop: { params: [[family, { decoder: { constant: socketDomain } }], src, [dst, { address: true }], size], returns: { errno: true } }
       inet_pton: { params: [[family, { decoder: { constant: socketDomain } }], src, dst], returns: {} }
-      # https://man7.org/linux/man-pages/man2/sendmsg.2.html
       sendmsg: { params: [[fd, { decoder: fd }], msg, flags], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/recvmsg.2.html
       recvmsg: { params: [[fd, { decoder: fd }], [msg, { direction: out }], flags], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/writev.2.html
       writev: { params: [[fd, { decoder: fd }], [iov, { slice: { length: iovcnt } }], iovcnt], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/readv.2.html
       readv: { params: [[fd, { decoder: fd }], [iov, { direction: out, slice: { length: iovcnt } }], iovcnt], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/poll.2.html
       poll: { params: [[fds, { direction: inout, slice: { length: nfds } }], nfds, timeout], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/getifaddrs.3.html
       getifaddrs: { params: [[ifap, { direction: out }]], returns: { errno: true } }
       # Directories and file systems (opendir is with the files)
-      # https://man7.org/linux/man-pages/man3/readdir.3.html
       readdir: { params: [dirp], returns: {} }
-      # https://man7.org/linux/man-pages/man2/statvfs.2.html
       statvfs: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
+      # Text and memory
+      strcmp: { params: [s1, s2], returns: {} }
+      strncmp: { params: [s1, s2, n], returns: {} }
+      strcasecmp: { params: [s1, s2], returns: {} }
+      strstr: { params: [haystack, needle], returns: {} }
+      memcmp: { params: [[s1, { slice: { length: n } }], [s2, { slice: { length: n } }], n], returns: {} }
+      strlen: { params: [s], returns: {} }
+      # The return value of these two has the whole text.
+      strcpy: { params: [[dst, { address: true }], src], returns: {} }
+      strcat: { params: [[dst, { address: true }], src], returns: {} }
+      # `dst` has no null byte at the end if `src` is longer.
+      strncpy: { params: [[dst, { address: true }], src, n], returns: { address: true } }
+      strtok: { params: [[str, { direction: in }], delim], returns: {} }
+      memcpy: { params: [[dest, { address: true }], [src, { slice: { length: n } }], n], returns: {} }
+      memmove: { params: [[dest, { address: true }], [src, { slice: { length: n } }], n], returns: {} }
+      # Random numbers
+      rand: { params: [], returns: {} }
+      srand: { params: [seed], returns: {} }
+      random: { params: [], returns: {} }
+      srandom: { params: [seed], returns: {} }
+      arc4random: { params: [], returns: {} }
+      arc4random_uniform: { params: [upper_bound], returns: {} }
+      arc4random_buf: { params: [[buf, { byteFormat: hex, direction: out, slice: { length: n } }], n], returns: {} }
       # Time
-      # https://man7.org/linux/man-pages/man2/gettimeofday.2.html
       gettimeofday: { params: [[tv, { direction: out }], tz], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/clock_gettime.2.html
       clock_gettime: { params: [clock, [tp, { direction: out }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/nanosleep.2.html
       nanosleep: { params: [req, rem], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/localtime.3.html
       localtime: { params: [timep], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/gmtime.3.html
       gmtime: { params: [timep], returns: { errno: true } }
       # System and users
-      # https://man7.org/linux/man-pages/man2/uname.2.html
       uname: { params: [[buf, { direction: out }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/getpwuid.3.html
       getpwuid: { params: [uid], returns: {} }
-      # https://man7.org/linux/man-pages/man3/getpwnam.3.html
       getpwnam: { params: [name], returns: {} }
-      # https://man7.org/linux/man-pages/man3/getgrgid.3.html
       getgrgid: { params: [gid], returns: {} }
-      # https://man7.org/linux/man-pages/man2/getrlimit.2.html
       getrlimit: { params: [resource, [rlim, { direction: out }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/setrlimit.2.html
       setrlimit: { params: [resource, rlim], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/getrusage.2.html
       getrusage: { params: [who, [usage, { direction: out }]], returns: { errno: true } }
       # Processes, memory and environment
-      # https://man7.org/linux/man-pages/man2/execve.2.html
       execve:
         {
           params: [path, [argv, { decoder: nullTerminatedArray }], [envp, { decoder: nullTerminatedArray }]],
           returns: { errno: true },
         }
-      # https://man7.org/linux/man-pages/man3/execv.3.html
       execv: { params: [path, [argv, { decoder: nullTerminatedArray }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/execvp.3.html
       execvp: { params: [file, [argv, { decoder: nullTerminatedArray }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/system.3.html
+      execl: { params: [path, arg], returns: { errno: true } }
+      posix_spawn: &posixSpawn
+        {
+          params:
+            [[pid, { direction: out }], path, file_actions, attrp, [argv, { decoder: nullTerminatedArray }], [envp, { decoder: nullTerminatedArray }]],
+          returns: {},
+        }
+      posix_spawnp: *posixSpawn
+      waitpid: { params: [pid, [wstatus, { direction: out }], options], returns: { errno: true } }
       system: { params: [command], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/fork.2.html
       fork: { params: [], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/kill.2.html
       kill: { params: [pid, [signal, { decoder: { constant: signals } }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/raise.3.html
+      pthread_kill: { params: [thread, [signal, { decoder: { constant: signals } }]], returns: {} }
       raise: { params: [[signal, { decoder: { constant: signals } }]], returns: {} }
-      # https://man7.org/linux/man-pages/man2/sigaction.2.html
+      exit: { params: [status], returns: {} }
+      _exit: { params: [status], returns: {} }
+      abort: { params: [], returns: {} }
+      pthread_create: { params: [[thread, { address: true }], [attr, { address: true }], start_routine, arg], returns: {} }
+      isatty: { params: [[fd, { decoder: fd }]], returns: {} }
       sigaction: { params: [[signal, { decoder: { constant: signals } }], act, [oldact, { direction: out }]], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/getpid.2.html
       getpid: { params: [], returns: {} }
-      # https://man7.org/linux/man-pages/man2/getppid.2.html
       getppid: { params: [], returns: {} }
-      # https://man7.org/linux/man-pages/man2/getuid.2.html
       getuid: { params: [], returns: {} }
-      # https://man7.org/linux/man-pages/man3/getenv.3.html
+      geteuid: { params: [], returns: {} }
       getenv: { params: [name], returns: {} }
-      # https://man7.org/linux/man-pages/man3/setenv.3.html
       setenv: { params: [name, value, overwrite], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man3/unsetenv.3.html
       unsetenv: { params: [name], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/mmap.2.html
       mmap:
         {
           params: [addr, length, [prot, { decoder: { bitmask: mmapProt } }], [flags, { decoder: { bitmask: mmapFlags } }], [fd, { decoder: fd }], offset],
           returns: { errno: true },
         }
-      # https://man7.org/linux/man-pages/man2/munmap.2.html
       munmap: { params: [addr, length], returns: { errno: true } }
-      # https://man7.org/linux/man-pages/man2/mprotect.2.html
       mprotect: { params: [addr, length, [prot, { decoder: { bitmask: mmapProt } }]], returns: { errno: true } }
     android:
-      headers: [sys/prctl.h, sys/ptrace.h, sys/syscall.h, sys/system_properties.h, sys/vfs.h, sys/sysinfo.h]
+      headers: [sys/prctl.h, sys/ptrace.h, sys/syscall.h, sys/system_properties.h, sys/vfs.h, sys/sysinfo.h, sys/inotify.h, sys/epoll.h, sys/random.h, sys/sendfile.h, sys/uio.h]
       functions:
-        # https://man7.org/linux/man-pages/man2/statfs.2.html
+        inotify_add_watch: { params: [[fd, { decoder: fd }], pathname, [mask, { decoder: { bitmask: inotifyEvents } }]], returns: { errno: true } }
+        epoll_ctl:
+          {
+            params: [[epfd, { decoder: fd }], [op, { decoder: { constant: epollOperation } }], [fd, { decoder: fd }], event],
+            returns: { errno: true },
+          }
+        epoll_wait: { params: [[epfd, { decoder: fd }], events, maxevents, timeout], returns: { errno: true } }
+        accept4:
+          {
+            params:
+              [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }], [flags, { decoder: { bitmask: socketType } }]],
+            returns: { decoder: fd, errno: true },
+          }
+        sendfile: { params: [[out_fd, { decoder: fd }], [in_fd, { decoder: fd }], offset, count], returns: { errno: true } }
+        getxattr: { params: [path, name, [value, { direction: out, slice: { length: $ret } }], size], returns: { errno: true } }
+        setxattr: { params: [path, name, [value, { slice: { length: size } }], size, flags], returns: { errno: true } }
+        getrandom: { params: [[buf, { byteFormat: hex, direction: out, slice: { length: $ret } }], buflen, flags], returns: { errno: true } }
+        getentropy: { params: [[buffer, { byteFormat: hex, direction: out, slice: { length: length } }], length], returns: { errno: true } }
+        gettid: { params: [], returns: {} }
+        tgkill: { params: [tgid, tid, [signal, { decoder: { constant: signals } }]], returns: { errno: true } }
+        # The addresses in `remote_iov` are those of the other process.
+        process_vm_readv:
+          {
+            params: [pid, [local_iov, { direction: out, slice: { length: liovcnt } }], liovcnt, [remote_iov, { address: true }], riovcnt, flags],
+            returns: { errno: true },
+          }
+        process_vm_writev:
+          {
+            params: [pid, [local_iov, { slice: { length: liovcnt } }], liovcnt, [remote_iov, { address: true }], riovcnt, flags],
+            returns: { errno: true },
+          }
         statfs: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
-        # https://man7.org/linux/man-pages/man2/fstatfs.2.html
         fstatfs: { params: [[fd, { decoder: fd }], [buf, { direction: out }]], returns: { errno: true } }
-        # https://man7.org/linux/man-pages/man2/sysinfo.2.html
         sysinfo: { params: [[info, { direction: out }]], returns: { errno: true } }
-        # https://man7.org/linux/man-pages/man2/ptrace.2.html
         ptrace: { params: [[request, { decoder: { constant: ptraceLinux } }]], returns: { errno: true } }
-        # https://man7.org/linux/man-pages/man2/prctl.2.html
         prctl: { params: [[option, { decoder: { constant: prctl } }]], returns: { errno: true } }
-        # https://man7.org/linux/man-pages/man2/syscall.2.html
         syscall: { params: [number], returns: { errno: true } }
-        # https://man7.org/linux/man-pages/man2/memfd_create.2.html
         memfd_create: { params: [name, flags], returns: { decoder: fd, errno: true } }
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/sys/system_properties.h
         __system_property_get: { params: [name, [value, { direction: out }]], returns: {} }
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/sys/system_properties.h
         __system_property_set: { params: [name, value], returns: {} }
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/sys/system_properties.h
         __system_property_find: { params: [name], returns: {} }
+        # The callback gets the name and the value.
+        __system_property_read_callback: { params: [pi, callback, cookie], returns: {} }
         # The variants apps compiled with _FORTIFY_SOURCE call. Each means the same as the function in its name, e.g. `read`.
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/bits/fortify/fcntl.h
         __open_2: { params: [path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/bits/fortify/fcntl.h
         __openat_2: { params: [dirfd, path, [flags, { decoder: { bitmask: openFlags } }]], returns: { decoder: fd, errno: true } }
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/bits/fortify/unistd.h
         __read_chk: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, bufSize], returns: { errno: true } }
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/bits/fortify/unistd.h
         __write_chk: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, bufSize], returns: { errno: true } }
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/bits/fortify/unistd.h
         __readlink_chk: { params: [path, [buf, { direction: out, slice: { length: $ret } }], size, bufSize], returns: { errno: true } }
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/bits/fortify/socket.h
+        __fgets_chk: { params: [[s, { address: true }], size, stream, bufSize], returns: {} }
         __sendto_chk:
           {
             params:
               [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, bufSize, flags, [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen],
             returns: { errno: true },
           }
-        # https://android.googlesource.com/platform/bionic/+/refs/tags/android-16.0.0_r4/libc/include/bits/fortify/socket.h
         __recvfrom_chk:
           {
             params:
@@ -364,73 +383,89 @@ libraries:
         readdir64: readdir
         lstat64: lstat
         fstat64: fstat
+        fstatat64: fstatat
         fopen64: fopen
         freopen64: freopen
         mkstemp64: mkstemp
         mmap64: mmap
     ios:
-      headers: [sys/sysctl.h, spawn.h, sys/ptrace.h, sys/mount.h]
+      headers: [sys/sysctl.h, spawn.h, sys/ptrace.h, sys/mount.h, mach/mach.h]
       downloads: [xnu]
       functions:
-        # https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/statfs.2.html
         statfs: { params: [path, [buf, { direction: out }]], returns: { errno: true } }
-        # https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/fstatfs.2.html
         fstatfs: { params: [[fd, { decoder: fd }], [buf, { direction: out }]], returns: { errno: true } }
-        # https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/ptrace.2.html
         ptrace: { params: [[request, { decoder: { constant: ptraceDarwin } }], pid, [addr, { address: true }], data], returns: { errno: true } }
-        # https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/sysctl.3.html
         sysctl:
           {
             params: [[name, { slice: { length: namelen } }], namelen, oldp, [oldlenp, { direction: inout }], newp, newlen],
             returns: { errno: true },
           }
-        # https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/sysctlbyname.3.html
         sysctlbyname: { params: [name, oldp, [oldlenp, { direction: inout }], newp, newlen], returns: { errno: true } }
-        # https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/posix_spawn.2.html
-        posix_spawn:
+        sendfile: { params: [[fd, { decoder: fd }], [s, { decoder: fd }], offset, [len, { direction: inout }], hdtr, flags], returns: { errno: true } }
+        getxattr:
+          { params: [path, name, [value, { direction: out, slice: { length: $ret } }], size, position, options], returns: { errno: true } }
+        setxattr: { params: [path, name, [value, { slice: { length: size } }], size, position, options], returns: { errno: true } }
+        task_for_pid: { params: [target_tport, pid, [t, { direction: out }]], returns: {} }
+        vm_protect:
+          { params: [target_task, address, size, set_maximum, [new_protection, { decoder: { bitmask: vmProtection } }]], returns: {} }
+        # A debugger that listens to exceptions has a port there.
+        task_get_exception_ports:
           {
             params:
               [
-                [pid, { direction: out }],
-                path,
-                file_actions,
-                attrp,
-                [argv, { decoder: nullTerminatedArray }],
-                [envp, { decoder: nullTerminatedArray }],
+                task,
+                exception_mask,
+                [masks, { address: true }],
+                [masksCnt, { direction: out }],
+                [old_handlers, { address: true }],
+                [old_behaviors, { address: true }],
+                [old_flavors, { address: true }],
               ],
             returns: {},
           }
 
+  # Source: https://man7.org/linux/man-pages/dir_all_alphabetic.html
+  # Source: https://developer.android.com/ndk/reference/group/libdl (Android: `android_dlopen_ext`)
+  # Source: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/ (iOS)
   Dynamic linker:
     modules: { android: [libdl.so], ios: [libdyld.dylib] }
     headers: [dlfcn.h]
     functions:
-      # https://man7.org/linux/man-pages/man3/dlopen.3.html
       dlopen: { params: [filename, [flags, { decoder: { bitmask: dlopenFlags } }]], returns: {} }
-      # https://man7.org/linux/man-pages/man3/dlsym.3.html
       dlsym: { params: [handle, symbol], returns: {} }
-      # https://man7.org/linux/man-pages/man3/dladdr.3.html
+      dlclose: { params: [handle], returns: {} }
       dladdr: { params: [[addr, { address: true }], [info, { direction: out }]], returns: {} }
     android:
-      headers: [android/dlext.h]
+      headers: [android/dlext.h, link.h]
       functions:
-        # https://developer.android.com/ndk/reference/group/libdl
+        dlvsym: { params: [handle, symbol, version], returns: {} }
+        dl_iterate_phdr: { params: [callback, data], returns: {} }
         android_dlopen_ext: { params: [filename, [flags, { decoder: { bitmask: dlopenFlags } }], extinfo], returns: {} }
+    ios:
+      headers: [mach-o/dyld.h]
+      functions:
+        dlopen_preflight: { params: [path], returns: {} }
+        _dyld_register_func_for_add_image: { params: [func], returns: {} }
+        _dyld_image_count: { params: [], returns: {} }
+        _dyld_get_image_name: { params: [image_index], returns: {} }
 
+  # Source: https://developer.android.com/ndk/reference/group/logging
   Log:
     modules: { android: [liblog.so] }
     headers: [android/log.h]
     functions:
-      # https://developer.android.com/ndk/reference/group/logging
       __android_log_write: { params: [[prio, { decoder: { constant: logPriority } }], tag, text], returns: {} }
-      # https://developer.android.com/ndk/reference/group/logging
       __android_log_buf_write: { params: [bufID, [prio, { decoder: { constant: logPriority } }], tag, text], returns: {} }
+      # Only the format. On Android 11 and later, __android_log_logd_logger() gets the text.
+      __android_log_print: { params: [[prio, { decoder: { constant: logPriority } }], tag, fmt], returns: {} }
+      # Gets every message, also those of android.util.Log.
+      __android_log_logd_logger: { params: [log_message], returns: {} }
 
+  # Source: https://github.com/apple-oss-distributions/CommonCrypto/tree/main/include
   CommonCrypto:
     modules: { ios: [libcommonCrypto.dylib] }
     headers: [CommonCrypto/CommonCrypto.h, CommonCrypto/CommonRandom.h]
     functions:
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonCryptor.h
       CCCrypt:
         {
           params:
@@ -449,7 +484,6 @@ libraries:
             ],
           returns: &ccStatus { decoder: { constant: ccStatus } },
         }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonCryptor.h
       CCCryptorCreate:
         {
           params:
@@ -464,7 +498,6 @@ libraries:
             ],
           returns: *ccStatus,
         }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonCryptor.h
       CCCryptorCreateWithMode:
         {
           params:
@@ -484,7 +517,6 @@ libraries:
             ],
           returns: *ccStatus,
         }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonCryptor.h
       CCCryptorUpdate:
         {
           params:
@@ -498,37 +530,38 @@ libraries:
             ],
           returns: *ccStatus,
         }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonCryptor.h
       CCCryptorFinal:
         {
           params: [cryptorRef, [dataOut, { direction: out, slice: { length: dataOutMoved } }], dataOutAvailable, [dataOutMoved, { direction: out }]],
           returns: *ccStatus,
         }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonHMAC.h
       CCHmac:
         {
           params:
             [[algorithm, { decoder: { constant: ccHmac } }], [key, { byteFormat: hex, slice: { length: keyLength } }], keyLength, [data, { slice: { length: dataLength } }], dataLength, macOut],
           returns: {},
         }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonHMAC.h
       CCHmacInit:
         { params: [ctx, [algorithm, { decoder: { constant: ccHmac } }], [key, { byteFormat: hex, slice: { length: keyLength } }], keyLength], returns: {} }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonHMAC.h
       CCHmacUpdate: { params: [ctx, [data, { slice: { length: dataLength } }], dataLength], returns: {} }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonDigest.h
+      CCHmacFinal: { params: [ctx, [macOut, { address: true }]], returns: {} }
       CC_MD5: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 16 } }]], returns: { address: true } }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonDigest.h
       CC_SHA1: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 20 } }]], returns: { address: true } }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonDigest.h
       CC_SHA256: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 32 } }]], returns: { address: true } }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonDigest.h
       CC_SHA384: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 48 } }]], returns: { address: true } }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonDigest.h
       CC_SHA512: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 64 } }]], returns: { address: true } }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonDigest.h
+      CC_SHA512_Init: { params: [ctx], returns: {} }
+      CC_SHA512_Update: { params: [ctx, [data, { slice: { length: len } }], len], returns: {} }
+      CC_SHA512_Final: { params: [[md, { direction: out, slice: { length: 64 } }], ctx], returns: {} }
       CC_SHA256_Update: { params: [ctx, [data, { slice: { length: len } }], len], returns: {} }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonKeyDerivation.h
+      CC_MD5_Init: { params: [ctx], returns: {} }
+      CC_MD5_Update: { params: [ctx, [data, { slice: { length: len } }], len], returns: {} }
+      CC_MD5_Final: { params: [[md, { direction: out, slice: { length: 16 } }], ctx], returns: {} }
+      CC_SHA1_Init: { params: [ctx], returns: {} }
+      CC_SHA1_Update: { params: [ctx, [data, { slice: { length: len } }], len], returns: {} }
+      CC_SHA1_Final: { params: [[md, { direction: out, slice: { length: 20 } }], ctx], returns: {} }
+      CC_SHA256_Init: { params: [ctx], returns: {} }
+      CC_SHA256_Final: { params: [[md, { direction: out, slice: { length: 32 } }], ctx], returns: {} }
       CCKeyDerivationPBKDF:
         {
           params:
@@ -545,47 +578,126 @@ libraries:
             ],
           returns: *ccStatus,
         }
-      # https://github.com/apple-oss-distributions/CommonCrypto/blob/main/include/CommonRandom.h
       CCRandomGenerateBytes: { params: [[bytes, { direction: out, slice: { length: count } }], count], returns: *ccStatus }
 
   # Core Foundation values are decoded by coreFoundation.ts.
+  # Source: https://developer.apple.com/documentation/security
   Security framework:
     modules: { ios: [Security] }
-    headers: [Security/Security.h]
+    headers: [Security/Security.h, Security/SecureTransport.h, Security/SecProtocolOptions.h]
     functions:
-      # https://developer.apple.com/documentation/security/secitemadd(_:_:)
       SecItemAdd: { params: [attributes, [result, { direction: out }]], returns: &osStatus { decoder: { constant: osStatus } } }
-      # https://developer.apple.com/documentation/security/secitemcopymatching(_:_:)
       SecItemCopyMatching: { params: [query, [result, { direction: out }]], returns: *osStatus }
-      # https://developer.apple.com/documentation/security/secitemupdate(_:_:)
       SecItemUpdate: { params: [query, attributesToUpdate], returns: *osStatus }
-      # https://developer.apple.com/documentation/security/secitemdelete(_:)
       SecItemDelete: { params: [query], returns: *osStatus }
-      # https://developer.apple.com/documentation/security/secrandomcopybytes(_:_:_:)
       SecRandomCopyBytes: { params: [[rnd, { address: true }], count, [bytes, { direction: out, slice: { length: count } }]], returns: {} }
-      # https://developer.apple.com/documentation/security/seckeycreaterandomkey(_:_:)
       SecKeyCreateRandomKey: { params: [parameters, [error, { address: true }]], returns: {} }
-      # https://developer.apple.com/documentation/security/seckeycreatewithdata(_:_:_:)
       SecKeyCreateWithData: { params: [keyData, attributes, [error, { address: true }]], returns: {} }
-      # https://developer.apple.com/documentation/security/seckeycopyexternalrepresentation(_:_:)
       SecKeyCopyExternalRepresentation: { params: [key, [error, { address: true }]], returns: {} }
-      # https://developer.apple.com/documentation/security/seckeycreatesignature(_:_:_:_:)
       SecKeyCreateSignature: { params: [key, algorithm, dataToSign, [error, { address: true }]], returns: {} }
-      # https://developer.apple.com/documentation/security/seckeyverifysignature(_:_:_:_:_:)
       SecKeyVerifySignature: { params: [key, algorithm, signedData, signature, [error, { address: true }]], returns: {} }
-      # https://developer.apple.com/documentation/security/seckeycreateencrypteddata(_:_:_:_:)
       SecKeyCreateEncryptedData: { params: [key, algorithm, plaintext, [error, { address: true }]], returns: {} }
-      # https://developer.apple.com/documentation/security/seckeycreatedecrypteddata(_:_:_:_:)
       SecKeyCreateDecryptedData: { params: [key, algorithm, ciphertext, [error, { address: true }]], returns: {} }
-      # https://developer.apple.com/documentation/security/sectrustevaluatewitherror(_:_:)
       SecTrustEvaluateWithError: { params: [trust, [error, { address: true }]], returns: {} }
-      # https://developer.apple.com/documentation/security/sectrustsetanchorcertificates(_:_:)
       SecTrustSetAnchorCertificates: { params: [trust, anchorCertificates], returns: *osStatus }
-      # https://developer.apple.com/documentation/security/seccertificatecreatewithdata(_:_:)
+      SecTrustEvaluate: { params: [trust, [result, { direction: out, decoder: { constant: trustResult } }]], returns: *osStatus }
+      SecTrustEvaluateAsyncWithError: { params: [trust, [queue, { address: true }], result], returns: *osStatus }
+      SecTrustGetTrustResult: { params: [trust, [result, { direction: out, decoder: { constant: trustResult } }]], returns: *osStatus }
+      SecTrustSetPolicies: { params: [trust, policies], returns: *osStatus }
+      SecPolicyCreateSSL: { params: [server, hostname], returns: {} }
+      SecKeyCopyKeyExchangeResult: { params: [privateKey, algorithm, publicKey, parameters, [error, { address: true }]], returns: {} }
+      SecKeyCopyPublicKey: { params: [key], returns: {} }
+      SecKeyGeneratePair: { params: [parameters, [publicKey, { direction: out }], [privateKey, { direction: out }]], returns: *osStatus }
+      SecKeyRawSign:
+        {
+          params:
+            [
+              key,
+              [padding, { decoder: { constant: secPadding } }],
+              [dataToSign, { slice: { length: dataToSignLen } }],
+              dataToSignLen,
+              [sig, { direction: out, slice: { length: sigLen } }],
+              [sigLen, { direction: inout }],
+            ],
+          returns: *osStatus,
+        }
+      SecKeyRawVerify:
+        {
+          params:
+            [
+              key,
+              [padding, { decoder: { constant: secPadding } }],
+              [signedData, { slice: { length: signedDataLen } }],
+              signedDataLen,
+              [sig, { slice: { length: sigLen } }],
+              sigLen,
+            ],
+          returns: *osStatus,
+        }
+      SecKeyEncrypt:
+        {
+          params:
+            [
+              key,
+              [padding, { decoder: { constant: secPadding } }],
+              [plainText, { slice: { length: plainTextLen } }],
+              plainTextLen,
+              [cipherText, { direction: out, slice: { length: cipherTextLen } }],
+              [cipherTextLen, { direction: inout }],
+            ],
+          returns: *osStatus,
+        }
+      SecKeyDecrypt:
+        {
+          params:
+            [
+              key,
+              [padding, { decoder: { constant: secPadding } }],
+              [cipherText, { slice: { length: cipherTextLen } }],
+              cipherTextLen,
+              [plainText, { direction: out, slice: { length: plainTextLen } }],
+              [plainTextLen, { direction: inout }],
+            ],
+          returns: *osStatus,
+        }
+      SecPKCS12Import: { params: [pkcs12_data, options, [items, { direction: out }]], returns: *osStatus }
+      SecTrustCopyCertificateChain: { params: [trust], returns: {} }
+      SecTrustSetExceptions: { params: [trust, exceptions], returns: {} }
+      SecCertificateCopyData: { params: [certificate], returns: {} }
+      SSLCreateContext:
+        {
+          params: [[allocator, { address: true }], [protocolSide, { decoder: { constant: sslProtocolSide } }], [connectionType, { decoder: { constant: sslConnectionType } }]],
+          returns: {},
+        }
+      SSLSetSessionOption: { params: [context, [option, { decoder: { constant: sslSessionOption } }], value], returns: *osStatus }
+      SSLHandshake: { params: [context], returns: *osStatus }
+      SSLRead:
+        { params: [context, [data, { direction: out, slice: { length: processed } }], dataLength, [processed, { direction: out }]], returns: *osStatus }
+      SSLWrite: { params: [context, [data, { slice: { length: dataLength } }], dataLength, [processed, { direction: out }]], returns: *osStatus }
+      sec_protocol_options_set_verify_block: { params: [options, verify_block, [verify_block_queue, { address: true }]], returns: {} }
       SecCertificateCreateWithData: { params: [[allocator, { address: true }], data], returns: {} }
-      # https://developer.apple.com/documentation/security/secaccesscontrolcreatewithflags(_:_:_:_:)
       SecAccessControlCreateWithFlags:
         {
           params: [[allocator, { address: true }], protection, [flags, { decoder: { bitmask: accessControl } }], [error, { address: true }]],
           returns: {},
         }
+
+  # Source: https://developer.apple.com/documentation/corefoundation
+  Core Foundation:
+    modules: { ios: [CoreFoundation] }
+    headers: [CoreFoundation/CoreFoundation.h]
+    functions:
+      CFPreferencesCopyAppValue: { params: [key, applicationID], returns: {} }
+      CFPreferencesSetAppValue: { params: [key, value, applicationID], returns: {} }
+      CFStreamCreatePairWithSocketToHost:
+        { params: [[allocator, { address: true }], host, port, [readStream, { address: true }], [writeStream, { address: true }]], returns: {} }
+      CFReadStreamRead: { params: [stream, [buffer, { direction: out, slice: { length: $ret } }], bufferLength], returns: {} }
+      CFWriteStreamWrite: { params: [stream, [buffer, { slice: { length: bufferLength } }], bufferLength], returns: {} }
+
+  # Source: https://developer.apple.com/documentation/network
+  Network framework:
+    modules: { ios: [libnetwork.dylib] }
+    headers: [Network/Network.h]
+    functions:
+      nw_connection_create: { params: [endpoint, parameters], returns: {} }
+      nw_connection_send: { params: [connection, content, context, is_complete, completion], returns: {} }

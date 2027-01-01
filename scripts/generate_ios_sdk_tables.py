@@ -12,13 +12,13 @@ Writes six tables from the iOS SDK (default: the iOS Simulator SDK of the select
   `CF_ENUM`, `CF_OPTIONS`, `NS_TYPED_ENUM`, `NS_STRING_ENUM` and their extensible/CF forms, and plain C enums) from C
   headers, by underlying C type.
 - frooky/ios-enums.json: the names and values of these enums and option sets. It stays on the host, which replaces
-  `enum` in a hook file by them. Leaves out the constants of scripts/native_functions/enums.yaml, whose names would be
+  `enum` in a hook file by them. Leaves out the constants of known-c-apis/enums.yaml, whose names would be
   wrong. Prints which of them an existing hook file would notice, and which have the same value as another one for the first time.
-- frooky/agent/src/ios/native/decoders/framework/iosKnownFunctions.generated.ts: the C functions of scripts/native_functions/ with the types of
+- frooky/agent/src/ios/native/decoders/framework/iosKnownFunctions.generated.ts: the C functions of known-c-apis/ with the types of
   the SDK's headers, which native hooks without `params` and `returns` are decoded with.
 - frooky/agent/src/ios/native/decoders/framework/iosSystemConstants.generated.ts: the constants of system calls and the errno names
-  of scripts/native_functions/system_constants.yaml, with the values of arm64 and, from a Simulator SDK, x86_64.
-- frooky/agent/src/ios/native/decoders/framework/iosKnownStructs.generated.ts: the structs of scripts/native_functions/structs.yaml with their
+  of known-c-apis/system_constants.yaml, with the values of arm64 and, from a Simulator SDK, x86_64.
+- frooky/agent/src/ios/native/decoders/framework/iosKnownStructs.generated.ts: the structs of known-c-apis/structs.yaml with their
   fields, which a pointer to one of them is decoded with, with the layout of the same architectures.
 
 The Android counterpart is generate_android_sdk_tables.py. Run with the newest Xcode: the tables of the newest SDK serve every iOS version (see the update-swift-abi skill).
@@ -337,7 +337,7 @@ def without_listed_constants(frameworks: dict[str, dict[str, dict[str, int]]], s
     unknown = [name for name in specification["ambiguous"] if name not in constants]
     unknown += [f"{name} of {enum}" for enum, names in specification["misleading"].items() for name in names if name not in constants.get(enum, {})]
     if unknown:
-        sys.exit(f"scripts/native_functions/{ENUMS} doesn't fit the SDK, which doesn't have {', '.join(unknown)}")
+        sys.exit(f"known-c-apis/{ENUMS} doesn't fit the SDK, which doesn't have {', '.join(unknown)}")
     return {framework: {name: left for name, values in by_enum.items() if (left := without_wrong_names(name, values, specification))} for framework, by_enum in frameworks.items()}
 
 

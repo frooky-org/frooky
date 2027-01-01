@@ -1,4 +1,4 @@
-"""The lists in scripts/native_functions/, and the hash of the part of them that a generated table is made from.
+"""The lists in known-c-apis/, and the hash of the part of them that a generated table is made from.
 
 Only the standard library: format_and_lint.py imports it.
 """
@@ -9,7 +9,7 @@ import hashlib
 import re
 from pathlib import Path
 
-FUNCTIONS_DIR = Path(__file__).resolve().parents[1] / "native_functions"
+FUNCTIONS_DIR = Path(__file__).resolve().parents[2] / "known-c-apis"
 SPECIFICATIONS = ("platform.yaml", "third_party.yaml")
 SYSTEM_CONSTANTS = ("system_constants.yaml",)
 STRUCTS = ("structs.yaml",)

@@ -690,5 +690,5 @@ def test_the_known_structs_are_complete():
     page = (REPOSITORY / "docs/decoders/native.md").read_text(encoding="utf-8")
     listed = set(re.findall(r"`([^`]+)`", page.split("### Known Structs\n")[1].split("[`structs.yaml`]")[0]))
     registry = (REPOSITORY / "frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts").read_text(encoding="utf-8")
-    known = set(yaml.safe_load((REPOSITORY / "scripts/native_functions/structs.yaml").read_text(encoding="utf-8"))["structs"]) | set(re.findall(r'^    (\w+): "struct \w+",$', registry, re.MULTILINE))
+    known = set(yaml.safe_load((REPOSITORY / "known-c-apis/structs.yaml").read_text(encoding="utf-8"))["structs"]) | set(re.findall(r'^    (\w+): "struct \w+",$', registry, re.MULTILINE))
     assert listed - {"types"} == known

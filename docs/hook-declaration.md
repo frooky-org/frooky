@@ -442,7 +442,7 @@ See the examples for [Android](./examples/android/native/01_basic_hooking/) and 
 
 ### Known Functions
 
-frooky knows the parameters and return values of [common C functions](./known-functions.md), e.g. of the C library, OpenSSL and SQLite. Their name is enough, also if a [wildcard](#wildcards) matches it:
+frooky has a **frooky signature** for [common C functions](./known-functions.md), e.g. of the C library, OpenSSL and SQLite. It has the types of the parameters and the return value, and says what they mean. So the name of the function is enough, also if a [wildcard](#wildcards) matches it:
 
 ```yaml
 module: libc.so
@@ -456,7 +456,7 @@ hooks:
 | `open`    | `path: "/data/.../token.txt"`, `flags: ["O_RDONLY", "O_CLOEXEC"]` | `"value": { "fd": 42, "path": "/data/.../token.txt" }`                 |
 | `connect` | `fd: { "fd": 57, ... }`, `addr: "192.0.2.1:443"`, `addrlen: 16`   | `"value": -1, "errno": { "number": 111, "name": "ECONNREFUSED", ... }` |
 
-- **Your declaration wins, and frooky fills in the rest:** a hook with only `params` still has the return value and its [`errno`](./decoders/settings.md#errno-add-the-error-code-of-a-failed-call), and one with only `returns` still has all arguments. To record just the calls, write `params: []` and `returns: void`.
+- **Your declaration wins over the frooky signature, which fills in the rest:** a hook with only `params` still has the return value and its [`errno`](./decoders/settings.md#errno-add-the-error-code-of-a-failed-call), and one with only `returns` still has all arguments. To record just the calls, write `params: []` and `returns: void`.
 - **Settings apply to them too,** e.g. `[SSL_write, { byteFormat: hex }]`. For a setting of one argument, declare the `params` up to it, which are then the only ones in the event:
 
   ```yaml

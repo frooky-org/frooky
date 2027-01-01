@@ -63,7 +63,7 @@ function objcTypeOf(type: string): string | undefined {
   return bridged && typeOfClass(bridged.handle);
 }
 
-const UNDECODABLE = new Placeholder("[unknown type not decoded]");
+const UNDECODABLE = new Placeholder("[type not found, not decoded]");
 
 // The value of a field as its type takes it.
 function valueOfField(field: StoredField, owner: unknown): unknown {

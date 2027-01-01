@@ -560,7 +560,7 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("FrookyTestSession *", session())).toEqual({
         ...{ _token: "eyJ", _userId: 42, _isAdmin: true, _user: { _name: "alice" } },
         ...{ _any: { type: "NSNumber", value: 7 }, _range: { location: 1, length: 2 }, _point: { x: 3, y: 4 }, _suite: "suite" },
-        ...{ _vector: "[unknown type not decoded]", _union: "[union Value not decoded]", _secret: "[struct basic_string<char> not decoded]" },
+        ...{ _vector: "[type not found, not decoded]", _union: "[union Value not decoded]", _secret: "[struct basic_string<char> not decoded]" },
       });
       expect(decode("id", session())).toMatchObject({ type: "FrookyTestSession", value: { _token: "eyJ" } });
     });

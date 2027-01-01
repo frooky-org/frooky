@@ -318,11 +318,11 @@ Where ART keeps its references can differ between two builds. So frooky looks fo
 
 ### Known Functions
 
-`open`, `SSL_write` and other [known functions](../hook-declaration.md#known-functions) need no declaration, as frooky has a table of them. For any other function, it would have to guess the types from the content of the registers, and would be wrong too often.
+`open`, `SSL_write` and other [known functions](../hook-declaration.md#known-functions) need no declaration, as frooky has a table with their **frooky signatures**. For any other function, it would have to guess the types from the content of the registers, and would be wrong too often.
 
-A script takes the types from the C headers of the SDK, e.g. `int open(const char *, int, ...)`. Developers add what only the documentation says, e.g. that `open` returns a file descriptor, see [Lists of Known C Functions](../../scripts/native_functions/README.md). The table is a part of the agent, so frooky needs no SDK and no network for it.
+A frooky signature is made from the public specification of the function. A script takes the types from the C signature in the headers of the SDK, e.g. `int open(const char *, int, ...)`. What only the documentation says, e.g. that `open` returns a file descriptor, comes from a mapping that developers write, see [Lists of Known C Functions](../../known-c-apis/README.md). The table is a part of the agent, so frooky needs no SDK and no network for it.
 
-One table has to fit every version of Android or iOS. The public C API of a platform never changes, as this would break the apps that are already compiled. BoringSSL doesn't promise that. So the table only has those of its functions that OpenSSL has too, with the same parameters.
+One table has to fit every version of Android or iOS. The public C API of a platform never changes, as this would break the apps that are already compiled. BoringSSL doesn't promise that. So most of its functions in the table are in OpenSSL too, with the same parameters. The few others, with which apps verify certificates and use AES-GCM, could change in a later version.
 
 **Sources:** [`knownFunctions.ts`](../../frooky/agent/src/shared/native/knownFunctions.ts) (the search), [`androidKnownFunctions.generated.ts`](../../frooky/agent/src/android/native/decoders/framework/androidKnownFunctions.generated.ts), [`iosKnownFunctions.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosKnownFunctions.generated.ts) (the tables)
 
@@ -351,7 +351,7 @@ An array goes by the size of its elements, and a struct inside a struct by its l
 - **[Known structs](../decoders/native.md#known-structs)** can differ between processors. `st_mode` in Android's `struct stat`, for example, is at byte 16 on ARM64, and at byte 24 on x86_64. So a script asks the compiler of the SDK for the place of each field.
 - **A struct that points to another one of its type,** as in a linked list, is followed until `maxDepth`.
 
-**Sources:** [`nativeStructs.ts`](../../frooky/agent/src/shared/native/nativeStructs.ts) (where the fields are), [`structs.yaml`](../../scripts/native_functions/structs.yaml) (the list of the known structs), [`androidKnownStructs.generated.ts`](../../frooky/agent/src/android/native/decoders/framework/androidKnownStructs.generated.ts), [`iosKnownStructs.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosKnownStructs.generated.ts) (their tables)
+**Sources:** [`nativeStructs.ts`](../../frooky/agent/src/shared/native/nativeStructs.ts) (where the fields are), [`structs.yaml`](../../known-c-apis/structs.yaml) (the list of the known structs), [`androidKnownStructs.generated.ts`](../../frooky/agent/src/android/native/decoders/framework/androidKnownStructs.generated.ts), [`iosKnownStructs.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosKnownStructs.generated.ts) (their tables)
 
 ### Platform-Dependent Decoders
 
@@ -364,7 +364,7 @@ Two values are also read in different ways:
 | A file descriptor (`fd`) | The link `/proc/self/fd/<fd>` points to its path, or to `socket:[<inode>]`                | `fcntl()` gives its path (`F_GETPATH`), but none for a socket |
 | A socket address         | Bytes 0 and 1 are the address family. The name of a Unix socket doesn't have to be a path | Byte 0 is the length, and byte 1 the address family           |
 
-**Sources:** [`fileDescriptors.ts`](../../frooky/agent/src/shared/native/decoders/helpers/fileDescriptors.ts) (file descriptors and socket addresses), [`system_constants.yaml`](../../scripts/native_functions/system_constants.yaml) (the list of the constants), [`androidSystemConstants.generated.ts`](../../frooky/agent/src/android/native/decoders/framework/androidSystemConstants.generated.ts), [`iosSystemConstants.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosSystemConstants.generated.ts) (their tables)
+**Sources:** [`fileDescriptors.ts`](../../frooky/agent/src/shared/native/decoders/helpers/fileDescriptors.ts) (file descriptors and socket addresses), [`system_constants.yaml`](../../known-c-apis/system_constants.yaml) (the list of the constants), [`androidSystemConstants.generated.ts`](../../frooky/agent/src/android/native/decoders/framework/androidSystemConstants.generated.ts), [`iosSystemConstants.generated.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosSystemConstants.generated.ts) (their tables)
 
 ## Capture
 

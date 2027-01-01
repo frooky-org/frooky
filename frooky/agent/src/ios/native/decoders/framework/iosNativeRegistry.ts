@@ -18,7 +18,7 @@ function enumType(name: string): string | undefined {
 const structOf = (type: string, names: string): KnownStruct => ({ fields: names.split(" ").map((name): InputStructField => [type, name]) });
 
 // What frooky knows about C on iOS, for native hooks and for the C values of Objective-C hooks. The generated tables come
-// from the headers of the SDK: add a struct, a function or a constant to scripts/native_functions/.
+// from the headers of the SDK: add a struct, a function or a constant to known-c-apis/.
 export const IOS_NATIVE_REGISTRY: NativeRegistry = {
   types: {
     ...typesOfFunctions(KNOWN_FUNCTIONS),

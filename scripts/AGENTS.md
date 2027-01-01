@@ -10,7 +10,7 @@ Development scripts, run from the repository root with `uv run scripts/<name>.py
   - `_appium.py` (sessions, restarts an app), `_wda_bridge.py` (answers Appium calls with a WebDriverAgent), `_frida_gadget.py` (waits for the port), `_ios_host_discovery.py` (also runs as a script on the Mac host)
 - **`target_apps.py`** runs the Makefiles in `tests/target-apps/`, and **`compile_agent.py`** builds the agent.
 - **`format_and_lint.py`:** add a check to `CHECKS`.
-- **`generate_android_sdk_tables.py`, `generate_ios_sdk_tables.py`:** the lists are in `native_functions/*.yaml`, the modules in `sdk_tables_lib/`. `_specifications.py` has the part of the lists that a platform uses and its hash, also for `format_and_lint.py`.
+- **`generate_android_sdk_tables.py`, `generate_ios_sdk_tables.py`:** the lists are in `known-c-apis/*.yaml`, the modules in `sdk_tables_lib/`. `_specifications.py` has the part of the lists that a platform uses and its hash, also for `format_and_lint.py`.
 - **`benchmark.py`, `stability.py`:** add a command to `COMMANDS`, and a module for it to `benchmark_lib/` or `stability_lib/`. What the other modules do is in the skills `benchmarks` and `stability-tests`. `_page_devices.py` says which devices `tables --measure` takes.
 - **`record_examples.py`, `benchmark.py compare`:** in `release_lib/`, `_baseline.py` (a clone of an earlier version, for both), `_example_runs.py` (which examples share a run, and which a device can't record), `_record_device.py` (one process per device, with the helpers of `tests/host/integration/conftest.py`), `_expected_events.py` (checks a `# Expected` comment), `_event_changes.py` (what changed, and what differs in every run)
 
@@ -37,10 +37,10 @@ uv run scripts/generate_ios_sdk_tables.py       # a Mac with the newest Xcode (`
 
 They write `<table>.generated.ts` in `frooky/agent/src/<platform>/native/decoders/framework/`, and `frozenSwiftTypes` in `src/ios/swift/`:
 
-- **`androidKnownFunctions`, `iosKnownFunctions`:** the C functions that native hooks decode without `params` and `returns`, from `platform.yaml` (public API of the NDK and the iOS SDK) and `third_party.yaml` (libraries of the platforms: BoringSSL, SQLite).
+- **`androidKnownFunctions`, `iosKnownFunctions`:** the frooky signatures of the C functions that native hooks decode without `params` and `returns`, from the mappings in `platform.yaml` (public API of the NDK and the iOS SDK) and `third_party.yaml` (libraries of the platforms: BoringSSL, SQLite).
 - **`androidSystemConstants`, `iosSystemConstants`:** the constants of system calls (`{ bitmask: openFlags }`, ...) and the names of `errno`, per architecture, from `system_constants.yaml`.
 - **`androidKnownStructs`, `iosKnownStructs`:** the structs of the C library that need no definition in `types`, with the type and offset of each field per architecture, from `structs.yaml`.
 - **`frozenSwiftTypes`, `importedCTypes`** (iOS): the `@frozen` Swift types, and the C enums, option sets and typed constants of the SDK.
 - **`frooky/ios-enums.json`:** the names and values of these enums. The host replaces `enum` in a hook file by them, so the agent needs no table. `enums.yaml` lists the constants that it leaves out, as their names would be wrong, and a unit test compares the two.
 
-[Lists of Known C Functions, Structs and Constants](native_functions/README.md) says how to add one, and what the `sdk-tables` check of `format_and_lint.py` notices and what it doesn't.
+[Lists of Known C Functions, Structs and Constants](../known-c-apis/README.md) says how to add one, and what the `sdk-tables` check of `format_and_lint.py` notices and what it doesn't.

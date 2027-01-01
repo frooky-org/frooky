@@ -1,3 +1,4 @@
+import { toHex } from "../../../../shared/bytes";
 import { decodeBitmask } from "../../../../shared/decoders/framework/constantNames";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../../shared/defaultValues";
 import type { DecoderSettings, NativeBitmaskPresetName } from "../../../../shared/frookySettings";
@@ -50,6 +51,28 @@ async function eventOf(symbol: string, call: () => void, isOurs: (event: NativeH
     manager.unregisterHooks(hooks);
   }
   return events[0];
+}
+
+const text = (value: string) => Memory.allocUtf8String(value);
+
+// What a call with these arguments shows, by the names of the parameters.
+async function valuesOfCall(
+  symbol: string,
+  [returnType, ...types]: [NativeFunctionReturnType, ...NativeFunctionArgumentType[]],
+  args: NativeFunctionArgumentValue[],
+  isOurs: (argsIn: Record<string, unknown>) => boolean = () => true,
+  module = "libc.so",
+): Promise<{ in: Record<string, unknown>; out: Record<string, unknown>; ret: unknown }> {
+  const byName = (values: NativeHookEvent["argsIn"]) => Object.fromEntries((values ?? []).map(({ name, value }) => [name, value]));
+  const address = Process.getModuleByName(module).getExportByName(symbol);
+  const native = new NativeFunction(address, returnType, types) as unknown as (...args: NativeFunctionArgumentValue[]) => unknown;
+  const event = await eventOf(
+    symbol,
+    () => void native(...args),
+    ({ argsIn }) => isOurs(byName(argsIn)),
+    module,
+  );
+  return { in: byName(event.argsIn), out: byName(event.argsOut), ret: event.returnValue?.value };
 }
 
 // The structs are tested with what the C library itself writes into them.
@@ -208,7 +231,7 @@ describe("KNOWN_FUNCTIONS of Android", () => {
   it("names functions that the system's libraries export", () => {
     const missing = KNOWN_FUNCTIONS.flatMap(({ modules, functions }) =>
       (modules ?? []).flatMap((name) => {
-        const module = Process.getModuleByName(name);
+        const module = Process.getModuleByName(name.replace("*", ""));
         return Object.keys(functions).filter((symbol) => module.findExportByName(symbol) === null);
       }),
     );
@@ -367,6 +390,327 @@ describe("KNOWN_FUNCTIONS of Android", () => {
       ["out", "0x66e94bd4ef8a2c3b884cfa59ca342b2e"],
       ["outl", 16],
     ]);
+  });
+
+  it("decodes the texts and the bytes that are compared, and the text that is found", async () => {
+    const [stored, entered] = ["frooky-1234", "frooky-9999"].map((text) => Memory.allocUtf8String(text));
+    const texts = [
+      { type: "const char *", name: "s1", value: "frooky-1234" },
+      { type: "const char *", name: "s2", value: "frooky-9999" },
+    ];
+    const compare = (symbol: string, call: () => void) => eventOf(symbol, call, ({ argsIn }) => String(argsIn?.[0].value).startsWith("frooky-"));
+
+    for (const symbol of ["strcmp", "strcasecmp"]) {
+      const event = await compare(symbol, () => void libc(symbol, "int", ["pointer", "pointer"])(stored, entered));
+      expect(event.argsIn).toEqual(texts);
+      expect(Number(event.returnValue!.value)).toBeLessThan(0);
+    }
+    const strncmp = await compare("strncmp", () => void libc("strncmp", "int", ["pointer", "pointer", "size_t"])(stored, entered, 7));
+    expect(strncmp.argsIn).toEqual([...texts, { type: "unsigned long", name: "n", value: 7 }]);
+    expect(strncmp.returnValue).toEqual({ type: "int", value: 0 });
+    const memcmp = await compare("memcmp", () => void libc("memcmp", "int", ["pointer", "pointer", "size_t"])(stored, entered, 9));
+    expect(memcmp.argsIn!.map(({ value }) => value)).toEqual(["frooky-12", "frooky-99", 9]);
+    const strstr = await compare("strstr", () => void libc("strstr", "pointer", ["pointer", "pointer"])(stored, Memory.allocUtf8String("12")));
+    expect(strstr.returnValue).toEqual({ type: "char *", value: "1234" });
+  });
+
+  it("decodes the lines that fgets() reads, and null at the end of the file", async () => {
+    const path = `${Process.getTmpDir()}/frooky-fgets`;
+    File.writeAllText(path, "first line\n");
+    const fopen = libc("fopen", "pointer", ["pointer", "pointer"]);
+    const fgets = libc("fgets", "pointer", ["pointer", "int", "pointer"]);
+    const buffer = Memory.alloc(99);
+    const lines: unknown[] = [];
+    try {
+      await eventOf(
+        "fgets",
+        () => {
+          const stream = fopen(Memory.allocUtf8String(path), Memory.allocUtf8String("r"));
+          fgets(buffer, 99, stream);
+          fgets(buffer, 99, stream);
+          libc("fclose", "int", ["pointer"])(stream);
+        },
+        ({ argsIn, returnValue }) => argsIn?.[1].value === 99 && lines.push(returnValue!.value) >= 2,
+      );
+    } finally {
+      libc("unlink", "int", ["pointer"])(Memory.allocUtf8String(path));
+    }
+    expect(lines.slice(0, 2)).toEqual(["first line\n", null]);
+  });
+
+  it("decodes random numbers, and random bytes as hex", async () => {
+    libc("srand", "void", ["uint"])(1);
+    const rand = await eventOf(
+      "rand",
+      () => void libc("rand", "int", [])(),
+      () => true,
+    );
+    expect(rand.returnValue).toMatchObject({ type: "int" });
+    expect(Number(rand.returnValue!.value)).toBeGreaterThan(0);
+
+    const buffer = Memory.alloc(7);
+    const bytes = () => toHex(new Uint8Array(buffer.readByteArray(7)!));
+    const random = await eventOf(
+      "arc4random_buf",
+      () => libc("arc4random_buf", "void", ["pointer", "size_t"])(buffer, 7),
+      ({ argsIn }) => argsIn?.[0].value === 7,
+    );
+    expect(random.argsOut?.[0].value).toMatch(/^0x[0-9a-f]{14}$/);
+
+    const crypto = Process.getModuleByName("libcrypto.so");
+    const event = await eventOf(
+      "RAND_bytes",
+      () => void new NativeFunction(crypto.getExportByName("RAND_bytes"), "int", ["pointer", "size_t"])(buffer, 7),
+      ({ argsOut }) => argsOut?.[0].value === bytes(),
+      crypto.name,
+    );
+    expect(event).toMatchObject({ argsIn: [{ name: "num", value: 7 }], returnValue: { value: 1 } });
+  });
+
+  it("knows RAND_bytes() and HMAC() only in a library with the name of OpenSSL's", () => {
+    const isKnown = (module: string) =>
+      ["RAND_bytes", "HMAC"].map((symbol) => knownDeclaration(KNOWN_FUNCTIONS, module, symbol, DEFAULT_BASE_DECODER_SETTINGS) !== undefined);
+    expect(["libcrypto.so", "libcrypto.1.1.so", "libapp.so"].map(isKnown)).toEqual([
+      [true, true],
+      [true, true],
+      [false, false],
+    ]);
+  });
+
+  it("decodes a derived key, an HMAC and what AES-GCM encrypts, with keys and nonces as hex", async () => {
+    const crypto = Process.getModuleByName("libcrypto.so");
+    const call = <A extends NativeFunctionArgumentType[] | []>(name: string, args: A) =>
+      new NativeFunction(crypto.getExportByName(name), "pointer", args);
+    const sha256 = call("EVP_sha256", [])();
+    const [password, salt, key, data] = ["password", "salt", "k".repeat(16), "frooky"].map((text) => Memory.allocUtf8String(text));
+    const [out, length] = [Memory.alloc(64), Memory.alloc(8)];
+    const valuesOf = (values: { name?: string; value?: unknown }[] | undefined) =>
+      Object.fromEntries(values!.map(({ name, value }) => [name, value]));
+
+    const pbkdf2 = await eventOf(
+      "PKCS5_PBKDF2_HMAC",
+      () =>
+        void call("PKCS5_PBKDF2_HMAC", ["pointer", "size_t", "pointer", "size_t", "uint32", "pointer", "size_t", "pointer"])(
+          ...([password, 8, salt, 4, 1, sha256, 20, out] as const),
+        ),
+      () => true,
+      crypto.name,
+    );
+    expect(valuesOf(pbkdf2.argsIn)).toMatchObject({ pass: "password", salt: "0x73616c74", iter: 1, keylen: 20 });
+    // RFC 7914, chapter 11, has the same start for another length.
+    expect(valuesOf(pbkdf2.argsOut)).toEqual({ out: "0x120fb6cffcf8b32c43e7225256c4f837a86548c9" });
+
+    const hmac = await eventOf(
+      "HMAC",
+      () =>
+        void call("HMAC", ["pointer", "pointer", "size_t", "pointer", "size_t", "pointer", "pointer"])(
+          ...([sha256, key, 16, data, 6, out, length] as const),
+        ),
+      ({ argsIn }) => valuesOf(argsIn).data === "frooky",
+      crypto.name,
+    );
+    expect(valuesOf(hmac.argsIn)).toMatchObject({ key: `0x${"6b".repeat(16)}`, key_len: 16, data_len: 6 });
+    expect(valuesOf(hmac.argsOut)).toEqual({ md: toHex(new Uint8Array(out.readByteArray(32)!)), md_len: 32 });
+
+    const context = Memory.alloc(1024);
+    const init = await eventOf(
+      "EVP_AEAD_CTX_init",
+      () =>
+        void call("EVP_AEAD_CTX_init", ["pointer", "pointer", "pointer", "size_t", "size_t", "pointer"])(
+          ...([context, call("EVP_aead_aes_128_gcm", [])(), key, 16, 0, NULL] as const),
+        ),
+      () => true,
+      crypto.name,
+    );
+    expect(valuesOf(init.argsIn)).toMatchObject({ key: `0x${"6b".repeat(16)}`, key_len: 16, impl: null });
+    const seal = await eventOf(
+      "EVP_AEAD_CTX_seal",
+      () =>
+        void call("EVP_AEAD_CTX_seal", ["pointer", "pointer", "pointer", "size_t", "pointer", "size_t", "pointer", "size_t", "pointer", "size_t"])(
+          ...([context, out, length, 64, key, 12, data, 6, salt, 4] as const),
+        ),
+      ({ argsIn }) => valuesOf(argsIn).in === "frooky",
+      crypto.name,
+    );
+    expect(valuesOf(seal.argsIn)).toMatchObject({ nonce: `0x${"6b".repeat(12)}`, in: "frooky", ad: "salt" });
+    expect(valuesOf(seal.argsOut)).toEqual({ out: toHex(new Uint8Array(out.readByteArray(22)!)), out_len: 22 });
+  });
+
+  it("decodes the whole text of a log message, and only the format of __android_log_print()", async () => {
+    const log = Process.getModuleByName("liblog.so");
+    const print = new NativeFunction(log.getExportByName("__android_log_print"), "int", ["int", "pointer", "pointer", "...", "int"]);
+    const [tag, format] = ["frooky-tag", "token %d"].map((text) => Memory.allocUtf8String(text));
+    const printTwice = () => void print(4, tag, format, 42);
+
+    const printed = await eventOf("__android_log_print", printTwice, ({ argsIn }) => argsIn?.[1].value === "frooky-tag", log.name);
+    expect(printed.argsIn!.map(({ value }) => value)).toEqual(["ANDROID_LOG_INFO", "frooky-tag", "token %d"]);
+    const isOurs = ({ argsIn }: NativeHookEvent) => (argsIn?.[0].value as { tag?: string } | null)?.tag === "frooky-tag";
+    const written = await eventOf("__android_log_logd_logger", printTwice, isOurs, log.name);
+    expect(written.argsIn![0]).toMatchObject({
+      type: "const struct __android_log_message *",
+      value: { priority: 4, tag: "frooky-tag", message: "token 42" },
+    });
+  });
+
+  it("names the events that inotify_add_watch() waits for, and decodes an enum behind a pointer by its constants", async () => {
+    const fd = libc("inotify_init", "int", [])();
+    const event = await eventOf(
+      "inotify_add_watch",
+      () => void libc("inotify_add_watch", "int", ["int", "pointer", "uint32"])(fd, Memory.allocUtf8String("/proc/self/maps"), 0x21),
+      ({ argsIn }) => argsIn?.[1].value === "/proc/self/maps",
+    );
+    libc("close", "int", ["int"])(fd);
+    expect(event.argsIn![2].value).toEqual(["IN_ACCESS", "IN_OPEN"]);
+    expect(valueOf("uint32_t *", Memory.alloc(4).writeU32(5), { decoder: { constant: { RECOVERABLE: 5 } } })).toBe("RECOVERABLE");
+  });
+
+  it("decodes the texts and the bytes that are copied and split", async () => {
+    const source = text("frooky-copy");
+    const target = Memory.alloc(64);
+    const isCopy = ({ src }: Record<string, unknown>) => src === "frooky-copy";
+    for (const symbol of ["strcpy", "strcat"]) {
+      target.writeU8(0);
+      expect((await valuesOfCall(symbol, ["pointer", "pointer", "pointer"], [target, source], isCopy)).ret).toMatch(/^(frooky-copy)+$/);
+    }
+    expect(await valuesOfCall("strncpy", ["pointer", "pointer", "pointer", "size_t"], [target, source, 6], isCopy)).toMatchObject({
+      in: { n: 6 },
+      ret: target.toString(),
+    });
+    for (const symbol of ["memcpy", "memmove"]) {
+      const isOurs = ({ src }: Record<string, unknown>) => src === "frooky";
+      expect((await valuesOfCall(symbol, ["pointer", "pointer", "pointer", "size_t"], [target, source, 6], isOurs)).in).toMatchObject({ n: 6 });
+    }
+    expect((await valuesOfCall("strlen", ["size_t", "pointer"], [source], ({ s }) => s === "frooky-copy")).ret).toBe(11);
+    const split = await valuesOfCall("strtok", ["pointer", "pointer", "pointer"], [text("frooky"), text("-")], ({ str }) => str === "frooky");
+    expect(split).toMatchObject({ in: { delim: "-" }, ret: "frooky" });
+  });
+
+  it("decodes the line that getline() reads", async () => {
+    const path = `${Process.getTmpDir()}/frooky-getline`;
+    File.writeAllText(path, "one line\n");
+    const stream = libc("fopen", "pointer", ["pointer", "pointer"])(text(path), text("r"));
+    const [line, size] = [Memory.alloc(8), Memory.alloc(8)];
+    const shown: unknown[] = [];
+    try {
+      await eventOf(
+        "getline",
+        () => {
+          libc("rewind", "void", ["pointer"])(stream);
+          libc("getline", "long", ["pointer", "pointer", "pointer"])(line, size, stream);
+        },
+        ({ argsOut, returnValue }) => shown.push(argsOut?.[0].value, returnValue!.value) > 0,
+      );
+    } finally {
+      libc("fclose", "int", ["pointer"])(stream);
+      libc("unlink", "int", ["pointer"])(text(path));
+    }
+    expect(shown.slice(0, 2)).toEqual(["one line\n", 9]);
+  });
+
+  it("names the operations of fcntl(), epoll_ctl() and setsockopt(), and decodes the option", async () => {
+    const isOurs = (argsIn: Record<string, any>) => (argsIn.fd as { fd: number }).fd === -1;
+    expect((await valuesOfCall("fcntl", ["int", "int", "int"], [-1, 3], isOurs)).in.cmd).toBe("F_GETFL");
+    const epoll = await valuesOfCall("epoll_ctl", ["int", "int", "int", "int", "pointer"], [-1, 1, -1, NULL], isOurs);
+    expect(epoll.in).toMatchObject({ op: "EPOLL_CTL_ADD", event: null });
+    const option = Memory.alloc(4).writeU32(0x01020304);
+    const set = await valuesOfCall("setsockopt", ["int", "int", "int", "int", "pointer", "uint"], [-1, 6, 1, option, 4], isOurs);
+    expect(set.in).toMatchObject({ level: "IPPROTO_TCP", optname: 1, optval: "0x04030201", optlen: 4 });
+  });
+
+  it("decodes the host and the port that getnameinfo() writes, and the address of inet_ntop()", async () => {
+    const address = Memory.alloc(16);
+    address.writeU16(2);
+    address.add(2).writeByteArray([0x01, 0xbb, 127, 0, 0, 1]);
+    const [host, port] = [Memory.alloc(64), Memory.alloc(64)];
+    const numeric = 1 | 2;
+    const names = await valuesOfCall(
+      "getnameinfo",
+      ["int", "pointer", "uint", "pointer", "size_t", "pointer", "size_t", "int"],
+      [address, 16, host, 64, port, 64, numeric],
+      ({ addr }) => addr === "127.0.0.1:443",
+    );
+    expect(names.out.host).toMatch(/^(127\.0\.0\.1|localhost)$/);
+    expect(names.out.serv).toMatch(/^(443|https)$/);
+    const printed = await valuesOfCall("inet_ntop", ["pointer", "int", "pointer", "pointer", "uint"], [2, address.add(4), host, 64]);
+    expect(printed).toMatchObject({ in: { family: "AF_INET" }, ret: "127.0.0.1" });
+  });
+
+  it("decodes what the kernel writes: random bytes, an attribute of a file, and memory of a process", async () => {
+    const buffer = Memory.alloc(256);
+    const random = await valuesOfCall("getrandom", ["long", "pointer", "size_t", "uint"], [buffer, 7, 0], ({ buflen }) => buflen === 7);
+    expect(random.out.buf).toMatch(/^0x[0-9a-f]{14}$/);
+    const attribute = await valuesOfCall(
+      "getxattr",
+      ["long", "pointer", "pointer", "pointer", "size_t"],
+      [text("/system/bin/sh"), text("security.selinux"), buffer, 256],
+      ({ name }) => name === "security.selinux",
+    );
+    // "u:object_r:", with a null byte at the end of the whole value
+    expect(attribute.out.value).toMatch(/^0x753a6f626a6563745f723a/);
+
+    const vector = (base: NativePointer, length: number) => {
+      const iovec = Memory.alloc(16);
+      iovec.writePointer(base).add(8).writeU64(length);
+      return iovec;
+    };
+    const [local, remote] = [vector(buffer, 6), vector(text("frooky"), 6)];
+    const types: NativeFunctionArgumentType[] = ["int", "pointer", "ulong", "pointer", "ulong", "ulong"];
+    const read = await valuesOfCall("process_vm_readv", ["long", ...types], [Process.id, local, 1, remote, 1, 0]);
+    expect(read).toMatchObject({ in: { pid: Process.id, remote_iov: remote.toString() }, ret: 6 });
+    expect(read.out.local_iov).toHaveLength(1);
+  });
+
+  it("decodes keys, blocks and control operations of the older functions of OpenSSL", async () => {
+    const crypto = "libcrypto.so";
+    const call = <A extends NativeFunctionArgumentType[] | []>(name: string, args: A) =>
+      new NativeFunction(Process.getModuleByName(crypto).getExportByName(name), "pointer", args);
+    const [cipher, sha256] = [call("EVP_aes_256_gcm", [])(), call("EVP_sha256", [])()];
+    const [out, length, context] = [Memory.alloc(64), Memory.alloc(8), Memory.alloc(1024)];
+    const hexOf = (pointer: NativePointer, size: number) => toHex(new Uint8Array(pointer.readByteArray(size)!));
+
+    const derived = await valuesOfCall(
+      "EVP_BytesToKey",
+      ["int", "pointer", "pointer", "pointer", "pointer", "size_t", "uint", "pointer", "pointer"],
+      [cipher, sha256, text("saltsalt"), text("frooky"), 6, 1, out, out.add(32)],
+      () => true,
+      crypto,
+    );
+    expect(derived).toMatchObject({ in: { salt: "0x73616c7473616c74", data: "frooky", count: 1 }, out: { key: hexOf(out, 32) }, ret: 32 });
+
+    call("HMAC_CTX_init", ["pointer"])(context);
+    const init = await valuesOfCall(
+      "HMAC_Init_ex",
+      ["int", "pointer", "pointer", "size_t", "pointer", "pointer"],
+      [context, text("key!"), 4, sha256, NULL],
+      () => true,
+      crypto,
+    );
+    expect(init.in.key).toBe("0x6b657921");
+    const final = await valuesOfCall("HMAC_Final", ["int", "pointer", "pointer", "pointer"], [context, out, length], () => true, crypto);
+    expect(final.out.len).toBe(32);
+    expect(final.out.md).toMatch(/^0x[0-9a-f]{64}$/);
+
+    const schedule = Memory.alloc(512);
+    call("AES_set_encrypt_key", ["pointer", "uint", "pointer"])(text("k".repeat(16)), 128, schedule);
+    const block = await valuesOfCall(
+      "AES_encrypt",
+      ["void", "pointer", "pointer", "pointer"],
+      [text("sixteen letters!"), out, schedule],
+      ({ in: input }) => input === "sixteen letters!",
+      crypto,
+    );
+    expect(block.out.out).toBe(hexOf(out, 16));
+
+    const cipherContext = call("EVP_CIPHER_CTX_new", [])();
+    call("EVP_DecryptInit_ex", ["pointer", "pointer", "pointer", "pointer", "pointer"])(cipherContext, cipher, NULL, NULL, NULL);
+    const setTag = await valuesOfCall(
+      "EVP_CIPHER_CTX_ctrl",
+      ["int", "pointer", "int", "int", "pointer"],
+      [cipherContext, 0x11, 16, text("tag of sixteen !")],
+      () => true,
+      crypto,
+    );
+    expect(setTag).toMatchObject({ in: { cmd: "EVP_CTRL_AEAD_SET_TAG", p2: "tag of sixteen !" }, ret: 1 });
   });
 
   it("decodes the address and the errno of connect()", async () => {
