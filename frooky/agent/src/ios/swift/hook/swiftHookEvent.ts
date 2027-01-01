@@ -49,7 +49,7 @@ export class SwiftHookEvent extends HookEvent {
   }
 
   get symbol(): string | undefined {
-    return this.hook.mangledSymbol;
+    return this.hook.witnessReceiver ? undefined : this.hook.mangledSymbol;
   }
 
   protected override targetVariant(): string {

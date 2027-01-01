@@ -6,10 +6,10 @@ import { isInout, isMangledSwiftSymbol, matchesSwiftMethodDeclaration, matchesSw
 import type { SwiftMethodDetails } from "../swiftMethodSymbols";
 import { ambiguousTypeOf, findDeclaredMethods, findMethodBySymbol, findProtocolCode, findTypeMethods, signatureOf } from "../swiftMethodSymbols";
 import type { Implementation, TypeEntry } from "../swiftRuntimeTypes";
-import { protocolsOf, superclassOf } from "../swiftRuntimeTypes";
+import { appImplementationsOf, protocolsOf, superclassOf } from "../swiftRuntimeTypes";
 import type { FoundType, SwiftTypeLookup } from "../swiftTypeLookup";
 import { matchesSwiftType } from "../swiftTypeNames";
-import { SwiftWitnesses } from "../swiftWitnesses";
+import { isStrippedInApp, SwiftWitnesses } from "../swiftWitnesses";
 import { formatSwiftMethodSelector } from "./swiftHook";
 
 export type ResolvedSwiftMethod = {
@@ -22,6 +22,8 @@ export type ResolvedSwiftMethod = {
   swiftKind: SwiftTypeKind;
   // The names of the types that only inherit it, by the address of their descriptor: the hook is for the calls on them.
   inheritedBy?: Map<string, string>;
+  // The type whose method it is, if only the protocol has a name for it.
+  witnessOf?: TypeEntry;
 };
 
 // A hook is on the code that the type of the hook file runs: its own, the closest one that a class inherits, or that of a protocol. A
@@ -78,6 +80,7 @@ class MethodResolution {
   hookType(entry: TypeEntry): void {
     const own = this.methodsOf(entry);
     for (const candidate of own) this.add(candidate, entry);
+    if (!this.bySymbol) this.hookWitnessesWithoutName(entry, own, appImplementationsOf(entry, isStrippedInApp));
     if (!this.isInheritable) return;
     const inherited = entry.kind === "class" ? this.hookInherited(entry, own) : [];
     // A pattern would match hundreds of methods, e.g. those of Sequence.
@@ -90,6 +93,8 @@ class MethodResolution {
   hookImplementing(entry: TypeEntry, implementation: Implementation): void {
     const own = this.methodsOf(entry).filter(({ signature }) => this.isDeclared(signature));
     for (const candidate of own) this.add(candidate, entry);
+    const { conformance } = implementation;
+    if (!this.bySymbol && conformance && isStrippedInApp(conformance)) this.hookWitnessesWithoutName(entry, own, [implementation]);
     if (!this.isInheritable) return;
     this.hookWitnesses(entry, own, [implementation]);
     if (entry.kind === "class") this.hookInherited(entry, own, implementation.protocol);
@@ -146,6 +151,18 @@ class MethodResolution {
         // The events have the symbol of the method, with which a hook file can declare it.
         const resolved = { method: { ...method, mangledName }, signature, owner: protocol, swiftType, swiftKind };
         this.resolved.set(`${mangledName} ${protocol.qualifiedName}`, resolved);
+      }
+    }
+  }
+
+  // An initializer of a class gets no object yet, unlike its other methods.
+  private hookWitnessesWithoutName(entry: TypeEntry, own: readonly Candidate[], implementations: readonly Implementation[]): void {
+    const { qualifiedName: swiftType, kind: swiftKind, descriptor } = entry;
+    for (const implementation of implementations) {
+      const witnesses = this.witnesses.withoutName(implementation, own, (method) => this.select([method]).length > 0);
+      for (const { method, signature, protocol } of witnesses) {
+        if (swiftKind === "class" && signature.methodName === "init") continue;
+        this.resolved.set(`${method.mangledName} ${descriptor}`, { method, signature, owner: protocol, swiftType, swiftKind, witnessOf: entry });
       }
     }
   }

@@ -94,6 +94,16 @@ export const stringReaders = textReaders((value) => value as string);
 export const characterReaders = textReaders((value) => unwrapSwiftCharacter(value)!);
 export const dataBytes: Read<"bytes"> = (value, limit) => (value as SwiftData).bytes(limit);
 
+// Of a digest of CryptoKit, which stores the bytes in numbers of 64 bits. That of SHA-1 doesn't fill the last one.
+export const digestBytes =
+  (length: number): Read<"bytes"> =>
+  (value, limit) => {
+    const words = isSwiftBridgeObject(value)
+      ? new BigUint64Array(value.$handle.readByteArray(Math.ceil(length / 8) * 8)!)
+      : BigUint64Array.from((value as { bytes: unknown[] }).bytes, (word) => BigInt(String(word)));
+    return [new Uint8Array(words.buffer, 0, Math.min(length, limit)), length > limit];
+  };
+
 export const isoTime: Read<"text"> = (value) => [isoTimeOf(typeof value === "number" ? value : (value as { _time: number })._time), false];
 
 const itself = (value: unknown) => value;

@@ -8,6 +8,7 @@ The integration tests in `tests/host/integration/ios/test_stripped_app.py` check
 
 - Apple's APIs, e.g. `URL(string:)`: their frameworks keep their symbols, so these hooks work as in the Debug build.
 - The app's own Swift structs and enums: without symbols, frooky finds none of their methods and warns that the app's module has no Swift symbols.
+- The methods of these types that a Swift protocol of Apple's declares, e.g. `DemoResult.encode(to:)` of `Encodable`: frooky finds them through the protocol.
 - Objective-C classes: the Objective-C runtime names their methods, so these hooks work as in the Debug build. This includes the `@objc` methods of a Swift class derived from `NSObject`, by the class's mangled name, e.g. `_TtC10MASTestApp12MastgSession`, for the calls through the Objective-C runtime.
 - The public API of the embedded [`MastgSDK`](../MastgSDK/MastgSDK.swift) framework: it exports its symbols, so these hooks work as in the Debug build.
 

@@ -56,6 +56,9 @@ type LoadedConfig = {
 const RECORDABLE_CHECK_DELAY_MS = 100;
 const MAX_UNRECORDABLE_EXAMPLES = 5;
 
+const examplesOf = (targets: ReadonlySet<string>): string =>
+  [...targets].slice(0, MAX_UNRECORDABLE_EXAMPLES).join(", ") + (targets.size > MAX_UNRECORDABLE_EXAMPLES ? ", ..." : "");
+
 export type FrookyAgentOptions = {
   platform: TargetPlatform;
   hookKinds: HookKindDefinition[];
@@ -64,6 +67,7 @@ export type FrookyAgentOptions = {
   // Whether the app waits at targetReady until the hooks that waited for it are installed.
   holdBackApp?: boolean;
   unrecordableHooks?: (hooks: Hook[]) => Hook[];
+  missedCalls?: (hook: Hook) => string | undefined;
   logLevel?: LogLevel;
   reportProgress?: (progress: HookProgress) => void;
   sendEvents?: (events: BaseEvent[]) => void;
@@ -111,6 +115,7 @@ export class FrookyAgent {
   private readonly announcedHooks = new WeakSet<Hook>();
   private readonly reportProgress?: (progress: HookProgress) => void;
   private readonly unrecordableHooks?: (hooks: Hook[]) => Hook[];
+  private readonly missedCalls?: (hook: Hook) => string | undefined;
   // Until checkRecordable() looks at them.
   private readonly newlyInstalled = new Map<LoadedConfig, InstalledHook[]>();
   // Resolves once the target's own code is loaded and about to run (immediately on iOS and when attaching).
@@ -133,6 +138,7 @@ export class FrookyAgent {
       readiness = ImmediateReadiness,
       holdBackApp = true,
       unrecordableHooks,
+      missedCalls,
       logLevel = DEFAULT_SETTING_LOG_LEVEL,
       reportProgress,
       sendEvents,
@@ -160,6 +166,7 @@ export class FrookyAgent {
     this.platform = platform;
     this.reportProgress = reportProgress;
     this.unrecordableHooks = unrecordableHooks;
+    this.missedCalls = missedCalls;
     this.targetReady = readiness.promise;
     if (readiness.isReady) {
       this.prepareStackTrace(stackTrace);
@@ -600,16 +607,22 @@ export class FrookyAgent {
       const unrecordable = new Set(this.unrecordableHooks!(installed.map(({ hook }) => hook)));
       const targets = new Set<string>();
       const recordableTargets = new Set<string>();
+      const targetsByReason = new Map<string, Set<string>>();
       for (const { hook, manager } of installed) {
         const target = manager.describeInstalledHook(hook);
-        if (target !== undefined) (unrecordable.has(hook) ? targets : recordableTargets).add(target);
+        if (target === undefined) continue;
+        (unrecordable.has(hook) ? targets : recordableTargets).add(target);
+        const reason = this.missedCalls?.(hook);
+        if (reason) targetsByReason.set(reason, (targetsByReason.get(reason) ?? new Set()).add(target));
+      }
+      for (const [reason, missing] of targetsByReason) {
+        logger.warn(`Some calls of ${plural(missing.size, "hooked function")} of ${label} aren't recorded (${examplesOf(missing)}): ${reason}.`);
       }
       // Overloads have the same target, and the app may call only one of them.
       for (const target of recordableTargets) targets.delete(target);
       if (targets.size === 0) continue;
-      const examples = [...targets].slice(0, MAX_UNRECORDABLE_EXAMPLES).join(", ") + (targets.size > MAX_UNRECORDABLE_EXAMPLES ? ", ..." : "");
       logger.warn(
-        `${plural(targets.size, "hooked function")} of ${label} can't record anything (${examples}). No binary of the app that was prepared with gum-graft calls ${targets.size === 1 ? "it" : "them"} directly, and without a jailbreak frooky can't see other calls. Hook the API that the app uses instead.`,
+        `${plural(targets.size, "hooked function")} of ${label} can't record anything (${examplesOf(targets)}). No binary of the app that was prepared with gum-graft calls ${targets.size === 1 ? "it" : "them"} directly, and without a jailbreak frooky can't see other calls. Hook the API that the app uses instead.`,
       );
     }
   }

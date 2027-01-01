@@ -999,6 +999,19 @@ extension MastgTokenOwner {
 }
 extension MastgTokenCache: MastgTokenOwner {}
 
+// An async method of a protocol of Swift, AsyncIteratorProtocol, which returns an associated type: "first", then nil.
+struct MastgTokenStream: AsyncSequence, AsyncIteratorProtocol {
+    typealias Element = String
+    var isDone = false
+    mutating func next() async throws -> String? {
+        if isDone { return nil }
+        isDone = true
+        try await Task.sleep(nanoseconds: 1_000_000)
+        return "first"
+    }
+    func makeAsyncIterator() -> MastgTokenStream { self }
+}
+
 // The first three call the method on a store of every type through the protocol, and return the sum of the results. callSave() also calls
 // it on a MastgCache. The others call it on the types in their code; callUpload() returns at once.
 enum MastgTokenStores {
@@ -1021,6 +1034,10 @@ enum MastgTokenStores {
         return 1
     }
     static func callRevoke() -> Int { MastgSecureCache().revoke("token") }
+    static func callTokens() -> Int {
+        Task { for try await _ in MastgTokenStream() {} }
+        return 1
+    }
 }
 #endif
 

@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import Swift from "frida-swift-bridge";
+import { conformsToProtocol, ContextDescriptor, metadataOf } from "frida-swift-bridge/abi";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { Resolution } from "../../../shared/hook/hookManager";
@@ -7,7 +8,9 @@ import { isWaiting } from "../../../shared/hook/hookManager";
 import { normalizeInputSwiftParams } from "../../../shared/input/inputSwiftHookCollection";
 import { readTypes } from "../../../shared/input/inputTypes";
 import { logger } from "../../../shared/logger";
-import { typeNameSuffixes } from "../swiftRuntimeTypes";
+import { isInApp } from "../../appBundle";
+import { clearSymbolCaches } from "../swiftMethodSymbols";
+import { findSwiftProtocols, typeNameSuffixes } from "../swiftRuntimeTypes";
 import type { SwiftHook } from "./swiftHook";
 import { describeSwiftHook } from "./swiftHook";
 import { SwiftHookManager } from "./swiftHookManager";
@@ -759,6 +762,122 @@ describe("SwiftHookManager", () => {
       });
     });
 
+    describe("of a build for release, without the names of the app's functions", () => {
+      const STATUS = `${TARGET_APP}.Status`;
+      let symbolsSpy: { mockRestore: () => void };
+
+      beforeEach(() => {
+        clearSymbolCaches();
+        const { enumerateSymbols, enumerateExports } = Module.prototype;
+        const isStripped = (module: Module) => isInApp(module.base);
+        const spies = [
+          spyOn(Module.prototype, "enumerateSymbols").mockImplementation(function (this: Module) {
+            return isStripped(this) ? [] : enumerateSymbols.call(this);
+          }),
+          spyOn(Module.prototype, "enumerateExports").mockImplementation(function (this: Module) {
+            return isStripped(this) ? [] : enumerateExports.call(this);
+          }),
+        ];
+        symbolsSpy = { mockRestore: () => spies.forEach((spy) => spy.mockRestore()) };
+      });
+
+      afterEach(() => {
+        symbolsSpy.mockRestore();
+        clearSymbolCaches();
+      });
+
+      // Calls the function of the type once with each list of arguments, as code does that only knows the
+      // protocol: with `self` in x20.
+      async function eventsThrough(
+        protocolName: string,
+        declaration: SwiftHookDeclaration,
+        self: NativePointer,
+        calls: (string | UInt64 | number)[][],
+        returns: any = "int64",
+      ): Promise<SwiftHookEvent[]> {
+        const { hooks } = await resolve(declaration);
+        const type = metadataOf(Swift.type(declaration.swiftType)!);
+        const protocol = findSwiftProtocols(protocolName)[0].descriptor;
+        const table = conformsToProtocol(type, new ContextDescriptor(protocol))!;
+        const setsSelf = Interceptor.attach(hooks![0].address, function () {
+          (this.context as unknown as Record<string, NativePointer>).x20 = self;
+        });
+        const call = new NativeFunction(hooks![0].address, returns, [...calls[0].map(() => "uint64"), "pointer", "pointer"] as any) as any;
+        try {
+          const events = await eventsOf(
+            declaration,
+            () => calls.forEach((args) => call(...args, type.handle, table)),
+            (events) => events.length >= calls.length,
+          );
+          return events.slice(-calls.length);
+        } finally {
+          setsSelf.detach();
+        }
+      }
+
+      it("records the calls through a protocol of a library, without a symbol", async () => {
+        const [event] = await eventsThrough("Swift.Hashable", swiftHook(STATUS, "_rawHashValue(seed:)"), Memory.alloc(8), [[uint64(7)]]);
+
+        expect([event.swiftType, event.swiftKind, event.declaringClass, event.symbol, event.objectId]).toEqual([
+          STATUS,
+          "enum",
+          undefined,
+          undefined,
+          undefined,
+        ]);
+        expect([event.argsIn, event.returnValue?.type]).toEqual([[{ type: "Swift.Int", name: "seed", value: 7 }], "Swift.Int"]);
+      });
+
+      it("records an initializer that a protocol declares, with the value that it returns", async () => {
+        const declaration = swiftHook(PRIVATE_ENUM, "init(stringValue:)");
+
+        const texts = ["demoId", "other"].map(smallString);
+
+        const [event, withoutCase] = await eventsThrough("Swift.CodingKey", declaration, NULL, texts, Array(4).fill("uint64"));
+
+        expect([event.swiftType, event.argsIn]).toEqual([PRIVATE_ENUM, [{ type: "Swift.String", name: "stringValue", value: "demoId" }]]);
+        expect([event.returnValue, withoutCase.returnValue]).toEqual(
+          ["demoId", null].map((value) => ({ type: `Swift.Optional<${PRIVATE_ENUM}>`, value })),
+        );
+      });
+
+      it("finds them by the type, a pattern of types or methods, and the protocol", async () => {
+        const encodeOf = async (swiftType: string, method = "encode(to:)") => targetsOf((await resolve(swiftHook(swiftType, method))).hooks);
+
+        expect(await encodeOf(`${TARGET_APP}.DemoResult`)).toEqual([`${TARGET_APP}.DemoResult.encode(to:)`]);
+        expect(await encodeOf(`${TARGET_APP}.*`)).toEqual([`${TARGET_APP}.DemoResult.encode(to:)`, `${STATUS}.encode(to:)`]);
+        expect(await encodeOf(STATUS, "*")).toEqual(
+          ["_rawHashValue(seed:)", "encode(to:)", "hash(into:)", "init(from:)", "init(rawValue:)"].map((method) => `${STATUS}.${method}`),
+        );
+        expect(await encodeOf("SwiftUI.App", "init()")).toContain(`${TARGET_APP}.MASTestAppApp.init()`);
+      });
+
+      it("records an async method, with the associated type that it returns", async () => {
+        const callTokens = await appCaller(`${TARGET_APP}.MastgTokenStores`, "callTokens");
+        const stream = `${TARGET_APP}.MastgTokenStream`;
+
+        const events = await eventsOf(swiftHook(stream, "next()"), callTokens, (events) => events.length >= 2);
+
+        expect(events.slice(0, 2).map(({ swiftType, symbol, returnValue }) => [swiftType, symbol, returnValue])).toEqual(
+          ["first", null].map((value) => [stream, undefined, { type: "Swift.Optional<Swift.String>", value }]),
+        );
+      });
+
+      it("warns about a method that no protocol of a library declares", async () => {
+        const { hooks, warnings } = await resolve(swiftHook(SERVICE, "greet"));
+
+        expect(hooks).toEqual(null);
+        expect(warnings.join()).toContain("has no Swift symbols");
+      });
+    });
+
+    it("hooks the method itself if it has a name", async () => {
+      const { hooks } = await resolve(swiftHook(`${TARGET_APP}.DemoResult`, "encode(to:)"));
+
+      expect(hooks![0].codeType).toEqual(`${TARGET_APP}.DemoResult`);
+      expect(hooks!.filter(({ witnessReceiver }) => witnessReceiver)).toEqual([]);
+    });
+
     it("records the code that CryptoKit has in a protocol, with the types that only the call knows", async () => {
       const [callMD5, callSHA256] = [await appCaller(SWIFT_APIS, "callMD5"), await appCaller(SWIFT_APIS, "callSHA256")];
 
@@ -768,11 +887,7 @@ describe("SwiftHookManager", () => {
       expect([hash.swiftType, hash.declaringClass, hash.methodType]).toEqual(["CryptoKit.SHA256", "CryptoKit.HashFunction", "static"]);
       expect([hash.argsIn, hash.returnValue]).toEqual([
         [{ type: "Foundation.Data", name: "data", value: "frooky" }],
-        // The digest e710c5b88dc209bb... as four numbers, as CryptoKit stores it.
-        {
-          type: "CryptoKit.SHA256Digest",
-          value: { bytes: ["13477517273829019879", "10124832837235522674", "16825904779298277569", "18201897200896575274"] },
-        },
+        { type: "CryptoKit.SHA256Digest", value: "0xe710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc" },
       ]);
       // The `update(data:)` of the protocol calls the `update(bufferPointer:)` of the type, which isn't recorded again.
       expect(updates).toEqual([`struct Insecure.MD5 from HashFunction("frooky") without object`]);
@@ -1579,11 +1694,13 @@ describe("SwiftHookManager", () => {
       expect(generic[0].argsIn).toEqual([{ type: "Swift.Int", value: CATALOG_INT_1 }]);
       expect(dataProtoAsHex[0].argsIn).toEqual([{ type: "Foundation.Data", name: "plaintext", value: "0x66726f6f6b79" }]);
       expect(dataProtoAsHex[0].returnValue).toEqual({ type: "Foundation.Data", value: "0x66726f6f6b79" });
-      expect([hmac?.swiftType, hmac?.argsIn?.[0], hmac?.returnValue?.type, typeof hmac?.returnValue?.value]).toEqual([
+      expect([hmac?.swiftType, hmac?.argsIn?.[0], hmac?.returnValue]).toEqual([
         "CryptoKit.HMAC<CryptoKit.SHA256>",
         { type: "Foundation.Data", name: "for", value: "frooky" },
-        "CryptoKit.HashedAuthenticationCode<CryptoKit.SHA256>",
-        "object",
+        {
+          type: "CryptoKit.HashedAuthenticationCode<CryptoKit.SHA256>",
+          value: { digest: "0xcab77b6a3f1593f0c9248e3fc778828819236ba5d26fbc0eb36b2d72d069d31b" },
+        },
       ]);
     });
 
@@ -1765,6 +1882,57 @@ describe("SwiftHookManager", () => {
         [[CATALOG_INT_1], CATALOG_INT_1],
         [[CATALOG_INT_1], CATALOG_INT_1],
       ]);
+    });
+
+    describe("of async methods that one hook stands for, as for overloads", () => {
+      // The methods of the app have different names, so the test lets their hooks know each other.
+      async function recordedTogether(methods: string[], call: () => void, count: number): Promise<SwiftHookEvent[]> {
+        const resolved = await Promise.all(methods.map((method) => resolve(swiftHook(CATALOG, method))));
+        const hooks = resolved.flatMap(({ hooks }) => hooks!);
+        for (const hook of hooks) hook.sameHookCalls = hooks[0].sameHookCalls;
+        const events: SwiftHookEvent[] = [];
+        const manager = new SwiftHookManager(stackTrace, { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as AgentContext);
+        try {
+          expect(manager.registerHooks(hooks)).toBe(hooks.length);
+          Interceptor.flush();
+          call();
+          await waitUntil(() => events.length >= count);
+          return events;
+        } finally {
+          manager.unregisterHooks(hooks);
+        }
+      }
+
+      it("records the calls that start while others wait on the same threads", async () => {
+        const [callMany, callOther] = [await appCaller(CATALOG, "callAsyncMany"), await appCaller(CATALOG, "callAsync")];
+        const others = 20;
+
+        const events = await recordedTogether(
+          ["passAsyncIndex", "passAsync"],
+          () => {
+            callMany();
+            for (let i = 0; i < others; i++) callOther();
+          },
+          100 + others,
+        );
+
+        expect(events.filter(({ method }) => method === "passAsync(_:)").length).toBe(others);
+      });
+
+      it("records a call once if it awaits another of these methods", async () => {
+        const [callNested, callImmediate] = [await appCaller(CATALOG, "callAsyncNested"), await appCaller(CATALOG, "callAsyncImmediate")];
+
+        const events = await recordedTogether(
+          ["passAsyncNested", "passAsyncImmediate"],
+          () => {
+            callNested();
+            callImmediate();
+          },
+          2,
+        );
+
+        expect(events.map(({ method }) => method).sort()).toEqual(["passAsyncImmediate(_:)", "passAsyncNested(_:)"]);
+      });
     });
 
     it("records the result of each of many async calls at once", async () => {

@@ -1,3 +1,4 @@
+import os
 import textwrap
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 TARGET_APP = "value-passing-release"
 MODULE = "MASTestApp"
 FROOKY_LOG = "frooky.log"
+ON_DEVICE = bool(os.environ.get("IOS_FRIDA_DEVICE") or os.environ.get("IOS_FRIDA_HOST")) and not os.environ.get("IOS_IS_SIMULATOR")
 
 
 @pytest.mark.parametrize("platform", ["ios"], indirect=True)
@@ -53,7 +55,7 @@ class TestStrippedApp:
         assert "No hookable method of Swift type 'MastgSwiftService' matches greet: " in output, output
         assert "has no Swift symbols, as a build for release strips them" in output, output
 
-    def test_hooks_of_framework_apis_and_of_objc_methods_of_swift_classes_work(self, run_frooky, find_matched_events):
+    def test_hooks_of_framework_apis_objc_methods_of_swift_classes_and_methods_of_swift_protocols_work(self, run_frooky, find_matched_events):
         hook_file = textwrap.dedent("""\
             hookCollections:
               # the framework exports its public API, also when the app is stripped
@@ -73,6 +75,10 @@ class TestStrippedApp:
               - swiftType: Foundation.JSONDecoder
                 hooks:
                   - decode(_:from:)
+              # a method of the app's own types that a protocol of Swift declares
+              - swiftType: MASTestApp.*
+                hooks:
+                  - encode(to:)
             """)
 
         run_frooky(hook_file, TARGET_APP)
@@ -88,5 +94,11 @@ class TestStrippedApp:
         assert "MastgSessionDidLogIn" in str(login["argsIn"]), login
         [received] = find_matched_events({"method": "-URLSession:dataTask:didReceiveData:"})
         assert (received["objcClass"], received["argsIn"][2]["value"]) == ("MASTestApp.MastgDownload", {"type": "NSData", "value": "frooky"}), received
-        [decoded] = find_matched_events({"swiftType": "Foundation.JSONDecoder", "objectClass": "MASTestApp.MastgApiDecoder"})
-        assert decoded["argsIn"][1]["value"] == '{"token":"s3cr3t"}', decoded
+        decoded = [(event.get("objectClass"), event["argsIn"][0]["value"]) for event in find_matched_events({"swiftType": "Foundation.JSONDecoder"})]
+        assert (None, "Swift.Array<MASTestApp.DemoResult>") in decoded, decoded
+        # The optimized app calls `super.decode` by an address that it looks up, which an iPhone without a jailbreak can't show.
+        if not ON_DEVICE:
+            assert ("MASTestApp.MastgApiDecoder", "Swift.Dictionary<Swift.String, Swift.String>") in decoded, decoded
+        encoded = find_matched_events({"method": "encode(to:)"})
+        assert {"MASTestApp.DemoResult", "MASTestApp.Status"} == {event["swiftType"] for event in encoded}, encoded
+        assert all(event["argsIn"][0]["name"] == "to" and "symbol" not in event and "exception" not in event for event in encoded), encoded

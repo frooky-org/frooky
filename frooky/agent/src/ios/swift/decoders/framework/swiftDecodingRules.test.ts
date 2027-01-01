@@ -539,6 +539,55 @@ describe("ruleFor()", () => {
         /^\{"impl":\{"digestBuffer":\{"ccDigestInfo":"0x[0-9a-f]{6,}","ccDigestCtx":"0x[0-9a-f]{6,}"\}\}\}$/,
       );
     });
+
+    describe("a digest of CryptoKit", () => {
+      const DIGESTS = ["Insecure.MD5", "Insecure.SHA1", "SHA256", "SHA384", "SHA512", "SHA3_256", "SHA3_384", "SHA3_512"].map(
+        (name) => `CryptoKit.${name}Digest`,
+      );
+      const hexOf = (length: number) => `0x${Array.from({ length }, (_, i) => (0xf0 ^ i).toString(16).padStart(2, "0")).join("")}`;
+      const digestOf = (type: string): { metadata: Metadata; address: NativePointer } => {
+        const metadata = swiftMetadata(type);
+        const { size } = metadata.typeLayout;
+        return { metadata, address: Memory.alloc(size).writeByteArray(Array.from({ length: size }, (_, i) => 0xf0 ^ i)) };
+      };
+
+      it("is decoded as hex, as many bytes as CryptoKit says", () => {
+        // SHA-3 is only in iOS 26 and later.
+        const known = DIGESTS.filter((type) => Swift.type(type) !== null);
+        const lengthOf = (type: string) => {
+          const [, outer, name] = /^CryptoKit\.(Insecure)?\.?(\w+)$/.exec(type)!;
+          const symbol = `$s9CryptoKit${outer ? "8InsecureO" : ""}${name.length}${name}V9byteCountSivgZ`;
+          return Number(new NativeFunction(Module.getGlobalExportByName(symbol), "int64", [])());
+        };
+
+        const decoded = known.map((type) => {
+          const { metadata, address } = digestOf(type);
+          return [type, decoderFor(type).decode(hookValueAt(metadata, address)).value];
+        });
+
+        expect(known.length).toBeGreaterThanOrEqual(5);
+        expect(decoded).toEqual(known.map((type) => [type, hexOf(lengthOf(type))]));
+      });
+
+      it("is decoded in the same way from an object of the bridge and from a hook's own reader, up to maxLength bytes", () => {
+        const { metadata, address } = digestOf("CryptoKit.Insecure.SHA1Digest");
+        const values = [asSwiftObject(ValueInstance.borrow(metadata, address)), plainReaderOf(metadata)!(address)];
+
+        expect(values.map((value) => decoderFor("CryptoKit.Insecure.SHA1Digest").decode(value).value)).toEqual([hexOf(20), hexOf(20)]);
+        expect(values.map((value) => decoderFor("CryptoKit.Insecure.SHA1Digest", { maxLength: 3 }).decode(value).value)).toEqual([
+          `${hexOf(3)}...`,
+          `${hexOf(3)}...`,
+        ]);
+      });
+
+      it("takes the other decoders for bytes", () => {
+        const { metadata, address } = digestOf("CryptoKit.Insecure.MD5Digest");
+
+        expect(
+          decoderFor("CryptoKit.Insecure.MD5Digest", { decoder: "bytes", byteFormat: "string" }).decode(hookValueAt(metadata, address)).value,
+        ).toBe("................");
+      });
+    });
   });
 
   describe("imported C types and Objective-C typed constants, read from memory as their hooks read them", () => {

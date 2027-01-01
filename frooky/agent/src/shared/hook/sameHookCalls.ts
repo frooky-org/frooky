@@ -95,12 +95,12 @@ export class SameHookCalls<THook, TInstance = undefined> {
   }
 }
 
-export function sameHookCallsOf<TDeclaration extends object, THook, TInstance = undefined>(
-  groups: WeakMap<TDeclaration, Map<string, SameHookCalls<THook, TInstance>>>,
+export function sameHookCallsOf<TDeclaration extends object, TCalls>(
+  groups: WeakMap<TDeclaration, Map<string, TCalls>>,
   declaration: TDeclaration,
   key: string,
-  create: () => SameHookCalls<THook, TInstance>,
-): SameHookCalls<THook, TInstance> {
+  create: () => TCalls,
+): TCalls {
   let byKey = groups.get(declaration);
   if (!byKey) {
     byKey = new Map();

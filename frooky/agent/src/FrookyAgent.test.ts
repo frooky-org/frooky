@@ -339,6 +339,33 @@ describe("FrookyAgent", () => {
       expect(warnSpy.mock.calls[0][0]).toMatch(/^6 hooked functions of Test Config can't record anything \(a, b, c, d, e, \.\.\.\)\. No binary/);
     });
 
+    it("warns once per reason about installed hooks that miss calls on this device", async () => {
+      const rawManager = fakeResolvingHookManager();
+      rawManager.resolveHooks.mockImplementation(async (names: string[]) =>
+        names.map((name) => Promise.resolve([fakeHook({ returns: { type: name } as Hook["returns"] })])),
+      );
+      rawManager.describeInstalledHook.mockImplementation((hook: Hook) => hook.returns!.type);
+      const kind = fakeJavaHookKind(fakeNormalizeCollection(["a", "b", "c", "d"]), rawManager as unknown as HookManager<any, any, any>);
+      const reasons: Record<string, string> = { a: "one reason", b: "one reason", c: "another reason" };
+      const agent = new FrookyAgent({
+        platform: "android",
+        hookKinds: [kind],
+        stackTrace: fakeStackTrace,
+        logLevel: "none",
+        unrecordableHooks: () => [],
+        missedCalls: (hook) => reasons[hook.returns!.type],
+      });
+      createdAgents.push(agent);
+
+      await agent.updateFrookyConfig(makeConfig());
+      await waitUntil(() => warnSpy.mock.calls.length > 1);
+
+      expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+        "Some calls of 2 hooked functions of Test Config aren't recorded (a, b): one reason.",
+        "Some calls of 1 hooked function of Test Config aren't recorded (c): another reason.",
+      ]);
+    });
+
     it("logs an error and does not throw when the hook manager's resolveHooks() rejects", async () => {
       const rawManager = fakePlatformHookManager();
       rawManager.resolveHooks.mockRejectedValue(new Error("boom"));

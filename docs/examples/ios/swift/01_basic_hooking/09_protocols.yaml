@@ -29,8 +29,8 @@ hookCollections:
 
 # Expected events:
 #   finalize():  swiftType CryptoKit.Insecure.MD5, returnValue {type: CryptoKit.Insecure.MD5Digest,
-#                value: {bytes: ["9534746070555845153", "13605422480877933575"]}};
+#                value: "0x216208af0839528407d4d767a92bd0bc"};
 #                and three with swiftType CryptoKit.SHA256: two for an HMAC of the app, and one for hash(data:)
 #   hash(data:): swiftType CryptoKit.SHA256, declaringClass CryptoKit.HashFunction,
 #                argsIn [{type: Foundation.Data, name: data, value: frooky}], returnValue {type: CryptoKit.SHA256Digest,
-#                value: {bytes: ["13477517273829019879", "10124832837235522674", "16825904779298277569", "18201897200896575274"]}}
+#                value: "0xe710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"}

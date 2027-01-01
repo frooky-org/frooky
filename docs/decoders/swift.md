@@ -55,6 +55,7 @@ frooky knows the common types of Swift and Foundation. For example:
 | `Data`, `[UInt8]`                                                                       | Text or hex, see [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded) |
 | `Array`, `Set`, `Dictionary`                                                            | Its elements or entries                                                                       |
 | `Date`                                                                                  | `"2026-12-06T10:00:00.000Z"`, in UTC                                                          |
+| A digest of CryptoKit, e.g. `SHA256.Digest`                                             | Hex: `"0xe710c5b8..."`                                                                        |
 | `__C.NSData` and other Objective-C classes, `SecKey` and other types of Core Foundation | As in [Objective-C hooks](./objc.md#known-types)                                              |
 
 **Many types of Apple's are a class in Objective-C too,** e.g. `URL` and `UUID`. They are decoded by the text that this class gives.

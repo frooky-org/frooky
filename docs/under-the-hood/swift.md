@@ -161,6 +161,10 @@ So frooky also looks at the witnesses of the methods that it hooks. It reads the
 
 This only works for the methods of a framework's protocol that are neither generic nor `async`.
 
+**In a stripped app,** the witnesses are the only way to the app's own methods. The app has no names for them, but the framework exports the names of what its protocol declares. For example, `Swift.Encodable` declares `encode(to:)`, and the record of the app says at which address `DemoResult` has it. So if a binary of the app has no names for its witnesses, frooky hooks them under the name of the protocol's method. For an `async` method, the record leads to another one, which has the address of the code and how much memory the call needs.
+
+The optimizer can turn a witness into a jump to the method, or let two types share one. Then other calls run the same code, and they don't pass the type that a witness gets. So frooky first checks that the register has the type of the hook, and drops the call otherwise, before it reads any argument.
+
 **Sources:**
 
 - [`swiftMethodResolver.ts`](../../frooky/agent/src/ios/swift/hook/swiftMethodResolver.ts) (which methods a hook means), [`swiftWitnesses.ts`](../../frooky/agent/src/ios/swift/swiftWitnesses.ts) (calls through a protocol), [`swiftReceivers.ts`](../../frooky/agent/src/ios/swift/hook/swiftReceivers.ts) (compares the type of a value in a call)
@@ -302,6 +306,8 @@ sequenceDiagram
 ```
 
 Many calls can wait at the same time, so frooky finds the arguments of a call again by the address of its async context. An error that the method throws is in `x20`.
+
+Each async context starts with the address of the one of its caller. This is how frooky knows that an overload was called by another one of the same hook, and [records the call only once](./events.md#capture-an-event).
 
 **On an iPhone without a jailbreak,** this doesn't work: at the new address is machine code that the bridge writes at runtime, which iOS forbids. So frooky leaves the address as it is, and hooks the function where the caller goes on.
 

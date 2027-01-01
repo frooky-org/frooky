@@ -1,0 +1,25 @@
+metadata:
+  name: "Stripped Apps (iOS, Swift, preview): The App's Methods of Apple's Protocols"
+  description: |
+    A stripped app has no names of its own Swift methods, except for those that a protocol of Apple's declares. This
+    example records which types of the app are encoded, e.g. to send them as JSON.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/06_protocol_methods.yaml   (iOS device)
+#         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/06_protocol_methods.yaml      (iOS Simulator)
+# See:    docs/hook-declaration.md#stripped-apps
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/swift/encodable/encode(to:)
+  - swiftType: MASTestApp.*
+    hooks:
+      # func encode(to encoder: any Encoder) throws
+      - encode(to:)
+
+# Expected events:
+#   encode(to:): 55 events with swiftType MASTestApp.DemoResult and 55 with MASTestApp.Status, a field of it, as the app
+#                encodes its results again after each one. Without a symbol, argsIn [{type: Swift.Encoder, name: to,
+#                value: {type: Foundation.__JSONEncoder, value: {...}}}]

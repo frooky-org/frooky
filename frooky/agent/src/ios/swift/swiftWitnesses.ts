@@ -1,10 +1,17 @@
 import type { ProtocolConformance, ProtocolRequirement } from "frida-swift-bridge/abi";
-import { ContextDescriptor, readProtocolRequirements, RelativeDirectPointer, RelativeIndirectablePointer } from "frida-swift-bridge/abi";
+import {
+  AsyncFunctionPointer,
+  ContextDescriptor,
+  readProtocolRequirements,
+  RelativeDirectPointer,
+  RelativeIndirectablePointer,
+} from "frida-swift-bridge/abi";
 import { moduleRegistry } from "../../shared/gum/moduleRegistry";
 import { mentionsGenericSwiftParam, typeParamCountOf } from "./swiftGenerics";
 import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
 import type { SwiftMethodDetails } from "./swiftMethodSymbols";
-import { findRequirements, signatureOf } from "./swiftMethodSymbols";
+import { findRequirements, hasNamedWitnesses, signatureOf } from "./swiftMethodSymbols";
+import { isInApp } from "../appBundle";
 import type { Implementation, TypeEntry } from "./swiftRuntimeTypes";
 
 type Method = { method: SwiftMethodDetails; signature: SwiftMethodSignature };
@@ -24,11 +31,23 @@ export class SwiftWitnesses {
     const module = moduleRegistry.findByAddress(own.method.address);
     return implementations.flatMap(({ protocol, conformance }) => {
       if (!conformance || moduleRegistry.findByAddress(conformance.handle.strip())?.path !== module?.path) return [];
-      const declaring = this.requirementsOf(protocol).filter((each) => isSameMethod(each, own));
+      const declaring = this.requirementsOf(protocol).filter((each) => !each.requirement.isAsync && isSameMethod(each, own));
       return declaring.flatMap(({ requirement, method, signature }) => {
         const address = witnessOf(conformance, requirement);
         return !address || callsMethod(address, own.method.address, type) ? [] : { method: { ...method, address }, signature, protocol };
       });
+    });
+  }
+
+  // Those of an implementation that isStrippedInApp(): what they are for is only known from the protocol.
+  withoutName({ protocol, conformance }: Implementation, own: readonly Method[], isWanted: (method: SwiftMethodDetails) => boolean): Witness[] {
+    if (!conformance) return [];
+    return this.requirementsOf(protocol).flatMap((declared) => {
+      const { requirement, method, signature } = declared;
+      if (!isWanted(method) || own.some((each) => isSameMethod(declared, each))) return [];
+      const witness = witnessOf(conformance, requirement);
+      const address = witness && requirement.isAsync ? new AsyncFunctionPointer(witness).code : witness;
+      return address ? [{ method: { ...method, address }, signature, protocol }] : [];
     });
   }
 
@@ -42,12 +61,18 @@ export class SwiftWitnesses {
       found = methods.flatMap((method) => {
         const signature = signatureOf(method);
         const requirement = requirements.find(({ address }) => address.strip().equals(method.address));
-        return signature && requirement && !requirement.isAsync && typeParamCountOf(method.name) === 0 ? { method, signature, requirement } : [];
+        return signature && requirement && typeParamCountOf(method.name) === 0 ? { method, signature, requirement } : [];
       });
       this.requirements.set(key, found);
     }
     return found;
   }
+}
+
+// Whether the binary has no names for its witnesses, and so often none for the methods either.
+export function isStrippedInApp({ handle }: ProtocolConformance): boolean {
+  const module = moduleRegistry.findByAddress(handle.strip());
+  return module !== null && isInApp(module.base) && !hasNamedWitnesses(module);
 }
 
 function isSameMethod(declared: Method, own: Method): boolean {

@@ -1309,6 +1309,19 @@ function associatedTypeIn(type: string): string | undefined {
   return parsed?.kind === "member" && parsed.text.startsWith(`${SELF}.`) ? parsed.name : undefined;
 }
 
+// Whether it is an associated type or an Optional of one, which Swift passes by its address.
+function isAssociated(type: string): boolean {
+  const payload = unwrapOptionalTypeDeclaration(withoutInout(type));
+  return payload ? isAssociated(payload) : associatedTypeIn(type) !== undefined;
+}
+
+function resolveAssociated(type: string, self: Metadata, protocol: ContextDescriptor): Metadata | undefined {
+  const payload = unwrapOptionalTypeDeclaration(withoutInout(type));
+  if (!payload) return associatedTypeOf(self, protocol, associatedTypeIn(type)!);
+  const resolved = resolveAssociated(payload, self, protocol);
+  return (resolved && resolveSwiftType(`Swift.Optional<${typeName(resolved)}>`)) ?? undefined;
+}
+
 const associatedTypes = new Map<string, Metadata | undefined>();
 
 export function associatedTypeOf(type: Metadata, protocol: ContextDescriptor, name: string): Metadata | undefined {
@@ -1329,50 +1342,71 @@ function findAssociatedType(type: Metadata, protocol: ContextDescriptor, name: s
   }
 }
 
-// `attach` gets the signature and the callbacks for the bridge.
+// The bridge only gives the types of a call to the callbacks of `attach()`, and not to those of `attachAsync()`.
+function withTypesOfAsyncCall({ onEnter, ...others }: SwiftHookCallbacks, { typeRegister, typeParamCount }: ProtocolCode): SwiftHookCallbacks {
+  const first = ARM64_X.indexOf(typeRegister);
+  const registers = ARM64_X.slice(first, first + 1 + typeParamCount);
+  if (registers.length <= typeParamCount) throw new Error("it takes so many arguments that its type parameters are on the stack");
+  return {
+    ...others,
+    onEnter(this: InvocationContext, args) {
+      const context = this.context as unknown as Registers;
+      Object.assign(this, { generics: registers.map((name) => new Metadata(context[name])) });
+      onEnter?.call(this, args);
+    },
+  };
+}
+
+// `attachToFunction` gets the signature and the callbacks for the bridge.
 export function attachToProtocolCode(
   address: NativePointer,
   signature: SwiftMethodSignature,
-  { protocol, typeParamCount }: ProtocolCode,
+  protocolCode: ProtocolCode,
   callbacks: SwiftHookCallbacks,
-  attach: (signature: SwiftMethodSignature, callbacks: SwiftHookCallbacks) => InvocationListener,
+  attachToFunction: (signature: SwiftMethodSignature, callbacks: SwiftHookCallbacks) => InvocationListener,
 ): InvocationListener {
   if (signature.thrownTypeName) throw new Error("frooky can't read the error of a method in a protocol that throws only one type of error");
-  const associatedArgs = signature.argTypeNames.map(associatedTypeIn);
-  const associatedResult = associatedTypeIn(signature.retTypeName);
-  if (associatedResult && signature.isAsync)
-    throw new Error(`frooky can't read the ${signature.retTypeName} that an async method of a protocol returns`);
+  const { protocol, typeParamCount } = protocolCode;
+  const attach = (equal: SwiftMethodSignature, reading: SwiftHookCallbacks) =>
+    attachToFunction(equal, signature.isAsync ? withTypesOfAsyncCall(reading, protocolCode) : reading);
+  const associatedArgs = signature.argTypeNames.map(isAssociated);
+  const associatedResult = isAssociated(signature.retTypeName);
+  // An `async` method gets the address of the result as its first argument, and not in x8.
+  const hasResultArg = associatedResult && signature.isAsync === true;
   // `A1` of the demangler is the parameter behind `A`, as if both were parameters of the function.
   const ownParams = Array.from({ length: typeParamCount }, (_, i) => genericParamName(0, i + 1));
   const renamed = new Map(ownParams.map((name, i) => [genericParamName(1, i), name]));
+  const argTypeNames = signature.argTypeNames.map((type, i) => (associatedArgs[i] ? "Swift.UInt" : substituteGenericSwiftParams(type, renamed)));
   const equal: SwiftMethodSignature = {
     ...signature,
-    argTypeNames: signature.argTypeNames.map((type, i) => (associatedArgs[i] ? "Swift.UInt" : substituteGenericSwiftParams(type, renamed))),
+    argTypeNames: hasResultArg ? ["Swift.UInt", ...argTypeNames] : argTypeNames,
+    argLabels: hasResultArg ? ["", ...signature.argLabels] : signature.argLabels,
     retTypeName: associatedResult ? "()" : substituteGenericSwiftParams(signature.retTypeName, renamed),
   };
-  const args = equal.argTypeNames.map((type, i) => `${signature.argLabels[i] || "_"}: ${type}`).join(", ");
+  const args = equal.argTypeNames.map((type, i) => `${equal.argLabels[i] || "_"}: ${type}`).join(", ");
   const effects = `${signature.isAsync ? " async" : ""}${signature.throws ? " throws" : ""}`;
   const text = `Frooky.${signature.methodName}<${[SELF, ...ownParams].join(", ")}>(${args})${effects} -> ${equal.retTypeName}`;
   if (!associatedResult && !associatedArgs.some(Boolean)) return withSymbolAt(address, symbolOf(text), () => attach(equal, callbacks));
 
   type Call = InvocationContext & { generics: readonly Metadata[]; resultAddress?: NativePointer };
-  const valueOf = (call: Call, name: string, at: NativePointer): unknown => {
-    const type = associatedTypeOf(call.generics[0], protocol, name);
-    return type ? valueAt(type, at) : at;
+  const valueOf = (call: Call, type: string, at: NativePointer): unknown => {
+    const resolved = resolveAssociated(type, call.generics[0], protocol);
+    return resolved ? valueAt(resolved, at) : at;
   };
   const { onEnter, onLeave } = callbacks;
   const reading: SwiftHookCallbacks = {
     onEnter(this: InvocationContext, args) {
       const call = this as Call;
-      if (associatedResult) call.resultAddress = (call.context as unknown as Registers).x8;
-      const read = args.map((arg, i) => (associatedArgs[i] ? valueOf(call, associatedArgs[i], ptr(String(arg))) : arg));
+      if (associatedResult) call.resultAddress = hasResultArg ? ptr(String(args[0])) : (call.context as unknown as Registers).x8;
+      const declared = hasResultArg ? args.slice(1) : args;
+      const read = declared.map((arg, i) => (associatedArgs[i] ? valueOf(call, signature.argTypeNames[i], ptr(String(arg))) : arg));
       onEnter?.call(this, read);
     },
     ...(onLeave && {
       onLeave(this: InvocationContext, returnValue, thrown) {
         const call = this as Call;
         const { resultAddress } = call;
-        onLeave.call(this, resultAddress && !thrown ? valueOf(call, associatedResult!, resultAddress) : returnValue, thrown);
+        onLeave.call(this, resultAddress && !thrown ? valueOf(call, signature.retTypeName, resultAddress) : returnValue, thrown);
       },
     }),
   };

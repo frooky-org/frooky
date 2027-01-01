@@ -163,6 +163,8 @@ type LoadedTypes = {
   resolver: ApiResolver;
   // By the descriptor of the type.
   implementations: Map<string, Implementation[]>;
+  // The same of the binaries of the app, also by the descriptor of the type.
+  appConformances?: Map<string, ProtocolConformance[]>;
   // By the descriptor of the class that they extend themselves.
   directSubclasses?: Map<string, ContextDescriptor[]>;
 };
@@ -243,6 +245,29 @@ export function protocolsOf(entry: TypeEntry): readonly Implementation[] {
   let found = implementations.get(key);
   if (!found) implementations.set(key, (found = findProtocolsOf(entry)));
   return found;
+}
+
+// Those that the binaries of the app say it implements itself. Read at once, as a pattern can stand for all types of the app.
+export function appImplementationsOf({ descriptor }: TypeEntry, isWanted: (conformance: ProtocolConformance) => boolean): Implementation[] {
+  const types = loadedTypes();
+  if (!types.appConformances) {
+    const conformances = new Map<string, ProtocolConformance[]>();
+    for (const module of moduleRegistry.modules()) {
+      if (!isInApp(module.base)) continue;
+      for (const conformance of enumerateProtocolConformances(module)) {
+        const key = conformance.typeDescriptor?.strip().toString();
+        if (key === undefined) continue;
+        const known = conformances.get(key);
+        if (known) known.push(conformance);
+        else conformances.set(key, [conformance]);
+      }
+    }
+    types.appConformances = conformances;
+  }
+  return (types.appConformances.get(descriptor.toString()) ?? []).flatMap((conformance) => {
+    const protocol = isWanted(conformance) && conformance.protocol && entryOf(conformance.protocol);
+    return protocol ? [{ protocol, conformance }] : [];
+  });
 }
 
 function findProtocolsOf(entry: TypeEntry): Implementation[] {

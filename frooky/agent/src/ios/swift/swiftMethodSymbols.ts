@@ -46,6 +46,7 @@ const moduleSymbolsCache = new Map<string, ModuleSymbols>();
 const typeMethodsCache = new Map<string, SwiftMethodDetails[]>();
 const protocolExportsCache = new Map<string, ProtocolExports>();
 const ambiguousTypesCache = new Map<string, boolean>();
+const namedWitnessesCache = new Map<string, boolean>();
 const signatures = new WeakMap<SwiftMethodDetails, { signature: SwiftMethodSignature | undefined }>();
 let activeSymbolLookups = 0;
 let cacheReleaseScheduled = false;
@@ -55,6 +56,7 @@ export function clearSymbolCaches(): void {
   typeMethodsCache.clear();
   protocolExportsCache.clear();
   ambiguousTypesCache.clear();
+  namedWitnessesCache.clear();
 }
 
 export function retainSymbolCaches(): void {
@@ -135,6 +137,16 @@ function definedSymbols(symbols: NamedAddress[], matches: (symbolName: string) =
 
 export function hasSwiftSymbols(module: Module): boolean {
   return moduleSymbols(module).symbols.some(({ name, address }) => isSwiftSymbol(name) && !address.isNull());
+}
+
+// Of the functions that Swift calls through a protocol, whose names a build for release strips, also from a framework that exports its API.
+export function hasNamedWitnesses(module: Module): boolean {
+  let hasNames = namedWitnessesCache.get(module.path);
+  if (hasNames === undefined) {
+    const symbols = moduleSymbolsCache.get(module.path)?.symbols ?? module.enumerateSymbols();
+    namedWitnessesCache.set(module.path, (hasNames = symbols.some(({ name }) => name.endsWith("TW") && isSwiftSymbol(name))));
+  }
+  return hasNames;
 }
 
 // Undefined for a method of an extension with a `where` clause, `Type< where A: P>.method()`: the bridge doesn't know what

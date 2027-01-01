@@ -1,5 +1,5 @@
 import type { Hook } from "../shared/hook/hook";
-import { unrecordableHooks } from "./appImports";
+import { missedCalls, unrecordableHooks } from "./appImports";
 import { cModuleUnavailableReason } from "../shared/gum/cModule";
 
 const canCompileCModule = cModuleUnavailableReason() === undefined;
@@ -19,5 +19,29 @@ describe("unrecordableHooks()", () => {
     const names = unrecordableHooks(hooks).map((hook) => (hook as unknown as { name: string }).name);
 
     expect(names).toEqual(canCompileCModule ? [] : ["sqlite3_step"]);
+  });
+});
+
+describe("missedCalls()", () => {
+  const swiftHookOf = (symbol: string) =>
+    ({ mangledSymbol: symbol, address: Process.getModuleByName("Foundation").getExportByName(symbol) }) as unknown as Hook;
+
+  it("says that a class of the app calls a method with `super`, only without a jailbreak", () => {
+    // MastgApiDecoder does this with decode(_:from:), and the app only calls init() and init(string:).
+    const symbols = [
+      "$s10Foundation11JSONDecoderC6decode_4fromxxm_AA4DataVtKSeRzlFTj",
+      "$s10Foundation11JSONDecoderCACycfc",
+      "$s10Foundation3URLV6stringACSgSSh_tcfC",
+    ];
+
+    const reasons = symbols.map((symbol) => missedCalls(swiftHookOf(symbol)));
+
+    expect(reasons.map((reason) => reason?.includes("`super`"))).toEqual([canCompileCModule ? undefined : true, undefined, undefined]);
+  });
+
+  it("says nothing about a function that the app only calls through its imports, and about its own", () => {
+    const own = { address: Process.mainModule.base } as unknown as Hook;
+
+    expect([hookOf("libcommonCrypto.dylib", "CC_SHA256"), own].map(missedCalls)).toEqual([undefined, undefined]);
   });
 });

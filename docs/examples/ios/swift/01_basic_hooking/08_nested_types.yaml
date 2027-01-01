@@ -21,4 +21,4 @@ hookCollections:
 # Expected events:
 #   init():   swiftType CryptoKit.Insecure.MD5, returnValue {type: CryptoKit.Insecure.MD5,
 #             value: {impl: {digestBuffer: {ccDigestInfo: "0x229804e70", ccDigestCtx: "0x107615320"}}}}, its private fields
-#   finalize: returnValue {type: CryptoKit.Insecure.MD5Digest, value: {bytes: ["9534746070555845153", "13605422480877933575"]}}
+#   finalize: returnValue {type: CryptoKit.Insecure.MD5Digest, value: "0x216208af0839528407d4d767a92bd0bc"}

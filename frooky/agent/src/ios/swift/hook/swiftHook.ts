@@ -4,7 +4,6 @@ import Swift, { SwiftError } from "frida-swift-bridge";
 import type { Param } from "../../../shared/decoders/framework/decodable";
 import type { Hook, MethodType } from "../../../shared/hook/hook";
 import type { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import type { SameHookCalls } from "../../../shared/hook/sameHookCalls";
 import type { ProtocolCode } from "../swiftBridgeWorkarounds";
 import {
   attachAsyncWithOneContext,
@@ -21,7 +20,8 @@ import type { SwiftMethodSignature } from "../swiftMethodDeclaration";
 import { withoutOrigin } from "../swiftMethodDeclaration";
 import { nameOfType } from "../decoders/helpers/swiftMetadata";
 import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
-import type { SwiftReceivers } from "./swiftReceivers";
+import type { SwiftReceivers, SwiftWitnessReceiver } from "./swiftReceivers";
+import type { SwiftSameHookCalls } from "./swiftSameHookCalls";
 
 export interface SwiftHook extends Hook {
   // For a method that several types only inherit, the pattern or the protocol of the hook file.
@@ -36,6 +36,8 @@ export interface SwiftHook extends Hook {
   // Whether the events name the one of `receivers` that the object belongs to.
   isTypePattern?: boolean;
   protocolCode?: ProtocolCode;
+  // Of a function that only the protocol has a name for, which is then also the one of `mangledSymbol`.
+  witnessReceiver?: SwiftWitnessReceiver;
   methodName: string;
   methodType: MethodType;
   methodSymbol: string;
@@ -49,7 +51,7 @@ export interface SwiftHook extends Hook {
   throws?: boolean;
   isAsync?: boolean;
   // By the address of the object or, without one, the name of the type.
-  sameHookCalls?: SameHookCalls<SwiftHook, string>;
+  sameHookCalls?: SwiftSameHookCalls;
 }
 
 export function formatSwiftMethodSelector(methodName: string, argLabels: readonly string[]): string {

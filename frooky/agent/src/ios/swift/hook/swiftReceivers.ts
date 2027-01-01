@@ -27,6 +27,31 @@ export class SwiftReceivers {
   }
 }
 
+// The type whose function Swift calls through a protocol. Other calls can run the same code, as the optimizer shares it between functions.
+// They leave anything in the register in which Swift passes the type to this one.
+export class SwiftWitnessReceiver {
+  private readonly known = new Set<string>();
+
+  // By the address of its descriptor.
+  constructor(private readonly descriptor: NativePointer) {}
+
+  // Also for one of its subclasses.
+  isTypeOf(register: NativePointer): boolean {
+    const key = register.toString();
+    if (this.known.has(key)) return true;
+    try {
+      for (const { handle } of descriptorsOf(register)) {
+        if (!handle.strip().equals(this.descriptor)) continue;
+        this.known.add(key);
+        return true;
+      }
+    } catch {
+      // It is no type.
+    }
+    return false;
+  }
+}
+
 // Of the type and its superclasses, the nearest first. A class of Objective-C has none, e.g. the one that the runtime creates for an
 // observed object.
 function* descriptorsOf(type: NativePointer) {

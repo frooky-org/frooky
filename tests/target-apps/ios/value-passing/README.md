@@ -92,6 +92,7 @@ For the agent tests of hooks on a protocol. `mastgTest` doesn't call them, and t
 | `Foundation.URL`                                                | A type of another module, for which the app adds `save(_:)` in an extension                                                                      |
 | `merged(with:)`, `upload(_:)`                                   | Code that only the extension of the protocol has: with a parameter and a result of the type that implements it, and an `async` method            |
 | `MastgTokenOwner`                                               | A protocol that only a class can implement, here `MastgTokenCache`. Its extension has `revoke(_:)`                                               |
+| `MastgTokenStream`, `MastgTokenStores.callTokens()`             | An `AsyncSequence` whose `next()` is `async` and returns `"first"`, then `nil`, and the loop that reads it                                       |
 | `MastgTokenStores.callSave()`, `callRefresh()`, `callLimit()`   | Call the method with `"token"` or `3` on a store of each type through the protocol. `callSave()` first calls it on a `MastgCache` with `"plain"` |
 | `MastgTokenStores.callMerged()`, `callUpload()`, `callRevoke()` | Call the method on a `MastgTokenFile` and a `MastgTokenCache`, a `MastgTokenFile`, and a `MastgSecureCache`                                      |
 

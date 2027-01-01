@@ -26,6 +26,8 @@ export type PlatformSpec = {
   readiness: () => Readiness;
   // The installed hooks that can't record a call on this device.
   unrecordableHooks?: (hooks: Hook[]) => Hook[];
+  // Why an installed hook that can record calls misses some on this device.
+  missedCalls?: (hook: Hook) => string | undefined;
   // Called when Frida unloads the script, also without prepareDetach(), e.g. after the host is gone.
   dispose?: () => void;
   userScriptGlobals: (source: string) => UserScriptBridge[] | Promise<UserScriptBridge[]>;
@@ -60,6 +62,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
         readiness: spec.readiness(),
         holdBackApp: holdBackApp ?? true,
         unrecordableHooks: spec.unrecordableHooks,
+        missedCalls: spec.missedCalls,
         logLevel: logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
         reportProgress: (progress) => send({ frooky: "progress", ...progress }),
         keepEmptyFields: keepEmptyFields ?? false,
@@ -132,6 +135,7 @@ export function createStandalone(spec: PlatformSpec, frookyConfigs: InputFrookyC
     stackTrace: spec.stackTrace,
     readiness: spec.readiness(),
     unrecordableHooks: spec.unrecordableHooks,
+    missedCalls: spec.missedCalls,
     logLevel: "debug",
   });
   void frookyAgent.loadFrookyConfigs(frookyConfigs, configIds);

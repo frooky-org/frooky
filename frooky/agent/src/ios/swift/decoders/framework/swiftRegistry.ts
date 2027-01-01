@@ -6,6 +6,7 @@ import {
   bytesOfArray,
   characterReaders,
   dataBytes,
+  digestBytes,
   elementsOfArray,
   elementsOfSet,
   entriesOfDictionary,
@@ -32,6 +33,14 @@ const SWIFT_TYPES: Readonly<Record<string, KnownType<unknown>>> = {
   "Foundation.Data": { decoder: "bytes", bytes: dataBytes },
   // Its only field is the number of seconds since 2001.
   "Foundation.Date": { decoder: "string", text: isoTime },
+  "CryptoKit.Insecure.MD5Digest": { decoder: "hex", bytes: digestBytes(16) },
+  "CryptoKit.Insecure.SHA1Digest": { decoder: "hex", bytes: digestBytes(20) },
+  "CryptoKit.SHA256Digest": { decoder: "hex", bytes: digestBytes(32) },
+  "CryptoKit.SHA384Digest": { decoder: "hex", bytes: digestBytes(48) },
+  "CryptoKit.SHA512Digest": { decoder: "hex", bytes: digestBytes(64) },
+  "CryptoKit.SHA3_256Digest": { decoder: "hex", bytes: digestBytes(32) },
+  "CryptoKit.SHA3_384Digest": { decoder: "hex", bytes: digestBytes(48) },
+  "CryptoKit.SHA3_512Digest": { decoder: "hex", bytes: digestBytes(64) },
 };
 
 let registry: Record<string, KnownType<unknown>> | undefined;

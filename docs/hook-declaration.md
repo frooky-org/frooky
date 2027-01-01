@@ -784,7 +784,7 @@ classDiagram
 So a hook on `finalize()` of the protocol `CryptoKit.HashFunction` records every hash function of CryptoKit, and one on `hash(data:)` of `CryptoKit.SHA256` works although the code is in this protocol.
 
 - **In a release build,** the compiler can copy the code of a protocol into the app. Then hook the functions that it calls, e.g. `update(bufferPointer:)` and `finalize()` instead of `hash(data:)`.
-- **In a [stripped app](#stripped-apps),** a protocol only stands for the types of iOS and of embedded frameworks. frooky warns about those of the app.
+- **In a [stripped app](#stripped-apps),** frooky doesn't find the methods of a protocol that the app declares itself. It warns about the types of the app that it leaves out.
 - **A wildcard** in the name of the type doesn't stand for a protocol, and finds no code of one. In the name of the method, it stands for those that the protocol declares.
 - **Thousands of types implement a protocol such as `Swift.Encodable`.** A hook on its `encode(to:)` becomes about 8,300, and the app waits more than a minute for them. Name the types of the app instead, e.g. `swiftType: "MyApp.*"`.
 - **An initializer** in an extension of a protocol isn't found.
@@ -795,6 +795,20 @@ See [`09_protocols.yaml`](./examples/ios/swift/01_basic_hooking/09_protocols.yam
 ### Stripped Apps
 
 In a stripped app, e.g. a release build, the app's own Swift methods have no symbols. frooky then finds them neither by name nor by symbol, and warns. [Release Builds](./ios.md#release-builds) lists the hooks that still work.
+
+One kind of the app's own methods is still found by name: those that a Swift protocol of Apple's declares, e.g. `encode(to:)` of `Encodable`. This hook records which types of the app are encoded, e.g. to send them as JSON:
+
+```yaml
+swiftType: MyApp.*
+hooks:
+  - encode(to:)
+```
+
+- **Only calls through the protocol are recorded,** e.g. those of `JSONEncoder`. A call that the app makes directly on the type can be missing.
+- **The event has no `symbol`.**
+- **Not found** are generic methods, properties, and the initializers of classes, e.g. `init(from:)`. Those of structs and enums are found.
+
+See [`06_protocol_methods.yaml`](./examples/ios/swift/08_stripped_apps/06_protocol_methods.yaml).
 
 ### Limits of Swift Hooks
 
