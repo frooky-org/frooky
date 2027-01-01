@@ -17,6 +17,7 @@ frooky takes the same short options as Frida to choose the device and the app, a
 - [Hook Statistics](#hook-statistics)
 - [Custom Scripts](#custom-scripts)
   - [Scripts With a Bridge](#scripts-with-a-bridge)
+- [Java Without Compiled Code](#java-without-compiled-code)
 - [JavaScript Runtime: QuickJS or V8](#javascript-runtime-quickjs-or-v8)
 
 <!-- /TOC -->
@@ -80,6 +81,7 @@ frooky reads the environment variables of Frida's own tools, so that you set the
 | `-l`, `--load <script>` | Load a Frida script before the hooks, see [Custom Scripts](#custom-scripts)                                                                                                     |
 | `--delay <seconds>`     | Let the app run for this time before the hooks are searched and installed, e.g. `0.5`, see [Delayed Hook Installation](./hook-installation-timing.md#delayed-hook-installation) |
 | `--runtime <qjs\|v8>`   | JavaScript runtime, see [QuickJS or V8](#javascript-runtime-quickjs-or-v8)                                                                                                      |
+| `--deoptimize-java`     | Android: run Java and Kotlin without compiled code, so that hooks also see the calls of short methods, see [Java Without Compiled Code](#java-without-compiled-code)            |
 
 **General:**
 
@@ -138,14 +140,14 @@ If the input isn't a terminal, e.g. in a CI job, there are no keys. `^C` (SIGINT
 
 ### If Nothing Is Recorded
 
-| The status bar shows                      | Why                                                                                                                                                                         | What to do                                                                                                                                                                                                           |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `not found`                               | The class has no such method, or none with the declared `params`, or the module has no such symbol                                                                          | The warning above the status bar names the hook and the reason. Correct the hook, then press `r` or use [`-w`](#watch-mode)                                                                                          |
-| `waiting`                                 | The class or module isn't loaded yet, or its name is wrong. Or no loaded class implements the method of a Java interface                                                    | Use the part of the app that loads it. If it stays `waiting`, check the name: `s` shows what each hook waits for. The classes of some [custom class loaders](./hook-declaration.md#class-loaders) need `classLoader` |
-| `skipped`                                 | frooky didn't install the hook, e.g. on a [blocked function](./app-stability.md#blocked-functions), or because of a C type that it doesn't know or a filter that can't work | The warning above the status bar says why. Correct the hook, then press `r` or use [`-w`](#watch-mode)                                                                                                               |
-| Hooks, but no events                      | The app didn't call the hooked method, or a filter dropped the calls                                                                                                        | Start the app with `-f` to record its startup. Hook the other overloads or a [wildcard](./hook-declaration.md#wildcards). The `Filtered` column of `s` counts dropped calls                                          |
-| Hooks, but no events on an iPhone         | iOS doesn't let frooky see some calls without a jailbreak                                                                                                                   | See [Missing Events](./ios.md#missing-events)                                                                                                                                                                        |
-| Hooks, but no events of a part of the app | This part runs in another process, e.g. a service with `android:process`. frooky only records the process that it starts or attaches to                                     | Find its ID, e.g. with `adb shell ps -A`, and attach with `-p <pid>`                                                                                                                                                 |
+| The status bar shows                      | Why                                                                                                                                                                         | What to do                                                                                                                                                                                                                                                            |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not found`                               | The class has no such method, or none with the declared `params`, or the module has no such symbol                                                                          | The warning above the status bar names the hook and the reason. Correct the hook, then press `r` or use [`-w`](#watch-mode)                                                                                                                                           |
+| `waiting`                                 | The class or module isn't loaded yet, or its name is wrong. Or no loaded class implements the method of a Java interface                                                    | Use the part of the app that loads it. If it stays `waiting`, check the name: `s` shows what each hook waits for. The classes of some [custom class loaders](./hook-declaration.md#class-loaders) need `classLoader`                                                  |
+| `skipped`                                 | frooky didn't install the hook, e.g. on a [blocked function](./app-stability.md#blocked-functions), or because of a C type that it doesn't know or a filter that can't work | The warning above the status bar says why. Correct the hook, then press `r` or use [`-w`](#watch-mode)                                                                                                                                                                |
+| Hooks, but no events                      | The app didn't call the hooked method, or a filter dropped the calls                                                                                                        | Start the app with `-f` to record its startup. Hook the other overloads or a [wildcard](./hook-declaration.md#wildcards). The `Filtered` column of `s` counts dropped calls. Calls of a [short Java method](#java-without-compiled-code) can need `--deoptimize-java` |
+| Hooks, but no events on an iPhone         | iOS doesn't let frooky see some calls without a jailbreak                                                                                                                   | See [Missing Events](./ios.md#missing-events)                                                                                                                                                                                                                         |
+| Hooks, but no events of a part of the app | This part runs in another process, e.g. a service with `android:process`. frooky only records the process that it starts or attaches to                                     | Find its ID, e.g. with `adb shell ps -A`, and attach with `-p <pid>`                                                                                                                                                                                                  |
 
 `-v` logs how frooky reads the hook files, resolves the hooks and [picks the decoder of a value](./decoders/README.md#how-frooky-chooses-a-decoder). `-vv` adds the contents of the hook files and every decoded value, so look for [recorded secrets](./security.md#the-output-file) before you share such a log.
 
@@ -244,6 +246,19 @@ isJailbroken.implementation = ObjC.implement(isJailbroken, () => 0);
 On an iPhone without a jailbreak, some Frida APIs crash the app, see [What Crashes the App](./ios.md#what-crashes-the-app).
 
 Examples: [Android](./examples/android/native/09_custom_scripts/), [iOS](./examples/ios/objc/09_custom_scripts/) with the Objective-C bridge. [User Scripts](./under-the-hood/runtime.md#user-scripts) in Under the Hood explains how frooky loads a script.
+
+## Java Without Compiled Code
+
+On Android, a Java hook can [miss the calls of a short method](./hook-declaration.md#limits-of-java-hooks), as the compiled code of its caller has a copy of it. With `--deoptimize-java`, ART, the Java runtime of Android, interprets all Java and Kotlin code of the app and of Android instead. Then these calls are recorded too:
+
+```bash
+frooky -U -f com.example.app --deoptimize-java hooks.yaml
+```
+
+- **The app gets slower.** In a test on emulators with Android 15 and 16, Java code that sorts a list or fills a map took about 30 to 100 times as long. Native code, e.g. that of a cipher, took the same time. So use the option only if calls are missing.
+- **It applies to the whole app** until the app ends, also after frooky has stopped. Restart the app to get its speed back.
+- **Native functions** aren't affected. The compiler of a library copies short functions too, and nothing can undo this in the app.
+- **On iOS,** frooky stops with an error, as there is no ART.
 
 ## JavaScript Runtime: QuickJS or V8
 

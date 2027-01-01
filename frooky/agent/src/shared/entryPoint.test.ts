@@ -55,6 +55,13 @@ describe("createRpcExports()", () => {
     }
   });
 
+  it("deoptimizes Java only on a platform that has it", () => {
+    let calls = 0;
+    createRpcExports(makeSpec({ deoptimizeJava: () => void calls++ })).deoptimizeJava();
+    createRpcExports(makeSpec()).deoptimizeJava();
+    expect(calls).toBe(1);
+  });
+
   it("rejects calls before initFrookyAgent() and rejects double initialization", async () => {
     const exports = createRpcExports(makeSpec());
     try {

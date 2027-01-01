@@ -1,6 +1,7 @@
 import Java from "frida-java-bridge";
 import type { Layout } from "./artReferences";
 import { findLayout, isJavaReference, prepareReferences, withoutWrongParts } from "./artReferences";
+import { resolveArtMethod } from "./javaBridgeWorkarounds";
 import type { JniEnv } from "./jni";
 import { inLocalFrame, readJavaString, withWeakReference } from "./jni";
 
@@ -87,8 +88,8 @@ describe("isJavaReference()", () => {
     }
     expect(arguments_).toContainEqual({ kind: 0, isObject: true, isString: true, isBytes: false });
     // An ArtMethod starts with its class.
-    const { handle } = Java.use("java.lang.Math").abs.overload("int") as unknown as { handle: NativePointer };
-    expect([isJavaReference(handle), isJavaReference(handle, STRING)]).toEqual([true, false]);
+    const artMethod = resolveArtMethod(Java.use("java.lang.Math").abs.overload("int"))!;
+    expect([isJavaReference(artMethod), isJavaReference(artMethod, STRING)]).toEqual([true, false]);
   });
 
   it("accepts each of many local references", () => {

@@ -35,6 +35,8 @@ class RunnerOptions:
     runtime: str | None = None
     # Seconds that the app runs before the agent starts its work.
     delay: float = 0
+    # Java and Kotlin run without the compiled code of ART, only on Android.
+    deoptimize_java: bool = False
 
     @property
     def agent_log_level(self) -> str:

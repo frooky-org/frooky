@@ -107,3 +107,20 @@ class TestFridaFlags:
         assert code == 0, f"frooky failed:\n{output}"
         assert "(spawned)" in output
         assert "Hooks ready:" in output
+
+    def test_deoptimize_java_flag(self, run_frooky, find_matched_events):
+        # Intent.putExtra() has a copy of this short method in the compiled code of Android.
+        hooks = """\
+            hookCollections:
+              - javaClass: android.os.Bundle
+                hooks:
+                  - method: putString
+                    params:
+                      - [java.lang.String, key]
+                      - [java.lang.String, value]
+            """
+        run_frooky(textwrap.dedent(hooks), "value-passing-java", frooky_args=["--deoptimize-java"])
+
+        keys = [event["argsIn"][0]["value"] for event in find_matched_events({"method": "putString"})]
+        assert "token" in keys
+        assert "host" in keys

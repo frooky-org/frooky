@@ -23,6 +23,7 @@ class TestRunnerOptions:
         assert options.print_events is False
         assert options.keep_empty_fields is False
         assert options.frida_types is False
+        assert options.deoptimize_java is False
         assert options.minimal is False
         assert options.output_format == "ndjson"
         assert options.runtime is None

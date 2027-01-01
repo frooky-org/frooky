@@ -87,6 +87,7 @@ def _add_agent_args(parser: argparse.ArgumentParser) -> None:
     group.add_argument("-l", "--load", metavar="SCRIPT", dest="user_scripts", action="append", default=[], help="Load a Frida script before the hooks (can be repeated)")
     group.add_argument("--delay", metavar="SECONDS", type=_seconds, default=0, help="Let the app run for this time before the hooks are searched and installed, e.g. 0.5 (default: 0)")
     group.add_argument("--runtime", choices=["qjs", "v8"], help="JavaScript runtime of the agent and the -l scripts (default: qjs)")
+    group.add_argument("--deoptimize-java", action="store_true", default=False, help="Android: run Java and Kotlin without the compiled code of ART, so that hooks also see the calls of short methods. Slows the app down a lot")
 
 
 def _add_general_args(parser: argparse.ArgumentParser) -> None:
@@ -205,6 +206,7 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         print_events=args.print_events,
         keep_empty_fields=args.keep_empty_fields,
         frida_types=args.frida_types,
+        deoptimize_java=args.deoptimize_java,
         minimal=args.minimal,
         output_format=args.output_format,
         watch=args.watch,

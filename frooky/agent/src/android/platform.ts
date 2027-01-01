@@ -16,6 +16,8 @@ export const androidPlatform: PlatformSpec = {
   },
   describeApp,
   artVersion: () => artVersion(),
+  // Not Java.perform(), which waits until the app is loaded. Hooks that are already installed stay, unlike with deoptimizeBootImage().
+  deoptimizeJava: () => Java.vm.perform(() => Java.deoptimizeEverything()),
   hookKinds: androidHookKinds,
   stackTrace: AndroidStackTrace,
   readiness: () => new TargetReady(),

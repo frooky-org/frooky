@@ -627,6 +627,15 @@ class TestRunRuntime:
         assert session.create_script.called == loads_the_agent
         assert ("V8 doesn't work in the iOS Simulator" in " ".join(capsys.readouterr().out.split())) != loads_the_agent
 
+    def test_refuses_to_deoptimize_java_on_ios(self, monkeypatch, tmp_path, capsys):
+        runner, session = TestRunSessionLoss()._make_wired_runner(monkeypatch, tmp_path)
+        runner.options.deoptimize_java = True
+        monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "ios")
+
+        assert runner.run() == 1
+        assert not session.create_script.called
+        assert "--deoptimize-java is only for Android" in " ".join(capsys.readouterr().out.split())
+
 
 class TestRunWatch:
     def _make_wired_runner(self, monkeypatch, tmp_path, watch, keep_empty_fields=False):
@@ -690,6 +699,29 @@ class TestRunWatch:
         self._run_editing(monkeypatch, runner, [])
 
         script.exports_sync.init_frooky_agent.assert_called_once_with("warn", False, False, True)
+
+    @pytest.mark.parametrize("deoptimize", [True, False])
+    def test_deoptimizes_java_before_the_hooks_are_installed(self, monkeypatch, tmp_path, deoptimize):
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, watch=False)
+        runner.options.deoptimize_java = deoptimize
+
+        self._run_editing(monkeypatch, runner, [])
+
+        calls = [call[0] for call in script.exports_sync.mock_calls]
+        before_hooks = calls[: calls.index("load_frooky_configs")]
+        assert before_hooks == ["init_frooky_agent", *(["deoptimize_java"] if deoptimize else [])]
+
+    def test_goes_on_with_a_warning_if_java_cant_be_deoptimized(self, monkeypatch, tmp_path, capsys):
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, watch=False)
+        runner.options.deoptimize_java = True
+        script.exports_sync.deoptimize_java.side_effect = frida.RPCException("Error: Unable to find Instrumentation class in ART")
+
+        assert self._run_editing(monkeypatch, runner, []) == 0
+
+        script.exports_sync.load_frooky_configs.assert_called_once()
+        out = " ".join(capsys.readouterr().out.split())
+        assert "--deoptimize-java doesn't work on this device" in out
+        assert "Unable to find Instrumentation class in ART" in out
 
     def test_sends_changed_hook_file_to_agent(self, monkeypatch, tmp_path, capsys):
         runner, script, hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=True)

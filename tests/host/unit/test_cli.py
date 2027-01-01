@@ -375,6 +375,7 @@ class TestMain:
                 "-e",
                 "--keep-empty-fields",
                 "--frida-types",
+                "--deoptimize-java",
                 str(hooks_file),
             ],
         )
@@ -392,6 +393,7 @@ class TestMain:
         assert options.print_events is True
         assert options.keep_empty_fields is True
         assert options.frida_types is True
+        assert options.deoptimize_java is True
         stub_runner.return_value.run.assert_called_once()
 
     def test_names_each_hook_file_as_it_is_given(self, monkeypatch, tmp_path, stub_runner):

@@ -327,6 +327,8 @@ class FrookyRunner:
         # The machine code that Frida's V8 generates ends an app in the Simulator, e.g. that of a regular expression.
         if platform == "ios" and self.options.runtime == "v8" and runs_in_simulator(session):
             raise RuntimeError("V8 doesn't work in the iOS Simulator, it would end the app. Run frooky without --runtime v8 to use QuickJS")
+        if platform != "android" and self.options.deoptimize_java:
+            raise RuntimeError("--deoptimize-java is only for Android, as iOS has no Java runtime")
         self.device_frida_version = get_device_frida_version(session)
         return device, session, platform
 
@@ -357,6 +359,16 @@ class FrookyRunner:
         # With a delay, the app never waits for the hooks, also if it hasn't reached targetReady yet.
         hold_back_app = [False] if self.options.delay > 0 else []
         self._call_agent("init_frooky_agent", log_level, self.options.keep_empty_fields, log_level != "warn", self.options.frida_types, *hold_back_app)
+        if self.options.deoptimize_java:
+            self._deoptimize_java()
+
+    def _deoptimize_java(self) -> None:
+        try:
+            self._call_agent("deoptimize_java")
+        except frida.RPCException as e:
+            self.feed.log("warn", f"--deoptimize-java doesn't work on this device, so hooks can miss calls of short Java methods: {e}")
+        else:
+            self._log_verbose("info", "Java runs without the compiled code of ART (--deoptimize-java)")
 
     def _write_session_start(self, ask: bool = True) -> None:
         self._session_start_written = True

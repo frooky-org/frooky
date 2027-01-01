@@ -19,6 +19,8 @@ export type PlatformSpec = {
   describeApp: () => AppInfo;
   // The version of ART, which the host names if the app crashes before the hooks are ready. It must not need Java.
   artVersion?: () => string | undefined;
+  // Makes ART interpret all Java code, for `--deoptimize-java`.
+  deoptimizeJava?: () => void;
   hookKinds: () => HookKindDefinition[];
   stackTrace: PlatformStackTrace;
   readiness: () => Readiness;
@@ -73,6 +75,9 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
     },
     describeApp() {
       return spec.describeApp();
+    },
+    deoptimizeJava() {
+      spec.deoptimizeJava?.();
     },
     loadFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
       return initializedFrookyAgent()
