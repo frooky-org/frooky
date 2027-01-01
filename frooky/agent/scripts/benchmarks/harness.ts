@@ -297,14 +297,14 @@ export function createBenchmarkExports(
   ): Promise<() => Promise<void>> {
     if (config) {
       await frookyAgent().targetReady;
-      const load = () => frookyAgent().loadFrookyConfig(config, CONFIG_ID);
+      const load = () => frookyAgent().updateFrookyConfig(config, CONFIG_ID);
       await (decodes ? withDecodersOf(decodes, load) : load());
       const states = frookyAgent()
         .hookStatistics()
         .map(({ state }) => state);
       if (states.length === 0 || states.some((state) => state !== "installed" && !(mayWait && state === "waiting")))
         throw new Error(`not hooked: ${states.join(", ") || "no hook"}`);
-      return async () => frookyAgent().loadFrookyConfig({ hookCollections: [] }, CONFIG_ID);
+      return async () => frookyAgent().updateFrookyConfig({ hookCollections: [] }, CONFIG_ID);
     }
     const remove = attach?.();
     Interceptor.flush();

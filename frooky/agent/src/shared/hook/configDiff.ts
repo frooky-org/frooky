@@ -15,7 +15,7 @@ export type LoadedHookEntry = {
   declaredTarget: HookTarget;
   lookup: string;
   waitsFor: string;
-  // As in the last record of the hook.
+  // Why it is `notFound`, if frooky knows.
   reason?: string;
   hooks?: Hook[];
   hookedCount?: number;

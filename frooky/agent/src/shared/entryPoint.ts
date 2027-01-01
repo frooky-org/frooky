@@ -118,7 +118,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
     },
     updateFrookyConfig(configId: string, frookyConfig: InputFrookyConfig, retryNotFound?: boolean) {
       return initializedFrookyAgent()
-        .loadFrookyConfig(frookyConfig, configId, retryNotFound ?? false)
+        .updateFrookyConfig(frookyConfig, configId, retryNotFound ?? false)
         .catch((e) => console.error(`Error updating frooky config: ${String(e)}`));
     },
   };

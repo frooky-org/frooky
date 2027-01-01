@@ -17,10 +17,6 @@ export class HookRegistry {
   private readonly hookFiles = new Map<string, string>();
   private anonymousConfigCount = 0;
 
-  hookFileOf(configId: string): string | undefined {
-    return this.hookFiles.get(configId);
-  }
-
   setHookFile(configId: string, hookFile: string): void {
     this.hookFiles.set(configId, hookFile);
   }

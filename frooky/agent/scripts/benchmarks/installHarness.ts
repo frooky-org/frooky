@@ -300,7 +300,7 @@ export function createInstallExports(
 
         waits.reset();
         const start = now();
-        await agent.loadFrookyConfig({ hookCollections } as InputFrookyConfig, CONFIG_ID);
+        await agent.updateFrookyConfig({ hookCollections } as InputFrookyConfig, CONFIG_ID);
         timedInstall(() => globals.Interceptor.flush());
         const end = now();
         const longestWaitNs = await waits.stop();
