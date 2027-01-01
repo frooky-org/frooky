@@ -78,6 +78,8 @@ A hook on every overload, e.g. `- forName`, only leaves out the blocked one.
 
 If you can't tell which hook it is, run half of them, then half of the half that fails. If the app also fails with a file that only has `hookCollections: []`, no hook is the cause: compare the [versions of Frida](./android.md#requirements), or see [If the App Ends Itself](#if-the-app-ends-itself).
 
+**If frooky warns that it doesn't know this build of ART,** the Java runtime of Android, the warning says what can go wrong with Java hooks on this device. Hooks that work are fine to use. Please [open an issue](https://github.com/frooky-org/frooky/issues) with the version in the warning.
+
 **If native code crashes the app** (`SIGSEGV`, `SIGBUS`, `SIGABRT`, `SIGILL` or `SIGFPE`), frooky logs the reason, the backtrace and the hooks involved:
 
 - **If the crash is in a hooked function or method,** frooky names the hook, e.g. `libfoo.so+0x1a2b4` or `-[NSUserDefaults setObject:forKey:]`. Otherwise it names the hooks in the modules on the crashing stack.

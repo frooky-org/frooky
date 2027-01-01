@@ -10,6 +10,8 @@ export interface NativeObjects {
   // Whether a type of C, without qualifiers, or one that runtimeType() gives, is one of an object.
   isType(type: string): boolean;
   ruleFor(type: string): TypeRule<NativePointer>;
+  // Before the first hook with such an object is installed, and not while a library loads, as it can hook functions itself.
+  prepare?(): void;
   // Whether it is an array, of which a `slice` can select a part.
   isSliceable?(type: string): boolean;
   // Of objects that are decoded by their class: the class of one, its names in `types`, and what frooky knows about it by name.

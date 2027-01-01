@@ -240,6 +240,22 @@ function sortTwo(first: number, second: number): void {
 }
 
 describe("NativeHookManager", () => {
+  it("prepares objects of another language before it installs a hook that has one", async () => {
+    let prepared = 0;
+    const objects = { isType: (type: string) => type === "object_t", ruleFor: () => ({ decoder: "reference" }), prepare: () => void prepared++ };
+    const manager = new NativeHookManager(stackTrace, frookyAgent, registryWith({ types: { alias_t: "object_t" }, objects }));
+    const preparedFor = async (overrides: Partial<NativeSymbolHookDeclaration>) => {
+      prepared = 0;
+      void (await manager.resolveHooks([nativeHook("libnotloaded.so", "function", overrides)]));
+      return prepared;
+    };
+
+    expect(await preparedFor({})).toBe(0);
+    expect(await preparedFor({ params: [{ type: "int" }] as NativeSymbolHookDeclaration["params"] })).toBe(0);
+    expect(await preparedFor({ params: [{ type: "int" }, { type: "const alias_t" }] as NativeSymbolHookDeclaration["params"] })).toBe(1);
+    expect(await preparedFor({ returns: { type: "object_t" } as NativeSymbolHookDeclaration["returns"] })).toBe(1);
+  });
+
   describe("resolveHooks()", () => {
     it("resolves an exported symbol to its real address in the module", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);

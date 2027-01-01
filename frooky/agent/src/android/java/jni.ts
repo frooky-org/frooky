@@ -1,7 +1,10 @@
 import Java from "frida-java-bridge";
 import type { SliceCounts } from "../../shared/decoders/framework/decoderArgs";
 import { sliceBounds } from "../../shared/decoders/framework/decoderArgs";
-import { fieldIdOf } from "./javaBridgeWorkarounds";
+import { runAsHookCode } from "../../shared/hook/hookCodeGuard";
+import { logger } from "../../shared/logger";
+import { artVersion } from "./artVersion";
+import { addressOf, fieldIdOf, isReplacementOf, resolveArtMethod } from "./javaBridgeWorkarounds";
 
 export const JAVA_OBJECT = "java.lang.Object";
 export const JAVA_STRING = "java.lang.String";
@@ -33,6 +36,7 @@ export type JniEnv = {
   findClass(name: string): NativePointer;
   newStringUtf(text: string): NativePointer;
   newGlobalRef(reference: NativePointer): NativePointer;
+  newLocalRef(reference: NativePointer): NativePointer;
   deleteGlobalRef(reference: NativePointer): void;
   getMethodId(classRef: NativePointer, name: string, signature: string): NativePointer;
   // A method of frida-java-bridge's Env with this name, not a constructor signature.
@@ -366,11 +370,57 @@ const backtraceOf = new JavaField("java.lang.Throwable", "backtrace");
 let hasKnownBacktrace: boolean | undefined;
 
 // The addresses of the ArtMethods on the stack of a Throwable, innermost first, or undefined if ART keeps them in another
-// way or the stack was read before, which clears them. `backtrace` is an Object[] of a long[] with the methods and then
-// their dex pcs, and the classes of the methods.
-// https://cs.android.com/android/platform/superproject/main/+/main:art/runtime/thread.cc (BuildInternalStackTraceVisitor)
+// way or the stack was read before, which clears them.
 export function stackMethods(throwable: NativePointer): number[] | undefined {
-  if (hasKnownBacktrace === false) return undefined;
+  if (hasKnownBacktrace === undefined) {
+    hasKnownBacktrace = findsKnownMethod();
+    if (!hasKnownBacktrace) {
+      logger.warn(
+        `This build of ART (version ${artVersion() ?? "unknown"}) keeps the Java stack in another way, so frooky reads each one as text, and a callerFilter takes longer`,
+      );
+    }
+  }
+  return hasKnownBacktrace ? readStackMethods(throwable) : undefined;
+}
+
+// Whether a method that throws is on its stack, as other addresses would give a callerFilter wrong results.
+export function findsKnownMethod(): boolean {
+  return runAsHookCode(() => {
+    try {
+      const Optional = Java.use("java.util.Optional");
+      const artMethod = resolveArtMethod(Optional.get.overload());
+      let throwable: NativePointer | undefined;
+      try {
+        Optional.empty().get();
+      } catch (e) {
+        throwable = (e as { $h?: NativePointer }).$h;
+      }
+      if (!artMethod || !throwable || !hasObjectArray(throwable)) return false;
+      const expected = addressOf(artMethod);
+      const innermost = readStackMethods(throwable)?.[0];
+      // The replacement, if a hook throws without calling the method.
+      return innermost !== undefined && (innermost === expected || isReplacementOf(innermost, expected));
+    } catch {
+      return false;
+    }
+  });
+}
+
+// ART ends the app if something else is read as an array.
+function hasObjectArray(throwable: NativePointer): boolean {
+  const env: JniEnv = Java.vm.getEnv();
+  const backtrace = backtraceOf.read(throwable);
+  if (backtrace.isNull()) return false;
+  try {
+    return isInstanceOfClass(env, backtrace, "[Ljava/lang/Object;");
+  } finally {
+    jniFunctions(env).deleteLocalRef(env.handle, backtrace);
+  }
+}
+
+// `backtrace` is an Object[] of a long[] with the methods and then their dex pcs, and the classes of the methods.
+// https://cs.android.com/android/platform/superproject/main/+/main:art/runtime/thread.cc (BuildInternalStackTraceVisitor)
+function readStackMethods(throwable: NativePointer): number[] | undefined {
   const env: JniEnv = Java.vm.getEnv();
   const { deleteLocalRef, getArrayLength, arrayRegions, getObjectArrayElement } = jniFunctions(env);
   const references: NativePointer[] = [];
@@ -381,13 +431,9 @@ export function stackMethods(throwable: NativePointer): number[] | undefined {
   try {
     const backtrace = local(backtraceOf.read(throwable));
     if (backtrace.isNull()) return undefined;
-    hasKnownBacktrace ??= isInstanceOfClass(env, backtrace, "[Ljava/lang/Object;");
-    if (!hasKnownBacktrace || getArrayLength(env.handle, backtrace) === 0) return undefined;
+    if (getArrayLength(env.handle, backtrace) === 0) return undefined;
     const methodsAndPcs = local(getObjectArrayElement(env.handle, backtrace, 0));
-    if (methodsAndPcs.isNull() || !isLongArray(env, methodsAndPcs)) {
-      hasKnownBacktrace = false;
-      return undefined;
-    }
+    if (methodsAndPcs.isNull() || !isLongArray(env, methodsAndPcs)) return undefined;
     const count = getArrayLength(env.handle, methodsAndPcs) >> 1;
     if (count === 0) return [];
     const buffer = Memory.alloc(count * 8);
@@ -398,7 +444,6 @@ export function stackMethods(throwable: NativePointer): number[] | undefined {
     for (let i = 0; i < count; i++) methods[i] = words[2 * i] + (words[2 * i + 1] & 0xffff) * 0x100000000;
     return methods;
   } catch (_) {
-    hasKnownBacktrace = false;
     return undefined;
   } finally {
     for (const reference of references) if (!reference.isNull()) deleteLocalRef(env.handle, reference);

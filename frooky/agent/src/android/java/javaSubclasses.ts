@@ -446,19 +446,15 @@ const dexFilesOfCookie = (cookie: Java.Wrapper): NativePointer[] => readLongArra
 
 // Android closes a DexFile that nothing refers to.
 const openedBootFiles: Java.Wrapper[] = [];
-let openedBootDexFiles: NativePointer[] | undefined;
 
-// The same DEX files, opened again. This takes longer, but needs no class of ART. Not with a class loader: frooky would find it later,
-// as one that has all classes of Android for a second time.
-export function openBootDexFiles(): NativePointer[] {
-  if (openedBootDexFiles) return openedBootDexFiles;
-  const paths = String(useJavaClass("java.lang.System").getProperty("java.boot.class.path")).split(":");
+const bootClassPath = (): string[] => String(useJavaClass("java.lang.System").getProperty("java.boot.class.path")).split(":");
+
+// Runs `read` for each file, and warns about those for which it fails.
+function forEachBootFile<T>(paths: readonly string[], read: (path: string) => readonly T[]): T[] {
   const failed: string[] = [];
-  openedBootDexFiles = paths.flatMap((path) => {
+  const found = paths.flatMap((path) => {
     try {
-      const file = useJavaClass("dalvik.system.DexFile").$new(path);
-      openedBootFiles.push(file);
-      return dexFilesOfCookie(file.mCookie.value);
+      return read(path);
     } catch (e) {
       failed.push(`${path} (${e})`);
       return [];
@@ -466,8 +462,59 @@ export function openBootDexFiles(): NativePointer[] {
   });
   if (failed.length > 0)
     warnOnce(`Couldn't open ${failed.length} of ${paths.length} files with the classes of Android: ${failed[0]}. ${MISSING_HOOKS}`);
-  return openedBootDexFiles;
+  return found;
 }
+
+// Not with a class loader: frooky would find it later, as one that has all classes of Android for a second time.
+const openBootFiles = (paths: readonly string[]): NativePointer[] =>
+  forEachBootFile(paths, (path) => {
+    const file = useJavaClass("dalvik.system.DexFile").$new(path);
+    openedBootFiles.push(file);
+    return dexFilesOfCookie(file.mCookie.value);
+  });
+
+let allBootDexFiles: NativePointer[] | undefined;
+
+// All DEX files of Android, opened again. This takes longer, but needs no class of ART.
+export const openBootDexFiles = (): NativePointer[] => (allBootDexFiles ??= openBootFiles(bootClassPath()));
+
+// The sizes of `classes.dex`, `classes2.dex` and so on.
+function dexSizesOf(path: string): number[] {
+  const file = useJavaClass("java.util.zip.ZipFile").$new(path);
+  try {
+    const sizes: number[] = [];
+    for (let i = 1; ; i++) {
+      const entry = file.getEntry(`classes${i === 1 ? "" : i}.dex`);
+      if (entry === null) return sizes;
+      sizes.push(Number(entry.getSize()));
+    }
+  } finally {
+    file.close();
+  }
+}
+
+const countOf = (sizes: readonly number[]): Map<number, number> =>
+  sizes.reduce((counts, size) => counts.set(size, (counts.get(size) ?? 0) + 1), new Map<number, number>());
+
+// The files of Android with a DEX file that isn't loaded, compared by the sizes: Java doesn't say which file a DEX file is from.
+export function unloadedBootFiles(loaded: readonly NativePointer[], paths: readonly string[] = bootClassPath()): string[] {
+  // Since version 41, several DEX files can share one entry of the file.
+  const sizes = new Map<string, number>();
+  for (const address of loaded) {
+    const header = address.add(Process.pointerSize).readPointer();
+    const isShared = header.add(0x24).readU32() >= 0x78;
+    const start = isShared ? header.sub(header.add(0x74).readU32()) : header;
+    sizes.set(String(start), header.add(isShared ? 0x70 : 0x20).readU32());
+  }
+  const files = forEachBootFile(paths, (path) => [{ path, sizes: dexSizesOf(path) }]);
+  const loadedCounts = countOf([...sizes.values()]);
+  const counts = countOf(files.flatMap(({ sizes }) => sizes));
+  // All files with a size that is missing, if several have the same.
+  return files.filter(({ sizes }) => sizes.some((size) => (loadedCounts.get(size) ?? 0) < counts.get(size)!)).map(({ path }) => path);
+}
+
+// Those of which the app had loaded no class when frooky searched first. ART lists them too once it has.
+let unloadedBootDexFiles: NativePointer[] | undefined;
 
 // Those with the classes of Android itself.
 export function bootDexFiles(): DexFile[] {
@@ -477,6 +524,7 @@ export function bootDexFiles(): DexFile[] {
   let reason: unknown = "ART keeps its classes in an unknown way";
   try {
     addresses = loadedBootDexFiles();
+    if (addresses) addresses.push(...(unloadedBootDexFiles ??= openBootFiles(unloadedBootFiles(addresses))));
   } catch (e) {
     reason = e;
   }

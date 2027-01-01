@@ -5,7 +5,7 @@ import { isSetBytes, setBytes, setNotSupported } from "../../../../shared/hook/s
 import { toJavaTypeName } from "../../../../shared/input/inputJavaNames";
 import type { NativeObjects } from "../../../../shared/native/decoders/framework/nativeRegistry";
 import { cutText, formatHashCode } from "../../../../shared/utils";
-import { isJavaReference } from "../../../java/artReferences";
+import { isJavaReference, prepareReferences } from "../../../java/artReferences";
 import { javaReference } from "../../../java/javaReference";
 import { identityHashCode, isExceptionPending, readByteArray, readJavaString, RuntimeClassName } from "../../../java/jni";
 
@@ -72,5 +72,5 @@ const create: NativeObjects["create"] = (type, set) => {
 };
 
 export function jniReferences(types: readonly string[]): NativeObjects {
-  return { isType: (type) => types.includes(type), isSliceable: (type) => type === "jbyteArray", ruleFor, create };
+  return { isType: (type) => types.includes(type), isSliceable: (type) => type === "jbyteArray", prepare: prepareReferences, ruleFor, create };
 }

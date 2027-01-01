@@ -11,6 +11,7 @@ import {
   offsetsOfBootClasses,
   openBootDexFiles,
   openDexFiles,
+  unloadedBootFiles,
 } from "./javaSubclasses";
 
 const query = (className: string, methodNames: string[], isBoot = true): SubtypeQuery => ({
@@ -100,6 +101,26 @@ describe("the DEX files of Android", () => {
 
     expect(loaded).toContain("java.util.ArrayList");
     expect(classesIn(openAll(openBootDexFiles()))).toEqual(loaded);
+  });
+
+  it("are all searched, also one of which no class is loaded", () => {
+    const sizesOf = (dexFiles: readonly DexFile[]) => [...new Set(dexFiles.map(({ header }) => header.add(0x20).readU32()))].sort((a, b) => a - b);
+
+    expect(sizesOf(bootDexFiles())).toEqual(sizesOf(openAll(openBootDexFiles())));
+    // In apache-xml.jar, of which an app loads no class while it starts.
+    expect(search(query("javax.xml.transform.TransformerFactory", ["newTransformer"]))[0]).toContain(
+      "org.apache.xalan.processor.TransformerFactoryImpl",
+    );
+  });
+
+  it("are missing from ART if it has loaded none of their classes", () => {
+    const loaded = loadedBootDexFiles()!;
+    const files = unloadedBootFiles(loaded);
+
+    const withoutFirst = unloadedBootFiles(loaded.slice(1));
+
+    expect(withoutFirst).toHaveLength(files.length + 1);
+    expect(files.filter((file) => !withoutFirst.includes(file))).toEqual([]);
   });
 
   it("aren't read from ART if it keeps its classes in another way, which would end the app or miss some", () => {

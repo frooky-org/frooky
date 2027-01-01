@@ -97,7 +97,7 @@ A dex file, however, has the names of all its classes. So frooky compares the pa
 For an interface such as `X509TrustManager`, an `abstract` class and [`includeSubclasses`](../hook-declaration.md#includesubclasses), frooky has to find the classes that implement or override the method. To load all classes and ask each one for its superclass and its interfaces would take long. So C code reads the dex files, which have the names of the superclass, the interfaces and the methods of each class, also of one that isn't loaded yet:
 
 - **Classes of the app** are in the dex files of its class loaders.
-- **Classes of Android** are in about 45 dex files that no class loader lists. But each loaded class points to its own one, so frooky collects them from there. It misses a dex file of which the app has loaded no class yet: on Android 15 and 16 emulators, this was one with about 670 classes.
+- **Classes of Android** are in about 45 dex files that no class loader lists. But each loaded class points to its own one, so frooky collects them from there. A dex file of which the app has loaded no class yet isn't among them, e.g. the one of `apache-xml.jar` with Android's XML transformers. So frooky compares the sizes of the dex files with those in the files of the boot class path (`java.boot.class.path`), and opens the missing ones.
 
 For example, `AppTrustManager` implements `X509TrustManager`, and `PinningTrustManager` extends `AppTrustManager`. The C code marks the first one, as its interface is marked, and then the second one, as its superclass is. A dex file lists each class after its superclass and its interfaces, so one pass finds them all. It takes a few milliseconds, also for the hooks of a whole file, as these share it. frooky then only loads the classes that have a `checkServerTrusted()` of their own.
 
@@ -109,7 +109,7 @@ The C code reads all formats of dex files: the standard one, containers with sev
 
 **A new version of Android can keep its classes in another way.** A wrong read would then end the app, or find only some of the classes. So frooky checks what it relies on first:
 
-- **The classes of ART:** the C code reads `java.util.HashMap`, and compares the result with what Java says about this class. If they differ, or if ART no longer has the function that lists its classes, frooky warns, and opens the files of the boot class path (`java.boot.class.path`) again. The result has at least the same classes, but opening them takes about 150 to 190 ms on Android 16 emulators instead of 1 to 3 ms, once per run.
+- **The classes of ART:** the C code reads `java.util.HashMap`, and compares the result with what Java says about this class. If they differ, or if ART no longer has the function that lists its classes, frooky warns, and opens all files of the boot class path. They have the same classes, but opening them takes about 150 to 190 ms on Android 16 emulators instead of 1 to 3 ms, once per run.
 - **A dex file:** frooky looks up the names of its first and its last class. If it can't read them, e.g. because the app has overwritten the header in memory, it leaves the file out and warns. It also warns if it doesn't know the version of the file.
 - **A damaged dex file** that passes this check can cause an access violation in the search. It ends the search with a warning, and not the app, as Frida turns it into an error.
 
@@ -150,6 +150,14 @@ If a [`-l` script](./runtime.md#user-scripts) replaces the same method, the late
 
 Most of these bugs also break the app with a plain Frida script whose hook only calls the original method. The source file explains the cause of each one, and proposes a change of the bridge.
 
+**Devices with the same version of Android can have different builds of ART,** as Google updates it on its own, and a vendor can change it. frooky finds most of what it needs at runtime. It checks the rest before the first Java hook, and warns with the version of ART and what can happen:
+
+- **Functions of ART** that some workarounds call. Without one of them, frooky leaves out the workaround.
+- **The flags of a method,** e.g. the one of a method that is built into ART. frooky compares those of `Integer.bitCount()` and `Optional.get()` with what it expects.
+- **A hook itself:** frooky hooks `OptionalLong.equals()`, which hardly any app uses, calls it from Java, and removes the hook again.
+
+This takes about 2 ms. It can't find every difference, so a build without a warning can still have problems.
+
 **When a hook is installed or removed:**
 
 - **The first hook of an app** (seen on Android 12, possible on all versions): the app crashes if the garbage collector moves objects meanwhile, as the bridge only watches the collector from this hook on. frooky first hooks a method that nothing calls, and then waits until no garbage collection runs.
@@ -188,7 +196,7 @@ Most of these bugs also break the app with a plain Frida script whose hook only 
 - **An array of objects after the call:** the bridge gives a hook a copy from before the call. For `direction: out` and `inout`, frooky reads the array itself.
 - **The memory of an object,** which the garbage collector can move meanwhile: the bridge has a function that prevents this, but it isn't public. frooky uses it.
 
-**Sources:** [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts)
+**Sources:** [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/java/javaBridgeWorkarounds.ts), [`artChecks.ts`](../../frooky/agent/src/android/java/artChecks.ts) (the check before the first hook)
 
 ### Timing
 
@@ -239,7 +247,7 @@ In this call, the app opens an encrypted file, and a library calls `Cipher.init`
 | `0x70c2e0` | `android.app.Activity.performCreate`     | No                                 |
 
 - **An address can belong to another method later,** e.g. after a class is unloaded. So frooky keeps the classes of all known methods loaded. It forgets all methods before it frees a replacement, and when it knows more than 10,000.
-- **If a version of Android keeps the stack in another way,** frooky reads every stack as text.
+- **If a build of ART keeps the stack in another way,** the addresses would be wrong, and the filter with them. So frooky first calls a method that throws an exception, `Optional.get()`, and checks that its address is on the stack. If it isn't, frooky warns, and reads every stack as text.
 
 #### Checking Callers in C
 

@@ -312,6 +312,8 @@ hookCollections:
 
 **A wrong `jstring` doesn't crash the app.** This type is a reference to an object of Java, and ART ends the app if somebody uses a wrong one. So frooky first follows the reference in the memory of ART itself, and checks whether an object of this class is there.
 
+Where ART keeps its references can differ between two builds. So frooky looks for the places with references that it knows, and tries them with others: 600 local ones, global and weak ones, and the arguments of a Java method that it hooks for a moment. This happens before the first native hook with such a type is installed. If something doesn't fit, frooky warns, and takes each value of this kind for a reference. Objects are still shown then, but a value that is declared wrongly can end the app.
+
 **Sources:** [`nativeTypes.ts`](../../frooky/agent/src/shared/native/nativeTypes.ts) (what a name stands for, and its form), [`nativeDecodingRules.ts`](../../frooky/agent/src/shared/native/decoders/framework/nativeDecodingRules.ts) (the decoder for each form), [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/framework/androidNativeRegistry.ts), [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts) (the names that frooky knows), [`artReferences.ts`](../../frooky/agent/src/android/java/artReferences.ts) (references to objects of Java)
 
 ### Known Functions

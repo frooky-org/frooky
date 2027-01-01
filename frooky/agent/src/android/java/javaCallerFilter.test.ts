@@ -3,7 +3,8 @@ import type { CallerFilter } from "../../shared/frookySettings";
 import { compileCallerFilter } from "../../shared/hook/callerFilter";
 import { readJavaStack } from "../androidStackTrace";
 import { forgetMethods, hasMatchingCaller, nameOfFrame, onMethodNamesChanged } from "./javaCallerFilter";
-import { captureThrowable, stackMethods } from "./jni";
+import { installJavaHook, revertJavaHook } from "./javaBridgeWorkarounds";
+import { captureThrowable, findsKnownMethod, jniFunctions, stackMethods } from "./jni";
 
 // Runs fn with a new stack of the main thread, which has Looper.loop().
 function withMainStack<T>(fn: (throwable: NativePointer) => T): Promise<T> {
@@ -69,6 +70,34 @@ describe("stackMethods()", () => {
       return stackMethods(throwable);
     });
     expect(methods).toBeUndefined();
+  });
+});
+
+describe("findsKnownMethod()", () => {
+  it("finds the method that throws, also while it is hooked", () => {
+    expect(findsKnownMethod()).toBe(true);
+
+    const method = Java.use("java.util.Optional").get.overload() as Java.Method;
+    installJavaHook(method, function (this: Java.Wrapper) {
+      return this.get();
+    });
+    try {
+      expect(findsKnownMethod()).toBe(true);
+    } finally {
+      revertJavaHook(method);
+    }
+  });
+
+  it("doesn't find it if ART stores the positions in the code before the methods", () => {
+    const { arrayRegions } = jniFunctions(Java.vm.getEnv());
+    const readLongs = arrayRegions.long;
+    arrayRegions.long = ((env: NativePointer, array: NativePointer, start: number, count: number, buffer: NativePointer) =>
+      readLongs(env, array, start + count, count, buffer)) as unknown as typeof readLongs;
+    try {
+      expect(findsKnownMethod()).toBe(false);
+    } finally {
+      arrayRegions.long = readLongs;
+    }
   });
 });
 

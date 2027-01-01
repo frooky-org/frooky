@@ -44,7 +44,7 @@ import { canReportErrno, errnoReader } from "../decoders/helpers/nativeErrno";
 import type { NativeRegistry } from "../decoders/framework/nativeRegistry";
 import { EMPTY_NATIVE_REGISTRY } from "../decoders/framework/nativeRegistry";
 import { withTypes } from "../hookFileTypes";
-import { cTypeOf } from "../nativeTypes";
+import { cTypeOf, cTypesOf } from "../nativeTypes";
 import type { KnownDeclaration } from "../knownFunctions";
 import { describeKnownFunction, knownDeclaration } from "../knownFunctions";
 import { NativeModuleWatcher } from "../nativeModuleWatcher";
@@ -163,6 +163,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     );
     this.watchExceptions();
     if (declarations.some(({ hookSettings }) => hookSettings.callerFilter)) compileFilteredListener();
+    if (declarations.some((declaration) => this.hasObjects(declaration))) this.registry.objects?.prepare?.();
     const earlyCount = declarations.filter((declaration) => declaration.hookSettings.installEarly).length;
     if (earlyCount > 0 && !this.frookyAgent.isTargetReady) {
       logger.info(`Early hooking: installing ${plural(earlyCount, "native hook")} with 'installEarly: true' before targetReady${fromSource(source)}`);
@@ -208,6 +209,13 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       });
     }
     return results;
+  }
+
+  private hasObjects({ params = [], returns, types }: NativeHookDeclaration): boolean {
+    const { objects } = this.registry;
+    if (!objects) return false;
+    const cTypes = cTypesOf(this.registry, types?.definitions);
+    return [...params.map(({ type }) => type), returns?.type].some((type) => type !== undefined && objects.isType(cTypes.resolve(type)));
   }
 
   private resolveModulePatterns(

@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
-import { isJavaReference } from "./artReferences";
+import type { Layout } from "./artReferences";
+import { findLayout, isJavaReference, prepareReferences, withoutWrongParts } from "./artReferences";
 import type { JniEnv } from "./jni";
 import { inLocalFrame, readJavaString, withWeakReference } from "./jni";
 
@@ -19,7 +20,35 @@ function stackPointer(): NativePointer {
   return sp;
 }
 
+describe("withoutWrongParts()", () => {
+  const partsOf = ({ localTables, threadEnv, globals, weakGlobals }: Layout) =>
+    Object.entries({ localTables, threadEnv, globals, weakGlobals }).flatMap(([name, part]) => (part === undefined ? [] : [name]));
+  const ALL = ["localTables", "threadEnv", "globals", "weakGlobals"];
+
+  it("keeps all parts of the builds of ART that frooky is tested with", () => {
+    expect(partsOf(withoutWrongParts(findLayout()))).toEqual(ALL);
+  });
+
+  it("leaves out each part that doesn't fit other references, and only this one", () => {
+    const found = findLayout();
+    const { localTables, threadEnv, globals, weakGlobals } = found as Required<Layout>;
+    const wrong: [string, Partial<Layout>][] = [8, -8].flatMap((by) => [
+      ["localTables", { localTables: localTables + by }],
+      ["threadEnv", { threadEnv: threadEnv + by }],
+      ["globals", { globals: { ...globals, entries: globals.entries.add(by) } }],
+      ["weakGlobals", { weakGlobals: { ...weakGlobals, entries: weakGlobals.entries.add(by) } }],
+    ]);
+    wrong.push(["globals", { globals: { ...globals, serialBits: globals.serialBits - 1 } }]);
+
+    for (const [name, part] of wrong) {
+      expect([name, partsOf(withoutWrongParts({ ...found, ...part }))]).toEqual([name, ALL.filter((other) => other !== name)]);
+    }
+  });
+});
+
 describe("isJavaReference()", () => {
+  beforeAll(() => prepareReferences());
+
   it("accepts every kind of reference", () => {
     inLocalFrame(() => {
       const env = jniEnv();

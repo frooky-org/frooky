@@ -23,9 +23,9 @@ import { errorMessage, fromSource, plural } from "../../../shared/utils";
 import { detectUnsafeContext } from "../../../shared/gum/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/framework/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/helpers/javaValues";
+import { prepareJavaHooks } from "../artChecks";
 import {
   arrayReference,
-  awaitGcInstrumentation,
   countCalls,
   initializeClass,
   installJavaHook,
@@ -287,7 +287,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     if (!overload) {
       if (this.detaching) throw new Error("frooky is detaching");
       resolveClassMembers(method.holder);
-      awaitGcInstrumentation();
+      prepareJavaHooks();
       initializeClass(method);
       const newOverload: HookedOverload = { method, target, hooks: [], observers: [], barriers: [], nativeFilters: [], inFlight: 0, finished: 0 };
       if (newOverload.method.implementation !== null) {

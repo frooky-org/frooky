@@ -1,8 +1,10 @@
 import Java from "frida-java-bridge";
 import { logger } from "../../shared/logger";
+import { callHookedMethod, prepareJavaHooks } from "./artChecks";
+import { artVersion } from "./artVersion";
 import { inRunnableThread } from "./javaBridgeWorkarounds";
 import type { JniEnv } from "./jni";
-import { inLocalFrame, isSameObject, withWeakReference } from "./jni";
+import { inLocalFrame, isSameObject, jniFunctions, withWeakReference } from "./jni";
 
 // Whether a value is a reference to a Java object, found out by reading memory only: with a wrong one, every JNI function
 // ends the app. The low bits of a reference say what it is. All of them lead to a slot with the 32-bit address of the object:
@@ -41,7 +43,13 @@ const FIRST_LOCAL_TABLE_SIZE = 512;
 const STRUCT_SIZE_TO_SEARCH = 512;
 
 // Without what this version of ART keeps in another way.
-type Layout = { localTables?: number; threadEnv?: number; globals?: ReferenceTable; weakGlobals?: ReferenceTable; classes: Map<string, number> };
+export type Layout = {
+  localTables?: number;
+  threadEnv?: number;
+  globals?: ReferenceTable;
+  weakGlobals?: ReferenceTable;
+  classes: Map<string, number>;
+};
 let layout: Layout | undefined;
 
 const kindOf = (reference: NativePointer): number => Number(reference.and(KIND_MASK));
@@ -138,27 +146,136 @@ function findThreadEnv(env: NativePointer): number | undefined {
   return isStack ? offset : undefined;
 }
 
-function findLayout(): Layout {
+export function findLayout(): Layout {
   return inLocalFrame(() => {
     const env: JniEnv = Java.vm.getEnv();
     const classClass = env.findClass("java/lang/Class");
     const globals = [env.newGlobalRef(classClass), env.newGlobalRef(classClass)];
     try {
-      const found: Layout = {
+      return {
         localTables: findLocalTables(env.handle, withoutKind(classClass)),
         threadEnv: findThreadEnv(env.handle),
         globals: findTable(globals),
         weakGlobals: withWeakReference(classClass, (first) => withWeakReference(classClass, (second) => findTable([first, second]))),
         classes: new Map(),
       };
-      if (Object.values(found).some((part) => part === undefined)) {
-        logger.debug("This version of ART keeps references to Java objects in another way: frooky can't check all of them");
-      }
-      return found;
     } finally {
       globals.forEach((reference) => env.deleteGlobalRef(reference));
     }
   });
+}
+
+// Enough that ART needs further tables for them.
+const MANY_LOCAL_REFERENCES = 600;
+
+const isTrue = (check: () => boolean): boolean => {
+  try {
+    return check();
+  } catch {
+    return false;
+  }
+};
+
+// The layout without the parts that don't fit other references than those that it was found with, e.g. as a table has another size. A
+// wrong part would reject references, and frooky wouldn't show their objects.
+export function withoutWrongParts(layout: Layout, mayHook = true): Layout {
+  const { handle: env } = Java.vm.getEnv() as JniEnv;
+  const isLocalFine = ({ localTables }: Layout) =>
+    localTables !== undefined &&
+    !isInLocalTable(env, localTables, Memory.alloc(POINTER)) &&
+    inLocalFrame(() => {
+      const classClass = (Java.vm.getEnv() as JniEnv).findClass("java/lang/Class");
+      for (let i = 0; i < MANY_LOCAL_REFERENCES; i++) {
+        const reference = (Java.vm.getEnv() as JniEnv).newLocalRef(classClass);
+        if (i % 50 === 0 && !isInLocalTable(env, localTables, withoutKind(reference))) return false;
+      }
+      return true;
+    });
+  // Each round uses the same entry again, with another serial number.
+  const isTableFine = (
+    table: ReferenceTable | undefined,
+    create: (object: NativePointer) => NativePointer,
+    remove: (reference: NativePointer) => void,
+  ) =>
+    table !== undefined &&
+    inLocalFrame(() => {
+      const classClass = (Java.vm.getEnv() as JniEnv).findClass("java/lang/Class");
+      for (let round = 0; round < 10; round++) {
+        const reference = create(classClass);
+        const isFound = classOfClassesIn(slotInTable(table, reference)) !== undefined;
+        remove(reference);
+        if (!isFound || classOfClassesIn(slotInTable(table, reference)) !== undefined) return false;
+      }
+      return true;
+    });
+  const jni = Java.vm.getEnv() as JniEnv;
+  const { newWeakGlobalRef, deleteWeakGlobalRef } = jniFunctions(jni);
+  return {
+    ...layout,
+    localTables: isTrue(() => isLocalFine(layout)) ? layout.localTables : undefined,
+    threadEnv: !mayHook || isTrue(() => findsArguments(layout)) ? layout.threadEnv : undefined,
+    globals: isTrue(() =>
+      isTableFine(
+        layout.globals,
+        (object) => jni.newGlobalRef(object),
+        (reference) => jni.deleteGlobalRef(reference),
+      ),
+    )
+      ? layout.globals
+      : undefined,
+    weakGlobals: isTrue(() =>
+      isTableFine(
+        layout.weakGlobals,
+        (object) => newWeakGlobalRef(env, object),
+        (reference) => deleteWeakGlobalRef(env, reference),
+      ),
+    )
+      ? layout.weakGlobals
+      : undefined,
+  };
+}
+
+// Whether the arguments that Java passes to a native method, here the replacement of a hook, are found in the frame of their caller.
+function findsArguments(layout: Layout): boolean {
+  if (layout.threadEnv === undefined) return false;
+  let isFound = true;
+  let count = 0;
+  const isCalled = callHookedMethod((instance, argument) => {
+    for (const { $h: reference } of [instance, argument]) {
+      if (kindOf(reference) !== 0) continue;
+      count++;
+      const slot = slotOf(layout, reference);
+      isFound &&= slot !== undefined && slot !== "unknown" && slot.isOfClass === false;
+    }
+  });
+  // If it can't be tried, the layout stays as it is.
+  return isCalled === undefined || count === 0 || isFound;
+}
+
+function setLayout(mayHook: boolean): Layout {
+  const found = withoutWrongParts(findLayout(), mayHook);
+  // Another thread can have set it meanwhile.
+  if (layout) return layout;
+  layout = found;
+  if (!found.localTables || !found.threadEnv || !found.globals || !found.weakGlobals) {
+    logger.warn(
+      `This build of ART (version ${artVersion() ?? "unknown"}) keeps references to Java objects in another way, so frooky can't check all of them: a native hook whose jobject, jstring or jbyteArray is something else can end the app`,
+    );
+  }
+  return layout;
+}
+
+// Checks how ART keeps references. It hooks a Java method for that, so call it before native hooks are installed.
+export function prepareReferences(): void {
+  if (layout) return;
+  try {
+    Java.vm.perform(() => {
+      prepareJavaHooks();
+      setLayout(true);
+    });
+  } catch (e) {
+    logger.debug(`Couldn't check the references to Java objects before the first hook: ${e}`);
+  }
 }
 
 // ART never moves a class, so its address identifies it.
@@ -214,7 +331,7 @@ function holdsObject({ address, isOfClass }: Slot, classOfClasses: number, wante
 // `jniName`: the class that the object must have, e.g. `java/lang/String`, for a final class. No exception may be pending. A
 // reference of a kind that this version of ART keeps in an unknown way counts as one.
 export function isJavaReference(value: NativePointer, jniName?: string): boolean {
-  layout ??= findLayout();
+  layout ??= setLayout(false);
   const classOfClasses = addressOfClass(layout, "java/lang/Class");
   if (classOfClasses === undefined) return true;
   const wantedClass = jniName === undefined ? undefined : addressOfClass(layout, jniName);

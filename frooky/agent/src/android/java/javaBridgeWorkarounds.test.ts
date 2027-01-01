@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import type { CallCounts } from "../../shared/hook/retiredCalls";
-import { getApi, getArtMethodSpec, getArtThreadFromEnv } from "frida-java-bridge/lib/android.js";
+import { getApi, getArtMethodSpec, getArtThreadFromEnv, makeArtClassLoaderVisitor } from "frida-java-bridge/lib/android.js";
 import { sleepMilliseconds } from "../../shared/utils";
 import {
   classObjectOf,
@@ -8,6 +8,7 @@ import {
   countCalls,
   descriptorToClassName,
   enumerateLoadedClassNames,
+  inEachSlot,
   inRunnableThread,
   installJavaHook,
   interpreterFunctions,
@@ -947,4 +948,18 @@ describe("Java.enumerateClassLoadersSync()", () => {
     () => withHeldGc(() => expect(atEachSuspension(() => gcState.readInt())).toEqual([2])),
     35_000,
   );
+});
+
+describe("inEachSlot()", () => {
+  it("lets ART call the visitor in any slot", () => {
+    const visited: string[] = [];
+    const visitor = inEachSlot(makeArtClassLoaderVisitor((loader) => void visited.push(String(loader)))) as { handle: NativePointer };
+    const vtable = visitor.handle.readPointer();
+
+    for (let slot = 0; slot < 8; slot++) {
+      new NativeFunction(vtable.add(slot * Process.pointerSize).readPointer(), "void", ["pointer", "pointer"])(visitor.handle, ptr(slot + 1));
+    }
+
+    expect(visited).toEqual(["0x1", "0x2", "0x3", "0x4", "0x5", "0x6", "0x7", "0x8"]);
+  });
 });

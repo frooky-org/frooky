@@ -27,8 +27,9 @@ declare module "frida-java-bridge/lib/android.js" {
   export function getArtThreadFromEnv(env: Java.Env): NativePointer;
   export function withRunnableArtThread(vm: Java.VM, env: Java.Env, fn: (thread: NativePointer) => void): void;
   export function withAllArtThreadsSuspended(fn: () => void): void;
-  export function makeArtClassVisitor(visit: (klass: NativePointer) => boolean): unknown;
-  export function makeArtClassLoaderVisitor(visit: (loader: NativePointer) => void): unknown;
+  export function makeArtClassVisitor(visit: (klass: NativePointer) => boolean): ArtVisitor;
+  export function makeArtClassLoaderVisitor(visit: (loader: NativePointer) => void): ArtVisitor;
+  type ArtVisitor = NativePointer | { handle: NativePointer };
 }
 
 // Numbered workarounds for what only frida-java-bridge and frida-gum can really solve, as the basis of pull requests.
@@ -111,7 +112,7 @@ const knownMethodPointers = new Map<string, KnownMethodPointers>();
 // removed, as a stack that isn't read yet can have them.
 const hookedByReplacement = new Map<number, number>();
 
-const addressOf = (method: NativePointer): number => Number(method.and("0xffffffffffff"));
+export const addressOf = (method: NativePointer): number => Number(method.and("0xffffffffffff"));
 
 // A hooked method is on the stack twice: its replacement, which calls it, and the method itself. Without the call of the
 // original, e.g. in a script of the user, the replacement is the only frame of the method.
@@ -358,6 +359,25 @@ export function repairAccessFlags(method: Java.Method, target: string): void {
   });
 }
 
+// Whether the flags of an ArtMethod are where and what this needs: those of Java, and the one of an intrinsic.
+export function hasKnownAccessFlags(): boolean {
+  const api = getApi() as ArtHookApi | null;
+  if (api?.flavor !== "art") return true;
+  const { size, offset } = getArtMethodSpec(Java.vm);
+  const flagsOf = (method: Java.Method): number =>
+    withFaultedInMethod(method, size, () => resolveArtMethod(method)!.add(offset.accessFlags).readU32() & (kAccIntrinsic | ACCESS_FLAGS_MASK)) >>> 0;
+  try {
+    const [PUBLIC, PUBLIC_STATIC] = [0x1, 0x9];
+    return (
+      flagsOf(Java.use("java.lang.Integer").bitCount.overload("int")) === kAccIntrinsic + PUBLIC_STATIC &&
+      flagsOf(Java.use("java.util.Optional").get.overload()) === PUBLIC
+    );
+  } catch (e) {
+    logger.debug(`Couldn't check the access flags of ART: ${e}`);
+    return false;
+  }
+}
+
 // Android 12, 12L, and 13.
 const UNINITIALIZED_CLASS_API_LEVELS = { min: 31, max: 33 };
 
@@ -412,9 +432,7 @@ export function awaitGcInstrumentation(): void {
     const method: Java.Method = Java.use(UNUSED_METHOD.className)[UNUSED_METHOD.name].overload();
     withInterpreterFunctions(() => installJavaHook(method, function () {}));
     revertJavaHook(method);
-    if (!waitForRunningGc()) {
-      logger.debug("Heap::WaitForGcToComplete() of libart.so not found: a hook installed while a GC runs can crash the app");
-    }
+    waitForRunningGc();
   } catch (e) {
     logger.debug(`Couldn't wait for a running GC before the first hook: ${e}`);
   }
@@ -609,6 +627,24 @@ export function withClassDescriptorReader<T>(
   }
 }
 
+const VISITOR_SLOTS = 8;
+
+// For issues 7 and 26: a visitor of the bridge has its function in the third slot of its C++ vtable, and nothing in the first two. Another
+// build of ART can call another slot, and a call of an empty one ends the app.
+export function inEachSlot(visitor: NativePointer | { handle: NativePointer }): NativePointer | { handle: NativePointer } {
+  // A function, before Android 7.
+  if (visitor instanceof NativePointer) return visitor;
+  const visit = visitor.handle
+    .readPointer()
+    .add(2 * Process.pointerSize)
+    .readPointer();
+  const handle = Memory.alloc((1 + VISITOR_SLOTS) * Process.pointerSize);
+  handle.writePointer(handle.add(Process.pointerSize));
+  for (let slot = 1; slot <= VISITOR_SLOTS; slot++) handle.add(slot * Process.pointerSize).writePointer(visit);
+  // With the bridge's own, which keeps the function.
+  return Object.assign(visitor, { handle });
+}
+
 // Issue 7 (frida-java-bridge `index.js`: `_enumerateLoadedClasses()`):
 //   Symptom: `Java.enumerateLoadedClassesSync()` deadlocks on Android 15 when another thread runs `DefineClass()` or
 //     `MarkCompact` GC requests `SuspendAll`.
@@ -631,11 +667,13 @@ export function enumerateLoadedClassNames(): string[] {
       withRunnableArtThread(Java.vm, Java.vm.getEnv(), () => {
         visitClasses(
           classLinker,
-          makeArtClassVisitor((klass) => {
-            const desc = readDescriptor(klass);
-            if (desc) collected.push(descriptorToClassName(desc));
-            return true;
-          }),
+          inEachSlot(
+            makeArtClassVisitor((klass) => {
+              const desc = readDescriptor(klass);
+              if (desc) collected.push(descriptorToClassName(desc));
+              return true;
+            }),
+          ),
         );
       });
     });
@@ -703,7 +741,6 @@ export function publishInitializedClasses(): void {
   if (makeVisiblyInitialized === undefined) {
     const symbol = Process.findModuleByName("libart.so")?.findExportByName(MAKE_VISIBLY_INITIALIZED_SYMBOL);
     makeVisiblyInitialized = symbol ? new NativeFunction(symbol, "void", ["pointer", "pointer", "uint8"]) : null;
-    if (!symbol) logger.debug("ClassLinker::MakeInitializedClassesVisiblyInitialized() of libart.so not found: hooks of static methods can get lost");
   }
   const publish = makeVisiblyInitialized;
   if (publish) Java.vm.perform(() => publish(artClassLinker.address, getArtThreadFromEnv(Java.vm.getEnv()), 1));
@@ -1113,7 +1150,8 @@ function jumpInsteadOf(quickCode: NativePointer, api: ArtHookApi): NativePointer
 //     the collector, which waits for this thread.
 //   Upstream PR: In `_enumerateClassLoadersArt()`, remove `withRunnableArtThread()`, take the thread from `getArtThreadFromEnv()`, and
 //     create a `ScopedGCCriticalSection` before the call.
-const GC_CRITICAL_SECTION_SYMBOL = "_ZN3art2gc23ScopedGCCriticalSection";
+const ENTER_GC_CRITICAL_SECTION_SYMBOL = "_ZN3art2gc23ScopedGCCriticalSectionC1EPNS_6ThreadENS0_7GcCauseENS0_13CollectorTypeE";
+const LEAVE_GC_CRITICAL_SECTION_SYMBOL = "_ZN3art2gc23ScopedGCCriticalSectionD1Ev";
 const kGcCauseInstrumentation = 8;
 // The one of Android 14 and later. ART only needs one that isn't 0, and that isn't a collector before.
 const kCollectorTypeInstrumentation = 9;
@@ -1121,12 +1159,9 @@ const GC_CRITICAL_SECTION_SIZE = 64;
 
 function withoutGc(thread: NativePointer, fn: () => void): void {
   const art = Process.findModuleByName("libart.so");
-  const enter = art?.findExportByName(`${GC_CRITICAL_SECTION_SYMBOL}C1EPNS_6ThreadENS0_7GcCauseENS0_13CollectorTypeE`);
-  const leave = art?.findExportByName(`${GC_CRITICAL_SECTION_SYMBOL}D1Ev`);
-  if (!enter || !leave) {
-    logger.debug("ScopedGCCriticalSection of libart.so not found: listing the class loaders while a GC runs can block the app");
-    return fn();
-  }
+  const enter = art?.findExportByName(ENTER_GC_CRITICAL_SECTION_SYMBOL);
+  const leave = art?.findExportByName(LEAVE_GC_CRITICAL_SECTION_SYMBOL);
+  if (!enter || !leave) return fn();
   const section = Memory.alloc(GC_CRITICAL_SECTION_SIZE);
   new NativeFunction(enter, "void", ["pointer", "pointer", "int", "int"])(section, thread, kGcCauseInstrumentation, kCollectorTypeInstrumentation);
   try {
@@ -1152,9 +1187,11 @@ type ArtClassLoadersApi = {
   const env: JniEnv = Java.vm.getEnv();
   const thread = getArtThreadFromEnv(Java.vm.getEnv());
   const references: NativePointer[] = [];
-  const visitor = makeArtClassLoaderVisitor((loader) => {
-    references.push(api["art::JavaVMExt::AddGlobalRef"](api.vm, thread, loader));
-  });
+  const visitor = inEachSlot(
+    makeArtClassLoaderVisitor((loader) => {
+      references.push(api["art::JavaVMExt::AddGlobalRef"](api.vm, thread, loader));
+    }),
+  );
   withoutGc(thread, () => withAllArtThreadsSuspended(() => visitClassLoaders(api.artClassLinker.address, visitor)));
   try {
     for (const reference of references) onMatch(Java.cast(reference, loaderClass));
@@ -1163,3 +1200,13 @@ type ArtClassLoadersApi = {
   }
   onComplete();
 };
+
+// The functions of ART that the workarounds above leave out if it doesn't have them, and what can happen then (artChecks.ts).
+export const ART_FUNCTIONS: readonly { symbols: readonly string[]; without: string }[] = [
+  { symbols: [WAIT_FOR_GC_TO_COMPLETE_SYMBOL], without: "the first hook can crash the app during a garbage collection" },
+  { symbols: [MAKE_VISIBLY_INITIALIZED_SYMBOL], without: "hooks on static methods can get lost" },
+  {
+    symbols: [ENTER_GC_CRITICAL_SECTION_SYMBOL, LEAVE_GC_CRITICAL_SECTION_SYMBOL],
+    without: "looking for classes can block the app during a garbage collection",
+  },
+];

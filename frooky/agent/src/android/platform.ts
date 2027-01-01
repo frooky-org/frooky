@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import type { PlatformSpec } from "../shared/entryPoint";
 import { AndroidStackTrace } from "./androidStackTrace";
-import { awaitGcInstrumentation } from "./java/javaBridgeWorkarounds";
+import { prepareJavaHooks } from "./java/artChecks";
 import { describeApp } from "./androidApp";
 import { androidHookKinds } from "./androidHookKinds";
 import { TargetReady } from "./targetReady";
@@ -19,7 +19,7 @@ export const androidPlatform: PlatformSpec = {
   readiness: () => new TargetReady(),
   // Share the agent's frida-java-bridge with -l scripts; two bridges in one process recurse into each other's replacements.
   userScriptGlobals() {
-    awaitGcInstrumentation();
+    prepareJavaHooks();
     return [{ module: "frida-java-bridge", global: "Java", value: Java }];
   },
 };
