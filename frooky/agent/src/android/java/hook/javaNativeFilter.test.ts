@@ -46,7 +46,8 @@ async function withHooksOn(method: Java.Method, recordedCalls: RecordedCalls[], 
     expect(manager.registerHooks(hooks)).toBe(hooks.length);
     run(() => ({ recorded: hooks.map((hook) => recorded.get(hook) ?? 0), dropped: hooks.map(filteredCallCount) }), manager, hooks);
   } finally {
-    await manager.prepareDetach();
+    // frooky releases what they used in the background, so the tests don't wait for it.
+    manager.unregisterHooks(hooks);
   }
 }
 
@@ -77,8 +78,9 @@ function onNewThread(run: () => void): Promise<void> {
 }
 
 describe("JavaNativeFilter", () => {
-  const point = () => Java.use("android.graphics.Point").$new(1, 2);
-  const equalsOfPoint = () => Java.use("android.graphics.Point").equals.overload("java.lang.Object") as Java.Method;
+  // Unlike a Point, which Android compares while the app starts.
+  const point = () => Java.use("android.graphics.PointF").$new(1, 2);
+  const equalsOfPoint = () => Java.use("android.graphics.PointF").equals.overload("java.lang.Object") as Java.Method;
   // ArrayList.indexOf() calls equals() for each element.
   const listOf = (count: number) => Java.use("java.util.ArrayList").$new(Java.use("java.util.Collections").nCopies(count, "x"));
 
@@ -190,7 +192,7 @@ describe("JavaNativeFilter", () => {
 
   it("doesn't take the hooked method for a caller", async () => {
     const [list, object] = [listOf(20), point()];
-    await withHooks(equalsOfPoint(), [{ not: { startsWith: "android.graphics.Point." } }], (counts) => {
+    await withHooks(equalsOfPoint(), [{ not: { startsWith: "android.graphics.PointF." } }], (counts) => {
       list.indexOf(object);
       expect(counts()).toEqual({ recorded: [20], dropped: [0] });
     });

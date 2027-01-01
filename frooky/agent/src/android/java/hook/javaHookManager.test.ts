@@ -1232,7 +1232,6 @@ describe("JavaHookManager", () => {
         call();
       } finally {
         manager.unregisterHooks(hooks);
-        await manager.prepareDetach();
       }
       const objectId = formatHashCode(identityHashCode(object));
       const events = (agent.addEventToLog as unknown as Mock).mock.calls.map(([event]) => event as JavaHookEvent);
@@ -1898,9 +1897,9 @@ describe("JavaHookManager", () => {
         { call = method, includeSubclasses = false } = {},
       ): Promise<Record<string, string[]>> {
         const { events, manager } = setupSubclasses();
+        const declaration = { ...javaHook(`${packageName}.${javaClass}`, method), ...(includeSubclasses && { includeSubclasses }) };
+        const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
         try {
-          const declaration = { ...javaHook(`${packageName}.${javaClass}`, method), ...(includeSubclasses && { includeSubclasses }) };
-          const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
           manager.registerHooks(hooks!);
           const recorded: Record<string, string[]> = {};
           for (const [name, object] of Object.entries(objects)) {
@@ -1914,7 +1913,7 @@ describe("JavaHookManager", () => {
           }
           return recorded;
         } finally {
-          await manager.prepareDetach();
+          manager.unregisterHooks(hooks!);
         }
       }
 

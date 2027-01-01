@@ -75,18 +75,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Start booting the simulator
-        run: bash .github/scripts/ios/boot-simulator.sh --no-wait
-
-      # the apps of build-target-apps-ios.yml, cached on macOS
-      - name: Restore iOS target apps
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: tests/target-apps/ios/dist
-          key: ${{ needs.build-target-apps-ios.outputs.cache-key }}
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
-
       # Appium runs on this Node; the runner image's default changes with image updates
       - name: Set up Node.js
         uses: actions/setup-node@v7.2.0
@@ -106,6 +94,19 @@ jobs:
 
       - name: Setup Host Test Environment
         uses: ./.github/actions/setup-host-test-env
+
+      # after the installs: while the simulator boots, they take many times as long
+      - name: Start booting the simulator
+        run: bash .github/scripts/ios/boot-simulator.sh --no-wait
+
+      # the apps of build-target-apps-ios.yml, cached on macOS
+      - name: Restore iOS target apps
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: tests/target-apps/ios/dist
+          key: ${{ needs.build-target-apps-ios.outputs.cache-key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
 
       - name: Wait for the simulator
         timeout-minutes: 15

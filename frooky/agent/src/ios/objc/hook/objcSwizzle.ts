@@ -248,6 +248,8 @@ export class ObjcSwizzler<C = unknown> {
         return origFn(self, _cmd, ...rawArgs);
       }
 
+      // Before the hooks look for a running call of the same hook, which would drop this one.
+      unwoundCalls.endBelow(ctx.sp);
       const calls: RunningMethod<C>["calls"] = [];
       const grouped = activeHooks.length > 1 && openCallGroup(tid);
       try {

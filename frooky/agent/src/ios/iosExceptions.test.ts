@@ -9,7 +9,8 @@ import type { NativeHook } from "../shared/native/hook/nativeHook";
 import type { NativeHookEvent } from "../shared/native/hook/nativeHookEvent";
 import { NativeHookManager } from "../shared/native/hook/nativeHookManager";
 import { unwoundCalls } from "../shared/hook/unwoundCalls";
-import { watchExceptions } from "./iosExceptions";
+import type { ThrowSource } from "./iosExceptions";
+import { unwatchExceptions, watchExceptions } from "./iosExceptions";
 import { filteredCallCount } from "../shared/hook/hook";
 import type { PlatformStackTrace } from "../shared/platformStackTrace";
 import { logger } from "../shared/logger";
@@ -200,18 +201,25 @@ for (const mechanism of ["auto", "swizzle"] as ObjcHookMechanism[]) {
       ]);
     });
 
-    it("ends the call, so that a class method of another class of the pattern is recorded afterwards", async () => {
-      const targets = lookupClasses();
-      await hook(["FrookyLookup*", "+lookup:"]);
+    // An iPhone without a jailbreak only has the preprocessor, and swizzles.
+    const sources: (ThrowSource | undefined)[] = mechanism === "swizzle" ? [undefined, "preprocessor"] : [undefined];
+    for (const source of sources) {
+      it(`ends the call, so that a class method of another class of the pattern is recorded afterwards, source ${source ?? "default"}`, async () => {
+        const targets = lookupClasses();
+        unwatchExceptions();
+        watchExceptions(source);
+        await hook(["FrookyLookup*", "+lookup:"]);
 
-      for (const target of targets) operationOf(target, "lookup:", nsString("missing")).start();
-      await until(() => events.length >= 2);
+        for (const target of targets) operationOf(target, "lookup:", nsString("missing")).start();
+        await until(() => events.length >= 2);
+        unwatchExceptions();
 
-      expect(events.map(({ objcClass, exception }) => [objcClass, exception?.type].join(" ")).sort()).toEqual([
-        "FrookyLookupReturning ",
-        "FrookyLookupThrowing NSUnknownKeyException",
-      ]);
-    });
+        expect(events.map(({ objcClass, exception }) => [objcClass, exception?.type].join(" ")).sort()).toEqual([
+          "FrookyLookupReturning ",
+          "FrookyLookupThrowing NSUnknownKeyException",
+        ]);
+      });
+    }
 
     it("doesn't keep frooky from stopping at once", async () => {
       await hook(["NSException", "-raise"]);

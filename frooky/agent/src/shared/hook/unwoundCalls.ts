@@ -65,7 +65,7 @@ export class UnwoundCalls {
   private isCheckScheduled = false;
 
   enter<C extends RunningCall>(call: C, handler: UnwindHandler<C>): void {
-    if (this.thrown.size > 0) this.endBelow(call.sp);
+    this.endBelow(call.sp);
     if (call.callback) this.hasRunCallbacks = true;
     this.running.set(call, handler);
   }
@@ -97,7 +97,9 @@ export class UnwoundCalls {
     else this.end(([, { isCaught }]) => !isCaught);
   }
 
-  private endBelow(sp: NativePointer): void {
+  // Ends the calls of this thread that an exception has left, if its stack pointer is `sp`.
+  endBelow(sp: NativePointer): void {
+    if (this.thrown.size === 0) return;
     this.end(([call, { stackEnd }]) => sp.compare(call.sp) >= 0 && sp.compare(stackEnd) < 0);
   }
 
