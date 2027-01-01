@@ -765,8 +765,10 @@ describe("SwiftHookManager", () => {
     describe("of a build for release, without the names of the app's functions", () => {
       const STATUS = `${TARGET_APP}.Status`;
       let symbolsSpy: { mockRestore: () => void };
+      let callTokens: (() => void) | undefined;
 
-      beforeEach(() => {
+      beforeEach(async () => {
+        callTokens ??= await appCaller(`${TARGET_APP}.MastgTokenStores`, "callTokens");
         clearSymbolCaches();
         const { enumerateSymbols, enumerateExports } = Module.prototype;
         const isStripped = (module: Module) => isInApp(module.base);
@@ -853,13 +855,17 @@ describe("SwiftHookManager", () => {
       });
 
       it("records an async method, with the associated type that it returns", async () => {
-        const callTokens = await appCaller(`${TARGET_APP}.MastgTokenStores`, "callTokens");
         const stream = `${TARGET_APP}.MastgTokenStream`;
+        // In any order, as several loops can run at once until the hook takes effect.
+        const values = ["first", null];
 
-        const events = await eventsOf(swiftHook(stream, "next()"), callTokens, (events) => events.length >= 2);
+        const events = await eventsOf(swiftHook(stream, "next()"), callTokens!, (events) =>
+          values.every((value) => events.some(({ returnValue }) => returnValue?.value === value)),
+        );
 
-        expect(events.slice(0, 2).map(({ swiftType, symbol, returnValue }) => [swiftType, symbol, returnValue])).toEqual(
-          ["first", null].map((value) => [stream, undefined, { type: "Swift.Optional<Swift.String>", value }]),
+        const shown = events.map(({ swiftType, symbol, returnValue }) => JSON.stringify([swiftType, symbol ?? "no symbol", returnValue]));
+        expect([...new Set(shown)].sort()).toEqual(
+          values.map((value) => JSON.stringify([stream, "no symbol", { type: "Swift.Optional<Swift.String>", value }])).sort(),
         );
       });
 

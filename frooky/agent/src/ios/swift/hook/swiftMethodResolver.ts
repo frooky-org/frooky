@@ -80,14 +80,14 @@ class MethodResolution {
   hookType(entry: TypeEntry): void {
     const own = this.methodsOf(entry);
     for (const candidate of own) this.add(candidate, entry);
-    if (!this.bySymbol) this.hookWitnessesWithoutName(entry, own, appImplementationsOf(entry, isStrippedInApp));
+    const withoutName = this.bySymbol ? [] : this.hookWitnessesWithoutName(entry, own, appImplementationsOf(entry, isStrippedInApp));
     if (!this.isInheritable) return;
     const inherited = entry.kind === "class" ? this.hookInherited(entry, own) : [];
     // A pattern would match hundreds of methods, e.g. those of Sequence.
     if (this.isTypePattern || this.isMethodPattern) return;
     const implementations = protocolsOf(entry);
     this.hookWitnesses(entry, own, implementations);
-    this.hookProtocolsOf(entry, [...own, ...inherited], implementations);
+    this.hookProtocolsOf(entry, [...own, ...withoutName, ...inherited], implementations);
   }
 
   hookImplementing(entry: TypeEntry, implementation: Implementation): void {
@@ -156,15 +156,18 @@ class MethodResolution {
   }
 
   // An initializer of a class gets no object yet, unlike its other methods.
-  private hookWitnessesWithoutName(entry: TypeEntry, own: readonly Candidate[], implementations: readonly Implementation[]): void {
+  private hookWitnessesWithoutName(entry: TypeEntry, own: readonly Candidate[], implementations: readonly Implementation[]): Candidate[] {
     const { qualifiedName: swiftType, kind: swiftKind, descriptor } = entry;
+    const found: Candidate[] = [];
     for (const implementation of implementations) {
       const witnesses = this.witnesses.withoutName(implementation, own, (method) => this.select([method]).length > 0);
       for (const { method, signature, protocol } of witnesses) {
         if (swiftKind === "class" && signature.methodName === "init") continue;
         this.resolved.set(`${method.mangledName} ${descriptor}`, { method, signature, owner: protocol, swiftType, swiftKind, witnessOf: entry });
+        found.push({ method, signature });
       }
     }
+    return found;
   }
 
   // Those of all superclasses that no class below them overrides. Only the superclass itself can call a private one.
