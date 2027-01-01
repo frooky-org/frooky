@@ -12,7 +12,7 @@ from device_lib._appium import appium_restart_app, ios_wda_platform_version
 from device_lib._device import AGENT_DIR, DEBUGGABLE_ANDROID_PACKAGE_ID, DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, ROOT, Device, parse_host_port, wda_url
 from device_lib._device_apps import android_installed_apps
 from device_lib._device_selection import apply_adb_host, check_reachable, ready_appium_url, ready_appium_urls, select_devices
-from device_lib._frida_gadget import frida_gadget_bundle_id, gadget_credentials, why_not_ready
+from device_lib._frida_gadget import frida_gadget_bundle_id
 from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT
 
 INTEGRATION_TESTS_DIR = ROOT / "tests" / "host" / "integration"
@@ -132,8 +132,7 @@ def _run_across_devices(
 def _check_open_gadget(device: Device, bundle_id: str, target_name: str) -> None:
     actual_id = frida_gadget_bundle_id(device.frida_host or "", target=target_name)
     if actual_id is None:
-        reason = why_not_ready(device.frida_host or "", target_name)
-        raise RuntimeError(f"Frida Gadget not reachable at {device.frida_host} ({reason})")
+        raise RuntimeError(f"Frida Gadget not reachable at {device.frida_host} (open the app on {device.id})")
     if actual_id != bundle_id:
         raise RuntimeError(f"On-device Gadget bundle ID mismatch on {device.id}: expected {bundle_id}, got {actual_id}")
 
@@ -184,7 +183,7 @@ def _agent_test_command(
         all_paths, own_paths = (ANDROID_AGENT_TEST_PATHS, ANDROID_ONLY_TEST_PATHS) if android else (IOS_AGENT_TEST_PATHS, IOS_ONLY_TEST_PATHS)
         default_paths = [] if has_paths else all_paths if include_shared else own_paths
         cmd, note = _gadget_test_command(device, appium_url, extra, default_paths, restart_gadget)
-        return cmd, env | gadget_credentials(device.frida_host or "").env(), note
+        return cmd, env, note
 
     if device.bundle_id:
         env.setdefault("FRIDA_TEST_APP", device.bundle_id)

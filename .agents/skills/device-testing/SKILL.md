@@ -5,7 +5,7 @@ description: Use when running or debugging frooky tests on an Android device or 
 
 # Test on a device
 
-Which tests a change needs is in the "Testing Guide" of `AGENTS.md`, and how devices, Gadget, tokens and `frooky-devices.yaml` are set up in [Test Setup](../../../docs/develop.md#test-setup).
+Which tests a change needs is in the "Testing Guide" of `AGENTS.md`, and how devices, Gadget and `frooky-devices.yaml` are set up in [Test Setup](../../../docs/develop.md#test-setup).
 
 - **Run a finished change on all devices** (`-a`), not only on the local emulator. The user may be using one: say which devices a long run takes, and name each one that wasn't reachable.
 - **Start the runs in the background on all devices at once,** and run the static checks and the host unit tests meanwhile. What can't run at the same time is [below](#what-can-run-at-the-same-time).
@@ -24,7 +24,7 @@ adb shell 'ps -A | grep -i frida'; frida-ps -U | head -3   # frida-server runs, 
 - **No device listed?** Stop and tell the user: emulators and host services can't be started from inside the container.
 - **`ready` on Android** only means that adb reaches the device. frida-server doesn't survive a restart of the emulator: run `prepare` again, as often as you like. The device has to be rooted, as an emulator with a `google_apis` image is.
 - **`prepare` takes the newest frida-server with the major version of the host's Frida** (`--frida-version` for another). One of another major version can't talk to the host, and an older one can crash the app on a new Android version.
-- **States of an iOS app with Gadget:** `ready (app closed)` is normal. `offline (no WebDriverAgent)` means that the user has to start WebDriverAgent. `other token or certificate in the app`: build and install the app again.
+- **States of an iOS app with Gadget:** `ready (app closed)` is normal. `offline (no WebDriverAgent)` means that the user has to start WebDriverAgent.
 - **A serial such as `emulator-5554`** always means the local device, a name that of `frooky-devices.yaml`.
 
 ## Agent tests

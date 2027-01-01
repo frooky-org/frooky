@@ -23,7 +23,6 @@ import frida
 from device_lib._appium import appium_restart_app
 from device_lib._device import AGENT_DIR, DEFAULT_IOS_BUNDLE_ID, ROOT, Device
 from device_lib._device_selection import add_common_args, add_selection_args, apply_adb_host, ready_appium_url, select_devices
-from device_lib._frida_gadget import add_gadget_device
 
 ANDROID_APP = "value_passing_native.frooky.target.app"
 APP_START_SECONDS = 3
@@ -61,7 +60,7 @@ class App:
         if job["frida_host"]:
             if job["appium_url"]:
                 appium_restart_app(job["appium_url"], Device(**job["device"]), job["app"])
-            device = add_gadget_device(job["frida_host"])
+            device = frida.get_device_manager().add_remote_device(job["frida_host"])
             self.session = device.attach(job["frida_target"])
         else:
             device = frida.get_device(job["serial"], timeout=10)

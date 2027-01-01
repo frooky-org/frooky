@@ -17,7 +17,7 @@ import urllib3
 from appium import webdriver
 from appium.webdriver.common.appiumby import AppiumBy
 from device_lib._appium import appium_options, ios_wda_bundle_id, missing_appium_driver_hint, stop_ios_apps
-from device_lib._frida_gadget import add_gadget_device, gadget_credentials, wait_for_frida_gadget
+from device_lib._frida_gadget import wait_for_frida_gadget
 from jsonschema import Draft7Validator
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
@@ -600,7 +600,7 @@ def _on_device_app_id(platform, pid):
     session = None
     try:
         if IOS_FRIDA_HOST:
-            device = add_gadget_device(IOS_FRIDA_HOST)
+            device = frida.get_device_manager().add_remote_device(IOS_FRIDA_HOST)
             session = device.attach(IOS_FRIDA_TARGET or "Gadget")
         else:
             assert IOS_FRIDA_DEVICE is not None
@@ -792,11 +792,6 @@ def output_file_path(tmp_path):
     return tmp_path / FROOKY_OUTPUT_NAME
 
 
-# Gadget on the network only accepts connections with its credentials.
-def _frooky_env():
-    return {**os.environ, **(gadget_credentials(IOS_FRIDA_HOST).env() if IOS_FRIDA_HOST else {})}
-
-
 def _start_frooky(args, cwd):
     # Drain stdout/stderr continuously so the pipe never fills and blocks frooky; use read1() because TUI updates use \r.
     process = subprocess.Popen(
@@ -805,7 +800,7 @@ def _start_frooky(args, cwd):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         # Force unbuffered stdout since it is a pipe, otherwise ready output sits buffered past FROOKY_READY_TIMEOUT.
-        env={**_frooky_env(), "PYTHONUNBUFFERED": "1"},
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
     )
     chunks = []
     stdout = process.stdout
@@ -899,7 +894,7 @@ def run_frooky_until_ready(tmp_path):
 @pytest.fixture
 def run_frooky_until_it_ends(tmp_path):
     def _run(args):
-        return subprocess.run(["frooky", *args], cwd=tmp_path, env=_frooky_env(), capture_output=True, text=True, timeout=60, check=False).stdout
+        return subprocess.run(["frooky", *args], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False).stdout
 
     return _run
 
@@ -1131,7 +1126,7 @@ def check_example_configs(platform, app_session):
             device = frida.get_device(ANDROID_SERIAL, timeout=10) if ANDROID_SERIAL else frida.get_usb_device(timeout=10)
             session = device.attach(int(target_app_pid))
         elif IOS_FRIDA_HOST:
-            device = add_gadget_device(IOS_FRIDA_HOST)
+            device = frida.get_device_manager().add_remote_device(IOS_FRIDA_HOST)
             session = device.attach(IOS_FRIDA_TARGET or "Gadget")
         elif IOS_FRIDA_DEVICE:
             device = frida.get_device(IOS_FRIDA_DEVICE, timeout=10)

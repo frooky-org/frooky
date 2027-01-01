@@ -89,7 +89,7 @@ Use the Frida version of frooky for Gadget and `gum-graft`. `frooky --version` s
 
    A debug build of Xcode 16 or later has the app's code in `<App>.app/<App>.debug.dylib`, unless it is built with `ENABLE_DEBUG_DYLIB=NO`. After `gum-graft`, iOS refuses to load a dylib or framework: `chained fixups, seg_count does not match number of segments`. The tool doesn't update the segment count in the file's chained fixups, so correct it afterwards, as frooky's build does, see `_fix_chained_fixups_seg_count()` in [`prepare_ios_build.py`](../tests/target-apps/ios/prepare_ios_build.py).
 
-4. **Write `<App>.app/FridaGadget.config`.** With `"address": "127.0.0.1"`, the Gadget is only reachable over USB. Use `"address": "0.0.0.0"` to connect over Wi-Fi, where everyone in the network can connect to it and control the app. Then also add a `"token"`, and the text of `server.pem` as `"certificate"`, see [Security](./security.md#remote-frida-server):
+4. **Write `<App>.app/FridaGadget.config`.** With `"address": "127.0.0.1"`, the Gadget is only reachable over USB. Use `"address": "0.0.0.0"` to connect over Wi-Fi, where everyone in the network can connect to it and control the app. Then also add a `"token"` and a `"certificate"`, see [Security](./security.md#remote-frida-server):
 
    ```json
    {

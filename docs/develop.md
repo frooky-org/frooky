@@ -11,7 +11,6 @@ How to build, extend and test frooky.
 - [Writing a Decoder](#writing-a-decoder)
 - [Testing](#testing)
   - [Test Setup](#test-setup)
-    - [Require a Token and TLS](#require-a-token-and-tls)
   - [Writing Tests With frida-test](#writing-tests-with-frida-test)
 - [Helper Scripts](#helper-scripts)
   - [Benchmarks](#benchmarks)
@@ -139,7 +138,7 @@ One device is enough to start, so use what you have. CI also runs the tests on A
 For iOS (see [frooky on iOS](./ios.md) if Frida can't attach):
 
 - **Simulator from a container or another computer:** build with `--gadget`.
-- **iPhone over Wi-Fi:** add `--gadget-address 0.0.0.0` to the build command, and the iPhone to `frooky-devices.yaml`, see below. [Require a token and TLS](#require-a-token-and-tls) first.
+- **iPhone over Wi-Fi:** add `--gadget-address 0.0.0.0` to the build command, and the iPhone to `frooky-devices.yaml`, see below.
 - **App with Frida Gadget closed or crashed:** `uv run scripts/devices.py restart -d <id>` starts it again. The tests do this on their own.
 
 **Devices on another machine** get a name in `frooky-devices.yaml` in the repository root, which `-d` then takes. The file is gitignored, as it holds your addresses. Start from `frooky-devices.yaml.example`:
@@ -155,26 +154,7 @@ android-api36: { adb: 192.0.2.20, serial: emulator-5554 } # an adb server, port 
 - **frooky doesn't read the file:** use `ADB_SERVER_SOCKET=tcp:<ip>:5037 uv run frooky -D emulator-5554 ...` or `uv run frooky -H <ip>:27042 -n Gadget ...`.
 
 > [!WARNING]
-> adb, WebDriverAgent and Appium have no authentication, and Frida Gadget only has one if you set it up: anyone who reaches their ports controls the device. Open them only in a trusted network, and stop them when you are done.
-
-#### Require a Token and TLS
-
-By default, anyone in the network can connect to a Gadget with `--gadget-address 0.0.0.0`. This script creates a token and a certificate for it:
-
-```bash
-uv run scripts/generate_frida_credentials.py
-```
-
-1. **Run it once.** It writes the token, the certificate and its private key into `frooky-devices.yaml`, which is gitignored.
-2. **Build and install the apps again** with `--gadget-address 0.0.0.0`. The build puts all three into the Gadget.
-3. **Copy the section `frida:`** into the `frooky-devices.yaml` of your other computers. One that only runs the tests doesn't need `private-key`.
-
-The tests and benchmarks then use both for every `gadget` entry. If `devices.py list` shows `other token or certificate in the app`, build and install the app again.
-
-- **The token and the private key are in the file as plain text,** and in every built app, so only use them for test devices, and don't pass such an app on. `devices.py install` removes them from the built app once it is installed: for another device, build it again, or install it with `--keep-build`.
-- **To keep the token out of the file,** use `--print-token`, and set it as `FRIDA_TOKEN` where you build and test. To store the files yourself, use `-o <folder>`: `certificate` and `private-key` can also be paths.
-- **For `frida`, `frida-test` and frooky,** set `FRIDA_TOKEN` and `FRIDA_CERTIFICATE`, see [Security](./security.md#remote-frida-server).
-- **Not protected** are a Gadget on `127.0.0.1`, which is the default, `frida-server` on Android, which every app on the device can reach, but no other computer without adb, and WebDriverAgent, which has no authentication.
+> adb, WebDriverAgent, Appium and the Frida Gadget of the target apps have no authentication: anyone who reaches their ports controls the device. Open them only in a trusted network, and stop them when you are done. The scripts don't support a token or TLS. For a Gadget in your own app, see [Security](./security.md#remote-frida-server).
 
 ### Writing Tests With frida-test
 
@@ -203,17 +183,16 @@ In frooky's tests:
 
 Run them with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` selects a device (`devices.py list` shows the ids), and `-a` all of them. `devices.py install` and `delete` have no `-a`, as they take all devices without `-d`.
 
-| Script                          | What it does                                                                                                                                                                   | Example                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
-| `compile_agent.py`              | Builds the agents for Android and iOS into `frooky/agent/dist/`                                                                                                                | `--dev`                                              |
-| `format_and_lint.py`            | Runs the static checks (lint, formatting, types, docs) at the same time. `-l` lists them                                                                                       | `prettier docs`                                      |
-| `target_apps.py`                | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. `-c` builds from scratch                                                                             | `build -p ios --sdk device --gum-graft`              |
-| `devices.py`                    | Lists and prepares devices, installs, deletes and restarts target apps, runs agent and integration tests                                                                       | `test-integration -d emulator-5554 -k early_hooking` |
-| `benchmark.py`                  | Measures how fast frooky is, see [Benchmarks](#benchmarks)                                                                                                                     | `hooks -d emulator-5554 -k callerFilter`             |
-| `stability.py`                  | Checks that frooky stays stable for a long time and under load, see [Stability Tests](#stability-tests)                                                                        | `session -d emulator-5554 -m 10`                     |
-| `record_examples.py`            | Records the examples and checks their `# Expected` comments                                                                                                                    | `-d emulator-5554 -k 03_decoders`                    |
-| `generate_frida_credentials.py` | Creates the token and the certificate for Frida Gadget, see [Require a Token and TLS](#require-a-token-and-tls)                                                                | `--print-token`                                      |
-| `generate_*_sdk_tables.py`      | Generates the tables of the functions, types and constants that frooky knows, from the Android NDK and the iOS SDK, see [its notes](../scripts/AGENTS.md#generated-sdk-tables) | `--check`                                            |
+| Script                     | What it does                                                                                                                                                                   | Example                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| `compile_agent.py`         | Builds the agents for Android and iOS into `frooky/agent/dist/`                                                                                                                | `--dev`                                              |
+| `format_and_lint.py`       | Runs the static checks (lint, formatting, types, docs) at the same time. `-l` lists them                                                                                       | `prettier docs`                                      |
+| `target_apps.py`           | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. `-c` builds from scratch                                                                             | `build -p ios --sdk device --gum-graft`              |
+| `devices.py`               | Lists and prepares devices, installs, deletes and restarts target apps, runs agent and integration tests                                                                       | `test-integration -d emulator-5554 -k early_hooking` |
+| `benchmark.py`             | Measures how fast frooky is, see [Benchmarks](#benchmarks)                                                                                                                     | `hooks -d emulator-5554 -k callerFilter`             |
+| `stability.py`             | Checks that frooky stays stable for a long time and under load, see [Stability Tests](#stability-tests)                                                                        | `session -d emulator-5554 -m 10`                     |
+| `record_examples.py`       | Records the examples and checks their `# Expected` comments                                                                                                                    | `-d emulator-5554 -k 03_decoders`                    |
+| `generate_*_sdk_tables.py` | Generates the tables of the functions, types and constants that frooky knows, from the Android NDK and the iOS SDK, see [its notes](../scripts/AGENTS.md#generated-sdk-tables) | `--check`                                            |
 
 ### Benchmarks
 

@@ -71,11 +71,28 @@ export FRIDA_CERTIFICATE=certificate.pem
 frooky -H 192.0.2.10:27042 -f com.example.app hooks.yaml
 ```
 
-`server.pem` has a certificate and its private key, and stays on the device. `certificate.pem` only has the certificate, by which frooky recognizes the device. Create both, also for Frida Gadget, with `openssl`:
+`server.pem` has a certificate and its private key, and stays on the device. `certificate.pem` only has the certificate, by which frooky recognizes the device. Create both with `openssl`:
 
 ```bash
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 -subj /CN=frida -keyout key.pem -out certificate.pem
 cat certificate.pem key.pem > server.pem
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # a token
 ```
+
+**Frida Gadget** takes both from its config, `FridaGadget.config` [on iOS](./ios.md#frida-gadget-with-gum-graft). `certificate` is the path or the text of `server.pem`, with `\n` for each line break:
+
+```json
+{
+  "interaction": {
+    "type": "listen",
+    "address": "0.0.0.0",
+    "port": 27042,
+    "token": "<secret>",
+    "certificate": "-----BEGIN CERTIFICATE-----\n...\n-----END PRIVATE KEY-----\n"
+  }
+}
+```
+
+The token and the private key are then in the app as plain text. Use them only for this app, and don't pass it on.
 
 The tools of Frida read the same two variables. The options `--token` and `--certificate` come before them, and all four only apply to a host (`-H` or `FRIDA_HOST`). A token given with `--token` is visible to other users of your computer, e.g. in `ps`, and stays in the history of your shell.

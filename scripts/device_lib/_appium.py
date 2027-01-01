@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from device_lib._device import Device, package_id, target_apps, with_port
-from device_lib._frida_gadget import GADGET_PORT_TIMEOUT, frida_gadget_bundle_id, frida_port_state, wait_for_frida_gadget, wait_for_tcp_closed, why_not_ready
+from device_lib._frida_gadget import GADGET_PORT_TIMEOUT, frida_gadget_bundle_id, frida_port_state, wait_for_frida_gadget, wait_for_tcp_closed
 from device_lib._ios_host_discovery import IOS_DISCOVERY_DEFAULT_PORT, detect_installed_appium_drivers
 
 if TYPE_CHECKING:
@@ -339,7 +339,7 @@ def _restart_app(driver: WebDriver, device: Device, bundle_id: str, retries: int
 
         if device.frida_mode == "gadget" and device.frida_host:
             if not wait_for_frida_gadget(device.frida_host, target=gadget_target, timeout=GADGET_PORT_TIMEOUT):
-                last_error = f"Frida Gadget ({gadget_target}) did not respond on {device.frida_host} within {GADGET_PORT_TIMEOUT}s after launching {bundle_id} ({why_not_ready(device.frida_host, gadget_target)})"
+                last_error = f"Frida Gadget ({gadget_target}) did not respond on {device.frida_host} within {GADGET_PORT_TIMEOUT}s after launching {bundle_id}"
                 continue
             if device.platform == "ios":
                 active_after = _ios_active_bundle_id(driver)

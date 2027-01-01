@@ -6,16 +6,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import plistlib
 import re
 import shutil
-import ssl
 import subprocess
 import sys
-import tempfile
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -140,7 +135,6 @@ def build_options_dict(
     gadget_port: int,
     frida_version: str | None,
     team_id: str | None,
-    security: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     opts: dict[str, Any] = {
         "platform": platform,
@@ -152,8 +146,6 @@ def build_options_dict(
         opts["gadget_address"] = gadget_address
         opts["gadget_port"] = gadget_port
         opts["frida_version"] = frida_version or pinned_frida_version()
-        if security:
-            opts["gadget_security"] = hashlib.sha256(json.dumps(security, sort_keys=True).encode()).hexdigest()
     if platform == "ios" and sdk == "device":
         opts["team_id"] = team_id or ""
     return opts
@@ -196,68 +188,15 @@ def write_stamp(platform: str, app: str, sdk: str, options: dict[str, Any]) -> N
     s_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
-@contextmanager
-def _private_file(text: str) -> Iterator[Path]:
-    with tempfile.TemporaryDirectory(prefix="frooky-") as folder:
-        path = Path(folder, "private")
-        path.touch(mode=0o600)
-        path.write_text(text, encoding="utf-8")
-        yield path
-
-
-def gadget_security() -> dict[str, str]:
-    """What the config of Frida Gadget gets from frooky-devices.yaml: the token, and the certificate with its private key."""
-    # Only the standard library, except for the file itself.
-    from device_lib._device_config import DeviceConfigError, frida_credentials
-
-    try:
-        credentials = frida_credentials()
-    except ModuleNotFoundError as err:
-        sys.exit(f"{err}: frooky-devices.yaml can only be read with `uv run scripts/target_apps.py`")
-    except DeviceConfigError as err:
-        sys.exit(str(err))
-    options = credentials.options()
-    if credentials.certificate:
-        if not credentials.private_key:
-            sys.exit("The build needs the `private-key` of the certificate in frooky-devices.yaml: copy it from where it was generated, or run scripts/generate_frida_credentials.py --force")
-        options["certificate"] += credentials.private_key
-        with _private_file(options["certificate"]) as pem:
-            try:
-                ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(pem)
-            except ssl.SSLError:
-                sys.exit("The `private-key` in frooky-devices.yaml isn't the one of the certificate")
-    return options
-
-
 def _run_make(cwd: Path, target: str, app: str, make_vars: list[str] | None = None) -> int:
     cmd = ["make", target, f"TARGET_APP={app}", *(make_vars or [])]
     return subprocess.run(cmd, cwd=cwd).returncode
 
 
-def _build_app(cwd: Path, app: str, make_vars: list[str], security: dict[str, str]) -> int:
-    if not security:
-        return _run_make(cwd, "build", app, make_vars)
-    with _private_file(json.dumps(security)) as path:
-        os.environ["FROOKY_GADGET_SECURITY"] = str(path)
-        try:
-            return _run_make(cwd, "build", app, make_vars)
-        finally:
-            del os.environ["FROOKY_GADGET_SECURITY"]
-
-
-def _hide_credentials(platform: str, cwd: Path, app: str, artifact: Path, make_vars: list[str]) -> None:
-    """The built app needs the token and the private key until `devices.py install` has installed it. Nothing else keeps them."""
-    if artifact.parent.is_dir():
-        artifact.parent.chmod(0o700)
-    # On iOS, only the built app has them.
-    if platform == "android" and _run_make(cwd, "clean", app, make_vars) != 0:
-        print(f"WARNING: could not delete {cwd / app / 'build'}, which has the private key", file=sys.stderr, flush=True)
-
-
-def _variant_label(platform: str, sdk: str, gadget: bool, gum_graft: bool, gadget_address: str, gadget_port: int, clean: bool, security: dict[str, str] | None = None) -> str:
+def _variant_label(platform: str, sdk: str, gadget: bool, gum_graft: bool, gadget_address: str, gadget_port: int, clean: bool) -> str:
     parts = [f"iOS {sdk}" if platform == "ios" else "Android"]
     if gadget:
-        parts.append(" with ".join([f"gadget {gadget_address}:{gadget_port}", *([" and ".join(security)] if security else [])]))
+        parts.append(f"gadget {gadget_address}:{gadget_port}")
     else:
         parts.append("no gadget")
     if platform == "ios" and gum_graft:
@@ -307,12 +246,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         )
     apps = _validate_apps(platform, args.apps)
 
-    # A Gadget that only this computer reaches stays open, so that every other Frida tool can use it too.
-    on_network = gadget and args.gadget_address not in LOOPBACK_ADDRESSES
-    security = gadget_security() if on_network else {}
-    if on_network and len(security) < 2:
-        missing = " and ".join(name for name in ("token", "certificate") if name not in security)
-        print(f"WARNING: Frida Gadget listens on the network without a {missing}: others can use or read the connection. See scripts/generate_frida_credentials.py", file=sys.stderr, flush=True)
+    if gadget and args.gadget_address not in LOOPBACK_ADDRESSES:
+        print("WARNING: everyone in the network can connect to this Frida Gadget and control the app. See docs/security.md#remote-frida-server", file=sys.stderr, flush=True)
     options = build_options_dict(
         platform=platform,
         sdk=sdk,
@@ -322,7 +257,6 @@ def cmd_build(args: argparse.Namespace) -> int:
         gadget_port=args.gadget_port,
         frida_version=args.frida_version,
         team_id=args.team_id,
-        security=security,
     )
 
     cwd = ANDROID_DIR if platform == "android" else IOS_DIR
@@ -339,7 +273,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         if args.team_id:
             make_vars.append(f"TEAM_ID={args.team_id}")
 
-    label = _variant_label(platform, sdk, gadget, gum_graft, args.gadget_address, args.gadget_port, args.clean, security)
+    label = _variant_label(platform, sdk, gadget, gum_graft, args.gadget_address, args.gadget_port, args.clean)
     for app in apps:
         art = artifact_path(platform, app, sdk)
         rel_art = art.relative_to(ROOT) if art.is_relative_to(ROOT) else art
@@ -357,13 +291,9 @@ def cmd_build(args: argparse.Namespace) -> int:
                 art.unlink(missing_ok=True)
             if _run_make(cwd, "clean", app, make_vars) != 0:
                 sys.exit(f"make clean TARGET_APP={app} failed")
-        try:
-            if _build_app(cwd, app, make_vars, security) != 0:
-                sys.exit(f"make build TARGET_APP={app} failed")
-            write_stamp(platform, app, sdk, options)
-        finally:
-            if security:
-                _hide_credentials(platform, cwd, app, art, make_vars)
+        if _run_make(cwd, "build", app, make_vars) != 0:
+            sys.exit(f"make build TARGET_APP={app} failed")
+        write_stamp(platform, app, sdk, options)
         print(f"  ok    {app} -> {rel_art}", flush=True)
     return 0
 

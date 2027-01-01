@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import subprocess
 import sys
-import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -93,46 +91,6 @@ def _delete_android_apps(device: Device, apps: list[str]) -> bool:
     return all(deleted)
 
 
-def _gadget_config(app: Path) -> str | None:
-    """The config of Frida Gadget in a built app."""
-    if app.is_dir():
-        config = app / "FridaGadget.config"
-        return config.read_text(encoding="utf-8") if config.is_file() else None
-    if not zipfile.is_zipfile(app):
-        return None
-    with zipfile.ZipFile(app) as apk:
-        name = next((name for name in apk.namelist() if name.endswith("/libfrida-gadget.config.so")), None)
-        return apk.read(name).decode() if name else None
-
-
-def has_credentials(app: Path) -> bool:
-    config = _gadget_config(app)
-    return config is not None and not {"token", "certificate"}.isdisjoint(json.loads(config).get("interaction", {}))
-
-
-def is_installable(app: Path) -> bool:
-    """Not an iOS app whose credentials `remove_credentials()` has removed: its signature is broken."""
-    return app.is_dir() and not ((app / "Frameworks" / "FridaGadget.dylib").exists() and _gadget_config(app) is None)
-
-
-def remove_credentials(app: Path) -> None:
-    if app.is_dir():
-        # The rest of the app tells _devices.py the team and the SDK of an iPhone.
-        (app / "FridaGadget.config").unlink()
-    else:
-        app.unlink()
-    _report(f"  ok    {_display_path(app)}: removed the token and the private key. To install it again, build it again (--keep-build keeps it)")
-
-
-def _remove_installed_credentials(apps: list[Path], installed: bool, keep: bool) -> None:
-    secured = [app for app in apps if has_credentials(app)]
-    if secured and (keep or not installed):
-        _report(f"  note  {', '.join(str(_display_path(app)) for app in secured)}: still with the token and the private key")
-        return
-    for app in secured:
-        remove_credentials(app)
-
-
 def _make_ios(target: str, app: str, make_vars: list[str], capture: bool = False) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["make", target, f"TARGET_APP={app}", *make_vars],
@@ -172,7 +130,7 @@ def _install_ios_devices(devices: list[Device], apps: list[str]) -> dict[str, bo
         ios_platform = "simulator" if device.kind == "simulator" else "device"
         for app in apps:
             art = _ios_artifact_path(app, ios_platform)
-            if not is_installable(art):
+            if not art.is_dir():
                 sys.exit(f"Built app bundle not found: {_display_path(art)} (build first with: `{ios_build_hint(device, ios_platform)}`)")
 
     installed_targets: dict[tuple[str, str], bool] = {}
@@ -309,14 +267,9 @@ def cmd_install(args: argparse.Namespace) -> int:
         with ThreadPoolExecutor(max_workers=len(android_devices)) as pool:
             installed = pool.map(lambda device: _install_android_apps(device, apks, force=args.force), android_devices)
             results.update(zip((device.id for device in android_devices), installed, strict=True))
-        _remove_installed_credentials([path for path, _ in apks.values()], all(results[device.id] for device in android_devices), args.keep_build)
 
     if ios_devices and ios_apps:
         results.update(_install_ios_devices(ios_devices, ios_apps))
-        for kind in ("simulator", "device"):
-            of_kind = [device for device in ios_devices if (device.kind == "simulator") == (kind == "simulator")]
-            if of_kind:
-                _remove_installed_credentials([_ios_artifact_path(app, kind) for app in ios_apps], all(results[device.id] for device in of_kind), args.keep_build)
 
     print("===== Summary =====")
     for dev_id, ok in results.items():

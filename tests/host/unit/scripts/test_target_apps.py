@@ -164,6 +164,13 @@ class TestTargetAppsCli:
         assert target_apps_cli.cmd_build(args_graft) == 0
         assert "GADGET=1" in calls[-1] and "GUM_GRAFT_ENABLED=1" in calls[-1] and "TEAM_ID=AB12CD34EF" in calls[-1]
 
+    @pytest.mark.parametrize(("address", "warns"), [("127.0.0.1", False), ("0.0.0.0", True)])
+    def test_warns_about_a_gadget_that_everyone_in_the_network_can_use(self, monkeypatch, capsys, address, warns):
+        monkeypatch.setattr(target_apps_cli, "is_cached", lambda *_: True)
+        monkeypatch.setattr("sys.argv", ["target_apps.py", "build", "-p", "android", "--gadget", "--gadget-address", address, "value-passing-java"])
+        assert target_apps_cli.main() == 0
+        assert ("WARNING: everyone in the network" in capsys.readouterr().err) == warns
+
     def test_rejects_ios_only_flags_on_android(self):
         for bad_args in (
             ["build", "-p", "android", "--gum-graft"],

@@ -5,7 +5,7 @@ Development scripts, run from the repository root with `uv run scripts/<name>.py
 ## Where to change what
 
 - **`devices.py`:** one `cmd_*` function per subcommand, with the modules in `device_lib/`:
-  - `_device.py` (`Device`, ids of the target apps), `_devices.py` (finds the devices), `_device_config.py` (`frooky-devices.yaml`, also its section `frida`), `_device_selection.py` (the options `-d`, `-a` and for Appium)
+  - `_device.py` (`Device`, ids of the target apps), `_devices.py` (finds the devices), `_device_config.py` (`frooky-devices.yaml`), `_device_selection.py` (the options `-d`, `-a` and for Appium)
   - `_device_apps.py` (`install`, `delete`), `_device_tests.py` (`test-agent` with the paths of its tests, `test-integration`), `_prepare_android.py` (one process per adb server)
   - `_appium.py` (sessions, restarts an app), `_wda_bridge.py` (answers Appium calls with a WebDriverAgent), `_frida_gadget.py` (waits for the port), `_ios_host_discovery.py` (also runs as a script on the Mac host)
 - **`target_apps.py`** runs the Makefiles in `tests/target-apps/`, and **`compile_agent.py`** builds the agent.
@@ -23,8 +23,7 @@ Development scripts, run from the repository root with `uv run scripts/<name>.py
 - **`benchmark.py compare` runs the scripts of an earlier version.** It replaces `compile_benchmark()` in `_benchmark.py` and uses `-d`, `-k`, `-o` and `--rounds`, so keep these names, and those of the cases.
 - **If `record_examples.py` reports a comment that is right,** first look whether the comment can be clearer. Otherwise extend the exceptions in `_expected_events.py`.
 - **Addresses of devices** stay in the gitignored `frooky-devices.yaml`, never in a script or a test.
-- **A token and TLS are only for Frida Gadget in a target app that we build for the network** (`--gadget-address` isn't `127.0.0.1`). Never set them up for `frida-server`, also not in `prepare`, or for a local Gadget: other Frida tools and apps must still be able to use the device, and over adb (`-U`, `-D`) Frida can't pass a token.
-- **Connect to a Gadget with `add_gadget_device()`** (`_frida_gadget.py`), which passes the token and the certificate. A subprocess gets them from `FridaCredentials.env()`. Never pass the token as an argument, or print it.
+- **No token and no TLS for Frida** in the scripts and the target apps: `frooky-devices.yaml` has no secrets, and other Frida tools can use the devices. Whoever needs them finds the steps in [Security](../docs/security.md#remote-frida-server).
 
 ## Generated SDK Tables
 

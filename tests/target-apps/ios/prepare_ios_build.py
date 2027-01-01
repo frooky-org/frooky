@@ -217,12 +217,6 @@ def _resolve_gum_graft(platform: str, gum_graft: bool | None) -> bool:
     return use_graft
 
 
-def gadget_security() -> dict[str, str]:
-    """The token and the certificate with its key. target_apps.py passes them in a file, so that the log of the build has neither."""
-    path = os.environ.get("FROOKY_GADGET_SECURITY")
-    return json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
-
-
 def gadget_config(platform: str, address: str, port: int, *, gum_graft: bool | None = None, on_load: str = "resume") -> dict:
     use_graft = _resolve_gum_graft(platform, gum_graft)
     return {
@@ -231,7 +225,6 @@ def gadget_config(platform: str, address: str, port: int, *, gum_graft: bool | N
             "address": address,
             "port": port,
             "on_load": on_load,
-            **gadget_security(),
         },
         # Pre-signed gum-graft trampolines require code_signing="required"; ungrafted builds keep "optional".
         "code_signing": "required" if use_graft else "optional",

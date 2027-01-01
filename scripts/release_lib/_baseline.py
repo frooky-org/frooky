@@ -13,7 +13,6 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from device_lib._device import ROOT
-from device_lib._device_config import without_frida_section
 
 DEVICE_CONFIG = "frooky-devices.yaml"
 AGENT = Path("frooky") / "agent"
@@ -30,16 +29,6 @@ def _install_packages(copy: Path) -> None:
         (copy / AGENT / "node_modules").symlink_to(packages, target_is_directory=True)
     else:
         subprocess.run([shutil.which("npm") or "npm", "ci", "--silent"], cwd=copy / AGENT, check=True)
-
-
-def _copy_device_config(copy: Path) -> None:
-    text = (ROOT / DEVICE_CONFIG).read_text(encoding="utf-8")
-    # A version without this section rejects the file. It can't connect to an app that requires a token or TLS.
-    reader = copy / "scripts" / "device_lib" / "_device_config.py"
-    if not reader.is_file() or "FRIDA_SECTION" not in reader.read_text(encoding="utf-8"):
-        text = without_frida_section(text)
-    (copy / DEVICE_CONFIG).touch(mode=0o600)
-    (copy / DEVICE_CONFIG).write_text(text, encoding="utf-8")
 
 
 def python_environment(copy: Path) -> dict[str, str]:
@@ -59,6 +48,6 @@ def baseline(ref: str) -> Iterator[Path]:
             sys.exit(f"Unknown version: {ref} (a tag, a branch or a commit)")
         subprocess.run(["git", "checkout", "--quiet", "--detach", commit.stdout.strip()], cwd=copy, check=True)
         if (ROOT / DEVICE_CONFIG).is_file():
-            _copy_device_config(copy)
+            shutil.copy(ROOT / DEVICE_CONFIG, copy)
         _install_packages(copy)
         yield copy

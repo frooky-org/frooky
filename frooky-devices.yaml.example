@@ -6,17 +6,8 @@
 #   simulator: true for an iOS Simulator
 #   adb:       address of the adb server (default port 5037) of an Android device with frida-server
 #   serial:    serial of the device on that adb server
-#
-# The section `frida` has the token and the TLS certificate that Frida Gadget requires, for all `gadget` entries. The
-# private key is only needed to build the apps, see docs/develop.md#require-a-token-and-tls.
-# `uv run scripts/generate_frida_credentials.py` writes it. $FRIDA_TOKEN and $FRIDA_CERTIFICATE come first.
 
 iphone: { gadget: 192.0.2.10 }
 ios-simulator: { gadget: 192.0.2.20, simulator: true }
 android-api36: { adb: 192.0.2.20, serial: emulator-5554 }
 android-api35: { adb: 192.0.2.20, serial: emulator-5556 }
-
-# frida:
-#   token: "<secret>"
-#   certificate: certificate.pem   # a path, or the PEM text
-#   private-key: key.pem           # a path, or the PEM text
