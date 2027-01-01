@@ -337,7 +337,7 @@ The last case is a workaround for a bug of Frida: the app can crash if a functio
 **Sources:**
 
 - [`watcher.py`](../../frooky/runner/watcher.py) (changed files), [`configDiff.ts`](../../frooky/agent/src/shared/hook/configDiff.ts) (what has changed in a file)
-- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (detaching a listener), [`interceptorWorkarounds.ts`](../../frooky/agent/src/shared/gum/interceptorWorkarounds.ts) (Issue 1, the bug on iPhones)
+- [`functionListeners.ts`](../../frooky/agent/src/shared/gum/functionListeners.ts) (detaching a listener), [`interceptorWorkarounds.ts`](../../frooky/agent/src/shared/gum/interceptorWorkarounds.ts) (Issue 2, the bug on iPhones)
 
 ## Filters
 

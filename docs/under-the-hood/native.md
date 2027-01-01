@@ -420,7 +420,7 @@ In the example [`04_exceptions.yaml`](../examples/android/native/02_parameters_a
 - **Nothing on the stack of the app changes.** So a function that catches the exception itself still returns to its hook.
 - **Not tested:** libraries with the older C++ runtime of GCC (`libgcc`).
 
-**Sources:** [`interceptorWorkarounds.ts`](../../frooky/agent/src/shared/gum/interceptorWorkarounds.ts) (the workaround, as Issue 2), [`cppException.ts`](../../frooky/agent/src/shared/native/cppException.ts) (the type and the text of an exception), [`unwoundCalls.ts`](../../frooky/agent/src/shared/hook/unwoundCalls.ts) (the calls that an exception leaves)
+**Sources:** [`interceptorWorkarounds.ts`](../../frooky/agent/src/shared/gum/interceptorWorkarounds.ts) (the workaround, as Issue 1), [`cppException.ts`](../../frooky/agent/src/shared/native/cppException.ts) (the type and the text of an exception), [`unwoundCalls.ts`](../../frooky/agent/src/shared/hook/unwoundCalls.ts) (the calls that an exception leaves)
 
 ## Stack Traces
 

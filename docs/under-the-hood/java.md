@@ -155,7 +155,7 @@ If a [`-l` script](./runtime.md#user-scripts) replaces the same method, the late
 
 ### Workarounds for frida-java-bridge and ART
 
-Most of these bugs also break the app with a plain Frida script whose hook only calls the original method. The source file explains the cause of each one, and proposes a change of the bridge.
+The first three lists have bugs that a plain Frida script can have too, e.g. one whose hook only calls the original method. The source file explains the cause of each one, proposes a change of the bridge, and links the pull request if there is one.
 
 **Devices with the same version of Android can have different builds of ART,** as Google updates it on its own, and a vendor can change it. frooky finds most of what it needs at runtime. It checks the rest before the first Java hook, and warns with the version of ART and what can happen:
 
@@ -168,10 +168,8 @@ This takes about 2 ms. It can't find every difference, so a build without a warn
 **When a hook is installed or removed:**
 
 - **The first hook of an app** (seen on Android 12, possible on all versions): the app crashes if the garbage collector moves objects meanwhile, as the bridge only watches the collector from this hook on. frooky first hooks a method that nothing calls, and then waits until no garbage collection runs.
-- **A class that isn't initialized yet** (Android 12 and 13): its hooks miss all calls, as ART resets the methods when it initializes the class. frooky initializes the class first, which runs its static initializer earlier than the app would.
-- **A class that ART hasn't verified yet** (Android 12 and later), e.g. an [implementation](#the-classes-below-a-class) that isn't initialized: ART changes the entry point of its methods when it verifies the class, and the hook gets lost. frooky gives a hooked method an entry point that ART doesn't change.
 - **A static method** (ARM64, seen on Android 15): its hook gets lost if the class was initialized just before, as ART completes this later, for many classes at once. frooky lets ART complete it first, which runs no code of the app.
-- **A method of which ART has a special version** (Android 16 and later), i.e. one that is built in (an intrinsic, e.g. `String.equals()`) or marked as precompiled: a call overflows the stack. frooky removes these marks while the method is hooked.
+- **A method of which ART has a special version** (Android 15 and later), i.e. one that is built in (an intrinsic, e.g. `String.equals()`) or marked as precompiled: a call overflows the stack, or the compiler of ART crashes. frooky removes these marks while the method is hooked.
 - **A garbage collection that compacts the memory** (Android 15 and later): installing or removing a hook can fail meanwhile (`access violation`), as Frida takes a signal from ART that comes with the first access to an `ArtMethod`. So frooky first lets `memcpy()` of the system read it, in a way that ART gets the signal.
 - **Methods that share machine code** (since version 7.1.0 of the bridge): this code is damaged if their hooks aren't removed in reverse order. frooky counts the hooks on it, changes it for the first one, and restores it after the last one.
 - **A hook that fails halfway** leaves an incomplete replacement, and removing this one can fail too. frooky reverts what was installed.
@@ -192,11 +190,16 @@ This takes about 2 ms. It can't find every difference, so a build without a warn
 - **A method that has a generic parameter and returns an array of a primitive type,** e.g. `int[] convertToIntArray(List<Integer>)`, crashes the app, as the bridge gives this array type a wrong name. frooky corrects it.
 - **Texts:** the bridge cuts each `String` at its first NUL character, and the method doesn't run if an argument has half a surrogate pair, e.g. a text that was cut inside an emoji. frooky passes such texts on by their UTF-16 code units.
 - **The constructor of an inner class with a generic parameter,** e.g. of `TreeMap.EntryIterator`, doesn't run, and the app goes on with an object whose fields aren't set. The bridge misses the parameter with the outer object, so frooky makes it read all parameters.
-- **A method that returns objects** can end the app if several threads call it without a break. The bridge creates a global reference for each object, and frees it only once the JavaScript thread has time, but ART only has room for 51,200. frooky passes the object on with a reference that ends with the call.
+- **A method that returns objects** can end the app if it is called without a break. The bridge creates a global reference for each object, and frees it only once the JavaScript thread has time, but ART only has room for 51,200. frooky passes the object on with a reference that ends with the call.
 - **An exception whose `toString()` returns null or throws:** ART ends the app if the method throws it. frooky uses the name of its class instead.
 
-**No bugs.** Here, the bridge works as designed, but frooky needs more:
+**Only relevant for frooky.** A plain script doesn't get there, as `Java.use()` initializes each class:
 
+- **A class that ART hasn't verified yet** (Android 12 and later), e.g. an [implementation](#the-classes-below-a-class) that isn't initialized: ART changes the entry point of its methods when it verifies the class, and the hook gets lost. frooky gives a hooked method an entry point that ART doesn't change.
+
+**No bugs.** Here, the bridge works as designed, and frooky adds what it needs for its own purpose:
+
+- **A class without its static initializer:** the bridge initializes each class that a script uses, so that the script can read its static fields. frooky also looks at classes that no hook file names, and [leaves these uninitialized](#the-classes-below-a-class).
 - **An overload that only a superclass declares,** e.g. `read(byte[])` of `BufferedInputStream`: the bridge stops at the first class that has a method of this name. frooky looks in the superclasses too.
 - **The ids of fields and methods,** also of hidden ones: the bridge has them, but no public function that returns them. frooky reads its internal list.
 - **Thousands of hooks for one pattern or interface:** the bridge creates a global reference for each method that it looks at, and frees it only once the JavaScript thread is idle. ART ends an app with more than 51,200 of them, so frooky only lets the bridge look at the methods that match.

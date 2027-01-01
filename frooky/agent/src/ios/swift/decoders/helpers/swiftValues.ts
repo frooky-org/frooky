@@ -143,7 +143,7 @@ export function addressText(value: unknown): string {
   if (isSwiftBridgeObject(value)) return value.$handle.toString();
   const { function: code } = value as { function?: NativePointer };
   if (code) return code.toString();
-  // A pointer that the bridge has read, see issue 10 in swiftBridgeWorkarounds.ts.
+  // A pointer that the bridge has read, see issue 6 in swiftBridgeWorkarounds.ts.
   return typeof value === "object" ? "unknown address" : String(value);
 }
 

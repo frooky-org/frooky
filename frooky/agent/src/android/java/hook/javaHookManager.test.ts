@@ -2392,7 +2392,7 @@ describe("JavaHookManager", () => {
       }
     });
 
-    it("are initialized by the app and not by the hook, except on Android 12 and 13", async () => {
+    it("are initialized by the app and not by the hook", async () => {
       // public class LateListener implements PreferenceChangeListener {
       //     static { System.setProperty("frooky.initialized", "true"); }
       //     public void preferenceChange(PreferenceChangeEvent event) {}
@@ -2410,9 +2410,8 @@ describe("JavaHookManager", () => {
       try {
         const [hooks] = await resultsOf(await manager.resolveHooks([javaHook(listener, "preferenceChange")]));
         manager.registerHooks(hooks!);
-        const apiLevel = Java.use("android.os.Build$VERSION").SDK_INT.value as number;
         expect(holders(hooks)).toEqual([className]);
-        expect(isInitialized()).toBe(apiLevel >= 31 && apiLevel <= 33);
+        expect(isInitialized()).toBe(false);
 
         const object = listenerClass.getDeclaredConstructor([]).newInstance([]);
         expect(isInitialized()).toBe(true);

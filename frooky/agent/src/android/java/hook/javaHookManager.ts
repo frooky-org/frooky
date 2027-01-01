@@ -27,7 +27,6 @@ import { prepareJavaHooks } from "../artChecks";
 import {
   arrayReference,
   countCalls,
-  initializeClass,
   installJavaHook,
   originalOf,
   repairAccessFlags,
@@ -342,7 +341,6 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private hookOverload(method: Java.Method, target: string): HookedOverload {
     resolveClassMembers(method.holder);
     prepareJavaHooks();
-    initializeClass(method);
     const overload: HookedOverload = {
       method,
       callOriginal: originalOf(method),

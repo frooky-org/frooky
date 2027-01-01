@@ -5,18 +5,14 @@ import { unwoundCalls } from "../hook/unwoundCalls";
 import { cppExceptionOnStack } from "../native/cppException";
 import { compileCModule } from "./cModule";
 
-// Numbered workarounds for frida-gum's Interceptor; remove each section once fixed upstream.
+// Numbered workarounds for what only the Interceptor of frida-gum can really solve, as the basis of pull requests.
+// Remove each section once upstream has it. Keep each `Issue N` block self-contained (upstream file/function, cause or
+// need, and `Upstream PR` where applicable).
+// General bugs, which a plain Frida script has too. Everybody profits from their pull requests, so these come first, in this order:
+//   - Issue 1: Abort on Android when the app throws a C++ exception through a hooked function
+//   - Issue 2: Crash of a function prepared with gum-graft that is hooked again right after its last hook was removed
 
-// Issue 1 (frida-gum `gum/backend-arm64/guminterceptor-arm64.c`: `_gum_interceptor_backend_destroy_trampoline()`):
-//   Symptom: where code signing is required, the app crashes with an access violation at 0x30 or 0xc8 when it calls a
-//     function prepared with gum-graft that is hooked again right after its last listener was detached.
-//   Root cause: both hooks share one `GumGraftedHook` in the binary. While a call is in flight, Gum delays destroying the old
-//     `GumFunctionContext`, and then sets `user_data` to 0 although it already points to the new context.
-//   Workaround: `FunctionListeners` never detaches the last listener of a function, and uses it again for its next hook.
-//   Upstream PR: clear `user_data` only if it still points to the destroyed context (imports: `gum_import_target_clear_user_data()`).
-export const KEEP_LAST_LISTENER = Process.codeSigningPolicy === "required";
-
-// Issue 2 (frida-gum `gum/backend-linux/gumunwindbroker-linux.c`: `_gum_unwind_broker_backend_activate()`):
+// Issue 1 (frida-gum `gum/backend-linux/gumunwindbroker-linux.c`: `_gum_unwind_broker_backend_activate()`):
 //   Symptom: on Android, the app ends with `abort()` when it throws a C++ exception through a hooked function, also if it
 //     catches it further up. The hook needs no `onLeave`.
 //   Root cause: a hooked function returns to a trampoline of Gum, for which an unwinder has no information. Gum translates such
@@ -332,3 +328,12 @@ function bytesOf(value: NativePointer | number, size: number): number[] {
   const memory = Memory.alloc(8).writePointer(ptr(String(value)));
   return Array.from(new Uint8Array(memory.readByteArray(size)!));
 }
+
+// Issue 2 (frida-gum `gum/backend-arm64/guminterceptor-arm64.c`: `_gum_interceptor_backend_destroy_trampoline()`):
+//   Symptom: where code signing is required, the app crashes with an access violation at 0x30 or 0xc8 when it calls a
+//     function prepared with gum-graft that is hooked again right after its last listener was detached.
+//   Root cause: both hooks share one `GumGraftedHook` in the binary. While a call is in flight, Gum delays destroying the old
+//     `GumFunctionContext`, and then sets `user_data` to 0 although it already points to the new context.
+//   Workaround: `FunctionListeners` never detaches the last listener of a function, and uses it again for its next hook.
+//   Upstream PR: clear `user_data` only if it still points to the destroyed context (imports: `gum_import_target_clear_user_data()`).
+export const KEEP_LAST_LISTENER = Process.codeSigningPolicy === "required";

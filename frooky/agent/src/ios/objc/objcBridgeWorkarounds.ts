@@ -5,11 +5,11 @@ import ObjC from "frida-objc-bridge";
 // need, and `Upstream PR` where applicable).
 // `Gain` is the time with the public functions of the bridge and with the workaround: medians of 7 rounds in a loop, with
 // QuickJS, on an iPhone and, in brackets, in the iOS Simulator (iOS 27.3).
-// Bugs:
+// General bugs, which a plain Frida script has too. Everybody profits from their pull requests, so these come first, in this order:
 //   - Issue 1: `ObjC.enumerateLoadedClasses()` leaves out classes of the dyld shared cache
-// Not bugs, but additions for frooky:
-//   - Issue 2: send a message to an object in less time
-//   - Issue 3: read a type encoding with its names, offsets and unknown types
+// Not bugs, but additions for frooky. The bridge works as designed:
+//   - Issue 2: Send a message to an object in less time
+//   - Issue 3: Read a type encoding with its names, offsets and unknown types
 
 // Issue 1 (frida-objc-bridge `index.js`: `enumerateLoadedClasses()`, also behind `enumerateLoadedClassesSync()`):
 //   Symptom: many classes of Apple's frameworks are missing, although the app has loaded them.

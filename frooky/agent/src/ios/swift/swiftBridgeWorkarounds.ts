@@ -55,54 +55,70 @@ import { parseSwiftType, unwrapOptionalTypeDeclaration } from "./swiftTypeNames"
 // need, and `Upstream PR` where applicable).
 // `Gain` is the time with the public functions of the bridge and with the workaround: medians of 7 rounds in a loop, with
 // QuickJS, on an iPhone and, in brackets, in the iOS Simulator (iOS 27.3).
-// Bugs:
-//   - Issue 1: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
+// General bugs, which a plain Frida script has too. Everybody profits from their pull requests, so these come first, in this order:
+//   - Issue 1: `parsedSignatureAt()` takes the name of a function from its address, and can't parse some names
 //   - Issue 2: `resolveObjCType()` fails on metadata-less `__C.*` C enums, option sets, and typed constants
-//   - Issue 4: `parsedSignatureAt()` takes the name of a function from its address, and can't parse some names
-//   - Issue 8: `parseTypeExpr()` and `parseSwiftSignature()` reject private types and misread `sending` closures
-//   - Issue 9: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
-//   - Issue 10: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
-//   - Issue 11: `projectErrorExistential()` gives an address that is freed for an `NSError`
-// Not bugs, but additions for frooky:
-//   - Issue 3: read a `Swift.Character` as a string and a `CGFloat` as a number, not as their fields
-//   - Issue 5: skip a call before its arguments are decoded
-//   - Issue 6: hook functions with simple values in less time per call
-//   - Issue 7: see an `async` call complete on an iPhone without a jailbreak
-//   - Issue 12: call Swift functions and write values on an iPhone without a jailbreak
-//   - Issue 13: get an object with methods for a struct of `String`s
-//   - Issue 14: read only the first elements of a collection
-//   - Issue 15: keep the state of an `async` call until it completes
-//   - Issue 16: check any value for an object of the bridge
-//   - Issue 17: read a weak reference in a field
-//   - Issue 18: hook a method in an extension of a protocol
+//   - Issue 3: `parseTypeExpr()` and `parseSwiftSignature()` reject private types and misread `sending` closures
+//   - Issue 4: `projectErrorExistential()` gives an address that is freed for an `NSError`
+//   - Issue 5: `enumerateClassFields()` gives wrong offsets if a superclass of Objective-C has grown
+//   - Issue 6: `readValue()` gives `null` for typed pointers, closures and Core Foundation objects
+//   - Issue 7: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
+// Not bugs, but additions for frooky. The bridge works as designed:
+//   - Issue 8: Read a `Swift.Character` as a string and a `CGFloat` as a number, not as their fields
+//   - Issue 9: Skip a call before its arguments are decoded
+//   - Issue 10: Hook functions with simple values in less time per call
+//   - Issue 11: See an `async` call complete on an iPhone without a jailbreak
+//   - Issue 12: Call Swift functions and write values on an iPhone without a jailbreak
+//   - Issue 13: Get an object with methods for a struct of `String`s
+//   - Issue 14: Read only the first elements of a collection
+//   - Issue 15: Keep the state of an `async` call until it completes
+//   - Issue 16: Check any value for an object of the bridge
+//   - Issue 17: Read a weak reference in a field
+//   - Issue 18: Hook a method in an extension of a protocol
 
-// Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
-//   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
-//     POD payloads and as an un-unwrapped `SwiftValueObject` of `Swift.Optional<T>` for non-POD payloads (e.g. `URL?`),
-//     inconsistent with `decodeReturn()` in `runtime/method.ts` (which returns `null` or the unwrapped `T`).
-//   Root cause: `decodeBorrowedValue()` handles `Tuple`, `Class`, `ObjCClassWrapper`, `embedsManagedReference()`, and
-//     `readValue()`, but omits a `MetadataKind.Optional` branch.
-//   Upstream PR: Add a `MetadataKind.Optional` branch to `decodeBorrowedValue()` in `runtime/interceptor.ts` using
-//     `readEnumCase()` (plus `projectEnumData()`/`projectBox()` on a scratch copy for indirect payloads) to return `null`
-//     for `.none` and recursively `decodeBorrowedValue(payloadType, payloadAddr)` for `.some`.
-export function unwrapInterceptorValue(raw: unknown, declaredType: string): unknown {
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw !== "object") return raw === "none" && unwrapOptionalTypeDeclaration(declaredType) !== undefined ? null : raw;
-  if (raw instanceof Int64 || raw instanceof SwiftData || raw instanceof SwiftArray || raw instanceof SwiftHashTable) return raw;
-  if (isSwiftBridgeObject(raw) && raw.$kind === "value" && raw.$type.name.startsWith("Swift.Optional<")) {
-    const inner = unwrapOptionalTypeDeclaration(declaredType) ?? unwrapOptionalTypeDeclaration(raw.$type.name) ?? "";
-    return unwrapInterceptorValue(valueInOptionalAt(metadataOf(raw.$type), raw.$handle), inner);
-  }
-  const innerType = unwrapOptionalTypeDeclaration(declaredType);
-  if (innerType === undefined) return raw;
-  if (!isSwiftBridgeObject(raw) && !(raw instanceof NativePointer) && !Array.isArray(raw)) {
-    const entries = Object.entries(raw as Record<string, unknown>);
-    if (entries.length === 1 && entries[0][0] === "some") {
-      return unwrapInterceptorValue(entries[0][1], innerType);
-    }
-  }
-  return raw;
+// Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `parsedSignatureAt()`):
+//   Symptom: `Swift.Interceptor.attach()` throws `Error: could not parse signature: <name>` for the dispatch thunk (`...Tj`)
+//     of a class method, a private method and a method with a type of an extension. Some methods of Apple's frameworks
+//     have no other symbol than the thunk on a device, e.g. `Foundation.JSONEncoder.encode(_:)`. If the linker has folded
+//     several functions into one, it reads the arguments as another function takes them.
+//   Root cause: it looks the name up by the address, and `symbolicate()` returns the last one there. `parseSwiftSignature()`
+//     rejects the prefix `dispatch thunk of ` and the names of issue 3.
+//   Workaround: `attachToMethod()` gives the address the symbol of the method while the bridge attaches, under a module
+//     path of its own, as the bridge caches the names of a module by its path. A name that the bridge can't parse gets a
+//     symbol that is a single identifier, which the demangler returns as it is.
+//   Upstream PR: Add an option `signature` to `attach()` and `attachAsync()`, and strip `dispatch thunk of `.
+const DISPATCH_THUNK_SUFFIX = /Tj$/;
+
+export function attachToMethod<T>(address: NativePointer, mangledName: string, attach: () => T): T {
+  const symbol = mangledName.replace(DISPATCH_THUNK_SUFFIX, "");
+  const name = Swift.demangle(symbol) ?? "";
+  const parseableName = withoutOrigin(name);
+  return withSymbolAt(address, parseableName === name ? symbol : symbolOf(parseableName), attach);
 }
+
+function symbolOf(text: string): string {
+  const { length } = utf8EncodeLimited(text, Infinity)[0];
+  const prefix = `$s${length}`;
+  // The bridge gives the demangler the number of characters as the one of bytes.
+  return (prefix + text).padEnd(prefix.length + length);
+}
+
+function withSymbolAt<T>(address: NativePointer, name: string, run: () => T): T {
+  const process = Process as { findModuleByAddress: (address: NativePointerValue) => Module | null };
+  const { findModuleByAddress } = process;
+  const target = address.strip();
+  const module = {
+    path: `${findModuleByAddress(target)?.path}!${target}!${name}`,
+    enumerateExports: () => [{ type: "function", name, address: target }],
+  } as unknown as Module;
+  process.findModuleByAddress = (other) => (target.equals(other) ? module : findModuleByAddress(other));
+  try {
+    return run();
+  } finally {
+    process.findModuleByAddress = findModuleByAddress;
+  }
+}
+
 // Issue 2 (frida-swift-bridge `runtime/symbolication.ts`: `resolveObjCType()` / `resolveType()`, `runtime/interceptor.ts`):
 //   Symptom: `Swift.Interceptor.attach()` throws `Error: could not resolve type: __C.<Name>` on any Swift function whose
 //     demangled signature mentions an imported C enum, `NS_OPTIONS` option set, or `NS_STRING_ENUM` / typed C constant
@@ -372,7 +388,124 @@ export function attachWithImportedCFallback(
   });
 }
 
-// Issue 3, no bug (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
+// Issue 3 (frida-swift-bridge `runtime/type-expr.ts`: `parseTypeExpr()`, `parseSwiftSignature()`):
+//   Symptom: both return `null` for a name with a private type, `MyApp.(Token in _52A3...).check(Swift.String) -> Swift.Bool`,
+//     or with an extension inside a type, `((extension in Foundation):Swift.String.Comparator)`. For a closure that is
+//     `nonisolated(nonsending)` or returns `sending T`, `parseSwiftSignature()` returns more params than the method has.
+//   Root cause: the tokenizer knows no `(Name in _<discriminator>)` and no `(extension in Module):` inside a type, and
+//     takes `nonisolated`, `nonsending` and `sending` for the names of types.
+//   Workaround: `parsedByBridge()` removes the modifiers, and gives the parser a private name and an extension as
+//     one identifier each, which it puts back in what the parser returns.
+//   Upstream PR: Read a private name as one component of a nominal type, and skip these modifiers and extensions.
+const UNPARSED_MODIFIERS = /\bnonisolated\(nonsending\) |\bsending |@\w+(?:\.\w+)+ /g;
+const EXTENSION_CONTEXT = /\(extension in (\w+)\):/g;
+const MASKED_EXTENSION_CONTEXT = /extension\$in\$(\w+)\$\./g;
+const PRIVATE_NAME = /\((?:(\w+) )?in (_[0-9A-F]+)\)/g;
+const MASKED_PRIVATE_NAME = /(\w*)\$in\$(_[0-9A-F]+)/g;
+
+function unmasked<T>(parsed: T): T {
+  if (typeof parsed === "string") {
+    const withExtensions = parsed.replace(MASKED_EXTENSION_CONTEXT, "(extension in $1):");
+    return withExtensions.replace(MASKED_PRIVATE_NAME, (_, name, discriminator) => `(${name && `${name} `}in ${discriminator})`) as T;
+  }
+  if (Array.isArray(parsed)) return parsed.map(unmasked) as T;
+  if (parsed === null || typeof parsed !== "object") return parsed;
+  return Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, unmasked(value)])) as T;
+}
+
+export function parsedByBridge<T>(text: string, parse: (parseable: string) => T): T {
+  const parseable = text
+    .replace(UNPARSED_MODIFIERS, "")
+    .replace(EXTENSION_CONTEXT, "extension$$in$$$1$$.")
+    .replace(PRIVATE_NAME, (_, name, discriminator) => `${name ?? ""}$in$${discriminator}`)
+    .trim();
+  const parsed = parse(parseable);
+  return parseable.includes("$in$") ? unmasked(parsed) : parsed;
+}
+
+// Issue 4 (frida-swift-bridge `abi/existential.ts`: `projectErrorExistential()`):
+//   Symptom: the value of an `any Error` that is an `NSError` is wrong or an access violation, as its address is freed.
+//   Root cause: a Swift error is in a box, but an `NSError` is the object itself. `swift_getErrorValue()` then writes the object
+//     into the memory of its second argument and returns the address of that. The bridge allocates this memory in
+//     `projectErrorExistential()` and keeps no reference, so it is freed with the next garbage collection.
+//   Workaround: `errorValueAt()` takes the address of the error itself, which holds the same object.
+//   Upstream PR: Return the address of the container if the error isn't boxed, or keep `bridgedNSErrorScratch` with the result.
+export function errorValueAt(address: NativePointer): { type: Metadata; value: NativePointer } {
+  const { type, value } = projectErrorExistential(address);
+  const isBoxed = classInfo(address.readPointer())?.className === "__SwiftNativeNSError";
+  return { type, value: isBoxed ? value : address };
+}
+
+// Issue 5 (frida-swift-bridge `abi/class-metadata.ts`: `enumerateClassFields()`, also behind `readObject()`):
+//   Symptom: the fields of a Swift class with a superclass of Objective-C are read a few bytes too early, e.g. those of
+//     `SwiftUI.AppSceneDelegate` on a device, which shows wrong values or ends the app.
+//   Root cause: if the superclass is larger than in the SDK that the class was built with, the Objective-C runtime moves
+//     the fields. It updates the offsets of its instance variables, but not the field offset vector of the Swift metadata.
+//   Workaround: `fieldsOfSwiftClass()` takes the offset of the instance variable. Only a class without a superclass of
+//     Objective-C has fields that are none, e.g. `$defaultActor`, and these never move.
+//   Upstream PR: Read the offsets on Darwin with `ivar_getOffset()`.
+export function fieldsOfSwiftClass(cls: ClassMetadata) {
+  const offsets = new Map(ownFieldsOf(cls.handle).map(({ name, offset }) => [name, offset]));
+  return [...enumerateClassFields(cls)].map(({ field, offset }) => ({ field, offset: offsets.get(field.name) ?? offset }));
+}
+
+// Issue 6 (frida-swift-bridge `abi/instance.ts`: `readValue()`, also behind `Swift.Interceptor`):
+//   Symptom: an `UnsafePointer<T>` arrives as `{ _rawValue: null }`, as an argument and in a field, e.g. in the class behind
+//     `CryptoKit.Insecure.MD5`. A closure or a Core Foundation object in a field or an array arrives as `null`.
+//   Root cause: `PRIMITIVE_READERS` has the raw pointers but not the typed ones, whose only field is a `Builtin.RawPointer`.
+//     `readValue()` returns `null` for every kind of metadata that it doesn't know: this one, `Function` and `ForeignClass`.
+//   Workaround: `addressReaderOf()` reads these as the address that they are. The bridge still reads the arguments of `async`
+//     and generic functions, whose typed pointers have an unknown address.
+//   Upstream PR: Read `Builtin.RawPointer` and `ForeignClass` as a pointer in `readValue()` and `Function` as
+//     `decodeClosure()` of the interceptor does, and throw for any other kind.
+const POINTER_TYPES = new Set([
+  "Swift.OpaquePointer",
+  "Swift.UnsafeRawPointer",
+  "Swift.UnsafeMutableRawPointer",
+  "Swift.UnsafePointer",
+  "Swift.UnsafeMutablePointer",
+  "Swift.AutoreleasingUnsafeMutablePointer",
+]);
+
+export function addressReaderOf(metadata: Metadata): ((address: NativePointer) => unknown) | undefined {
+  if (metadata.kind === MetadataKind.Function) return (address) => ({ function: address.readPointer().strip() });
+  const isPointer =
+    metadata.kind === MetadataKind.ForeignClass ||
+    (metadata.kind === MetadataKind.Struct
+      ? POINTER_TYPES.has(metadata.description.fullTypeName ?? "")
+      : typeName(metadata) === "Builtin.RawPointer");
+  return isPointer ? (address) => address.readPointer() : undefined;
+}
+
+// Issue 7 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
+//   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
+//     POD payloads and as an un-unwrapped `SwiftValueObject` of `Swift.Optional<T>` for non-POD payloads (e.g. `URL?`),
+//     inconsistent with `decodeReturn()` in `runtime/method.ts` (which returns `null` or the unwrapped `T`).
+//   Root cause: `decodeBorrowedValue()` handles `Tuple`, `Class`, `ObjCClassWrapper`, `embedsManagedReference()`, and
+//     `readValue()`, but omits a `MetadataKind.Optional` branch.
+//   Upstream PR: Add a `MetadataKind.Optional` branch to `decodeBorrowedValue()` in `runtime/interceptor.ts` using
+//     `readEnumCase()` (plus `projectEnumData()`/`projectBox()` on a scratch copy for indirect payloads) to return `null`
+//     for `.none` and recursively `decodeBorrowedValue(payloadType, payloadAddr)` for `.some`.
+export function unwrapInterceptorValue(raw: unknown, declaredType: string): unknown {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== "object") return raw === "none" && unwrapOptionalTypeDeclaration(declaredType) !== undefined ? null : raw;
+  if (raw instanceof Int64 || raw instanceof SwiftData || raw instanceof SwiftArray || raw instanceof SwiftHashTable) return raw;
+  if (isSwiftBridgeObject(raw) && raw.$kind === "value" && raw.$type.name.startsWith("Swift.Optional<")) {
+    const inner = unwrapOptionalTypeDeclaration(declaredType) ?? unwrapOptionalTypeDeclaration(raw.$type.name) ?? "";
+    return unwrapInterceptorValue(valueInOptionalAt(metadataOf(raw.$type), raw.$handle), inner);
+  }
+  const innerType = unwrapOptionalTypeDeclaration(declaredType);
+  if (innerType === undefined) return raw;
+  if (!isSwiftBridgeObject(raw) && !(raw instanceof NativePointer) && !Array.isArray(raw)) {
+    const entries = Object.entries(raw as Record<string, unknown>);
+    if (entries.length === 1 && entries[0][0] === "some") {
+      return unwrapInterceptorValue(entries[0][1], innerType);
+    }
+  }
+  return raw;
+}
+
+// Issue 8, no bug (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
 //   Need: a `Swift.Character` as a JS string and a `CGFloat` as a number.
 //   Today: `readValue()`, `$fields` and `$container()` give the fields of every struct that isn't in `PRIMITIVE_READERS`. These
 //     two are structs with one field, so they arrive as `{ _str: "A" }` and `{ native: 1.5 }`.
@@ -391,50 +524,7 @@ export function unwrapSwiftCharacter(raw: unknown): string | undefined {
 
 export const unwrapCGFloat = (value: unknown): number => (typeof value === "number" ? value : (value as { native: number }).native);
 
-// Issue 4 (frida-swift-bridge `runtime/interceptor.ts`: `parsedSignatureAt()`):
-//   Symptom: `Swift.Interceptor.attach()` throws `Error: could not parse signature: <name>` for the dispatch thunk (`...Tj`)
-//     of a class method, a private method and a method with a type of an extension. Some methods of Apple's frameworks
-//     have no other symbol than the thunk on a device, e.g. `Foundation.JSONEncoder.encode(_:)`. If the linker has folded
-//     several functions into one, it reads the arguments as another function takes them.
-//   Root cause: it looks the name up by the address, and `symbolicate()` returns the last one there. `parseSwiftSignature()`
-//     rejects the prefix `dispatch thunk of ` and the names of issue 8.
-//   Workaround: `attachToMethod()` gives the address the symbol of the method while the bridge attaches, under a module
-//     path of its own, as the bridge caches the names of a module by its path. A name that the bridge can't parse gets a
-//     symbol that is a single identifier, which the demangler returns as it is.
-//   Upstream PR: Add an option `signature` to `attach()` and `attachAsync()`, and strip `dispatch thunk of `.
-const DISPATCH_THUNK_SUFFIX = /Tj$/;
-
-export function attachToMethod<T>(address: NativePointer, mangledName: string, attach: () => T): T {
-  const symbol = mangledName.replace(DISPATCH_THUNK_SUFFIX, "");
-  const name = Swift.demangle(symbol) ?? "";
-  const parseableName = withoutOrigin(name);
-  return withSymbolAt(address, parseableName === name ? symbol : symbolOf(parseableName), attach);
-}
-
-function symbolOf(text: string): string {
-  const { length } = utf8EncodeLimited(text, Infinity)[0];
-  const prefix = `$s${length}`;
-  // The bridge gives the demangler the number of characters as the one of bytes.
-  return (prefix + text).padEnd(prefix.length + length);
-}
-
-function withSymbolAt<T>(address: NativePointer, name: string, run: () => T): T {
-  const process = Process as { findModuleByAddress: (address: NativePointerValue) => Module | null };
-  const { findModuleByAddress } = process;
-  const target = address.strip();
-  const module = {
-    path: `${findModuleByAddress(target)?.path}!${target}!${name}`,
-    enumerateExports: () => [{ type: "function", name, address: target }],
-  } as unknown as Module;
-  process.findModuleByAddress = (other) => (target.equals(other) ? module : findModuleByAddress(other));
-  try {
-    return run();
-  } finally {
-    process.findModuleByAddress = findModuleByAddress;
-  }
-}
-
-// Issue 5, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attach()` and `attachAsync()`):
+// Issue 9, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attach()` and `attachAsync()`):
 //   Need: skip a call that a hook's `callerFilter` drops before its arguments are decoded.
 //   Today: the bridge's own `onEnter` locates the generics and `self` and decodes all arguments (`materializeArgs()`) before
 //     it calls `callbacks.onEnter`, the first place where a hook can see the return address. It has no option to skip a call.
@@ -487,7 +577,7 @@ function withoutDroppedCalls(listener: InterceptorListener, dropsCall: (context:
   };
 }
 
-// Issue 6, no bug (frida-swift-bridge `runtime/interceptor.ts`: `materializeArgs()`, `materializeReturn()`, `exposeSelf()`):
+// Issue 10, no bug (frida-swift-bridge `runtime/interceptor.ts`: `materializeArgs()`, `materializeReturn()`, `exposeSelf()`):
 //   Need: less time per call for functions that apps call often and that only take and return simple values, e.g. an `Int`.
 //   Today: the bridge reads any value in the same way, in each call: it goes through the metadata of every
 //     type (`valueWitnesses`, `loweredScalars()`, allocator, scratch memory) and defines `self` and `typeArguments` as new
@@ -624,7 +714,7 @@ export function attachToPlainFunction(
   });
 }
 
-// Issue 7, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`, `getCompletionTrampoline()`):
+// Issue 11, no bug (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`, `getCompletionTrampoline()`):
 //   Need: `onComplete` on an iPhone without a jailbreak (`Process.codeSigningPolicy === "required"`).
 //   Today: the bridge replaces the address where the caller continues (`ResumeParent` of the call's async context) by a
 //     trampoline that it writes at runtime with `Memory.patchCode()`. iOS ends an app without a jailbreak that runs new code.
@@ -733,95 +823,6 @@ export function attachAsyncWithoutNewCode(
     },
     () => attach(arm),
   );
-}
-
-// Issue 8 (frida-swift-bridge `runtime/type-expr.ts`: `parseTypeExpr()`, `parseSwiftSignature()`):
-//   Symptom: both return `null` for a name with a private type, `MyApp.(Token in _52A3...).check(Swift.String) -> Swift.Bool`,
-//     or with an extension inside a type, `((extension in Foundation):Swift.String.Comparator)`. For a closure that is
-//     `nonisolated(nonsending)` or returns `sending T`, `parseSwiftSignature()` returns more params than the method has.
-//   Root cause: the tokenizer knows no `(Name in _<discriminator>)` and no `(extension in Module):` inside a type, and
-//     takes `nonisolated`, `nonsending` and `sending` for the names of types.
-//   Workaround: `parsedByBridge()` removes the modifiers, and gives the parser a private name and an extension as
-//     one identifier each, which it puts back in what the parser returns.
-//   Upstream PR: Read a private name as one component of a nominal type, and skip these modifiers and extensions.
-const UNPARSED_MODIFIERS = /\bnonisolated\(nonsending\) |\bsending |@\w+(?:\.\w+)+ /g;
-const EXTENSION_CONTEXT = /\(extension in (\w+)\):/g;
-const MASKED_EXTENSION_CONTEXT = /extension\$in\$(\w+)\$\./g;
-const PRIVATE_NAME = /\((?:(\w+) )?in (_[0-9A-F]+)\)/g;
-const MASKED_PRIVATE_NAME = /(\w*)\$in\$(_[0-9A-F]+)/g;
-
-function unmasked<T>(parsed: T): T {
-  if (typeof parsed === "string") {
-    const withExtensions = parsed.replace(MASKED_EXTENSION_CONTEXT, "(extension in $1):");
-    return withExtensions.replace(MASKED_PRIVATE_NAME, (_, name, discriminator) => `(${name && `${name} `}in ${discriminator})`) as T;
-  }
-  if (Array.isArray(parsed)) return parsed.map(unmasked) as T;
-  if (parsed === null || typeof parsed !== "object") return parsed;
-  return Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, unmasked(value)])) as T;
-}
-
-export function parsedByBridge<T>(text: string, parse: (parseable: string) => T): T {
-  const parseable = text
-    .replace(UNPARSED_MODIFIERS, "")
-    .replace(EXTENSION_CONTEXT, "extension$$in$$$1$$.")
-    .replace(PRIVATE_NAME, (_, name, discriminator) => `${name ?? ""}$in$${discriminator}`)
-    .trim();
-  const parsed = parse(parseable);
-  return parseable.includes("$in$") ? unmasked(parsed) : parsed;
-}
-
-// Issue 9 (frida-swift-bridge `abi/class-metadata.ts`: `enumerateClassFields()`, also behind `readObject()`):
-//   Symptom: the fields of a Swift class with a superclass of Objective-C are read a few bytes too early, e.g. those of
-//     `SwiftUI.AppSceneDelegate` on a device, which shows wrong values or ends the app.
-//   Root cause: if the superclass is larger than in the SDK that the class was built with, the Objective-C runtime moves
-//     the fields. It updates the offsets of its instance variables, but not the field offset vector of the Swift metadata.
-//   Workaround: `fieldsOfSwiftClass()` takes the offset of the instance variable. Only a class without a superclass of
-//     Objective-C has fields that are none, e.g. `$defaultActor`, and these never move.
-//   Upstream PR: Read the offsets on Darwin with `ivar_getOffset()`.
-export function fieldsOfSwiftClass(cls: ClassMetadata) {
-  const offsets = new Map(ownFieldsOf(cls.handle).map(({ name, offset }) => [name, offset]));
-  return [...enumerateClassFields(cls)].map(({ field, offset }) => ({ field, offset: offsets.get(field.name) ?? offset }));
-}
-
-// Issue 10 (frida-swift-bridge `abi/instance.ts`: `readValue()`, also behind `Swift.Interceptor`):
-//   Symptom: an `UnsafePointer<T>` arrives as `{ _rawValue: null }`, as an argument and in a field, e.g. in the class behind
-//     `CryptoKit.Insecure.MD5`. A closure or a Core Foundation object in a field or an array arrives as `null`.
-//   Root cause: `PRIMITIVE_READERS` has the raw pointers but not the typed ones, whose only field is a `Builtin.RawPointer`.
-//     `readValue()` returns `null` for every kind of metadata that it doesn't know: this one, `Function` and `ForeignClass`.
-//   Workaround: `addressReaderOf()` reads these as the address that they are. The bridge still reads the arguments of `async`
-//     and generic functions, whose typed pointers have an unknown address.
-//   Upstream PR: Read `Builtin.RawPointer` and `ForeignClass` as a pointer in `readValue()` and `Function` as
-//     `decodeClosure()` of the interceptor does, and throw for any other kind.
-const POINTER_TYPES = new Set([
-  "Swift.OpaquePointer",
-  "Swift.UnsafeRawPointer",
-  "Swift.UnsafeMutableRawPointer",
-  "Swift.UnsafePointer",
-  "Swift.UnsafeMutablePointer",
-  "Swift.AutoreleasingUnsafeMutablePointer",
-]);
-
-export function addressReaderOf(metadata: Metadata): ((address: NativePointer) => unknown) | undefined {
-  if (metadata.kind === MetadataKind.Function) return (address) => ({ function: address.readPointer().strip() });
-  const isPointer =
-    metadata.kind === MetadataKind.ForeignClass ||
-    (metadata.kind === MetadataKind.Struct
-      ? POINTER_TYPES.has(metadata.description.fullTypeName ?? "")
-      : typeName(metadata) === "Builtin.RawPointer");
-  return isPointer ? (address) => address.readPointer() : undefined;
-}
-
-// Issue 11 (frida-swift-bridge `abi/existential.ts`: `projectErrorExistential()`):
-//   Symptom: the value of an `any Error` that is an `NSError` is wrong or an access violation, as its address is freed.
-//   Root cause: a Swift error is in a box, but an `NSError` is the object itself. `swift_getErrorValue()` then writes the object
-//     into the memory of its second argument and returns the address of that. The bridge allocates this memory in
-//     `projectErrorExistential()` and keeps no reference, so it is freed with the next garbage collection.
-//   Workaround: `errorValueAt()` takes the address of the error itself, which holds the same object.
-//   Upstream PR: Return the address of the container if the error isn't boxed, or keep `bridgedNSErrorScratch` with the result.
-export function errorValueAt(address: NativePointer): { type: Metadata; value: NativePointer } {
-  const { type, value } = projectErrorExistential(address);
-  const isBoxed = classInfo(address.readPointer())?.className === "__SwiftNativeNSError";
-  return { type, value: isBoxed ? value : address };
 }
 
 // Issue 12, no bug (frida-swift-bridge `runtime/calling-convention.ts`: `makeSwiftNativeFunction()`, behind `$call()`, `init()`
