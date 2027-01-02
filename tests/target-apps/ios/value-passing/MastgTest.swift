@@ -8,7 +8,8 @@ import Security
 import os
 
 // The integration tests wait for these lines of mastgTest() in the simulator's log (subsystem frooky-target): "mastgTest
-// started" shows that the tap on "Start" arrived, "mastgTest finished" that every call of mastgTest() has happened.
+// started" shows that the tap on "Start" arrived, "mastgTest finished" that every call of mastgTest() has happened, also
+// those of its completion, which decodes the results.
 let testLog = Logger(subsystem: "frooky-target", category: "mastgTest")
 
 // Objective-C methods for frooky's objcClass hooks. `@objc dynamic` makes Swift call them through objc_msgSend, so
@@ -900,8 +901,10 @@ struct MastgTest {
         nonisolated(unsafe) let done = completion
         Task {
             results.add(status: .pass, message: await fetchToken(user: "admin"))
-            testLog.notice("mastgTest finished")
-            await MainActor.run { done(results.toJson()) }
+            await MainActor.run {
+                done(results.toJson())
+                testLog.notice("mastgTest finished")
+            }
         }
     }
 }

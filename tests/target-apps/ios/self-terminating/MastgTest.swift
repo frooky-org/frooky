@@ -30,7 +30,7 @@ struct MastgTest {
         }
         let r = DemoResults(demoId: "self-terminating")
         r.add(status: .pass, message: "The app survived its checks.")
-        testLog.notice("mastgTest finished")
         completion(r.toJson())
+        testLog.notice("mastgTest finished")
     }
 }
