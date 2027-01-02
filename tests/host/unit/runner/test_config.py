@@ -956,10 +956,11 @@ class TestForms:
     def test_says_that_the_names_of_a_class_are_only_for_java_hooks(self, collection, decoder):
         native = "module" in collection
         for option, message in (("names", "'names' is only for Java hooks: on iOS, name an enum of Apple's"), ("fields", "'fields' is called 'names' and is only for Java hooks: on iOS, name an enum of Apple's")):
-            settings = {"decoder": {decoder: {option: "A_*"}}}
-            for values in ({"params": [["int", "x", settings]]}, {"returns": ["int", settings] if native else settings}):
-                with pytest.raises(ValueError, match=rf"\.decoder\.{decoder}\.{option}: {message}"):
-                    self.validate(collection, {"symbol" if native else "method": "f", **values})
+            for names in ("A_*", ["A_*", "B"]):
+                settings = {"decoder": {decoder: {option: names}}}
+                for values in ({"params": [["int", "x", settings]]}, {"returns": ["int", settings] if native else settings}):
+                    with pytest.raises(ValueError, match=rf"\.decoder\.{decoder}\.{option}: {message}"):
+                        self.validate(collection, {"symbol" if native else "method": "f", **values})
 
     @pytest.mark.parametrize("options", [{"fields": "A_*"}, {"class": "a.B", "fields": "A_*"}, {"fields": ["A_*"]}])
     @pytest.mark.parametrize(("decoder", "example"), [("constant", '{ constant: { names: "*_MODE" } }'), ("bitmask", '{ bitmask: { names: "FLAG_*" } }')])
@@ -1000,8 +1001,30 @@ class TestForms:
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
     def test_reads_the_constants_of_a_java_hook_from_its_class(self, decoder):
-        for value in (decoder, {decoder: {"names": "FLAG_*"}}, {decoder: {"class": "a.B", "names": "FLAG_*"}}, {decoder: {"ONE": 1}}):
+        names = ["FLAG_*", "GET_META_DATA"]
+        for value in (decoder, {decoder: {"names": "FLAG_*"}}, {decoder: {"class": "a.B", "names": "FLAG_*"}}, {decoder: {"names": names}}, {decoder: {"class": "a.B", "names": names}}, {decoder: {"ONE": 1}}):
             self.validate(self.JAVA, {"method": "f", "params": [["int", "x", {"decoder": value}]], "returns": {"decoder": value}})
+            validate_hook_config({"types": {"int": {"decoder": value}}, "hookCollections": [{**self.JAVA, "hooks": ["f"]}]})
+
+    @pytest.mark.parametrize("options", [{}, {"class": "a.C"}])
+    @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
+    @pytest.mark.parametrize(
+        ("names", "message"),
+        [
+            ([], "names: 'names' needs at least one name or pattern, e.g. names: [GET_META_DATA, \"GET_*S\"]"),
+            ([1], "names[0]: 1 can't be the name of a constant. An entry is a name or a pattern of letters, digits, '_', '$' and '*', e.g. GET_META_DATA or \"GET_*S\""),
+            (["GET_*", "GET-X"], "names[1]: \"GET-X\" can't be the name of a constant. An entry is a name or a pattern of letters, digits, '_', '$' and '*', e.g. GET_META_DATA or \"GET_*S\""),
+        ],
+    )
+    def test_says_what_a_list_of_names_needs(self, decoder, options, names, message):
+        settings = {"decoder": {decoder: {**options, "names": names}}}
+        for hook, location in (({"params": [["int", "x", settings]]}, "params[0][2]"), ({"returns": settings}, "returns")):
+            with pytest.raises(ValueError) as error:
+                self.validate(self.JAVA, {"method": "f", **hook})
+            assert str(error.value) == f"hookCollections[0].hooks[0].{location}.decoder.{decoder}.{message}"
+        with pytest.raises(ValueError) as error:
+            validate_hook_config({"types": {"int": settings}, "hookCollections": [{**self.JAVA, "hooks": ["f"]}]})
+        assert str(error.value) == f"types.int.decoder.{decoder}.{message}"
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
     def test_rejects_an_empty_map_of_constants(self, decoder):

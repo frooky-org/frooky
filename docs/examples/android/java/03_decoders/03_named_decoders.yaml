@@ -79,6 +79,27 @@ hookCollections:
           - [java.lang.String, uri]
           - [int, flags, { decoder: { bitmask: { names: "URI_*" } } }]
 
+  # `bitmask` with a list of `names`: the flags that the documentation lists for this parameter.
+  # "GET_*" would include GET_RESOLVED_FILTER, which isn't one of them and has the same value as GET_SIGNATURES.
+  # Docs: https://developer.android.com/reference/android/content/pm/PackageManager#getPackageInfo(java.lang.String,%20int)
+  - javaClass: android.content.pm.PackageManager
+    hooks:
+      - method: getPackageInfo
+        params:
+          - [java.lang.String, packageName, { argFilter: { equals: value_passing_java.frooky.target.app } }]
+          - - int
+            - flags
+            - decoder:
+                bitmask:
+                  names:
+                    - "GET_*S"
+                    - GET_META_DATA
+                    - GET_INSTRUMENTATION
+                    - MATCH_SYSTEM_ONLY
+                    - MATCH_APEX
+                    - MATCH_DIRECT_BOOT_AWARE
+                    - MATCH_DIRECT_BOOT_UNAWARE
+
   # `constant` with a map, as several constants of Log share a value
   # Docs: https://developer.android.com/reference/android/util/Log#println(int,%20java.lang.String,%20java.lang.String)
   - javaClass: android.util.Log
@@ -109,5 +130,6 @@ hookCollections:
 #   setFlags:          ["FLAG_GRANT_PERSISTABLE_URI_PERMISSION", "FLAG_GRANT_PREFIX_URI_PERMISSION", "FLAG_GRANT_READ_URI_PERMISSION",
 #                      "FLAG_GRANT_WRITE_URI_PERMISSION", "0x10008000"] (the two FLAG_ACTIVITY_* flags)
 #   parseUri:          flags ["URI_INTENT_SCHEME"]
+#   getPackageInfo:    flags ["GET_SIGNING_CERTIFICATES"]
 #   Log.println:       priority "WARN", tag "frooky-target", msg "platform APIs"
 #   Base64.decode:     str "SGVsbG8gZnJvb2t5", flags ["NO_WRAP"], returnValue "Hello frooky"

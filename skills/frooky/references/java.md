@@ -58,7 +58,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
 
 - **A buffer the method fills** needs `direction: out`, e.g. the `output` of `Cipher.doFinal(byte[] output, int outputOffset)`. One that it changes in place needs `inout`.
 - **A part of an array** (`byte[] b, int off, int len`) needs `{ slice: { offset: off, length: len } }`, with the names of the other parameters.
-- **A number with names:** `constant` and `bitmask` read the `static final` fields of the collection's `javaClass` and its superclasses and interfaces, or of a `class`. `names` is a pattern for the constants to use:
+- **A number with names:** `constant` and `bitmask` read the `static final` fields of the collection's `javaClass` and its superclasses and interfaces, or of a `class`. `names` says which constants to use, with a name, a pattern or a list of both:
 
   ```yaml
   - javaClass: javax.crypto.Cipher
@@ -76,7 +76,18 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
           - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, names: "PURPOSE_*" } } }]
   ```
 
-  Prefer this over copying values from the documentation. **Always set `names` to the constants that the documentation of the API lists for this parameter:** frooky can't tell constants with the same value apart. It shows such a value as a number (a flag as hex) and logs a warning, also if `names` still matches several of them. In `Cipher`, `1` is `ENCRYPT_MODE` for the `opmode` of `init` (`*_MODE`), but `PUBLIC_KEY` for the `wrappedKeyType` of `unwrap` (`*_KEY`). The same applies to flags, e.g. `FLAG_ACTIVITY_*` and `FLAG_RECEIVER_*` of `Intent`.
+  If no single pattern fits, use a list, which uses each constant that at least one entry matches. An entry that matches nothing is left out with a warning:
+
+  ```yaml
+  - javaClass: android.content.pm.PackageManager
+    hooks:
+      - method: getPackageInfo
+        params:
+          - [java.lang.String, packageName]
+          - [int, flags, { decoder: { bitmask: { names: ["GET_*S", GET_META_DATA, GET_INSTRUMENTATION, MATCH_SYSTEM_ONLY, MATCH_APEX, MATCH_DIRECT_BOOT_AWARE, MATCH_DIRECT_BOOT_UNAWARE] } } }]
+  ```
+
+  Prefer this over copying values from the documentation. **Always set `names` to the constants that the documentation of the API lists for this parameter:** frooky can't tell constants with the same value apart. It shows such a value as a number (a flag as hex) and logs a warning, also if `names` still matches several of them: list only the one that is meant. In `Cipher`, `1` is `ENCRYPT_MODE` for the `opmode` of `init` (`*_MODE`), but `PUBLIC_KEY` for the `wrappedKeyType` of `unwrap` (`*_KEY`). The same applies to flags, e.g. `FLAG_ACTIVITY_*` and `FLAG_RECEIVER_*` of `Intent`.
 
 - **An object is shown by its own `toString()`**, unless frooky knows more about its class, also an object of the app, e.g. of a Kotlin `data class`. `decoder: fields` shows the fields of any object, e.g. if the text hides a password.
 - **An object without a `toString()` is shown by its class and id**, e.g. `com.example.Session@75da55a`. To see what it holds, name the fields that matter, at the value or in `types`: `decoder: { fields: [token, [isAdmin, admin]] }`, where `[isAdmin, admin]` gives a field another name. `decoder: fields` shows all, also the private ones. An object in a field needs an entry of its own in `types`. Reading a field runs no code. If a name is wrong, the warning lists the fields that the class has.

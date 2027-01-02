@@ -461,7 +461,7 @@ Besides the [shared caches](./README.md#caching), frooky keeps:
 | The decoder of an object                                                                                 | Class, per parameter or return value |
 | The names of the last eight classes of its objects                                                       | Parameter or return value            |
 | The superclasses, interfaces, fields and methods of a class, and whether the methods run code of the app | Class                                |
-| The constants of a class for `constant` and `bitmask`                                                    | Class, pattern and type              |
+| The constants of a class for `constant` and `bitmask`                                                    | Class, `names` and type              |
 | The names of callers, and whether a `callerFilter` matches them                                          | Method, up to about 10,000           |
 | Frames without a file or a line in the text                                                              | Text of the frame, up to 10,000      |
 | How a `Continuation` of Kotlin gets a result                                                             | Class                                |

@@ -579,9 +579,11 @@ describe("JavaHookManager", () => {
     it("compares the constants of a class by their numbers in an argFilter and a returnFilter", async () => {
       const ofCipher = { constant: { class: "javax.crypto.Cipher", names: "*_MODE" } };
       const ofInteger = { constant: { class: "java.lang.Integer", names: "M*_VALUE" } };
+      const ofList = { constant: { class: "javax.crypto.Cipher", names: ["*_MODE", "PUBLIC_KEY"] } };
       const { manager, declare, reverse, addEventToLog } = setup();
       const declarations = [
         { ...declare(0), params: normalizeInputParams([["int", "value", { decoder: ofCipher, argFilter: { max: 1 } }]]) },
+        { ...declare(0), params: normalizeInputParams([["int", "value", { decoder: ofList, argFilter: { equals: "PUBLIC_KEY" } }]]) },
         { ...declare(0), returns: { ...DEFAULT_DECODER_SETTINGS, decoder: ofInteger, returnFilter: { equals: -2147483648 } } },
       ];
       for (const declaration of declarations) {

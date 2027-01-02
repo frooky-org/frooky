@@ -13,7 +13,7 @@ import { arrayReference, borrowAs } from "../../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../../jni";
 import { runsAppCode, typeNames } from "../helpers/javaAppCode";
 import { javaBits } from "../helpers/javaBits";
-import { classConstants, classOfConstants } from "../helpers/javaConstants";
+import { classConstants, classOfConstants, describeMissingConstants, unmatchedNames } from "../helpers/javaConstants";
 import { hasFixedType, isArray, isObject, ruleFor } from "./javaDecodingRules";
 import { JAVA_DECODERS } from "./decoders.generated";
 import { knownType } from "./javaRegistry";
@@ -105,11 +105,17 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
     if (javaClass === undefined) return undefined;
     const primitive = type && (BOXED[type]?.primitive ?? type);
     const all = classConstants(javaClass, names ?? "*", primitive);
+    const decoder = `Decoder '${asBits ? "bitmask" : "constant"}'`;
+    // A filter gives no origin: it asks for the constants of every type, and the decoder has logged what is missing.
+    const unmatched = origin === "hookFile" && names !== undefined ? unmatchedNames(names, all) : [];
+    if (unmatched.length > 0) {
+      this.warnOnce(`${decoder} lacks some constants for ${this.describe(type!)}: ${describeMissingConstants(javaClass, unmatched, primitive)}`);
+    }
     // A filter compares numbers, so it can use every name. The registry shows the flags of an Intent as those of an activity.
     const { constants, sameValue } = origin === "hookFile" ? unambiguousConstants(all) : { constants: all };
     if (sameValue) {
       this.warnOnce(
-        `Decoder '${asBits ? "bitmask" : "constant"}' can't name some values of ${this.describe(type!)}: ${sameValue.join(" and ")} of ` +
+        `${decoder} can't name some values of ${this.describe(type!)}: ${sameValue.join(" and ")} of ` +
           `'${logTypeName(javaClass.$className)}' have the same value. Choose ${names === undefined ? "the" : "fewer"} constants with 'names'`,
       );
     }

@@ -175,8 +175,8 @@ def _takes_a_class(config: Any, collection: Any, err) -> bool:
 
 def _missing_constants(config: Any, collection: Any, err) -> list[str]:
     """The schema only lists the other decoders for a `constant` or `bitmask` alone, and only wants numbers in their map."""
-    if list(err.absolute_path)[-3:-2] == ["decoder"] and err.validator == "type" and isinstance(err.instance, str):
-        if err.absolute_path[-1] == "enum":
+    if list(err.absolute_path)[-3:-2] == ["decoder"] and err.validator == "type" and isinstance(err.instance, (str, list)):
+        if err.absolute_path[-1] == "enum" and isinstance(err.instance, str):
             return ["'enum' is only for iOS hooks: a Java hook takes the constants of a class, e.g. { class: javax.crypto.Cipher }"]
         if err.absolute_path[-1] in ("class", "names", "fields") and not _takes_a_class(config, collection, err):
             option = "'fields' is called 'names' and" if err.absolute_path[-1] == "fields" else f"'{err.absolute_path[-1]}'"
@@ -189,6 +189,16 @@ def _missing_constants(config: Any, collection: Any, err) -> list[str]:
     if "module" in collection:
         return [f"'{err.instance}' of a native hook needs the names and values, e.g. {names}, or on iOS an enum of Apple's, e.g. {enum}"]
     return [f"'{err.instance}' needs an enum of Apple's here, as 'returns' has no type, e.g. {enum}, or the names and values, e.g. {names}"]
+
+
+def _constant_names_hints(err) -> list[str]:
+    """For a list of `names` without an entry, or with one that can't be the name of a constant."""
+    path = list(err.absolute_path)
+    if path[-3:-2] == ["decoder"] and path[-1] == "names" and err.validator == "minItems":
+        return ["'names' needs at least one name or pattern, e.g. names: [GET_META_DATA, \"GET_*S\"]"]
+    if path[-4:-3] == ["decoder"] and path[-2] == "names" and isinstance(path[-1], int):
+        return [f"{json.dumps(err.instance, ensure_ascii=False)} can't be the name of a constant. An entry is a name or a pattern of letters, digits, '_', '$' and '*', e.g. GET_META_DATA or \"GET_*S\""]
+    return []
 
 
 _DECODERS_WITHOUT_OPTIONS = ("string", "hex", "sha256", "elements", "utf16", "nullTerminatedArray", "fd")
@@ -406,6 +416,7 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
         or (in_collection and (_swift_type_hints(collection, err) or _platform_hints(config, collection, err) or _returns_hints(collection, err) or _hook_name_hints(collection, err)))
         or _system_constants_hints(collection, err)
         or _missing_constants(config, collection, err)
+        or _constant_names_hints(err)
         or _misplaced_settings(schema, config, err)
         or _spelling_hints(err)
         or ([f"'{path[-1]}' has no value"] if err.instance is None and err.validator == "type" and isinstance(path[-1], str) else [])

@@ -55,31 +55,53 @@ const classesFor = cachedByObject((hookedClass: Java.Wrapper) =>
 export const classOfConstants = (className: string, hookedClass?: Java.Wrapper): Java.Wrapper =>
   hookedClass ? classesFor(hookedClass)(className) : useDeclaredClass(Java.classFactory, className);
 
-type Selection = { pattern: string; type?: string };
+// A name or a pattern, or several of them.
+type Names = string | readonly string[];
+type Selection = { names: readonly string[]; type?: string };
 
 const constantsOf = cachedByObject((javaClass: Java.Wrapper) =>
-  cached(({ pattern, type }: Selection) => readConstants(javaClass, pattern, type), { keyOf: ({ pattern, type }) => `${pattern}#${type}` }),
+  cached(({ names, type }: Selection) => readConstants(javaClass, names, type), {
+    // No name has a comma.
+    keyOf: ({ names, type }) => `${[...new Set(names)].sort().join()}#${type}`,
+  }),
 );
 
+const listOf = (names: Names): readonly string[] => (typeof names === "string" ? [names] : names);
+
+export function describeMissingConstants(javaClass: Java.Wrapper, names: readonly string[], type?: string): string {
+  const typeName = type === undefined ? "" : `${logTypeName(type)} `;
+  return `'${logTypeName(javaClass.$className)}' has no static final ${typeName}field matching ${names.map((name) => `'${name}'`).join(" or ")}`;
+}
+
+// The names and patterns that match none of the constants.
+export function unmatchedNames(names: Names, constants: Constants): string[] {
+  const found = Object.keys(constants);
+  return listOf(names).filter((name) => {
+    const pattern = compileNamePattern(name);
+    return !found.some((constant) => pattern.test(constant));
+  });
+}
+
 // Those of every type that frooky can read, if there is no `type`.
-export function classConstants(javaClass: Java.Wrapper, pattern: string, type?: string): Constants {
-  const constants = constantsOf(javaClass)({ pattern, type });
-  if (Object.keys(constants).length === 0) {
-    throw new Error(
-      `'${logTypeName(javaClass.$className)}' has no static final ${type === undefined ? "" : `${logTypeName(type)} `}field matching '${pattern}'`,
-    );
-  }
+export function classConstants(javaClass: Java.Wrapper, names: Names, type?: string): Constants {
+  const list = listOf(names);
+  const constants = constantsOf(javaClass)({ names: list, type });
+  if (Object.keys(constants).length === 0) throw new Error(describeMissingConstants(javaClass, list, type));
   return constants;
 }
 
-function readConstants(javaClass: Java.Wrapper, pattern: string, type?: string): Constants {
+function readConstants(javaClass: Java.Wrapper, names: readonly string[], type?: string): Constants {
   if (type !== undefined && !Object.hasOwn(FIELD_READERS, type)) return {};
-  const names = compileNamePattern(pattern);
+  const patterns = names.map(compileNamePattern);
   const constants: Constants = {};
   for (const cls of classHierarchy(javaClass)) {
     for (const field of cls.getDeclaredFields()) {
       const name: string = field.getName();
-      if (Object.hasOwn(constants, name) || !names.test(name) || (field.getModifiers() & STATIC_FINAL) !== STATIC_FINAL) {
+      if (
+        Object.hasOwn(constants, name) ||
+        !patterns.some((pattern) => pattern.test(name)) ||
+        (field.getModifiers() & STATIC_FINAL) !== STATIC_FINAL
+      ) {
         continue;
       }
       const fieldType: string = field.getType().getName();

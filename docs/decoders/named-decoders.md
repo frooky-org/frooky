@@ -400,11 +400,12 @@ See [`04_constants_and_bitmasks.yaml`](../examples/android/native/03_decoders/04
 
 Java keeps the names and values of `static final` fields at runtime, so frooky can read them from a class:
 
-| `decoder`                                           | Constants                                           |
-| --------------------------------------------------- | --------------------------------------------------- |
-| `constant`                                          | All `static final` fields of the hooked class       |
-| `{ constant: { names: "*_MODE" } }`                 | Those whose names match. `*` matches any characters |
-| `{ constant: { class: <class>, names: "*_MODE" } }` | The same of another class. `names` is optional      |
+| `decoder`                                               | Constants                                                       |
+| ------------------------------------------------------- | --------------------------------------------------------------- |
+| `constant`                                              | All `static final` fields of the hooked class                   |
+| `{ constant: { names: "*_MODE" } }`                     | Those whose names match. `*` matches any characters             |
+| `{ constant: { names: [ENCRYPT_MODE, "*WRAP_MODE"] } }` | Those that at least one entry matches, each a name or a pattern |
+| `{ constant: { class: <class>, names: "*_MODE" } }`     | The same of another class. `names` is optional                  |
 
 ```yaml
 hookCollections:
@@ -425,6 +426,7 @@ hookCollections:
 ```
 
 - **Inherited constants are included,** i.e. those of the superclasses and interfaces of the class. Only fields of the value's type count, e.g. `int` fields for an `int`. If there is none, or the class isn't found, frooky logs a warning and shows the number.
+- **An entry of a list that matches nothing** is left out with a warning, e.g. a typo, or a constant that an older Android version doesn't have. The other entries still work. Their order has no effect.
 - **To name the constant in every overload,** set the decoder for its type in [`types`](./README.md#types-decode-all-values-of-a-type), e.g. `int: { decoder: { constant: { names: "*_MODE" } } }` in a file that only hooks `Cipher.init`. It applies to every `int` in the file.
 
 Other common flags:
@@ -437,7 +439,34 @@ Other common flags:
 | `flags` of `Context.registerReceiver()`  | `{ class: android.content.Context, names: "RECEIVER_*EXPORTED" }`                             |
 | `flags` of `Window.setFlags()`           | `{ class: android.view.WindowManager.LayoutParams, names: "FLAG_*" }`                         |
 
-The flags that a pattern leaves out are shown as one hex text. To name all of them, use a [map](#a-map-of-constants).
+The flags that `names` leaves out are shown as one hex text. If no single pattern fits, use a list. For example, no single pattern matches the flags of [`getPackageInfo()`](<https://developer.android.com/reference/android/content/pm/PackageManager#getPackageInfo(java.lang.String,%20int)>), as some begin with `GET_` and others with `MATCH_`, and not every `GET_*` is one of them:
+
+```yaml
+hookCollections:
+  - javaClass: android.content.pm.PackageManager
+    hooks:
+      - method: getPackageInfo
+        params:
+          - [java.lang.String, packageName]
+          - - int
+            - flags
+            - decoder:
+                bitmask:
+                  names:
+                    - "GET_*S"
+                    - GET_META_DATA
+                    - GET_INSTRUMENTATION
+                    - MATCH_SYSTEM_ONLY
+                    - MATCH_APEX
+                    - MATCH_DIRECT_BOOT_AWARE
+                    - MATCH_DIRECT_BOOT_UNAWARE
+```
+
+`getPackageInfo(name, GET_PERMISSIONS | GET_META_DATA)` is then shown as:
+
+```json
+{ "type": "int", "name": "flags", "value": ["GET_META_DATA", "GET_PERMISSIONS"] }
+```
 
 See [`03_named_decoders.yaml`](../examples/android/java/03_decoders/03_named_decoders.yaml).
 
@@ -472,6 +501,7 @@ hookCollections:
 
 - **`bitmask` compares each flag in the same way.** `FLAG_ACTIVITY_NEW_TASK` and `FLAG_RECEIVER_FOREGROUND` of `Intent` are both `0x10000000`, so `FLAG_*` can't name this flag and shows it as hex, but `FLAG_ACTIVITY_*` and `FLAG_RECEIVER_*` can.
 - **Private and hidden constants count too.** `FLAG_*` of `PendingIntent` doesn't name `FLAG_MUTABLE`, as Android has a hidden `FLAG_MUTABLE_UNAUDITED` with the same value. `FLAG_*MUTABLE` does.
+- **A list can leave out the constant that isn't meant.** `GET_*` of `PackageManager` includes `GET_RESOLVED_FILTER`, which has the same value as `GET_SIGNATURES` and isn't for `getPackageInfo()`. `["GET_*S", GET_META_DATA]` doesn't include it.
 
 ### iOS Hooks: Apple's Enums
 

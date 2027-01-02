@@ -146,6 +146,14 @@ export type SetValue = number | string | boolean | null | SetBytes | SetValue[] 
 export type ConstantValues = Record<string, number>;
 
 /**
+ * The name of a constant of a Java class, or a pattern in which `*` matches any characters, e.g. `*_MODE`.
+ *
+ * @pattern ^[A-Za-z0-9_$*]+$
+ * @public
+ */
+export type ConstantName = string;
+
+/**
  * Java hooks: the constants of a class, i.e. its `static final` fields, which name the values of an integer.
  *
  * @minProperties 1
@@ -161,12 +169,13 @@ export interface JavaClassConstants {
   class?: string;
 
   /**
-   * A pattern for the names of the constants to use, in which `*` matches any characters, e.g. `*_MODE`. A value
-   * that several of them have stays a number. Default: all constants of the class.
+   * The constants to use: a name, a pattern in which `*` matches any characters, e.g. `*_MODE`, or a list of them, e.g.
+   * `["GET_*S", GET_META_DATA]`, which uses each constant that at least one entry matches. A value that several of them
+   * have stays a number. Default: all constants of the class.
    *
-   * @pattern ^[A-Za-z0-9_$*]+$
+   * @minItems 1
    */
-  names?: string;
+  names?: ConstantName | ConstantName[];
 }
 
 /**

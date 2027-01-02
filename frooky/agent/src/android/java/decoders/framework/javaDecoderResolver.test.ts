@@ -371,6 +371,91 @@ describe("constant and bitmask on Java values", () => {
     expect(warnings()[0]).toMatch(/ have the same value\. Choose fewer constants with 'names'$/);
   });
 
+  describe("with a list of `names`", () => {
+    const PACKAGE_MANAGER = "android.content.pm.PackageManager";
+    const ofPackageManager = (names: string[], name?: string) =>
+      decoderOf("int", { decoder: { bitmask: { names } }, declaringClass: PACKAGE_MANAGER, name });
+    const flagsIn = (names: string[], value: number): any => ofPackageManager(names).decode(value as any).value;
+    const OF_GET_PACKAGE_INFO = [
+      "GET_*S",
+      "GET_META_DATA",
+      "GET_INSTRUMENTATION",
+      "MATCH_SYSTEM_ONLY",
+      "MATCH_APEX",
+      "MATCH_DIRECT_BOOT_AWARE",
+      "MATCH_DIRECT_BOOT_UNAWARE",
+    ];
+
+    it("use the constants that at least one entry matches", () => {
+      expect(flagsIn(OF_GET_PACKAGE_INFO, 0)).toEqual([]);
+      expect(flagsIn(OF_GET_PACKAGE_INFO, 0x1080).sort()).toEqual(["GET_META_DATA", "GET_PERMISSIONS"]);
+      const missing = Java.use("android.os.Build$VERSION").SDK_INT.value < 29 ? ["MATCH_APEX"] : [];
+      expect(warnings()).toHaveLength(missing.length * 2);
+      for (const warning of warnings()) expect(warning).toMatch(/ matching 'MATCH_APEX'$/);
+    });
+
+    it("leave out a constant with the same value that isn't meant", () => {
+      expect(flagsIn(["GET_*S", "GET_META_DATA"], 0x40)).toEqual(["GET_SIGNATURES"]);
+      expect(warnings()).toEqual([]);
+    });
+
+    it("show a value that several of the chosen constants have as hex, with a warning", () => {
+      expect(flagsIn(["GET_*S", "GET_RESOLVED_FILTER"], 0x40)).toEqual(["0x40"]);
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toMatch(
+        /^Decoder 'bitmask' can't name some values of int: (GET_SIGNATURES and GET_RESOLVED_FILTER|GET_RESOLVED_FILTER and GET_SIGNATURES) of 'android\.content\.pm\.PackageManager' have the same value\. Choose fewer constants with 'names'$/,
+      );
+    });
+
+    it("count a constant once that several entries match, in any order", () => {
+      for (const names of [
+        ["GET_*S", "GET_PERMISSIONS"],
+        ["GET_PERMISSIONS", "GET_*S", "GET_*S"],
+      ]) {
+        expect(flagsIn(names, 0x1000)).toEqual(["GET_PERMISSIONS"]);
+      }
+      expect(warnings()).toEqual([]);
+    });
+
+    it("name the entries without a constant of the type in one warning, and use the others", () => {
+      expect(flagsIn(["GET_META_DATA", "GET_TYPO"], 0x80)).toEqual(["GET_META_DATA"]);
+      const ofFlags = ofPackageManager(["GET_TYPO", "GET_META_DATA", "GET_ATTRIBUTIONS_LONG", "TYPO_*"], "flags");
+      expect(ofFlags.decode(0x80 as any).value).toEqual(["GET_META_DATA"]);
+      const missing = (value: string, names: string) =>
+        `Decoder 'bitmask' lacks some constants for ${value}: '${PACKAGE_MANAGER}' has no static final int field matching ${names}`;
+      expect(warnings()).toEqual([missing("int", "'GET_TYPO'"), missing("int 'flags'", "'GET_TYPO' or 'GET_ATTRIBUTIONS_LONG' or 'TYPO_*'")]);
+    });
+
+    it("show the number if no entry matches, with the same warning as a single pattern", () => {
+      const single = { decoder: { bitmask: { names: "GET_TYPO" } }, declaringClass: PACKAGE_MANAGER };
+      expect([flagsIn(["GET_TYPO"], 0x80), valueOf("int", 0x80, single)]).toEqual([128, 128]);
+      const message = `Decoder 'bitmask' doesn't fit int: Error: '${PACKAGE_MANAGER}' has no static final int field matching 'GET_TYPO'`;
+      expect(warnings()).toEqual([message, message]);
+    });
+
+    it("name one of several values with `constant`, also of another class and in `types`", () => {
+      const names = ["ENCRYPT_MODE", "DECRYPT_MODE"];
+      const ofCipher = { constant: { class: "javax.crypto.Cipher", names } };
+      for (const settings of [
+        { decoder: { constant: { names } }, declaringClass: "javax.crypto.Cipher" },
+        { decoder: ofCipher },
+        { types: { int: { decoder: ofCipher } } },
+      ]) {
+        expect([1, 2, 3].map((value) => valueOf("int", value, settings))).toEqual(["ENCRYPT_MODE", "DECRYPT_MODE", 3]);
+      }
+      expect(valueOf("int[]", Java.array("int", [1, 3]), { decoder: ofCipher })).toEqual(["ENCRYPT_MODE", 3]);
+      expect(warnings()).toEqual([]);
+    });
+
+    it("are all known to a filter, which logs no warning of its own", () => {
+      const decoder = ofPackageManager(["GET_META_DATA", "GET_PERMISSIONS", "GET_TYPO"]);
+      expect(warnings()).toHaveLength(1);
+
+      expect(decoder.filterConstants).toEqual({ GET_META_DATA: 0x80, GET_PERMISSIONS: 0x1000 });
+      expect(warnings()).toHaveLength(1);
+    });
+  });
+
   it("show the number and log a warning if they have no constants for it", () => {
     expect(valueOf("int", 1, { decoder: "constant", name: "mode" })).toBe(1);
     expect(valueOf("int", 1, { decoder: { bitmask: { class: "com.example.Missing" } } })).toBe(1);

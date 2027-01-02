@@ -136,12 +136,12 @@ Use `constant` for one of several values, and `bitmask` only for flags that are 
 
 `constant` and `bitmask` take their names from one of these sources:
 
-| Source                          | Hooks                             | Example                                                                                |
-| ------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------- |
-| A map in the `decoder`          | All                               | `{ decoder: { constant: { AF_INET: 2, AF_INET6: 10 } } }`                              |
-| The constants of a class        | Java                              | `{ decoder: { constant: { names: "*_MODE" } } }`, see java.md                          |
-| An enum of Apple's, by its type | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`, or `{ decoder: { constant: { enum: LAPolicy } } }` on an integer |
-| Constants of system calls       | Native, Objective-C               | `{ decoder: { bitmask: openFlags } }`                                                  |
+| Source                          | Hooks                             | Example                                                                                        |
+| ------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| A map in the `decoder`          | All                               | `{ decoder: { constant: { AF_INET: 2, AF_INET6: 10 } } }`                                      |
+| The constants of a class        | Java                              | `{ decoder: { constant: { names: "*_MODE" } } }`, or a list of names and patterns, see java.md |
+| An enum of Apple's, by its type | Objective-C, Swift, native on iOS | `[LAPolicy, policy]`, or `{ decoder: { constant: { enum: LAPolicy } } }` on an integer         |
+| Constants of system calls       | Native, Objective-C               | `{ decoder: { bitmask: openFlags } }`                                                          |
 
 ## Filters
 

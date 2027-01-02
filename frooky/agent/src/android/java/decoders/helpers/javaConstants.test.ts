@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
-import { classConstants, classOfConstants } from "./javaConstants";
+import { classConstants, classOfConstants, unmatchedNames } from "./javaConstants";
 
-const constantsOf = (className: string, pattern: string, type?: string, hookedClass?: Java.Wrapper) =>
+const constantsOf = (className: string, pattern: string | string[], type?: string, hookedClass?: Java.Wrapper) =>
   classConstants(classOfConstants(className, hookedClass), pattern, type);
 const names = (constants: Record<string, unknown>) => Object.keys(constants).sort();
 
@@ -51,6 +51,16 @@ describe("classConstants()", () => {
     expect(constantsOf("android.view.MotionEvent", "ACTION_*", "int")).toBe(constantsOf("android.view.MotionEvent", "ACTION_*", "int"));
   });
 
+  it("reads the fields only once for the same names in another order, and again for others", () => {
+    const ofMotionEvent = (names: string | string[]) => constantsOf("android.view.MotionEvent", names, "int");
+    const both = ofMotionEvent(["ACTION_UP", "ACTION_DOWN"]);
+
+    expect(both).toEqual({ ACTION_DOWN: 0, ACTION_UP: 1 });
+    expect(ofMotionEvent(["ACTION_DOWN", "ACTION_UP", "ACTION_DOWN"])).toBe(both);
+    expect(ofMotionEvent(["ACTION_UP"])).toBe(ofMotionEvent("ACTION_UP"));
+    expect(ofMotionEvent(["ACTION_UP"])).toEqual({ ACTION_UP: 1 });
+  });
+
   it("finds a class through the class loader of another one", () => {
     const className = "frooky.test.ConstantsHolder";
     const factory = Java.ClassFactory.get(Java.use("java.lang.ClassLoader").getSystemClassLoader());
@@ -71,6 +81,18 @@ describe("classConstants()", () => {
     expect(() => constantsOf("android.content.Intent", "ACTION_*", "int")).toThrow(
       "'android.content.Intent' has no static final int field matching 'ACTION_*'",
     );
+    expect(() => constantsOf("android.content.Intent", ["ACTION_*", "NO_*"])).toThrow(
+      "'android.content.Intent' has no static final field matching 'ACTION_*' or 'NO_*'",
+    );
     expect(() => constantsOf("com.example.Missing", "FLAG_*", "int", Java.use("java.lang.String"))).toThrow("Class 'com.example.Missing' not found");
+  });
+});
+
+describe("unmatchedNames()", () => {
+  it("has the names and patterns that match none of the constants", () => {
+    const constants = { ENCRYPT_MODE: 1, SECRET_KEY: 3 };
+
+    expect(unmatchedNames(["*_MODE", "ENCRYPT_MODE", "DECRYPT_MODE", "*_FLAG"], constants)).toEqual(["DECRYPT_MODE", "*_FLAG"]);
+    expect(unmatchedNames("*_KEY", constants)).toEqual([]);
   });
 });
