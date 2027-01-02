@@ -81,10 +81,19 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
   ```yaml
   - javaClass: android.content.pm.PackageManager
     hooks:
+      # One overload: getPackageInfo(String packageName, int flags)
       - method: getPackageInfo
         params:
-          - [java.lang.String, packageName]
-          - [int, flags, { decoder: { bitmask: { names: ["GET_*S", GET_META_DATA, GET_INSTRUMENTATION, MATCH_SYSTEM_ONLY, MATCH_APEX, MATCH_DIRECT_BOOT_AWARE, MATCH_DIRECT_BOOT_UNAWARE] } } }]
+          - type: java.lang.String
+            name: packageName
+          - type: int
+            name: flags
+            settings:
+              decoder:
+                bitmask:
+                  names:
+                    ["GET_*S", GET_META_DATA, GET_INSTRUMENTATION,
+                     MATCH_SYSTEM_ONLY, MATCH_APEX, MATCH_DIRECT_BOOT_AWARE, MATCH_DIRECT_BOOT_UNAWARE]
   ```
 
   Prefer this over copying values from the documentation. **Always set `names` to the constants that the documentation of the API lists for this parameter:** frooky can't tell constants with the same value apart. It shows such a value as a number (a flag as hex) and logs a warning, also if `names` still matches several of them: list only the one that is meant. In `Cipher`, `1` is `ENCRYPT_MODE` for the `opmode` of `init` (`*_MODE`), but `PUBLIC_KEY` for the `wrappedKeyType` of `unwrap` (`*_KEY`). The same applies to flags, e.g. `FLAG_ACTIVITY_*` and `FLAG_RECEIVER_*` of `Intent`.

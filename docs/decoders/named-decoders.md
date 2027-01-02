@@ -445,21 +445,19 @@ The flags that `names` leaves out are shown as one hex text. If no single patter
 hookCollections:
   - javaClass: android.content.pm.PackageManager
     hooks:
+      # One overload: getPackageInfo(String packageName, int flags)
       - method: getPackageInfo
         params:
-          - [java.lang.String, packageName]
-          - - int
-            - flags
-            - decoder:
+          - type: java.lang.String
+            name: packageName
+          - type: int
+            name: flags
+            settings:
+              decoder:
                 bitmask:
                   names:
-                    - "GET_*S"
-                    - GET_META_DATA
-                    - GET_INSTRUMENTATION
-                    - MATCH_SYSTEM_ONLY
-                    - MATCH_APEX
-                    - MATCH_DIRECT_BOOT_AWARE
-                    - MATCH_DIRECT_BOOT_UNAWARE
+                    ["GET_*S", GET_META_DATA, GET_INSTRUMENTATION,
+                     MATCH_SYSTEM_ONLY, MATCH_APEX, MATCH_DIRECT_BOOT_AWARE, MATCH_DIRECT_BOOT_UNAWARE]
 ```
 
 `getPackageInfo(name, GET_PERMISSIONS | GET_META_DATA)` is then shown as:

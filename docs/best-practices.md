@@ -97,12 +97,33 @@ hookCollections:
 
 - **Write one file per question,** as several files can [run together](./cli.md#several-hook-files), with the collections in the order in which the app uses them, e.g. first the key generation, then `init`, then `doFinal`.
 - **Describe the file in its [`metadata`](./hook-files.md#metadata):** an `id`, which names the file in each event, and a `description` of what the events show. A file that looks for a risk also has `tags`, `severity` and `references`, e.g. to the CWE.
-- **Comment what the hook doesn't say itself:** the reason for a filter or a chosen overload, and a `# Docs:` link to the documentation of a public API above its collection, so that a reader can check the declaration.
+- **Comment what the hook doesn't say itself:** the reason for a filter or a chosen overload, the signature of an overload whose parameters take many lines, and a `# Docs:` link to the documentation of a public API above its collection, so that a reader can check the declaration.
 - **Write each setting once,** at the [highest level](./hook-files.md#settings-precedence) where it applies, and override it only for an exception.
 
 **Format:**
 
 - **One line per setting and per parameter.** Only the settings of a parameter and a single one that isn't nested are inline, e.g. `returns: { decoder: hex }`. Note that `params: [int, fd]` declares two parameters, of the types `int` and `fd`, and not an `int` with a name.
+- **The long form for a parameter that is too long for one line,** e.g. with a long list. Its nested settings then have one line per key, and a long list one line per group of entries. Use it for all parameters of the hook, so that each `-` below `params` is one parameter:
+
+  ```yaml
+  javaClass: android.content.pm.PackageManager
+  hooks:
+    # One overload: getPackageInfo(String packageName, int flags)
+    - method: getPackageInfo
+      params:
+        - type: java.lang.String
+          name: packageName
+        - type: int
+          name: flags
+          settings:
+            decoder:
+              bitmask:
+                names:
+                  [GET_META_DATA, GET_PERMISSIONS, GET_SIGNING_CERTIFICATES,
+                   MATCH_SYSTEM_ONLY, MATCH_APEX, MATCH_DIRECT_BOOT_AWARE]
+  ```
+
+- **No list that starts inside another one** (`- - int`): its type, name and settings look like three parameters.
 - **An empty line** between the top-level keys and between the hook collections, and no spaces inside square brackets: `[int, opmode]`.
 - **Quotes only where YAML needs them:** `const char *` needs none, `"byte[]"`, `"*_MODE"`, `"-setObject:forKey:"` and a type with a comma, e.g. `"NSDictionary<NSString *, id> *"`, do.
 

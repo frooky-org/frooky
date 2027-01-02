@@ -91,7 +91,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
    - In native hooks, known functions such as `open` or `SSL_write` already have names.
    - In Objective-C, `params` only names the arguments, so no method is lost.
    - In Java, a name needs `params`, which selects one overload: write one hook per overload you need.
-5. **Parameters and hooks have a compact and a verbose form with the same meaning.** Use the verbose one if you or your readers are new to frooky, and the compact one once you know it. Stay with one form within a file.
+5. **Parameters and hooks have a compact and a verbose form with the same meaning.** Use the verbose one if you or your readers are new to frooky, and the compact one once you know it. Stay with one form within a file, except for a hook with a parameter that is too long for one line, e.g. with a long list: write all parameters of this hook in the verbose form, with one line per key and a long list broken by groups of entries, and its signature in a comment above.
 
    ```yaml
    - [int, fd, { decoder: fd }]                              # compact
@@ -100,7 +100,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 6. **Set a setting once, at the highest level it applies to.** Override it lower only for the exception.
 7. **Comment the why.** Say why a filter or a hook is there, not what the YAML already says.
-8. **Format every file the same way.** Settings have one line per key, and only a single one that isn't nested is inline. Each parameter has its own line, with its settings inline. An empty line separates the top-level keys and the collections.
+8. **Format every file the same way.** Settings have one line per key, and only a single one that isn't nested is inline. Each parameter has its own line, with its settings inline if they fit. Never start a list inside another one (`- - int`), as one parameter then looks like several. An empty line separates the top-level keys and the collections.
 
 ### 3. All Relevant Events, No Noise
 

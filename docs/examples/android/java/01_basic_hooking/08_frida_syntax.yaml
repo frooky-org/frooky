@@ -53,9 +53,7 @@ hookCollections:
       - method: $init
         params:
           - [java.lang.String, keystoreAlias]
-          - - int
-            - purposes
-            - decoder: { bitmask: { class: android.security.keystore.KeyProperties, names: "PURPOSE_*" } }
+          - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, names: "PURPOSE_*" } } }]
       - method: setDigests
         params: ["[Ljava.lang.String;"] # java.lang.String...
 

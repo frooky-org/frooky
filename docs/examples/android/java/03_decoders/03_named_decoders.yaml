@@ -84,21 +84,21 @@ hookCollections:
   # Docs: https://developer.android.com/reference/android/content/pm/PackageManager#getPackageInfo(java.lang.String,%20int)
   - javaClass: android.content.pm.PackageManager
     hooks:
+      # One overload: getPackageInfo(String packageName, int flags)
       - method: getPackageInfo
         params:
-          - [java.lang.String, packageName, { argFilter: { equals: value_passing_java.frooky.target.app } }]
-          - - int
-            - flags
-            - decoder:
+          - type: java.lang.String
+            name: packageName
+            settings:
+              argFilter: { equals: value_passing_java.frooky.target.app }
+          - type: int
+            name: flags
+            settings:
+              decoder:
                 bitmask:
                   names:
-                    - "GET_*S"
-                    - GET_META_DATA
-                    - GET_INSTRUMENTATION
-                    - MATCH_SYSTEM_ONLY
-                    - MATCH_APEX
-                    - MATCH_DIRECT_BOOT_AWARE
-                    - MATCH_DIRECT_BOOT_UNAWARE
+                    ["GET_*S", GET_META_DATA, GET_INSTRUMENTATION,
+                     MATCH_SYSTEM_ONLY, MATCH_APEX, MATCH_DIRECT_BOOT_AWARE, MATCH_DIRECT_BOOT_UNAWARE]
 
   # `constant` with a map, as several constants of Log share a value
   # Docs: https://developer.android.com/reference/android/util/Log#println(int,%20java.lang.String,%20java.lang.String)
